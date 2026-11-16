@@ -134,13 +134,14 @@ class TrainingService(
     }
 
     /** Trening dnia: serie z objętości tygodnia, ciężar i powtórzenia z double progression, uzasadnienie dla każdego ćwiczenia. */
-    suspend fun workoutFor(dayIndex: Int): List<PlannedExercise> {
+    suspend fun workoutFor(dayIndex: Int, excludeSessionId: Long? = null): List<PlannedExercise> {
         val stored = (_plan.value as? PlanState.Ready)?.stored ?: return emptyList()
         val profile = profileOrNull() ?: return emptyList()
         val week = _week.value ?: refreshBlock() ?: return emptyList()
         val day = stored.plan.days.getOrNull(dayIndex) ?: return emptyList()
+        // Trwająca sesja nie liczy się do historii: rekomendacja dotyczy początku sesji i nie może „skakać” w jej trakcie.
         val history = day.items.map { it.exerciseId }.distinct().associateWith { id ->
-            SessionGrouper.group(source.setRecordsFor(ExerciseRef.fromKey(id)))
+            SessionGrouper.group(source.setRecordsFor(ExerciseRef.fromKey(id)).filter { it.sessionId != excludeSessionId })
         }
         return WorkoutBuilder.build(
             plan = stored.plan, dayIndex = dayIndex, experience = profile.experience,
@@ -150,10 +151,10 @@ class TrainingService(
     }
 
     /** Rekomendacja dla pojedynczego ćwiczenia spoza planu (ręcznie wybrane / własne). */
-    suspend fun recommendationFor(ref: ExerciseRef): com.bioos.domain.strength.ProgressionDecision {
+    suspend fun recommendationFor(ref: ExerciseRef, excludeSessionId: Long? = null): com.bioos.domain.strength.ProgressionDecision {
         val profile = profileOrNull()
         val week = _week.value
-        val history = SessionGrouper.group(source.setRecordsFor(ref))
+        val history = SessionGrouper.group(source.setRecordsFor(ref).filter { it.sessionId != excludeSessionId })
         val exercise = ref.exercise
         val deload = week?.isDeload == true
         return if (exercise != null) {

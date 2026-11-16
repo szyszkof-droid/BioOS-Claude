@@ -197,6 +197,28 @@ class TrainingServiceTest {
         assertTrue(w.filter { it.ref.id != "bench_bb" }.all { it.decision.kind == ProgressionKind.START })
     }
 
+    @Test fun `trwajaca sesja nie wplywa na rekomendacje - ciezar nie skacze w trakcie treningu`() = runBlocking {
+        ready()
+        service.generatePlan()
+        service.refreshBlock()
+        val key = ExerciseRef.fromKey("bench_bb").key
+        // poprzednia sesja (7): 60 × 8; trwająca sesja (9): trzy serie 60 × 12 przy RPE 7 (które po sesji dałyby +2,5 kg)
+        store.records += listOf(SetRecord(key, 7, nowMs - 5 * dayMs, 60f, 8, 2), SetRecord(key, 7, nowMs - 5 * dayMs + 1, 60f, 8, 2))
+        store.records += (1..3).map { SetRecord(key, 9, nowMs - 1000 + it, 60f, 12, 3) }
+
+        val during = service.workoutFor(0, excludeSessionId = 9).first { it.ref.id == "bench_bb" }
+        assertEquals(ProgressionKind.ADD_REPS, during.decision.kind)   // wg poprzedniej sesji: 8 → 9 powt.
+        assertEquals(60f, during.decision.weightKg)
+        assertEquals(9, during.decision.targetReps)
+
+        val after = service.workoutFor(0).first { it.ref.id == "bench_bb" } // po zakończeniu sesji 9 liczy się jako ostatnia
+        assertEquals(ProgressionKind.ADD_LOAD, after.decision.kind)
+        assertEquals(62.5f, after.decision.weightKg)
+
+        val rec = service.recommendationFor(ExerciseRef.fromKey("bench_bb"), excludeSessionId = 9)
+        assertEquals(60f, rec.weightKg)
+    }
+
     @Test fun `trening dnia bez planu lub z bledna pozycja - pusta lista`() = runBlocking {
         ready()
         assertTrue(service.workoutFor(0).isEmpty())

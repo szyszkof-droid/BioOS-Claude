@@ -34,12 +34,6 @@ interface BioDao {
     @Query("SELECT * FROM strength_sets WHERE sessionId = :sessionId ORDER BY timestampMs ASC")
     suspend fun getSetsForSession(sessionId: Long): List<StrengthSetEntity>
 
-    @Query("SELECT * FROM strength_sets WHERE LOWER(exerciseName) = LOWER(:exerciseName) ORDER BY timestampMs DESC LIMIT 1")
-    suspend fun getLastSetForExercise(exerciseName: String): StrengthSetEntity?
-
-    @Query("SELECT * FROM strength_sets WHERE LOWER(exerciseName) = LOWER(:exerciseName) ORDER BY timestampMs DESC LIMIT 6")
-    suspend fun getRecentSetsForExercise(exerciseName: String): List<StrengthSetEntity>
-
     @Query("SELECT DISTINCT exerciseName FROM strength_sets ORDER BY timestampMs DESC LIMIT 50")
     fun observeCustomExerciseNames(): Flow<List<String>>
 

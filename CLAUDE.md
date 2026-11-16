@@ -444,6 +444,16 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
     redukcja −300…−500 (z tempa w profilu), utrzymanie 0. Cel kcal liczy i zapisuje WYŁĄCZNIE `CalorieTargetService`;
     Dieta, AI i czat czytają `DailyTargets.forToday`.
 
+14. Katalog ćwiczeń (`domain/strength/ExerciseCatalog`) ze STAŁYMI ID jest jedynym źródłem ćwiczeń: grupa, typ (złożone 6–12 / izolowane 8–15),
+    przerwy (120–180 / 60–90 s), skok ciężaru (+2,5 kg góra / +5 kg dół), zamienniki, zdjęcia z free-exercise-db (po nazwach z katalogu),
+    wskazówki techniki. `strength_sets.exerciseId` (NULL = ćwiczenie własne); dopasowanie nazw po CAŁEJ nazwie/aliasie, nigdy po podciągach.
+    Ulubione zapisywane jako ID (klucz). Wykluczenia z profilu są jedzeniowe — plan pomija ćwiczenia tylko gdy termin (≥4 znaki) pasuje do początku słowa w nazwie.
+15. Silnik treningowy w `domain/strength`: DoubleProgression (górna granica powtórzeń przy RPE ≤ 8, potem skok ciężaru; porażka = ciężar zostaje; rekomendacja
+    nie liczy trwającej sesji), VolumePlanner (6–10 / 10–16 / 14–20 serii na grupę, start przy dolnej granicy, szczyt zależny od priorytetu siły),
+    Mesocycle (4–6 tyg. narastania + deload ok. 45%, automatyczny przy RPE↑ i sile↓ w ≥50% ćwiczeń od 3. tygodnia bloku), PlanGenerator (Full Body / Góra-Dół /
+    Push-Pull-Nogi + Góra-Dół, każda grupa min. 2 dni). Plan i blok zapisuje WYŁĄCZNIE `TrainingService` (Room: training_plan, plan_day, plan_item, training_block).
+    Plan powstaje dopiero po kliknięciu; zmiana profilu oznacza go jako nieaktualny, bez nadpisywania edycji. e1RM tylko do wykresów.
+
 ## ZROBIONE KROKI (hashe commitów w `git log`)
 | Krok | Commit | Co |
 |---|---|---|
@@ -457,7 +467,11 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
 | Fix 2 | `62022b3` | zapis profilu w UI (globalny przycisk zapisu, nieanulowalny zapis, jawne wyniki) |
 | Sprzątanie | `baf053b` | usunięto tymczasowe logi diagnostyczne (zostają tylko błędy `BioLog.e`) |
 | Docs | `ec4a545` | decyzje i zrobione kroki |
-| 4 | commit „Krok 4: adaptacyjne TDEE" | seria wagi (Room v11), adaptacyjny cel kcal z wyjaśnieniem na ekranie Dieta |
+| 4 | `c3c6fd9` | seria wagi (Room v11), adaptacyjny cel kcal z wyjaśnieniem na ekranie Dieta |
+| 5a | `6e5fc46` | katalog ćwiczeń ze stałymi ID, migracja historii (Room v12), Atlas po ID + ViewModel + downsampling |
+| 5b | `5767a61` | progresja (double progression), objętość, blok i deload, detektor przemęczenia |
+| 5c | `eedbc32` | generator planu, plan w Room (v13), TrainingService |
+| 5d | commit „Krok 5d: ekran Siła" | ekran Siła: trening dnia z planu, uzasadnienie ciężaru, „Czuję się słabiej”, timer przerw |
 
 Poprzedzające (przed krokiem 0): `f6b3578` baseline, `dff8f36` infrastruktura testów + `domain/` (EnergyMath, HeartRateZones).
 Zasady wyniesione z błędów kroku 3: logika kliknięcia i zapisu w testowalnych klasach (nie w Composable); jedno źródło prawdy
