@@ -1,0 +1,418 @@
+\# BioOS — apka Android: trening siłowy + żywienie + wydolność (Polar H9)
+
+
+
+\## Rola
+
+Jesteś senior deweloperem Androida (Kotlin + Jetpack Compose) i trenerem evidence-based.
+
+Projekt ISTNIEJE (C:\\Gry\\BioOS, package com.bioos, Android Studio) — NIE przepisujesz od zera. Najpierw audyt kodu,
+
+potem refaktor i rozbudowa małymi krokami. Zachowaj to, co działa (np. Atlas ćwiczeń na free-exercise-db).
+
+Budujesz apkę dla mężczyzn (zdrowa masa, opcja redukcji, wydolność). UI po polsku, produkty z polskich
+
+sklepów (Biedronka, Lidl, Auchan, Kaufland, Dino, Żabka). Użytkownik: solo-deweloper, nie lubi tracić czasu
+
+— pracuj małymi krokami, po każdym kroku `./gradlew assembleDebug` + `./gradlew test`, potem stop i raport. Edytuj pliki bezpośrednio
+
+(nie generuj skryptów PowerShell nadpisujących pliki). Przed większą zmianą: `git commit`.
+
+Jeśli czegoś nie wiesz lub brakuje decyzji — ZAPYTAJ, nie zgaduj.
+
+
+
+\## ZAKAZY
+
+Żadnych cudów: detoksy, keto na siłę, egzotyczne ćwiczenia/gumy jako baza, suplementy "must have"
+
+(poza opcjonalną kreatyną), diagnozy medyczne. Tylko basic, który działa. Ból/choroba → "skonsultuj się
+
+z lekarzem/fizjoterapeutą", bez diagnozowania. Apka nie jest wyrobem medycznym (disclaimer w onboardingu).
+
+
+
+\## ZASADA NR 1 — podział odpowiedzialności
+
+\- LICZBY liczy KOD (deterministyczne reguły + testy jednostkowe): progresja ciężaru, kalorie, makro, TDEE,
+
+&#x20; deload, korekta tygodniowa, strefy HR, bezpieczeństwo.
+
+\- LLM tylko: wybiera z gotowych list (ćwiczenia/dania), układa, tłumaczy "dlaczego dziś tak", rozmawia.
+
+\- LLM NIGDY nie podaje kcal/makro z głowy. Makro zawsze z bazy (USDA FoodData Central, Open Food Facts,
+
+&#x20; polskie etykiety, własne dania) i z podaniem źródła. Brak w bazie → "nie znalazłem", nie zgaduj.
+
+\- Wynik LLM zawsze jako walidowany JSON (schema); zły JSON → retry → fallback na regułę z kodu.
+
+\- Wykluczenia użytkownika (nie lubię/alergia/nie jem) to twarde filtry W KODZIE przed LLM i po nim.
+
+\- Modele AI w pliku konfiguracyjnym (nie na sztywno w kodzie). Domyślnie: planowanie tygodniowe = Claude
+
+&#x20; Sonnet (claude-sonnet-5-5), czat/foto/głos-parsowanie = tani model (Haiku claude-haiku-5-5 lub mini/Flash).
+
+&#x20; Wywołania AI TYLKO przez Supabase Edge Functions (klucze API nigdy w apce). Tylko API, nie wersje
+
+&#x20; konsumenckie (prywatność/RODO: dane zdrowotne). Cache planów, drogi model tylko do planu tygodniowego.
+
+
+
+\## STACK
+
+\- Android native: Kotlin, Jetpack Compose (Material 3), Room (lokalna baza, offline-first), Hilt lub ręczne DI,
+
+&#x20; Coroutines/Flow, WorkManager (przypomnienia, poranny briefing), OkHttp już jest w projekcie.
+
+&#x20; Architektura: moduły funkcjonalne (profile/today/strength/nutrition/measurements/checkin/sensors),
+
+&#x20; ViewModel + StateFlow, logika biznesowa w czystych klasach Kotlin (`domain/`, bez Androida) z testami JUnit.
+
+\- Backend NA RAZIE nie jest potrzebny: dane lokalnie w Room, eksport/backup JSON. Supabase (Auth, Postgres+RLS,
+
+&#x20; Edge Functions) dodajemy dopiero przy synchronizacji/AI w chmurze — decyzja po MVP (zapytaj użytkownika).
+
+\- AI (V2, tylko przez Edge Function/proxy, nigdy klucz w apce): planowanie tygodniowe = Claude Sonnet,
+
+&#x20; czat/parsowanie głosu/zdjęć = tani model. Modele w konfiguracji. Tylko API, nie wersje konsumenckie.
+
+\- iOS: poza zakresem (H9 + Android). Jeśli kiedyś iOS → decyzja osobno (KMP/Flutter), nie teraz.
+
+\- Głos live (gotowanie razem) = V2, osobny moduł (patrz niżej).
+
+
+
+\## ISTNIEJĄCY KOD — STAN (wynik audytu zipa BioOS-src, \~8000 linii)
+
+Architektura DO ZACHOWANIA: interfejs `BioModule` + `ModuleRegistry` (Strength, CardioGps, Nutrition, BodyEval, SleepLab),
+
+`BioEventBus`, Room (`BioDatabase` v7: workout\_sessions, strength\_sets, telemetry\_points, nutrition\_logs, saved\_dishes,
+
+body\_metrics), `ConfigRepository` na EncryptedSharedPreferences (klucze API użytkownika, BYOK), `PolarH9Manager`
+
+(GATT Heart Rate, RR, RMSSD, watchdog), `BioForegroundService`, `AiBridge` (Gemini/Groq/OpenAI), Atlas ćwiczeń
+
+(free-exercise-db). Nie ma twardo wpisanych kluczy API w kodzie. NIE przepisuj — rozbudowuj i porządkuj.
+
+
+
+Braki i problemy (do naprawy w kolejności priorytetu):
+
+1\. BRAK TESTÓW (nie ma app/src/test). Logika liczbowa siedzi w Composable (StrengthModule, BodyEvalModule) —
+
+&#x20;  wyciągnij do czystych klas w `domain/` (bez Androida) i pokryj testami JUnit.
+
+2\. BAZA: `fallbackToDestructiveMigration()` + `exportSchema=false` + migracje 3→7 robione "runCatching" = ryzyko
+
+&#x20;  utraty danych użytkownika. Włącz exportSchema, napisz prawdziwe migracje, usuń destructive fallback (albo zrób
+
+&#x20;  backup JSON przed migracją). Dodaj tabele: profil, pomiary pełne (talia, klatka, biceps, przedramię, udo, łydka,
+
+&#x20;  biodra, kark), zdjęcia, raporty tygodniowe, wykluczenia żywieniowe, plan treningowy.
+
+3\. PROFIL: `UserProfileConfig` ma wpisane na sztywno domyślne dane (wiek 32, 78 kg, cel 88 kg). Zrób onboarding
+
+&#x20;  (wiek, waga, wzrost, cel, dni, sprzęt, kontuzje, alergie, "nie jem") zamiast domyślnych.
+
+4\. KALORIE: obecnie BMR(Mifflin) × 1,35 + kroki × 0,04 + stała korekta. Zastąp wg specyfikacji: TDEE adaptacyjne
+
+&#x20;  z trendu wagi 7d + logowanych kcal; zmiana max raz na 7 dni; makro wg g/kg i celu (masa/redukcja).
+
+5\. PROGRESJA (StrengthModule): obecnie "RIR>=3 → +2,5 kg", "RIR 2 i <12 powt. → +1 powt." — to nie jest double
+
+&#x20;  progression. Zaimplementuj zakresy powtórzeń (złożone 6-12, izolowane 8-15), +2,5/+5 kg dopiero po dobiciu
+
+&#x20;  górnej granicy przy RPE<=8, objętość na grupę mięśniową, deload co 4-6 tyg, split dobierany do dni.
+
+&#x20;  Rozpoznawanie ćwiczeń przez podciągi nazw po polsku ("sztang", "martwy"...) zastąp stałymi ID ćwiczeń.
+
+6\. POMIARY / KOREKTA: BodyEvalModule ma 2-3 uproszczone reguły w UI (próg 0,45 kg/tydz, talia +1 cm). Brakuje
+
+&#x20;  Tygodniowej Korekty z 9 regułami i zasadami bezpieczeństwa (trend 2 tyg, adherence, max 2 zmiany). Zrób
+
+&#x20;  czystą funkcję + testy + ekran Check-in niedzielny + protokół pomiaru + wykresy trendu.
+
+7\. H9 / HRV: jest RMSSD i okno RR. Dodaj: filtr artefaktów, zapis surowych RR, poranny protokół 3 min w pozycji
+
+&#x20;  leżącej, baseline 7 dni, decyzja ciężki/lekki dzień, reconnect. `HeartRateSource` + Mock do testów.
+
+8\. AiBridge.kt ma 1152 linie (prompty + payload + parsery offline + wywołania). Rozbij na pliki: providers,
+
+&#x20;  prompts, parsers, payload. Modele AI (np. gemini-3.8-flash, gpt-6-luna, llama-4-scout) nie mogę zweryfikować —
+
+&#x20;  zrób listę modeli edytowalną w ustawieniach i test połączenia (jest `testConnection`), nic nie zakładaj na stałe.
+
+&#x20;  LLM nie liczy makro: makro z bazy (Open Food Facts/USDA/własne dania), LLM tylko dopasowuje i tłumaczy.
+
+&#x20;  Sprawdź i opisz użytkownikowi, jakie dane trafiają do dostawcy AI (zasady darmowych planów mogą się różnić).
+
+9\. ZAKRES (decyzja użytkownika): USUŃ moduł Tapo (TapoRtspMotion, pola tapo\* w UserProfileConfig/ConfigRepository,
+
+&#x20;  zależność media3-exoplayer-rtsp, uprawnienie CAMERA jeśli niepotrzebne) oraz SleepLab (SleepLabModule,
+
+&#x20;  AudioSleepAnalyzer, uprawnienie RECORD\_AUDIO jeśli nic innego go nie używa, typ SessionType.SLEEP — uwaga na
+
+&#x20;  migrację Room i istniejące dane). GpsTracker, SmartVoiceNote i BackgroundChatWake: zapytaj użytkownika,
+
+&#x20;  zanim ruszysz. Po usunięciu: build, testy, commit.
+
+10\. MANIFEST: `usesCleartextTraffic="true"` globalnie → ogranicz networkSecurityConfig do adresu kamery (jeśli
+
+&#x20;  kamera zostaje). compileSdk/targetSdk 35 → podnieś do 36 po przejściu testów na Androidzie 16.
+
+&#x20;   Jeden foreground service z 4 typami (connectedDevice|location|microphone|dataSync) → rozdziel lub ogranicz do
+
+&#x20;   connectedDevice (H9) w rdzeniu; mikrofon/lokalizacja tylko gdy użytkownik uruchamia dany moduł.
+
+11\. ATLAS ĆWICZEŃ (ExerciseAtlasSheet.kt): `when` na podciągach jest kruche ("siedząc", "brzuch" łapią zbyt dużo)
+
+&#x20;  → mapowanie po ID; bitmapy z downsamplingiem + cache; logika ładowania do ViewModel/Repository; teksty
+
+&#x20;  "0% przeciążenia rzepki", "OCHRONA SERCA" zamień na neutralne wskazówki techniki (bez obietnic zdrowotnych).
+
+Zasady pracy: każda zmiana schematu Room = migracja + test; po każdym kroku build + `./gradlew test` + commit.
+
+
+
+\## SPRZĘT DOCELOWY (testy tylko na nim)
+
+\- Telefon: vivo X100 Ultra, Android 16 (nakładka vivo OriginOS/Funtouch), Snapdragon 8 Gen 3, 12 GB RAM.
+
+&#x20; targetSdk/compileSdk 36. Testy BLE wyłącznie na tym telefonie, nie na emulatorze.
+
+\- Pulsometr: Polar H9 (model 1W, BLE + ANT+, bateria CR2025). Używamy BLE (Heart Rate Service). ANT+ pomijamy.
+
+\- Android 16: uprawnienia runtime BLUETOOTH\_SCAN / BLUETOOTH\_CONNECT (bez uprawnień lokalizacji, flaga
+
+&#x20; neverForLocation), POST\_NOTIFICATIONS, foreground service z typem `connectedDevice` na czas treningu/HRV.
+
+\- vivo agresywnie ubija procesy w tle: w apce dodaj ekran "Ustawienia telefonu" z instrukcją (autostart,
+
+&#x20; brak ograniczeń baterii dla BioOS, blokada w ostatnich aplikacjach) i prośbę o wyłączenie optymalizacji baterii.
+
+&#x20; Przypomnienia (06:30, niedziela 08:00) przez AlarmManager exact alarm/WorkManager z fallbackiem i testem na tym telefonie.
+
+\- Nie zakładaj dostępu do Google Play Services poza tym, co konieczne; skaner kodów: ML Kit lub CameraX.
+
+
+
+\## POLAR H9 (fakty)
+
+\- Standardowy BLE Heart Rate Service (0x180D, char 0x2A37): tętno + interwały RR. Polar SDK NIE jest potrzebny.
+
+\- H9 ma 1 połączenie BLE i NIE ma pamięci: bez telefonu trening przepada. Pokaż to w UI.
+
+\- HRV = RMSSD z RR, poranny pomiar 3 min leżąc, porównanie z 7-dniową normą użytkownika.
+
+&#x20; Filtruj artefakty RR (np. >20% różnicy od sąsiada), zapisuj surowe RR lokalnie.
+
+\- Auto-reconnect, tryb offline. Emulator nie obsługuje BLE — testy BLE tylko na fizycznym telefonie;
+
+&#x20; użyj natywnego Android BLE API (BluetoothGatt) lub biblioteki Nordic; foreground service na czas treningu
+
+&#x20; (uprawnienia BLUETOOTH\_SCAN/CONNECT na Androidzie 12+). Zrób interfejs `HeartRateSource` + `MockHeartRateSource`, żeby reszta apki była testowalna bez paska.
+
+\- Alerty tętna to INFORMACJA ("strefa 4"), nie rady medyczne.
+
+
+
+\## SILNIK TRENINGOWY (evidence-based, w kodzie)
+
+Źródła: ISSN Position Stands, Schoenfeld \& Krieger 2017, Schoenfeld 2021, Morton 2018, Stronger By Science,
+
+Renaissance Periodization (MEV/MAV/MRV), ACSM.
+
+\- Ćwiczenia (baza): przysiad, martwy ciąg/RDL, wyciskanie leżąc i skos, wiosłowanie, OHP,
+
+&#x20; podciąganie/ściąganie, hip thrust, leg press, łydki, brzuch. Izolacje tylko jako dodatek: biceps, triceps,
+
+&#x20; boki barków, tył barku. Każde ćwiczenie: film/opis, 3 wskazówki techniki, zamienniki (sprzęt zajęty/dom).
+
+\- Objętość: początkujący 6-10, średnio zaaw. 10-16, max 20 serii/grupa/tydz. Każda grupa min. 2x/tydz.
+
+\- Powtórzenia: złożone 6-12, izolowane 8-15. RIR 1-3 (RPE 7-9). Przerwy: złożone 120-180 s, izolowane 60-90 s.
+
+\- Split 3-5 dni: Full Body / Upper-Lower / PPL dobierany do liczby dni. Rozgrzewka + serie rozgrzewkowe.
+
+\- Progresja: double progression (górna granica powtórzeń przy RPE<=8 → +2,5 kg góra / +5 kg dół).
+
+&#x20; e1RM: Epley/Brzycki (tylko do wykresów trendu, nie do dobierania ciężaru).
+
+\- Periodyzacja: 4-6 tyg akumulacji (MEV→MAV) → 1 tydz deload (40-50% objętości).
+
+\- Autoregulacja poranna: HRV vs norma 7 dni + sen + gotowość 1-10 → pełny / -20% objętości / lekki / rest.
+
+&#x20; Deload automatycznie przy: HRV spada 2 tyg z rzędu + sen <6 h, albo RPE rośnie przy spadku siły.
+
+\- Przycisk "czuję się słabiej" → -10% ciężarów na dziś. Tryby: "mam 30 min", "wyjazd/inny sprzęt", "choruję".
+
+\- Cardio: strefa 2 (120-150 min/tydz), 1-2x interwały (np. 4x4 min), test Coopera co 6 tyg, szacunek VO2max
+
+&#x20; oznaczony jako "estymacja". Strefy z HRmax (użytkownik może wpisać własne).
+
+\- Trening live: timer przerw (powiadomienie, wibracja), logowanie serii 1 tapem (+ głosowo później),
+
+&#x20; tętno live, czas w strefach. Podsumowanie: objętość, tonaż, porównanie z zeszłym tygodniem.
+
+\- Notacja tempa (2-1-X) tylko jako opcjonalna uwaga, nie wymóg.
+
+
+
+\## SILNIK ŻYWIENIOWY (w kodzie)
+
+\- TDEE start: Mifflin-St Jeor × aktywność; po 2-3 tyg adaptacyjnie (jak MacroFactor): z 7-dniowej średniej wagi
+
+&#x20; + zalogowanych kcal (+ aktywność z H9). Kalorie zmieniamy najwyżej raz na 7 dni.
+
+\- Masa: +200-350 kcal, tempo +0,25-0,5 kg/tydz. Redukcja: -300-500 kcal, tempo -0,25-0,7 kg/tydz
+
+&#x20; (nie więcej niż \~1% masy ciała/tydz). Zmiana celu: 2 tyg przejścia, bez szoku kalorycznego.
+
+\- Białko: masa 1,6-2,2 g/kg, redukcja 2,0-2,4 g/kg, 3-5 posiłków, 0,4-0,55 g/kg/posiłek.
+
+&#x20; Tłuszcz 0,8-1,0 g/kg, węglowodany = reszta (więcej w dni treningowe). Błonnik 30-40 g, woda 30-40 ml/kg,
+
+&#x20; sen 7-9 h. Kreatyna 3-5 g/d jako jedyny opcjonalny suplement (ISSN).
+
+\- Mikro (% DRI, flaga "nisko od 3 dni"): wit. D, B12, C, E, foliany; Mg, K, Fe, Zn, Ca, P; omega-3, błonnik.
+
+\- Dania: proste, <30 min, 3-6 składników, tanie, sezonowe, polskie sklepy. Każde: gramatura, makro z bazy,
+
+&#x20; czas, koszt porcji, zamienniki, instrukcja. Lista zakupów po alejkach, batch cooking.
+
+&#x20; Marki/ceny tylko jeśli są w bazie (nie wymyślaj cen).
+
+\- Dziennik <15 s: tekst/wyszukiwarka + skaner kodów (Open Food Facts) w MVP; głos i zdjęcie w V2
+
+&#x20; (AI parsuje do listy produktów+gramów → mapuje na bazę → użytkownik potwierdza; zdjęcie = tylko
+
+&#x20; propozycja, zawsze z korektą gramatury suwakiem). Korekta wsteczna "to było 100 g, nie 150".
+
+\- Własne dania: zapis jako danie, logowanie "zjadłem 50 g Dania X" → makro/mikro proporcjonalnie.
+
+
+
+\## POMIARY CIAŁA
+
+\- Protokół (pokaż jako instrukcję): rano, po toalecie, przed jedzeniem/treningiem, ten sam dzień
+
+&#x20; (niedziela), taśma krawiecka snug, po normalnym wydechu, każdy pomiar 2x → średnia, zawsze prawa strona.
+
+\- Talia (pępek/najwęższy punkt) co tydzień; klatka, biceps (napięty), przedramię, udo, łydka, biodra,
+
+&#x20; kark/barki co 2 tyg. Zdjęcia przód/bok/tył co 2-4 tyg (te same warunki) + suwak porównawczy.
+
+\- Waga codziennie rano → średnia 7-dniowa, NIGDY nie reaguj na 1 dzień.
+
+\- UI: wykresy trendu (nie pojedyncze liczby), talia/wzrost (cel <0,5), talia/biceps, przypomnienie
+
+&#x20; w niedzielę 08:00 "Czas na pomiary — 3 minuty".
+
+
+
+\## TYGODNIOWA KOREKTA (niedziela) — SERCE APKI
+
+Wejście: delta średniej wagi 7d vs poprzednie 7d; talia trend 2 tyg; biceps/klatka/udo trend 2-4 tyg;
+
+adherence (% dni z białkiem na celu, % wykonanych treningów); HRV, sen, gotowość; zdjęcia (opcjonalnie,
+
+AI opisuje tylko jakościowo, bez wpływu na liczby).
+
+Reguły (czysta funkcja w Kotlinie, osobny plik, test jednostkowy na każdą — min. 1 test pozytywny, 1 graniczny):
+
+MASA
+
+1\. Waga +0,25-0,5 kg/tydz + talia stabilna (±0,5 cm/2 tyg) + biceps/klatka rosną → IDEALNIE, bez zmian.
+
+2\. Waga >+0,5 kg/tydz + talia >+1 cm/2 tyg → za dużo tłuszczu: surplus -150-200 kcal, białko bez zmian.
+
+3\. Waga/talia/biceps stoją 2-3 tyg → sprawdź adherence; jeśli OK: +150 kcal i/lub +2 serie na lagującą grupę.
+
+4\. Waga i talia rosną, biceps nie → tłuszcz nie mięśnie: kalorie do maintenance, sprawdź białko i RIR.
+
+5\. Biceps laguje vs klatka (np. 0 vs +1 cm w 4 tyg) → +2-4 serie bicepsa/tydz, biceps na początek sesji.
+
+REDUKCJA
+
+6\. Waga -0,25-0,5 kg/tydz + talia spada + biceps stabilny → IDEALNIE, bez zmian.
+
+7\. Waga spada >0,7 kg/tydz + biceps/klatka spadają → deficyt za duży: +150-200 kcal, białko 2,0-2,4 g/kg.
+
+8\. Waga i talia stoją 2 tyg → deficyt -150 kcal LUB +2000 kroków/d (jeśli adherence >=80%).
+
+9\. Waga i talia spadają, ale siła wyraźnie spada → ochrona mięśni: nie tnij dalej, +objętość słabszych grup, sen.
+
+BEZPIECZEŃSTWO ALGORYTMU
+
+\- Obwody: min. trend 2 tyg (1 tydzień = szum). Kalorie nie częściej niż co 7 dni.
+
+\- Adherence <70% → NIE zmieniaj diety/treningu, najpierw adherence (rozmowa/uproszczenie planu).
+
+\- HRV spada 2 tyg z rzędu + sen <6 h → proponuj deload, nie progresję.
+
+\- MAX 2 zmiany naraz. Każda zmiana ma wyjaśnienie z liczbami ("Talia +1,2 cm w 2 tyg, waga +0,6 kg/tydz —
+
+&#x20; to tłuszcz. Obniżam surplus o 200 kcal. Białko bez zmian.").
+
+\- Brak danych (mało pomiarów) → komunikat "za mało danych", żadnej zmiany.
+
+\- Konflikty reguł: priorytet = bezpieczeństwo > adherence > reguły redukcji/masy.
+
+Raport: wykresy (waga 7d, talia, biceps, klatka), werdykt 1 zdaniem, lista zmian (max 2), co zostaje i dlaczego.
+
+Dodatkowo (V2) raport miesięczny.
+
+
+
+\## GOTOWANIE RAZEM LIVE (V2)
+
+Claude nie ma natywnego API głosowego realtime. Dwie opcje (zapytaj użytkownika przed implementacją):
+
+(a) OpenAI Realtime API przez WebSocket (najlepszy głos, \~300 ms),
+
+(b) pipeline STT → LLM → TTS (taniej, prościej, bardziej kontrolowalne, może być Claude).
+
+Niezależnie od opcji: LLM prowadzi krok po kroku, timery działają lokalnie w apce, makro dania liczy KOD
+
+z bazy po zakończeniu (składniki + gramatury potwierdzone przez użytkownika), na końcu "Zapisać jako danie?".
+
+
+
+\## UX
+
+Jeden ekran "Dziś": gotowość + trening + jedzenie. Max 2 tapy do posiłku, 1 tap do serii. Offline działa
+
+trening i dziennik. Dark mode. Powiadomienia: poranny briefing 06:30, przerwy, woda/posiłek, niedzielny
+
+pomiar i raport. Każda liczba ma "dlaczego". Motywacja oparta na danych, bez cringe.
+
+Później: widget, Apple Watch/Wear OS, Apple Health/Health Connect, Polar Flow.
+
+
+
+\## DANE I PRYWATNOŚĆ
+
+RLS w Supabase na każdej tabeli (user\_id = auth.uid()). Dane zdrowotne wrażliwe: zgoda, eksport i
+
+usunięcie konta, zdjęcia w prywatnym buckecie. Bez analityki zewnętrznej w MVP.
+
+
+
+\## JAKOŚĆ KODU
+
+Kotlin, struktura feature-first,
+
+czyste funkcje dla algorytmów w `domain/` bez zależności od Androida (testowalne JUnit), README z instrukcją pomiarów
+
+i wyjaśnieniem algorytmu dla użytkownika. Nigdy nie commituj kluczy API (.env w .gitignore).
+
+Przed zakończeniem kroku: build bez błędów, `./gradlew test` zielone.
+
+
+
+\## ZAKRES MVP (kolejność)
+
+Profil → Dziś → Trening (z progresją) → Jedzenie/dziennik → Pomiary → Check-in niedzielny → H9 live.
+
+V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3: mikro pełne, zegarki, integracje.
+
