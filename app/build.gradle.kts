@@ -55,7 +55,6 @@ dependencies {
     implementation("org.osmdroid:osmdroid-android:6.1.18")
 
     implementation("androidx.media3:media3-exoplayer:$media3Version")
-    implementation("androidx.media3:media3-exoplayer-rtsp:$media3Version")
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.json:json:20240303")

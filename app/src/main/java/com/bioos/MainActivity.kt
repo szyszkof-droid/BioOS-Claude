@@ -27,8 +27,6 @@ import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -75,7 +73,6 @@ fun BioOsRootApp(app: BioOsApp) {
     }
     val hr by app.eventBus.heartRate.collectAsState()
     val steps by app.eventBus.steps.collectAsState()
-    val cam by app.eventBus.cameraMotion.collectAsState()
     var selectedTab by remember { mutableIntStateOf(0) }
 
     val requiredPermissions = remember {
@@ -85,7 +82,7 @@ fun BioOsRootApp(app: BioOsApp) {
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) add(Manifest.permission.ACTIVITY_RECOGNITION)
             add(Manifest.permission.ACCESS_FINE_LOCATION); add(Manifest.permission.ACCESS_COARSE_LOCATION)
-            add(Manifest.permission.RECORD_AUDIO); add(Manifest.permission.CAMERA)
+            add(Manifest.permission.RECORD_AUDIO)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
         }.toTypedArray()
     }
@@ -137,13 +134,6 @@ fun BioOsRootApp(app: BioOsApp) {
                         }
                     ) { Icon(btIcon, contentDescription = "Polar H9", tint = btTint) }
 
-                    IconButton(onClick = {
-                        val camAct = if (cam.status == SensorStatus.LIVE || cam.status == SensorStatus.CONNECTING) BioForegroundService.ACTION_STOP_CAMERA else BioForegroundService.ACTION_START_CAMERA
-                        ContextCompat.startForegroundService(context, Intent(context, BioForegroundService::class.java).apply { action = camAct })
-                    }) {
-                        val camOn = cam.status == SensorStatus.LIVE || cam.status == SensorStatus.CONNECTING
-                        Icon(if (camOn) Icons.Default.Videocam else Icons.Default.VideocamOff, contentDescription = "Kamera Tapo", tint = if (cam.status == SensorStatus.LIVE) Color(0xFF4ADE80) else if (cam.status == SensorStatus.CONNECTING) Color(0xFFFACC15) else Color(0xFF9CA3AF))
-                    }
                     IconButton(onClick = { selectedTab = modules.size }) { Icon(Icons.Default.Psychology, contentDescription = "Trener AI") }
                     IconButton(onClick = { selectedTab = modules.size + 1 }) { Icon(Icons.Default.Settings, contentDescription = "Ustawienia") }
                 }
@@ -252,9 +242,6 @@ fun SettingsScreen(configRepo: ConfigRepository) {
     var voiceEnabled by remember(config) { mutableStateOf(config.voicePromptsEnabled) }
     var snoreDbfs by remember(config) { mutableStateOf(config.snoreThresholdDbfs.toString()) }
 
-    var tapoIp by remember(config) { mutableStateOf(config.tapoCameraIp) }
-    var tapoUser by remember(config) { mutableStateOf(config.tapoRtspUser) }
-    var tapoPass by remember(config) { mutableStateOf(config.tapoRtspPass) }
 
     var provider by remember(config) { mutableStateOf(config.aiProvider) }
     var geminiModel by remember(config) { mutableStateOf(config.geminiModel) }
@@ -313,14 +300,6 @@ fun SettingsScreen(configRepo: ConfigRepository) {
         }
 
         OutlinedTextField(value = snoreDbfs, onValueChange = { snoreDbfs = it }, label = { Text("Prog audio snu (dBFS, np. -34)") }, modifier = Modifier.fillMaxWidth())
-
-        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-        Text("Kamera Tapo C260 (RTSP)", style = MaterialTheme.typography.titleMedium)
-        OutlinedTextField(value = tapoIp, onValueChange = { tapoIp = it }, label = { Text("IP kamery (np. 192.168.1.50)") }, modifier = Modifier.fillMaxWidth())
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(value = tapoUser, onValueChange = { tapoUser = it }, label = { Text("Login Konta Kamery Tapo") }, modifier = Modifier.weight(1f))
-            OutlinedTextField(value = tapoPass, onValueChange = { tapoPass = it }, label = { Text("Haslo Konta Kamery") }, visualTransformation = if (showKeys) VisualTransformation.None else PasswordVisualTransformation(), modifier = Modifier.weight(1f))
-        }
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
         Text("Silnik AI (Groq Darmowy / Gemini / OpenAI)", style = MaterialTheme.typography.titleMedium)
@@ -408,9 +387,6 @@ fun SettingsScreen(configRepo: ConfigRepository) {
                     hrAlertBpm = hrAlert.toIntOrNull() ?: config.hrAlertBpm,
                     voicePromptsEnabled = voiceEnabled,
                     snoreThresholdDbfs = snoreDbfs.replace(",", ".").toDoubleOrNull() ?: config.snoreThresholdDbfs,
-                    tapoCameraIp = tapoIp,
-                    tapoRtspUser = tapoUser,
-                    tapoRtspPass = tapoPass,
                     aiProvider = provider,
                     geminiModel = geminiModel.ifBlank { "gemini-3.8-flash" },
                     groqModel = groqModel.ifBlank { "meta-llama/llama-4-scout-17b-16e-instruct" },

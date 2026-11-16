@@ -72,9 +72,6 @@ class ConfigRepository(context: Context) {
             hrAlertBpm = prefs.getInt("hr_alert_bpm", 155),
             voicePromptsEnabled = prefs.getBoolean("voice_prompts", true),
             snoreThresholdDbfs = prefs.getFloat("snore_threshold_dbfs", -34.0f).toDouble(),
-            tapoCameraIp = prefs.getString("tapo_ip", "") ?: "",
-            tapoRtspUser = prefs.getString("tapo_user", "") ?: "",
-            tapoRtspPass = prefs.getString("tapo_pass", "") ?: "",
             aiProvider = provider,
             geminiModel = prefs.getString("gemini_model", "gemini-3.8-flash") ?: "gemini-3.8-flash",
             groqModel = prefs.getString("groq_model", "meta-llama/llama-4-scout-17b-16e-instruct") ?: "meta-llama/llama-4-scout-17b-16e-instruct",
@@ -97,9 +94,9 @@ class ConfigRepository(context: Context) {
             .putInt("hr_alert_bpm", newConfig.hrAlertBpm)
             .putBoolean("voice_prompts", newConfig.voicePromptsEnabled)
             .putFloat("snore_threshold_dbfs", newConfig.snoreThresholdDbfs.toFloat())
-            .putString("tapo_ip", newConfig.tapoCameraIp.trim())
-            .putString("tapo_user", newConfig.tapoRtspUser.trim())
-            .putString("tapo_pass", newConfig.tapoRtspPass)
+            .remove("tapo_ip") // pozostałości po usuniętym module Tapo (w tym hasło kamery)
+            .remove("tapo_user")
+            .remove("tapo_pass")
             .putString("ai_provider", newConfig.aiProvider.name)
             .putString("gemini_model", newConfig.geminiModel.trim())
             .putString("groq_model", newConfig.groqModel.trim())

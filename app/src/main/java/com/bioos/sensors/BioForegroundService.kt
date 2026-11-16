@@ -21,7 +21,6 @@ import androidx.core.content.ContextCompat
 import com.bioos.BioOsApp
 import com.bioos.core.ai.AiBridge
 import com.bioos.core.bus.AudioEventType
-import com.bioos.core.bus.SensorStatus
 import com.bioos.data.db.SessionType
 import com.bioos.data.db.TelemetryPointEntity
 import kotlinx.coroutines.CoroutineScope
@@ -45,8 +44,6 @@ class BioForegroundService : Service() {
         const val ACTION_STOP_GPS = "com.bioos.action.STOP_GPS"
         const val ACTION_START_SLEEP = "com.bioos.action.START_SLEEP"
         const val ACTION_STOP_SLEEP = "com.bioos.action.STOP_SLEEP"
-        const val ACTION_START_CAMERA = "com.bioos.action.START_CAMERA"
-        const val ACTION_STOP_CAMERA = "com.bioos.action.STOP_CAMERA"
         const val EXTRA_SESSION_ID = "extra_session_id"
     }
 
@@ -55,7 +52,6 @@ class BioForegroundService : Service() {
     private lateinit var gpsManager: GpsTrackerManager
     private lateinit var stepManager: StepCounterManager
     private lateinit var audioAnalyzer: AudioSleepAnalyzer
-    private lateinit var tapoMotion: TapoRtspMotion
     private lateinit var voiceHelper: VoiceCueHelper
     private val aiBridge = AiBridge()
 
@@ -92,7 +88,6 @@ class BioForegroundService : Service() {
         gpsManager = GpsTrackerManager(this, app.eventBus)
         stepManager = StepCounterManager(this, app.eventBus)
         audioAnalyzer = AudioSleepAnalyzer(this, app.eventBus, serviceScope)
-        tapoMotion = TapoRtspMotion(this, app.eventBus, serviceScope)
         voiceHelper = VoiceCueHelper(this)
 
         stepManager.start()
@@ -150,8 +145,6 @@ class BioForegroundService : Service() {
         acquireNightLocks()
         polarManager.startScanAndConnect()
         audioAnalyzer.startMonitoring { app.configRepository.config.value.snoreThresholdDbfs }
-        val cfg = app.configRepository.config.value
-        tapoMotion.start(cfg.tapoCameraIp, cfg.tapoRtspUser, cfg.tapoRtspPass)
         startSleepTimelineLogger(sid)
     }
 
@@ -225,8 +218,6 @@ class BioForegroundService : Service() {
 
         when (intent?.action) {
             ACTION_START_BLE -> polarManager.startScanAndConnect()
-            ACTION_START_CAMERA -> { val cfg = app.configRepository.config.value; tapoMotion.start(cfg.tapoCameraIp, cfg.tapoRtspUser, cfg.tapoRtspPass) }
-            ACTION_STOP_CAMERA -> tapoMotion.stop()
             ACTION_STOP_BLE -> polarManager.disconnect()
 
             ACTION_START_GPS -> {
@@ -254,7 +245,6 @@ class BioForegroundService : Service() {
                 activeSleepSessionId = null
                 sleepLoggerJob?.cancel()
                 audioAnalyzer.stopMonitoring()
-                tapoMotion.stop()
                 releaseNightLocks()
             }
         }
@@ -296,7 +286,6 @@ class BioForegroundService : Service() {
                 delay(5000L)
                 val hr = app.eventBus.heartRate.value
                 val aud = app.eventBus.audio.value
-                val cam = app.eventBus.cameraMotion.value
                 val freshBpm = if (hr.isFresh()) hr.bpm else null
 
                 if (!aud.active) {
@@ -311,8 +300,7 @@ class BioForegroundService : Service() {
                         rmssdMs = hr.rmssdMs,
                         hrStatus = hr.status.name,
                         audioDbfs = if (aud.active) aud.relativeDbfs else null,
-                        audioEventType = if (aud.active && aud.eventType != AudioEventType.QUIET) aud.eventType.name else null,
-                        cameraMotionPercent = if (cam.status == SensorStatus.LIVE) cam.motionPercent else null
+                        audioEventType = if (aud.active && aud.eventType != AudioEventType.QUIET) aud.eventType.name else null
                     )
                 )
             }
@@ -347,7 +335,6 @@ class BioForegroundService : Service() {
         polarManager.disconnect()
         gpsManager.stopTracking()
         audioAnalyzer.stopMonitoring()
-        tapoMotion.stop()
         voiceHelper.shutdown()
         serviceScope.cancel()
         super.onDestroy()
