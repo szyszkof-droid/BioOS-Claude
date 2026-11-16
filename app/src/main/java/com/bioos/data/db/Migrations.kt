@@ -1,0 +1,69 @@
+package com.bioos.data.db
+
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
+/**
+ * Migracje Room. Zasada: każda zmiana schematu = nowa migracja + test (patrz Migration7To8Test).
+ * Brak destructive fallback — brak ścieżki migracji = świadomy błąd, a nie utrata danych.
+ */
+object Migrations {
+
+    private fun SupportSQLiteDatabase.tableExists(table: String): Boolean =
+        query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", arrayOf(table)).use { it.moveToFirst() }
+
+    private fun SupportSQLiteDatabase.hasColumn(table: String, column: String): Boolean =
+        query("PRAGMA table_info(`$table`)").use { c ->
+            val nameIdx = c.getColumnIndex("name")
+            while (c.moveToNext()) if (c.getString(nameIdx) == column) return true
+            false
+        }
+
+    private fun SupportSQLiteDatabase.addColumnIfMissing(table: String, column: String, definition: String) {
+        if (tableExists(table) && !hasColumn(table, column)) {
+            execSQL("ALTER TABLE `$table` ADD COLUMN `$column` $definition")
+        }
+    }
+
+    /**
+     * Stara ścieżka 3..6 → 7 (odziedziczona). Dawniej połykała błędy przez runCatching;
+     * teraz każdy krok jest idempotentny (dodaje kolumnę tylko jeśli jej brakuje), a błędy nie są ukrywane.
+     * Starszych schematów (<3) nie obsługujemy.
+     */
+    private fun upgradeLegacyTo7(db: SupportSQLiteDatabase) {
+        db.addColumnIfMissing("nutrition_logs", "zincMg", "REAL NOT NULL DEFAULT 0.0")
+        db.addColumnIfMissing("nutrition_logs", "seleniumMcg", "INTEGER NOT NULL DEFAULT 0")
+        db.addColumnIfMissing("nutrition_logs", "vitaminDIu", "INTEGER NOT NULL DEFAULT 0")
+        db.addColumnIfMissing("nutrition_logs", "omega3Mg", "INTEGER NOT NULL DEFAULT 0")
+        db.addColumnIfMissing("nutrition_logs", "needsAiSync", "INTEGER NOT NULL DEFAULT 0")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `saved_dishes` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`dishName` TEXT NOT NULL, " +
+                "`ingredientsSummary` TEXT NOT NULL, " +
+                "`totalWeightGrams` INTEGER NOT NULL, " +
+                "`totalCalories` INTEGER NOT NULL, " +
+                "`totalProteinG` INTEGER NOT NULL, " +
+                "`totalFatG` INTEGER NOT NULL, " +
+                "`totalCarbsG` INTEGER NOT NULL, " +
+                "`totalFiberG` INTEGER NOT NULL, " +
+                "`totalPotassiumMg` INTEGER NOT NULL, " +
+                "`totalMagnesiumMg` INTEGER NOT NULL, " +
+                "`totalZincMg` REAL NOT NULL, " +
+                "`totalSeleniumMcg` INTEGER NOT NULL)"
+        )
+    }
+
+    private val MIG_3_7 = object : Migration(3, 7) { override fun migrate(db: SupportSQLiteDatabase) = upgradeLegacyTo7(db) }
+    private val MIG_4_7 = object : Migration(4, 7) { override fun migrate(db: SupportSQLiteDatabase) = upgradeLegacyTo7(db) }
+    private val MIG_5_7 = object : Migration(5, 7) { override fun migrate(db: SupportSQLiteDatabase) = upgradeLegacyTo7(db) }
+    private val MIG_6_7 = object : Migration(6, 7) { override fun migrate(db: SupportSQLiteDatabase) = upgradeLegacyTo7(db) }
+
+    val MIG_7_8 = object : Migration(7, 8) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            MigrationSql.V7_TO_V8.forEach { db.execSQL(it) }
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf(MIG_3_7, MIG_4_7, MIG_5_7, MIG_6_7, MIG_7_8)
+}

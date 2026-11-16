@@ -223,7 +223,7 @@ object AiPayloadBuilder {
                         sObj.put("distanceKm", ((ses.totalDistanceMeters / 10.0).roundToInt()) / 100.0)
                         sObj.put("avgBpm", if (bpms.isNotEmpty()) bpms.average().toInt() else JSONObject.NULL)
                     }
-                    SessionType.SLEEP, SessionType.EVALUATION -> {
+                    SessionType.EVALUATION -> {
                         val pts = runCatching { dao.getTelemetryForSession(ses.id) }.getOrDefault(emptyList())
                         val bpms = pts.mapNotNull { it.bpm }
                         sObj.put("lowestBpm", bpms.minOrNull() ?: JSONObject.NULL)

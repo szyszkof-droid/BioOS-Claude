@@ -8,7 +8,6 @@ import androidx.room.PrimaryKey
 enum class SessionType {
     STRENGTH,
     CARDIO_GPS,
-    SLEEP,
     EVALUATION
 }
 
@@ -69,10 +68,7 @@ data class TelemetryPointEntity(
     val hrStatus: String = "",
     val latitude: Double? = null,
     val longitude: Double? = null,
-    val speedMps: Float? = null,
-    val audioDbfs: Double? = null,
-    val audioEventType: String? = null,
-    val cameraMotionPercent: Float? = null
+    val speedMps: Float? = null
 )
 
 @Entity(tableName = "nutrition_logs", indices = [Index("dayKey")])

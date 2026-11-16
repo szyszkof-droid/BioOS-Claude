@@ -31,6 +31,11 @@ android {
     }
 }
 
+// Schematy Room (potrzebne do testów migracji) — wersjonowane w repozytorium.
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     val roomVersion = "2.6.1"
 
@@ -58,4 +63,7 @@ dependencies {
     implementation("org.json:json:20240303")
 
     testImplementation("junit:junit:4.13.2")
+    // Testy migracji Room na JVM (czysty SQLite, bez Androida)
+    testImplementation("org.xerial:sqlite-jdbc:3.46.1.3")
+    testImplementation("org.json:json:20240303")
 }
