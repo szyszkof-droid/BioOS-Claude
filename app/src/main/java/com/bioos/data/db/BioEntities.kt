@@ -120,3 +120,37 @@ data class BodyMeasurementEntity(
     val morningRestingBpm: Int? = null,
     val morningRmssdMs: Float? = null
 )
+
+/** Profil użytkownika — dokładnie jeden wiersz (id = 1). Enumy zapisane jako nazwy (TEXT). */
+@Entity(tableName = "user_profile")
+data class UserProfileEntity(
+    @PrimaryKey val id: Int = 1,
+    val ageYears: Int,
+    val heightCm: Int,
+    val weightKg: Float,
+    val targetWeightKg: Float?,
+    val goal: String,
+    val paceKgPerWeek: Float,
+    val experience: String,
+    val trainingDays: Int,
+    val equipment: String,
+    val injuries: String,
+    val diet: String,
+    val lactoseFree: Boolean,
+    val maxCookMinutes: Int,
+    val hrMaxBpm: Int?,
+    val disclaimerAcceptedAtMs: Long,
+    val createdAtMs: Long,
+    val updatedAtMs: Long
+)
+
+/** Wykluczenia żywieniowe (alergie / nie jem / nie lubię) — twarde filtry dla kodu i LLM. */
+@Entity(
+    tableName = "food_exclusions",
+    indices = [Index(value = ["kind", "term"], unique = true)]
+)
+data class FoodExclusionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val kind: String,
+    val term: String
+)

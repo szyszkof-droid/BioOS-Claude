@@ -35,4 +35,36 @@ object MigrationSql {
         "CREATE INDEX IF NOT EXISTS `index_telemetry_points_sessionId` ON `telemetry_points` (`sessionId`)",
         "CREATE INDEX IF NOT EXISTS `index_telemetry_points_timestampMs` ON `telemetry_points` (`timestampMs`)"
     )
+
+    /**
+     * 8 → 9: tabele profilu użytkownika i wykluczeń żywieniowych (wyłącznie nowe tabele —
+     * istniejące dane nie są dotykane). Definicje identyczne z `9.json`.
+     */
+    val V8_TO_V9: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `user_profile` (" +
+            "`id` INTEGER NOT NULL, " +
+            "`ageYears` INTEGER NOT NULL, " +
+            "`heightCm` INTEGER NOT NULL, " +
+            "`weightKg` REAL NOT NULL, " +
+            "`targetWeightKg` REAL, " +
+            "`goal` TEXT NOT NULL, " +
+            "`paceKgPerWeek` REAL NOT NULL, " +
+            "`experience` TEXT NOT NULL, " +
+            "`trainingDays` INTEGER NOT NULL, " +
+            "`equipment` TEXT NOT NULL, " +
+            "`injuries` TEXT NOT NULL, " +
+            "`diet` TEXT NOT NULL, " +
+            "`lactoseFree` INTEGER NOT NULL, " +
+            "`maxCookMinutes` INTEGER NOT NULL, " +
+            "`hrMaxBpm` INTEGER, " +
+            "`disclaimerAcceptedAtMs` INTEGER NOT NULL, " +
+            "`createdAtMs` INTEGER NOT NULL, " +
+            "`updatedAtMs` INTEGER NOT NULL, " +
+            "PRIMARY KEY(`id`))",
+        "CREATE TABLE IF NOT EXISTS `food_exclusions` (" +
+            "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+            "`kind` TEXT NOT NULL, " +
+            "`term` TEXT NOT NULL)",
+        "CREATE UNIQUE INDEX IF NOT EXISTS `index_food_exclusions_kind_term` ON `food_exclusions` (`kind`, `term`)"
+    )
 }

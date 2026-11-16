@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.bioos.core.ai.AiBridge
 import com.bioos.core.ai.AiPayloadBuilder
+import com.bioos.core.ai.ChatGoalContext
 import com.bioos.core.ai.GeneratedDayMeal
 import com.bioos.core.ai.GeneratedFullDayMenu
 import com.bioos.core.ai.KitchenExtractionResult
@@ -46,6 +47,10 @@ import com.bioos.core.module.BioModule
 import com.bioos.data.db.BioDao
 import com.bioos.data.db.NutritionLogEntity
 import com.bioos.data.db.SavedDishEntity
+import com.bioos.data.profile.ProfileRepository
+import com.bioos.domain.nutrition.DailyTargets
+import com.bioos.domain.profile.Diet
+import com.bioos.ui.profile.collectProfile
 import com.bioos.sensors.SmartVoiceNoteManager
 import com.bioos.sensors.VoiceCueHelper
 import com.bioos.sensors.VoiceNoteState
@@ -62,9 +67,10 @@ class NutritionModule : BioModule {
     private lateinit var bus: BioEventBus
     private lateinit var dao: BioDao
     private lateinit var configRepo: ConfigRepository
+    private lateinit var profileRepo: ProfileRepository
 
-    override fun bind(bus: BioEventBus, dao: BioDao, configRepo: ConfigRepository) {
-        this.bus = bus; this.dao = dao; this.configRepo = configRepo
+    override fun bind(bus: BioEventBus, dao: BioDao, configRepo: ConfigRepository, profileRepo: ProfileRepository) {
+        this.bus = bus; this.dao = dao; this.configRepo = configRepo; this.profileRepo = profileRepo
     }
 
     @Composable
@@ -73,6 +79,7 @@ class NutritionModule : BioModule {
         val currentView = LocalView.current
         val scope = rememberCoroutineScope()
         val config by configRepo.config.collectAsState()
+        val profile = profileRepo.collectProfile() ?: return
         val steps by bus.steps.collectAsState()
         val aiBridge = remember { AiBridge() }
 
@@ -102,7 +109,7 @@ class NutritionModule : BioModule {
         var newDishWeightG by remember { mutableStateOf("") }
         var portionGramsMap by remember { mutableStateOf<Map<Long, String>>(emptyMap()) }
 
-        var isVegeMode by remember { mutableStateOf(false) }
+        var isVegeMode by remember { mutableStateOf(profile.diet == Diet.VEGETARIAN) }
         var loadingFullMenu by remember { mutableStateOf(false) }
         var generatedMenu by remember { mutableStateOf<GeneratedFullDayMenu?>(null) }
 
@@ -245,10 +252,11 @@ class NutritionModule : BioModule {
             }
         }
 
-        val targetKcal = config.dailyTargetKcal(steps.stepsToday)
-        val targetProt = config.targetProteinG()
-        val targetFat = config.targetFatG()
-        val targetCarbs = config.targetCarbsG(steps.stepsToday)
+        val adjustmentKcal = DailyTargets.adjustmentFor(profile.goal, config.calorieAdjustmentKcal)
+        val targetKcal = DailyTargets.targetKcal(profile, steps.stepsToday, adjustmentKcal)
+        val targetProt = DailyTargets.macros(profile, 0, adjustmentKcal).proteinG
+        val targetFat = DailyTargets.macros(profile, 0, adjustmentKcal).fatG
+        val targetCarbs = DailyTargets.macros(profile, steps.stepsToday, adjustmentKcal).carbsG
 
         val eatenKcal = todayLogs.sumOf { it.calories }
         val eatenProt = todayLogs.sumOf { it.proteinG }
@@ -619,7 +627,7 @@ class NutritionModule : BioModule {
                 item {
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Cel na dzis (${config.heightCm} cm, ${config.currentWeightKg} -> ${config.targetWeightKg} kg, ${steps.stepsToday} kr.):", style = MaterialTheme.typography.titleSmall)
+                            Text("Cel na dzis (${profile.goal.label}, ${profile.heightCm} cm, ${profile.weightKg}${profile.targetWeightKg?.let { " -> $it" } ?: ""} kg, ${steps.stepsToday} kr.):", style = MaterialTheme.typography.titleSmall)
                             Text("Kalorie: $eatenKcal / $targetKcal kcal (Brakuje: $remKcal kcal)")
                             Text("Bialko: $eatenProt/${targetProt}g (-${remProt}g) | Wegle: $eatenCarbs/${targetCarbs}g (-${remCarbs}g) | Tluszcze: $eatenFat/${targetFat}g (-${remFat}g)")
                             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
@@ -844,6 +852,7 @@ class NutritionModule : BioModule {
                     PersistentBgChatTestCard(
                         todayKey = todayKey,
                         config = config,
+                        goal = ChatGoalContext(profile.goal.label, DailyTargets.targetKcal(profile, 6000, adjustmentKcal), targetProt),
                         configRepo = configRepo,
                         dao = dao,
                         aiBridge = aiBridge,

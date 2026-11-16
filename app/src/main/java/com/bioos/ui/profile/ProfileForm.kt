@@ -1,0 +1,150 @@
+package com.bioos.ui.profile
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.bioos.domain.profile.Diet
+import com.bioos.domain.profile.Equipment
+import com.bioos.domain.profile.Experience
+import com.bioos.domain.profile.Goal
+import com.bioos.domain.profile.ProfileDraft
+import com.bioos.domain.profile.ProfileField
+import com.bioos.domain.profile.ProfileValidation
+import com.bioos.domain.profile.ValidationError
+
+/**
+ * Wspólny formularz profilu (onboarding + edycja w ustawieniach). Brak ukrytych wartości domyślnych:
+ * wszystkie wybory zaczynają jako puste, a podpowiedzi (np. tempo) są widoczne i edytowalne.
+ */
+@Composable
+fun ProfileForm(
+    draft: ProfileDraft,
+    errors: List<ValidationError>,
+    onChange: (ProfileDraft) -> Unit
+) {
+    fun err(field: ProfileField) = errors.firstOrNull { it.field == field }?.message
+
+    @Composable
+    fun FieldError(field: ProfileField) {
+        err(field)?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+    }
+
+    @Composable
+    fun NumberField(
+        value: String, label: String, field: ProfileField, decimal: Boolean, modifier: Modifier = Modifier,
+        onValue: (String) -> Unit
+    ) {
+        OutlinedTextField(
+            value = value, onValueChange = onValue, label = { Text(label) },
+            keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),
+            isError = err(field) != null, singleLine = true, modifier = modifier
+        )
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Podstawowe dane", style = MaterialTheme.typography.titleMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NumberField(draft.age, "Wiek", ProfileField.AGE, false, Modifier.weight(1f)) { onChange(draft.copy(age = it)) }
+            NumberField(draft.height, "Wzrost (cm)", ProfileField.HEIGHT, false, Modifier.weight(1f)) { onChange(draft.copy(height = it)) }
+        }
+        FieldError(ProfileField.AGE); FieldError(ProfileField.HEIGHT)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NumberField(draft.weight, "Waga (kg)", ProfileField.WEIGHT, true, Modifier.weight(1f)) { onChange(draft.copy(weight = it)) }
+            NumberField(draft.targetWeight, "Waga docelowa (opcjonalnie)", ProfileField.TARGET_WEIGHT, true, Modifier.weight(1f)) { onChange(draft.copy(targetWeight = it)) }
+        }
+        FieldError(ProfileField.WEIGHT); FieldError(ProfileField.TARGET_WEIGHT)
+
+        Text("Cel", style = MaterialTheme.typography.titleMedium)
+        ChipRow(Goal.entries, draft.goal, { it.label }) { picked ->
+            // Podpowiedź tempa: wstawiamy tylko jeśli pole jest puste lub zawiera poprzednią podpowiedź.
+            val prev = draft.goal?.let { ProfileValidation.suggestedPace(it) }?.let(::paceText)
+            val keep = draft.pace.isNotBlank() && draft.pace != prev
+            val pace = if (picked == Goal.ENDURANCE) "" else if (keep) draft.pace else paceText(ProfileValidation.suggestedPace(picked))
+            onChange(draft.copy(goal = picked, pace = pace))
+        }
+        FieldError(ProfileField.GOAL)
+        if (draft.goal != null && draft.goal != Goal.ENDURANCE) {
+            NumberField(draft.pace, "Tempo zmiany masy (kg/tydz.)", ProfileField.PACE, true, Modifier.fillMaxWidth()) { onChange(draft.copy(pace = it)) }
+            Text(
+                "Podpowiedź startowa — możesz zmienić. Masa: ${ProfileValidation.MASS_PACE_MIN}–${ProfileValidation.MASS_PACE_MAX}, " +
+                    "redukcja: ${ProfileValidation.CUT_PACE_MIN}–${ProfileValidation.CUT_PACE_MAX} kg/tydz.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            FieldError(ProfileField.PACE)
+        }
+
+        Text("Trening", style = MaterialTheme.typography.titleMedium)
+        Text("Doświadczenie", style = MaterialTheme.typography.labelLarge)
+        ChipRow(Experience.entries, draft.experience, { it.label }) { onChange(draft.copy(experience = it)) }
+        FieldError(ProfileField.EXPERIENCE)
+        Text("Dni treningowe w tygodniu", style = MaterialTheme.typography.labelLarge)
+        ChipRow(ProfileValidation.TRAINING_DAYS_RANGE.toList(), draft.trainingDays, { "$it" }) { onChange(draft.copy(trainingDays = it)) }
+        FieldError(ProfileField.TRAINING_DAYS)
+        Text("Sprzęt", style = MaterialTheme.typography.labelLarge)
+        ChipRow(Equipment.entries, draft.equipment, { it.label }) { onChange(draft.copy(equipment = it)) }
+        FieldError(ProfileField.EQUIPMENT)
+        OutlinedTextField(
+            value = draft.injuries, onValueChange = { onChange(draft.copy(injuries = it)) },
+            label = { Text("Kontuzje / ograniczenia (opcjonalnie)") }, isError = err(ProfileField.INJURIES) != null,
+            modifier = Modifier.fillMaxWidth()
+        )
+        FieldError(ProfileField.INJURIES)
+        NumberField(draft.hrMax, "HRmax (BPM, opcjonalnie — puste = wzór z wieku)", ProfileField.HR_MAX, false, Modifier.fillMaxWidth()) { onChange(draft.copy(hrMax = it)) }
+        FieldError(ProfileField.HR_MAX)
+
+        Text("Żywienie", style = MaterialTheme.typography.titleMedium)
+        Text("Dieta", style = MaterialTheme.typography.labelLarge)
+        ChipRow(Diet.entries, draft.diet, { it.label }) { onChange(draft.copy(diet = it)) }
+        FieldError(ProfileField.DIET)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = draft.lactoseFree, onCheckedChange = { onChange(draft.copy(lactoseFree = it)) })
+            Text("Bez laktozy")
+        }
+        NumberField(draft.maxCookMinutes, "Maks. czas gotowania (min)", ProfileField.COOK_MINUTES, false, Modifier.fillMaxWidth()) { onChange(draft.copy(maxCookMinutes = it)) }
+        FieldError(ProfileField.COOK_MINUTES)
+
+        Text("Wykluczenia (twarde filtry — wpisz po przecinku)", style = MaterialTheme.typography.labelLarge)
+        OutlinedTextField(
+            value = draft.allergies, onValueChange = { onChange(draft.copy(allergies = it)) },
+            label = { Text("Alergie") }, modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = draft.wontEat, onValueChange = { onChange(draft.copy(wontEat = it)) },
+            label = { Text("Nie jem") }, modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = draft.dislikes, onValueChange = { onChange(draft.copy(dislikes = it)) },
+            label = { Text("Nie lubię") }, modifier = Modifier.fillMaxWidth()
+        )
+        FieldError(ProfileField.EXCLUSIONS)
+    }
+}
+
+@Composable
+private fun <T> ChipRow(options: List<T>, selected: T?, label: (T) -> String, onPick: (T) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        options.forEach { o ->
+            FilterChip(selected = selected == o, onClick = { onPick(o) }, label = { Text(label(o)) })
+        }
+    }
+}
+
+private fun paceText(v: Float): String =
+    if (v == v.toInt().toFloat()) v.toInt().toString() else v.toString()

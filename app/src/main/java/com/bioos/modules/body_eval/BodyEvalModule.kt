@@ -19,6 +19,10 @@ import com.bioos.core.config.ConfigRepository
 import com.bioos.core.module.BioModule
 import com.bioos.data.db.BioDao
 import com.bioos.data.db.BodyMeasurementEntity
+import com.bioos.data.profile.ProfileRepository
+import com.bioos.domain.cardio.HeartRateZones
+import com.bioos.domain.nutrition.DailyTargets
+import com.bioos.ui.profile.collectProfile
 import com.bioos.sensors.BioForegroundService
 import com.bioos.sensors.BodyReminderReceiver
 import kotlinx.coroutines.delay
@@ -35,11 +39,13 @@ class BodyEvalModule : BioModule {
     private lateinit var bus: BioEventBus
     private lateinit var dao: BioDao
     private lateinit var configRepo: ConfigRepository
+    private lateinit var profileRepo: ProfileRepository
 
-    override fun bind(bus: BioEventBus, dao: BioDao, configRepo: ConfigRepository) {
+    override fun bind(bus: BioEventBus, dao: BioDao, configRepo: ConfigRepository, profileRepo: ProfileRepository) {
         this.bus = bus
         this.dao = dao
         this.configRepo = configRepo
+        this.profileRepo = profileRepo
     }
 
     @Composable
@@ -48,6 +54,8 @@ class BodyEvalModule : BioModule {
         val scope = rememberCoroutineScope()
         val hr by bus.heartRate.collectAsState()
         val config by configRepo.config.collectAsState()
+        val profile = profileRepo.collectProfile() ?: return
+        val currentAdjustmentKcal = DailyTargets.adjustmentFor(profile.goal, config.calorieAdjustmentKcal)
         val history by dao.observeBodyMeasurements(limit = 20).collectAsState(initial = emptyList())
 
         val remPrefs = remember { context.getSharedPreferences("biogem_reminders", Context.MODE_PRIVATE) }
@@ -57,7 +65,7 @@ class BodyEvalModule : BioModule {
         var reminderMinText by remember { mutableStateOf(remPrefs.getInt("minute", 30).toString()) }
         var reminderStatus by remember { mutableStateOf("") }
 
-        var weightText by remember(config.currentWeightKg) { mutableStateOf(config.currentWeightKg.toString()) }
+        var weightText by remember(profile.weightKg) { mutableStateOf(profile.weightKg.toString()) }
         var waistText by remember { mutableStateOf("84.0") }
         var chestText by remember { mutableStateOf("104.0") }
         var bicepsText by remember { mutableStateOf("38.0") }
@@ -98,7 +106,7 @@ class BodyEvalModule : BioModule {
             evalRunning = false
         }
 
-        val recompositionAudit = remember(history, config.calorieAdjustmentKcal) {
+        val recompositionAudit = remember(history, currentAdjustmentKcal, profile.targetWeightKg) {
             if (history.size < 2) {
                 "Zapisz minimum 2 pomiary wagi i obwodów (np. co tydzień rano na czczo), aby aktywować automatyczny audyt Tłuszcz vs Mięśnie."
             } else {
@@ -115,7 +123,7 @@ class BodyEvalModule : BioModule {
                     weeklyKg in 0.12..0.40 && waistDiff < 0.8f ->
                         "IDEALNY PROGRES: Tempo +${"%.2f".format(weeklyKg)} kg/tydz., pas stabilny (${"%.1f".format(waistDiff)} cm), obwody mięśniowe +${"%.1f".format(muscleDiff)} cm."
                     weeklyKg < 0.05 ->
-                        "STAGNACJA MASY (${"%.2f".format(weeklyKg)} kg/tydz.): Jeśli chcesz iść w górę do ${config.targetWeightKg} kg, możesz dołożyć +150 kcal."
+                        "STAGNACJA MASY (${"%.2f".format(weeklyKg)} kg/tydz.): Jeśli chcesz iść w górę${profile.targetWeightKg?.let { " do $it kg" } ?: ""}, możesz dołożyć +150 kcal."
                     else ->
                         "Tempo zmiany wagi: ${"%.2f".format(weeklyKg)} kg/tydz. | Zmiana pasa: ${"%.1f".format(waistDiff)} cm."
                 }
@@ -150,7 +158,7 @@ class BodyEvalModule : BioModule {
                             TextButton(
                                 onClick = {
                                     val updated = config.copy(restingBpm = rhr, baselineRmssdMs = rmssd)
-                                    val (z2Min, z2Max) = updated.suggestedKarvonenZone2()
+                                    val (z2Min, z2Max) = HeartRateZones.zone2Karvonen(profile.ageYears, updated.restingBpm, profile.hrMaxBpm)
                                     configRepo.updateConfig(updated.copy(zone2MinBpm = z2Min, zone2MaxBpm = z2Max))
                                 }
                             ) {
@@ -186,18 +194,18 @@ class BodyEvalModule : BioModule {
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Strażnik Czystej Masy (Nadwyżka: ${config.calorieAdjustmentKcal} kcal)", style = MaterialTheme.typography.titleSmall)
+                        Text("Strażnik Czystej Masy (Korekta kalorii: $currentAdjustmentKcal kcal)", style = MaterialTheme.typography.titleSmall)
                         Text(recompositionAudit, style = MaterialTheme.typography.bodyMedium)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(
                                 onClick = {
-                                    configRepo.updateConfig(config.copy(calorieAdjustmentKcal = config.calorieAdjustmentKcal - 200))
+                                    configRepo.updateConfig(config.copy(calorieAdjustmentKcal = currentAdjustmentKcal - 200))
                                 },
                                 modifier = Modifier.weight(1f)
                             ) { Text("Korekta -200 kcal (Tnij tłuszcz)") }
                             OutlinedButton(
                                 onClick = {
-                                    configRepo.updateConfig(config.copy(calorieAdjustmentKcal = config.calorieAdjustmentKcal + 150))
+                                    configRepo.updateConfig(config.copy(calorieAdjustmentKcal = currentAdjustmentKcal + 150))
                                 },
                                 modifier = Modifier.weight(1f)
                             ) { Text("Korekta +150 kcal (Masa)") }
@@ -244,7 +252,7 @@ class BodyEvalModule : BioModule {
                 Spacer(Modifier.height(6.dp))
                 Button(
                     onClick = {
-                        val w = weightText.replace(",", ".").toFloatOrNull() ?: config.currentWeightKg
+                        val w = weightText.replace(",", ".").toFloatOrNull() ?: profile.weightKg
                         val waist = waistText.replace(",", ".").toFloatOrNull() ?: 84f
                         val chest = chestText.replace(",", ".").toFloatOrNull() ?: 104f
                         val bic = bicepsText.replace(",", ".").toFloatOrNull() ?: 38f
@@ -260,7 +268,7 @@ class BodyEvalModule : BioModule {
                                     morningRmssdMs = evalMeasuredRmssd ?: hr.rmssdMs?.toFloat()
                                 )
                             )
-                            configRepo.updateConfig(config.copy(currentWeightKg = w))
+                            profileRepo.updateWeight(w)
                         }
                     },
                     modifier = Modifier.fillMaxWidth()

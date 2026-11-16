@@ -9,6 +9,8 @@ import com.bioos.data.db.BioDao
 import com.bioos.data.db.NutritionLogEntity
 import com.bioos.data.db.SavedDishEntity
 import com.bioos.data.db.SessionType
+import com.bioos.domain.nutrition.DailyTargets
+import com.bioos.domain.profile.UserProfile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -164,7 +166,7 @@ object AiPayloadBuilder {
         return result.ifEmpty { listOf(rawRecipe.trim()) }
     }
 
-    suspend fun buildSanitizedJson(dao: BioDao, config: UserProfileConfig, stepsToday: Int, rhythmJumps: Int): String = withContext(Dispatchers.IO) {
+    suspend fun buildSanitizedJson(dao: BioDao, config: UserProfileConfig, profile: UserProfile, stepsToday: Int, rhythmJumps: Int): String = withContext(Dispatchers.IO) {
         try {
             val dateFmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
             val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
@@ -174,12 +176,14 @@ object AiPayloadBuilder {
 
             val root = JSONObject()
             root.put("profile", JSONObject().apply {
-                put("heightCm", config.heightCm); put("ageYears", config.ageYears)
-                put("currentWeightKg", config.currentWeightKg.toDouble()); put("targetWeightKg", config.targetWeightKg.toDouble())
+                put("heightCm", profile.heightCm); put("ageYears", profile.ageYears)
+                put("currentWeightKg", profile.weightKg.toDouble())
+                profile.targetWeightKg?.let { put("targetWeightKg", it.toDouble()) }
+                put("goal", profile.goal.name)
                 put("restingBpm", config.restingBpm); put("baselineRmssdMs", config.baselineRmssdMs.toDouble())
                 put("zone2TargetBpm", "${config.zone2MinBpm}-${config.zone2MaxBpm}")
                 put("stepsToday", stepsToday); put("rhythmJumpsDetectedToday", rhythmJumps)
-                put("dailyTargetKcal", config.dailyTargetKcal(stepsToday))
+                put("dailyTargetKcal", DailyTargets.targetKcal(profile, stepsToday, DailyTargets.adjustmentFor(profile.goal, config.calorieAdjustmentKcal)))
                 put("jointNote", "Ochrona kolan — preferowane cwiczenia biodrowe (RDL, Hip Thrust, uginanie nog)")
             })
 
@@ -374,6 +378,9 @@ object AiPayloadBuilder {
     }
 }
 
+/** Cel dnia przekazywany do promptu czatu — liczby wylicza kod (DailyTargets), nie model. */
+data class ChatGoalContext(val goalLabel: String, val targetKcal: Int, val targetProteinG: Int)
+
 class AiBridge {
     /**
      * Prowadzi rozmowe w TYM SAMYM watku czatu (pamieta wszystkie wczesniejsze wiadomosci nawet po godzinach przerwy!).
@@ -381,7 +388,7 @@ class AiBridge {
     suspend fun continuePersistentVoiceChat(
         chatHistory: List<com.bioos.sensors.PersistentChatMessage>,
         newUserMessage: String,
-        config: UserProfileConfig,
+        goal: ChatGoalContext,
         provider: AiProvider,
         model: String,
         apiKey: String,
@@ -389,7 +396,7 @@ class AiBridge {
     ): String = withContext(Dispatchers.IO) {
         val sys = "Jestes osobistym, glosowym asystentem dietetyczno-treningowym w aplikacji BIOGem PRO. " +
             "Kontynuujesz TEN SAM watek rozmowy z uzytkownikiem w ciagu dnia. " +
-            "Cel uzytkownika: ${config.dailyTargetKcal(6000)} kcal, ${config.targetProteinG()}g bialka, budowa czystej masy i ochrona kolan oraz serca. " +
+            "Cel uzytkownika (${goal.goalLabel}): ${goal.targetKcal} kcal, ${goal.targetProteinG}g bialka. Liczby sa z aplikacji — nie licz kalorii ani makro samodzielnie. " +
             "Odpowiadaj konkretnie, naturalnie i zwiezle po polsku (1-3 zdania, poniewaz Twoja odpowiedz jest czytana na glos przez syntezator mowy). " +
             "Pamietaj wszystkie produkty i posilki, o ktorych uzytkownik wspominal we wczesniejszych wiadomosciach tego czatu."
 

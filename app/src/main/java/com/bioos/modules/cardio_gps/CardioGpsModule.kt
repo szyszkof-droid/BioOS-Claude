@@ -31,6 +31,9 @@ import com.bioos.data.db.BioDao
 import com.bioos.data.db.SessionType
 import com.bioos.data.db.TelemetryPointEntity
 import com.bioos.data.db.WorkoutSessionEntity
+import com.bioos.data.profile.ProfileRepository
+import com.bioos.domain.cardio.HeartRateZones
+import com.bioos.ui.profile.collectProfile
 import com.bioos.sensors.BioForegroundService
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
@@ -48,11 +51,13 @@ class CardioGpsModule : BioModule {
     private lateinit var bus: BioEventBus
     private lateinit var dao: BioDao
     private lateinit var configRepo: ConfigRepository
+    private lateinit var profileRepo: ProfileRepository
 
-    override fun bind(bus: BioEventBus, dao: BioDao, configRepo: ConfigRepository) {
+    override fun bind(bus: BioEventBus, dao: BioDao, configRepo: ConfigRepository, profileRepo: ProfileRepository) {
         this.bus = bus
         this.dao = dao
         this.configRepo = configRepo
+        this.profileRepo = profileRepo
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -66,6 +71,7 @@ class CardioGpsModule : BioModule {
         val gps by bus.gps.collectAsState()
         val steps by bus.steps.collectAsState()
         val config by configRepo.config.collectAsState()
+        val profile = profileRepo.collectProfile() ?: return
 
         var activeSessionId by remember { mutableStateOf<Long?>(null) }
         var followGps by remember { mutableStateOf(true) }
@@ -87,7 +93,7 @@ class CardioGpsModule : BioModule {
         val totalDistanceMeters = remember(points) { computeTotalDistance(points) }
         val isFresh = hr.isFresh(nowMs)
         val liveBpm = if (isFresh) hr.bpm else null
-        val (karvonenMin, karvonenMax) = config.suggestedKarvonenZone2()
+        val (karvonenMin, karvonenMax) = HeartRateZones.zone2Karvonen(profile.ageYears, config.restingBpm, profile.hrMaxBpm)
 
         val mapView = remember {
             MapView(context).apply {

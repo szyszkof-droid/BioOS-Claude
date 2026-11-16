@@ -9,6 +9,7 @@ import com.bioos.core.bus.BioEventBus
 import com.bioos.core.config.ConfigRepository
 import com.bioos.core.module.BioModule
 import com.bioos.data.db.BioDao
+import com.bioos.data.profile.ProfileRepository
 
 class TemplateModule : BioModule {
     override val id = "template_example"
@@ -18,7 +19,7 @@ class TemplateModule : BioModule {
     private lateinit var dao: BioDao
     private lateinit var configRepo: ConfigRepository
 
-    override fun bind(bus: BioEventBus, dao: BioDao, configRepo: ConfigRepository) {
+    override fun bind(bus: BioEventBus, dao: BioDao, configRepo: ConfigRepository, profileRepo: ProfileRepository) {
         this.bus = bus
         this.dao = dao
         this.configRepo = configRepo

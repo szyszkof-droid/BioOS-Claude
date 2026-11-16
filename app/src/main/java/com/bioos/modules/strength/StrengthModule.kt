@@ -31,6 +31,8 @@ import com.bioos.data.db.BodyMeasurementEntity
 import com.bioos.data.db.SessionType
 import com.bioos.data.db.StrengthSetEntity
 import com.bioos.data.db.WorkoutSessionEntity
+import com.bioos.data.profile.ProfileRepository
+import com.bioos.ui.profile.collectProfile
 import com.bioos.sensors.BioForegroundService
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
@@ -56,9 +58,10 @@ class StrengthModule : BioModule {
     private lateinit var bus: BioEventBus
     private lateinit var dao: BioDao
     private lateinit var configRepo: ConfigRepository
+    private lateinit var profileRepo: ProfileRepository
 
-    override fun bind(bus: BioEventBus, dao: BioDao, configRepo: ConfigRepository) {
-        this.bus = bus; this.dao = dao; this.configRepo = configRepo
+    override fun bind(bus: BioEventBus, dao: BioDao, configRepo: ConfigRepository, profileRepo: ProfileRepository) {
+        this.bus = bus; this.dao = dao; this.configRepo = configRepo; this.profileRepo = profileRepo
     }
 
     // Zamienniki dobrane tak, aby NIE obciazaly stawow kolanowych (ruch z biodra i tylnej tasmy)
@@ -125,6 +128,7 @@ class StrengthModule : BioModule {
         val scope = rememberCoroutineScope()
         val hr by bus.heartRate.collectAsState()
         val config by configRepo.config.collectAsState()
+        val profile = profileRepo.collectProfile() ?: return
         val favorites by configRepo.favoriteExercises.collectAsState()
 
         val allSessions by dao.observeSessionsByType(SessionType.STRENGTH, limit = 40).collectAsState(initial = emptyList())
@@ -213,7 +217,7 @@ class StrengthModule : BioModule {
             }
         }
 
-        LaunchedEffect(selectedPlanName, bodyHistory, manualSwaps, config.currentWeightKg) {
+        LaunchedEffect(selectedPlanName, bodyHistory, manualSwaps, profile.weightKg) {
             val (priorityNote, chestPriority, armsPriority) = analyzeBodyMeasurements(bodyHistory)
             bodyPrioritySummary = priorityNote
 
@@ -238,7 +242,7 @@ class StrengthModule : BioModule {
                 }
 
                 val prev = dao.getLastSetForExercise(finalEx)
-                val (targetW, targetR, progReason) = computeTargetWeightAndReps(finalEx, prev, config.currentWeightKg, swappedFrom)
+                val (targetW, targetR, progReason) = computeTargetWeightAndReps(finalEx, prev, profile.weightKg, swappedFrom)
 
                 val isChestEx = "Wyciskanie" in finalEx || "Rozpiętki" in finalEx
                 val isArmEx = "Uginanie ramion" in finalEx || "młotkowe" in finalEx || "Wiosłowanie" in finalEx
@@ -297,7 +301,7 @@ class StrengthModule : BioModule {
                     repsText = planMatch.targetReps.toString()
                     autoProgressionNote = planMatch.reasonNote
                 } else {
-                    val (w, r, note) = computeTargetWeightAndReps(clean, prev, config.currentWeightKg, null)
+                    val (w, r, note) = computeTargetWeightAndReps(clean, prev, profile.weightKg, null)
                     weightText = "%.1f".format(Locale.US, w)
                     repsText = r.toString()
                     autoProgressionNote = note

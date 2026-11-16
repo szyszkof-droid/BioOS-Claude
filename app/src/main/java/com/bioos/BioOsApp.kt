@@ -5,6 +5,10 @@ import com.bioos.core.bus.BioEventBus
 import com.bioos.core.config.ConfigRepository
 import com.bioos.data.db.BioDatabase
 import com.bioos.data.db.DbBackup
+import com.bioos.data.profile.ProfileRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import org.osmdroid.config.Configuration
 
 class BioOsApp : Application() {
@@ -14,6 +18,10 @@ class BioOsApp : Application() {
         private set
     lateinit var configRepository: ConfigRepository
         private set
+    lateinit var profileRepository: ProfileRepository
+        private set
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun onCreate() {
         super.onCreate()
@@ -23,5 +31,6 @@ class BioOsApp : Application() {
         DbBackup.exportIfNeeded(this)
         database = BioDatabase.getInstance(this)
         configRepository = ConfigRepository(this)
+        profileRepository = ProfileRepository(database, appScope)
     }
 }

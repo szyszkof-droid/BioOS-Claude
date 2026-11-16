@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.bioos.core.ai.AiBridge
+import com.bioos.core.ai.ChatGoalContext
 import com.bioos.core.config.AiProvider
 import com.bioos.core.config.ConfigRepository
 import com.bioos.core.config.UserProfileConfig
@@ -37,6 +38,7 @@ import java.util.Locale
 fun PersistentBgChatTestCard(
     todayKey: String,
     config: UserProfileConfig,
+    goal: ChatGoalContext,
     configRepo: ConfigRepository,
     dao: BioDao,
     aiBridge: AiBridge,
@@ -54,6 +56,7 @@ fun PersistentBgChatTestCard(
 
     val latestHistory by rememberUpdatedState(chatHistory)
     val latestConfig by rememberUpdatedState(config)
+    val latestGoal by rememberUpdatedState(goal)
 
     fun updateAndSaveHistory(newList: List<PersistentChatMessage>) {
         chatHistory = newList
@@ -89,7 +92,7 @@ fun PersistentBgChatTestCard(
                     val aiReply = aiBridge.continuePersistentVoiceChat(
                         chatHistory = updatedWithUser,
                         newUserMessage = userSpeech,
-                        config = cfg,
+                        goal = latestGoal,
                         provider = cfg.aiProvider,
                         model = cfg.activeModelName(),
                         apiKey = apiKey,
@@ -225,7 +228,7 @@ fun PersistentBgChatTestCard(
                             val groqBackup = configRepo.getApiKey(AiProvider.GROQ)
                             val updated = chatHistory + PersistentChatMessage("user", txt)
                             updateAndSaveHistory(updated)
-                            val reply = aiBridge.continuePersistentVoiceChat(updated, txt, config, config.aiProvider, config.activeModelName(), apiKey, groqBackup)
+                            val reply = aiBridge.continuePersistentVoiceChat(updated, txt, goal, config.aiProvider, config.activeModelName(), apiKey, groqBackup)
                             updateAndSaveHistory(updated + PersistentChatMessage("assistant", reply))
                             busyAction = false
                         }

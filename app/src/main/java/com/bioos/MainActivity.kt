@@ -44,6 +44,12 @@ import com.bioos.core.config.AiProvider
 import com.bioos.core.config.ConfigRepository
 import com.bioos.core.module.ModuleRegistry
 import com.bioos.data.db.BioDao
+import com.bioos.data.profile.ProfileRepository
+import com.bioos.data.profile.ProfileState
+import com.bioos.domain.nutrition.DailyTargets
+import com.bioos.ui.profile.OnboardingScreen
+import com.bioos.ui.profile.ProfileSettingsSection
+import com.bioos.ui.profile.collectProfile
 import com.bioos.sensors.BioForegroundService
 import com.bioos.sensors.VoiceCueHelper
 import kotlinx.coroutines.delay
@@ -61,13 +67,26 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Bramka profilu: onboarding tylko gdy profil nie istnieje; reszta aplikacji dopiero po jego zapisaniu. */
 @Composable
 fun BioOsRootApp(app: BioOsApp) {
+    val profileState by app.profileRepository.state.collectAsState()
+    when (profileState) {
+        ProfileState.Loading -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        ProfileState.Missing -> OnboardingScreen(app.profileRepository, app.configRepository)
+        is ProfileState.Ready -> BioOsMainApp(app)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BioOsMainApp(app: BioOsApp) {
     val context = LocalContext.current
     val modules = remember {
         ModuleRegistry.createModules().onEach {
-            it.bind(app.eventBus, app.database.bioDao(), app.configRepository)
+            it.bind(app.eventBus, app.database.bioDao(), app.configRepository, app.profileRepository)
         }
     }
     val hr by app.eventBus.heartRate.collectAsState()
@@ -155,17 +174,18 @@ fun BioOsRootApp(app: BioOsApp) {
         Box(modifier = Modifier.padding(innerPadding)) {
             when {
                 selectedTab < modules.size -> modules[selectedTab].RenderScreen()
-                selectedTab == modules.size -> AiCoachScreen(app.database.bioDao(), app.configRepository, app.eventBus)
-                else -> SettingsScreen(app.configRepository)
+                selectedTab == modules.size -> AiCoachScreen(app.database.bioDao(), app.configRepository, app.profileRepository, app.eventBus)
+                else -> SettingsScreen(app.configRepository, app.profileRepository)
             }
         }
     }
 }
 
 @Composable
-fun AiCoachScreen(dao: BioDao, configRepo: ConfigRepository, bus: BioEventBus) {
+fun AiCoachScreen(dao: BioDao, configRepo: ConfigRepository, profileRepo: ProfileRepository, bus: BioEventBus) {
     val scope = rememberCoroutineScope()
     val config by configRepo.config.collectAsState()
+    val profile = profileRepo.collectProfile() ?: return
     val steps by bus.steps.collectAsState()
     val hr by bus.heartRate.collectAsState()
     val bridge = remember { AiBridge() }
@@ -182,7 +202,7 @@ fun AiCoachScreen(dao: BioDao, configRepo: ConfigRepository, bus: BioEventBus) {
         OutlinedTextField(value = question, onValueChange = { question = it }, label = { Text("Pytanie / cel konsultacji") }, modifier = Modifier.fillMaxWidth())
 
         Button(
-            onClick = { scope.launch { jsonPreview = AiPayloadBuilder.buildSanitizedJson(dao, config, steps.stepsToday, hr.rhythmJumpsCount) } },
+            onClick = { scope.launch { jsonPreview = AiPayloadBuilder.buildSanitizedJson(dao, config, profile, steps.stepsToday, hr.rhythmJumpsCount) } },
             modifier = Modifier.fillMaxWidth()
         ) { Text("1. Przygotuj podglad danych (Cialo + Dieta + Sila + Sen)") }
 
@@ -207,10 +227,11 @@ fun AiCoachScreen(dao: BioDao, configRepo: ConfigRepository, bus: BioEventBus) {
 }
 
 @Composable
-fun SettingsScreen(configRepo: ConfigRepository) {
+fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val config by configRepo.config.collectAsState()
+    val profile = profileRepo.collectProfile() ?: return
     val aiBridge = remember { AiBridge() }
     val ttsTester = remember { VoiceCueHelper(context) }
     var ttsNote by remember { mutableStateOf("Sprawdzanie silnika mowy...") }
@@ -227,12 +248,8 @@ fun SettingsScreen(configRepo: ConfigRepository) {
     val groqPresets = remember { listOf("meta-llama/llama-4-scout-17b-16e-instruct", "llama-3.3-70b-versatile", "qwen/qwen3.8-27b") }
     val openAiPresets = remember { listOf("gpt-6-luna", "gpt-5-mini", "gpt-4o") }
 
-    var height by remember(config) { mutableStateOf(config.heightCm.toString()) }
-    var age by remember(config) { mutableStateOf(config.ageYears.toString()) }
-    var weight by remember(config) { mutableStateOf(config.currentWeightKg.toString()) }
-    var targetWeight by remember(config) { mutableStateOf(config.targetWeightKg.toString()) }
     var rhr by remember(config) { mutableStateOf(config.restingBpm.toString()) }
-    var calAdj by remember(config) { mutableStateOf(config.calorieAdjustmentKcal.toString()) }
+    var calAdj by remember(config) { mutableStateOf(config.calorieAdjustmentKcal?.toString() ?: "") }
     var z2Min by remember(config) { mutableStateOf(config.zone2MinBpm.toString()) }
     var z2Max by remember(config) { mutableStateOf(config.zone2MaxBpm.toString()) }
     var restGate by remember(config) { mutableStateOf(config.strengthRestGateBpm.toString()) }
@@ -258,15 +275,17 @@ fun SettingsScreen(configRepo: ConfigRepository) {
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Ustawienia BIOGem PRO", style = MaterialTheme.typography.titleLarge)
 
+        ProfileSettingsSection(profile, profileRepo, configRepo)
+
+        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+        Text("Tetno i kalorie", style = MaterialTheme.typography.titleMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(value = height, onValueChange = { height = it }, label = { Text("Wzrost (cm)") }, modifier = Modifier.weight(1f))
-            OutlinedTextField(value = age, onValueChange = { age = it }, label = { Text("Wiek") }, modifier = Modifier.weight(1f))
             OutlinedTextField(value = rhr, onValueChange = { rhr = it }, label = { Text("Spoczynkowe BPM") }, modifier = Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(value = weight, onValueChange = { weight = it }, label = { Text("Waga (kg)") }, modifier = Modifier.weight(1f))
-            OutlinedTextField(value = targetWeight, onValueChange = { targetWeight = it }, label = { Text("Cel (kg)") }, modifier = Modifier.weight(1f))
-            OutlinedTextField(value = calAdj, onValueChange = { calAdj = it }, label = { Text("Nadwyzka kcal") }, modifier = Modifier.weight(1f))
+            OutlinedTextField(
+                value = calAdj, onValueChange = { calAdj = it },
+                label = { Text("Korekta kcal (puste = domyslna dla celu: ${DailyTargets.interimAdjustmentKcal(profile.goal)})") },
+                modifier = Modifier.weight(1f)
+            )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(value = z2Min, onValueChange = { z2Min = it }, label = { Text("Strefa 2 Min") }, modifier = Modifier.weight(1f))
@@ -370,12 +389,8 @@ fun SettingsScreen(configRepo: ConfigRepository) {
         Button(
             onClick = {
                 val updated = config.copy(
-                    heightCm = height.toIntOrNull() ?: config.heightCm,
-                    ageYears = age.toIntOrNull() ?: config.ageYears,
                     restingBpm = rhr.toIntOrNull() ?: config.restingBpm,
-                    currentWeightKg = weight.replace(",", ".").toFloatOrNull() ?: config.currentWeightKg,
-                    targetWeightKg = targetWeight.replace(",", ".").toFloatOrNull() ?: config.targetWeightKg,
-                    calorieAdjustmentKcal = calAdj.toIntOrNull() ?: config.calorieAdjustmentKcal,
+                    calorieAdjustmentKcal = if (calAdj.isBlank()) null else calAdj.trim().toIntOrNull() ?: config.calorieAdjustmentKcal,
                     zone2MinBpm = z2Min.toIntOrNull() ?: config.zone2MinBpm,
                     zone2MaxBpm = z2Max.toIntOrNull() ?: config.zone2MaxBpm,
                     strengthRestGateBpm = restGate.toIntOrNull() ?: config.strengthRestGateBpm,

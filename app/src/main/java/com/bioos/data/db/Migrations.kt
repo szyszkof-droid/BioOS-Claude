@@ -65,5 +65,12 @@ object Migrations {
         }
     }
 
-    val ALL: Array<Migration> = arrayOf(MIG_3_7, MIG_4_7, MIG_5_7, MIG_6_7, MIG_7_8)
+    val MIG_8_9 = object : Migration(8, 9) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            MigrationSql.V8_TO_V9.forEach { db.execSQL(it) }
+        }
+    }
+
+    // Starsze wersje (3..6) migrują do 7, a dalej łańcuchem 7→8→9 (Room składa ścieżkę sam).
+    val ALL: Array<Migration> = arrayOf(MIG_3_7, MIG_4_7, MIG_5_7, MIG_6_7, MIG_7_8, MIG_8_9)
 }

@@ -2,6 +2,7 @@ package com.bioos.data.db
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
@@ -93,4 +94,23 @@ interface BioDao {
 
     @Query("SELECT * FROM body_metrics ORDER BY timestampMs DESC LIMIT :limit")
     suspend fun getRecentBodyMeasurements(limit: Int = 14): List<BodyMeasurementEntity>
+
+    // Profil użytkownika (jeden wiersz, id = 1) i wykluczenia żywieniowe
+    @Query("SELECT * FROM user_profile WHERE id = 1")
+    suspend fun getProfile(): UserProfileEntity?
+
+    @Query("SELECT * FROM food_exclusions ORDER BY id ASC")
+    suspend fun getFoodExclusions(): List<FoodExclusionEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertProfile(profile: UserProfileEntity)
+
+    @Query("DELETE FROM food_exclusions")
+    suspend fun clearFoodExclusions()
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertFoodExclusions(items: List<FoodExclusionEntity>)
+
+    @Query("UPDATE user_profile SET weightKg = :weightKg, updatedAtMs = :nowMs WHERE id = 1")
+    suspend fun updateProfileWeight(weightKg: Float, nowMs: Long)
 }

@@ -4,9 +4,12 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import com.bioos.domain.profile.ProfileDraft
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+private const val KEY_CALORIE_ADJ = "calorie_adj_kcal"
 
 class ConfigRepository(context: Context) {
 
@@ -59,13 +62,9 @@ class ConfigRepository(context: Context) {
         val providerName = prefs.getString("ai_provider", AiProvider.GROQ.name) ?: AiProvider.GROQ.name
         val provider = runCatching { AiProvider.valueOf(providerName) }.getOrDefault(AiProvider.GROQ)
         return UserProfileConfig(
-            heightCm = prefs.getInt("height_cm", 180),
-            ageYears = prefs.getInt("age_years", 32),
-            currentWeightKg = prefs.getFloat("current_weight_kg", 78.0f),
-            targetWeightKg = prefs.getFloat("target_weight_kg", 88.0f),
             restingBpm = prefs.getInt("resting_bpm", 64),
             baselineRmssdMs = prefs.getFloat("baseline_rmssd_ms", 42.0f),
-            calorieAdjustmentKcal = prefs.getInt("calorie_adj_kcal", 300),
+            calorieAdjustmentKcal = if (prefs.contains(KEY_CALORIE_ADJ)) prefs.getInt(KEY_CALORIE_ADJ, 0) else null,
             zone2MinBpm = prefs.getInt("zone2_min_bpm", 110),
             zone2MaxBpm = prefs.getInt("zone2_max_bpm", 128),
             strengthRestGateBpm = prefs.getInt("strength_rest_gate_bpm", 118),
@@ -78,15 +77,42 @@ class ConfigRepository(context: Context) {
         )
     }
 
-    fun updateConfig(newConfig: UserProfileConfig) {
+    /**
+     * Podpowiedzi z poprzedniej wersji (dane osobowe zapisane kiedyś w ustawieniach) — TYLKO jeśli
+     * użytkownik faktycznie je kiedyś zapisał. Brak klucza = brak podpowiedzi (żadnych ukrytych domyślnych).
+     * Wynik trafia do formularza onboardingu jako wartości do potwierdzenia.
+     */
+    fun legacyProfileHints(): ProfileDraft {
+        fun int(key: String) = if (prefs.contains(key)) prefs.getInt(key, 0).toString() else ""
+        fun float(key: String) = if (prefs.contains(key)) formatKg(prefs.getFloat(key, 0f)) else ""
+        return ProfileDraft(
+            age = int("age_years"),
+            height = int("height_cm"),
+            weight = float("current_weight_kg"),
+            targetWeight = float("target_weight_kg")
+        )
+    }
+
+    /** Po zapisaniu profilu stare klucze są zbędne (źródłem prawdy jest Room); usuwamy też stare nadpisanie kalorii. */
+    fun clearLegacyProfileKeys() {
         prefs.edit()
-            .putInt("height_cm", newConfig.heightCm)
-            .putInt("age_years", newConfig.ageYears)
-            .putFloat("current_weight_kg", newConfig.currentWeightKg)
-            .putFloat("target_weight_kg", newConfig.targetWeightKg)
+            .remove("height_cm").remove("age_years")
+            .remove("current_weight_kg").remove("target_weight_kg")
+            .remove(KEY_CALORIE_ADJ)
+            .apply()
+        _config.value = _config.value.copy(calorieAdjustmentKcal = null)
+    }
+
+    private fun formatKg(v: Float): String = if (v == v.toInt().toFloat()) v.toInt().toString() else v.toString()
+
+    fun updateConfig(newConfig: UserProfileConfig) {
+        val editor = prefs.edit()
+        newConfig.calorieAdjustmentKcal
+            ?.let { editor.putInt(KEY_CALORIE_ADJ, it) }
+            ?: editor.remove(KEY_CALORIE_ADJ)
+        editor
             .putInt("resting_bpm", newConfig.restingBpm)
             .putFloat("baseline_rmssd_ms", newConfig.baselineRmssdMs)
-            .putInt("calorie_adj_kcal", newConfig.calorieAdjustmentKcal)
             .putInt("zone2_min_bpm", newConfig.zone2MinBpm)
             .putInt("zone2_max_bpm", newConfig.zone2MaxBpm)
             .putInt("strength_rest_gate_bpm", newConfig.strengthRestGateBpm)
