@@ -185,3 +185,48 @@ data class CalorieTargetStateEntity(
 
 /** Wynik zapytania: suma kcal z dnia (nie jest tabelą). */
 data class DayKcalRow(val dayKey: String, val kcal: Int)
+
+/** Aktywny plan siłowy (jeden wiersz, id = 1). [nextDayIndex] = który dzień planu jest następny (rotacja). */
+@Entity(tableName = "training_plan")
+data class TrainingPlanEntity(
+    @PrimaryKey val id: Int = 1,
+    val createdAtMs: Long,
+    val splitType: String,
+    val nextDayIndex: Int,
+    /** Podpis ustawień profilu, z których plan wygenerowano (do podpowiedzi „plan jest nieaktualny”). */
+    val signature: String
+)
+
+@Entity(
+    tableName = "plan_day",
+    foreignKeys = [ForeignKey(entity = TrainingPlanEntity::class, parentColumns = ["id"], childColumns = ["planId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("planId")]
+)
+data class PlanDayEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val planId: Int = 1,
+    val dayIndex: Int,
+    val name: String
+)
+
+@Entity(
+    tableName = "plan_item",
+    foreignKeys = [ForeignKey(entity = PlanDayEntity::class, parentColumns = ["id"], childColumns = ["dayId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("dayId")]
+)
+data class PlanItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val dayId: Long,
+    val position: Int,
+    val exerciseId: String,
+    val groupName: String
+)
+
+/** Blok treningowy (narastanie + deload), jeden wiersz (id = 1). */
+@Entity(tableName = "training_block")
+data class TrainingBlockEntity(
+    @PrimaryKey val id: Int = 1,
+    val startDayKey: String,
+    val accumulationWeeks: Int,
+    val deloadStartDayKey: String?
+)

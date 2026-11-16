@@ -93,7 +93,7 @@ fun BioOsMainApp(app: BioOsApp) {
     val context = LocalContext.current
     val modules = remember {
         ModuleRegistry.createModules().onEach {
-            it.bind(app.eventBus, app.database.bioDao(), app.configRepository, app.profileRepository, app.calorieTargets)
+            it.bind(app.eventBus, app.database.bioDao(), app.configRepository, app.profileRepository, app.calorieTargets, app.trainingService)
         }
     }
     val hr by app.eventBus.heartRate.collectAsState()

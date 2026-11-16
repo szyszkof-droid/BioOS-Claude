@@ -143,4 +143,38 @@ interface BioDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertCalorieTargetState(state: CalorieTargetStateEntity)
+
+    // Plan siłowy (plan → dni → pozycje; kasowanie planu kaskadowo usuwa dni i pozycje)
+    @Query("SELECT * FROM training_plan WHERE id = 1")
+    suspend fun getTrainingPlan(): TrainingPlanEntity?
+
+    @Query("SELECT * FROM plan_day WHERE planId = 1 ORDER BY dayIndex ASC")
+    suspend fun getPlanDays(): List<PlanDayEntity>
+
+    @Query("SELECT * FROM plan_item ORDER BY dayId ASC, position ASC")
+    suspend fun getPlanItems(): List<PlanItemEntity>
+
+    @Query("DELETE FROM training_plan")
+    suspend fun deleteTrainingPlan()
+
+    @Insert
+    suspend fun insertTrainingPlan(plan: TrainingPlanEntity)
+
+    @Insert
+    suspend fun insertPlanDay(day: PlanDayEntity): Long
+
+    @Insert
+    suspend fun insertPlanItems(items: List<PlanItemEntity>)
+
+    @Query("UPDATE plan_item SET exerciseId = :exerciseId WHERE position = :position AND dayId = (SELECT id FROM plan_day WHERE planId = 1 AND dayIndex = :dayIndex)")
+    suspend fun updatePlanItemExercise(dayIndex: Int, position: Int, exerciseId: String)
+
+    @Query("UPDATE training_plan SET nextDayIndex = :nextDayIndex WHERE id = 1")
+    suspend fun updateNextPlanDay(nextDayIndex: Int)
+
+    @Query("SELECT * FROM training_block WHERE id = 1")
+    suspend fun getTrainingBlock(): TrainingBlockEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTrainingBlock(block: TrainingBlockEntity)
 }

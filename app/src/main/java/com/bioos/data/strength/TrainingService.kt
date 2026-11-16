@@ -1,0 +1,165 @@
+package com.bioos.data.strength
+
+import com.bioos.core.log.BioLog
+import com.bioos.data.profile.ProfileRepository
+import com.bioos.data.profile.ProfileState
+import com.bioos.domain.nutrition.DayKeys
+import com.bioos.domain.profile.UserProfile
+import com.bioos.domain.strength.ExerciseCatalog
+import com.bioos.domain.strength.ExerciseRef
+import com.bioos.domain.strength.FatigueDetector
+import com.bioos.domain.strength.Mesocycle
+import com.bioos.domain.strength.PlanEditor
+import com.bioos.domain.strength.PlanGenerator
+import com.bioos.domain.strength.PlanInputs
+import com.bioos.domain.strength.PlannedExercise
+import com.bioos.domain.strength.SessionGrouper
+import com.bioos.domain.strength.WeekInfo
+import com.bioos.domain.strength.WorkoutBuilder
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/** Stan planu: [Loading] do pierwszego odczytu, [None] = plan jeszcze nie wygenerowany (nic nie powstaje bez kliknięcia). */
+sealed interface PlanState {
+    data object Loading : PlanState
+    data object None : PlanState
+    data class Ready(val stored: StoredPlan) : PlanState
+}
+
+/**
+ * Jedyne miejsce, które zapisuje plan siłowy i blok treningowy oraz buduje trening dnia.
+ * Zapisy są serializowane i nieanulowalne (wyjście z ekranu nie cofa zmian), a każdy wynik jest jawny dla UI.
+ */
+class TrainingService(
+    private val source: TrainingDataSource,
+    private val profileRepo: ProfileRepository,
+    scope: CoroutineScope,
+    private val clock: () -> Long = System::currentTimeMillis
+) {
+    private val mutex = Mutex()
+
+    private val _plan = MutableStateFlow<PlanState>(PlanState.Loading)
+    val plan: StateFlow<PlanState> = _plan.asStateFlow()
+
+    private val _week = MutableStateFlow<WeekInfo?>(null)
+    val week: StateFlow<WeekInfo?> = _week.asStateFlow()
+
+    init {
+        scope.launch(Dispatchers.IO) { mutex.withLock { reloadPlan() } }
+    }
+
+    sealed interface GenerateOutcome {
+        data class Created(val notes: List<String>) : GenerateOutcome
+        data class Failed(val message: String) : GenerateOutcome
+    }
+
+    sealed interface SwapOutcome {
+        data class Swapped(val newName: String) : SwapOutcome
+        data class NoAlternative(val message: String) : SwapOutcome
+    }
+
+    private fun profileOrNull(): UserProfile? = (profileRepo.state.value as? ProfileState.Ready)?.profile
+
+    /** Wywoływać tylko pod [mutex]. */
+    private suspend fun reloadPlan() {
+        val stored = source.loadPlan()
+        _plan.value = if (stored == null) PlanState.None else PlanState.Ready(stored)
+    }
+
+    /** Czy ustawienia profilu zmieniły się od wygenerowania planu (dni siłowe, sprzęt, ograniczenia, wykluczenia). */
+    fun isStale(stored: StoredPlan, profile: UserProfile): Boolean =
+        PlanGenerator.signature(PlanInputs.from(profile)) != stored.signature
+
+    suspend fun generatePlan(): GenerateOutcome = withContext(NonCancellable) {
+        mutex.withLock {
+            val profile = profileOrNull() ?: return@withLock GenerateOutcome.Failed("Brak profilu — uzupełnij go najpierw.")
+            val input = PlanInputs.from(profile)
+            val result = PlanGenerator.generate(input)
+            val plan = result.plan ?: return@withLock GenerateOutcome.Failed(result.notes.firstOrNull() ?: "Nie udało się wygenerować planu.")
+            try {
+                source.inTransaction { replacePlan(plan, clock(), PlanGenerator.signature(input)) }
+            } catch (e: Exception) {
+                BioLog.e("Zapis planu nie powiódł się", e)
+                return@withLock GenerateOutcome.Failed("Błąd zapisu planu: ${e.message ?: e::class.java.simpleName}")
+            }
+            reloadPlan()
+            GenerateOutcome.Created(result.notes)
+        }
+    }
+
+    /** Zamiennik jednym tapnięciem (zapisywany w planie). */
+    suspend fun swapExercise(dayIndex: Int, position: Int): SwapOutcome = withContext(NonCancellable) {
+        mutex.withLock {
+            val stored = (_plan.value as? PlanState.Ready)?.stored ?: return@withLock SwapOutcome.NoAlternative("Brak planu.")
+            val profile = profileOrNull() ?: return@withLock SwapOutcome.NoAlternative("Brak profilu.")
+            val newId = PlanEditor.nextAlternative(stored.plan, dayIndex, position, PlanInputs.from(profile))
+                ?: return@withLock SwapOutcome.NoAlternative("Brak zamiennika pasującego do Twojego sprzętu i ograniczeń.")
+            source.updateItemExercise(dayIndex, position, newId)
+            reloadPlan()
+            SwapOutcome.Swapped(ExerciseCatalog.get(newId)?.namePl ?: newId)
+        }
+    }
+
+    /** Po zakończonym treningu: rotacja do następnego dnia planu (tylko jeśli skończono dzień, który był „następny”). */
+    suspend fun finishDay(dayIndex: Int) = withContext(NonCancellable) {
+        mutex.withLock {
+            val stored = (_plan.value as? PlanState.Ready)?.stored ?: return@withLock
+            if (stored.nextDayIndex == dayIndex) {
+                source.setNextDayIndex((dayIndex + 1) % stored.plan.days.size)
+                reloadPlan()
+            }
+        }
+    }
+
+    /** Ocena bloku (narastanie / deload) z automatycznym wykryciem przemęczenia; zapisuje blok, gdy się zmienił. */
+    suspend fun refreshBlock(): WeekInfo? = withContext(NonCancellable) {
+        mutex.withLock {
+            val profile = profileOrNull() ?: return@withLock null
+            val now = clock()
+            val fatigue = FatigueDetector.evaluate(source.setRecordsSince(now - 28L * 24 * 3600 * 1000), now)
+            val stored = source.getBlock()
+            val ev = Mesocycle.evaluate(DayKeys.of(now), stored, fatigue.detected, profile.experience)
+            if (ev.changed || stored != ev.block) source.saveBlock(ev.block)
+            _week.value = ev.week
+            ev.week
+        }
+    }
+
+    /** Trening dnia: serie z objętości tygodnia, ciężar i powtórzenia z double progression, uzasadnienie dla każdego ćwiczenia. */
+    suspend fun workoutFor(dayIndex: Int): List<PlannedExercise> {
+        val stored = (_plan.value as? PlanState.Ready)?.stored ?: return emptyList()
+        val profile = profileOrNull() ?: return emptyList()
+        val week = _week.value ?: refreshBlock() ?: return emptyList()
+        val day = stored.plan.days.getOrNull(dayIndex) ?: return emptyList()
+        val history = day.items.map { it.exerciseId }.distinct().associateWith { id ->
+            SessionGrouper.group(source.setRecordsFor(ExerciseRef.fromKey(id)))
+        }
+        return WorkoutBuilder.build(
+            plan = stored.plan, dayIndex = dayIndex, experience = profile.experience,
+            strengthPriority = profile.priorities.strength, week = week, bodyWeightKg = profile.weightKg,
+            history = { id -> history[id].orEmpty() }
+        )
+    }
+
+    /** Rekomendacja dla pojedynczego ćwiczenia spoza planu (ręcznie wybrane / własne). */
+    suspend fun recommendationFor(ref: ExerciseRef): com.bioos.domain.strength.ProgressionDecision {
+        val profile = profileOrNull()
+        val week = _week.value
+        val history = SessionGrouper.group(source.setRecordsFor(ref))
+        val exercise = ref.exercise
+        val deload = week?.isDeload == true
+        return if (exercise != null) {
+            com.bioos.domain.strength.DoubleProgression.next(exercise, history, profile?.weightKg ?: 80f, deload)
+        } else {
+            com.bioos.domain.strength.DoubleProgression.next(com.bioos.domain.strength.ProgressionSpec.CUSTOM, history, deload)
+        }
+    }
+}

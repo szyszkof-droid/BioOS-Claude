@@ -6,6 +6,7 @@ import com.bioos.core.config.ConfigRepository
 import com.bioos.data.db.BioDao
 import com.bioos.data.nutrition.CalorieTargetService
 import com.bioos.data.profile.ProfileRepository
+import com.bioos.data.strength.TrainingService
 
 interface BioModule {
     val id: String
@@ -16,7 +17,8 @@ interface BioModule {
         dao: BioDao,
         configRepo: ConfigRepository,
         profileRepo: ProfileRepository,
-        calorieTargets: CalorieTargetService
+        calorieTargets: CalorieTargetService,
+        trainingService: TrainingService
     )
 
     @Composable

@@ -11,6 +11,7 @@ import com.bioos.core.module.BioModule
 import com.bioos.data.db.BioDao
 import com.bioos.data.nutrition.CalorieTargetService
 import com.bioos.data.profile.ProfileRepository
+import com.bioos.data.strength.TrainingService
 
 class TemplateModule : BioModule {
     override val id = "template_example"
@@ -20,7 +21,7 @@ class TemplateModule : BioModule {
     private lateinit var dao: BioDao
     private lateinit var configRepo: ConfigRepository
 
-    override fun bind(bus: BioEventBus, dao: BioDao, configRepo: ConfigRepository, profileRepo: ProfileRepository, calorieTargets: CalorieTargetService) {
+    override fun bind(bus: BioEventBus, dao: BioDao, configRepo: ConfigRepository, profileRepo: ProfileRepository, calorieTargets: CalorieTargetService, trainingService: TrainingService) {
         this.bus = bus
         this.dao = dao
         this.configRepo = configRepo

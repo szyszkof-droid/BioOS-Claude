@@ -112,6 +112,27 @@ object MigrationSql {
     )
 
     /**
+     * 12 → 13 (plan siłowy): wyłącznie nowe tabele — plan, dni, pozycje i blok treningowy. Istniejące dane nie są ruszane;
+     * plan powstaje dopiero po kliknięciu „Wygeneruj plan”. Definicje identyczne z `13.json`.
+     */
+    val V12_TO_V13: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `training_plan` (" +
+            "`id` INTEGER NOT NULL, `createdAtMs` INTEGER NOT NULL, `splitType` TEXT NOT NULL, " +
+            "`nextDayIndex` INTEGER NOT NULL, `signature` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "CREATE TABLE IF NOT EXISTS `plan_day` (" +
+            "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `planId` INTEGER NOT NULL, `dayIndex` INTEGER NOT NULL, `name` TEXT NOT NULL, " +
+            "FOREIGN KEY(`planId`) REFERENCES `training_plan`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "CREATE INDEX IF NOT EXISTS `index_plan_day_planId` ON `plan_day` (`planId`)",
+        "CREATE TABLE IF NOT EXISTS `plan_item` (" +
+            "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `dayId` INTEGER NOT NULL, `position` INTEGER NOT NULL, " +
+            "`exerciseId` TEXT NOT NULL, `groupName` TEXT NOT NULL, " +
+            "FOREIGN KEY(`dayId`) REFERENCES `plan_day`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "CREATE INDEX IF NOT EXISTS `index_plan_item_dayId` ON `plan_item` (`dayId`)",
+        "CREATE TABLE IF NOT EXISTS `training_block` (" +
+            "`id` INTEGER NOT NULL, `startDayKey` TEXT NOT NULL, `accumulationWeeks` INTEGER NOT NULL, `deloadStartDayKey` TEXT, PRIMARY KEY(`id`))"
+    )
+
+    /**
      * 11 → 12 (katalog ćwiczeń): kolumna `strength_sets.exerciseId` + indeks. Istniejące serie dostają ID tam, gdzie nazwa
      * pasuje DOKŁADNIE (bez rozróżniania wielkości ASCII) do nazwy lub dawnego aliasu z katalogu; reszta zostaje NULL =
      * ćwiczenie własne. Żadnych podciągów i zgadywania. `exerciseName` zostaje bez zmian.
