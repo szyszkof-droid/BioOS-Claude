@@ -23,6 +23,19 @@ object DailyTargets {
     fun macros(p: UserProfile, stepsToday: Int, calorieAdjustmentKcal: Int): MacroTargets =
         EnergyMath.macros(p.weightKg, targetKcal(p, stepsToday, calorieAdjustmentKcal), p.nutritionGoal())
 
+    /** Cele dnia dokładnie tak, jak pokazuje je ekran Dieta (białko i tłuszcz z wagi, węglowodany z kroków). */
+    data class Today(val kcal: Int, val proteinG: Int, val fatG: Int, val carbsG: Int)
+
+    fun today(p: UserProfile, stepsToday: Int, userOverrideKcal: Int?): Today {
+        val adj = adjustmentFor(p.goal, userOverrideKcal)
+        return Today(
+            kcal = targetKcal(p, stepsToday, adj),
+            proteinG = macros(p, 0, adj).proteinG,
+            fatG = macros(p, 0, adj).fatG,
+            carbsG = macros(p, stepsToday, adj).carbsG
+        )
+    }
+
     /**
      * Startowa korekta kalorii dla celu — tylko do czasu kroku 4. Zakresy z CLAUDE.md:
      * masa +200–350, redukcja −300–500; wydolność = utrzymanie.

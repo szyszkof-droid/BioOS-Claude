@@ -47,7 +47,14 @@ import com.bioos.data.db.BioDao
 import com.bioos.data.profile.ProfileRepository
 import com.bioos.data.profile.ProfileState
 import com.bioos.domain.nutrition.DailyTargets
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.bioos.core.log.BioLog
+import com.bioos.data.profile.SaveProfileAction
+import com.bioos.domain.profile.ProfileDraft
+import com.bioos.domain.profile.ValidationError
 import com.bioos.ui.profile.OnboardingScreen
+import com.bioos.ui.profile.ProfileDraftSaver
+import com.bioos.ui.profile.ProfileSaveMessage
 import com.bioos.ui.profile.ProfileSettingsSection
 import com.bioos.ui.profile.collectProfile
 import com.bioos.sensors.BioForegroundService
@@ -266,7 +273,49 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository)
     var groqKey by remember { mutableStateOf(configRepo.getApiKey(AiProvider.GROQ)) }
     var openAiKey by remember { mutableStateOf(configRepo.getApiKey(AiProvider.OPENAI)) }
     var showKeys by remember { mutableStateOf(false) }
-    var savedBanner by remember { mutableStateOf(false) }
+    var savedBanner by remember { mutableStateOf<String?>(null) }
+
+    // --- Profil: stan edycji należy do tego ekranu, żeby oba przyciski zapisu działały na tym samym drafcie ---
+    var profileDraft by rememberSaveable(stateSaver = ProfileDraftSaver) { mutableStateOf(ProfileDraft.fromProfile(profile)) }
+    var profileErrors by remember { mutableStateOf<List<ValidationError>>(emptyList()) }
+    var profileMessage by remember { mutableStateOf<ProfileSaveMessage?>(null) }
+    var savingProfile by remember { mutableStateOf(false) }
+    val saveProfileAction = remember(profileRepo, configRepo) {
+        SaveProfileAction(profileRepo) {
+            // Zmiana celu = domyślna korekta kcal dla nowego celu (ręczne nadpisanie dotyczyło poprzedniego).
+            configRepo.updateConfig(configRepo.config.value.copy(calorieAdjustmentKcal = null))
+        }
+    }
+    LaunchedEffect(profile) {
+        BioLog.d("Ustawienia: profil w stanie cel=${profile.goal} waga=${profile.weightKg} dni=${profile.trainingDays}")
+    }
+
+    /** Zapis profilu z draftu. Zwraca wynik; stan UI (błędy, komunikat, „zapisuję”) aktualizuje zawsze, także przy wyjątku. */
+    suspend fun saveProfileDraft(): SaveProfileAction.Outcome? {
+        if (savingProfile) return null
+        savingProfile = true
+        profileMessage = null
+        try {
+            val outcome = saveProfileAction.run(profileDraft, previous = profile)
+            when (outcome) {
+                is SaveProfileAction.Outcome.Saved -> {
+                    profileErrors = emptyList()
+                    profileMessage = ProfileSaveMessage("Profil zapisany, cele przeliczone.", isError = false)
+                }
+                is SaveProfileAction.Outcome.Invalid -> {
+                    profileErrors = outcome.errors
+                    profileMessage = ProfileSaveMessage("Profil NIE został zapisany — popraw błędy powyżej.", isError = true)
+                }
+                is SaveProfileAction.Outcome.Failed -> {
+                    profileErrors = emptyList()
+                    profileMessage = ProfileSaveMessage(outcome.message, isError = true)
+                }
+            }
+            return outcome
+        } finally {
+            savingProfile = false
+        }
+    }
 
     var testingAi by remember { mutableStateOf(false) }
     var aiTestResult by remember { mutableStateOf("") }
@@ -275,7 +324,14 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository)
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Ustawienia BIOGem PRO", style = MaterialTheme.typography.titleLarge)
 
-        ProfileSettingsSection(profile, profileRepo, configRepo)
+        ProfileSettingsSection(
+            draft = profileDraft,
+            errors = profileErrors,
+            saving = savingProfile,
+            message = profileMessage,
+            onDraftChange = { profileDraft = it; profileMessage = null },
+            onSave = { scope.launch { saveProfileDraft() } }
+        )
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
         Text("Tetno i kalorie", style = MaterialTheme.typography.titleMedium)
@@ -388,30 +444,51 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository)
 
         Button(
             onClick = {
-                val updated = config.copy(
-                    restingBpm = rhr.toIntOrNull() ?: config.restingBpm,
-                    calorieAdjustmentKcal = if (calAdj.isBlank()) null else calAdj.trim().toIntOrNull() ?: config.calorieAdjustmentKcal,
-                    zone2MinBpm = z2Min.toIntOrNull() ?: config.zone2MinBpm,
-                    zone2MaxBpm = z2Max.toIntOrNull() ?: config.zone2MaxBpm,
-                    strengthRestGateBpm = restGate.toIntOrNull() ?: config.strengthRestGateBpm,
-                    hrAlertBpm = hrAlert.toIntOrNull() ?: config.hrAlertBpm,
-                    voicePromptsEnabled = voiceEnabled,
-                    aiProvider = provider,
-                    geminiModel = geminiModel.ifBlank { "gemini-3.8-flash" },
-                    groqModel = groqModel.ifBlank { "meta-llama/llama-4-scout-17b-16e-instruct" },
-                    openAiModel = openAiModel.ifBlank { "gpt-6-luna" }
-                )
-                configRepo.updateConfig(updated)
-                configRepo.saveApiKey(AiProvider.GEMINI, geminiKey)
-                configRepo.saveApiKey(AiProvider.GROQ, groqKey)
-                configRepo.saveApiKey(AiProvider.OPENAI, openAiKey)
-                savedBanner = true
+                scope.launch {
+                    // Ten przycisk wcześniej NIE zapisywał profilu, a pisał „Zapisano i przeliczono cele!”.
+                    // Teraz najpierw zapisuje niezapisane zmiany profilu, a dopiero potem resztę ustawień.
+                    val profileDirty = profileDraft != ProfileDraft.fromProfile(profile)
+                    BioLog.d("Zapisz ustawienia (przycisk na dole): zmienionyProfil=$profileDirty")
+                    val outcome = if (profileDirty) saveProfileDraft() else null
+                    val profileNotSaved = outcome != null && outcome !is SaveProfileAction.Outcome.Saved
+                    val goalChanged = (outcome as? SaveProfileAction.Outcome.Saved)?.goalChanged == true
+
+                    // Świeży config (nie zdjęcie sprzed zapisu profilu, które cofnęłoby reset korekty kcal).
+                    val base = configRepo.config.value
+                    val updated = base.copy(
+                        restingBpm = rhr.toIntOrNull() ?: base.restingBpm,
+                        calorieAdjustmentKcal = when {
+                            goalChanged -> null
+                            calAdj.isBlank() -> null
+                            else -> calAdj.trim().toIntOrNull() ?: base.calorieAdjustmentKcal
+                        },
+                        zone2MinBpm = z2Min.toIntOrNull() ?: base.zone2MinBpm,
+                        zone2MaxBpm = z2Max.toIntOrNull() ?: base.zone2MaxBpm,
+                        strengthRestGateBpm = restGate.toIntOrNull() ?: base.strengthRestGateBpm,
+                        hrAlertBpm = hrAlert.toIntOrNull() ?: base.hrAlertBpm,
+                        voicePromptsEnabled = voiceEnabled,
+                        aiProvider = provider,
+                        geminiModel = geminiModel.ifBlank { "gemini-3.8-flash" },
+                        groqModel = groqModel.ifBlank { "meta-llama/llama-4-scout-17b-16e-instruct" },
+                        openAiModel = openAiModel.ifBlank { "gpt-6-luna" }
+                    )
+                    configRepo.updateConfig(updated)
+                    configRepo.saveApiKey(AiProvider.GEMINI, geminiKey)
+                    configRepo.saveApiKey(AiProvider.GROQ, groqKey)
+                    configRepo.saveApiKey(AiProvider.OPENAI, openAiKey)
+                    savedBanner = if (profileNotSaved) {
+                        "Ustawienia zapisane, ale PROFIL NIE został zapisany — zobacz komunikat w sekcji Profil."
+                    } else {
+                        "Zapisano ustawienia" + if (profileDirty) " i profil, cele przeliczone." else "."
+                    }
+                }
             },
             modifier = Modifier.fillMaxWidth()
-        ) { Text("Zapisz ustawienia BIOGem PRO") }
+        ) { Text("Zapisz ustawienia BIOGem PRO (razem z profilem)") }
 
-        if (savedBanner) {
-            Text("Zapisano i przeliczono cele!", color = MaterialTheme.colorScheme.primary)
+        savedBanner?.let { banner ->
+            val failed = banner.contains("NIE")
+            Text(banner, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
         }
     }
 }

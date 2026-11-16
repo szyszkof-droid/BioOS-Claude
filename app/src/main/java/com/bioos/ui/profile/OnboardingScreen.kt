@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.bioos.core.config.ConfigRepository
 import com.bioos.data.profile.ProfileRepository
+import com.bioos.data.profile.SaveProfileAction
 import com.bioos.domain.profile.ProfileDraft
 import com.bioos.domain.profile.ValidationError
 import kotlinx.coroutines.launch
@@ -70,6 +71,8 @@ private fun ProfileStep(acceptedAtMs: Long, profileRepo: ProfileRepository, conf
     var draft by rememberSaveable(stateSaver = ProfileDraftSaver) { mutableStateOf(hints) }
     var errors by remember { mutableStateOf<List<ValidationError>>(emptyList()) }
     var saving by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    val action = remember(profileRepo) { SaveProfileAction(profileRepo) }
 
     Text("Uzupełnij profil — na jego podstawie liczymy cele kalorii, makro i strefy tętna. Wszystko możesz później zmienić w Ustawieniach.")
     if (hasHints) {
@@ -85,18 +88,21 @@ private fun ProfileStep(acceptedAtMs: Long, profileRepo: ProfileRepository, conf
     ProfileForm(draft = draft, errors = errors, onChange = { draft = it })
 
     ErrorSummary(errors)
+    failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     Button(
         onClick = {
-            val result = draft.build()
-            errors = result.errors
-            val profile = result.profile ?: return@Button
             saving = true
+            failure = null
             scope.launch {
-                when (val r = profileRepo.save(profile, acceptedAtMs)) {
-                    is ProfileRepository.SaveResult.Saved -> configRepo.clearLegacyProfileKeys()
-                    is ProfileRepository.SaveResult.Invalid -> errors = r.errors
+                try {
+                    when (val outcome = action.run(draft, previous = null, disclaimerAcceptedAtMs = acceptedAtMs)) {
+                        is SaveProfileAction.Outcome.Saved -> configRepo.clearLegacyProfileKeys()
+                        is SaveProfileAction.Outcome.Invalid -> errors = outcome.errors
+                        is SaveProfileAction.Outcome.Failed -> failure = outcome.message
+                    }
+                } finally {
+                    saving = false
                 }
-                saving = false
             }
         },
         enabled = !saving,
