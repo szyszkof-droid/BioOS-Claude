@@ -55,6 +55,9 @@ dependencies {
     implementation("androidx.room:room-ktx:$roomVersion")
     ksp("androidx.room:room-compiler:$roomVersion")
 
+    // Zapasowa ścieżka przypomnień (obok AlarmManager); 2.7.0 = wersja dostępna offline w cache
+    implementation("androidx.work:work-runtime:2.7.0")
+
     implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation("org.osmdroid:osmdroid-android:6.1.18")
 

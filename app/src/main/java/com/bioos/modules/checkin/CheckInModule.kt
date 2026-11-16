@@ -86,6 +86,8 @@ class CheckInModule : BioModule {
                 )
             }
 
+            item { ReminderSection() }
+
             // ---------- wykresy ----------
             item {
                 Card(modifier = Modifier.fillMaxWidth()) {

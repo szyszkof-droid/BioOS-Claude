@@ -44,7 +44,6 @@ import com.bioos.domain.body.WeightSeries
 import com.bioos.domain.cardio.HeartRateZones
 import com.bioos.domain.nutrition.DayKeys
 import com.bioos.sensors.BioForegroundService
-import com.bioos.sensors.BodyReminderReceiver
 import com.bioos.ui.charts.ChartPoint
 import com.bioos.ui.charts.TrendChart
 import com.bioos.ui.profile.collectProfile
@@ -126,13 +125,6 @@ class BodyEvalModule : BioModule {
             evalRunning = false
         }
 
-        // --- reminder (dotychczasowy mechanizm; zastąpiony w kolejnym commicie) ---
-        val remPrefs = remember { context.getSharedPreferences("biogem_reminders", Context.MODE_PRIVATE) }
-        var reminderEnabled by remember { mutableStateOf(remPrefs.getBoolean("enabled", false)) }
-        var reminderDays by remember { mutableIntStateOf(remPrefs.getInt("days", 7)) }
-        var reminderHourText by remember { mutableStateOf(remPrefs.getInt("hour", 7).toString()) }
-        var reminderMinText by remember { mutableStateOf(remPrefs.getInt("minute", 30).toString()) }
-        var reminderStatus by remember { mutableStateOf("") }
 
         // --- zdjęcia ---
         var photoMessage by remember { mutableStateOf<String?>(null) }
@@ -356,41 +348,12 @@ class BodyEvalModule : BioModule {
                 }
             }
 
-            // ---------- przypomnienie (dotychczasowe) ----------
+            // ---------- przypomnienie: jedno miejsce konfiguracji w zakładce Check-in ----------
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Przypomnienie o pomiarach", style = MaterialTheme.typography.titleSmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(1 to "Codziennie", 3 to "Co 3 dni", 7 to "Co 7 dni").forEach { (days, label) ->
-                                FilterChip(selected = reminderDays == days, onClick = { reminderDays = days }, label = { Text(label) })
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(value = reminderHourText, onValueChange = { reminderHourText = it }, label = { Text("Godzina (0-23)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                            OutlinedTextField(value = reminderMinText, onValueChange = { reminderMinText = it }, label = { Text("Minuta (0-59)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            Button(
-                                onClick = {
-                                    val h = (reminderHourText.toIntOrNull() ?: 7).coerceIn(0, 23)
-                                    val m = (reminderMinText.toIntOrNull() ?: 30).coerceIn(0, 59)
-                                    BodyReminderReceiver.scheduleReminder(context, reminderDays, h, m)
-                                    reminderEnabled = true
-                                    reminderStatus = "Ustawiono przypomnienie co $reminderDays dni o %02d:%02d".format(h, m)
-                                },
-                                modifier = Modifier.weight(1f)
-                            ) { Text(if (reminderEnabled) "Zaktualizuj alarm" else "Włącz przypomnienie") }
-                            if (reminderEnabled) {
-                                OutlinedButton(onClick = {
-                                    BodyReminderReceiver.cancelReminder(context); reminderEnabled = false; reminderStatus = "Wyłączono przypomnienia"
-                                }) { Text("Wyłącz") }
-                            }
-                        }
-                        TextButton(onClick = { BodyReminderReceiver.postReminderNotification(context) }) { Text("Testuj powiadomienie teraz") }
-                        if (reminderStatus.isNotEmpty()) Text(reminderStatus, style = MaterialTheme.typography.bodySmall, color = Color(0xFF4ADE80))
-                    }
-                }
+                Text(
+                    "Przypomnienie o pomiarach (niedziela 08:00) włączysz w zakładce Check-in.",
+                    style = MaterialTheme.typography.bodySmall, color = Color.Gray
+                )
             }
 
             // ---------- historia ----------
