@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +27,9 @@ import com.bioos.domain.profile.Goal
 import com.bioos.domain.profile.ProfileDraft
 import com.bioos.domain.profile.ProfileField
 import com.bioos.domain.profile.ProfileValidation
+import com.bioos.domain.profile.TrainingPriorities
+import com.bioos.domain.training.GoalConflicts
+import com.bioos.domain.training.WeeklySplitCalculator
 import com.bioos.domain.profile.ValidationError
 
 /**
@@ -68,15 +74,15 @@ fun ProfileForm(
         }
         FieldError(ProfileField.WEIGHT); FieldError(ProfileField.TARGET_WEIGHT)
 
-        Text("Cel", style = MaterialTheme.typography.titleMedium)
+        Text("Cel żywieniowy (jeden)", style = MaterialTheme.typography.titleMedium)
         ChipRow(Goal.entries, draft.goal, { it.label }) { picked -> onChange(draft.withGoal(picked)) }
         FieldError(ProfileField.GOAL)
         Text(
-            "Zmiana celu przelicza tempo i czyści wagę docelową, jeśli do niego nie pasuje " +
+            "Decyduje o kaloriach i makro. Zmiana celu przelicza tempo i czyści wagę docelową, jeśli do niego nie pasuje " +
                 "(masa: wyższa niż obecna, redukcja: niższa).",
             style = MaterialTheme.typography.bodySmall
         )
-        if (draft.goal != null && draft.goal != Goal.ENDURANCE) {
+        if (draft.goal != null && draft.goal != Goal.MAINTAIN) {
             NumberField(draft.pace, "Tempo zmiany masy (kg/tydz.)", ProfileField.PACE, true, Modifier.fillMaxWidth()) { onChange(draft.copy(pace = it)) }
             Text(
                 "Podpowiedź startowa — możesz zmienić. Masa: ${ProfileValidation.MASS_PACE_MIN}–${ProfileValidation.MASS_PACE_MAX}, " +
@@ -93,6 +99,36 @@ fun ProfileForm(
         Text("Dni treningowe w tygodniu", style = MaterialTheme.typography.labelLarge)
         ChipRow(ProfileValidation.TRAINING_DAYS_RANGE.toList(), draft.trainingDays, { "$it" }) { onChange(draft.copy(trainingDays = it)) }
         FieldError(ProfileField.TRAINING_DAYS)
+
+        Text("Priorytety treningu (wiele naraz)", style = MaterialTheme.typography.titleMedium)
+        Text("0 = nie trenuję tego, 3 = najwyższy priorytet. Z nich liczymy podział tygodnia.", style = MaterialTheme.typography.bodySmall)
+        val levels = TrainingPriorities.RANGE.toList()
+        Text(TrainingPriorities.STRENGTH_LABEL, style = MaterialTheme.typography.labelLarge)
+        ChipRow(levels, draft.priorityStrength, { "$it" }) { onChange(draft.copy(priorityStrength = it)) }
+        Text(TrainingPriorities.ZONE2_LABEL, style = MaterialTheme.typography.labelLarge)
+        ChipRow(levels, draft.priorityZone2, { "$it" }) { onChange(draft.copy(priorityZone2 = it)) }
+        Text(TrainingPriorities.INTERVALS_LABEL, style = MaterialTheme.typography.labelLarge)
+        ChipRow(levels, draft.priorityIntervals, { "$it" }) { onChange(draft.copy(priorityIntervals = it)) }
+        FieldError(ProfileField.PRIORITIES)
+
+        val goalPicked = draft.goal
+        val days = draft.trainingDays
+        val ps = draft.priorityStrength
+        val pz = draft.priorityZone2
+        val pi = draft.priorityIntervals
+        if (goalPicked != null && days != null && ps != null && pz != null && pi != null) {
+            val priorities = TrainingPriorities(ps, pz, pi)
+            val split = WeeklySplitCalculator.compute(days, priorities)
+            if (split != null) {
+                Text("Podział tygodnia: " + split.summaryLines().joinToString(" • "), style = MaterialTheme.typography.bodySmall)
+            }
+            GoalConflicts.warnings(goalPicked, days, priorities).forEach { w ->
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer), modifier = Modifier.fillMaxWidth()) {
+                    Text("⚠ $w", modifier = Modifier.padding(10.dp), color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+
         Text("Sprzęt", style = MaterialTheme.typography.labelLarge)
         ChipRow(Equipment.entries, draft.equipment, { it.label }) { onChange(draft.copy(equipment = it)) }
         FieldError(ProfileField.EQUIPMENT)

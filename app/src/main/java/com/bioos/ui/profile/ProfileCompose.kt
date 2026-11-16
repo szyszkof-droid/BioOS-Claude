@@ -27,7 +27,8 @@ val ProfileDraftSaver = listSaver<ProfileDraft, Any>(
             d.age, d.height, d.weight, d.targetWeight, d.goal?.name ?: "", d.pace,
             d.experience?.name ?: "", d.trainingDays ?: 0, d.equipment?.name ?: "", d.injuries,
             d.diet?.name ?: "", d.lactoseFree, d.maxCookMinutes, d.hrMax,
-            d.allergies, d.wontEat, d.dislikes
+            d.allergies, d.wontEat, d.dislikes,
+            d.priorityStrength ?: -1, d.priorityZone2 ?: -1, d.priorityIntervals ?: -1
         )
     },
     restore = { l ->
@@ -48,7 +49,10 @@ val ProfileDraftSaver = listSaver<ProfileDraft, Any>(
             hrMax = l[13] as String,
             allergies = l[14] as String,
             wontEat = l[15] as String,
-            dislikes = l[16] as String
+            dislikes = l[16] as String,
+            priorityStrength = (l[17] as Int).takeIf { it >= 0 },
+            priorityZone2 = (l[18] as Int).takeIf { it >= 0 },
+            priorityIntervals = (l[19] as Int).takeIf { it >= 0 }
         )
     }
 )

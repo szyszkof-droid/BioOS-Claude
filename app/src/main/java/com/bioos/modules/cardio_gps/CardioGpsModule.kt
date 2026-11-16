@@ -33,6 +33,7 @@ import com.bioos.data.db.TelemetryPointEntity
 import com.bioos.data.db.WorkoutSessionEntity
 import com.bioos.data.profile.ProfileRepository
 import com.bioos.domain.cardio.HeartRateZones
+import com.bioos.ui.profile.WeeklySplitCard
 import com.bioos.ui.profile.collectProfile
 import com.bioos.sensors.BioForegroundService
 import kotlinx.coroutines.delay
@@ -178,6 +179,7 @@ class CardioGpsModule : BioModule {
             modifier = Modifier.fillMaxSize().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            WeeklySplitCard(profile)
             // 4 czytelne wiersze o stałej wysokości — brak ucinania tekstu i brak skakania mapy
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {

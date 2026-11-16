@@ -13,6 +13,9 @@ data class ProfileDraft(
     val pace: String = "",
     val experience: Experience? = null,
     val trainingDays: Int? = null,
+    val priorityStrength: Int? = null,
+    val priorityZone2: Int? = null,
+    val priorityIntervals: Int? = null,
     val equipment: Equipment? = null,
     val injuries: String = "",
     val diet: Diet? = null,
@@ -41,12 +44,17 @@ data class ProfileDraft(
 
         val goalV = goal.also { if (it == null) req(ProfileField.GOAL, "Wybierz cel.") }
         val paceV: Float? = when (goalV) {
-            Goal.ENDURANCE -> 0f
+            Goal.MAINTAIN -> 0f
             null -> null
             else -> parseDecimal(pace).also { if (it == null) req(ProfileField.PACE, "Podaj tempo zmiany (kg/tydz.).") }
         }
         val expV = experience.also { if (it == null) req(ProfileField.EXPERIENCE, "Wybierz doświadczenie.") }
         val daysV = trainingDays.also { if (it == null) req(ProfileField.TRAINING_DAYS, "Wybierz liczbę dni treningowych.") }
+        val prioritiesV: TrainingPriorities? =
+            if (priorityStrength == null || priorityZone2 == null || priorityIntervals == null) {
+                req(ProfileField.PRIORITIES, "Ustaw priorytet każdego z trzech elementów treningu (0–3).")
+                null
+            } else TrainingPriorities(priorityStrength, priorityZone2, priorityIntervals)
         val equipV = equipment.also { if (it == null) req(ProfileField.EQUIPMENT, "Wybierz sprzęt.") }
         val dietV = diet.also { if (it == null) req(ProfileField.DIET, "Wybierz dietę.") }
         val cookV = maxCookMinutes.trim().toIntOrNull().also { if (it == null) req(ProfileField.COOK_MINUTES, "Podaj maksymalny czas gotowania w minutach.") }
@@ -58,7 +66,7 @@ data class ProfileDraft(
         val profile = UserProfile(
             ageYears = ageV!!, heightCm = heightV!!, weightKg = weightV!!, targetWeightKg = targetV,
             goal = goalV!!, paceKgPerWeek = paceV!!, experience = expV!!, trainingDays = daysV!!,
-            equipment = equipV!!, injuries = injuries.trim(), diet = dietV!!, lactoseFree = lactoseFree,
+            priorities = prioritiesV!!, equipment = equipV!!, injuries = injuries.trim(), diet = dietV!!, lactoseFree = lactoseFree,
             maxCookMinutes = cookV!!, hrMaxBpm = hrMaxV,
             allergies = FoodTerms.parse(allergies), wontEat = FoodTerms.parse(wontEat), dislikes = FoodTerms.parse(dislikes)
         )
@@ -77,7 +85,7 @@ data class ProfileDraft(
         val previousSuggestion = goal?.let { paceText(ProfileValidation.suggestedPace(it)) }
         val userTypedOwnPace = pace.isNotBlank() && pace != previousSuggestion
         val newPace = when {
-            picked == Goal.ENDURANCE -> ""
+            picked == Goal.MAINTAIN -> ""
             userTypedOwnPace -> pace
             else -> paceText(ProfileValidation.suggestedPace(picked))
         }
@@ -108,9 +116,12 @@ data class ProfileDraft(
             weight = fmt(p.weightKg),
             targetWeight = p.targetWeightKg?.let { fmt(it) } ?: "",
             goal = p.goal,
-            pace = if (p.goal == Goal.ENDURANCE) "" else fmt(p.paceKgPerWeek),
+            pace = if (p.goal == Goal.MAINTAIN) "" else fmt(p.paceKgPerWeek),
             experience = p.experience,
             trainingDays = p.trainingDays,
+            priorityStrength = p.priorities.strength,
+            priorityZone2 = p.priorities.zone2,
+            priorityIntervals = p.priorities.intervals,
             equipment = p.equipment,
             injuries = p.injuries,
             diet = p.diet,

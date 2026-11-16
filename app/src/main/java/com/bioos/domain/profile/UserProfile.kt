@@ -2,10 +2,29 @@ package com.bioos.domain.profile
 
 import com.bioos.domain.nutrition.NutritionGoal
 
+/**
+ * JEDEN cel żywieniowy — decyduje o kaloriach i makro. Cele treningowe (siła, strefa 2, interwały)
+ * to osobne [TrainingPriorities]; wydolność nie jest już celem żywieniowym.
+ */
 enum class Goal(val label: String) {
     MASS("Masa"),
     CUT("Redukcja"),
-    ENDURANCE("Wydolność")
+    MAINTAIN("Utrzymanie")
+}
+
+/**
+ * Priorytety treningu (każdy 0–3, wiele naraz): siła i masa mięśniowa, kondycja (strefa 2),
+ * wydolność (interwały). 0 = nie trenuję tego; 3 = najwyższy priorytet. Z nich domain/training liczy podział tygodnia.
+ */
+data class TrainingPriorities(val strength: Int, val zone2: Int, val intervals: Int) {
+    val total: Int get() = strength + zone2 + intervals
+
+    companion object {
+        val RANGE = 0..3
+        const val STRENGTH_LABEL = "Siła i masa mięśniowa"
+        const val ZONE2_LABEL = "Kondycja (strefa 2)"
+        const val INTERVALS_LABEL = "Wydolność (interwały)"
+    }
 }
 
 enum class Experience(val label: String) {
@@ -34,7 +53,7 @@ enum class ExclusionKind(val label: String) {
 
 /**
  * Profil użytkownika (czysty model domenowy, bez Androida).
- * [paceKgPerWeek] to oczekiwane tempo zmiany masy ciała (dodatnie, kg/tydz.); dla [Goal.ENDURANCE] = 0.
+ * [paceKgPerWeek] to oczekiwane tempo zmiany masy ciała (dodatnie, kg/tydz.); dla [Goal.MAINTAIN] = 0.
  */
 data class UserProfile(
     val ageYears: Int,
@@ -45,6 +64,7 @@ data class UserProfile(
     val paceKgPerWeek: Float,
     val experience: Experience,
     val trainingDays: Int,
+    val priorities: TrainingPriorities,
     val equipment: Equipment,
     val injuries: String,
     val diet: Diet,
@@ -58,7 +78,7 @@ data class UserProfile(
     fun nutritionGoal(): NutritionGoal = when (goal) {
         Goal.MASS -> NutritionGoal.GAIN
         Goal.CUT -> NutritionGoal.CUT
-        Goal.ENDURANCE -> NutritionGoal.MAINTAIN
+        Goal.MAINTAIN -> NutritionGoal.MAINTAIN
     }
 
     fun exclusions(kind: ExclusionKind): List<String> = when (kind) {

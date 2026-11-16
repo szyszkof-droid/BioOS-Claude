@@ -29,13 +29,13 @@ class DailyTargetsTest {
         assertEquals(64, cut.fatG)       // 0,8 g/kg
     }
 
-    @Test fun `wydolnosc to utrzymanie`() =
-        assertEquals(NutritionGoal.MAINTAIN, p.copy(goal = Goal.ENDURANCE).nutritionGoal())
+    @Test fun `utrzymanie to utrzymanie`() =
+        assertEquals(NutritionGoal.MAINTAIN, p.copy(goal = Goal.MAINTAIN).nutritionGoal())
 
     @Test fun `startowa korekta kalorii w zakresach z CLAUDE md`() {
         assertEquals(300, DailyTargets.interimAdjustmentKcal(Goal.MASS))
         assertEquals(-400, DailyTargets.interimAdjustmentKcal(Goal.CUT))
-        assertEquals(0, DailyTargets.interimAdjustmentKcal(Goal.ENDURANCE))
+        assertEquals(0, DailyTargets.interimAdjustmentKcal(Goal.MAINTAIN))
     }
 
     @Test fun `reczne nadpisanie korekty ma pierwszenstwo, brak nadpisania = domyslna dla celu`() {

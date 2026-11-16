@@ -11,7 +11,8 @@ class ProfileDraftTest {
 
     private fun fullDraft() = ProfileDraft(
         age = "30", height = "180", weight = "80,5", targetWeight = "88", goal = Goal.MASS, pace = "0,25",
-        experience = Experience.BEGINNER, trainingDays = 3, equipment = Equipment.HOME,
+        experience = Experience.BEGINNER, trainingDays = 3,
+        priorityStrength = 3, priorityZone2 = 1, priorityIntervals = 0, equipment = Equipment.HOME,
         injuries = " kolano ", diet = Diet.VEGETARIAN, lactoseFree = true, maxCookMinutes = "30",
         hrMax = "", allergies = "Orzechy, jaja", wontEat = "", dislikes = "brokuły"
     )
@@ -43,10 +44,21 @@ class ProfileDraftTest {
         assertNull(p.hrMaxBpm)
     }
 
-    @Test fun `wydolnosc nie wymaga tempa`() {
-        val r = fullDraft().copy(goal = Goal.ENDURANCE, pace = "", targetWeight = "").build()
+    @Test fun `utrzymanie nie wymaga tempa`() {
+        val r = fullDraft().copy(goal = Goal.MAINTAIN, pace = "", targetWeight = "").build()
         assertTrue(r.isValid)
         assertEquals(0f, r.profile!!.paceKgPerWeek)
+    }
+
+    @Test fun `priorytety treningu sa wymagane - brak ukrytych domyslnych`() {
+        val r = fullDraft().copy(priorityZone2 = null).build()
+        assertEquals(listOf(ProfileField.PRIORITIES), r.errors.map { it.field })
+        assertEquals(TrainingPriorities(3, 1, 0), fullDraft().build().profile!!.priorities)
+    }
+
+    @Test fun `trzy zerowe priorytety to blad walidacji`() {
+        val r = fullDraft().copy(priorityStrength = 0, priorityZone2 = 0, priorityIntervals = 0).build()
+        assertEquals(listOf(ProfileField.PRIORITIES), r.errors.map { it.field })
     }
 
     @Test fun `masa wymaga tempa`() {

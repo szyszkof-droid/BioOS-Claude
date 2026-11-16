@@ -3,6 +3,7 @@ package com.bioos.data.profile
 import com.bioos.data.db.FoodExclusionEntity
 import com.bioos.domain.profile.Diet
 import com.bioos.domain.profile.Goal
+import com.bioos.domain.profile.TrainingPriorities
 import com.bioos.domain.profile.validProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -41,6 +42,18 @@ class ProfileMapperTest {
     @Test fun `nieznany enum w bazie to brak profilu a nie crash`() {
         val entity = ProfileMapper.toEntity(validProfile(), 1, 1, 1).copy(goal = "NIEZNANY")
         assertNull(ProfileMapper.toDomain(entity, emptyList()))
+    }
+
+    @Test fun `priorytety treningu przechodza przez encje`() {
+        val p = validProfile().copy(priorities = TrainingPriorities(1, 3, 2))
+        val e = ProfileMapper.toEntity(p, 1, 1, 1)
+        assertEquals(Triple(1, 3, 2), Triple(e.priorityStrength, e.priorityZone2, e.priorityIntervals))
+        assertEquals(TrainingPriorities(1, 3, 2), ProfileMapper.toDomain(e, emptyList())!!.priorities)
+    }
+
+    @Test fun `stary cel ENDURANCE z bazy jest czytany jako utrzymanie`() {
+        val entity = ProfileMapper.toEntity(validProfile(), 1, 1, 1).copy(goal = "ENDURANCE")
+        assertEquals(Goal.MAINTAIN, ProfileMapper.toDomain(entity, emptyList())!!.goal)
     }
 
     @Test fun `wszystkie cele sa mapowane`() {

@@ -50,8 +50,8 @@ class ProfileValidationTest {
         assertTrue(ProfileValidation.validate(cut.copy(targetWeightKg = 75f)).isEmpty())
     }
 
-    @Test fun `wydolnosc - waga docelowa dowolna w zakresie lub brak`() {
-        val end = validProfile().copy(goal = Goal.ENDURANCE, paceKgPerWeek = 0f)
+    @Test fun `utrzymanie - waga docelowa dowolna w zakresie lub brak`() {
+        val end = validProfile().copy(goal = Goal.MAINTAIN, paceKgPerWeek = 0f)
         assertTrue(ProfileValidation.validate(end.copy(targetWeightKg = 70f)).isEmpty())
         assertTrue(ProfileValidation.validate(end.copy(targetWeightKg = null)).isEmpty())
     }
@@ -77,8 +77,19 @@ class ProfileValidationTest {
         assertEquals(listOf(ProfileField.PACE), fields(light.copy(paceKgPerWeek = 0.65f)))
     }
 
-    @Test fun `wydolnosc ignoruje tempo`() =
-        assertTrue(ProfileValidation.validate(validProfile().copy(goal = Goal.ENDURANCE, paceKgPerWeek = 5f, targetWeightKg = null)).isEmpty())
+    @Test fun `utrzymanie ignoruje tempo`() =
+        assertTrue(ProfileValidation.validate(validProfile().copy(goal = Goal.MAINTAIN, paceKgPerWeek = 5f, targetWeightKg = null)).isEmpty())
+
+    // priorytety treningu
+    @Test fun `priorytety 0-3 - granice`() {
+        assertTrue(ProfileValidation.validate(validProfile().copy(priorities = TrainingPriorities(0, 0, 1))).isEmpty())
+        assertTrue(ProfileValidation.validate(validProfile().copy(priorities = TrainingPriorities(3, 3, 3))).isEmpty())
+        assertEquals(listOf(ProfileField.PRIORITIES), fields(validProfile().copy(priorities = TrainingPriorities(4, 0, 0))))
+        assertEquals(listOf(ProfileField.PRIORITIES), fields(validProfile().copy(priorities = TrainingPriorities(1, -1, 0))))
+    }
+
+    @Test fun `wszystkie priorytety zerowe to blad`() =
+        assertEquals(listOf(ProfileField.PRIORITIES), fields(validProfile().copy(priorities = TrainingPriorities(0, 0, 0))))
 
     // dni, gotowanie, HRmax
     @Test fun `dni treningowe 3-5`() {
@@ -118,6 +129,6 @@ class ProfileValidationTest {
     @Test fun `proponowane tempo startowe`() {
         assertEquals(0.25f, ProfileValidation.suggestedPace(Goal.MASS))
         assertEquals(0.5f, ProfileValidation.suggestedPace(Goal.CUT))
-        assertEquals(0f, ProfileValidation.suggestedPace(Goal.ENDURANCE))
+        assertEquals(0f, ProfileValidation.suggestedPace(Goal.MAINTAIN))
     }
 }

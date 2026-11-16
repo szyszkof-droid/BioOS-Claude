@@ -1,5 +1,6 @@
 package com.bioos.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -141,7 +142,11 @@ data class UserProfileEntity(
     val hrMaxBpm: Int?,
     val disclaimerAcceptedAtMs: Long,
     val createdAtMs: Long,
-    val updatedAtMs: Long
+    val updatedAtMs: Long,
+    // Priorytety treningu 0–3 (dodane w v10; kolumny na końcu, bo ALTER TABLE ADD COLUMN dopisuje na końcu).
+    @ColumnInfo(defaultValue = "2") val priorityStrength: Int = 2,
+    @ColumnInfo(defaultValue = "1") val priorityZone2: Int = 1,
+    @ColumnInfo(defaultValue = "1") val priorityIntervals: Int = 1
 )
 
 /** Wykluczenia żywieniowe (alergie / nie jem / nie lubię) — twarde filtry dla kodu i LLM. */

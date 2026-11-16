@@ -7,6 +7,7 @@ import com.bioos.domain.profile.Equipment
 import com.bioos.domain.profile.Experience
 import com.bioos.domain.profile.ExclusionKind
 import com.bioos.domain.profile.Goal
+import com.bioos.domain.profile.TrainingPriorities
 import com.bioos.domain.profile.UserProfile
 
 /** Mapowanie model domenowy ↔ encje Room (czysty Kotlin, testowane na JVM). */
@@ -30,7 +31,10 @@ object ProfileMapper {
         hrMaxBpm = p.hrMaxBpm,
         disclaimerAcceptedAtMs = disclaimerAcceptedAtMs,
         createdAtMs = createdAtMs,
-        updatedAtMs = nowMs
+        updatedAtMs = nowMs,
+        priorityStrength = p.priorities.strength,
+        priorityZone2 = p.priorities.zone2,
+        priorityIntervals = p.priorities.intervals
     )
 
     fun toExclusions(p: UserProfile): List<FoodExclusionEntity> =
@@ -40,7 +44,8 @@ object ProfileMapper {
 
     /** null, gdy w bazie jest nieznana wartość enuma (uszkodzony wiersz) — wtedy profil traktujemy jak brakujący. */
     fun toDomain(e: UserProfileEntity, exclusions: List<FoodExclusionEntity>): UserProfile? {
-        val goal = enumOrNull<Goal>(e.goal) ?: return null
+        // "ENDURANCE" to stary cel sprzed v10 (migracja go przepisuje; tu tylko dla bezpieczeństwa).
+        val goal = (if (e.goal == "ENDURANCE") Goal.MAINTAIN else enumOrNull<Goal>(e.goal)) ?: return null
         val experience = enumOrNull<Experience>(e.experience) ?: return null
         val equipment = enumOrNull<Equipment>(e.equipment) ?: return null
         val diet = enumOrNull<Diet>(e.diet) ?: return null
@@ -56,6 +61,7 @@ object ProfileMapper {
             paceKgPerWeek = e.paceKgPerWeek,
             experience = experience,
             trainingDays = e.trainingDays,
+            priorities = TrainingPriorities(e.priorityStrength, e.priorityZone2, e.priorityIntervals),
             equipment = equipment,
             injuries = e.injuries,
             diet = diet,

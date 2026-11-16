@@ -2,7 +2,7 @@ package com.bioos.domain.profile
 
 enum class ProfileField {
     AGE, HEIGHT, WEIGHT, TARGET_WEIGHT, GOAL, PACE, EXPERIENCE, TRAINING_DAYS,
-    EQUIPMENT, INJURIES, DIET, COOK_MINUTES, HR_MAX, EXCLUSIONS
+    PRIORITIES, EQUIPMENT, INJURIES, DIET, COOK_MINUTES, HR_MAX, EXCLUSIONS
 }
 
 data class ValidationError(val field: ProfileField, val message: String)
@@ -28,7 +28,7 @@ object ProfileValidation {
     fun suggestedPace(goal: Goal): Float = when (goal) {
         Goal.MASS -> 0.25f
         Goal.CUT -> 0.5f
-        Goal.ENDURANCE -> 0f
+        Goal.MAINTAIN -> 0f
     }
 
     fun validate(p: UserProfile): List<ValidationError> = buildList {
@@ -59,11 +59,16 @@ object ProfileValidation {
                 else if (p.paceKgPerWeek > maxByPercent)
                     add(ValidationError(ProfileField.PACE, "Tempo redukcji nie powinno przekraczać ~1%% masy ciała na tydzień (maks. %.2f kg).".format(java.util.Locale.US, maxByPercent)))
             }
-            Goal.ENDURANCE -> Unit
+            Goal.MAINTAIN -> Unit
         }
 
         if (p.trainingDays !in TRAINING_DAYS_RANGE)
             add(ValidationError(ProfileField.TRAINING_DAYS, "Dni treningowe: ${TRAINING_DAYS_RANGE.first}–${TRAINING_DAYS_RANGE.last}."))
+        val pr = p.priorities
+        if (listOf(pr.strength, pr.zone2, pr.intervals).any { it !in TrainingPriorities.RANGE })
+            add(ValidationError(ProfileField.PRIORITIES, "Priorytety treningu: każdy w zakresie 0–3."))
+        else if (pr.total == 0)
+            add(ValidationError(ProfileField.PRIORITIES, "Ustaw co najmniej jeden priorytet treningu powyżej 0."))
         if (p.maxCookMinutes !in COOK_MINUTES_RANGE)
             add(ValidationError(ProfileField.COOK_MINUTES, "Czas gotowania: ${COOK_MINUTES_RANGE.first}–${COOK_MINUTES_RANGE.last} min."))
         p.hrMaxBpm?.let {

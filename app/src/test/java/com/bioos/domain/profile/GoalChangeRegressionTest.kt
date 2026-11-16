@@ -48,7 +48,7 @@ class GoalChangeRegressionTest {
 
     @Test fun `niepasujaca waga docelowa jest czyszczona zamiast blokowac zapis`() {
         assertEquals("", changeGoal(Goal.CUT).targetWeight)                                   // 88 > 80
-        assertEquals("", changeGoal(Goal.ENDURANCE).targetWeight)                             // brak wagi docelowej
+        assertEquals("", changeGoal(Goal.MAINTAIN).targetWeight)                              // brak wagi docelowej
         val cut = ProfileDraft.fromProfile(saved.copy(goal = Goal.CUT, targetWeightKg = 72f, paceKgPerWeek = 0.5f))
         assertEquals("", cut.withGoal(Goal.MASS).targetWeight)                                // 72 < 80
     }
@@ -64,7 +64,7 @@ class GoalChangeRegressionTest {
             val start = ProfileDraft.fromProfile(
                 saved.copy(
                     goal = from,
-                    targetWeightKg = when (from) { Goal.MASS -> 88f; Goal.CUT -> 72f; Goal.ENDURANCE -> null },
+                    targetWeightKg = when (from) { Goal.MASS -> 88f; Goal.CUT -> 72f; Goal.MAINTAIN -> null },
                     paceKgPerWeek = ProfileValidation.suggestedPace(from)
                 )
             )

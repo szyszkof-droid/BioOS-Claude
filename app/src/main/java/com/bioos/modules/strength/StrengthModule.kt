@@ -32,6 +32,7 @@ import com.bioos.data.db.SessionType
 import com.bioos.data.db.StrengthSetEntity
 import com.bioos.data.db.WorkoutSessionEntity
 import com.bioos.data.profile.ProfileRepository
+import com.bioos.ui.profile.WeeklySplitCard
 import com.bioos.ui.profile.collectProfile
 import com.bioos.sensors.BioForegroundService
 import kotlinx.coroutines.delay
@@ -351,6 +352,7 @@ class StrengthModule : BioModule {
             modifier = Modifier.fillMaxSize().background(if (isHighHrAlert) Color(0xFF3B1515) else Color.Transparent).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            item { WeeklySplitCard(profile) }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     FilterChip(selected = !showHistoryTab, onClick = { showHistoryTab = false }, label = { Text("Trening i Auto-Planer") }, modifier = Modifier.weight(1f))

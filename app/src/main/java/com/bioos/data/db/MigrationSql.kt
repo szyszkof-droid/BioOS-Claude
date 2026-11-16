@@ -67,4 +67,22 @@ object MigrationSql {
             "`term` TEXT NOT NULL)",
         "CREATE UNIQUE INDEX IF NOT EXISTS `index_food_exclusions_kind_term` ON `food_exclusions` (`kind`, `term`)"
     )
+
+    /**
+     * 9 → 10: priorytety treningu w profilu + cel żywieniowy bez „wydolności”.
+     *  - dodaje kolumny priorityStrength / priorityZone2 / priorityIntervals (0–3),
+     *  - istniejący profil NIE jest kasowany: priorytety wyprowadzamy ze starego celu
+     *    (masa → siła 3, strefa 2 = 1, interwały 0; redukcja → 2/2/1; wydolność → 1/3/2),
+     *  - stary cel ENDURANCE staje się MAINTAIN (kalorie i tak liczyły się jak utrzymanie).
+     * Użytkownik widzi te wartości w Profilu i może je zmienić.
+     */
+    val V9_TO_V10: List<String> = listOf(
+        "ALTER TABLE `user_profile` ADD COLUMN `priorityStrength` INTEGER NOT NULL DEFAULT 2",
+        "ALTER TABLE `user_profile` ADD COLUMN `priorityZone2` INTEGER NOT NULL DEFAULT 1",
+        "ALTER TABLE `user_profile` ADD COLUMN `priorityIntervals` INTEGER NOT NULL DEFAULT 1",
+        "UPDATE `user_profile` SET `priorityStrength` = 3, `priorityZone2` = 1, `priorityIntervals` = 0 WHERE `goal` = 'MASS'",
+        "UPDATE `user_profile` SET `priorityStrength` = 2, `priorityZone2` = 2, `priorityIntervals` = 1 WHERE `goal` = 'CUT'",
+        "UPDATE `user_profile` SET `priorityStrength` = 1, `priorityZone2` = 3, `priorityIntervals` = 2 WHERE `goal` = 'ENDURANCE'",
+        "UPDATE `user_profile` SET `goal` = 'MAINTAIN' WHERE `goal` = 'ENDURANCE'"
+    )
 }

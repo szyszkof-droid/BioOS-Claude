@@ -30,7 +30,7 @@ object DailyTargets {
     fun interimAdjustmentKcal(goal: Goal): Int = when (goal) {
         Goal.MASS -> 300
         Goal.CUT -> -400
-        Goal.ENDURANCE -> 0
+        Goal.MAINTAIN -> 0
     }
 
     /** Korekta kalorii: ręczne nadpisanie użytkownika (z ustawień), a gdy go nie ma — domyślna dla celu. */
