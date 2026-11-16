@@ -48,7 +48,6 @@ import com.bioos.data.profile.ProfileRepository
 import com.bioos.data.profile.ProfileState
 import com.bioos.domain.nutrition.DailyTargets
 import androidx.compose.runtime.saveable.rememberSaveable
-import com.bioos.core.log.BioLog
 import com.bioos.data.profile.SaveProfileAction
 import com.bioos.domain.profile.ProfileDraft
 import com.bioos.domain.profile.ValidationError
@@ -286,9 +285,6 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository)
             configRepo.updateConfig(configRepo.config.value.copy(calorieAdjustmentKcal = null))
         }
     }
-    LaunchedEffect(profile) {
-        BioLog.d("Ustawienia: profil w stanie cel=${profile.goal} waga=${profile.weightKg} dni=${profile.trainingDays}")
-    }
 
     /** Zapis profilu z draftu. Zwraca wynik; stan UI (błędy, komunikat, „zapisuję”) aktualizuje zawsze, także przy wyjątku. */
     suspend fun saveProfileDraft(): SaveProfileAction.Outcome? {
@@ -448,7 +444,6 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository)
                     // Ten przycisk wcześniej NIE zapisywał profilu, a pisał „Zapisano i przeliczono cele!”.
                     // Teraz najpierw zapisuje niezapisane zmiany profilu, a dopiero potem resztę ustawień.
                     val profileDirty = profileDraft != ProfileDraft.fromProfile(profile)
-                    BioLog.d("Zapisz ustawienia (przycisk na dole): zmienionyProfil=$profileDirty")
                     val outcome = if (profileDirty) saveProfileDraft() else null
                     val profileNotSaved = outcome != null && outcome !is SaveProfileAction.Outcome.Saved
                     val goalChanged = (outcome as? SaveProfileAction.Outcome.Saved)?.goalChanged == true

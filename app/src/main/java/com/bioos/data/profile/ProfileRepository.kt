@@ -1,7 +1,6 @@
 package com.bioos.data.profile
 
 import com.bioos.core.log.BioLog
-import com.bioos.data.db.UserProfileEntity
 import com.bioos.domain.profile.ProfileField
 import com.bioos.domain.profile.ProfileValidation
 import com.bioos.domain.profile.UserProfile
@@ -53,7 +52,9 @@ class ProfileRepository(
     private suspend fun reload(reason: String) {
         val (entity, exclusions) = source.inTransaction { getProfile() to getFoodExclusions() }
         val loaded = entity?.let { ProfileMapper.toDomain(it, exclusions) }
-        BioLog.d("Repo.reload($reason): wiersz=${entity?.describe() ?: "BRAK"} wykluczenia=${exclusions.size} zmapowany=${loaded != null}")
+        if (entity != null && loaded == null) {
+            BioLog.e("Repo.reload($reason): wiersz profilu jest w bazie, ale nie da się go zmapować (nieznana wartość enuma?)")
+        }
         _state.value = if (loaded == null) ProfileState.Missing else ProfileState.Ready(loaded)
     }
 
@@ -64,10 +65,7 @@ class ProfileRepository(
      */
     suspend fun save(profile: UserProfile, disclaimerAcceptedAtMs: Long? = null): SaveResult {
         val errors = ProfileValidation.validate(profile)
-        if (errors.isNotEmpty()) {
-            BioLog.d("Repo.save: odrzucono walidacją repozytorium: ${errors.map { it.field }}")
-            return SaveResult.Invalid(errors)
-        }
+        if (errors.isNotEmpty()) return SaveResult.Invalid(errors)
         return withContext(NonCancellable) {
             mutex.withLock {
                 val now = clock()
@@ -76,7 +74,6 @@ class ProfileRepository(
                     val accepted = existing?.disclaimerAcceptedAtMs ?: disclaimerAcceptedAtMs ?: now
                     val created = existing?.createdAtMs ?: now
                     val entity = ProfileMapper.toEntity(profile, accepted, created, now)
-                    BioLog.d("Repo.save: zapisuję wiersz=${entity.describe()} (istniejący=${existing?.describe() ?: "BRAK"})")
                     upsertProfile(entity)
                     clearFoodExclusions()
                     insertFoodExclusions(ProfileMapper.toExclusions(profile))
@@ -100,9 +97,6 @@ class ProfileRepository(
             }
         }
     }
-
-    private fun UserProfileEntity.describe() =
-        "goal=$goal waga=$weightKg cel=$targetWeightKg tempo=$paceKgPerWeek dni=$trainingDays prio=$priorityStrength/$priorityZone2/$priorityIntervals"
 
     companion object {
         fun firstError(errors: List<ValidationError>, field: ProfileField): String? =

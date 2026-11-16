@@ -24,13 +24,7 @@ class SaveProfileAction(
     }
 
     suspend fun run(draft: ProfileDraft, previous: UserProfile?, disclaimerAcceptedAtMs: Long? = null): Outcome {
-        BioLog.d(
-            "Zapisz profil: draft cel=${draft.goal} waga='${draft.weight}' wagaDocelowa='${draft.targetWeight}' " +
-                "tempo='${draft.pace}' dni=${draft.trainingDays} prio=${draft.priorityStrength}/${draft.priorityZone2}/${draft.priorityIntervals} " +
-                "| poprzedni: cel=${previous?.goal} waga=${previous?.weightKg}"
-        )
         val built = draft.build()
-        BioLog.d("Walidacja draftu: ok=${built.isValid} bledy=${built.errors.map { "${it.field}: ${it.message}" }}")
         val profile = built.profile ?: return Outcome.Invalid(built.errors)
 
         val result = try {
@@ -38,15 +32,14 @@ class SaveProfileAction(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            BioLog.d("Wynik zapisu: WYJATEK ${e::class.java.simpleName}: ${e.message}")
+            BioLog.e("Zapis profilu nie powiódł się", e)
             return Outcome.Failed("Błąd zapisu profilu: ${e.message ?: e::class.java.simpleName}")
         }
-        BioLog.d("Wynik zapisu: $result")
         if (result is ProfileRepository.SaveResult.Invalid) return Outcome.Invalid(result.errors)
 
         val readBack = (repo.state.value as? ProfileState.Ready)?.profile
-        BioLog.d("Odczyt po zapisie: cel=${readBack?.goal} waga=${readBack?.weightKg} zgodny=${readBack == profile}")
         if (readBack != profile) {
+            BioLog.e("Profil zapisany, ale odczyt z bazy różni się od zapisanego: zapisano cel=${profile.goal} waga=${profile.weightKg}, odczytano cel=${readBack?.goal} waga=${readBack?.weightKg}")
             return Outcome.Failed("Zapisano, ale odczyt z bazy różni się od zapisanego profilu.")
         }
 

@@ -3,15 +3,13 @@ package com.bioos.core.log
 import android.util.Log
 
 /**
- * TYMCZASOWE logowanie diagnostyczne ścieżki zapisu profilu (tag "BioOS"). Do usunięcia po potwierdzeniu poprawki.
- * Loguje tylko liczby i nazwy enumów — bez wolnego tekstu (kontuzje, alergie).
- * [sink] można podmienić w testach JVM (tam android.util.Log nie działa).
+ * Log błędów (tag "BioOS"). Zwykłe logi diagnostyczne ścieżki zapisu profilu zostały usunięte po potwierdzeniu poprawki;
+ * zostają tylko błędy. Bezpieczne w testach JVM (android.util.Log tam rzuca — połykamy).
  */
 object BioLog {
     const val TAG = "BioOS"
 
-    @Volatile
-    var sink: (String) -> Unit = { msg -> runCatching { Log.d(TAG, msg) } }
-
-    fun d(message: String) = sink(message)
+    fun e(message: String, error: Throwable? = null) {
+        runCatching { if (error != null) Log.e(TAG, message, error) else Log.e(TAG, message) }
+    }
 }

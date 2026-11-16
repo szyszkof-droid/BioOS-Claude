@@ -1,6 +1,5 @@
 package com.bioos.data.profile
 
-import com.bioos.core.log.BioLog
 import com.bioos.domain.nutrition.DailyTargets
 import com.bioos.domain.profile.Goal
 import com.bioos.domain.profile.ProfileDraft
@@ -17,7 +16,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -35,20 +33,12 @@ class ProfileScreenFlowTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private lateinit var store: InMemoryProfileDataSource
     private lateinit var repo: ProfileRepository
-    private val logs = mutableListOf<String>()
     private var goalChangedCalls = 0
 
     @Before
     fun setUp() {
         store = InMemoryProfileDataSource()
         repo = ProfileRepository(store, scope)
-        logs.clear()
-        BioLog.sink = { synchronized(logs) { logs += it } }
-    }
-
-    @After
-    fun tearDown() {
-        BioLog.sink = { msg -> runCatching { android.util.Log.d(BioLog.TAG, msg) } }
     }
 
     private suspend fun seed(profile: UserProfile = validProfile()): UserProfile {
@@ -87,18 +77,6 @@ class ProfileScreenFlowTest {
         // BMR 1765, x1,35 = 2383, redukcja -400 = 1983 kcal; białko 2,2 g/kg = 173, tłuszcz 0,8 g/kg = 63
         assertEquals(DailyTargets.Today(kcal = 1983, proteinG = 173, fatG = 63, carbsG = dieta().carbsG), dieta())
         assertTrue(dieta().carbsG > 0)
-    }
-
-    @Test fun `logi diagnostyczne opisuja caly przebieg - draft, walidacja, zapis, odczyt`() = runBlocking {
-        val before = seed()
-        logs.clear()
-        action().run(ProfileDraft.fromProfile(before).withGoal(Goal.CUT).copy(weight = "78,5"), previous = before)
-        val all = synchronized(logs) { logs.toList() }.joinToString("\n")
-        assertTrue(all, "Zapisz profil: draft cel=CUT waga='78,5'" in all)
-        assertTrue(all, "Walidacja draftu: ok=true" in all)
-        assertTrue(all, "Repo.save: zapisuję wiersz=goal=CUT waga=78.5" in all)
-        assertTrue(all, "Wynik zapisu: Saved" in all)
-        assertTrue(all, "Odczyt po zapisie: cel=CUT waga=78.5 zgodny=true" in all)
     }
 
     @Test fun `bledna walidacja nic nie zapisuje i zwraca liste bledow, a nie cichy return`() = runBlocking {

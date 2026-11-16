@@ -41,7 +41,6 @@ import com.bioos.core.ai.GeneratedDayMeal
 import com.bioos.core.ai.GeneratedFullDayMenu
 import com.bioos.core.ai.KitchenExtractionResult
 import com.bioos.core.bus.BioEventBus
-import com.bioos.core.log.BioLog
 import com.bioos.core.config.AiProvider
 import com.bioos.core.config.ConfigRepository
 import com.bioos.core.module.BioModule
@@ -259,11 +258,6 @@ class NutritionModule : BioModule {
         val targetProt = today.proteinG
         val targetFat = today.fatG
         val targetCarbs = today.carbsG
-        // TYMCZASOWY log diagnostyczny: co ekran Dieta widzi po zmianie profilu (bez kroków, żeby nie spamować).
-        LaunchedEffect(profile, config.calorieAdjustmentKcal) {
-            val base = DailyTargets.today(profile, 0, config.calorieAdjustmentKcal)
-            BioLog.d("Dieta: profil cel=${profile.goal} waga=${profile.weightKg} korektaNadpisanie=${config.calorieAdjustmentKcal} -> kcal(0 krokow)=${base.kcal} bialko=${base.proteinG}")
-        }
 
         val eatenKcal = todayLogs.sumOf { it.calories }
         val eatenProt = todayLogs.sumOf { it.proteinG }
