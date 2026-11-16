@@ -112,6 +112,19 @@ object MigrationSql {
     )
 
     /**
+     * 16 → 17 (oznaczanie szacunków AI): wpisy posiłków i własne dania dostają `estimateSource` (AI/OFFLINE/USER/UNKNOWN) i
+     * `estimateConfirmed`. Istniejące wiersze: UNKNOWN + potwierdzone (nie wiemy, skąd były liczby), z wyjątkiem wpisów offline
+     * czekających na AI (`needsAiSync = 1`) — te są szacunkiem z katalogu offline, niepotwierdzonym. Definicje zgodne z `17.json`.
+     */
+    val V16_TO_V17: List<String> = listOf(
+        "ALTER TABLE `nutrition_logs` ADD COLUMN `estimateSource` TEXT NOT NULL DEFAULT 'UNKNOWN'",
+        "ALTER TABLE `nutrition_logs` ADD COLUMN `estimateConfirmed` INTEGER NOT NULL DEFAULT 1",
+        "ALTER TABLE `saved_dishes` ADD COLUMN `estimateSource` TEXT NOT NULL DEFAULT 'UNKNOWN'",
+        "ALTER TABLE `saved_dishes` ADD COLUMN `estimateConfirmed` INTEGER NOT NULL DEFAULT 1",
+        "UPDATE `nutrition_logs` SET `estimateSource` = 'OFFLINE', `estimateConfirmed` = 0 WHERE `needsAiSync` = 1"
+    )
+
+    /**
      * 15 → 16 (H9 / HRV, ekran Dziś): wyłącznie nowe tabele — sesje pomiaru HRV z surowymi R-R (`hrv_session`) i poranny zapis dnia
      * (`morning_readiness`: HRV, tętno spoczynkowe, sen, gotowość). Istniejące dane nie są ruszane. Definicje identyczne z `16.json`.
      */

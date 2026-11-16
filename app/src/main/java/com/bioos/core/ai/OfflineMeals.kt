@@ -2,6 +2,7 @@ package com.bioos.core.ai
 
 import com.bioos.data.db.NutritionLogEntity
 import com.bioos.data.db.SavedDishEntity
+import com.bioos.domain.nutrition.EstimateSource
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -80,7 +81,9 @@ object OfflineMeals {
             seleniumMcg = (dish.totalSeleniumMcg * ratio).roundToInt(),
             vitaminDIu = 0,
             omega3Mg = 0,
-            needsAiSync = false
+            needsAiSync = false,
+            // porcja dziedziczy status dania: szacunek dania pozostaje szacunkiem w każdej porcji
+            estimateSource = dish.estimateSource, estimateConfirmed = dish.estimateConfirmed
         )
     }
 
@@ -182,7 +185,8 @@ object OfflineMeals {
             dayKey = dayKey, timestampMs = System.currentTimeMillis(), mealDescription = text.trim(),
             calories = kcal, proteinG = p, fatG = f, carbsG = c, fiberG = fib,
             potassiumMg = pot, magnesiumMg = mag, sodiumMg = sod, zincMg = zn,
-            seleniumMcg = se, vitaminDIu = vitD, omega3Mg = om3, needsAiSync = true
+            seleniumMcg = se, vitaminDIu = vitD, omega3Mg = om3, needsAiSync = true,
+            estimateSource = EstimateSource.OFFLINE, estimateConfirmed = false
         )
         return entry to totalEstimatedGrams.coerceAtLeast(100)
     }
@@ -223,7 +227,8 @@ object OfflineMeals {
                     GeneratedDayMeal("Posilek potreningowy", "Owsianka bialkowa ze skyrem, bananem i pestkami dyni", "80g platkow owsianych, 150g skyru naturalnego, 1 banan (120g), 25g pestek dyni, 10g kakao", sc(740), sc(42), sc(18), sc(98), sc(1150), sc(290), 5.2f, 25),
                     GeneratedDayMeal("Kolacja", "Twarog poltlusty z wedzonym lososiem i pieczywem zytnim", "150g twarogu, 100g lososia wedzonego, 2 kromki chleba zytniego, ogorek kiszony", sc(610), sc(51), sc(18), sc(52), sc(720), sc(85), 3.1f, 45)
                 ),
-                shoppingList = "4 jajka, 200g piersi z kurczaka, 100g lososia, 150g skyru, 150g twarogu, 350g ziemniakow, 80g platkow owsianych, bochenek chleba zytniego, banan, pomidory, brokul, 25g pestek dyni."
+                shoppingList = "4 jajka, 200g piersi z kurczaka, 100g lososia, 150g skyru, 150g twarogu, 350g ziemniakow, 80g platkow owsianych, bochenek chleba zytniego, banan, pomidory, brokul, 25g pestek dyni.",
+                estimateSource = EstimateSource.OFFLINE
             )
         } else {
             GeneratedFullDayMenu(
@@ -234,7 +239,8 @@ object OfflineMeals {
                     GeneratedDayMeal("Podwieczorek (Wege)", "Twarog ze szczypiorkiem, awokado i pieczywem zytnim", "200g chudego twarogu, pol awokado (70g), 2 kromki chleba zytniego (70g), pomidor", sc(560), sc(45), sc(14), sc(58), sc(920), sc(95), 3.4f, 20),
                     GeneratedDayMeal("Kolacja (Wege)", "Omlet z 3 jajek z mozzarella, szpinakiem i ziemniakami", "3 jajka, 40g sera mozzarella, 100g szpinaku, 200g gotowanych ziemniakow", sc(550), sc(34), sc(23), sc(46), sc(1150), sc(85), 3.8f, 55)
                 ),
-                shoppingList = "3 jajka, 180g tofu wedzonego, 100g ciecierzycy, 150g skyru, 200g twarogu, 40g mozzarelli, 100g makaronu, 80g platkow owsianych, 200g ziemniakow, chleb zytni, awokado, banan, szpinak, passata, pestki dyni, 2 orzechy brazylijskie."
+                shoppingList = "3 jajka, 180g tofu wedzonego, 100g ciecierzycy, 150g skyru, 200g twarogu, 40g mozzarelli, 100g makaronu, 80g platkow owsianych, 200g ziemniakow, chleb zytni, awokado, banan, szpinak, passata, pestki dyni, 2 orzechy brazylijskie.",
+                estimateSource = EstimateSource.OFFLINE
             )
         }
     }

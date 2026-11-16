@@ -182,4 +182,16 @@ class AiParsersTest {
         assertTrue(s, "2900 kcal" in s && "160g" in s && "nie licz kalorii ani makro samodzielnie" in s)
         assertNotNull(AiPrompts.kitchenFilterRule)
     }
+
+    // ---------- oznaczanie szacunków ----------
+    @Test fun `wszystko co zwraca model jest szacunkiem AI do potwierdzenia`() {
+        val e = AiParsers.parseNutritionJsonOrNull("d", "x", """{"calories":300}""")!!
+        assertEquals("AI", e.estimateSource); assertFalse(e.estimateConfirmed)
+        val day = AiParsers.parseMealsArray("d", """{"meals":[{"calories":300}]}""")!!.single()
+        assertEquals("AI", day.estimateSource); assertFalse(day.estimateConfirmed)
+        val dish = AiParsers.parseSavedDish("""{"calories":300}""", "x", "y", null)!!
+        assertEquals("AI", dish.estimateSource); assertFalse(dish.estimateConfirmed)
+        assertEquals("AI", AiParsers.parseKitchenExtraction("""{"calories":300}""", "x")!!.estimateSource)
+        assertEquals("AI", AiParsers.parseFullDayMenu("""{"meals":[{"title":"a"}]}""", false)!!.estimateSource)
+    }
 }

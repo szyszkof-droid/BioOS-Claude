@@ -286,7 +286,8 @@ fun PersistentBgChatTestCard(
                                         seleniumMcg = res.seleniumMcg,
                                         vitaminDIu = res.vitaminDIu,
                                         omega3Mg = res.omega3Mg,
-                                        needsAiSync = false
+                                        needsAiSync = false,
+                                        estimateSource = res.estimateSource, estimateConfirmed = false
                                     )
                                 )
                                 busyAction = false
@@ -320,7 +321,8 @@ fun PersistentBgChatTestCard(
                                         totalPotassiumMg = res.potassiumMg,
                                         totalMagnesiumMg = res.magnesiumMg,
                                         totalZincMg = res.zincMg,
-                                        totalSeleniumMcg = res.seleniumMcg
+                                        totalSeleniumMcg = res.seleniumMcg,
+                                        estimateSource = res.estimateSource, estimateConfirmed = false
                                     )
                                 )
                                 busyAction = false

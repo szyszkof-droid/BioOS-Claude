@@ -92,7 +92,11 @@ data class NutritionLogEntity(
     val seleniumMcg: Int = 0,
     val vitaminDIu: Int = 0,
     val omega3Mg: Int = 0,
-    val needsAiSync: Boolean = false
+    val needsAiSync: Boolean = false,
+    /** Skąd liczby: AI / OFFLINE (katalog) / USER (poprawione ręcznie) / UNKNOWN (wpis sprzed oznaczeń). Patrz `domain/nutrition/Estimates`. */
+    @ColumnInfo(defaultValue = "'UNKNOWN'") val estimateSource: String = "UNKNOWN",
+    /** false = szacunek czeka na potwierdzenie albo poprawkę użytkownika. */
+    @ColumnInfo(defaultValue = "1") val estimateConfirmed: Boolean = true
 )
 
 @Entity(tableName = "saved_dishes")
@@ -109,7 +113,9 @@ data class SavedDishEntity(
     val totalPotassiumMg: Int = 0,
     val totalMagnesiumMg: Int = 0,
     val totalZincMg: Float = 0f,
-    val totalSeleniumMcg: Int = 0
+    val totalSeleniumMcg: Int = 0,
+    @ColumnInfo(defaultValue = "'UNKNOWN'") val estimateSource: String = "UNKNOWN",
+    @ColumnInfo(defaultValue = "1") val estimateConfirmed: Boolean = true
 )
 
 @Entity(tableName = "body_metrics", indices = [Index("timestampMs")])

@@ -8,6 +8,7 @@ import com.bioos.core.config.UserProfileConfig
 import com.bioos.data.db.BioDao
 import com.bioos.data.db.NutritionLogEntity
 import com.bioos.data.db.SavedDishEntity
+import com.bioos.domain.nutrition.EstimateSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -93,7 +94,8 @@ class AiBridge(private val providers: AiProviders = AiProviders()) {
             zincMg = fallbackLog.zincMg,
             seleniumMcg = fallbackLog.seleniumMcg,
             vitaminDIu = fallbackLog.vitaminDIu,
-            omega3Mg = fallbackLog.omega3Mg
+            omega3Mg = fallbackLog.omega3Mg,
+            estimateSource = EstimateSource.OFFLINE
         )
     }
 
@@ -217,7 +219,8 @@ class AiBridge(private val providers: AiProviders = AiProviders()) {
                                 totalPotassiumMg = parsed.potassiumMg,
                                 totalMagnesiumMg = parsed.magnesiumMg,
                                 totalZincMg = parsed.zincMg,
-                                totalSeleniumMcg = parsed.seleniumMcg
+                                totalSeleniumMcg = parsed.seleniumMcg,
+                                estimateSource = EstimateSource.AI, estimateConfirmed = false
                             )
                         )
                         KitchenTurnOutcome(
@@ -305,7 +308,8 @@ class AiBridge(private val providers: AiProviders = AiProviders()) {
             totalPotassiumMg = fallbackLog.potassiumMg,
             totalMagnesiumMg = fallbackLog.magnesiumMg,
             totalZincMg = fallbackLog.zincMg,
-            totalSeleniumMcg = fallbackLog.seleniumMcg
+            totalSeleniumMcg = fallbackLog.seleniumMcg,
+            estimateSource = EstimateSource.OFFLINE, estimateConfirmed = false
         )
         val id = dao.insertSavedDish(fallbackDish)
         return@withContext fallbackDish.copy(id = id)

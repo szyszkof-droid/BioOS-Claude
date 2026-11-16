@@ -83,6 +83,9 @@ interface BioDao {
     @Insert
     suspend fun insertSavedDish(dish: SavedDishEntity): Long
 
+    @Update
+    suspend fun updateSavedDish(dish: SavedDishEntity)
+
     @Query("DELETE FROM saved_dishes WHERE id = :id")
     suspend fun deleteSavedDish(id: Long)
 

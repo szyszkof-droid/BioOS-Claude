@@ -2,6 +2,7 @@ package com.bioos.core.ai
 
 import com.bioos.data.db.NutritionLogEntity
 import com.bioos.data.db.SavedDishEntity
+import com.bioos.domain.nutrition.EstimateSource
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
@@ -60,7 +61,8 @@ object AiParsers {
             seleniumMcg = extractNum(j, "seleniumMcg").roundToInt(),
             vitaminDIu = extractNum(j, "vitaminDIu").roundToInt(),
             omega3Mg = extractNum(j, "omega3Mg").roundToInt(),
-            needsAiSync = false
+            needsAiSync = false,
+            estimateSource = EstimateSource.AI, estimateConfirmed = false
         )
     }.getOrNull()
 
@@ -88,7 +90,8 @@ object AiParsers {
                     seleniumMcg = extractNum(m, "seleniumMcg", 15.0).roundToInt(),
                     vitaminDIu = extractNum(m, "vitaminDIu", 10.0).roundToInt(),
                     omega3Mg = extractNum(m, "omega3Mg", 50.0).roundToInt(),
-                    needsAiSync = false
+                    needsAiSync = false,
+                    estimateSource = EstimateSource.AI, estimateConfirmed = false
                 )
             )
         }
@@ -175,7 +178,8 @@ object AiParsers {
             totalPotassiumMg = extractNum(j, "potassiumMg", 600.0).roundToInt(),
             totalMagnesiumMg = extractNum(j, "magnesiumMg", 80.0).roundToInt(),
             totalZincMg = extractNum(j, "zincMg", 2.5).toFloat(),
-            totalSeleniumMcg = extractNum(j, "seleniumMcg", 20.0).roundToInt()
+            totalSeleniumMcg = extractNum(j, "seleniumMcg", 20.0).roundToInt(),
+            estimateSource = EstimateSource.AI, estimateConfirmed = false
         )
     }.getOrNull()
 

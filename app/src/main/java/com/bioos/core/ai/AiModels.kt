@@ -18,7 +18,9 @@ data class GeneratedDayMeal(
 data class GeneratedFullDayMenu(
     val isVegetarian: Boolean,
     val meals: List<GeneratedDayMeal>,
-    val shoppingList: String
+    val shoppingList: String,
+    /** AI albo OFFLINE (katalog) — wartości to szacunek do potwierdzenia, nie dane referencyjne. */
+    val estimateSource: String = com.bioos.domain.nutrition.EstimateSource.AI
 )
 
 data class KitchenExtractionResult(
@@ -36,7 +38,9 @@ data class KitchenExtractionResult(
     val zincMg: Float,
     val seleniumMcg: Int,
     val vitaminDIu: Int,
-    val omega3Mg: Int
+    val omega3Mg: Int,
+    /** AI albo OFFLINE (szacunek z katalogu, gdy AI zawiodło). */
+    val estimateSource: String = com.bioos.domain.nutrition.EstimateSource.AI
 )
 
 data class KitchenTurnOutcome(

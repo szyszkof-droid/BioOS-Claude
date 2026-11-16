@@ -36,6 +36,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.bioos.core.ai.AiBridge
 import com.bioos.core.ai.OfflineMeals
+import com.bioos.domain.nutrition.EstimateSource
+import com.bioos.domain.nutrition.Estimates
+import com.bioos.ui.nutrition.EstimateHint
+import com.bioos.ui.nutrition.EstimateStatus
 import com.bioos.core.ai.ChatGoalContext
 import com.bioos.core.ai.GeneratedDayMeal
 import com.bioos.core.ai.GeneratedFullDayMenu
@@ -364,6 +368,22 @@ class NutritionModule : BioModule {
                                     Text(dish.dishName, style = MaterialTheme.typography.titleSmall, color = Color(0xFF4ADE80))
                                     Text("Sklad: ${dish.ingredientsSummary}", style = MaterialTheme.typography.bodySmall)
                                     Text("Calosc (${dish.totalWeightGrams}g): ${dish.totalCalories} kcal | B:${dish.totalProteinG}g W:${dish.totalCarbsG}g T:${dish.totalFatG}g (W 100g: $kcalPer100g kcal)", style = MaterialTheme.typography.labelSmall, color = Color(0xFF60A5FA))
+                                    EstimateStatus(
+                                        source = dish.estimateSource, confirmed = dish.estimateConfirmed,
+                                        kcal = dish.totalCalories, proteinG = dish.totalProteinG, fatG = dish.totalFatG, carbsG = dish.totalCarbsG,
+                                        onConfirm = { scope.launch { dao.updateSavedDish(dish.copy(estimateConfirmed = true)); statusMessage = "Potwierdzono danie: ${dish.dishName}" } },
+                                        onCorrect = { c ->
+                                            scope.launch {
+                                                dao.updateSavedDish(
+                                                    dish.copy(
+                                                        totalCalories = c.kcal, totalProteinG = c.proteinG, totalFatG = c.fatG, totalCarbsG = c.carbsG,
+                                                        estimateSource = EstimateSource.USER, estimateConfirmed = true
+                                                    )
+                                                )
+                                                statusMessage = "Poprawiono danie: ${dish.dishName} (${c.kcal} kcal całość)" + (c.warning?.let { " — uwaga: $it" } ?: "")
+                                            }
+                                        }
+                                    )
                                 }
                                 IconButton(onClick = { scope.launch { dao.deleteSavedDish(dish.id) } }) { Icon(Icons.Default.Delete, contentDescription = "Usun") }
                             }
@@ -574,6 +594,7 @@ class NutritionModule : BioModule {
                                             style = MaterialTheme.typography.bodySmall,
                                             color = Color(0xFF60A5FA)
                                         )
+                                        EstimateHint()
                                         Text(
                                             "Mikro: Potas ${res.potassiumMg}mg | Magnez ${res.magnesiumMg}mg | Cynk ${"%.1f".format(Locale.US, res.zincMg)}mg | Selen ${res.seleniumMcg}µg | Wit.D ${res.vitaminDIu}IU | Omega-3 ${res.omega3Mg}mg",
                                             style = MaterialTheme.typography.bodySmall
@@ -600,7 +621,8 @@ class NutritionModule : BioModule {
                                                                 seleniumMcg = res.seleniumMcg,
                                                                 vitaminDIu = res.vitaminDIu,
                                                                 omega3Mg = res.omega3Mg,
-                                                                needsAiSync = false
+                                                                needsAiSync = false,
+                                                                estimateSource = res.estimateSource, estimateConfirmed = false
                                                             )
                                                         )
                                                         extractedKitchenResult = null
@@ -627,7 +649,8 @@ class NutritionModule : BioModule {
                                                                 totalPotassiumMg = res.potassiumMg,
                                                                 totalMagnesiumMg = res.magnesiumMg,
                                                                 totalZincMg = res.zincMg,
-                                                                totalSeleniumMcg = res.seleniumMcg
+                                                                totalSeleniumMcg = res.seleniumMcg,
+                                                                estimateSource = res.estimateSource, estimateConfirmed = false
                                                             )
                                                         )
                                                         extractedKitchenResult = null
@@ -741,6 +764,7 @@ class NutritionModule : BioModule {
                                                 Column(modifier = Modifier.weight(1f)) {
                                                     Text("${dm.slot}: ${dm.title}", style = MaterialTheme.typography.titleSmall, color = Color(0xFF4ADE80))
                                                     Text(dm.ingredients, style = MaterialTheme.typography.bodySmall)
+                                                    Text("Propozycja AI — wartości orientacyjne (szacunek do potwierdzenia po dodaniu).", style = MaterialTheme.typography.labelSmall, color = Color(0xFFFACC15))
                                                     Text("${dm.calories} kcal | B:${dm.proteinG}g W:${dm.carbsG}g T:${dm.fatG}g | K:${dm.potassiumMg}mg Mg:${dm.magnesiumMg}mg Zn:${"%.1f".format(Locale.US, dm.zincMg)}mg", style = MaterialTheme.typography.labelSmall, color = Color(0xFF60A5FA))
                                                 }
                                                 IconButton(onClick = {
@@ -755,7 +779,8 @@ class NutritionModule : BioModule {
                                                                 mealDescription = "${dm.slot}: ${dm.title} (${dm.ingredients})",
                                                                 calories = dm.calories, proteinG = dm.proteinG, fatG = dm.fatG, carbsG = dm.carbsG,
                                                                 fiberG = 6, potassiumMg = dm.potassiumMg, magnesiumMg = dm.magnesiumMg, sodiumMg = 350,
-                                                                zincMg = dm.zincMg, seleniumMcg = dm.seleniumMcg, vitaminDIu = 40, omega3Mg = 150, needsAiSync = false
+                                                                zincMg = dm.zincMg, seleniumMcg = dm.seleniumMcg, vitaminDIu = 40, omega3Mg = 150, needsAiSync = false,
+                                                                estimateSource = menu.estimateSource, estimateConfirmed = false
                                                             )
                                                         )
                                                         statusMessage = "Dodano z menu: ${dm.title} (${dm.calories} kcal)"
@@ -930,19 +955,40 @@ class NutritionModule : BioModule {
 
                 if (todayLogs.isNotEmpty()) {
                     item { Text("Dzisiejsze zjedzone posilki:", style = MaterialTheme.typography.titleSmall) }
+                    val pendingEstimates = todayLogs.count { Estimates.needsConfirmation(it.estimateSource, it.estimateConfirmed) }
+                    if (pendingEstimates > 0) {
+                        item {
+                            Text(
+                                "$pendingEstimates z ${todayLogs.size} wpisów to szacunki AI / katalogu offline do potwierdzenia. Kalorie i makro od AI traktuj orientacyjnie " +
+                                    "(model nie jest bazą wartości odżywczych) — potwierdź albo popraw liczby przy wpisie.",
+                                style = MaterialTheme.typography.bodySmall, color = Color(0xFFFACC15)
+                            )
+                        }
+                    }
                     items(todayLogs) { item ->
                         val isEditingLog = editingLogId == item.id
                         Card(modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        val srcBadge = if (item.needsAiSync) "Offline" else "AI"
-                                        val badgeCol = if (item.needsAiSync) Color(0xFFFACC15) else Color(0xFF4ADE80)
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Text(item.mealDescription, style = MaterialTheme.typography.bodyMedium)
-                                            Text("[$srcBadge]", style = MaterialTheme.typography.labelSmall, color = badgeCol)
-                                        }
+                                        Text(item.mealDescription, style = MaterialTheme.typography.bodyMedium)
                                         Text("${item.calories} kcal | B:${item.proteinG}g W:${item.carbsG}g T:${item.fatG}g | K:${item.potassiumMg}mg Mg:${item.magnesiumMg}mg Zn:${"%.1f".format(Locale.US, item.zincMg)}mg Se:${item.seleniumMcg}ug", style = MaterialTheme.typography.bodySmall)
+                                        EstimateStatus(
+                                            source = item.estimateSource, confirmed = item.estimateConfirmed,
+                                            kcal = item.calories, proteinG = item.proteinG, fatG = item.fatG, carbsG = item.carbsG,
+                                            onConfirm = { scope.launch { dao.updateNutritionLog(item.copy(estimateConfirmed = true)); statusMessage = "Potwierdzono: ${item.mealDescription}" } },
+                                            onCorrect = { c ->
+                                                scope.launch {
+                                                    dao.updateNutritionLog(
+                                                        item.copy(
+                                                            calories = c.kcal, proteinG = c.proteinG, fatG = c.fatG, carbsG = c.carbsG,
+                                                            estimateSource = EstimateSource.USER, estimateConfirmed = true, needsAiSync = false
+                                                        )
+                                                    )
+                                                    statusMessage = "Poprawiono: ${item.mealDescription} (${c.kcal} kcal)" + (c.warning?.let { " — uwaga: $it" } ?: "")
+                                                }
+                                            }
+                                        )
                                     }
                                     IconButton(onClick = {
                                         if (isEditingLog) editingLogId = null

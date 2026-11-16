@@ -113,6 +113,12 @@ object Migrations {
         }
     }
 
-    // Starsze wersje (3..6) migrują do 7, a dalej łańcuchem 7→8→…→16 (Room składa ścieżkę sam).
-    val ALL: Array<Migration> = arrayOf(MIG_3_7, MIG_4_7, MIG_5_7, MIG_6_7, MIG_7_8, MIG_8_9, MIG_9_10, MIG_10_11, MIG_11_12, MIG_12_13, MIG_13_14, MIG_14_15, MIG_15_16)
+    val MIG_16_17 = object : Migration(16, 17) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            MigrationSql.V16_TO_V17.forEach { db.execSQL(it) }
+        }
+    }
+
+    // Starsze wersje (3..6) migrują do 7, a dalej łańcuchem 7→8→…→17 (Room składa ścieżkę sam).
+    val ALL: Array<Migration> = arrayOf(MIG_3_7, MIG_4_7, MIG_5_7, MIG_6_7, MIG_7_8, MIG_8_9, MIG_9_10, MIG_10_11, MIG_11_12, MIG_12_13, MIG_13_14, MIG_14_15, MIG_15_16, MIG_16_17)
 }
