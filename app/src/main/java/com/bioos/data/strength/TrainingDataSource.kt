@@ -6,6 +6,8 @@ import com.bioos.data.db.PlanDayEntity
 import com.bioos.data.db.PlanItemEntity
 import com.bioos.data.db.TrainingBlockEntity
 import com.bioos.data.db.TrainingPlanEntity
+import com.bioos.data.db.VolumeAdjustmentEntity
+import com.bioos.domain.strength.VolumeAdjustment
 import com.bioos.domain.strength.ExerciseRef
 import com.bioos.domain.strength.MuscleGroup
 import com.bioos.domain.strength.PlanDay
@@ -35,6 +37,11 @@ interface TrainingDataSource {
     suspend fun setRecordsSince(sinceMs: Long): List<SetRecord>
     /** Historia jednego ćwiczenia (po ID z katalogu albo nazwie dla własnych), najnowsze pierwsze. */
     suspend fun setRecordsFor(ref: ExerciseRef): List<SetRecord>
+
+    /** Dodatkowe serie z zaakceptowanych korekt tygodniowych (jeden wiersz na grupę). */
+    suspend fun getVolumeAdjustments(): List<VolumeAdjustment>
+    suspend fun saveVolumeAdjustment(adjustment: VolumeAdjustment, sinceDayKey: String)
+    suspend fun deleteVolumeAdjustment(group: MuscleGroup)
 }
 
 class RoomTrainingDataSource(private val db: BioDatabase) : TrainingDataSource {
@@ -88,4 +95,14 @@ class RoomTrainingDataSource(private val db: BioDatabase) : TrainingDataSource {
         val rows = if (ref.id != null) dao.getRecentSetsForExerciseId(ref.id) else dao.getRecentSetsForCustomName(ref.name)
         return rows.map { SetRecord(ref.key, it.sessionId, it.timestampMs, it.weightKg, it.reps, it.rir) }
     }
+
+    override suspend fun getVolumeAdjustments(): List<VolumeAdjustment> =
+        dao.getVolumeAdjustments().mapNotNull { e ->
+            MuscleGroup.entries.firstOrNull { it.name == e.groupName }?.let { VolumeAdjustment(it, e.extraSets, e.moveFirst) }
+        }
+
+    override suspend fun saveVolumeAdjustment(adjustment: VolumeAdjustment, sinceDayKey: String) =
+        dao.upsertVolumeAdjustment(VolumeAdjustmentEntity(adjustment.group.name, adjustment.extraSets, adjustment.moveFirst, sinceDayKey))
+
+    override suspend fun deleteVolumeAdjustment(group: MuscleGroup) = dao.deleteVolumeAdjustment(group.name)
 }

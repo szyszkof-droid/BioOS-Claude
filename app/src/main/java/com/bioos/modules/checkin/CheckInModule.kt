@@ -1,0 +1,261 @@
+package com.bioos.modules.checkin
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.bioos.core.module.BioModule
+import com.bioos.core.module.ModuleDeps
+import com.bioos.data.body.BodyRepository
+import com.bioos.data.checkin.CheckInService
+import com.bioos.data.profile.ProfileRepository
+import com.bioos.data.strength.TrainingService
+import com.bioos.domain.body.MeasurementSeries
+import com.bioos.domain.body.Site
+import com.bioos.domain.body.WeightSeries
+import com.bioos.domain.checkin.Change
+import com.bioos.domain.checkin.DecisionStatus
+import com.bioos.domain.checkin.StoredReport
+import com.bioos.domain.checkin.VerdictKind
+import com.bioos.ui.charts.ChartPoint
+import com.bioos.ui.charts.TrendChart
+import com.bioos.ui.profile.collectProfile
+import kotlinx.coroutines.launch
+
+/**
+ * Check-in niedzielny (Tygodniowa Korekta): wykresy trendu, werdykt jednym zdaniem, lista zmian (max 2) do przyjęcia lub odrzucenia,
+ * „co zostaje bez zmian i dlaczego”. Przyjęcie zmiany WYKONUJE ją istniejącym mechanizmem (silnik kalorii / planer objętości / blok treningowy).
+ */
+class CheckInModule : BioModule {
+    override val id = "checkin"
+    override val title = "Check-in"
+
+    private lateinit var checkIn: CheckInService
+    private lateinit var profileRepo: ProfileRepository
+    private lateinit var body: BodyRepository
+    private lateinit var training: TrainingService
+
+    override fun bind(deps: ModuleDeps) {
+        checkIn = deps.checkIn; profileRepo = deps.profileRepo; body = deps.bodyRepository; training = deps.trainingService
+    }
+
+    private fun kindColor(k: VerdictKind) = when (k) {
+        VerdictKind.IDEAL -> Color(0xFF4ADE80)
+        VerdictKind.CHANGES -> Color(0xFF60A5FA)
+        VerdictKind.DELOAD, VerdictKind.ADHERENCE_FIRST -> Color(0xFFFACC15)
+        VerdictKind.INSUFFICIENT_DATA, VerdictKind.NO_CHANGE, VerdictKind.NO_RULES_FOR_GOAL -> Color(0xFF9CA3AF)
+    }
+
+    private fun changeLabel(c: Change) = when (c) {
+        is Change.KcalOffset -> "Kalorie"
+        is Change.Volume -> "Objętość treningu"
+        is Change.Deload -> "Deload"
+        is Change.StepsAdvice -> "Kroki"
+    }
+
+    @Composable
+    override fun RenderScreen() {
+        val scope = rememberCoroutineScope()
+        val profile = profileRepo.collectProfile() ?: return
+        val current by checkIn.current.collectAsState()
+        val history by checkIn.history.collectAsState()
+        val measurements by body.measurements.collectAsState()
+        val weights by profileRepo.weights.collectAsState()
+        val adjustments by training.adjustments.collectAsState()
+
+        var sleepText by remember { mutableStateOf("") }
+        var busy by remember { mutableStateOf(false) }
+        var message by remember { mutableStateOf<String?>(null) }
+        var messageIsError by remember { mutableStateOf(false) }
+        var confirmRecalc by remember { mutableStateOf(false) }
+
+        fun show(text: String, error: Boolean) { message = text; messageIsError = error }
+
+        LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item { Text("Check-in tygodniowy", style = MaterialTheme.typography.titleLarge) }
+            item {
+                Text(
+                    "Najlepiej w niedzielę, po pomiarach (Ciało). Aplikacja porównuje trend wagi i obwodów z celem „${profile.goal.label}”, " +
+                        "sprawdza adherence i proponuje maks. 2 zmiany — Ty je przyjmujesz albo odrzucasz.",
+                    style = MaterialTheme.typography.bodySmall, color = Color.Gray
+                )
+            }
+
+            // ---------- wykresy ----------
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TrendChart(
+                            "Waga (średnia 7 dni)", "kg",
+                            WeightSeries.movingAverage(weights.takeLast(60)).map { ChartPoint(it.first, it.second) },
+                            secondary = weights.takeLast(60).map { ChartPoint(it.dayKey, it.weightKg.toDouble()) }
+                        )
+                        listOf(Site.WAIST, Site.BICEPS, Site.CHEST).forEach { s ->
+                            TrendChart(s.label, "cm", MeasurementSeries.series(s, measurements).map { ChartPoint(it.first, it.second) })
+                        }
+                    }
+                }
+            }
+
+            // ---------- generowanie ----------
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(
+                            value = sleepText, onValueChange = { sleepText = it },
+                            label = { Text("Średni sen w tym tygodniu (h) — opcjonalnie") },
+                            supportingText = { Text("Aplikacja nie mierzy snu. Podaj średnią, jeśli chcesz, żeby uwzględniła ją przy ocenie przemęczenia.") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        val existing = current
+                        val label = when {
+                            busy -> "Liczę…"
+                            existing == null -> "Wygeneruj raport tygodnia"
+                            existing.anyDecided -> "Raport tygodnia (decyzje podjęte)"
+                            confirmRecalc -> "Tak, przelicz od nowa"
+                            else -> "Przelicz raport ponownie"
+                        }
+                        Button(
+                            enabled = !busy && !(existing?.anyDecided ?: false),
+                            onClick = {
+                                if (existing != null && !confirmRecalc) { confirmRecalc = true; return@Button }
+                                val sleepTrim = sleepText.trim().replace(',', '.')
+                                val sleep = if (sleepTrim.isEmpty()) null else sleepTrim.toDoubleOrNull()
+                                if (sleepTrim.isNotEmpty() && sleep == null) { show("Sen: to nie jest liczba.", true); return@Button }
+                                scope.launch {
+                                    busy = true
+                                    try {
+                                        when (val r = checkIn.generate(sleep, force = existing != null)) {
+                                            is CheckInService.GenerateOutcome.Created -> show("Raport gotowy.", false)
+                                            is CheckInService.GenerateOutcome.Existing -> show(r.reason, false)
+                                            is CheckInService.GenerateOutcome.Failed -> show(r.message, true)
+                                        }
+                                    } finally { busy = false; confirmRecalc = false }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(label) }
+                        if (confirmRecalc) Text("Raport zostanie policzony od nowa z aktualnych danych (nic jeszcze nie przyjęto).", style = MaterialTheme.typography.bodySmall, color = Color(0xFFFACC15))
+                        message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (messageIsError) MaterialTheme.colorScheme.error else Color(0xFF4ADE80)) }
+                    }
+                }
+            }
+
+            // ---------- raport ----------
+            val report = current
+            if (report == null) {
+                item { Text("Brak raportu na ten tydzień. Zrób pomiary (Ciało), a potem wygeneruj raport.", style = MaterialTheme.typography.bodyMedium) }
+            } else {
+                item { ReportCards(report, onDecide = { index, accept ->
+                    scope.launch {
+                        busy = true
+                        try {
+                            when (val r = checkIn.decide(report.weekKey, index, accept)) {
+                                is CheckInService.DecideOutcome.Applied -> show("Przyjęto i wykonano: ${r.note}", false)
+                                CheckInService.DecideOutcome.Rejected -> show("Zmiana odrzucona — nic nie zmieniam.", false)
+                                is CheckInService.DecideOutcome.Failed -> show(r.message, true)
+                            }
+                        } finally { busy = false }
+                    }
+                }, busy = busy) }
+            }
+
+            // ---------- aktywne korekty objętości ----------
+            if (adjustments.isNotEmpty()) {
+                item {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Aktywne dodatkowe serie (z przyjętych korekt)", style = MaterialTheme.typography.titleSmall)
+                            adjustments.forEach { a ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                    Text("${a.group.label}: +${a.extraSets} serie/tydz." + if (a.moveFirst) ", na początku sesji" else "", style = MaterialTheme.typography.bodySmall)
+                                    TextButton(onClick = {
+                                        scope.launch { if (training.removeVolume(a.group)) show("Cofnięto dodatkowe serie dla „${a.group.label}”.", false) else show("Nie udało się cofnąć zmiany.", true) }
+                                    }) { Text("Cofnij") }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---------- historia ----------
+            val past = history.filter { it.weekKey != report?.weekKey }
+            if (past.isNotEmpty()) {
+                item { Text("Poprzednie raporty", style = MaterialTheme.typography.titleSmall) }
+                past.take(8).forEach { r ->
+                    item(key = r.weekKey) {
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Tydzień od ${r.weekKey} • ${r.report.goal.label}", style = MaterialTheme.typography.labelLarge)
+                                Text(r.report.verdict, style = MaterialTheme.typography.bodySmall, color = kindColor(r.report.verdictKind))
+                                r.report.changes.forEachIndexed { i, c ->
+                                    val st = r.decisions.getOrNull(i)?.status
+                                    Text("• ${changeLabel(c)}: " + when (st) { DecisionStatus.ACCEPTED -> "przyjęto"; DecisionStatus.REJECTED -> "odrzucono"; else -> "bez decyzji" }, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun ReportCards(stored: StoredReport, onDecide: (Int, Boolean) -> Unit, busy: Boolean) {
+        val r = stored.report
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Werdykt (${stored.dayKey})", style = MaterialTheme.typography.labelLarge, color = Color.Gray)
+                    Text(r.verdict, style = MaterialTheme.typography.titleMedium, color = kindColor(r.verdictKind))
+                    stored.sleepHours?.let { Text("Podany średni sen: ${"%.1f".format(it)} h", style = MaterialTheme.typography.labelSmall, color = Color.Gray) }
+                }
+            }
+
+            if (r.changes.isNotEmpty()) {
+                Text("Proponowane zmiany (max 2)", style = MaterialTheme.typography.titleSmall)
+                r.changes.forEachIndexed { i, c ->
+                    val decision = stored.decisions.getOrNull(i)
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("${i + 1}. ${changeLabel(c)}" + if (c.rule > 0) " (reguła ${c.rule})" else "", style = MaterialTheme.typography.titleSmall)
+                            Text(c.text, style = MaterialTheme.typography.bodyMedium)
+                            when (decision?.status) {
+                                DecisionStatus.ACCEPTED -> Text("✓ Przyjęto. ${decision.note.orEmpty()}", color = Color(0xFF4ADE80), style = MaterialTheme.typography.bodySmall)
+                                DecisionStatus.REJECTED -> Text("✗ Odrzucono — nic nie zmieniłem.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                                else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(onClick = { onDecide(i, true) }, enabled = !busy) { Text("Przyjmij") }
+                                    OutlinedButton(onClick = { onDecide(i, false) }, enabled = !busy) { Text("Odrzuć") }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (r.deferred.isNotEmpty()) {
+                SectionCard("Odłożone", r.deferred.map { "${it.text} — ${it.reason}" })
+            }
+            if (r.advice.isNotEmpty()) SectionCard("Zalecenia (bez zmiany ustawień)", r.advice)
+            SectionCard("Co zostaje bez zmian i dlaczego", r.unchanged)
+            if (r.trends.isNotEmpty()) SectionCard("Liczby, na których oparto raport", r.trends)
+        }
+    }
+
+    @Composable
+    private fun SectionCard(title: String, lines: List<String>) {
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                lines.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
+            }
+        }
+    }
+}

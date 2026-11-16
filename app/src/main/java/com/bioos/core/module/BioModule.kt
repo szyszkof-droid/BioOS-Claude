@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import com.bioos.core.bus.BioEventBus
 import com.bioos.core.config.ConfigRepository
 import com.bioos.data.body.BodyRepository
+import com.bioos.data.checkin.CheckInService
 import com.bioos.data.db.BioDao
 import com.bioos.data.nutrition.CalorieTargetService
 import com.bioos.data.profile.ProfileRepository
@@ -17,7 +18,8 @@ class ModuleDeps(
     val profileRepo: ProfileRepository,
     val calorieTargets: CalorieTargetService,
     val trainingService: TrainingService,
-    val bodyRepository: BodyRepository
+    val bodyRepository: BodyRepository,
+    val checkIn: CheckInService
 )
 
 interface BioModule {

@@ -254,6 +254,36 @@ data class BodyPhotoEntity(
     val fileName: String
 )
 
+/**
+ * Raport tygodniowej korekty (jeden na tydzień, klucz = poniedziałek). Raport i decyzje użytkownika są zapisane jako JSON
+ * (struktura w `ReportCodec`), żeby historia była odtwarzalna dokładnie tak, jak ją użytkownik widział.
+ */
+@Entity(tableName = "checkin_report", indices = [Index(value = ["weekKey"], unique = true)])
+data class CheckInReportEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val weekKey: String,
+    val dayKey: String,
+    val createdAtMs: Long,
+    val goal: String,
+    val verdictKind: String,
+    val verdict: String,
+    val reportJson: String,
+    val decisionsJson: String,
+    val sleepHours: Float?
+)
+
+/** Dodatkowe serie tygodniowo dla grupy (z zaakceptowanej korekty). Jeden wiersz na grupę. */
+@Entity(tableName = "volume_adjustment")
+data class VolumeAdjustmentEntity(
+    @PrimaryKey val groupName: String,
+    val extraSets: Int,
+    val moveFirst: Boolean,
+    val sinceDayKey: String
+)
+
+/** Wynik zapytania: białko z dnia (nie jest tabelą). */
+data class DayProteinRow(val dayKey: String, val proteinG: Int)
+
 /** Blok treningowy (narastanie + deload), jeden wiersz (id = 1). */
 @Entity(tableName = "training_block")
 data class TrainingBlockEntity(

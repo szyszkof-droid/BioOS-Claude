@@ -1,0 +1,220 @@
+package com.bioos.data.checkin
+
+import com.bioos.core.log.BioLog
+import com.bioos.data.body.BodyRepository
+import com.bioos.data.nutrition.CalorieTargetService
+import com.bioos.data.profile.ProfileRepository
+import com.bioos.data.profile.ProfileState
+import com.bioos.data.strength.PlanState
+import com.bioos.data.strength.TrainingService
+import com.bioos.domain.body.BodyMeasurement
+import com.bioos.domain.checkin.AdherenceMath
+import com.bioos.domain.checkin.Change
+import com.bioos.domain.checkin.ChangeDecision
+import com.bioos.domain.checkin.CorrectionContext
+import com.bioos.domain.checkin.DecisionStatus
+import com.bioos.domain.checkin.SignalsBuilder
+import com.bioos.domain.checkin.StoredReport
+import com.bioos.domain.checkin.WeekKeys
+import com.bioos.domain.checkin.WeeklyCorrection
+import com.bioos.domain.nutrition.AdaptiveCalories
+import com.bioos.domain.nutrition.CalorieMode
+import com.bioos.domain.nutrition.DailyTargets
+import com.bioos.domain.nutrition.DayKeys
+import com.bioos.domain.strength.StrengthTrend
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/**
+ * Tygodniowy Check-in: zbiera dane z jedynych źródeł (seria wagi, pomiary, dziennik białka, historia serii), uruchamia czystą funkcję
+ * [WeeklyCorrection], zapisuje raport (jeden na tydzień) i wykonuje zaakceptowane zmiany ISTNIEJĄCYMI mechanizmami:
+ * kalorie → naddatek/deficyt silnika [AdaptiveCalories] (przez [CalorieTargetService]), objętość/deload → [TrainingService].
+ * Zapisy są serializowane i nieanulowalne; każdy wynik jest jawny dla UI.
+ */
+class CheckInService(
+    private val source: CheckInDataSource,
+    private val profileRepo: ProfileRepository,
+    private val body: BodyRepository,
+    private val training: TrainingService,
+    private val calories: CalorieTargetService,
+    private val kcalOverride: () -> Int?,
+    private val setKcalOverride: (Int) -> Unit,
+    scope: CoroutineScope,
+    private val clock: () -> Long = System::currentTimeMillis
+) {
+    private val mutex = Mutex()
+
+    private val _current = MutableStateFlow<StoredReport?>(null)
+    /** Raport bieżącego tygodnia (null = jeszcze nie wygenerowany). */
+    val current: StateFlow<StoredReport?> = _current.asStateFlow()
+
+    private val _history = MutableStateFlow<List<StoredReport>>(emptyList())
+    val history: StateFlow<List<StoredReport>> = _history.asStateFlow()
+
+    // init po deklaracji WSZYSTKICH pól (wczytywanie rusza na innym wątku).
+    init {
+        scope.launch(Dispatchers.IO) { mutex.withLock { reload() } }
+    }
+
+    sealed interface GenerateOutcome {
+        data class Created(val report: StoredReport) : GenerateOutcome
+        /** Raport tego tygodnia już istnieje (z decyzjami albo bez wymuszenia) — nie nadpisujemy. */
+        data class Existing(val report: StoredReport, val reason: String) : GenerateOutcome
+        data class Failed(val message: String) : GenerateOutcome
+    }
+
+    sealed interface DecideOutcome {
+        data class Applied(val note: String) : DecideOutcome
+        data object Rejected : DecideOutcome
+        data class Failed(val message: String) : DecideOutcome
+    }
+
+    private fun profileOrNull() = (profileRepo.state.value as? ProfileState.Ready)?.profile
+
+    /** Wywoływać tylko pod [mutex]. */
+    private suspend fun reload() {
+        val list = source.recentReports(12)
+        _history.value = list
+        val week = WeekKeys.of(DayKeys.of(clock()))
+        _current.value = list.firstOrNull { it.weekKey == week }
+    }
+
+    /**
+     * Generuje raport bieżącego tygodnia. Jeśli już istnieje: bez [force] albo po podjętej decyzji zwraca [GenerateOutcome.Existing];
+     * z [force] i bez decyzji przelicza od nowa (np. po dopisaniu snu lub nowego pomiaru).
+     */
+    suspend fun generate(sleepHours: Double?, force: Boolean = false): GenerateOutcome = withContext(NonCancellable) {
+        mutex.withLock {
+            val profile = profileOrNull() ?: return@withLock GenerateOutcome.Failed("Brak profilu — uzupełnij go najpierw.")
+            if (sleepHours != null && sleepHours !in 0.0..16.0) return@withLock GenerateOutcome.Failed("Sen: podaj średnią liczbę godzin na dobę (0–16).")
+            try {
+                val now = clock()
+                val today = DayKeys.of(now)
+                val weekKey = WeekKeys.of(today)
+                val existing = source.getReport(weekKey)
+                if (existing != null && existing.anyDecided) return@withLock GenerateOutcome.Existing(existing, "W tym tygodniu podjęto już decyzje — nowy raport będzie w przyszłym tygodniu.")
+                if (existing != null && !force) return@withLock GenerateOutcome.Existing(existing, "Raport na ten tydzień już istnieje.")
+
+                calories.refresh() // żeby decyzja o kaloriach była aktualna (tryb wzoru / adaptacyjny)
+                val decision = calories.decision.value
+                val override = kcalOverride()
+                val targets = DailyTargets.forToday(profile, decision, 0, override)
+
+                // --- sygnały ---
+                val signals = SignalsBuilder.build(today, profileRepo.weights.value, body.measurements.value)
+
+                // --- adherence: ostatnie 7 pełnych dni (dziś niepełny) i ostatnie 7 dni treningów ---
+                val window = (1..7).map { DayKeys.plusDays(today, -it.toLong()) }
+                val diet = AdherenceMath.protein(source.proteinPerDay(window.last()), window, targets.proteinG)
+                val records = training.recordsSince(now - 56L * DAY_MS)
+                val planned = ((training.plan.value as? PlanState.Ready)?.stored?.plan?.days?.size)
+                val sessions = records.filter { it.timestampMs >= now - 7L * DAY_MS }.map { it.sessionId }.distinct().size
+                val trainingAdherence = planned?.let { AdherenceMath.training(sessions, it) }
+                val strength = StrengthTrend.compute(records, now)
+
+                val ctx = CorrectionContext(
+                    goal = profile.goal,
+                    currentKcalOffset = AdaptiveCalories.effectiveOffset(profile, override, adaptiveMode = decision?.mode == CalorieMode.ADAPTIVE),
+                    targetKcal = targets.kcal,
+                    kcalChangeAllowed = calories.kcalChangeAllowed(),
+                    diet = diet, training = trainingAdherence,
+                    strengthChangePct = strength.changePct, weakestGroup = strength.weakestGroup,
+                    hrvWeekly = hrvWeekly(body.measurements.value, today), sleepHours = sleepHours,
+                    activeExtraSets = training.adjustments.value.associate { it.group to it.extraSets }
+                )
+                val report = WeeklyCorrection.decide(signals, ctx)
+                val stored = source.saveReport(
+                    StoredReport(existing?.id ?: 0, weekKey, today, now, sleepHours, report, report.changes.map { ChangeDecision() })
+                )
+                reload()
+                GenerateOutcome.Created(stored)
+            } catch (e: Exception) {
+                BioLog.e("Generowanie raportu check-in nie powiodło się", e)
+                GenerateOutcome.Failed("Nie udało się wygenerować raportu: ${e.message ?: e::class.java.simpleName}")
+            }
+        }
+    }
+
+    /**
+     * Akceptacja lub odrzucenie jednej zmiany z raportu tygodnia [weekKey]. Przy akceptacji zmiana jest WYKONANA istniejącym mechanizmem;
+     * gdy wykonanie się nie uda, decyzja zostaje „oczekująca” (można spróbować ponownie), a użytkownik dostaje powód.
+     */
+    suspend fun decide(weekKey: String, index: Int, accept: Boolean): DecideOutcome = withContext(NonCancellable) {
+        mutex.withLock {
+            val stored = source.getReport(weekKey) ?: return@withLock DecideOutcome.Failed("Nie znaleziono raportu z tego tygodnia.")
+            val change = stored.report.changes.getOrNull(index) ?: return@withLock DecideOutcome.Failed("Nie ma takiej zmiany w raporcie.")
+            val current = stored.decisions.getOrNull(index) ?: return@withLock DecideOutcome.Failed("Brak decyzji dla tej zmiany (uszkodzony raport).")
+            if (current.status != DecisionStatus.PENDING) return@withLock DecideOutcome.Failed("Ta zmiana została już rozpatrzona.")
+
+            val newDecision: ChangeDecision = if (!accept) {
+                ChangeDecision(DecisionStatus.REJECTED)
+            } else {
+                val note = try {
+                    apply(change)
+                } catch (e: Exception) {
+                    BioLog.e("Wykonanie zmiany z raportu nie powiodło się", e)
+                    return@withLock DecideOutcome.Failed("Nie udało się wykonać zmiany: ${e.message ?: e::class.java.simpleName}")
+                } ?: return@withLock DecideOutcome.Failed(lastFailure ?: "Nie udało się wykonać zmiany.")
+                ChangeDecision(DecisionStatus.ACCEPTED, note)
+            }
+            val updated = stored.decisions.toMutableList().also { it[index] = newDecision }
+            try {
+                source.updateDecisions(stored.id, updated)
+            } catch (e: Exception) {
+                BioLog.e("Zapis decyzji nie powiódł się", e)
+                return@withLock DecideOutcome.Failed("Zmiana została wykonana, ale nie udało się zapisać decyzji: ${e.message ?: e::class.java.simpleName}")
+            }
+            reload()
+            if (accept) DecideOutcome.Applied(newDecision.note.orEmpty()) else DecideOutcome.Rejected
+        }
+    }
+
+    @Volatile private var lastFailure: String? = null
+
+    /** Wykonuje zmianę; zwraca opis wyniku albo null (powód w [lastFailure]). */
+    private suspend fun apply(change: Change): String? {
+        lastFailure = null
+        return when (change) {
+            is Change.KcalOffset -> {
+                if (!calories.kcalChangeAllowed()) { lastFailure = "Cel kcal zmieniano niedawno (maks. raz na 7 dni) — spróbuj później."; return null }
+                setKcalOverride(change.newOffsetKcal)
+                val d = calories.refresh()
+                val profile = profileOrNull()
+                val kcal = profile?.let { DailyTargets.forToday(it, d, 0, change.newOffsetKcal).kcal }
+                "Naddatek/deficyt ustawiony na ${String.format("%+d", change.newOffsetKcal)} kcal względem TDEE" + (kcal?.let { "; cel dnia (bez kroków): ok. $it kcal." } ?: ".")
+            }
+            is Change.Volume -> when (val r = training.addVolume(change.group, change.extraSets, change.moveFirst)) {
+                is TrainingService.VolumeOutcome.Applied ->
+                    "Dodano ${change.extraSets} serie tygodniowo dla „${change.group.label}” (razem +${r.adjustment.extraSets})" +
+                        (if (r.adjustment.moveFirst) ", grupa na początku sesji." else ".")
+                is TrainingService.VolumeOutcome.Failed -> { lastFailure = r.message; null }
+            }
+            is Change.Deload -> {
+                val w = training.forceDeload()
+                if (w == null) { lastFailure = "Brak profilu — nie można rozpocząć deloadu."; null } else "Rozpoczęto tydzień deload (ok. 45% objętości)."
+            }
+            is Change.StepsAdvice -> "Zapisano zalecenie: dodaj ok. ${change.extraSteps} kroków dziennie (aplikacja nie ma jeszcze docelowej liczby kroków — to zalecenie do wykonania ręcznie)."
+        }
+    }
+
+    companion object {
+        private const val DAY_MS = 24L * 3600 * 1000
+
+        /** Średnie poranne HRV (RMSSD) z 3 ostatnich tygodni z pomiarów ciała: [ten, poprzedni, wcześniejszy]; null = brak pomiaru w tygodniu. */
+        fun hrvWeekly(measurements: List<BodyMeasurement>, todayKey: String): List<Double?> =
+            (0..2).map { k ->
+                val end = DayKeys.parse(todayKey).minusDays(7L * k)
+                val start = end.minusDays(6)
+                measurements.filter { m -> val d = DayKeys.parse(m.dayKey); !d.isBefore(start) && !d.isAfter(end) }
+                    .mapNotNull { it.morningRmssdMs?.toDouble() }.takeIf { it.isNotEmpty() }?.average()
+            }
+    }
+}

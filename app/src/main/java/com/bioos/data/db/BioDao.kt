@@ -173,6 +173,31 @@ interface BioDao {
     @Query("UPDATE training_plan SET nextDayIndex = :nextDayIndex WHERE id = 1")
     suspend fun updateNextPlanDay(nextDayIndex: Int)
 
+    // Tygodniowa korekta: raporty, dodatkowe serie, białko dzienne
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCheckInReport(report: CheckInReportEntity): Long
+
+    @Query("SELECT * FROM checkin_report WHERE weekKey = :weekKey")
+    suspend fun getCheckInReport(weekKey: String): CheckInReportEntity?
+
+    @Query("SELECT * FROM checkin_report ORDER BY weekKey DESC LIMIT :limit")
+    suspend fun getCheckInReports(limit: Int): List<CheckInReportEntity>
+
+    @Query("UPDATE checkin_report SET decisionsJson = :decisionsJson WHERE id = :id")
+    suspend fun updateCheckInDecisions(id: Long, decisionsJson: String)
+
+    @Query("SELECT * FROM volume_adjustment")
+    suspend fun getVolumeAdjustments(): List<VolumeAdjustmentEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertVolumeAdjustment(adjustment: VolumeAdjustmentEntity)
+
+    @Query("DELETE FROM volume_adjustment WHERE groupName = :groupName")
+    suspend fun deleteVolumeAdjustment(groupName: String)
+
+    @Query("SELECT dayKey, SUM(proteinG) AS proteinG FROM nutrition_logs WHERE dayKey >= :fromDayKey GROUP BY dayKey")
+    suspend fun getDailyProteinSince(fromDayKey: String): List<DayProteinRow>
+
     @Query("SELECT * FROM training_block WHERE id = 1")
     suspend fun getTrainingBlock(): TrainingBlockEntity?
 

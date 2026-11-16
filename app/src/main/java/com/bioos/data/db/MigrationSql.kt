@@ -112,6 +112,20 @@ object MigrationSql {
     )
 
     /**
+     * 14 → 15 (Tygodniowa Korekta): wyłącznie nowe tabele — raporty check-in (jeden na tydzień) i dodatkowe serie z zaakceptowanych
+     * korekt. Istniejące dane nie są ruszane. Definicje identyczne z `15.json`.
+     */
+    val V14_TO_V15: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `checkin_report` (" +
+            "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `weekKey` TEXT NOT NULL, `dayKey` TEXT NOT NULL, `createdAtMs` INTEGER NOT NULL, " +
+            "`goal` TEXT NOT NULL, `verdictKind` TEXT NOT NULL, `verdict` TEXT NOT NULL, `reportJson` TEXT NOT NULL, " +
+            "`decisionsJson` TEXT NOT NULL, `sleepHours` REAL)",
+        "CREATE UNIQUE INDEX IF NOT EXISTS `index_checkin_report_weekKey` ON `checkin_report` (`weekKey`)",
+        "CREATE TABLE IF NOT EXISTS `volume_adjustment` (" +
+            "`groupName` TEXT NOT NULL, `extraSets` INTEGER NOT NULL, `moveFirst` INTEGER NOT NULL, `sinceDayKey` TEXT NOT NULL, PRIMARY KEY(`groupName`))"
+    )
+
+    /**
      * 13 → 14 (pełne pomiary ciała): `body_measurements` (2 odczyty na miejsce) i `body_photos`. Wiersze starej `body_metrics`
      * są KOPIOWANE (talia/klatka/biceps → odczyt A, odczyt B pusty; poranne tętno i HRV zachowane); ostatni wpis z dnia wygrywa.
      * `body_metrics` zostaje w bazie jako archiwum (bez usuwania danych). Waga z tej tabeli trafiła do `weight_log` w migracji 10→11.

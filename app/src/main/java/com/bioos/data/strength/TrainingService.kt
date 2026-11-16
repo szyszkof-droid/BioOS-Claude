@@ -14,6 +14,10 @@ import com.bioos.domain.strength.PlanGenerator
 import com.bioos.domain.strength.PlanInputs
 import com.bioos.domain.strength.PlannedExercise
 import com.bioos.domain.strength.SessionGrouper
+import com.bioos.domain.strength.MuscleGroup
+import com.bioos.domain.strength.SetRecord
+import com.bioos.domain.strength.VolumeAdjustment
+import com.bioos.domain.strength.VolumeAdjustments
 import com.bioos.domain.strength.WeekInfo
 import com.bioos.domain.strength.WorkoutBuilder
 import kotlinx.coroutines.CoroutineScope
@@ -52,6 +56,11 @@ class TrainingService(
     private val _week = MutableStateFlow<WeekInfo?>(null)
     val week: StateFlow<WeekInfo?> = _week.asStateFlow()
 
+    /** Dodatkowe serie z zaakceptowanych korekt tygodniowych (jedyne źródło: tabela volume_adjustment). */
+    private val _adjustments = MutableStateFlow<List<VolumeAdjustment>>(emptyList())
+    val adjustments: StateFlow<List<VolumeAdjustment>> = _adjustments.asStateFlow()
+
+    // init po deklaracji WSZYSTKICH pól (wczytywanie rusza na innym wątku).
     init {
         scope.launch(Dispatchers.IO) { mutex.withLock { reloadPlan() } }
     }
@@ -71,8 +80,57 @@ class TrainingService(
     /** Wywoływać tylko pod [mutex]. */
     private suspend fun reloadPlan() {
         val stored = source.loadPlan()
+        _adjustments.value = source.getVolumeAdjustments()
         _plan.value = if (stored == null) PlanState.None else PlanState.Ready(stored)
     }
+
+    sealed interface VolumeOutcome {
+        data class Applied(val adjustment: VolumeAdjustment) : VolumeOutcome
+        data class Failed(val message: String) : VolumeOutcome
+    }
+
+    /**
+     * Dodaje [extra] serii tygodniowo dla grupy (limit 4 na grupę łącznie; ewentualnie grupa na początek sesji).
+     * Działa przez istniejący planer objętości (PlanSets/WorkoutBuilder) — nie jest drugim mechanizmem.
+     */
+    suspend fun addVolume(group: MuscleGroup, extra: Int, moveFirst: Boolean): VolumeOutcome = withContext(NonCancellable) {
+        mutex.withLock {
+            val merged = VolumeAdjustments.merge(_adjustments.value, group, extra, moveFirst).first { it.group == group }
+            val before = _adjustments.value.firstOrNull { it.group == group }
+            if (before != null && before.extraSets == merged.extraSets && before.moveFirst == merged.moveFirst) {
+                return@withLock VolumeOutcome.Failed("Grupa „${group.label}” ma już maksymalną liczbę dodatkowych serii (${VolumeAdjustments.MAX_EXTRA_PER_GROUP}).")
+            }
+            try {
+                source.saveVolumeAdjustment(merged, DayKeys.of(clock()))
+            } catch (e: Exception) {
+                BioLog.e("Zapis dodatkowych serii nie powiódł się", e)
+                return@withLock VolumeOutcome.Failed("Błąd zapisu: ${e.message ?: e::class.java.simpleName}")
+            }
+            reloadPlan()
+            VolumeOutcome.Applied(merged)
+        }
+    }
+
+    /** Cofnięcie dodatkowych serii dla grupy. */
+    suspend fun removeVolume(group: MuscleGroup): Boolean = withContext(NonCancellable) {
+        mutex.withLock {
+            try { source.deleteVolumeAdjustment(group); reloadPlan(); true } catch (e: Exception) { BioLog.e("Cofnięcie dodatkowych serii nie powiodło się", e); false }
+        }
+    }
+
+    /** Wymuszony tydzień deload (np. z Tygodniowej Korekty). Zwraca nowy tydzień bloku albo null, gdy brak profilu. */
+    suspend fun forceDeload(): WeekInfo? = withContext(NonCancellable) {
+        mutex.withLock {
+            val profile = profileOrNull() ?: return@withLock null
+            val ev = Mesocycle.forceDeload(DayKeys.of(clock()), source.getBlock(), profile.experience)
+            if (ev.changed) source.saveBlock(ev.block)
+            _week.value = ev.week
+            ev.week
+        }
+    }
+
+    /** Serie od podanej chwili — wejście dla trendu siły i adherence w Tygodniowej Korekcie. */
+    suspend fun recordsSince(sinceMs: Long): List<SetRecord> = source.setRecordsSince(sinceMs)
 
     /** Czy ustawienia profilu zmieniły się od wygenerowania planu (dni siłowe, sprzęt, ograniczenia, wykluczenia). */
     fun isStale(stored: StoredPlan, profile: UserProfile): Boolean =
@@ -146,6 +204,7 @@ class TrainingService(
         return WorkoutBuilder.build(
             plan = stored.plan, dayIndex = dayIndex, experience = profile.experience,
             strengthPriority = profile.priorities.strength, week = week, bodyWeightKg = profile.weightKg,
+            adjustments = _adjustments.value,
             history = { id -> history[id].orEmpty() }
         )
     }

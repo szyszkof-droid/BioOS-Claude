@@ -1,7 +1,9 @@
 package com.bioos.data.strength
 
 import com.bioos.domain.strength.ExerciseRef
+import com.bioos.domain.strength.MuscleGroup
 import com.bioos.domain.strength.SetRecord
+import com.bioos.domain.strength.VolumeAdjustment
 import com.bioos.domain.strength.TrainingBlock
 import com.bioos.domain.strength.TrainingPlan
 import kotlinx.coroutines.delay
@@ -45,6 +47,15 @@ class InMemoryTrainingDataSource : TrainingDataSource {
 
     override suspend fun getBlock() = block
     override suspend fun saveBlock(block: TrainingBlock) { this.block = block; blockSaves++ }
+
+    val adjustments = linkedMapOf<MuscleGroup, VolumeAdjustment>()
+    var failOnAdjustment: Exception? = null
+    override suspend fun getVolumeAdjustments() = adjustments.values.toList()
+    override suspend fun saveVolumeAdjustment(adjustment: VolumeAdjustment, sinceDayKey: String) {
+        failOnAdjustment?.let { throw it }
+        adjustments[adjustment.group] = adjustment
+    }
+    override suspend fun deleteVolumeAdjustment(group: MuscleGroup) { adjustments.remove(group) }
 
     override suspend fun setRecordsSince(sinceMs: Long) = records.filter { it.timestampMs >= sinceMs }
     override suspend fun setRecordsFor(ref: ExerciseRef) = records.filter { it.exerciseKey == ref.key }.sortedByDescending { it.timestampMs }

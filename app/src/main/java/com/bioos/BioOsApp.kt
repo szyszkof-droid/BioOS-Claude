@@ -8,6 +8,8 @@ import com.bioos.data.db.DbBackup
 import com.bioos.data.body.BodyRepository
 import com.bioos.data.body.PhotoStorage
 import com.bioos.data.body.RoomBodyDataSource
+import com.bioos.data.checkin.CheckInService
+import com.bioos.data.checkin.RoomCheckInDataSource
 import com.bioos.data.nutrition.CalorieTargetService
 import com.bioos.data.nutrition.RoomCalorieDataSource
 import com.bioos.data.profile.ProfileRepository
@@ -36,6 +38,8 @@ class BioOsApp : Application() {
         private set
     lateinit var bodyRepository: BodyRepository
         private set
+    lateinit var checkInService: CheckInService
+        private set
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -55,5 +59,13 @@ class BioOsApp : Application() {
         )
         trainingService = TrainingService(RoomTrainingDataSource(database), profileRepository, appScope)
         bodyRepository = BodyRepository(RoomBodyDataSource(database.bioDao()), profileRepository, PhotoStorage(filesDir), appScope)
+        checkInService = CheckInService(
+            source = RoomCheckInDataSource(database.bioDao()),
+            profileRepo = profileRepository, body = bodyRepository, training = trainingService, calories = calorieTargets,
+            kcalOverride = { configRepository.config.value.calorieAdjustmentKcal },
+            // jedno źródło: to samo nadpisanie naddatku/deficytu czyta silnik kalorii (CalorieTargetService) i ekran Ustawienia
+            setKcalOverride = { configRepository.updateConfig(configRepository.config.value.copy(calorieAdjustmentKcal = it)) },
+            scope = appScope
+        )
     }
 }

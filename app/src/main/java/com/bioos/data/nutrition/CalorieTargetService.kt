@@ -56,6 +56,12 @@ class CalorieTargetService(
     private val _decision = MutableStateFlow<CalorieDecision?>(null)
     val decision: StateFlow<CalorieDecision?> = _decision.asStateFlow()
 
+    /** Czy wolno teraz zmienić cel kcal (maks. raz na 7 dni) — jedno miejsce odpowiedzi także dla Tygodniowej Korekty. */
+    suspend fun kcalChangeAllowed(): Boolean {
+        val profile = (profileRepo.state.value as? ProfileState.Ready)?.profile ?: return false
+        return AdaptiveCalories.changeAllowed(source.getState(), DayKeys.of(clock()), profile.goal, params)
+    }
+
     suspend fun refresh(): CalorieDecision? = withContext(NonCancellable) {
         mutex.withLock {
             val profile = (profileRepo.state.value as? ProfileState.Ready)?.profile ?: return@withLock null

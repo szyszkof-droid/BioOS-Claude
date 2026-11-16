@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
+import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.BluetoothConnected
 import androidx.compose.material.icons.filled.BluetoothDisabled
 import androidx.compose.material.icons.automirrored.filled.BluetoothSearching
@@ -99,7 +100,7 @@ fun BioOsMainApp(app: BioOsApp) {
                 ModuleDeps(
                     bus = app.eventBus, dao = app.database.bioDao(), configRepo = app.configRepository,
                     profileRepo = app.profileRepository, calorieTargets = app.calorieTargets,
-                    trainingService = app.trainingService, bodyRepository = app.bodyRepository
+                    trainingService = app.trainingService, bodyRepository = app.bodyRepository, checkIn = app.checkInService
                 )
             )
         }
@@ -179,6 +180,7 @@ fun BioOsMainApp(app: BioOsApp) {
                         "strength" -> Icons.Default.FitnessCenter
                         "cardio_gps" -> Icons.AutoMirrored.Filled.DirectionsRun
                         "nutrition" -> Icons.Default.Restaurant
+                        "checkin" -> Icons.Default.Assessment
                         else -> Icons.Default.MonitorWeight
                     }
                     NavigationBarItem(selected = selectedTab == idx, onClick = { selectedTab = idx }, icon = { Icon(icon, contentDescription = mod.title) }, label = { Text(mod.title) })

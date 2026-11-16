@@ -1,0 +1,373 @@
+package com.bioos.data.checkin
+
+import com.bioos.data.body.BodyRepository
+import com.bioos.data.body.InMemoryBodyDataSource
+import com.bioos.data.body.PhotoStorage
+import com.bioos.data.db.WeightEntryEntity
+import com.bioos.data.nutrition.CalorieTargetService
+import com.bioos.data.nutrition.FakeCalorieDataSource
+import com.bioos.data.profile.InMemoryProfileDataSource
+import com.bioos.data.profile.ProfileMapper
+import com.bioos.data.profile.ProfileRepository
+import com.bioos.data.profile.ProfileState
+import com.bioos.data.strength.InMemoryTrainingDataSource
+import com.bioos.data.strength.PlanState
+import com.bioos.data.strength.TrainingService
+import com.bioos.domain.body.BodyMeasurement
+import com.bioos.domain.body.Reading
+import com.bioos.domain.body.Site
+import com.bioos.domain.checkin.Change
+import com.bioos.domain.checkin.ChangeDecision
+import com.bioos.domain.checkin.DecisionStatus
+import com.bioos.domain.checkin.StoredReport
+import com.bioos.domain.checkin.VerdictKind
+import com.bioos.domain.checkin.WeekKeys
+import com.bioos.domain.nutrition.DayKeys
+import com.bioos.domain.profile.Goal
+import com.bioos.domain.profile.validProfile
+import com.bioos.domain.strength.MuscleGroup
+import com.bioos.domain.strength.SetRecord
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
+class InMemoryCheckInDataSource : CheckInDataSource {
+    var protein: Map<String, Int> = emptyMap()
+    val reports = linkedMapOf<String, StoredReport>()
+    var failOnSave: Exception? = null
+    var saveDelayMs = 0L
+    private var nextId = 1L
+
+    override suspend fun proteinPerDay(fromDayKey: String) = protein.filterKeys { it >= fromDayKey }
+    override suspend fun getReport(weekKey: String) = reports[weekKey]
+    override suspend fun saveReport(report: StoredReport): StoredReport {
+        if (saveDelayMs > 0) delay(saveDelayMs)
+        failOnSave?.let { throw it }
+        val withId = if (report.id != 0L) report else report.copy(id = nextId++)
+        reports[report.weekKey] = withId
+        return withId
+    }
+    override suspend fun updateDecisions(id: Long, decisions: List<ChangeDecision>) {
+        val e = reports.values.first { it.id == id }
+        reports[e.weekKey] = e.copy(decisions = decisions)
+    }
+    override suspend fun recentReports(limit: Int) = reports.values.sortedByDescending { it.weekKey }.take(limit)
+}
+
+/** Pełny przepływ Tygodniowej Korekty na prawdziwych usługach (dane w pamięci): dane → raport → decyzja → wykonanie istniejącym mechanizmem. */
+class CheckInServiceTest {
+
+    @get:Rule val tmp = TemporaryFolder()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val dayMs = 24L * 3600 * 1000
+    private var nowMs = at(2026, 3, 22) // niedziela
+    private var override: Int? = null
+
+    private lateinit var profileStore: InMemoryProfileDataSource
+    private lateinit var profiles: ProfileRepository
+    private lateinit var trainingStore: InMemoryTrainingDataSource
+    private lateinit var training: TrainingService
+    private lateinit var bodySource: InMemoryBodyDataSource
+    private lateinit var body: BodyRepository
+    private lateinit var calSource: FakeCalorieDataSource
+    private lateinit var calories: CalorieTargetService
+    private lateinit var ds: InMemoryCheckInDataSource
+    private lateinit var service: CheckInService
+
+    private fun at(y: Int, m: Int, d: Int) = ZonedDateTime.of(y, m, d, 9, 0, 0, 0, ZoneId.systemDefault()).toInstant().toEpochMilli()
+    private fun today() = DayKeys.of(nowMs)
+    private fun day(offset: Int) = DayKeys.plusDays(today(), offset.toLong())
+
+    private fun build(goal: Goal = Goal.MASS, withProfile: Boolean = true) {
+        profileStore = InMemoryProfileDataSource()
+        if (withProfile) profileStore.profile = ProfileMapper.toEntity(
+            validProfile().copy(goal = goal, paceKgPerWeek = if (goal == Goal.CUT) 0.5f else 0.25f, targetWeightKg = if (goal == Goal.CUT) 70f else 88f), 1, 1, 1
+        )
+        seedWeights(0.0, 0.0, 0.0) // puste, nadpisywane przez scenariusze
+        profileStore.weights.clear()
+        trainingStore = InMemoryTrainingDataSource()
+        bodySource = InMemoryBodyDataSource()
+        calSource = FakeCalorieDataSource()
+        ds = InMemoryCheckInDataSource()
+    }
+
+    /** Uruchamia usługi po zasianiu danych (repozytoria wczytują stan przy starcie). */
+    private suspend fun start() {
+        profiles = ProfileRepository(profileStore, scope, clock = { nowMs })
+        training = TrainingService(trainingStore, profiles, scope, clock = { nowMs })
+        body = BodyRepository(bodySource, profiles, PhotoStorage(tmp.root), scope, clock = { nowMs })
+        calories = CalorieTargetService(calSource, profiles, { override }, clock = { nowMs })
+        service = CheckInService(ds, profiles, body, training, calories, { override }, { override = it }, scope, clock = { nowMs })
+        withTimeout(5_000) { profiles.state.first { it is ProfileState.Ready || it is ProfileState.Missing } }
+        withTimeout(5_000) { training.plan.first { it !is PlanState.Loading } }
+        delay(100) // wczytanie pomiarów i raportów
+    }
+
+    /** Średnie wagi z 3 tygodni (po 3 wpisy): bieżący, poprzedni, wcześniejszy. */
+    private fun seedWeights(w0: Double, w1: Double, w2: Double) {
+        listOf(0, 2, 4).forEach { put(it, w0) }; listOf(7, 9, 11).forEach { put(it, w1) }; listOf(14, 16, 18).forEach { put(it, w2) }
+    }
+    private fun put(daysAgo: Int, kg: Double) { profileStore.weights[day(-daysAgo)] = WeightEntryEntity(day(-daysAgo), kg.toFloat(), nowMs) }
+
+    private fun measure(offset: Int, waist: Double, biceps: Double? = null, chest: Double? = null, rmssd: Float? = null) {
+        val readings = buildMap {
+            put(Site.WAIST, Reading(waist, waist))
+            biceps?.let { put(Site.BICEPS, Reading(it, it)) }
+            chest?.let { put(Site.CHEST, Reading(it, it)) }
+        }
+        bodySource.rows[day(offset)] = BodyMeasurement(day(offset), nowMs + offset * dayMs, readings, morningRmssdMs = rmssd)
+    }
+
+    private fun trainedThisWeek(sessions: Int) {
+        (1..sessions).forEach { s -> trainingStore.records += SetRecord("bench_bb", 100L + s, nowMs - s * dayMs, 60f, 8, 2) }
+    }
+    private fun proteinGood(days: Int = 6) { ds.protein = (1..days).associate { day(-it) to 150 } } // cel 160 g, 90% = 144
+
+    /** Masa: waga +0,6 kg/tydz., talia +1,2 cm w 2 tygodnie, biceps +0,5 cm → reguła 2. */
+    private suspend fun massTooFast() {
+        seedWeights(82.0, 81.4, 81.0)
+        measure(-14, 84.0, biceps = 35.0); measure(0, 85.2, biceps = 35.5)
+        proteinGood(); trainedThisWeek(3)
+        start() // repozytoria wczytują dane tylko przy starcie
+    }
+
+    private suspend fun withPlan() { assertTrue(training.generatePlan() is TrainingService.GenerateOutcome.Created) }
+
+    // =====================================================================================================
+
+    @Test fun `bez profilu - jawny blad, nic nie zapisane`() = runBlocking {
+        build(withProfile = false); start()
+        val r = service.generate(null)
+        assertTrue("wynik: $r", r is CheckInService.GenerateOutcome.Failed)
+        assertTrue(ds.reports.isEmpty())
+    }
+
+    @Test fun `za malo danych - raport z werdyktem za malo danych, zapisany i widoczny jako biezacy`() = runBlocking {
+        build(); start()
+        val r = service.generate(null)
+        assertTrue("wynik: $r", r is CheckInService.GenerateOutcome.Created)
+        val stored = (r as CheckInService.GenerateOutcome.Created).report
+        assertEquals(VerdictKind.INSUFFICIENT_DATA, stored.report.verdictKind)
+        assertEquals(WeekKeys.of(today()), stored.weekKey)
+        assertEquals(stored, service.current.value)
+        assertTrue(stored.decisions.isEmpty())
+    }
+
+    @Test fun `jeden raport na tydzien - drugie wywolanie nie nadpisuje, force przelicza, po decyzji juz nie`() = runBlocking {
+        build(); start(); withPlan()
+        massTooFast()
+        val first = (service.generate(null) as CheckInService.GenerateOutcome.Created).report
+        val again = service.generate(null)
+        assertTrue(again is CheckInService.GenerateOutcome.Existing)
+        assertEquals(first.id, (again as CheckInService.GenerateOutcome.Existing).report.id)
+
+        val forced = service.generate(7.0, force = true)
+        assertTrue(forced is CheckInService.GenerateOutcome.Created)
+        assertEquals(first.id, (forced as CheckInService.GenerateOutcome.Created).report.id) // ten sam wiersz tygodnia, nie duplikat
+        assertEquals(7.0, forced.report.sleepHours!!, 1e-6)
+        assertEquals(1, ds.reports.size)
+
+        service.decide(first.weekKey, 0, accept = false)
+        val locked = service.generate(null, force = true)
+        assertTrue(locked is CheckInService.GenerateOutcome.Existing)
+        assertTrue((locked as CheckInService.GenerateOutcome.Existing).reason.contains("decyzje"))
+    }
+
+    @Test fun `sen poza zakresem - jawny blad`() = runBlocking {
+        build(); start()
+        assertTrue(service.generate(17.0) is CheckInService.GenerateOutcome.Failed)
+        assertTrue(service.generate(-1.0) is CheckInService.GenerateOutcome.Failed)
+    }
+
+    // ---------- masa, reguła 2: pełny przepływ ----------
+
+    @Test fun `regula 2 - zmiana kalorii jest przyjeta i wykonana przez naddatek silnika kalorii`() = runBlocking {
+        build(); start(); withPlan(); massTooFast()
+        val stored = (service.generate(null) as CheckInService.GenerateOutcome.Created).report
+        assertEquals(VerdictKind.CHANGES, stored.report.verdictKind)
+        val change = stored.report.changes.single() as Change.KcalOffset
+        assertEquals(-150, change.deltaKcal)
+        assertEquals(150, change.newOffsetKcal) // tryb wzoru: korekta dla masy +300 → +150
+        assertNull(override)
+
+        val before = calories.refresh()!!
+        val out = service.decide(stored.weekKey, 0, accept = true)
+        assertTrue("wynik: $out", out is CheckInService.DecideOutcome.Applied)
+        assertEquals(150, override) // JEDNO źródło: nadpisanie naddatku, które czyta silnik kalorii
+        assertEquals(DecisionStatus.ACCEPTED, service.current.value!!.decisions.single().status)
+        assertEquals(DecisionStatus.ACCEPTED, ds.reports.values.single().decisions.single().status) // zapisane w bazie
+        val after = calories.decision.value!!
+        assertTrue(after.explanation.joinToString(), before.maintenanceKcal == after.maintenanceKcal)
+    }
+
+    @Test fun `odrzucenie zmiany nic nie zmienia, ale decyzja jest zapisana`() = runBlocking {
+        build(); start(); withPlan(); massTooFast()
+        val stored = (service.generate(null) as CheckInService.GenerateOutcome.Created).report
+        assertEquals(CheckInService.DecideOutcome.Rejected, service.decide(stored.weekKey, 0, accept = false))
+        assertNull(override)
+        assertEquals(DecisionStatus.REJECTED, ds.reports.values.single().decisions.single().status)
+    }
+
+    @Test fun `ta sama zmiana nie moze byc rozpatrzona dwa razy, a bledny indeks lub tydzien daja jawny blad`() = runBlocking {
+        build(); start(); withPlan(); massTooFast()
+        val stored = (service.generate(null) as CheckInService.GenerateOutcome.Created).report
+        service.decide(stored.weekKey, 0, accept = true)
+        val twice = service.decide(stored.weekKey, 0, accept = true)
+        assertTrue("wynik: $twice", twice is CheckInService.DecideOutcome.Failed)
+        assertTrue((twice as CheckInService.DecideOutcome.Failed).message.contains("już rozpatrzona"))
+        assertTrue(service.decide(stored.weekKey, 5, true) is CheckInService.DecideOutcome.Failed)
+        assertTrue(service.decide("1999-01-04", 0, true) is CheckInService.DecideOutcome.Failed)
+    }
+
+    @Test fun `kalorie zmieniane niedawno - raport odklada zmiane kcal i nie wykonuje jej`() = runBlocking {
+        build(); start(); withPlan(); massTooFast()
+        calSource.state = com.bioos.domain.nutrition.CalorieTargetState(2900, day(-3), Goal.MASS, 2700)
+        val stored = (service.generate(null) as CheckInService.GenerateOutcome.Created).report
+        assertTrue(stored.report.changes.isEmpty())
+        assertTrue(stored.report.deferred.joinToString(), stored.report.deferred.any { "7 dni" in it.reason })
+    }
+
+    // ---------- objętość ----------
+
+    @Test fun `regula 5 - przyjecie dodaje serie bicepsa istniejacym planerem objetosci i ustawia biceps na poczatku sesji`() = runBlocking {
+        build(); start(); withPlan()
+        seedWeights(82.0, 81.8, 81.6) // waga w normie (+0,2)... idealna masa: 0,2 < 0,25, więc brak R1
+        measure(-28, 84.0, biceps = 35.0, chest = 100.0); measure(-14, 84.0, biceps = 35.0, chest = 100.5); measure(0, 84.2, biceps = 35.1, chest = 101.2)
+        proteinGood(); trainedThisWeek(3)
+        start()
+        val stored = (service.generate(null) as CheckInService.GenerateOutcome.Created).report
+        val v = stored.report.changes.filterIsInstance<Change.Volume>().single { it.rule == 5 }
+        assertEquals(MuscleGroup.BICEPS, v.group)
+
+        val idx = stored.report.changes.indexOf(v)
+        val out = service.decide(stored.weekKey, idx, accept = true)
+        assertTrue("wynik: $out", out is CheckInService.DecideOutcome.Applied)
+        val adj = training.adjustments.value.single()
+        assertEquals(MuscleGroup.BICEPS, adj.group); assertEquals(v.extraSets, adj.extraSets); assertTrue(adj.moveFirst)
+        // trening dnia: biceps na początku i więcej serii
+        val workout = training.workoutFor(0)
+        assertEquals(MuscleGroup.BICEPS, workout.first().group)
+    }
+
+    @Test fun `blad wykonania zmiany - decyzja zostaje oczekujaca, jawny komunikat, ponowna proba dziala`() = runBlocking {
+        build(); start(); withPlan()
+        seedWeights(82.0, 81.8, 81.6)
+        measure(-28, 84.0, biceps = 35.0, chest = 100.0); measure(-14, 84.0, biceps = 35.0, chest = 100.5); measure(0, 84.2, biceps = 35.1, chest = 101.2)
+        proteinGood(); trainedThisWeek(3)
+        start()
+        val stored = (service.generate(null) as CheckInService.GenerateOutcome.Created).report
+        val idx = stored.report.changes.indexOfFirst { it is Change.Volume }
+
+        trainingStore.failOnAdjustment = IllegalStateException("dysk pelny")
+        val failed = service.decide(stored.weekKey, idx, accept = true)
+        assertTrue("wynik: $failed", failed is CheckInService.DecideOutcome.Failed)
+        assertEquals(DecisionStatus.PENDING, ds.reports.values.single().decisions[idx].status)
+        assertTrue(training.adjustments.value.isEmpty())
+
+        trainingStore.failOnAdjustment = null
+        assertTrue(service.decide(stored.weekKey, idx, accept = true) is CheckInService.DecideOutcome.Applied)
+    }
+
+    // ---------- deload (bezpieczeństwo) ----------
+
+    @Test fun `HRV spada i sen ponizej 6 h - raport proponuje deload, przyjecie rozpoczyna tydzien deload w bloku`() = runBlocking {
+        build(); start(); withPlan()
+        seedWeights(82.0, 81.4, 81.0)
+        measure(-14, 84.0, rmssd = 52f); measure(-7, 84.2, rmssd = 48f); measure(0, 85.0, rmssd = 45f)
+        proteinGood(); trainedThisWeek(3)
+        start()
+        val stored = (service.generate(5.5) as CheckInService.GenerateOutcome.Created).report
+        assertEquals(VerdictKind.DELOAD, stored.report.verdictKind)
+        assertTrue(stored.report.changes.single() is Change.Deload)
+
+        training.refreshBlock()
+        assertFalse(training.week.value!!.isDeload)
+        assertTrue(service.decide(stored.weekKey, 0, accept = true) is CheckInService.DecideOutcome.Applied)
+        assertTrue(training.week.value!!.isDeload)
+        assertEquals(today(), trainingStore.block!!.deloadStartDayKey)
+    }
+
+    @Test fun `HRV z pomiarow ciala - srednie tygodniowe z trzech tygodni`() {
+        val ms = listOf(
+            BodyMeasurement(day(0), 0, emptyMap(), morningRmssdMs = 45f),
+            BodyMeasurement(day(-3), 0, emptyMap(), morningRmssdMs = 47f),
+            BodyMeasurement(day(-7), 0, emptyMap(), morningRmssdMs = 50f),
+            BodyMeasurement(day(-30), 0, emptyMap(), morningRmssdMs = 60f)
+        )
+        nowMs = at(2026, 3, 22)
+        val w = CheckInService.hrvWeekly(ms, today())
+        assertEquals(46.0, w[0]!!, 1e-6)
+        assertEquals(50.0, w[1]!!, 1e-6)
+        assertNull(w[2])
+    }
+
+    // ---------- adherence ----------
+
+    @Test fun `brak logowania bialka - adherence diety nieznana, zmiana kcal nie jest proponowana`() = runBlocking {
+        build(); start(); withPlan()
+        seedWeights(82.0, 81.4, 81.0)
+        measure(-14, 84.0, biceps = 35.0); measure(0, 85.2, biceps = 35.5)
+        start()
+        trainedThisWeek(3) // dieta: ds.protein puste → 0 z 7 dni
+        val stored = (service.generate(null) as CheckInService.GenerateOutcome.Created).report
+        assertTrue(stored.report.changes.none { it is Change.KcalOffset })
+        assertTrue(stored.report.deferred.joinToString(), stored.report.deferred.any { "adherence diety" in it.reason })
+        assertEquals(VerdictKind.ADHERENCE_FIRST, stored.report.verdictKind)
+    }
+
+    @Test fun `redukcja - regula 7 przez serwis - podniesienie kalorii o 150 po przyjeciu zapisuje nowy deficyt`() = runBlocking {
+        build(goal = Goal.CUT); start(); withPlan()
+        seedWeights(80.2, 81.0, 81.5) // −0,8 kg/tydz.
+        measure(-14, 84.0, biceps = 36.0); measure(0, 82.8, biceps = 35.2)
+        proteinGood(); trainedThisWeek(3)
+        ds.protein = ds.protein.mapValues { 220 } // cel białka na redukcji jest wyższy niż na masie
+        start()
+        val stored = (service.generate(null) as CheckInService.GenerateOutcome.Created).report
+        assertTrue("raport: ${stored.report}", stored.report.changes.isNotEmpty())
+        val change = stored.report.changes.filterIsInstance<Change.KcalOffset>().single()
+        assertEquals(7, change.rule)
+        assertEquals(-250, change.newOffsetKcal) // wzór: −400 + 150
+        service.decide(stored.weekKey, stored.report.changes.indexOf(change), accept = true)
+        assertEquals(-250, override)
+    }
+
+    @Test fun `zapis raportu nie jest anulowany po wyjsciu z ekranu`() = runBlocking {
+        build(); start(); withPlan(); massTooFast()
+        ds.saveDelayMs = 150
+        val screen = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val job = screen.launch { service.generate(null) }
+        delay(60)
+        job.cancelAndJoin()
+        withTimeout(2_000) { service.current.first { it != null } }
+        assertEquals(1, ds.reports.size)
+    }
+
+    @Test fun `blad zapisu raportu - Failed z komunikatem, bez raportu, kolejna proba dziala`() = runBlocking {
+        build(); start(); withPlan(); massTooFast()
+        ds.failOnSave = IllegalStateException("blad bazy")
+        val r = service.generate(null)
+        assertTrue("wynik: $r", r is CheckInService.GenerateOutcome.Failed)
+        assertTrue((r as CheckInService.GenerateOutcome.Failed).message.contains("blad bazy"))
+        assertNull(service.current.value)
+        ds.failOnSave = null
+        assertNotNull((service.generate(null) as? CheckInService.GenerateOutcome.Created)?.report)
+    }
+}
