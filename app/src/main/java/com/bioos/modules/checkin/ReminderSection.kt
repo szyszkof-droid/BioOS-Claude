@@ -14,7 +14,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.bioos.domain.reminder.ReminderPlanner
 import com.bioos.reminder.CheckInReminder
+import kotlinx.coroutines.delay
 import com.bioos.reminder.ReminderIntents
 import java.time.Instant
 import java.time.ZoneId
@@ -30,6 +32,17 @@ fun ReminderSection() {
     // odświeżaj stan po powrocie z ustawień systemowych
     var tick by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { tick++ }
+
+    // wynik alarmu zapisuje odbiornik w SharedPreferences (także gdy ekran jest otwarty) — odśwież widok od razu
+    DisposableEffect(Unit) {
+        val stop = CheckInReminder.observe(context) { tick++ }
+        onDispose { stop() }
+    }
+    val testState = remember(tick) { CheckInReminder.testState(context) }
+    // odliczanie i wykrycie „alarm nie przyszedł” bez ręcznego odświeżania
+    LaunchedEffect(testState is ReminderPlanner.TestState.Pending) {
+        while (CheckInReminder.testState(context) is ReminderPlanner.TestState.Pending) { delay(1000); tick++ }
+    }
 
     val status = remember(tick) { CheckInReminder.status(context) }
     val notifOk = remember(tick) { CheckInReminder.notificationsAllowed(context) }
@@ -51,26 +64,42 @@ fun ReminderSection() {
         }
     }
 
-    // Android 13+: zgoda na powiadomienia prosimy dopiero tutaj, w kontekście (a nie hurtem przy starcie).
+    // Android 13+: zgodę na powiadomienia prosimy dopiero tutaj, w kontekście działania, które jej potrzebuje (nie hurtem przy starcie).
+    var pendingAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted && CheckInReminder.notificationsAllowed(context)) enableNow()
+        val action = pendingAction
+        pendingAction = null
+        if (granted && CheckInReminder.notificationsAllowed(context)) action?.invoke()
         else {
-            show("Bez zgody na powiadomienia przypomnienie nie ma jak się pokazać. Zezwól w ustawieniach powiadomień aplikacji i włącz ponownie.", true)
+            show("Bez zgody na powiadomienia ta funkcja nie ma jak się pokazać. Zezwól w ustawieniach powiadomień aplikacji i spróbuj ponownie.", true)
             if (!ReminderIntents.openNotificationSettings(context)) show("Nie udało się otworzyć ustawień — otwórz ręcznie: Ustawienia → Aplikacje → BioOS → Powiadomienia.", true)
+        }
+    }
+
+    /** Wykonuje [action] dopiero, gdy powiadomienia są dozwolone; w razie potrzeby prosi o zgodę lub kieruje do ustawień. */
+    fun requireNotifications(action: () -> Unit) {
+        val runtimeMissing = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        when {
+            CheckInReminder.notificationsAllowed(context) -> action()
+            runtimeMissing -> { pendingAction = action; notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+            else -> {
+                show("Powiadomienia dla BioOS są wyłączone w systemie — włącz je, inaczej nic się nie pokaże.", true)
+                if (!ReminderIntents.openNotificationSettings(context)) show("Nie udało się otworzyć ustawień — otwórz ręcznie: Ustawienia → Aplikacje → BioOS → Powiadomienia.", true)
+            }
         }
     }
 
     fun onToggle(on: Boolean) {
         if (!on) { CheckInReminder.disable(context); show("Wyłączono przypomnienie.", false); return }
-        val runtimeMissing = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
-        when {
-            runtimeMissing -> notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            !CheckInReminder.notificationsAllowed(context) -> {
-                show("Powiadomienia dla BioOS są wyłączone w systemie — włącz je, inaczej przypomnienie się nie pokaże.", true)
-                if (!ReminderIntents.openNotificationSettings(context)) show("Nie udało się otworzyć ustawień — otwórz ręcznie: Ustawienia → Aplikacje → BioOS → Powiadomienia.", true)
-            }
-            else -> enableNow()
+        requireNotifications { enableNow() }
+    }
+
+    fun startTestAlarm() {
+        when (val r = CheckInReminder.scheduleTest(context)) {
+            is CheckInReminder.ScheduleResult.Scheduled ->
+                show("Test ustawiony — za 2 minuty powinien przyjść alarm. Możesz zablokować ekran i zamknąć aplikację." + (r.warning?.let { " $it" } ?: ""), r.warning != null)
+            is CheckInReminder.ScheduleResult.Failed -> show(r.message, true)
         }
     }
 
@@ -92,6 +121,17 @@ fun ReminderSection() {
                     CheckInReminder.Mode.NONE -> "brak"
                 }, style = MaterialTheme.typography.bodySmall)
             }
+            when (val t = testState) {
+                is ReminderPlanner.TestState.Pending -> Text(
+                    "Test alarmu: czekam — zostało ${t.secondsLeft / 60}:${"%02d".format(t.secondsLeft % 60)}.",
+                    style = MaterialTheme.typography.bodySmall, color = YELLOW
+                )
+                is ReminderPlanner.TestState.Missed -> Text(
+                    "Test alarmu NIE zadziałał (minęło ${t.overdueSec} s po terminie). System zablokował alarm — sprawdź autostart i baterię (instrukcja vivo poniżej), potem powtórz test.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error
+                )
+                else -> {}
+            }
             status.lastStatus?.let { Text("Ostatnie zdarzenie: $it", style = MaterialTheme.typography.labelSmall, color = Color.Gray) }
 
             StatusRow("Powiadomienia", notifOk, "dozwolone", "wyłączone") {
@@ -108,12 +148,18 @@ fun ReminderSection() {
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
-                    if (!CheckInReminder.notificationsAllowed(context)) show("Powiadomienia są wyłączone — test nie może się pokazać. Włącz je (wiersz „Powiadomienia”).", true)
-                    else if (CheckInReminder.postNotification(context)) show("Wysłano testowe powiadomienie.", false)
-                    else show("Nie udało się pokazać powiadomienia (szczegóły w logu).", true)
-                }) { Text("Testuj teraz") }
+                    requireNotifications {
+                        if (CheckInReminder.postNotification(context)) show("Wysłano testowe powiadomienie.", false)
+                        else show("Nie udało się pokazać powiadomienia (szczegóły w logu).", true)
+                    }
+                }) { Text("Powiadomienie teraz") }
                 OutlinedButton(onClick = { showVivo = !showVivo }) { Text(if (showVivo) "Ukryj instrukcję vivo" else "Instrukcja vivo") }
             }
+            Button(
+                onClick = { requireNotifications { startTestAlarm() } },
+                enabled = testState !is ReminderPlanner.TestState.Pending,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Testowy alarm za 2 minuty") }
             message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (messageIsError) MaterialTheme.colorScheme.error else GREEN) }
 
             if (showVivo) VivoInstructions(onOpenAutostart = {

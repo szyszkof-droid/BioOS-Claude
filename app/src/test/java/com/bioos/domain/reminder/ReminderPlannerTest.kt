@@ -42,6 +42,32 @@ class ReminderPlannerTest {
         assertEquals("2026-03-29T08:00", fmt(ReminderPlanner.nextAfterFire(ms(2026, 3, 22, 10, 30), warsaw))) // spóźnione zadanie WorkManager
     }
 
+    @Test fun `test alarmu - termin to dokladnie 2 minuty od teraz`() {
+        assertEquals(1_120_000L, ReminderPlanner.testAlarmAt(1_000_000L))
+    }
+
+    @Test fun `test alarmu - przed terminem oczekuje z odliczaniem, na granicy 0 sekund, nigdy nie byl - brak`() {
+        val at = 1_000_000L
+        assertEquals(ReminderPlanner.TestState.None, ReminderPlanner.testState(null, null, at))
+        assertEquals(ReminderPlanner.TestState.Pending(at, 120), ReminderPlanner.testState(at, null, at - 120_000))
+        assertEquals(ReminderPlanner.TestState.Pending(at, 1), ReminderPlanner.testState(at, null, at - 1))
+        assertEquals(ReminderPlanner.TestState.Pending(at, 0), ReminderPlanner.testState(at, null, at))
+    }
+
+    @Test fun `test alarmu - po terminie krotko jeszcze oczekuje, po minucie to nieudany test z liczba sekund`() {
+        val at = 1_000_000L
+        assertEquals(ReminderPlanner.TestState.Pending(at, 0), ReminderPlanner.testState(at, null, at + ReminderPlanner.TEST_MISSED_AFTER_MS))
+        assertEquals(ReminderPlanner.TestState.Missed(at, 61), ReminderPlanner.testState(at, null, at + 61_000))
+    }
+
+    @Test fun `test alarmu - odpalony pokazuje opoznienie, stary wynik nie liczy sie do nowego testu`() {
+        val at = 1_000_000L
+        assertEquals(ReminderPlanner.TestState.Fired(at, at + 3_000, 3), ReminderPlanner.testState(at, at + 3_000, at + 10_000))
+        assertEquals(ReminderPlanner.TestState.Fired(at, at, 0), ReminderPlanner.testState(at, at, at + 1))
+        // odpalenie sprzed poprzedniego testu (starsze niż termin o > 5 s) nie zalicza nowego
+        assertEquals(ReminderPlanner.TestState.Pending(at, 100), ReminderPlanner.testState(at, at - 300_000, at - 100_000))
+    }
+
     @Test fun `decyzja - wylaczone przypomnienie nic nie pokazuje`() {
         assertEquals(FireDecision.SKIP_DISABLED, ReminderPlanner.decide(false, null, "2026-03-22", true))
     }

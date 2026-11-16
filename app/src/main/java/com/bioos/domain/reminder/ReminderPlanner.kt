@@ -30,6 +30,36 @@ object ReminderPlanner {
      */
     fun nextAfterFire(nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): Long = nextFireMs(nowMs + 3_600_000L, zone)
 
+    // ---------- testowy alarm (sprawdzenie, czy telefon w ogóle dostarcza alarmy) ----------
+    const val TEST_DELAY_MS = 120_000L
+    /** Po tylu ms od terminu uznajemy, że alarm nie przyszedł (system go zablokował). */
+    const val TEST_MISSED_AFTER_MS = 60_000L
+
+    fun testAlarmAt(nowMs: Long): Long = nowMs + TEST_DELAY_MS
+
+    sealed interface TestState {
+        data object None : TestState
+        data class Pending(val atMs: Long, val secondsLeft: Long) : TestState
+        /** [delaySec] > 0 = alarm przyszedł po terminie. */
+        data class Fired(val atMs: Long, val firedAtMs: Long, val delaySec: Long) : TestState
+        data class Missed(val atMs: Long, val overdueSec: Long) : TestState
+    }
+
+    /**
+     * Stan testowego alarmu z zapisanych znaczników czasu.
+     * @param scheduledAtMs termin ostatniego testu (null = nie było)
+     * @param firedAtMs chwila odpalenia (null = jeszcze nie odpalił)
+     */
+    fun testState(scheduledAtMs: Long?, firedAtMs: Long?, nowMs: Long): TestState {
+        if (scheduledAtMs == null) return TestState.None
+        if (firedAtMs != null && firedAtMs >= scheduledAtMs - 5_000L) {
+            return TestState.Fired(scheduledAtMs, firedAtMs, ((firedAtMs - scheduledAtMs) / 1000L).coerceAtLeast(0))
+        }
+        return if (nowMs < scheduledAtMs) TestState.Pending(scheduledAtMs, (scheduledAtMs - nowMs + 999L) / 1000L)
+        else if (nowMs - scheduledAtMs <= TEST_MISSED_AFTER_MS) TestState.Pending(scheduledAtMs, 0)
+        else TestState.Missed(scheduledAtMs, (nowMs - scheduledAtMs) / 1000L)
+    }
+
     enum class FireDecision { POST, SKIP_DISABLED, SKIP_DUPLICATE, BLOCKED_NO_NOTIFICATIONS }
 
     /**

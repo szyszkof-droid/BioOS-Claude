@@ -40,6 +40,11 @@ object CheckInReminder {
     private const val K_NEXT_AT = "nextAtMs"
     private const val K_MODE = "mode"
     private const val K_LAST_STATUS = "lastStatus"
+    private const val K_TEST_AT = "testAtMs"
+    private const val K_TEST_FIRED = "testFiredAtMs"
+    private const val K_TEST_MODE = "testMode"
+    private const val REQ_TEST = 2103
+    const val ACTION_TEST = "com.bioos.action.REMINDER_TEST_ALARM"
 
     const val CHANNEL_ID = "checkin_reminder"
     private const val NOTIF_ID = 2101
@@ -57,6 +62,14 @@ object CheckInReminder {
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /** Powiadamia o każdej zmianie zapisanego stanu (np. odpaleniu alarmu przez odbiornik). Zwraca funkcję wyrejestrowania. */
+    fun observe(context: Context, onChange: () -> Unit): () -> Unit {
+        val p = prefs(context)
+        val l = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> onChange() }
+        p.registerOnSharedPreferenceChangeListener(l)
+        return { p.unregisterOnSharedPreferenceChangeListener(l) }
+    }
+
     fun status(context: Context): Status {
         val p = prefs(context)
         return Status(
@@ -64,6 +77,62 @@ object CheckInReminder {
             nextAtMs = p.getLong(K_NEXT_AT, 0L).takeIf { it > 0 },
             mode = runCatching { Mode.valueOf(p.getString(K_MODE, Mode.NONE.name)!!) }.getOrDefault(Mode.NONE),
             lastStatus = p.getString(K_LAST_STATUS, null)
+        )
+    }
+
+    // ---------- testowy alarm (prawdziwy AlarmManager, bez WorkManagera) ----------
+
+    fun testState(context: Context, nowMs: Long = System.currentTimeMillis()): ReminderPlanner.TestState {
+        val p = prefs(context)
+        return ReminderPlanner.testState(
+            p.getLong(K_TEST_AT, 0L).takeIf { it > 0 }, p.getLong(K_TEST_FIRED, 0L).takeIf { it > 0 }, nowMs
+        )
+    }
+
+    /** Tryb alarmu użyty w ostatnim teście (dokładny/niedokładny) — tak samo jak w prawdziwym przypomnieniu. */
+    fun testMode(context: Context): Mode = runCatching { Mode.valueOf(prefs(context).getString(K_TEST_MODE, Mode.NONE.name)!!) }.getOrDefault(Mode.NONE)
+
+    private fun testIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
+        context, REQ_TEST, Intent(context, CheckInReminderReceiver::class.java).setAction(ACTION_TEST),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
+    /** Ustawia alarm za 2 minuty. Wynik (czy i kiedy przyszedł) trafia do „Ostatniego zdarzenia”. */
+    fun scheduleTest(context: Context, nowMs: Long = System.currentTimeMillis()): ScheduleResult {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return ScheduleResult.Failed("Brak usługi alarmów w systemie.")
+        val at = ReminderPlanner.testAlarmAt(nowMs)
+        val pi = testIntent(context)
+        var mode = Mode.EXACT
+        var warning: String? = null
+        try {
+            if (canScheduleExact(context)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            else {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+                mode = Mode.INEXACT
+                warning = "Brak zgody na dokładne alarmy — test używa alarmu niedokładnego (może przyjść z opóźnieniem)."
+            }
+        } catch (e: Exception) {
+            BioLog.e("Ustawienie testowego alarmu nie powiodło się", e)
+            return ScheduleResult.Failed("Nie udało się ustawić alarmu testowego: ${e.message ?: e::class.java.simpleName}")
+        }
+        prefs(context).edit().putLong(K_TEST_AT, at).remove(K_TEST_FIRED).putString(K_TEST_MODE, mode.name).apply()
+        val atLocal = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalTime().withNano(0)
+        setStatus(context, "Test alarmu ustawiony na $atLocal (${if (mode == Mode.EXACT) "alarm dokładny" else "alarm niedokładny"}) — czekam.")
+        return ScheduleResult.Scheduled(at, mode, warning)
+    }
+
+    /** Odpalenie testu: zapisuje chwilę, opóźnienie i wynik pokazania powiadomienia. */
+    fun onTestFire(context: Context, nowMs: Long = System.currentTimeMillis()) {
+        val p = prefs(context)
+        val at = p.getLong(K_TEST_AT, 0L)
+        p.edit().putLong(K_TEST_FIRED, nowMs).apply()
+        val delaySec = if (at > 0) ((nowMs - at) / 1000L).coerceAtLeast(0) else 0
+        val shown = notificationsAllowed(context) && postNotification(context)
+        val time = java.time.LocalTime.now().withNano(0)
+        setStatus(
+            context,
+            "Test alarmu zadziałał o $time" + (if (delaySec > 0) " (opóźnienie $delaySec s)" else " (punktualnie)") + ". " +
+                if (shown) "Powiadomienie pokazane." else "Powiadomienie NIE zostało pokazane — sprawdź zgodę na powiadomienia."
         )
     }
 
@@ -209,7 +278,10 @@ object CheckInReminder {
 }
 
 class CheckInReminderReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent?) = CheckInReminder.onFire(context, "alarm")
+    override fun onReceive(context: Context, intent: Intent?) {
+        if (intent?.action == CheckInReminder.ACTION_TEST) CheckInReminder.onTestFire(context)
+        else CheckInReminder.onFire(context, "alarm")
+    }
 }
 
 /** Zapasowa ścieżka przypomnienia (WorkManager). */
