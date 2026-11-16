@@ -40,6 +40,7 @@
     <application
         android:name=".BioOsApp"
         android:allowBackup="false"
+        android:usesCleartextTraffic="false"
         android:label="BioOS"
         android:theme="@android:style/Theme.Material.NoActionBar">
 

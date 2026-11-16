@@ -7,12 +7,12 @@ plugins {
 
 android {
     namespace = "com.bioos"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.bioos.platform"
         minSdk = 29
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 5
         versionName = "5.0.0-BIOGem-PRO"
     }
