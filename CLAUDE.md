@@ -460,14 +460,31 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
     TYGODNIOWA KOREKTA; bezpieczeństwo > adherence > reguły; min. 2 tyg. trendu; kcal najwyżej raz na 7 dni (`AdaptiveCalories.changeAllowed`);
     adherence <70% → najpierw adherence; HRV spada 2 tyg. + sen <6 h → deload; max 2 zmiany; brak danych → „za mało danych”.
     Brak danych o adherence diety = blokada zmian (nieznane ≠ dobre). Reguła HRV/sen jest nieaktywna bez pomiarów HRV i podanego snu.
-    Dla celu UTRZYMANIE nie ma zatwierdzonych reguł — raport mówi to wprost (propozycje reguł czekają na decyzję użytkownika).
+    Dla celu UTRZYMANIE obowiązują reguły M1–M5 zatwierdzone przez użytkownika (decyzja 20).
 18. Wykonanie zaakceptowanej zmiany idzie WYŁĄCZNIE istniejącymi mechanizmami: kalorie → nadpisanie naddatku/deficytu (`calorieAdjustmentKcal`)
     czytane przez `CalorieTargetService`/`AdaptiveCalories`; objętość → `volume_adjustment` (Room v15) czytane przez planer (max +4 serie/grupę);
     deload → `Mesocycle.forceDeload`. Raporty w `checkin_report` (jeden na tydzień, poniedziałek = klucz); po decyzji raport jest zamrożony.
     Kroki są tylko zaleceniem (aplikacja nie ma docelowej liczby kroków).
 19. Przypomnienie niedzielne 08:00: AlarmManager (dokładny po zgodzie „Alarmy i przypomnienia”, inaczej niedokładny) + zapas WorkManager,
     jedno powiadomienie (dedup po dniu), odtwarzanie po restarcie/zmianie czasu. Zgodę na powiadomienia prosimy w kontekście (Android 13+).
-    Autostartu vivo nie da się sprawdzić z kodu — jest tylko instrukcja i skróty do ustawień.
+    Autostartu vivo nie da się sprawdzić z kodu — jest tylko instrukcja i skróty do ustawień. „Testowy alarm za 2 minuty” to prawdziwy
+    alarm AlarmManager; wynik (czy i z jakim opóźnieniem przyszedł) widać w „Ostatnim zdarzeniu”.
+20. UTRZYMANIE (zatwierdzone): M1 bez zmian (waga ±0,25 kg/tydz. 2 tyg. i talia ±0,5 cm); M2 −150 kcal (waga >+0,25 przez 2 tyg. i talia ≥+1 cm);
+    M3 +150 kcal (waga <−0,25 przez 2 tyg. i siła nie rośnie, wymaga danych o sile); M4 ochrona mięśni +150 kcal (siła ≤−5% i waga ≤−0,1);
+    M5 rekompozycja = bez zmian (biceps i klatka ≥+0,2 cm przy talii ±0,5). Kolejność: M4 → M2 → M5 → M3 → M1 (M4 przed M3). Korekta w granicach ±300 kcal
+    względem TDEE. Bez trendu talii (brak pomiarów obwodów) w utrzymaniu nie ma żadnych zmian.
+21. H9: `HeartRateSource` (Polar H9 = `PolarH9Manager`, test/rozwój = `MockHeartRateSource`); JEDYNYM konsumentem jest `HeartRateHub` (filtr artefaktów R-R:
+    >20% od ostatniego przyjętego uderzenia albo poza 300–2000 ms; RMSSD tylko z par poprawnych sąsiadów). Poranny protokół (przygotowanie 30 s + 3 min,
+    próg jakości: ≥100 par i ≤15% artefaktów — parametry w `HrvProtocolParams`) zapisuje surowe R-R (1/1024 s) do `hrv_session` ZAWSZE, także odrzucone.
+    HRV dnia, tętno spoczynkowe, sen i gotowość 1–10 = tabela `morning_readiness` (Room v16, jeden zapis na dzień) — JEDYNE źródło dla ekranu Dziś
+    i Check-inu (reguła „HRV spada 2 tyg. + sen <6 h”: średnie tygodniowe HRV, min. 2 pomiary w tygodniu; sen: średnia z 7 dni, min. 3 wpisy).
+    Norma HRV = średnia z poprzednich 7 dni (min. 3 dni). Stary test 90 s w Ciele i `config.baselineRmssdMs` nie są już źródłem normy.
+22. Decyzja dnia (`DayDecider`, progi w `DayDecisionParams`): HRV względem normy (≥90% / 80 / 70%), sen (≥7 / 6 / 5 h), gotowość (≥7 / 5 / 3);
+    najgorszy czynnik decyduje (pełny / −20% objętości / lekki / odpoczynek), odpoczynek tylko gdy ≥2 czynniki są nisko, a jeden bardzo nisko.
+    To PODPOWIEDŹ: plan w Sile nie zmienia się sam. Brak danych → pełny plan z jawnym komunikatem.
+23. Serwisy pierwszoplanowe: `BioForegroundService` = wyłącznie H9 (connectedDevice); `GpsForegroundService` (location) tylko w trakcie sesji GPS;
+    `MicForegroundService` (microphone) tylko przy „cichym nasłuchu”. Kroki i synchronizacja posiłków żyją w procesie aplikacji. Przy starcie prosimy
+    tylko o zgodę na kroki; Bluetooth/lokalizacja/mikrofon/powiadomienia przez `rememberPermissionGate` w momencie użycia funkcji (komunikat po odmowie).
 
 ## ZROBIONE KROKI (hashe commitów w `git log`)
 | Krok | Commit | Co |
@@ -492,6 +509,11 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
 | 6b | `1e23310` | algorytm Tygodniowej Korekty (domain, reguły 1–9 + bezpieczeństwo, testy) |
 | 6c | `4ccdd41` | ekran Check-in, raporty w Room (v15), wykonanie zmian istniejącymi mechanizmami |
 | 6d | `ecc1683` | przypomnienia niedzielne (alarm + WorkManager), instrukcja vivo |
+| 6e | `56efc3d` | reguły utrzymania M1–M5 (M4 przed M3) |
+| 6f | `66e04e6` | testowy alarm za 2 minuty, zgoda na powiadomienia tylko w kontekście |
+| 7a | `ca85747` | H9: HeartRateSource + Mock, filtr R-R, surowe R-R (Room v16), poranny protokół HRV, decyzja dnia |
+| 7b | `35ea6d9` | ekran Dziś (pierwsza zakładka), spójność Check-in z porannymi zapisami |
+| 7c | `d832791` | serwis rdzenia tylko connectedDevice, osobne serwisy GPS i mikrofonu, uprawnienia w kontekście |
 
 Poprzedzające (przed krokiem 0): `f6b3578` baseline, `dff8f36` infrastruktura testów + `domain/` (EnergyMath, HeartRateZones).
 Zasady wyniesione z błędów kroku 3: logika kliknięcia i zapisu w testowalnych klasach (nie w Composable); jedno źródło prawdy
