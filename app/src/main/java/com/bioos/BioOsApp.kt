@@ -10,6 +10,12 @@ import com.bioos.data.body.PhotoStorage
 import com.bioos.data.body.RoomBodyDataSource
 import com.bioos.data.checkin.CheckInService
 import com.bioos.data.checkin.RoomCheckInDataSource
+import com.bioos.data.hr.HeartRateHub
+import com.bioos.data.hr.MorningHrvService
+import com.bioos.data.readiness.ReadinessRepository
+import com.bioos.data.readiness.RoomReadinessDataSource
+import com.bioos.sensors.HeartRateSource
+import com.bioos.sensors.PolarH9Manager
 import com.bioos.data.nutrition.CalorieTargetService
 import com.bioos.data.nutrition.RoomCalorieDataSource
 import com.bioos.data.profile.ProfileRepository
@@ -41,6 +47,16 @@ class BioOsApp : Application() {
     lateinit var checkInService: CheckInService
         private set
 
+    /** Pas tętna (Polar H9) jako [HeartRateSource]; jedyny konsument to [heartRateHub]. */
+    lateinit var heartRateSource: HeartRateSource
+        private set
+    lateinit var heartRateHub: HeartRateHub
+        private set
+    lateinit var readinessRepository: ReadinessRepository
+        private set
+    lateinit var morningHrv: MorningHrvService
+        private set
+
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun onCreate() {
@@ -59,6 +75,10 @@ class BioOsApp : Application() {
         )
         trainingService = TrainingService(RoomTrainingDataSource(database), profileRepository, appScope)
         bodyRepository = BodyRepository(RoomBodyDataSource(database.bioDao()), profileRepository, PhotoStorage(filesDir), appScope)
+        heartRateSource = PolarH9Manager(this, appScope)
+        heartRateHub = HeartRateHub(heartRateSource, eventBus, appScope)
+        readinessRepository = ReadinessRepository(RoomReadinessDataSource(database.bioDao()), appScope)
+        morningHrv = MorningHrvService(heartRateHub, eventBus, readinessRepository, appScope)
         checkInService = CheckInService(
             source = RoomCheckInDataSource(database.bioDao()),
             profileRepo = profileRepository, body = bodyRepository, training = trainingService, calories = calorieTargets,

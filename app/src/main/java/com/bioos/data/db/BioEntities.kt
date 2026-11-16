@@ -281,6 +281,37 @@ data class VolumeAdjustmentEntity(
     val sinceDayKey: String
 )
 
+/**
+ * Sesja pomiaru HRV (poranny protokół) z SUROWYMI odstępami R-R w jednostkach 1/1024 s ("816,820,…") — bezstratnie, także dla odrzuconych
+ * pomiarów ([accepted] = false), żeby można było je później ocenić ponownie.
+ */
+@Entity(tableName = "hrv_session", indices = [Index("dayKey")])
+data class HrvSessionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val dayKey: String,
+    val startedAtMs: Long,
+    val durationSec: Int,
+    val beatCount: Int,
+    val validBeatCount: Int,
+    val artifactFraction: Double,
+    val rmssdMs: Double?,
+    val restingBpm: Int?,
+    val accepted: Boolean,
+    val rrRaw: String
+)
+
+/** Poranny zapis dnia (jeden na dzień): HRV i tętno spoczynkowe z protokołu, sen i gotowość 1–10 wpisane ręcznie. */
+@Entity(tableName = "morning_readiness")
+data class MorningReadinessEntity(
+    @PrimaryKey val dayKey: String,
+    val timestampMs: Long,
+    val rmssdMs: Double?,
+    val restingBpm: Int?,
+    val hrvSessionId: Long?,
+    val sleepHours: Double?,
+    val readiness: Int?
+)
+
 /** Wynik zapytania: białko z dnia (nie jest tabelą). */
 data class DayProteinRow(val dayKey: String, val proteinG: Int)
 

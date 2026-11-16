@@ -41,7 +41,7 @@ class BioForegroundService : Service() {
     }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private lateinit var polarManager: PolarH9Manager
+    private lateinit var polarManager: HeartRateSource
     private lateinit var gpsManager: GpsTrackerManager
     private lateinit var stepManager: StepCounterManager
     private lateinit var voiceHelper: VoiceCueHelper
@@ -71,7 +71,7 @@ class BioForegroundService : Service() {
         promoteForeground()
 
         val app = application as BioOsApp
-        polarManager = PolarH9Manager(this, app.eventBus, serviceScope)
+        polarManager = app.heartRateSource
         gpsManager = GpsTrackerManager(this, app.eventBus)
         stepManager = StepCounterManager(this, app.eventBus)
         voiceHelper = VoiceCueHelper(this)
@@ -163,8 +163,8 @@ class BioForegroundService : Service() {
         val app = application as BioOsApp
 
         when (intent?.action) {
-            ACTION_START_BLE -> polarManager.startScanAndConnect()
-            ACTION_STOP_BLE -> polarManager.disconnect()
+            ACTION_START_BLE -> polarManager.start()
+            ACTION_STOP_BLE -> polarManager.stop()
 
             ACTION_START_GPS -> {
                 val sid = intent.getLongExtra(EXTRA_SESSION_ID, -1L)
@@ -234,7 +234,7 @@ class BioForegroundService : Service() {
         liveHrCoachJob?.cancel()
         cardioLoggerJob?.cancel()
         stepManager.stop()
-        polarManager.disconnect()
+        polarManager.stop()
         gpsManager.stopTracking()
         voiceHelper.shutdown()
         serviceScope.cancel()

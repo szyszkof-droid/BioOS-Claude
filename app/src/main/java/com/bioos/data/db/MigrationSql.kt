@@ -112,6 +112,21 @@ object MigrationSql {
     )
 
     /**
+     * 15 → 16 (H9 / HRV, ekran Dziś): wyłącznie nowe tabele — sesje pomiaru HRV z surowymi R-R (`hrv_session`) i poranny zapis dnia
+     * (`morning_readiness`: HRV, tętno spoczynkowe, sen, gotowość). Istniejące dane nie są ruszane. Definicje identyczne z `16.json`.
+     */
+    val V15_TO_V16: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `hrv_session` (" +
+            "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `dayKey` TEXT NOT NULL, `startedAtMs` INTEGER NOT NULL, " +
+            "`durationSec` INTEGER NOT NULL, `beatCount` INTEGER NOT NULL, `validBeatCount` INTEGER NOT NULL, " +
+            "`artifactFraction` REAL NOT NULL, `rmssdMs` REAL, `restingBpm` INTEGER, `accepted` INTEGER NOT NULL, `rrRaw` TEXT NOT NULL)",
+        "CREATE INDEX IF NOT EXISTS `index_hrv_session_dayKey` ON `hrv_session` (`dayKey`)",
+        "CREATE TABLE IF NOT EXISTS `morning_readiness` (" +
+            "`dayKey` TEXT NOT NULL, `timestampMs` INTEGER NOT NULL, `rmssdMs` REAL, `restingBpm` INTEGER, " +
+            "`hrvSessionId` INTEGER, `sleepHours` REAL, `readiness` INTEGER, PRIMARY KEY(`dayKey`))"
+    )
+
+    /**
      * 14 → 15 (Tygodniowa Korekta): wyłącznie nowe tabele — raporty check-in (jeden na tydzień) i dodatkowe serie z zaakceptowanych
      * korekt. Istniejące dane nie są ruszane. Definicje identyczne z `15.json`.
      */

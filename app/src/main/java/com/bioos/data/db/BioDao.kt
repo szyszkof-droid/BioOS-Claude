@@ -198,6 +198,25 @@ interface BioDao {
     @Query("SELECT dayKey, SUM(proteinG) AS proteinG FROM nutrition_logs WHERE dayKey >= :fromDayKey GROUP BY dayKey")
     suspend fun getDailyProteinSince(fromDayKey: String): List<DayProteinRow>
 
+    // Poranne HRV, sen i gotowość
+    @Insert
+    suspend fun insertHrvSession(session: HrvSessionEntity): Long
+
+    @Query("SELECT * FROM hrv_session WHERE id = :id")
+    suspend fun getHrvSession(id: Long): HrvSessionEntity?
+
+    @Query("SELECT * FROM hrv_session ORDER BY startedAtMs DESC LIMIT :limit")
+    suspend fun getHrvSessions(limit: Int): List<HrvSessionEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertMorningReadiness(row: MorningReadinessEntity)
+
+    @Query("SELECT * FROM morning_readiness WHERE dayKey = :dayKey")
+    suspend fun getMorningReadiness(dayKey: String): MorningReadinessEntity?
+
+    @Query("SELECT * FROM morning_readiness WHERE dayKey >= :fromDayKey ORDER BY dayKey ASC")
+    suspend fun getMorningReadinessSince(fromDayKey: String): List<MorningReadinessEntity>
+
     @Query("SELECT * FROM training_block WHERE id = 1")
     suspend fun getTrainingBlock(): TrainingBlockEntity?
 
