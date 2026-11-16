@@ -180,12 +180,18 @@ object PlanSets {
      * Serie na pozycję w danym tygodniu bloku: tygodniowy cel grupy ([VolumePlanner.weeklySets]) rozkładany na jej wystąpienia w planie
      * (każde min. 1 seria). Zmiana tygodnia (narastanie / deload) zmienia serie, nie strukturę planu.
      */
-    fun forWeek(plan: TrainingPlan, experience: Experience, strengthPriority: Int, week: WeekInfo): Map<ItemKey, Int> {
+    fun forWeek(
+        plan: TrainingPlan, experience: Experience, strengthPriority: Int, week: WeekInfo,
+        extraSets: Map<MuscleGroup, Int> = emptyMap()
+    ): Map<ItemKey, Int> {
         val byGroup = linkedMapOf<MuscleGroup, MutableList<ItemKey>>()
         plan.days.forEachIndexed { d, day -> day.items.forEachIndexed { p, item -> byGroup.getOrPut(item.group) { mutableListOf() }.add(ItemKey(d, p)) } }
         val out = linkedMapOf<ItemKey, Int>()
         for ((group, keys) in byGroup) {
-            val total = VolumePlanner.weeklySets(group, experience, strengthPriority, week)
+            val base = VolumePlanner.weeklySets(group, experience, strengthPriority, week)
+            // Dodatkowe serie z Tygodniowej Korekty dochodzą tylko w tygodniach narastania i nigdy ponad 20 serii/grupa/tydz.
+            val extra = if (week.isDeload) 0 else (extraSets[group] ?: 0)
+            val total = (base + extra).coerceAtMost(VolumeRanges.ABSOLUTE_MAX).coerceAtLeast(base)
             VolumePlanner.distribute(total, keys.size).forEachIndexed { idx, sets -> out[keys[idx]] = sets }
         }
         return out
@@ -211,14 +217,38 @@ object WorkoutBuilder {
         strengthPriority: Int,
         week: WeekInfo,
         bodyWeightKg: Float,
+        adjustments: List<VolumeAdjustment> = emptyList(),
         history: (exerciseId: String) -> List<SessionSets>
     ): List<PlannedExercise> {
         val day = plan.days.getOrNull(dayIndex) ?: return emptyList()
-        val sets = PlanSets.forWeek(plan, experience, strengthPriority, week)
-        return day.items.mapIndexedNotNull { pos, item ->
+        val sets = PlanSets.forWeek(plan, experience, strengthPriority, week, VolumeAdjustments.extraByGroup(adjustments))
+        val built = day.items.mapIndexedNotNull { pos, item ->
             val ex = ExerciseCatalog.get(item.exerciseId) ?: return@mapIndexedNotNull null
             val decision = DoubleProgression.next(ex, history(ex.id), bodyWeightKg, deload = week.isDeload)
             PlannedExercise(pos, ExerciseRef.of(ex), item.group, sets[ItemKey(dayIndex, pos)] ?: 3, decision, ex.restSeconds)
         }
+        // „Biceps na początek sesji” (z tygodniowej korekty): grupy z moveFirst idą na początek, reszta zachowuje kolejność.
+        val first = adjustments.filter { it.moveFirst && it.extraSets > 0 }.map { it.group }.toSet()
+        return if (first.isEmpty()) built else built.sortedBy { if (it.group in first) 0 else 1 }
     }
+}
+
+/** Dodatkowe serie tygodniowo dla grupy (z Tygodniowej Korekty) i ewentualnie „na początek sesji”. Zapisane w bazie, edytowalne. */
+data class VolumeAdjustment(val group: MuscleGroup, val extraSets: Int, val moveFirst: Boolean)
+
+object VolumeAdjustments {
+    const val MAX_EXTRA_PER_GROUP = 4
+
+    /** Dodaje [extra] serii do grupy (limit [MAX_EXTRA_PER_GROUP]); flaga moveFirst jest „lepka” (OR). */
+    fun merge(existing: List<VolumeAdjustment>, group: MuscleGroup, extra: Int, moveFirst: Boolean): List<VolumeAdjustment> {
+        val current = existing.firstOrNull { it.group == group }
+        val updated = VolumeAdjustment(
+            group,
+            ((current?.extraSets ?: 0) + extra).coerceIn(0, MAX_EXTRA_PER_GROUP),
+            (current?.moveFirst ?: false) || moveFirst
+        )
+        return existing.filter { it.group != group } + updated
+    }
+
+    fun extraByGroup(list: List<VolumeAdjustment>): Map<MuscleGroup, Int> = list.associate { it.group to it.extraSets }
 }

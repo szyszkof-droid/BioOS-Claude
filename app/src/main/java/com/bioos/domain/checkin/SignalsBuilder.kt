@@ -1,0 +1,64 @@
+package com.bioos.domain.checkin
+
+import com.bioos.domain.body.BodyMeasurement
+import com.bioos.domain.body.MeasurementSeries
+import com.bioos.domain.body.Site
+import com.bioos.domain.nutrition.DayKeys
+import com.bioos.domain.nutrition.WeightEntry
+import kotlin.math.roundToLong
+
+/**
+ * Z surowych danych (seria wagi, pomiary obwodów) liczy sygnały dla reguł Tygodniowej Korekty.
+ * Wagi: średnia 7 dni vs poprzednie 7 dni (wymaga min. 3 wpisów w tygodniu — jeden dzień nic nie znaczy).
+ * Obwody: min. trend 2 tyg. (okno 12–21 dni dla talii, 12–30 dla biceps/klatka/udo, 21–35 dla porównania klatka vs biceps w 4 tyg.).
+ */
+object SignalsBuilder {
+    const val MIN_ENTRIES_PER_WEEK = 3
+
+    private fun round(v: Double, decimals: Int): Double {
+        val m = Math.pow(10.0, decimals.toDouble())
+        return (v * m).roundToLong() / m
+    }
+
+    /** Średnia wag z tygodnia o indeksie [weekIndex] (0 = ostatnie 7 dni do dziś włącznie). null przy < 3 wpisach. */
+    fun weeklyMean(weights: List<WeightEntry>, todayKey: String, weekIndex: Int): Double? {
+        val end = DayKeys.parse(todayKey).minusDays(7L * weekIndex)
+        val start = end.minusDays(6)
+        val inWeek = weights.filter { val d = DayKeys.parse(it.dayKey); !d.isBefore(start) && !d.isAfter(end) }
+            .associateBy { it.dayKey }.values
+        return if (inWeek.size < MIN_ENTRIES_PER_WEEK) null else inWeek.map { it.weightKg.toDouble() }.average()
+    }
+
+    fun build(todayKey: String, weights: List<WeightEntry>, measurements: List<BodyMeasurement>): Signals {
+        val m0 = weeklyMean(weights, todayKey, 0)
+        val m1 = weeklyMean(weights, todayKey, 1)
+        val m2 = weeklyMean(weights, todayKey, 2)
+        val rate = if (m0 != null && m1 != null) round(m0 - m1, 2) else null
+        val prevRate = if (m1 != null && m2 != null) round(m1 - m2, 2) else null
+
+        fun delta(site: Site, min: Int, max: Int) = MeasurementSeries.delta(site, measurements, min, max)?.let { round(it.change, 1) }
+        return Signals(
+            weightRate = rate,
+            prevWeightRate = prevRate,
+            waist2w = delta(Site.WAIST, 12, 21),
+            bicepsDelta = delta(Site.BICEPS, 12, 30),
+            chestDelta = delta(Site.CHEST, 12, 30),
+            thighDelta = delta(Site.THIGH, 12, 30),
+            calfDelta = delta(Site.CALF, 12, 30),
+            chestDelta4w = delta(Site.CHEST, 21, 35),
+            bicepsDelta4w = delta(Site.BICEPS, 21, 35)
+        )
+    }
+}
+
+/** Adherence z surowych danych (czyste funkcje; dane dostarcza warstwa danych). */
+object AdherenceMath {
+    /** Dni z zalogowanym jedzeniem, w których białko ≥ [proteinFraction] celu, względem dni z oknem (wszystkie dni okna liczą się do mianownika). */
+    fun protein(proteinPerDay: Map<String, Int>, windowDayKeys: List<String>, targetProteinG: Int, proteinFraction: Double = 0.9): Adherence {
+        val done = windowDayKeys.count { (proteinPerDay[it] ?: 0) >= targetProteinG * proteinFraction }
+        return Adherence(done, windowDayKeys.size)
+    }
+
+    /** Wykonane treningi siłowe względem zaplanowanych w tygodniu (planned = dni siłowe z planu). */
+    fun training(sessionsDone: Int, planned: Int): Adherence = Adherence(sessionsDone.coerceAtMost(planned), planned)
+}

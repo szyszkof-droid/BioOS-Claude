@@ -71,6 +71,20 @@ object AdaptiveCalories {
         val params: AdaptiveParams = AdaptiveParams()
     )
 
+    /**
+     * Aktualny naddatek (+) / deficyt (−) względem TDEE, którym posługuje się silnik: ręczne nadpisanie (w tym to ustawiane przez
+     * zaakceptowaną Tygodniową Korektę) albo wartość z celu i tempa. W trybie wzoru działa to samo nadpisanie jako „korekta kcal”.
+     */
+    fun effectiveOffset(profile: UserProfile, userOverrideKcal: Int?, adaptiveMode: Boolean): Int =
+        userOverrideKcal ?: if (adaptiveMode) goalOffsetKcal(profile) else DailyTargets.interimAdjustmentKcal(profile.goal)
+
+    /** Czy wolno teraz zmienić cel kcal (zasada „raz na 7 dni”, z odblokowaniem po zmianie celu żywieniowego). */
+    fun changeAllowed(state: CalorieTargetState?, todayKey: String, goal: Goal, params: AdaptiveParams = AdaptiveParams()): Boolean {
+        if (state == null || state.goal != goal) return true
+        val since = DayKeys.daysBetween(state.changedOnDayKey, todayKey)
+        return since !in 0 until params.minChangeIntervalDays
+    }
+
     /** Naddatek (masa) / deficyt (redukcja) względem TDEE z tempa z profilu, w granicach z CLAUDE.md. */
     fun goalOffsetKcal(profile: UserProfile, kcalPerKg: Double = 7700.0): Int {
         val fromPace = (profile.paceKgPerWeek * kcalPerKg / 7.0).roundToInt()

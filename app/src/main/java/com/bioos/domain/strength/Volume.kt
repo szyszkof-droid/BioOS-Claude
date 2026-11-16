@@ -139,6 +139,20 @@ object Mesocycle {
         return Evaluation(block, accumulationWeek(block, todayKey), false)
     }
 
+    /**
+     * Wymuszony deload (np. z Tygodniowej Korekty: HRV spada + mało snu). Jeśli deload już trwa, nic nie zmienia.
+     * Po 7 dniach blok startuje od nowa tak samo jak przy deloadzie automatycznym.
+     */
+    fun forceDeload(todayKey: String, block: TrainingBlock?, experience: Experience): Evaluation {
+        val b = block ?: TrainingBlock(todayKey, accumulationWeeks(experience), null)
+        val start = b.deloadStartDayKey
+        if (start != null && DayKeys.daysBetween(start, todayKey) in 0..6) {
+            return Evaluation(b, deloadWeek(b, "Tydzień deload trwa."), false)
+        }
+        val nb = b.copy(deloadStartDayKey = todayKey)
+        return Evaluation(nb, deloadWeek(nb, "Tydzień deload z Tygodniowej Korekty: ok. 45% objętości, ciężary bez zwiększania."), true)
+    }
+
     private fun fresh(todayKey: String, accWeeks: Int, reason: String): Evaluation {
         val b = TrainingBlock(todayKey, accWeeks, null)
         return Evaluation(b, WeekInfo(WeekPhase.ACCUMULATION, 1, accWeeks, reason), true)
