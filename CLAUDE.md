@@ -486,6 +486,32 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
     `MicForegroundService` (microphone) tylko przy „cichym nasłuchu”. Kroki i synchronizacja posiłków żyją w procesie aplikacji. Przy starcie prosimy
     tylko o zgodę na kroki; Bluetooth/lokalizacja/mikrofon/powiadomienia przez `rememberPermissionGate` w momencie użycia funkcji (komunikat po odmowie).
 
+24. Warstwa AI (`core/ai`): `AiBridge` = fasada; `AiProviders` (HTTP Gemini/Groq/OpenAI), `AiPrompts`, `AiParsers` (czyste, z testami), `AiPayload` (podgląd dla trenera),
+    `OfflineMeals` (szacunki z katalogu). Nazwy modeli NIE są wpisane w kodzie: użytkownik prowadzi listę per dostawca (`AiModelList`, Ustawienia); pusty model = jawny
+    błąd. Zapasowy klucz Groq używa modelu z listy Groq. Zdjęcie: model wybrany przez użytkownika (musi obsługiwać obraz).
+25. LLM nie jest bazą wartości odżywczych. Każdy wynik kcal/makro od AI i z katalogu offline jest zapisywany jako szacunek do potwierdzenia
+    (`estimateSource` AI/OFFLINE/USER/UNKNOWN + `estimateConfirmed`, Room v17, tabele nutrition_logs i saved_dishes); w Diecie: etykieta, kontrola kcal vs makro liczona kodem
+    (`Estimates.macroMismatch`, tolerancja 25%), „Potwierdź” i „Popraw liczby” (kcal/B/T/W; mikro zostają szacunkiem). Porcja z dania dziedziczy status dania.
+    **Do zrobienia (celowo NIE teraz): baza wartości odżywczych.** Trzeba dodać: źródło referencyjne (USDA FoodData Central i/lub Open Food Facts) z lokalnym cache offline,
+    wyszukiwarkę produktów po nazwie/kodzie kreskowym, dopasowanie opisu z AI do pozycji bazy (LLM tylko rozpoznaje produkt i gramaturę, makro bierze z bazy),
+    tabelę produktów w Room z migracją i testem oraz źródło `DATABASE` w `EstimateSource` (wpis z bazy = potwierdzony). Do tego czasu liczby AI pozostają oznaczone.
+26. Ekran „Jakie dane idą do AI”: treść w `AiDataCatalog`, lista pól trenera porównywana TESTEM z prawdziwym payloadem. Bez twierdzeń o politykach konkretnych dostawców
+    (tylko: zasady zależą od dostawcy, sprawdź warunki; klucze lokalnie, zaszyfrowane; zapasowy klucz Groq dostaje te same dane).
+27. SDK 36: compileSdk/targetSdk 36 (platforma doinstalowana z repozytorium Google, SHA-1 zweryfikowany); AGP 8.7.3 jest testowany do 35, ostrzeżenie wyciszone
+    (`android.suppressUnsupportedCompileSdk=36`) — przy pierwszej okazji podnieść AGP. `usesCleartextTraffic=false` jawnie; wszystkie adresy to HTTPS (mapa osmdroid też).
+28. Kroki dziś (`domain/steps/StepsTracker`): różnica odczytu czujnika względem zapisanej bazy — niezależnie od życia procesu, bez serwisu. Zmiana dnia bez działania aplikacji
+    o północy i restart telefonu → podział proporcjonalny do czasu, wynik oznaczony „~”.
+
+## ANDROID 16 (SDK 36) — przegląd zmian zachowania pod nasze funkcje
+- Alarmy: bez zmian względem 14/15 (zgoda „Alarmy i przypomnienia” domyślnie cofnięta; flow z `canScheduleExactAlarms`). Receiver alarmu tylko pokazuje powiadomienie
+  (nie startuje serwisu), więc ograniczenia startu FGS z tła nas nie dotyczą. NIEPEWNE: kwoty JobScheduler w 16 mogą opóźniać zapasowe zadanie WorkManager (stąd alarm jest ścieżką główną).
+- Serwisy: typy connectedDevice/location/microphone startowane wyłącznie z UI po nadaniu uprawnień (wymóg od 14); dataSync usunięty; BOOT_COMPLETED tylko przelicza alarm.
+- BLE: H9 bez parowania (bond), więc nowe zachowania „bond loss” z 16 nas nie dotyczą. NIEPEWNE: zachowanie `connectGatt(autoConnect=true)` + auto-reconnect na SDK 36 — do sprawdzenia na telefonie.
+- Zdjęcia: aparat przez TakePicture do prywatnego FileProvider (bez uprawnień do mediów) — bez zmian.
+- UI: edge-to-edge obowiązywało już od targetSdk 35 (Scaffold obsługuje insety); brak `onBackPressed`/`BackHandler` — predictive back działa domyślnie (wstecz zamyka aplikację z dowolnej zakładki).
+- Biblioteki natywne: tylko `libandroidx.graphics.path.so` (segmenty wyrównane do 16 KB — sprawdzone).
+- Ograniczenia producenta (vivo/OriginOS: autostart, bateria) nie są objęte SDK — patrz instrukcja w Check-in.
+
 ## ZROBIONE KROKI (hashe commitów w `git log`)
 | Krok | Commit | Co |
 |---|---|---|
@@ -514,6 +540,12 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
 | 7a | `ca85747` | H9: HeartRateSource + Mock, filtr R-R, surowe R-R (Room v16), poranny protokół HRV, decyzja dnia |
 | 7b | `35ea6d9` | ekran Dziś (pierwsza zakładka), spójność Check-in z porannymi zapisami |
 | 7c | `d832791` | serwis rdzenia tylko connectedDevice, osobne serwisy GPS i mikrofonu, uprawnienia w kontekście |
+| 8a | `e29f220` | AiBridge rozbity: providers, prompts, parsers, payload (+ testy parserów) |
+| 8b | `0d4ae22` | lista modeli AI edytowalna w ustawieniach, brak nazw modeli w kodzie |
+| 8c | `d9466cc` | wyniki AI (kcal/makro) jako szacunek do potwierdzenia (Room v17), potwierdzanie i poprawki |
+| 8d | `804e3f2` | ekran „Jakie dane idą do AI” |
+| 9a | `e17551e` | compileSdk/targetSdk 36, jawny zakaz ruchu niezaszyfrowanego |
+| 9b | `51bec4f` | licznik kroków niezależny od życia procesu |
 
 Poprzedzające (przed krokiem 0): `f6b3578` baseline, `dff8f36` infrastruktura testów + `domain/` (EnergyMath, HeartRateZones).
 Zasady wyniesione z błędów kroku 3: logika kliknięcia i zapisu w testowalnych klasach (nie w Composable); jedno źródło prawdy

@@ -1,0 +1,105 @@
+# BioOS — instrukcja użytkownika
+
+BioOS to aplikacja na Androida do treningu siłowego, żywienia i regeneracji (pas Polar H9). Działa **offline**; internet jest potrzebny tylko
+funkcjom AI. Nie jest poradą medyczną — to narzędzie pomocnicze, a decyzje o zdrowiu podejmujesz Ty (w razie wątpliwości: lekarz).
+
+## Zakładki
+
+| Zakładka | Do czego |
+|---|---|
+| **Dziś** | poranny briefing: gotowość, decyzja dnia, pomiar HRV, trening, cel kcal i makro, stan pasa H9 i przypomnień |
+| **Siła** | plan tygodnia, trening dnia z sugerowanym ciężarem, timer przerw |
+| **Cardio** | sesje terenowe z GPS i tętnem |
+| **Dieta** | dziennik posiłków, cel kcal (adaptacyjny), własne dania |
+| **Ciało** | pomiary obwodów, zdjęcia, wykresy trendu |
+| **Check-in** | tygodniowy raport z propozycjami zmian i przypomnienie niedzielne |
+
+## Jak mierzyć (protokół)
+
+Dokładność wyników zależy od tego, że mierzysz **tak samo za każdym razem**.
+
+**Waga** — rano, po toalecie, przed jedzeniem i piciem, w tej samej (lub żadnej) odzieży. Wpisuj codziennie. Liczy się trend
+(średnia z 7 dni), nie pojedynczy wynik; wahania ±1 kg z dnia na dzień to woda i zawartość jelit.
+
+**Obwody** — raz w tygodniu, najlepiej w niedzielę rano:
+1. Miękka miarka krawiecka, przylegająca „na styk” (snug), bez wcinania się w skórę.
+2. Pomiar po spokojnym **wydechu**, na rozluźnionych mięśniach.
+3. Zawsze ta sama strona ciała i te same miejsca (talia: na wysokości pępka; klatka: na sutkach; biceps: najszerszy punkt, ramię rozluźnione).
+4. **Każdy obwód mierzysz dwa razy** — aplikacja liczy średnią. Gdy dwa odczyty różnią się mocno, powiadomi Cię.
+
+**Zdjęcia** — przód, bok, tył; to samo światło, ta sama odległość i tło, to samo ustawienie ciała. Zdjęcia zostają w prywatnym katalogu
+aplikacji (nie w galerii) i nigdy nie są wysyłane do AI.
+
+**HRV (poranny pomiar z pasem H9)** — zakładka Dziś → „Start pomiaru”:
+1. Zwilż elektrody pasa, załóż go na klatkę, połącz pas (karta H9).
+2. Połóż się na plecach, oddychaj spokojnie, nie mów i nie ruszaj się. Najpierw 30 s przygotowania, potem 3 min pomiaru.
+3. Trzymaj telefon przy sobie — **H9 nie ma pamięci**, bez telefonu pomiar przepadnie.
+4. Pomiar jest odrzucany z komunikatem, gdy jest za mało poprawnych uderzeń albo za dużo zakłóceń (powyżej 15%).
+Norma HRV to średnia z poprzednich 7 dni (min. 3 dni pomiarów). Pierwsze dni aplikacja tylko zbiera dane.
+
+**Sen i gotowość** — po przebudzeniu wpisz godziny snu i gotowość 1–10 (Dziś). Aplikacja nie mierzy snu.
+
+## Decyzja dnia (Dziś)
+
+Z trzech czynników — HRV względem normy, sen i Twoja gotowość — aplikacja wybiera: **pełny plan**, **−20% objętości**, **lekki dzień** albo
+**odpoczynek**. Decyduje najsłabszy czynnik; do odpoczynku potrzebne są co najmniej dwa niskie czynniki, a jeden bardzo niski daje lekki dzień.
+Progi: HRV 90/80/70% normy, sen 7/6/5 h, gotowość 7/5/3. To **podpowiedź** — plan w zakładce Siła nie zmienia się sam.
+Bez danych porannych aplikacja pokazuje plan bez zmian i mówi, że danych brakuje.
+
+## Tygodniowa Korekta (Check-in) — jak działa algorytm
+
+Raz w tygodniu (najlepiej w niedzielę, po pomiarach) aplikacja porównuje **trend wagi** (średnia ostatnich 7 dni z poprzednimi 7), **obwody**
+(talia z 2 tygodni; biceps, klatka, udo z 2–4 tygodni), **adherence** (ile dni białko na celu, ile treningów wykonano), a gdy są dane —
+**siłę**, **HRV** i **sen**. Na tej podstawie proponuje **najwyżej 2 zmiany**. Nic nie dzieje się bez Twojej zgody: każdą zmianę
+**przyjmujesz** (aplikacja ją wykonuje) albo **odrzucasz**. Raport z liczbami i uzasadnieniem po polsku zostaje w historii.
+
+**Kolejność ważności: bezpieczeństwo > adherence > reguły.**
+
+Zasady bezpieczeństwa:
+- Potrzebne min. 2 tygodnie trendu; bez nich raport mówi „za mało danych” i nic nie zmienia.
+- Kalorie zmieniane najwyżej **raz na 7 dni**, w granicach bezpiecznych (dolna granica 1800 kcal).
+- **Adherence poniżej 70%** → najpierw adherence, bez zmian kalorii i objętości.
+- HRV spada 2 tygodnie z rzędu i sen < 6 h → propozycja **deloadu** zamiast progresji.
+- Brak danych o adherence diety (nie logujesz białka) = zmiany kalorii są wstrzymane.
+
+**Masa (reguły 1–5):**
+1. Waga +0,25…+0,5 kg/tydz., talia stabilna, mięśnie rosną → **idealnie, bez zmian**.
+2. Waga > +0,5 kg/tydz. i talia rośnie > 1 cm w 2 tyg. → zmniejszenie naddatku o 150 kcal (200 przy talii > 1,5 cm).
+3. Wszystko stoi 2 tygodnie → +150 kcal naddatku (maks. +350) i +2 serie dla najwolniej rosnącej grupy.
+4. Waga i talia rosną, a biceps nie → to tłuszcz, nie mięśnie: kalorie do poziomu utrzymania.
+5. Biceps odstaje od klatki o ≥ 1 cm w 4 tyg. → +2…+4 serie bicepsa na początku sesji.
+
+**Redukcja (reguły 6–9):**
+6. Waga −0,25…−0,5 kg/tydz., talia spada, mięśnie trzymają → **idealnie**.
+7. Waga spada > 0,7 kg/tydz. i obwody mięśni spadają → deficyt za duży: +150 kcal (+200 przy > 1 kg/tydz.).
+8. Waga i talia stoją 2 tygodnie → deficyt głębiej o 150 kcal; gdy deficyt jest na granicy — zalecenie ok. 2000 kroków dziennie.
+9. Waga spada, ale siła spadła o ≥ 5% → chronimy mięśnie: nie pogłębiamy deficytu, +2 serie dla najsłabszej grupy.
+
+**Utrzymanie (M1–M5):**
+- M1 waga ±0,25 kg/tydz. i talia ±0,5 cm → bez zmian. M2 waga rośnie 2 tyg. i talia ≥ +1 cm → −150 kcal.
+- M3 waga spada 2 tyg., a siła nie rośnie → +150 kcal. M4 siła −5% i waga spada → +150 kcal (ma pierwszeństwo przed M3).
+- M5 biceps i klatka rosną przy stabilnej talii → rekompozycja, bez zmian. Bez pomiarów obwodów w utrzymaniu nie ma żadnych zmian.
+
+Kalorie zmienia ten sam silnik, który liczy cel na ekranie Dieta; objętość — ten sam planer co w Sile. Białko i makro wynikają z wagi i celu,
+nie z korekty tygodniowej.
+
+## Przypomnienia
+
+Niedziela 08:00: „Czas na pomiary — 3 minuty” (Check-in → przełącznik). Na telefonach vivo wykonaj kroki z karty „Instrukcja vivo”
+(autostart, brak ograniczeń baterii, blokada w ostatnich aplikacjach). Przycisk **„Testowy alarm za 2 minuty”** sprawdza, czy alarm
+naprawdę dochodzi na Twoim telefonie.
+
+## AI i Twoje dane
+
+- Klucze API wpisujesz Ty; są przechowywane lokalnie, w zaszyfrowanym magazynie telefonu. Nazwy modeli też wpisujesz Ty (Ustawienia).
+- Co dokładnie jest wysyłane i kiedy — **Ustawienia / Trener AI → „Jakie dane idą do AI?”**. Dane do trenera zawsze najpierw oglądasz w podglądzie JSON.
+- Zasady przetwarzania danych zależą od dostawcy (i planu). Przeczytaj warunki wybranego dostawcy, zanim wyślesz dane o zdrowiu.
+- **Kalorie i makro od AI to szacunek, nie dane z tabel.** Wpisy z AI i z katalogu offline są oznaczone „do potwierdzenia” — potwierdź
+  je albo popraw liczby (kod sprawdza też, czy kcal zgadzają się z makro). Nie ma jeszcze bazy wartości odżywczych (np. USDA) — patrz CLAUDE.md.
+
+## Co może nie działać bez dłuższych danych
+
+- Trend wagi i pierwszy sensowny raport: ok. 2 tygodnie wpisów wagi. Trend obwodów: pomiary w odstępie ok. 2 tygodni.
+- Norma HRV: 3 dni pomiarów. Reguła deloadu (HRV + sen): ≥ 2 pomiary HRV w każdym z 3 tygodni i ≥ 3 wpisy snu w 7 dniach.
+- Trend siły: min. 2 ćwiczenia z katalogu, każde z 2 sesjami w obu 4-tygodniowych oknach.
+- Kroki: gdy aplikacja nie działała o północy, podział kroków między dni jest szacunkiem (oznaczony „~”).
