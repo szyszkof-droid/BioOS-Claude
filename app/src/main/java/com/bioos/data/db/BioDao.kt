@@ -92,14 +92,21 @@ interface BioDao {
     @Query("SELECT * FROM saved_dishes ORDER BY id DESC")
     suspend fun getAllSavedDishes(): List<SavedDishEntity>
 
+    // Pomiary obwodów (jedno źródło: body_measurements; `body_metrics` to archiwum po migracji, bez zapisów i odczytów)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertMeasurement(entry: BodyMeasurementRowEntity): Long
+
+    @Query("SELECT * FROM body_measurements ORDER BY dayKey ASC")
+    suspend fun getMeasurements(): List<BodyMeasurementRowEntity>
+
     @Insert
-    suspend fun insertBodyMeasurement(entry: BodyMeasurementEntity): Long
+    suspend fun insertBodyPhoto(photo: BodyPhotoEntity): Long
 
-    @Query("SELECT * FROM body_metrics ORDER BY timestampMs DESC LIMIT :limit")
-    fun observeBodyMeasurements(limit: Int = 30): Flow<List<BodyMeasurementEntity>>
+    @Query("SELECT * FROM body_photos ORDER BY dayKey ASC, id ASC")
+    suspend fun getBodyPhotos(): List<BodyPhotoEntity>
 
-    @Query("SELECT * FROM body_metrics ORDER BY timestampMs DESC LIMIT :limit")
-    suspend fun getRecentBodyMeasurements(limit: Int = 14): List<BodyMeasurementEntity>
+    @Query("DELETE FROM body_photos WHERE id = :id")
+    suspend fun deleteBodyPhoto(id: Long)
 
     // Profil użytkownika (jeden wiersz, id = 1) i wykluczenia żywieniowe
     @Query("SELECT * FROM user_profile WHERE id = 1")

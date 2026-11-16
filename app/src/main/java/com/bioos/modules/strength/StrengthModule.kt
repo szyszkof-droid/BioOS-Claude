@@ -30,6 +30,7 @@ import androidx.core.content.ContextCompat
 import com.bioos.core.bus.BioEventBus
 import com.bioos.core.config.ConfigRepository
 import com.bioos.core.module.BioModule
+import com.bioos.core.module.ModuleDeps
 import com.bioos.data.db.BioDao
 import com.bioos.data.db.SessionType
 import com.bioos.data.db.StrengthSetEntity
@@ -71,7 +72,9 @@ class StrengthModule : BioModule {
     private lateinit var profileRepo: ProfileRepository
     private lateinit var training: TrainingService
 
-    override fun bind(bus: BioEventBus, dao: BioDao, configRepo: ConfigRepository, profileRepo: ProfileRepository, calorieTargets: CalorieTargetService, trainingService: TrainingService) {
+    override fun bind(deps: ModuleDeps) = attach(deps.bus, deps.dao, deps.configRepo, deps.profileRepo, deps.calorieTargets, deps.trainingService)
+
+    private fun attach(bus: BioEventBus, dao: BioDao, configRepo: ConfigRepository, profileRepo: ProfileRepository, calorieTargets: CalorieTargetService, trainingService: TrainingService) {
         this.bus = bus; this.dao = dao; this.configRepo = configRepo; this.profileRepo = profileRepo; this.training = trainingService
     }
 

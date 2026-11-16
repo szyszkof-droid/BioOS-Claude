@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Zdjęcia sylwetki: prywatny katalog aplikacji (nie galeria). -->
+    <files-path name="body_photos" path="photos/" />
+    <!-- Zdjęcie posiłku robione aparatem (plik tymczasowy w cache). -->
+    <cache-path name="cache" path="." />
+</paths>

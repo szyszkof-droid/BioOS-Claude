@@ -112,6 +112,28 @@ object MigrationSql {
     )
 
     /**
+     * 13 → 14 (pełne pomiary ciała): `body_measurements` (2 odczyty na miejsce) i `body_photos`. Wiersze starej `body_metrics`
+     * są KOPIOWANE (talia/klatka/biceps → odczyt A, odczyt B pusty; poranne tętno i HRV zachowane); ostatni wpis z dnia wygrywa.
+     * `body_metrics` zostaje w bazie jako archiwum (bez usuwania danych). Waga z tej tabeli trafiła do `weight_log` w migracji 10→11.
+     */
+    val V13_TO_V14: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `body_measurements` (" +
+            "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `dayKey` TEXT NOT NULL, `timestampMs` INTEGER NOT NULL, " +
+            "`waistA` REAL, `waistB` REAL, `chestA` REAL, `chestB` REAL, `bicepsA` REAL, `bicepsB` REAL, " +
+            "`forearmA` REAL, `forearmB` REAL, `thighA` REAL, `thighB` REAL, `calfA` REAL, `calfB` REAL, " +
+            "`hipsA` REAL, `hipsB` REAL, `neckA` REAL, `neckB` REAL, `shouldersA` REAL, `shouldersB` REAL, " +
+            "`morningRestingBpm` INTEGER, `morningRmssdMs` REAL)",
+        "CREATE UNIQUE INDEX IF NOT EXISTS `index_body_measurements_dayKey` ON `body_measurements` (`dayKey`)",
+        "CREATE TABLE IF NOT EXISTS `body_photos` (" +
+            "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `dayKey` TEXT NOT NULL, `timestampMs` INTEGER NOT NULL, " +
+            "`angle` TEXT NOT NULL, `fileName` TEXT NOT NULL)",
+        "CREATE INDEX IF NOT EXISTS `index_body_photos_dayKey` ON `body_photos` (`dayKey`)",
+        "INSERT OR REPLACE INTO `body_measurements` (`dayKey`, `timestampMs`, `waistA`, `chestA`, `bicepsA`, `morningRestingBpm`, `morningRmssdMs`) " +
+            "SELECT strftime('%Y-%m-%d', `timestampMs` / 1000, 'unixepoch', 'localtime'), `timestampMs`, `waistCm`, `chestCm`, `bicepsCm`, " +
+            "`morningRestingBpm`, `morningRmssdMs` FROM `body_metrics` ORDER BY `timestampMs` ASC"
+    )
+
+    /**
      * 12 → 13 (plan siłowy): wyłącznie nowe tabele — plan, dni, pozycje i blok treningowy. Istniejące dane nie są ruszane;
      * plan powstaje dopiero po kliknięciu „Wygeneruj plan”. Definicje identyczne z `13.json`.
      */

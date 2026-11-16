@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.dp
 import com.bioos.core.bus.BioEventBus
 import com.bioos.core.config.ConfigRepository
 import com.bioos.core.module.BioModule
+import com.bioos.core.module.ModuleDeps
 import com.bioos.data.db.BioDao
 import com.bioos.data.nutrition.CalorieTargetService
 import com.bioos.data.profile.ProfileRepository
@@ -21,7 +22,9 @@ class TemplateModule : BioModule {
     private lateinit var dao: BioDao
     private lateinit var configRepo: ConfigRepository
 
-    override fun bind(bus: BioEventBus, dao: BioDao, configRepo: ConfigRepository, profileRepo: ProfileRepository, calorieTargets: CalorieTargetService, trainingService: TrainingService) {
+    override fun bind(deps: ModuleDeps) = attach(deps.bus, deps.dao, deps.configRepo, deps.profileRepo, deps.calorieTargets, deps.trainingService)
+
+    private fun attach(bus: BioEventBus, dao: BioDao, configRepo: ConfigRepository, profileRepo: ProfileRepository, calorieTargets: CalorieTargetService, trainingService: TrainingService) {
         this.bus = bus
         this.dao = dao
         this.configRepo = configRepo

@@ -222,6 +222,38 @@ data class PlanItemEntity(
     val groupName: String
 )
 
+/**
+ * Pełny pomiar obwodów z jednego dnia (jeden wiersz na dzień). Każde miejsce ma dwa odczyty (A, B) — średnią liczy domena.
+ * Waga NIE jest tutaj (jedyna seria wagi to `weight_log`). Zastępuje `body_metrics`, której wiersze zmigrowano (tabela zostaje jako archiwum).
+ */
+@Entity(tableName = "body_measurements", indices = [Index(value = ["dayKey"], unique = true)])
+data class BodyMeasurementRowEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val dayKey: String,
+    val timestampMs: Long,
+    val waistA: Float? = null, val waistB: Float? = null,
+    val chestA: Float? = null, val chestB: Float? = null,
+    val bicepsA: Float? = null, val bicepsB: Float? = null,
+    val forearmA: Float? = null, val forearmB: Float? = null,
+    val thighA: Float? = null, val thighB: Float? = null,
+    val calfA: Float? = null, val calfB: Float? = null,
+    val hipsA: Float? = null, val hipsB: Float? = null,
+    val neckA: Float? = null, val neckB: Float? = null,
+    val shouldersA: Float? = null, val shouldersB: Float? = null,
+    val morningRestingBpm: Int? = null,
+    val morningRmssdMs: Float? = null
+)
+
+/** Zdjęcie sylwetki w prywatnym katalogu aplikacji (nie w galerii). [fileName] względem `filesDir/photos`. */
+@Entity(tableName = "body_photos", indices = [Index("dayKey")])
+data class BodyPhotoEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val dayKey: String,
+    val timestampMs: Long,
+    val angle: String,
+    val fileName: String
+)
+
 /** Blok treningowy (narastanie + deload), jeden wiersz (id = 1). */
 @Entity(tableName = "training_block")
 data class TrainingBlockEntity(

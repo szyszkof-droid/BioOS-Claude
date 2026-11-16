@@ -42,8 +42,10 @@ import com.bioos.core.bus.BioEventBus
 import com.bioos.core.bus.SensorStatus
 import com.bioos.core.config.AiProvider
 import com.bioos.core.config.ConfigRepository
+import com.bioos.core.module.ModuleDeps
 import com.bioos.core.module.ModuleRegistry
 import com.bioos.data.db.BioDao
+import com.bioos.data.body.BodyRepository
 import com.bioos.data.nutrition.CalorieTargetService
 import com.bioos.data.profile.ProfileRepository
 import com.bioos.data.profile.ProfileState
@@ -93,7 +95,13 @@ fun BioOsMainApp(app: BioOsApp) {
     val context = LocalContext.current
     val modules = remember {
         ModuleRegistry.createModules().onEach {
-            it.bind(app.eventBus, app.database.bioDao(), app.configRepository, app.profileRepository, app.calorieTargets, app.trainingService)
+            it.bind(
+                ModuleDeps(
+                    bus = app.eventBus, dao = app.database.bioDao(), configRepo = app.configRepository,
+                    profileRepo = app.profileRepository, calorieTargets = app.calorieTargets,
+                    trainingService = app.trainingService, bodyRepository = app.bodyRepository
+                )
+            )
         }
     }
     val hr by app.eventBus.heartRate.collectAsState()
@@ -181,7 +189,7 @@ fun BioOsMainApp(app: BioOsApp) {
         Box(modifier = Modifier.padding(innerPadding)) {
             when {
                 selectedTab < modules.size -> modules[selectedTab].RenderScreen()
-                selectedTab == modules.size -> AiCoachScreen(app.database.bioDao(), app.configRepository, app.profileRepository, app.calorieTargets, app.eventBus)
+                selectedTab == modules.size -> AiCoachScreen(app.database.bioDao(), app.configRepository, app.profileRepository, app.calorieTargets, app.bodyRepository, app.eventBus)
                 else -> SettingsScreen(app.configRepository, app.profileRepository)
             }
         }
@@ -189,7 +197,7 @@ fun BioOsMainApp(app: BioOsApp) {
 }
 
 @Composable
-fun AiCoachScreen(dao: BioDao, configRepo: ConfigRepository, profileRepo: ProfileRepository, calorieTargets: CalorieTargetService, bus: BioEventBus) {
+fun AiCoachScreen(dao: BioDao, configRepo: ConfigRepository, profileRepo: ProfileRepository, calorieTargets: CalorieTargetService, bodyRepository: BodyRepository, bus: BioEventBus) {
     val scope = rememberCoroutineScope()
     val config by configRepo.config.collectAsState()
     val profile = profileRepo.collectProfile() ?: return
@@ -214,7 +222,8 @@ fun AiCoachScreen(dao: BioDao, configRepo: ConfigRepository, profileRepo: Profil
             onClick = { scope.launch { jsonPreview = AiPayloadBuilder.buildSanitizedJson(
                     dao, config, profile,
                     DailyTargets.forToday(profile, calorieDecision, steps.stepsToday, config.calorieAdjustmentKcal).kcal,
-                    steps.stepsToday, hr.rhythmJumpsCount
+                    steps.stepsToday, hr.rhythmJumpsCount,
+                    measurements = bodyRepository.measurements.value, weights = profileRepo.weights.value
                 ) } },
             modifier = Modifier.fillMaxWidth()
         ) { Text("1. Przygotuj podglad danych (Cialo + Dieta + Sila + Sen)") }

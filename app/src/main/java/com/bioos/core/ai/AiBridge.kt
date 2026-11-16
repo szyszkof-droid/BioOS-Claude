@@ -9,6 +9,9 @@ import com.bioos.data.db.BioDao
 import com.bioos.data.db.NutritionLogEntity
 import com.bioos.data.db.SavedDishEntity
 import com.bioos.data.db.SessionType
+import com.bioos.domain.body.BodyMeasurement
+import com.bioos.domain.body.Site
+import com.bioos.domain.nutrition.WeightEntry
 import com.bioos.domain.profile.UserProfile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -166,12 +169,14 @@ object AiPayloadBuilder {
     }
 
     /** [dailyTargetKcal] pochodzi z [com.bioos.domain.nutrition.DailyTargets.forToday] — ten sam cel, który widać na ekranie Dieta. */
-    suspend fun buildSanitizedJson(dao: BioDao, config: UserProfileConfig, profile: UserProfile, dailyTargetKcal: Int, stepsToday: Int, rhythmJumps: Int): String = withContext(Dispatchers.IO) {
+    suspend fun buildSanitizedJson(
+        dao: BioDao, config: UserProfileConfig, profile: UserProfile, dailyTargetKcal: Int, stepsToday: Int, rhythmJumps: Int,
+        measurements: List<BodyMeasurement> = emptyList(), weights: List<WeightEntry> = emptyList()
+    ): String = withContext(Dispatchers.IO) {
         try {
             val dateFmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
             val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
             val recentSessions = runCatching { dao.getRecentSessions(limit = 5) }.getOrDefault(emptyList())
-            val bodyMetrics = runCatching { dao.getRecentBodyMeasurements(limit = 5) }.getOrDefault(emptyList())
             val todayMeals = runCatching { dao.getNutritionForDay(todayKey) }.getOrDefault(emptyList())
 
             val root = JSONObject()
@@ -184,18 +189,20 @@ object AiPayloadBuilder {
                 put("zone2TargetBpm", "${config.zone2MinBpm}-${config.zone2MaxBpm}")
                 put("stepsToday", stepsToday); put("rhythmJumpsDetectedToday", rhythmJumps)
                 put("dailyTargetKcal", dailyTargetKcal)
-                put("jointNote", "Ochrona kolan — preferowane cwiczenia biodrowe (RDL, Hip Thrust, uginanie nog)")
             })
 
+            // Pomiary obwodów (średnie z 2 odczytów) i seria wagi — jedyne źródła: body_measurements i weight_log.
             val bodyArr = JSONArray()
-            bodyMetrics.forEach { b ->
+            measurements.takeLast(5).forEach { m ->
                 bodyArr.put(JSONObject().apply {
-                    put("date", dateFmt.format(Date(b.timestampMs)))
-                    put("weightKg", b.weightKg.toDouble()); put("waistCm", b.waistCm.toDouble())
-                    put("chestCm", b.chestCm.toDouble()); put("bicepsCm", b.bicepsCm.toDouble())
+                    put("date", m.dayKey)
+                    Site.entries.forEach { s -> m.avg(s)?.let { put("${s.name.lowercase()}Cm", (it * 10).roundToInt() / 10.0) } }
                 })
             }
             root.put("bodyMeasurements", bodyArr)
+            val weightArr = JSONArray()
+            weights.takeLast(7).forEach { w -> weightArr.put(JSONObject().apply { put("date", w.dayKey); put("weightKg", w.weightKg.toDouble()) }) }
+            root.put("recentWeights", weightArr)
 
             root.put("nutritionToday", JSONObject().apply {
                 put("eatenKcal", todayMeals.sumOf { it.calories }); put("eatenProteinG", todayMeals.sumOf { it.proteinG })

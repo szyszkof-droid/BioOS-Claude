@@ -5,6 +5,9 @@ import com.bioos.core.bus.BioEventBus
 import com.bioos.core.config.ConfigRepository
 import com.bioos.data.db.BioDatabase
 import com.bioos.data.db.DbBackup
+import com.bioos.data.body.BodyRepository
+import com.bioos.data.body.PhotoStorage
+import com.bioos.data.body.RoomBodyDataSource
 import com.bioos.data.nutrition.CalorieTargetService
 import com.bioos.data.nutrition.RoomCalorieDataSource
 import com.bioos.data.profile.ProfileRepository
@@ -31,6 +34,8 @@ class BioOsApp : Application() {
 
     lateinit var trainingService: TrainingService
         private set
+    lateinit var bodyRepository: BodyRepository
+        private set
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -49,5 +54,6 @@ class BioOsApp : Application() {
             overrideKcal = { configRepository.config.value.calorieAdjustmentKcal }
         )
         trainingService = TrainingService(RoomTrainingDataSource(database), profileRepository, appScope)
+        bodyRepository = BodyRepository(RoomBodyDataSource(database.bioDao()), profileRepository, PhotoStorage(filesDir), appScope)
     }
 }
