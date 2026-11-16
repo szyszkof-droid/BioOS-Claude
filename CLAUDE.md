@@ -434,6 +434,16 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
     Z nich `domain/training` liczy tygodniowy podział (min. 2 dni siły, strefa 2 120–150 min/tydz., interwały 1–2x)
     oraz ostrzeżenia o sprzecznych ustawieniach. Pełne generowanie planu — krok 5.
 
+12. Seria wagi = tabela `weight_log` (jeden wpis na dzień) — JEDYNE źródło wagi dla trendu i TDEE. Wpisy: szybki wpis na ekranie
+    Dieta, zapis pomiarów ciała, zmiana wagi w Profilu i onboarding. `user_profile.weightKg` zawsze = najnowszy wpis serii.
+    `body_metrics.weightKg` to tylko migawka z chwili pomiaru obwodów (audyt w BodyEval, Siła i payload AI czytają ją do kroku 6).
+13. Adaptacyjny cel kcal (`domain/nutrition/AdaptiveCalories`, parametry w `AdaptiveParams`): TDEE = średnie spożycie − bilans z trendu
+    wagi (7 dni vs poprzednie 7, 7700 kcal/kg), mieszane z wzorem (max 90% danych). Dane: ≥14 dni wagi w 21 dniach (min. 3 w każdym
+    z dwóch ostatnich tygodni), ≥10 pełnych dni jedzenia (≥1000 kcal) z 14 i ≥70% dni; inaczej cel z wzoru ("za mało danych").
+    Zmiana celu najwyżej raz na 7 dni i o max ±250 kcal; dolna granica 1800, górna 4500 kcal (parametry). Masa +200…+350,
+    redukcja −300…−500 (z tempa w profilu), utrzymanie 0. Cel kcal liczy i zapisuje WYŁĄCZNIE `CalorieTargetService`;
+    Dieta, AI i czat czytają `DailyTargets.forToday`.
+
 ## ZROBIONE KROKI (hashe commitów w `git log`)
 | Krok | Commit | Co |
 |---|---|---|
@@ -446,6 +456,8 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
 | Cele | `0870752` | cel żywieniowy + priorytety treningu, podział tygodnia, ostrzeżenia, Room v10 |
 | Fix 2 | `62022b3` | zapis profilu w UI (globalny przycisk zapisu, nieanulowalny zapis, jawne wyniki) |
 | Sprzątanie | `baf053b` | usunięto tymczasowe logi diagnostyczne (zostają tylko błędy `BioLog.e`) |
+| Docs | `ec4a545` | decyzje i zrobione kroki |
+| 4 | commit „Krok 4: adaptacyjne TDEE" | seria wagi (Room v11), adaptacyjny cel kcal z wyjaśnieniem na ekranie Dieta |
 
 Poprzedzające (przed krokiem 0): `f6b3578` baseline, `dff8f36` infrastruktura testów + `domain/` (EnergyMath, HeartRateZones).
 Zasady wyniesione z błędów kroku 3: logika kliknięcia i zapisu w testowalnych klasach (nie w Composable); jedno źródło prawdy

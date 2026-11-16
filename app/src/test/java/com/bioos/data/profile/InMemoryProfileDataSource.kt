@@ -2,6 +2,7 @@ package com.bioos.data.profile
 
 import com.bioos.data.db.FoodExclusionEntity
 import com.bioos.data.db.UserProfileEntity
+import com.bioos.data.db.WeightEntryEntity
 import kotlinx.coroutines.delay
 
 /**
@@ -12,6 +13,7 @@ import kotlinx.coroutines.delay
 class InMemoryProfileDataSource : ProfileDataSource {
     var profile: UserProfileEntity? = null
     var exclusions: MutableList<FoodExclusionEntity> = mutableListOf()
+    var weights: MutableMap<String, WeightEntryEntity> = mutableMapOf()
 
     /** Symulacja wolnego zapisu na telefonie (czas, w którym użytkownik może wyjść z ekranu). */
     var writeDelayMs: Long = 0
@@ -22,11 +24,13 @@ class InMemoryProfileDataSource : ProfileDataSource {
     override suspend fun <T> inTransaction(block: suspend ProfileDataSource.() -> T): T {
         val profileBefore = profile
         val exclusionsBefore = exclusions.toMutableList()
+        val weightsBefore = weights.toMutableMap()
         try {
             return block()
         } catch (t: Throwable) { // także CancellationException — Room cofa transakcję przy anulowaniu
             profile = profileBefore
             exclusions = exclusionsBefore
+            weights = weightsBefore
             throw t
         }
     }
@@ -52,4 +56,8 @@ class InMemoryProfileDataSource : ProfileDataSource {
         if (writeDelayMs > 0) delay(writeDelayMs)
         profile = profile?.copy(weightKg = weightKg, updatedAtMs = nowMs)
     }
+
+    override suspend fun upsertWeight(entry: WeightEntryEntity) { weights[entry.dayKey] = entry }
+
+    override suspend fun getWeights() = weights.values.sortedBy { it.dayKey }
 }

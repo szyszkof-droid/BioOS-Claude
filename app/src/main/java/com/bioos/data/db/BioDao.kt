@@ -113,4 +113,22 @@ interface BioDao {
 
     @Query("UPDATE user_profile SET weightKg = :weightKg, updatedAtMs = :nowMs WHERE id = 1")
     suspend fun updateProfileWeight(weightKg: Float, nowMs: Long)
+
+    // Seria wagi (jeden wpis na dzień)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertWeight(entry: WeightEntryEntity)
+
+    @Query("SELECT * FROM weight_log ORDER BY dayKey ASC")
+    suspend fun getWeights(): List<WeightEntryEntity>
+
+    // Kalorie: suma na dzień (do adaptacyjnego TDEE)
+    @Query("SELECT dayKey, SUM(calories) AS kcal FROM nutrition_logs WHERE dayKey >= :fromDayKey GROUP BY dayKey")
+    suspend fun getDailyKcalSince(fromDayKey: String): List<DayKcalRow>
+
+    // Stan adaptacyjnego celu kcal
+    @Query("SELECT * FROM calorie_target_state WHERE id = 1")
+    suspend fun getCalorieTargetState(): CalorieTargetStateEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCalorieTargetState(state: CalorieTargetStateEntity)
 }

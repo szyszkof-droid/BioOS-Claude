@@ -31,6 +31,7 @@ import com.bioos.data.db.BodyMeasurementEntity
 import com.bioos.data.db.SessionType
 import com.bioos.data.db.StrengthSetEntity
 import com.bioos.data.db.WorkoutSessionEntity
+import com.bioos.data.nutrition.CalorieTargetService
 import com.bioos.data.profile.ProfileRepository
 import com.bioos.ui.profile.WeeklySplitCard
 import com.bioos.ui.profile.collectProfile
@@ -61,7 +62,7 @@ class StrengthModule : BioModule {
     private lateinit var configRepo: ConfigRepository
     private lateinit var profileRepo: ProfileRepository
 
-    override fun bind(bus: BioEventBus, dao: BioDao, configRepo: ConfigRepository, profileRepo: ProfileRepository) {
+    override fun bind(bus: BioEventBus, dao: BioDao, configRepo: ConfigRepository, profileRepo: ProfileRepository, calorieTargets: CalorieTargetService) {
         this.bus = bus; this.dao = dao; this.configRepo = configRepo; this.profileRepo = profileRepo
     }
 

@@ -123,7 +123,7 @@ class ProfileScreenFlowTest {
         store.writeDelayMs = 30
         val jobs = listOf(
             async { action().run(ProfileDraft.fromProfile(before).withGoal(Goal.CUT), previous = before) },
-            async { repo.updateWeight(79f) }
+            async { repo.recordWeight(79f) }
         )
         jobs.forEach { it.await() }
         assertEquals(store.profile!!.weightKg, ready().weightKg)

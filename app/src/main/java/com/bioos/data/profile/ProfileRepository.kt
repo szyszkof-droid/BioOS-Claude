@@ -1,6 +1,9 @@
 package com.bioos.data.profile
 
 import com.bioos.core.log.BioLog
+import com.bioos.data.db.WeightEntryEntity
+import com.bioos.domain.nutrition.DayKeys
+import com.bioos.domain.nutrition.WeightEntry
 import com.bioos.domain.profile.ProfileField
 import com.bioos.domain.profile.ProfileValidation
 import com.bioos.domain.profile.UserProfile
@@ -48,13 +51,18 @@ class ProfileRepository(
         data class Invalid(val errors: List<ValidationError>) : SaveResult
     }
 
+    /** Seria wagi (jeden wpis na dzień, rosnąco po dacie) — jedyne źródło wagi dla trendu i adaptacyjnego TDEE. */
+    private val _weights = MutableStateFlow<List<WeightEntry>>(emptyList())
+    val weights: StateFlow<List<WeightEntry>> = _weights.asStateFlow()
+
     /** Wywoływać tylko pod [mutex]. */
     private suspend fun reload(reason: String) {
-        val (entity, exclusions) = source.inTransaction { getProfile() to getFoodExclusions() }
+        val (entity, exclusions, weightRows) = source.inTransaction { Triple(getProfile(), getFoodExclusions(), getWeights()) }
         val loaded = entity?.let { ProfileMapper.toDomain(it, exclusions) }
         if (entity != null && loaded == null) {
             BioLog.e("Repo.reload($reason): wiersz profilu jest w bazie, ale nie da się go zmapować (nieznana wartość enuma?)")
         }
+        _weights.value = weightRows.map { WeightEntry(it.dayKey, it.weightKg) }
         _state.value = if (loaded == null) ProfileState.Missing else ProfileState.Ready(loaded)
     }
 
@@ -77,6 +85,10 @@ class ProfileRepository(
                     upsertProfile(entity)
                     clearFoodExclusions()
                     insertFoodExclusions(ProfileMapper.toExclusions(profile))
+                    // Waga z profilu (onboarding / edycja) trafia też do serii wagi — inaczej profil i seria rozjadą się.
+                    if (existing == null || existing.weightKg != profile.weightKg) {
+                        upsertWeight(WeightEntryEntity(DayKeys.of(now), profile.weightKg, now))
+                    }
                 }
                 reload("po zapisie")
                 SaveResult.Saved
@@ -84,16 +96,24 @@ class ProfileRepository(
         }
     }
 
-    /** Aktualizacja samej wagi (np. po zapisie pomiarów ciała). Zwraca false, gdy brak profilu lub waga poza zakresem. */
-    suspend fun updateWeight(weightKg: Float): Boolean {
+    /**
+     * Zapis wagi z dziś (szybki wpis, pomiary ciała). Jedna transakcja: wpis dnia w serii wagi (nadpisuje dzisiejszy)
+     * + waga w profilu = NAJNOWSZY wpis serii. Zwraca false, gdy brak profilu lub waga poza zakresem.
+     */
+    suspend fun recordWeight(weightKg: Float): Boolean {
         if (weightKg !in ProfileValidation.WEIGHT_MIN..ProfileValidation.WEIGHT_MAX) return false
         return withContext(NonCancellable) {
             mutex.withLock {
-                val updated = source.inTransaction {
-                    if (getProfile() == null) false else { updateProfileWeight(weightKg, clock()); true }
+                val now = clock()
+                val recorded = source.inTransaction {
+                    if (getProfile() == null) false else {
+                        upsertWeight(WeightEntryEntity(DayKeys.of(now), weightKg, now))
+                        getWeights().maxByOrNull { it.dayKey }?.let { updateProfileWeight(it.weightKg, now) }
+                        true
+                    }
                 }
-                if (updated) reload("po updateWeight")
-                updated
+                if (recorded) reload("po zapisie wagi")
+                recorded
             }
         }
     }

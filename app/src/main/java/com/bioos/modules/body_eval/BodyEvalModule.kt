@@ -19,6 +19,7 @@ import com.bioos.core.config.ConfigRepository
 import com.bioos.core.module.BioModule
 import com.bioos.data.db.BioDao
 import com.bioos.data.db.BodyMeasurementEntity
+import com.bioos.data.nutrition.CalorieTargetService
 import com.bioos.data.profile.ProfileRepository
 import com.bioos.domain.cardio.HeartRateZones
 import com.bioos.domain.nutrition.DailyTargets
@@ -41,7 +42,7 @@ class BodyEvalModule : BioModule {
     private lateinit var configRepo: ConfigRepository
     private lateinit var profileRepo: ProfileRepository
 
-    override fun bind(bus: BioEventBus, dao: BioDao, configRepo: ConfigRepository, profileRepo: ProfileRepository) {
+    override fun bind(bus: BioEventBus, dao: BioDao, configRepo: ConfigRepository, profileRepo: ProfileRepository, calorieTargets: CalorieTargetService) {
         this.bus = bus
         this.dao = dao
         this.configRepo = configRepo
@@ -268,7 +269,8 @@ class BodyEvalModule : BioModule {
                                     morningRmssdMs = evalMeasuredRmssd ?: hr.rmssdMs?.toFloat()
                                 )
                             )
-                            profileRepo.updateWeight(w)
+                            // Waga trafia do serii wagi (jedyne źródło trendu); waga w profilu = najnowszy wpis.
+                            profileRepo.recordWeight(w)
                         }
                     },
                     modifier = Modifier.fillMaxWidth()

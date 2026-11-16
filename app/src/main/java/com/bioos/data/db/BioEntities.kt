@@ -159,3 +159,27 @@ data class FoodExclusionEntity(
     val kind: String,
     val term: String
 )
+
+/**
+ * Seria wagi: JEDEN wpis na dzień (klucz "yyyy-MM-dd"). To jedyne źródło serii wagi dla trendu i adaptacyjnego TDEE.
+ * `body_metrics.weightKg` to tylko migawka z chwili pomiaru obwodów; `user_profile.weightKg` = najnowszy wpis stąd.
+ */
+@Entity(tableName = "weight_log")
+data class WeightEntryEntity(
+    @PrimaryKey val dayKey: String,
+    val weightKg: Float,
+    val timestampMs: Long
+)
+
+/** Ostatnio zastosowany cel kcal w trybie adaptacyjnym (jeden wiersz, id = 1). */
+@Entity(tableName = "calorie_target_state")
+data class CalorieTargetStateEntity(
+    @PrimaryKey val id: Int = 1,
+    val targetKcal: Int,
+    val changedOnDayKey: String,
+    val goal: String,
+    val previousKcal: Int
+)
+
+/** Wynik zapytania: suma kcal z dnia (nie jest tabelą). */
+data class DayKcalRow(val dayKey: String, val kcal: Int)

@@ -5,6 +5,8 @@ import com.bioos.core.bus.BioEventBus
 import com.bioos.core.config.ConfigRepository
 import com.bioos.data.db.BioDatabase
 import com.bioos.data.db.DbBackup
+import com.bioos.data.nutrition.CalorieTargetService
+import com.bioos.data.nutrition.RoomCalorieDataSource
 import com.bioos.data.profile.ProfileRepository
 import com.bioos.data.profile.RoomProfileDataSource
 import kotlinx.coroutines.CoroutineScope
@@ -22,6 +24,9 @@ class BioOsApp : Application() {
     lateinit var profileRepository: ProfileRepository
         private set
 
+    lateinit var calorieTargets: CalorieTargetService
+        private set
+
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun onCreate() {
@@ -33,5 +38,10 @@ class BioOsApp : Application() {
         database = BioDatabase.getInstance(this)
         configRepository = ConfigRepository(this)
         profileRepository = ProfileRepository(RoomProfileDataSource(database), appScope)
+        calorieTargets = CalorieTargetService(
+            source = RoomCalorieDataSource(database.bioDao()),
+            profileRepo = profileRepository,
+            overrideKcal = { configRepository.config.value.calorieAdjustmentKcal }
+        )
     }
 }

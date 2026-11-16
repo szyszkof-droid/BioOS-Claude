@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import com.bioos.data.db.BioDatabase
 import com.bioos.data.db.FoodExclusionEntity
 import com.bioos.data.db.UserProfileEntity
+import com.bioos.data.db.WeightEntryEntity
 
 /**
  * Wąskie źródło danych profilu. Dzięki temu [ProfileRepository] da się przetestować na JVM
@@ -19,6 +20,8 @@ interface ProfileDataSource {
     suspend fun clearFoodExclusions()
     suspend fun insertFoodExclusions(items: List<FoodExclusionEntity>)
     suspend fun updateProfileWeight(weightKg: Float, nowMs: Long)
+    suspend fun upsertWeight(entry: WeightEntryEntity)
+    suspend fun getWeights(): List<WeightEntryEntity>
 }
 
 class RoomProfileDataSource(private val db: BioDatabase) : ProfileDataSource {
@@ -33,4 +36,6 @@ class RoomProfileDataSource(private val db: BioDatabase) : ProfileDataSource {
     override suspend fun clearFoodExclusions() = dao.clearFoodExclusions()
     override suspend fun insertFoodExclusions(items: List<FoodExclusionEntity>) = dao.insertFoodExclusions(items)
     override suspend fun updateProfileWeight(weightKg: Float, nowMs: Long) = dao.updateProfileWeight(weightKg, nowMs)
+    override suspend fun upsertWeight(entry: WeightEntryEntity) = dao.upsertWeight(entry)
+    override suspend fun getWeights() = dao.getWeights()
 }

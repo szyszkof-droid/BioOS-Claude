@@ -7,15 +7,17 @@ import kotlin.math.roundToInt
 /**
  * Dzienne cele z PROFILU + [EnergyMath]. Czysty Kotlin.
  *
- * UWAGA (tymczasowe do kroku 4): kalorie = BMR × 1,35 + kroki × 0,04 + korekta — dokładnie jak
- * dotychczas w UserProfileConfig. Adaptacyjne TDEE (trend wagi 7d + zalogowane kcal) zastąpi to w kroku 4.
+ * Tryb WZORU (za mało danych): kalorie = BMR × [ACTIVITY_FACTOR] + kroki × 0,04 + korekta dla celu.
+ * Tryb ADAPTACYJNY: cel kcal pochodzi z [AdaptiveCalories] (kroki są już w zmierzonym TDEE); makro liczy [EnergyMath].
+ * Ekran Dieta, kontekst AI i czat używają WYŁĄCZNIE [forToday] — jedno źródło prawdy dla celu dnia.
  */
 object DailyTargets {
+    const val ACTIVITY_FACTOR = 1.35
 
     fun bmrKcal(p: UserProfile): Int = EnergyMath.mifflinBmrKcal(p.weightKg, p.heightCm, p.ageYears)
 
     fun targetKcal(p: UserProfile, stepsToday: Int, calorieAdjustmentKcal: Int): Int {
-        val neatAndBase = (bmrKcal(p) * 1.35).roundToInt()
+        val neatAndBase = (bmrKcal(p) * ACTIVITY_FACTOR).roundToInt()
         val stepsBurn = (stepsToday * 0.04).roundToInt()
         return neatAndBase + stepsBurn + calorieAdjustmentKcal
     }
@@ -37,8 +39,19 @@ object DailyTargets {
     }
 
     /**
-     * Startowa korekta kalorii dla celu — tylko do czasu kroku 4. Zakresy z CLAUDE.md:
-     * masa +200–350, redukcja −300–500; wydolność = utrzymanie.
+     * Cele dnia z uwzględnieniem decyzji adaptacyjnej: w trybie ADAPTIVE kcal z decyzji, białko i tłuszcz z wagi (g/kg),
+     * węglowodany = reszta; w trybie FORMULA (lub brak decyzji) — wzór z krokami ([today]).
+     */
+    fun forToday(p: UserProfile, decision: CalorieDecision?, stepsToday: Int, userOverrideKcal: Int?): Today {
+        val adaptiveKcal = if (decision?.mode == CalorieMode.ADAPTIVE) decision.targetKcal else null
+        if (adaptiveKcal == null) return today(p, stepsToday, userOverrideKcal)
+        val m = EnergyMath.macros(p.weightKg, adaptiveKcal, p.nutritionGoal())
+        return Today(kcal = adaptiveKcal, proteinG = m.proteinG, fatG = m.fatG, carbsG = m.carbsG)
+    }
+
+    /**
+     * Domyślna korekta kalorii dla celu w trybie wzoru. Zakresy z CLAUDE.md:
+     * masa +200–350, redukcja −300–500; utrzymanie 0. (W trybie adaptacyjnym offset liczy [AdaptiveCalories.goalOffsetKcal].)
      */
     fun interimAdjustmentKcal(goal: Goal): Int = when (goal) {
         Goal.MASS -> 300

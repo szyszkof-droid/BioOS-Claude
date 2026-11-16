@@ -47,8 +47,11 @@ import com.bioos.core.module.BioModule
 import com.bioos.data.db.BioDao
 import com.bioos.data.db.NutritionLogEntity
 import com.bioos.data.db.SavedDishEntity
+import com.bioos.data.nutrition.CalorieTargetService
 import com.bioos.data.profile.ProfileRepository
 import com.bioos.domain.nutrition.DailyTargets
+import com.bioos.domain.nutrition.WeightTrend
+import com.bioos.domain.profile.ProfileValidation
 import com.bioos.domain.profile.Diet
 import com.bioos.ui.profile.collectProfile
 import com.bioos.sensors.SmartVoiceNoteManager
@@ -68,9 +71,10 @@ class NutritionModule : BioModule {
     private lateinit var dao: BioDao
     private lateinit var configRepo: ConfigRepository
     private lateinit var profileRepo: ProfileRepository
+    private lateinit var calorieTargets: CalorieTargetService
 
-    override fun bind(bus: BioEventBus, dao: BioDao, configRepo: ConfigRepository, profileRepo: ProfileRepository) {
-        this.bus = bus; this.dao = dao; this.configRepo = configRepo; this.profileRepo = profileRepo
+    override fun bind(bus: BioEventBus, dao: BioDao, configRepo: ConfigRepository, profileRepo: ProfileRepository, calorieTargets: CalorieTargetService) {
+        this.bus = bus; this.dao = dao; this.configRepo = configRepo; this.profileRepo = profileRepo; this.calorieTargets = calorieTargets
     }
 
     @Composable
@@ -87,6 +91,12 @@ class NutritionModule : BioModule {
         val todayLogs by dao.observeNutritionForDay(todayKey).collectAsState(initial = emptyList())
         val savedDishes by dao.observeSavedDishes().collectAsState(initial = emptyList())
         val allHistoryLogs by dao.observeAllNutritionLogs().collectAsState(initial = emptyList())
+        val weights by profileRepo.weights.collectAsState()
+        val calorieDecision by calorieTargets.decision.collectAsState()
+        // Cel kcal jest oceniany w JEDNYM miejscu (CalorieTargetService); tu tylko wyzwalamy odświeżenie po zmianie danych.
+        LaunchedEffect(profile, weights, allHistoryLogs, config.calorieAdjustmentKcal) { calorieTargets.refresh() }
+        var weightInput by remember { mutableStateOf("") }
+        var weightStatus by remember { mutableStateOf<String?>(null) }
 
         var subTab by remember { mutableIntStateOf(0) }
         var expandedDayKey by remember { mutableStateOf<String?>(todayKey) }
@@ -252,8 +262,7 @@ class NutritionModule : BioModule {
             }
         }
 
-        val adjustmentKcal = DailyTargets.adjustmentFor(profile.goal, config.calorieAdjustmentKcal)
-        val today = DailyTargets.today(profile, steps.stepsToday, config.calorieAdjustmentKcal)
+        val today = DailyTargets.forToday(profile, calorieDecision, steps.stepsToday, config.calorieAdjustmentKcal)
         val targetKcal = today.kcal
         val targetProt = today.proteinG
         val targetFat = today.fatG
@@ -627,6 +636,54 @@ class NutritionModule : BioModule {
 
                 item {
                     Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Waga dziś", style = MaterialTheme.typography.titleSmall)
+                            val lastWeight = weights.lastOrNull()
+                            val mean7 = WeightTrend.meanLastDays(weights, todayKey, 7)
+                            Text(
+                                "Ostatni wpis: ${lastWeight?.let { "${it.weightKg} kg (${it.dayKey})" } ?: "brak"} | " +
+                                    "średnia 7 dni: ${mean7?.let { "%.1f kg".format(Locale.US, it) } ?: "brak"} | wpisów: ${weights.size}",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedTextField(
+                                    value = weightInput, onValueChange = { weightInput = it; weightStatus = null },
+                                    label = { Text("Waga (kg)") }, singleLine = true,
+                                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Button(onClick = {
+                                    val kg = weightInput.trim().replace(',', '.').toFloatOrNull()
+                                    if (kg == null || kg !in ProfileValidation.WEIGHT_MIN..ProfileValidation.WEIGHT_MAX) {
+                                        weightStatus = "Podaj wagę ${ProfileValidation.WEIGHT_MIN.toInt()}–${ProfileValidation.WEIGHT_MAX.toInt()} kg."
+                                    } else {
+                                        scope.launch {
+                                            weightStatus = if (profileRepo.recordWeight(kg)) {
+                                                weightInput = ""
+                                                "Zapisano wagę $kg kg na dziś."
+                                            } else "Nie udało się zapisać wagi."
+                                        }
+                                    }
+                                }) { Text("Zapisz wagę") }
+                            }
+                            weightStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        }
+                    }
+                }
+
+                item {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Cel kalorii — dlaczego", style = MaterialTheme.typography.titleSmall)
+                            val d = calorieDecision
+                            if (d == null) Text("Liczę cel…", style = MaterialTheme.typography.bodySmall)
+                            else d.explanation.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        }
+                    }
+                }
+
+                item {
+                    Card(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("Cel na dzis (${profile.goal.label}, ${profile.heightCm} cm, ${profile.weightKg}${profile.targetWeightKg?.let { " -> $it" } ?: ""} kg, ${steps.stepsToday} kr.):", style = MaterialTheme.typography.titleSmall)
                             Text("Kalorie: $eatenKcal / $targetKcal kcal (Brakuje: $remKcal kcal)")
@@ -853,7 +910,7 @@ class NutritionModule : BioModule {
                     PersistentBgChatTestCard(
                         todayKey = todayKey,
                         config = config,
-                        goal = ChatGoalContext(profile.goal.label, DailyTargets.targetKcal(profile, 6000, adjustmentKcal), targetProt),
+                        goal = ChatGoalContext(profile.goal.label, targetKcal, targetProt),
                         configRepo = configRepo,
                         dao = dao,
                         aiBridge = aiBridge,

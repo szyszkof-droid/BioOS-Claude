@@ -85,4 +85,27 @@ object MigrationSql {
         "UPDATE `user_profile` SET `priorityStrength` = 1, `priorityZone2` = 3, `priorityIntervals` = 2 WHERE `goal` = 'ENDURANCE'",
         "UPDATE `user_profile` SET `goal` = 'MAINTAIN' WHERE `goal` = 'ENDURANCE'"
     )
+
+    /**
+     * 10 → 11 (adaptacyjne TDEE): tabela dziennej wagi `weight_log` i stan celu kcal `calorie_target_state`.
+     * Istniejące dane nie są ruszane. Seria wagi jest uzupełniana kopią wag z `body_metrics` (ostatni wpis z dnia wygrywa;
+     * dzień liczony w czasie lokalnym telefonu, tak samo jak `nutrition_logs.dayKey`).
+     */
+    val V10_TO_V11: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `weight_log` (" +
+            "`dayKey` TEXT NOT NULL, " +
+            "`weightKg` REAL NOT NULL, " +
+            "`timestampMs` INTEGER NOT NULL, " +
+            "PRIMARY KEY(`dayKey`))",
+        "CREATE TABLE IF NOT EXISTS `calorie_target_state` (" +
+            "`id` INTEGER NOT NULL, " +
+            "`targetKcal` INTEGER NOT NULL, " +
+            "`changedOnDayKey` TEXT NOT NULL, " +
+            "`goal` TEXT NOT NULL, " +
+            "`previousKcal` INTEGER NOT NULL, " +
+            "PRIMARY KEY(`id`))",
+        "INSERT OR REPLACE INTO `weight_log` (`dayKey`, `weightKg`, `timestampMs`) " +
+            "SELECT strftime('%Y-%m-%d', `timestampMs` / 1000, 'unixepoch', 'localtime'), `weightKg`, `timestampMs` " +
+            "FROM `body_metrics` ORDER BY `timestampMs` ASC"
+    )
 }
