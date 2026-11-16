@@ -26,6 +26,7 @@ import com.bioos.data.db.BioDao
 import com.bioos.data.db.NutritionLogEntity
 import com.bioos.data.db.SavedDishEntity
 import com.bioos.sensors.BackgroundChatWakeManager
+import com.bioos.sensors.MicForegroundService
 import com.bioos.sensors.BgChatWakeState
 import com.bioos.sensors.PersistentChatMessage
 import com.bioos.sensors.VoiceCueHelper
@@ -108,9 +109,21 @@ fun PersistentBgChatTestCard(
     val wakeState by bgManager.state.collectAsState()
     val wakeStatusText by bgManager.statusText.collectAsState()
 
+    // Serwis mikrofonu (typ `microphone`) działa tylko, gdy użytkownik włączył nasłuch; zgoda na mikrofon jest proszona przy włączaniu.
+    var micServiceOn by remember { mutableStateOf(false) }
+    val micGate = com.bioos.ui.permissions.rememberPermissionGate(
+        com.bioos.ui.permissions.Perms.microphone(), "Bez zgody na mikrofon nie włączę cichego nasłuchu."
+    ) { onStatusMessage(it) }
+
+    LaunchedEffect(wakeState) {
+        // nasłuch wyłączył się sam (błąd/limit) — nie zostawiamy serwisu mikrofonu i jego powiadomienia
+        if (wakeState == BgChatWakeState.DISABLED && micServiceOn) { MicForegroundService.stop(context); micServiceOn = false }
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             bgManager.stopBackgroundAssistant()
+            if (micServiceOn) MicForegroundService.stop(context)
             voiceCue.shutdown()
         }
     }
@@ -166,7 +179,12 @@ fun PersistentBgChatTestCard(
 
             if (wakeState == BgChatWakeState.DISABLED) {
                 Button(
-                    onClick = { bgManager.startBackgroundAssistant() },
+                    onClick = {
+                        micGate {
+                            if (MicForegroundService.start(context)) { micServiceOn = true; bgManager.startBackgroundAssistant() }
+                            else onStatusMessage("Nie uruchomiono nasłuchu: brak zgody na mikrofon.")
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Default.Mic, contentDescription = null)
@@ -175,7 +193,7 @@ fun PersistentBgChatTestCard(
                 }
             } else {
                 Button(
-                    onClick = { bgManager.stopBackgroundAssistant() },
+                    onClick = { bgManager.stopBackgroundAssistant(); MicForegroundService.stop(context); micServiceOn = false },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444)),
                     modifier = Modifier.fillMaxWidth()
                 ) {

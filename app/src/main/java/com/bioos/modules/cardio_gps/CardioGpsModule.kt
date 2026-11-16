@@ -38,7 +38,10 @@ import com.bioos.data.strength.TrainingService
 import com.bioos.domain.cardio.HeartRateZones
 import com.bioos.ui.profile.WeeklySplitCard
 import com.bioos.ui.profile.collectProfile
-import com.bioos.sensors.BioForegroundService
+import com.bioos.sensors.GpsForegroundService
+import com.bioos.sensors.H9Control
+import com.bioos.ui.permissions.Perms
+import com.bioos.ui.permissions.rememberPermissionGate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -81,6 +84,12 @@ class CardioGpsModule : BioModule {
 
         var activeSessionId by remember { mutableStateOf<Long?>(null) }
         var followGps by remember { mutableStateOf(true) }
+        val locationGate = rememberPermissionGate(
+            Perms.location(), "GPS potrzebuje dokładnej lokalizacji.", required = listOf(android.Manifest.permission.ACCESS_FINE_LOCATION)
+        ) { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_LONG).show() }
+        val bleGate = rememberPermissionGate(Perms.ble(), "Bez zgody na Bluetooth nie połączę się z paskiem H9.") {
+            android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_LONG).show()
+        }
         var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
         LaunchedEffect(Unit) {
@@ -234,28 +243,24 @@ class CardioGpsModule : BioModule {
                 if (activeSessionId == null) {
                     Button(
                         onClick = {
-                            scope.launch {
-                                val sid = dao.insertSession(
-                                    WorkoutSessionEntity(
-                                        type = SessionType.CARDIO_GPS,
-                                        startedAtMs = System.currentTimeMillis()
+                            // zgoda na dokładną lokalizację jest proszona dopiero tutaj; bez niej sesja nie startuje (z komunikatem)
+                            locationGate {
+                                scope.launch {
+                                    val sid = dao.insertSession(
+                                        WorkoutSessionEntity(type = SessionType.CARDIO_GPS, startedAtMs = System.currentTimeMillis())
                                     )
-                                )
-                                activeSessionId = sid
-                                followGps = true
-                                ContextCompat.startForegroundService(
-                                    context,
-                                    Intent(context, BioForegroundService::class.java).apply {
-                                        action = BioForegroundService.ACTION_START_BLE
+                                    if (!GpsForegroundService.start(context, sid)) {
+                                        dao.finishSession(sid, System.currentTimeMillis(), 0.0)
+                                        android.widget.Toast.makeText(context, "Nie uruchomiono GPS: brak zgody na dokładną lokalizację.", android.widget.Toast.LENGTH_LONG).show()
+                                        return@launch
                                     }
-                                )
-                                ContextCompat.startForegroundService(
-                                    context,
-                                    Intent(context, BioForegroundService::class.java).apply {
-                                        action = BioForegroundService.ACTION_START_GPS
-                                        putExtra(BioForegroundService.EXTRA_SESSION_ID, sid)
+                                    activeSessionId = sid
+                                    followGps = true
+                                    // tętno z H9 jest dodatkiem: bez zgody Bluetooth GPS działa, a użytkownik dostaje wyjaśnienie
+                                    bleGate {
+                                        if (!H9Control.start(context)) android.widget.Toast.makeText(context, "Pas H9 nie został połączony (brak zgody Bluetooth).", android.widget.Toast.LENGTH_LONG).show()
                                     }
-                                )
+                                }
                             }
                         },
                         modifier = Modifier.weight(1f)
@@ -265,12 +270,7 @@ class CardioGpsModule : BioModule {
                         onClick = {
                             val sid = activeSessionId ?: return@Button
                             scope.launch {
-                                ContextCompat.startForegroundService(
-                                    context,
-                                    Intent(context, BioForegroundService::class.java).apply {
-                                        action = BioForegroundService.ACTION_STOP_GPS
-                                    }
-                                )
+                                GpsForegroundService.stop(context)
                                 dao.finishSession(sid, System.currentTimeMillis(), totalDistanceMeters)
                                 activeSessionId = null
                             }

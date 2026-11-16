@@ -1,23 +1,19 @@
 package com.bioos.sensors
 
-import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
-import android.net.ConnectivityManager
-import android.net.Network
-import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
-import androidx.core.content.ContextCompat
 import com.bioos.BioOsApp
-import com.bioos.core.ai.AiBridge
-import com.bioos.data.db.SessionType
-import com.bioos.data.db.TelemetryPointEntity
+import com.bioos.core.bus.HeartRateSnapshot
+import com.bioos.core.bus.SensorStatus
+import com.bioos.core.log.BioLog
+import com.bioos.ui.permissions.Perms
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -27,216 +23,100 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+/**
+ * Serwis rdzenia — WYŁĄCZNIE obsługa pasa H9 (typ `connectedDevice`): utrzymuje połączenie z pasem (auto-reconnect w [PolarH9Manager])
+ * i odtwarza komunikaty głosowe o tętnie. Działa tylko, gdy użytkownik połączył pas; rozłączenie zatrzymuje serwis.
+ * GPS i mikrofon mają osobne serwisy ([GpsForegroundService], [MicForegroundService]) uruchamiane przez moduły, które ich potrzebują.
+ */
 class BioForegroundService : Service() {
 
     companion object {
-        const val CHANNEL_ID = "biogem_pro_live_v3"
+        const val CHANNEL_ID = "bioos_h9_v1"
         const val NOTIF_ID = 1001
 
         const val ACTION_START_BLE = "com.bioos.action.START_BLE"
         const val ACTION_STOP_BLE = "com.bioos.action.STOP_BLE"
-        const val ACTION_START_GPS = "com.bioos.action.START_GPS"
-        const val ACTION_STOP_GPS = "com.bioos.action.STOP_GPS"
-        const val EXTRA_SESSION_ID = "extra_session_id"
     }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private lateinit var polarManager: HeartRateSource
-    private lateinit var gpsManager: GpsTrackerManager
-    private lateinit var stepManager: StepCounterManager
-    private lateinit var voiceHelper: VoiceCueHelper
-    private val aiBridge = AiBridge()
-
-    private var activeCardioSessionId: Long? = null
-    private var cardioLoggerJob: Job? = null
+    private var voiceHelper: VoiceCueHelper? = null
     private var liveHrCoachJob: Job? = null
-
-    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) {
-            val app = application as? BioOsApp ?: return
-            serviceScope.launch {
-                val cfg = app.configRepository.config.value
-                val primaryKey = app.configRepository.getApiKey(cfg.aiProvider)
-                val groqBackupKey = app.configRepository.getApiKey(com.bioos.core.config.AiProvider.GROQ)
-                if (primaryKey.isNotBlank() || groqBackupKey.isNotBlank()) {
-                    aiBridge.syncPendingMealsWithAi(app.database.bioDao(), cfg, primaryKey, groqBackupKey)
-                }
-            }
-        }
-    }
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        promoteForeground()
-
-        val app = application as BioOsApp
-        polarManager = app.heartRateSource
-        gpsManager = GpsTrackerManager(this, app.eventBus)
-        stepManager = StepCounterManager(this, app.eventBus)
-        voiceHelper = VoiceCueHelper(this)
-
-        stepManager.start()
-        startLiveHrVoiceWatcher()
-
-        runCatching {
-            val cm = getSystemService(ConnectivityManager::class.java)
-            cm?.registerDefaultNetworkCallback(networkCallback)
-        }
-
-        serviceScope.launch {
-            val activeGps = app.database.bioDao().getActiveSession(SessionType.CARDIO_GPS)
-            if (activeGps != null && activeCardioSessionId == null) {
-                activeCardioSessionId = activeGps.id
-                gpsManager.startTracking()
-                startCardioTelemetryLogger(activeGps.id)
-            }
-        }
     }
 
-    private fun startLiveHrVoiceWatcher() {
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val app = application as BioOsApp
+        when {
+            intent?.action == ACTION_STOP_BLE -> { shutdown(app); return START_NOT_STICKY }
+            // restart po zabiciu procesu: wznawiamy tylko, jeśli użytkownik wcześniej połączył pas i nadal ma zgodę
+            intent == null && !(H9Control.wanted(this) && Perms.granted(this, Perms.ble())) -> { shutdown(app); return START_NOT_STICKY }
+        }
+        if (!promote()) {
+            app.eventBus.updateHeartRate(HeartRateSnapshot(status = SensorStatus.ERROR, statusNote = "Nie można uruchomić usługi pasa H9 (brak zgody Bluetooth albo ograniczenie systemu)"))
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        app.heartRateSource.start() // idempotentne: drugi start przy działającym połączeniu nic nie zrywa
+        startLiveHrVoiceWatcher(app)
+        return START_STICKY
+    }
+
+    private fun shutdown(app: BioOsApp) {
+        app.heartRateSource.stop()
+        liveHrCoachJob?.cancel(); liveHrCoachJob = null
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    /** true = serwis działa na pierwszym planie z typem connectedDevice. false = system nie pozwolił (np. brak uprawnienia) — powód w logu. */
+    private fun promote(): Boolean = try {
+        ServiceCompat.startForeground(this, NOTIF_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        true
+    } catch (e: Exception) {
+        BioLog.e("startForeground (connectedDevice) nie powiodło się", e)
+        false
+    }
+
+    private fun notification(): Notification = NotificationCompat.Builder(this, CHANNEL_ID)
+        .setContentTitle("Pas H9 aktywny")
+        .setContentText("Trzymaj telefon przy sobie — H9 nie ma pamięci.")
+        .setSmallIcon(android.R.drawable.ic_menu_compass)
+        .setOngoing(true)
+        .build()
+
+    /** Komunikaty głosowe o tętnie (alarm progu i strefa 2 podczas aktywnego GPS). Zależy tylko od magistrali, nie od innych serwisów. */
+    private fun startLiveHrVoiceWatcher(app: BioOsApp) {
+        if (liveHrCoachJob?.isActive == true) return
+        val voice = voiceHelper ?: VoiceCueHelper(this).also { voiceHelper = it }
         liveHrCoachJob = serviceScope.launch {
             var consecutiveAboveZone2 = 0
             while (isActive) {
                 delay(2000L)
                 val hr = app.eventBus.heartRate.value
                 val cfg = app.configRepository.config.value
-                if (!hr.isFresh()) {
-                    consecutiveAboveZone2 = 0
-                    continue
-                }
+                if (!hr.isFresh()) { consecutiveAboveZone2 = 0; continue }
                 val bpm = hr.bpm ?: continue
-
                 if (bpm >= cfg.hrAlertBpm) {
-                    voiceHelper.speakCue(
-                        "Uwaga, tetno $bpm. Przekroczono prog alarmowy. Zwolnij i wyrownaj oddech.",
-                        enabled = cfg.voicePromptsEnabled,
-                        minIntervalMs = 15_000L
-                    )
-                } else if (activeCardioSessionId != null) {
+                    voice.speakCue("Uwaga, tetno $bpm. Przekroczono prog alarmowy. Zwolnij i wyrownaj oddech.", enabled = cfg.voicePromptsEnabled, minIntervalMs = 15_000L)
+                } else if (app.eventBus.gps.value.active) { // aktywna sesja terenowa GPS
                     if (bpm > cfg.zone2MaxBpm) {
                         consecutiveAboveZone2++
                         if (consecutiveAboveZone2 >= 4) {
-                            voiceHelper.speakCue(
-                                "Tetno $bpm, powyzej drugiej strefy. Zwolnij lekko krok.",
-                                enabled = cfg.voicePromptsEnabled,
-                                minIntervalMs = 25_000L
-                            )
+                            voice.speakCue("Tetno $bpm, powyzej drugiej strefy. Zwolnij lekko krok.", enabled = cfg.voicePromptsEnabled, minIntervalMs = 25_000L)
                             consecutiveAboveZone2 = 0
                         }
-                    } else {
-                        consecutiveAboveZone2 = 0
-                    }
+                    } else consecutiveAboveZone2 = 0
                 }
             }
         }
-    }
-
-    private fun promoteForeground() {
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("BIOGem PRO — Nadzor biometryczny aktywny")
-            .setContentText("Kroki, Polar H9 i monitoring dzialaja w tle")
-            .setSmallIcon(android.R.drawable.ic_menu_compass)
-            .setOngoing(true)
-            .build()
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-            if (hasBleConnectPermission()) {
-                types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-            }
-            if (hasLocationPermission()) {
-                types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-            }
-            if (hasMicPermission()) {
-                types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-            }
-            ServiceCompat.startForeground(this, NOTIF_ID, notification, types)
-        } else {
-            startForeground(NOTIF_ID, notification)
-        }
-    }
-
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        promoteForeground()
-        val app = application as BioOsApp
-
-        when (intent?.action) {
-            ACTION_START_BLE -> polarManager.start()
-            ACTION_STOP_BLE -> polarManager.stop()
-
-            ACTION_START_GPS -> {
-                val sid = intent.getLongExtra(EXTRA_SESSION_ID, -1L)
-                if (sid > 0L) {
-                    activeCardioSessionId = sid
-                    gpsManager.startTracking()
-                    startCardioTelemetryLogger(sid)
-                    voiceHelper.speakCue("Rozpoczeto sesje terenowa GPS. Pilnuje drugiej strefy tetna.", app.configRepository.config.value.voicePromptsEnabled, 2000L)
-                }
-            }
-            ACTION_STOP_GPS -> {
-                activeCardioSessionId = null
-                cardioLoggerJob?.cancel()
-                gpsManager.stopTracking()
-            }
-        }
-        return START_STICKY
-    }
-
-    private fun startCardioTelemetryLogger(sessionId: Long) {
-        cardioLoggerJob?.cancel()
-        val app = application as BioOsApp
-        cardioLoggerJob = serviceScope.launch {
-            while (isActive && activeCardioSessionId == sessionId) {
-                delay(3000L)
-                val hr = app.eventBus.heartRate.value
-                val gps = app.eventBus.gps.value
-                val freshBpm = if (hr.isFresh()) hr.bpm else null
-                if (gps.latitude != null && gps.longitude != null) {
-                    app.database.bioDao().insertTelemetryPoint(
-                        TelemetryPointEntity(
-                            sessionId = sessionId,
-                            timestampMs = System.currentTimeMillis(),
-                            bpm = freshBpm,
-                            rmssdMs = hr.rmssdMs,
-                            hrStatus = hr.status.name,
-                            latitude = gps.latitude,
-                            longitude = gps.longitude,
-                            speedMps = gps.speedMps
-                        )
-                    )
-                }
-            }
-        }
-    }
-
-    private fun hasBleConnectPermission(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
-        } else true
-    }
-
-    private fun hasLocationPermission(): Boolean {
-        return ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-    }
-
-    private fun hasMicPermission(): Boolean {
-        return ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
     }
 
     override fun onDestroy() {
-        runCatching {
-            val cm = getSystemService(ConnectivityManager::class.java)
-            cm?.unregisterNetworkCallback(networkCallback)
-        }
         liveHrCoachJob?.cancel()
-        cardioLoggerJob?.cancel()
-        stepManager.stop()
-        polarManager.stop()
-        gpsManager.stopTracking()
-        voiceHelper.shutdown()
+        voiceHelper?.shutdown()
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -244,11 +124,7 @@ class BioForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun createNotificationChannel() {
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            "BIOGem PRO Sensory Na Zywo",
-            NotificationManager.IMPORTANCE_LOW
-        )
+        val channel = NotificationChannel(CHANNEL_ID, "Pas H9", NotificationManager.IMPORTANCE_LOW)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 }

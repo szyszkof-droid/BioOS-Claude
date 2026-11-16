@@ -123,6 +123,9 @@ class PolarH9Manager(
 
     override fun start() {
         synchronized(lock) {
+            // idempotentne: drugi start przy trwającym łączeniu/połączeniu niczego nie zrywa
+            val st = _link.value.status
+            if (wanted && st != SensorStatus.DISCONNECTED && st != SensorStatus.ERROR) return
             wanted = true
             attempts = 0
             if (!receiverRegistered) {

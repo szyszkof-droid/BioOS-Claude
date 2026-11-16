@@ -1,0 +1,150 @@
+package com.bioos.sensors
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import com.bioos.BioOsApp
+import com.bioos.core.bus.GpsSnapshot
+import com.bioos.core.log.BioLog
+import com.bioos.data.db.SessionType
+import com.bioos.data.db.TelemetryPointEntity
+import com.bioos.ui.permissions.Perms
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/**
+ * Serwis GPS (typ `location`) — działa tylko w trakcie sesji terenowej uruchomionej przez użytkownika w module Cardio.
+ * Zapisuje telemetrię (GPS + tętno z magistrali) i po zabiciu procesu wznawia aktywną sesję.
+ */
+class GpsForegroundService : Service() {
+
+    companion object {
+        const val CHANNEL_ID = "bioos_gps_v1"
+        const val NOTIF_ID = 1002
+        const val ACTION_START = "com.bioos.action.START_GPS"
+        const val ACTION_STOP = "com.bioos.action.STOP_GPS"
+        const val EXTRA_SESSION_ID = "extra_session_id"
+
+        /** false = brak zgody na lokalizację (serwis nie jest uruchamiany — nie wolno wystartować go bez uprawnienia). */
+        fun start(context: Context, sessionId: Long): Boolean {
+            if (!Perms.granted(context, listOf(android.Manifest.permission.ACCESS_FINE_LOCATION))) return false
+            ContextCompat.startForegroundService(
+                context, Intent(context, GpsForegroundService::class.java).setAction(ACTION_START).putExtra(EXTRA_SESSION_ID, sessionId)
+            )
+            return true
+        }
+
+        fun stop(context: Context) {
+            context.startService(Intent(context, GpsForegroundService::class.java).setAction(ACTION_STOP))
+        }
+    }
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private lateinit var gps: GpsTrackerManager
+    private var voice: VoiceCueHelper? = null
+    private var loggerJob: Job? = null
+    @Volatile private var activeSessionId: Long? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL_ID, "Sesja GPS", NotificationManager.IMPORTANCE_LOW))
+        gps = GpsTrackerManager(this, (application as BioOsApp).eventBus)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val app = application as BioOsApp
+        when (intent?.action) {
+            ACTION_STOP -> { finish(); return START_NOT_STICKY }
+            ACTION_START -> {
+                val sid = intent.getLongExtra(EXTRA_SESSION_ID, -1L)
+                if (sid <= 0L) { BioLog.e("GPS: brak identyfikatora sesji"); finish(); return START_NOT_STICKY }
+                if (!promote()) { app.eventBus.updateGps(GpsSnapshot(active = false, statusNote = "Nie można uruchomić usługi GPS (brak zgody lokalizacji albo ograniczenie systemu)")); stopSelf(); return START_NOT_STICKY }
+                begin(sid)
+                val cfg = app.configRepository.config.value
+                (voice ?: VoiceCueHelper(this).also { voice = it }).speakCue("Rozpoczeto sesje terenowa GPS. Pilnuje drugiej strefy tetna.", cfg.voicePromptsEnabled, 2000L)
+                return START_STICKY
+            }
+            else -> {
+                // restart po zabiciu procesu: wznów tylko aktywną sesję GPS z bazy
+                if (!promote()) { stopSelf(); return START_NOT_STICKY }
+                serviceScope.launch {
+                    val active = app.database.bioDao().getActiveSession(SessionType.CARDIO_GPS)
+                    if (active == null) finish() else begin(active.id)
+                }
+                return START_STICKY
+            }
+        }
+    }
+
+    private fun begin(sessionId: Long) {
+        activeSessionId = sessionId
+        gps.startTracking()
+        loggerJob?.cancel()
+        val app = application as BioOsApp
+        loggerJob = serviceScope.launch {
+            while (isActive && activeSessionId == sessionId) {
+                delay(3000L)
+                val hr = app.eventBus.heartRate.value
+                val g = app.eventBus.gps.value
+                val freshBpm = if (hr.isFresh()) hr.bpm else null
+                if (g.latitude != null && g.longitude != null) {
+                    try {
+                        app.database.bioDao().insertTelemetryPoint(
+                            TelemetryPointEntity(
+                                sessionId = sessionId, timestampMs = System.currentTimeMillis(), bpm = freshBpm, rmssdMs = hr.rmssdMs,
+                                hrStatus = hr.status.name, latitude = g.latitude, longitude = g.longitude, speedMps = g.speedMps
+                            )
+                        )
+                    } catch (e: Exception) { BioLog.e("Zapis telemetrii GPS nie powiódł się", e) }
+                }
+            }
+        }
+    }
+
+    private fun finish() {
+        activeSessionId = null
+        loggerJob?.cancel(); loggerJob = null
+        gps.stopTracking()
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun promote(): Boolean = try {
+        ServiceCompat.startForeground(this, NOTIF_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+        true
+    } catch (e: Exception) {
+        BioLog.e("startForeground (location) nie powiodło się", e)
+        false
+    }
+
+    private fun notification(): Notification = NotificationCompat.Builder(this, CHANNEL_ID)
+        .setContentTitle("Sesja GPS trwa")
+        .setContentText("Zapisuję trasę i tętno. Zakończ w zakładce Cardio.")
+        .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+        .setOngoing(true)
+        .build()
+
+    override fun onDestroy() {
+        loggerJob?.cancel()
+        gps.stopTracking()
+        voice?.shutdown()
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+}

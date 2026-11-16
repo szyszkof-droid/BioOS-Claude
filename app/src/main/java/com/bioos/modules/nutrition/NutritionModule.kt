@@ -141,6 +141,10 @@ class NutritionModule : BioModule {
         var mealSuggestion by remember { mutableStateOf("") }
 
         val voiceCue = remember { VoiceCueHelper(context) }
+        // zgoda na mikrofon proszona dopiero przy uruchomieniu notatek głosowych (nie hurtem przy starcie aplikacji)
+        val micGate = com.bioos.ui.permissions.rememberPermissionGate(
+            com.bioos.ui.permissions.Perms.microphone(), "Bez zgody na mikrofon nie uruchomię notatek głosowych."
+        ) { statusMessage = it }
         val latestTodayLogs by rememberUpdatedState(todayLogs)
         val latestSavedDishes by rememberUpdatedState(savedDishes)
         val latestConfig by rememberUpdatedState(config)
@@ -481,8 +485,10 @@ class NutritionModule : BioModule {
                                 if (voiceState == VoiceNoteState.OFF) {
                                     Button(
                                         onClick = {
-                                            kitchenManager.isRecipeActive = recipeSteps.isNotEmpty()
-                                            kitchenManager.startKitchenSession()
+                                            micGate {
+                                                kitchenManager.isRecipeActive = recipeSteps.isNotEmpty()
+                                                kitchenManager.startKitchenSession()
+                                            }
                                         },
                                         modifier = Modifier.weight(1f)
                                     ) {
@@ -527,7 +533,7 @@ class NutritionModule : BioModule {
                                             if (stepsList.isNotEmpty()) {
                                                 recipeSteps = stepsList; currentStepIdx = 0; showRecipeInputBox = false
                                                 kitchenManager.isRecipeActive = true
-                                                kitchenManager.startKitchenSession("Przepis gotowy (${stepsList.size} kroków). Krok pierwszy: ${stepsList[0]}. Powiedz dalej lub powtórz.")
+                                                micGate { kitchenManager.startKitchenSession("Przepis gotowy (${stepsList.size} kroków). Krok pierwszy: ${stepsList[0]}. Powiedz dalej lub powtórz.") }
                                             }
                                         }
                                     },

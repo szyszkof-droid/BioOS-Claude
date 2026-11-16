@@ -61,7 +61,9 @@ import com.bioos.ui.profile.ProfileDraftSaver
 import com.bioos.ui.profile.ProfileSaveMessage
 import com.bioos.ui.profile.ProfileSettingsSection
 import com.bioos.ui.profile.collectProfile
-import com.bioos.sensors.BioForegroundService
+import com.bioos.sensors.H9Control
+import com.bioos.ui.permissions.Perms
+import com.bioos.ui.permissions.rememberPermissionGate
 import com.bioos.sensors.VoiceCueHelper
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -119,23 +121,20 @@ fun BioOsMainApp(app: BioOsApp) {
         navTarget.value = null
     }
 
-    val requiredPermissions = remember {
-        buildList {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                add(Manifest.permission.BLUETOOTH_SCAN); add(Manifest.permission.BLUETOOTH_CONNECT)
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) add(Manifest.permission.ACTIVITY_RECOGNITION)
-            add(Manifest.permission.ACCESS_FINE_LOCATION); add(Manifest.permission.ACCESS_COARSE_LOCATION)
-            add(Manifest.permission.RECORD_AUDIO)
-            // POST_NOTIFICATIONS celowo NIE jest tu proszone: zgodę prosimy w karcie przypomnień (Check-in), gdy jest potrzebna.
-        }.toTypedArray()
-    }
-
+    // Przy starcie prosimy WYŁĄCZNIE o zgodę na kroki (licznik w pasku i cel kcal). Pozostałe zgody są proszone w kontekście:
+    // Bluetooth — przy łączeniu z H9, lokalizacja — przy starcie GPS, mikrofon — przy włączeniu notatek głosowych/nasłuchu,
+    // powiadomienia — przy włączaniu przypomnień (Check-in).
+    val stepsPermission = remember { Perms.activity().toTypedArray() }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        ContextCompat.startForegroundService(context, Intent(context, BioForegroundService::class.java))
+        if (!app.startStepCounter()) android.widget.Toast.makeText(context, "Bez zgody na aktywność fizyczną nie policzę kroków.", android.widget.Toast.LENGTH_LONG).show()
+    }
+    LaunchedEffect(Unit) {
+        if (stepsPermission.isNotEmpty() && !Perms.granted(context, stepsPermission.toList())) permissionLauncher.launch(stepsPermission)
     }
 
-    LaunchedEffect(Unit) { permissionLauncher.launch(requiredPermissions) }
+    val bleGate = rememberPermissionGate(Perms.ble(), "Bez zgody na Bluetooth nie połączę się z paskiem H9.") {
+        android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_LONG).show()
+    }
 
     val btIcon = when (hr.status) {
         SensorStatus.LIVE -> Icons.Default.BluetoothConnected
@@ -173,8 +172,14 @@ fun BioOsMainApp(app: BioOsApp) {
 
                     IconButton(
                         onClick = {
-                            val action = if (hr.status == SensorStatus.DISCONNECTED || hr.status == SensorStatus.ERROR) BioForegroundService.ACTION_START_BLE else BioForegroundService.ACTION_STOP_BLE
-                            ContextCompat.startForegroundService(context, Intent(context, BioForegroundService::class.java).apply { this.action = action })
+                            if (hr.status == SensorStatus.DISCONNECTED || hr.status == SensorStatus.ERROR) {
+                                bleGate {
+                                    if (H9Control.start(context)) android.widget.Toast.makeText(context, "Łączę z H9. Pas nie ma pamięci — trzymaj telefon przy sobie.", android.widget.Toast.LENGTH_LONG).show()
+                                }
+                            } else {
+                                H9Control.stop(context)
+                                android.widget.Toast.makeText(context, "Rozłączono pas H9.", android.widget.Toast.LENGTH_SHORT).show()
+                            }
                         }
                     ) { Icon(btIcon, contentDescription = "Polar H9", tint = btTint) }
 

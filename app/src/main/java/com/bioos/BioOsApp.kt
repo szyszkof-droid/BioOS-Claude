@@ -25,7 +25,15 @@ import com.bioos.data.profile.RoomProfileDataSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import org.osmdroid.config.Configuration
+import android.net.ConnectivityManager
+import android.net.Network
+import com.bioos.core.ai.AiBridge
+import com.bioos.core.config.AiProvider
+import com.bioos.core.log.BioLog
+import com.bioos.sensors.StepCounterManager
+import com.bioos.ui.permissions.Perms
 
 class BioOsApp : Application() {
     lateinit var eventBus: BioEventBus
@@ -59,6 +67,30 @@ class BioOsApp : Application() {
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    // Kroki i synchronizacja posiłków żyją w procesie aplikacji — nie potrzebują serwisu pierwszoplanowego.
+    private var stepManager: StepCounterManager? = null
+    private val aiBridge = AiBridge()
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            appScope.launch {
+                try {
+                    val cfg = configRepository.config.value
+                    val primaryKey = configRepository.getApiKey(cfg.aiProvider)
+                    val groqBackupKey = configRepository.getApiKey(AiProvider.GROQ)
+                    if (primaryKey.isNotBlank() || groqBackupKey.isNotBlank()) aiBridge.syncPendingMealsWithAi(database.bioDao(), cfg, primaryKey, groqBackupKey)
+                } catch (e: Exception) { BioLog.e("Synchronizacja posiłków z AI nie powiodła się", e) }
+            }
+        }
+    }
+
+    /** Uruchamia licznik kroków, jeśli jest zgoda ACTIVITY_RECOGNITION (wołane przy starcie i po udzieleniu zgody). Zwraca true, gdy kroki są liczone. */
+    fun startStepCounter(): Boolean {
+        if (stepManager != null) return true
+        if (!Perms.granted(this, Perms.activity())) return false
+        stepManager = StepCounterManager(this, eventBus).also { it.start() }
+        return true
+    }
+
     override fun onCreate() {
         super.onCreate()
         Configuration.getInstance().userAgentValue = packageName
@@ -87,5 +119,8 @@ class BioOsApp : Application() {
             setKcalOverride = { configRepository.updateConfig(configRepository.config.value.copy(calorieAdjustmentKcal = it)) },
             scope = appScope
         )
+        startStepCounter()
+        runCatching { getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(networkCallback) }
+            .onFailure { BioLog.e("Rejestracja nasłuchu sieci nie powiodła się", it) }
     }
 }

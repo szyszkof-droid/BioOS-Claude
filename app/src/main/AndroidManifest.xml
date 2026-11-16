@@ -19,7 +19,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Przypomnienie niedzielne: alarm dokładny (od Androida 12 użytkownik zezwala w „Alarmy i przypomnienia”) i odtworzenie po restarcie. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
@@ -53,10 +52,21 @@
             </intent-filter>
         </activity>
 
+        <!-- Rdzeń: wyłącznie pas H9. GPS i mikrofon mają osobne serwisy, uruchamiane dopiero przez użytkownika w danym module. -->
         <service
             android:name=".sensors.BioForegroundService"
             android:exported="false"
-            android:foregroundServiceType="connectedDevice|location|microphone|dataSync" />
+            android:foregroundServiceType="connectedDevice" />
+
+        <service
+            android:name=".sensors.GpsForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+
+        <service
+            android:name=".sensors.MicForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
 
         <receiver
             android:name=".reminder.CheckInReminderReceiver"

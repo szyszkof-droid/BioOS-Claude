@@ -45,7 +45,7 @@ import com.bioos.domain.strength.ExerciseRef
 import com.bioos.domain.strength.MuscleGroup
 import com.bioos.domain.strength.PlannedExercise
 import com.bioos.domain.strength.ProgressionDecision
-import com.bioos.sensors.BioForegroundService
+import com.bioos.sensors.H9Control
 import com.bioos.ui.profile.WeeklySplitCard
 import com.bioos.ui.profile.collectProfile
 import kotlinx.coroutines.NonCancellable
@@ -560,9 +560,11 @@ class StrengthModule : BioModule {
                                     else -> scope.launch {
                                         withContext(NonCancellable) {
                                             val now = System.currentTimeMillis()
+                                            var h9NoPermission = false
                                             val sid = activeSessionId ?: dao.insertSession(WorkoutSessionEntity(type = SessionType.STRENGTH, startedAtMs = now)).also {
                                                 activeSessionId = it; lastLoggedSetTimeMs = now
-                                                ContextCompat.startForegroundService(context, Intent(context, BioForegroundService::class.java).apply { action = BioForegroundService.ACTION_START_BLE })
+                                                // pas H9 łączymy tylko, gdy jest zgoda Bluetooth (proszona na ekranie Dziś); brak zgody to komunikat, nie cisza
+                                                h9NoPermission = !H9Control.start(context)
                                             }
                                             val restSec = if (lastLoggedSetTimeMs > 0L) ((now - lastLoggedSetTimeMs) / 1000L).toInt().coerceAtLeast(0) else 0
                                             dao.insertStrengthSet(
@@ -575,7 +577,8 @@ class StrengthModule : BioModule {
                                             )
                                             lastLoggedSetTimeMs = now; restSecondsElapsed = 0; restBuzzed = false
                                             bpmAtRestStart = liveBpm; measuredHrr60Drop = null; peakBpmDuringSet = liveBpm
-                                            logMessage = "Zapisano: $name ${fmtKg(kg)} kg × $reps (RIR $rir)."
+                                            logMessage = "Zapisano: $name ${fmtKg(kg)} kg × $reps (RIR $rir)." +
+                                                if (h9NoPermission) " Pas H9 nie został połączony: brak zgody Bluetooth — połącz go na ekranie Dziś." else ""
 
                                             // po wykonaniu zaplanowanych serii przechodzimy do następnego ćwiczenia z planu
                                             val updated = dao.getSetsForSession(sid)

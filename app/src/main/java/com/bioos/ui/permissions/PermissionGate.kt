@@ -41,9 +41,11 @@ object Perms {
  * prosi o nie w kontekście kliknięcia i wykonuje [action] po zgodzie. Odmowa NIE jest ciszą — [onDenied] dostaje komunikat po polsku.
  */
 @Composable
-fun rememberPermissionGate(permissions: List<String>, deniedMessage: String, onDenied: (String) -> Unit): (() -> Unit) -> Unit {
+fun rememberPermissionGate(
+    permissions: List<String>, deniedMessage: String, required: List<String> = permissions, onDenied: (String) -> Unit
+): (() -> Unit) -> Unit {
     val context = LocalContext.current
-    val perms = rememberUpdatedState(permissions)
+    val perms = rememberUpdatedState(required)
     val denied = rememberUpdatedState(onDenied)
     var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -53,7 +55,7 @@ fun rememberPermissionGate(permissions: List<String>, deniedMessage: String, onD
         else denied.value("$deniedMessage Zezwól w: Ustawienia → Aplikacje → BioOS → Uprawnienia.")
     }
     return { action ->
-        if (permissions.isEmpty() || Perms.granted(context, permissions)) action()
+        if (required.isEmpty() || Perms.granted(context, required)) action()
         else {
             pending = action
             launcher.launch(permissions.toTypedArray())
