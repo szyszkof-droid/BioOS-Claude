@@ -48,7 +48,10 @@ data class GpsSnapshot(
 
 data class StepSnapshot(
     val stepsToday: Int = 0,
-    val estimatedMetersToday: Double = 0.0
+    val estimatedMetersToday: Double = 0.0,
+    /** true = wartość oszacowana (pierwsze uruchomienie, podział na dni po przerwie, restart telefonu); [note] mówi dlaczego. */
+    val approximate: Boolean = false,
+    val note: String? = null
 )
 
 class BioEventBus {

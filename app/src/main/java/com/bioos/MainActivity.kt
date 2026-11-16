@@ -156,7 +156,7 @@ fun BioOsMainApp(app: BioOsApp) {
             TopAppBar(
                 title = {
                     val hrLabel = if (hr.isFresh()) "${hr.bpm} BPM" else hr.statusNote
-                    Text("BIOGem PRO • H9: $hrLabel • ${steps.stepsToday} kr.", style = MaterialTheme.typography.titleSmall)
+                    Text("BIOGem PRO • H9: $hrLabel • ${if (steps.approximate) "~" else ""}${steps.stepsToday} kr.", style = MaterialTheme.typography.titleSmall)
                 },
                 actions = {
                     IconButton(
