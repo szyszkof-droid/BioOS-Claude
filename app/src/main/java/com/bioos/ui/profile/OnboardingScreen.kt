@@ -84,9 +84,7 @@ private fun ProfileStep(acceptedAtMs: Long, profileRepo: ProfileRepository, conf
 
     ProfileForm(draft = draft, errors = errors, onChange = { draft = it })
 
-    if (errors.isNotEmpty()) {
-        Text("Popraw zaznaczone pola.", color = MaterialTheme.colorScheme.error)
-    }
+    ErrorSummary(errors)
     Button(
         onClick = {
             val result = draft.build()

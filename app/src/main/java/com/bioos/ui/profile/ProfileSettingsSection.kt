@@ -38,7 +38,7 @@ fun ProfileSettingsSection(profile: UserProfile, profileRepo: ProfileRepository,
             Text("Profil", style = MaterialTheme.typography.titleLarge)
             ProfileForm(draft = draft, errors = errors, onChange = { draft = it; saved = false })
 
-            if (errors.isNotEmpty()) Text("Popraw zaznaczone pola.", color = MaterialTheme.colorScheme.error)
+            ErrorSummary(errors)
             Button(
                 onClick = {
                     val result = draft.build()

@@ -66,7 +66,38 @@ data class ProfileDraft(
         return Result(if (validation.isEmpty()) profile else null, validation)
     }
 
+    /**
+     * Zmiana celu w formularzu. Logika jest tutaj (a nie w Composable), żeby była testowalna:
+     *  - tempo: podpowiedź dla nowego celu, chyba że użytkownik wpisał własną wartość,
+     *  - waga docelowa: czyszczona, gdy przestaje pasować do nowego celu (masa: wyższa, redukcja: niższa
+     *    niż obecna; wydolność: brak). Wcześniej zostawała stara wartość, walidacja odrzucała cały zapis,
+     *    a błąd był widoczny tylko przy polu poza ekranem — zmiana celu "nie zapisywała się".
+     */
+    fun withGoal(picked: Goal): ProfileDraft {
+        val previousSuggestion = goal?.let { paceText(ProfileValidation.suggestedPace(it)) }
+        val userTypedOwnPace = pace.isNotBlank() && pace != previousSuggestion
+        val newPace = when {
+            picked == Goal.ENDURANCE -> ""
+            userTypedOwnPace -> pace
+            else -> paceText(ProfileValidation.suggestedPace(picked))
+        }
+
+        val current = parseDecimal(weight)
+        val target = parseDecimal(targetWeight)
+        val targetStillFits = when {
+            targetWeight.isBlank() -> true
+            target == null || current == null -> true // niepoprawny tekst zgłosi walidacja, nie ruszamy
+            picked == Goal.MASS -> target > current
+            picked == Goal.CUT -> target < current
+            else -> false
+        }
+        return copy(goal = picked, pace = newPace, targetWeight = if (targetStillFits) targetWeight else "")
+    }
+
     companion object {
+        private fun paceText(v: Float): String =
+            if (v == v.toInt().toFloat()) v.toInt().toString() else v.toString()
+
         /** Akceptuje przecinek i kropkę jako separator dziesiętny ("78,5"). */
         fun parseDecimal(raw: String): Float? =
             raw.trim().replace(',', '.').toFloatOrNull()?.takeIf { it.isFinite() }

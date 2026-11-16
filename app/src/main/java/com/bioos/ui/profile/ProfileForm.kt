@@ -69,14 +69,13 @@ fun ProfileForm(
         FieldError(ProfileField.WEIGHT); FieldError(ProfileField.TARGET_WEIGHT)
 
         Text("Cel", style = MaterialTheme.typography.titleMedium)
-        ChipRow(Goal.entries, draft.goal, { it.label }) { picked ->
-            // Podpowiedź tempa: wstawiamy tylko jeśli pole jest puste lub zawiera poprzednią podpowiedź.
-            val prev = draft.goal?.let { ProfileValidation.suggestedPace(it) }?.let(::paceText)
-            val keep = draft.pace.isNotBlank() && draft.pace != prev
-            val pace = if (picked == Goal.ENDURANCE) "" else if (keep) draft.pace else paceText(ProfileValidation.suggestedPace(picked))
-            onChange(draft.copy(goal = picked, pace = pace))
-        }
+        ChipRow(Goal.entries, draft.goal, { it.label }) { picked -> onChange(draft.withGoal(picked)) }
         FieldError(ProfileField.GOAL)
+        Text(
+            "Zmiana celu przelicza tempo i czyści wagę docelową, jeśli do niego nie pasuje " +
+                "(masa: wyższa niż obecna, redukcja: niższa).",
+            style = MaterialTheme.typography.bodySmall
+        )
         if (draft.goal != null && draft.goal != Goal.ENDURANCE) {
             NumberField(draft.pace, "Tempo zmiany masy (kg/tydz.)", ProfileField.PACE, true, Modifier.fillMaxWidth()) { onChange(draft.copy(pace = it)) }
             Text(
@@ -146,5 +145,12 @@ private fun <T> ChipRow(options: List<T>, selected: T?, label: (T) -> String, on
     }
 }
 
-private fun paceText(v: Float): String =
-    if (v == v.toInt().toFloat()) v.toInt().toString() else v.toString()
+/** Lista błędów walidacji przy przycisku zapisu — pola z błędem mogą być poza ekranem. */
+@Composable
+fun ErrorSummary(errors: List<ValidationError>) {
+    if (errors.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text("Nie zapisano — popraw:", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.titleSmall)
+        errors.forEach { Text("• ${it.message}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+    }
+}
