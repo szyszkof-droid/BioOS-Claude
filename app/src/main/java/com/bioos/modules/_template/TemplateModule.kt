@@ -1,0 +1,34 @@
+package com.bioos.modules._template
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.bioos.core.bus.BioEventBus
+import com.bioos.core.config.ConfigRepository
+import com.bioos.core.module.BioModule
+import com.bioos.data.db.BioDao
+
+class TemplateModule : BioModule {
+    override val id = "template_example"
+    override val title = "Szablon"
+
+    private lateinit var bus: BioEventBus
+    private lateinit var dao: BioDao
+    private lateinit var configRepo: ConfigRepository
+
+    override fun bind(bus: BioEventBus, dao: BioDao, configRepo: ConfigRepository) {
+        this.bus = bus
+        this.dao = dao
+        this.configRepo = configRepo
+    }
+
+    @Composable
+    override fun RenderScreen() {
+        Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+            Text("Szablon nowego modułu", style = MaterialTheme.typography.titleLarge)
+            Text("Skopiuj ten pakiet i zarejestruj go w ModuleRegistry.")
+        }
+    }
+}

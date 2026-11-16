@@ -1,0 +1,128 @@
+package com.bioos.core.config
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+class ConfigRepository(context: Context) {
+
+    private val prefs: SharedPreferences = run {
+        val masterKey = MasterKey.Builder(context.applicationContext)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build()
+        EncryptedSharedPreferences.create(
+            context.applicationContext,
+            "biogem_pro_vault_v3",
+            masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
+    }
+
+    private val defaultFavorites = setOf(
+        "Wyciskanie hantli na ławce",
+        "Przysiad ze sztangą",
+        "Wiosłowanie sztangą w opadzie",
+        "Wyciskanie żołnierskie (OHP)"
+    )
+
+    private val _config = MutableStateFlow(loadConfig())
+    val config: StateFlow<UserProfileConfig> = _config.asStateFlow()
+
+    private val _favoriteExercises = MutableStateFlow(loadFavorites())
+    val favoriteExercises: StateFlow<Set<String>> = _favoriteExercises.asStateFlow()
+
+    private fun loadFavorites(): Set<String> {
+        val raw = prefs.getString("favorite_exercises_v1", null) ?: return defaultFavorites
+        return raw.split("||").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    }
+
+    fun toggleFavoriteExercise(exerciseName: String) {
+        val clean = exerciseName.trim()
+        if (clean.isEmpty()) return
+        val current = _favoriteExercises.value.toMutableSet()
+        if (current.any { it.equals(clean, ignoreCase = true) }) {
+            val toRemove = current.first { it.equals(clean, ignoreCase = true) }
+            current.remove(toRemove)
+        } else {
+            current.add(clean)
+        }
+        prefs.edit().putString("favorite_exercises_v1", current.joinToString("||")).apply()
+        _favoriteExercises.value = current
+    }
+
+    private fun loadConfig(): UserProfileConfig {
+        val providerName = prefs.getString("ai_provider", AiProvider.GROQ.name) ?: AiProvider.GROQ.name
+        val provider = runCatching { AiProvider.valueOf(providerName) }.getOrDefault(AiProvider.GROQ)
+        return UserProfileConfig(
+            heightCm = prefs.getInt("height_cm", 180),
+            ageYears = prefs.getInt("age_years", 32),
+            currentWeightKg = prefs.getFloat("current_weight_kg", 78.0f),
+            targetWeightKg = prefs.getFloat("target_weight_kg", 88.0f),
+            restingBpm = prefs.getInt("resting_bpm", 64),
+            baselineRmssdMs = prefs.getFloat("baseline_rmssd_ms", 42.0f),
+            calorieAdjustmentKcal = prefs.getInt("calorie_adj_kcal", 300),
+            zone2MinBpm = prefs.getInt("zone2_min_bpm", 110),
+            zone2MaxBpm = prefs.getInt("zone2_max_bpm", 128),
+            strengthRestGateBpm = prefs.getInt("strength_rest_gate_bpm", 118),
+            hrAlertBpm = prefs.getInt("hr_alert_bpm", 155),
+            voicePromptsEnabled = prefs.getBoolean("voice_prompts", true),
+            snoreThresholdDbfs = prefs.getFloat("snore_threshold_dbfs", -34.0f).toDouble(),
+            tapoCameraIp = prefs.getString("tapo_ip", "") ?: "",
+            tapoRtspUser = prefs.getString("tapo_user", "") ?: "",
+            tapoRtspPass = prefs.getString("tapo_pass", "") ?: "",
+            aiProvider = provider,
+            geminiModel = prefs.getString("gemini_model", "gemini-3.8-flash") ?: "gemini-3.8-flash",
+            groqModel = prefs.getString("groq_model", "meta-llama/llama-4-scout-17b-16e-instruct") ?: "meta-llama/llama-4-scout-17b-16e-instruct",
+            openAiModel = prefs.getString("openai_model", "gpt-6-luna") ?: "gpt-6-luna"
+        )
+    }
+
+    fun updateConfig(newConfig: UserProfileConfig) {
+        prefs.edit()
+            .putInt("height_cm", newConfig.heightCm)
+            .putInt("age_years", newConfig.ageYears)
+            .putFloat("current_weight_kg", newConfig.currentWeightKg)
+            .putFloat("target_weight_kg", newConfig.targetWeightKg)
+            .putInt("resting_bpm", newConfig.restingBpm)
+            .putFloat("baseline_rmssd_ms", newConfig.baselineRmssdMs)
+            .putInt("calorie_adj_kcal", newConfig.calorieAdjustmentKcal)
+            .putInt("zone2_min_bpm", newConfig.zone2MinBpm)
+            .putInt("zone2_max_bpm", newConfig.zone2MaxBpm)
+            .putInt("strength_rest_gate_bpm", newConfig.strengthRestGateBpm)
+            .putInt("hr_alert_bpm", newConfig.hrAlertBpm)
+            .putBoolean("voice_prompts", newConfig.voicePromptsEnabled)
+            .putFloat("snore_threshold_dbfs", newConfig.snoreThresholdDbfs.toFloat())
+            .putString("tapo_ip", newConfig.tapoCameraIp.trim())
+            .putString("tapo_user", newConfig.tapoRtspUser.trim())
+            .putString("tapo_pass", newConfig.tapoRtspPass)
+            .putString("ai_provider", newConfig.aiProvider.name)
+            .putString("gemini_model", newConfig.geminiModel.trim())
+            .putString("groq_model", newConfig.groqModel.trim())
+            .putString("openai_model", newConfig.openAiModel.trim())
+            .apply()
+        _config.value = newConfig
+    }
+
+    fun getApiKey(provider: AiProvider): String {
+        val key = when (provider) {
+            AiProvider.GEMINI -> "api_key_gemini"
+            AiProvider.GROQ -> "api_key_groq"
+            AiProvider.OPENAI -> "api_key_openai"
+        }
+        return prefs.getString(key, "") ?: ""
+    }
+
+    fun saveApiKey(provider: AiProvider, value: String) {
+        val key = when (provider) {
+            AiProvider.GEMINI -> "api_key_gemini"
+            AiProvider.GROQ -> "api_key_groq"
+            AiProvider.OPENAI -> "api_key_openai"
+        }
+        prefs.edit().putString(key, value.trim()).apply()
+    }
+}

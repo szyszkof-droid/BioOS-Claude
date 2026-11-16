@@ -1,0 +1,126 @@
+package com.bioos.data.db
+
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+enum class SessionType {
+    STRENGTH,
+    CARDIO_GPS,
+    SLEEP,
+    EVALUATION
+}
+
+@Entity(tableName = "workout_sessions")
+data class WorkoutSessionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val type: SessionType,
+    val startedAtMs: Long,
+    val endedAtMs: Long? = null,
+    val totalDistanceMeters: Double = 0.0,
+    val notes: String = ""
+)
+
+@Entity(
+    tableName = "strength_sets",
+    foreignKeys = [
+        ForeignKey(
+            entity = WorkoutSessionEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["sessionId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("sessionId"), Index("exerciseName")]
+)
+data class StrengthSetEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val sessionId: Long,
+    val exerciseName: String,
+    val weightKg: Float,
+    val reps: Int,
+    val rir: Int,
+    val restSecondsBeforeSet: Int,
+    val peakBpm: Int?,
+    val startBpm: Int?,
+    val hrr60DropBpm: Int? = null,
+    val timestampMs: Long
+)
+
+@Entity(
+    tableName = "telemetry_points",
+    foreignKeys = [
+        ForeignKey(
+            entity = WorkoutSessionEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["sessionId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("sessionId"), Index("timestampMs")]
+)
+data class TelemetryPointEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val sessionId: Long,
+    val timestampMs: Long,
+    val bpm: Int? = null,
+    val rmssdMs: Double? = null,
+    val hrStatus: String = "",
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val speedMps: Float? = null,
+    val audioDbfs: Double? = null,
+    val audioEventType: String? = null,
+    val cameraMotionPercent: Float? = null
+)
+
+@Entity(tableName = "nutrition_logs", indices = [Index("dayKey")])
+data class NutritionLogEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val dayKey: String,
+    val timestampMs: Long,
+    val mealDescription: String,
+    val calories: Int,
+    val proteinG: Int,
+    val fatG: Int,
+    val carbsG: Int,
+    val fiberG: Int = 0,
+    val potassiumMg: Int = 0,
+    val magnesiumMg: Int = 0,
+    val sodiumMg: Int = 0,
+    val zincMg: Float = 0f,
+    val seleniumMcg: Int = 0,
+    val vitaminDIu: Int = 0,
+    val omega3Mg: Int = 0,
+    val needsAiSync: Boolean = false
+)
+
+@Entity(tableName = "saved_dishes")
+data class SavedDishEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val dishName: String,
+    val ingredientsSummary: String,
+    val totalWeightGrams: Int,
+    val totalCalories: Int,
+    val totalProteinG: Int,
+    val totalFatG: Int,
+    val totalCarbsG: Int,
+    val totalFiberG: Int = 0,
+    val totalPotassiumMg: Int = 0,
+    val totalMagnesiumMg: Int = 0,
+    val totalZincMg: Float = 0f,
+    val totalSeleniumMcg: Int = 0
+)
+
+@Entity(tableName = "body_metrics", indices = [Index("timestampMs")])
+data class BodyMeasurementEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val timestampMs: Long,
+    val weightKg: Float,
+    val waistCm: Float,
+    val chestCm: Float,
+    val bicepsCm: Float,
+    val morningRestingBpm: Int? = null,
+    val morningRmssdMs: Float? = null
+)

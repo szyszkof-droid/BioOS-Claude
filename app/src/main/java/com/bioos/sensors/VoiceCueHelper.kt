@@ -1,0 +1,172 @@
+package com.bioos.sensors
+
+import android.content.Context
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
+
+class VoiceCueHelper(private val context: Context) : TextToSpeech.OnInitListener {
+    private var tts: TextToSpeech? = null
+    private var ready = false
+    private var lastSpokenMs = 0L
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val prefs = context.getSharedPreferences("biogem_tts_prefs", Context.MODE_PRIVATE)
+
+    private val utteranceSeq = AtomicInteger(0)
+    @Volatile
+    private var activeUtteranceId: String? = null
+    private var pendingAfterSpeakCallback: (() -> Unit)? = null
+
+    var engineStatusNote: String = "Inicjalizacja TTS..."
+        private set
+
+    init {
+        val googleInstalled = runCatching {
+            context.packageManager.getPackageInfo("com.google.android.tts", 0)
+            true
+        }.getOrDefault(false)
+
+        tts = if (googleInstalled) {
+            TextToSpeech(context.applicationContext, this, "com.google.android.tts")
+        } else {
+            TextToSpeech(context.applicationContext, this)
+        }
+    }
+
+    override fun onInit(status: Int) {
+        val engineName = tts?.defaultEngine ?: "nieznany"
+        if (status == TextToSpeech.SUCCESS) {
+            val pl = Locale("pl", "PL")
+            val res = tts?.setLanguage(pl) ?: TextToSpeech.LANG_NOT_SUPPORTED
+            if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                engineStatusNote = "UWAGA: Silnik ($engineName) nie ma polskiego pakietu glosowego!"
+                ready = true
+            } else {
+                val savedVoiceName = prefs.getString("selected_pl_voice", null)
+                val plVoices = getAvailablePolishVoices()
+                val chosen = plVoices.firstOrNull { it.name == savedVoiceName }
+                    ?: plVoices.maxByOrNull { it.quality }
+                if (chosen != null) {
+                    tts?.voice = chosen
+                }
+                tts?.setSpeechRate(1.02f)
+                tts?.setPitch(1.0f)
+                ready = true
+                engineStatusNote = "Silnik OK ($engineName) • Glos: ${chosen?.name ?: "domyslny PL"}"
+            }
+
+            tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) = Unit
+
+                override fun onDone(utteranceId: String?) {
+                    // Wywolaj callback TYLKO dla najnowszej nieprzerwanej wypowiedzi!
+                    if (utteranceId != null && utteranceId == activeUtteranceId) {
+                        val cb = pendingAfterSpeakCallback
+                        pendingAfterSpeakCallback = null
+                        activeUtteranceId = null
+                        if (cb != null) mainHandler.postDelayed({ cb.invoke() }, 300L)
+                    }
+                }
+
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) {
+                    if (utteranceId != null && utteranceId == activeUtteranceId) {
+                        val cb = pendingAfterSpeakCallback
+                        pendingAfterSpeakCallback = null
+                        activeUtteranceId = null
+                        if (cb != null) mainHandler.postDelayed({ cb.invoke() }, 300L)
+                    }
+                }
+
+                override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                    if (!interrupted && utteranceId != null && utteranceId == activeUtteranceId) {
+                        val cb = pendingAfterSpeakCallback
+                        pendingAfterSpeakCallback = null
+                        activeUtteranceId = null
+                        if (cb != null) mainHandler.postDelayed({ cb.invoke() }, 300L)
+                    }
+                }
+            })
+        } else {
+            engineStatusNote = "Blad inicjalizacji TTS (status=$status)"
+        }
+    }
+
+    fun getAvailablePolishVoices(): List<Voice> {
+        return runCatching {
+            tts?.voices?.filter {
+                it.locale.language.equals("pl", ignoreCase = true) ||
+                    it.locale.isO3Language.equals("pol", ignoreCase = true)
+            }?.sortedByDescending { it.quality } ?: emptyList()
+        }.getOrDefault(emptyList())
+    }
+
+    fun selectPolishVoice(voiceName: String) {
+        val match = getAvailablePolishVoices().firstOrNull { it.name == voiceName } ?: return
+        tts?.voice = match
+        prefs.edit().putString("selected_pl_voice", voiceName).apply()
+        engineStatusNote = "Wybrano polski glos: $voiceName"
+    }
+
+    fun speakCue(message: String, enabled: Boolean = true, minIntervalMs: Long = 20_000L) {
+        val now = System.currentTimeMillis()
+        if (now - lastSpokenMs < minIntervalMs) return
+        lastSpokenMs = now
+        vibratePulse()
+        if (enabled && ready) {
+            tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "biogem_cue_${utteranceSeq.incrementAndGet()}")
+        }
+    }
+
+    fun speakAndThenListen(message: String, onFinished: () -> Unit) {
+        if (!ready || message.isBlank()) {
+            mainHandler.postDelayed({ onFinished() }, 200L)
+            return
+        }
+        val uid = "biogem_reply_${utteranceSeq.incrementAndGet()}"
+        activeUtteranceId = uid
+        pendingAfterSpeakCallback = onFinished
+        val res = tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, uid)
+        if (res != TextToSpeech.SUCCESS) {
+            if (activeUtteranceId == uid) {
+                pendingAfterSpeakCallback = null
+                activeUtteranceId = null
+            }
+            mainHandler.postDelayed({ onFinished() }, 300L)
+        }
+    }
+
+    fun testSpeakNow(message: String = "Test polskiego glosu w aplikacji BIOGem PRO. Druga strefa tetna jest w normie.") {
+        vibratePulse(150L)
+        if (ready) {
+            tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "biogem_test")
+        }
+    }
+
+    fun vibratePulse(durationMs: Long = 250L) {
+        val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+            vm?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        }
+        vibrator?.vibrate(VibrationEffect.createOneShot(durationMs, VibrationEffect.DEFAULT_AMPLITUDE))
+    }
+
+    fun shutdown() {
+        pendingAfterSpeakCallback = null
+        activeUtteranceId = null
+        tts?.stop()
+        tts?.shutdown()
+        tts = null
+    }
+}

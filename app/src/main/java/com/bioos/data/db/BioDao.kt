@@ -1,0 +1,96 @@
+package com.bioos.data.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.Query
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface BioDao {
+
+    @Insert
+    suspend fun insertSession(session: WorkoutSessionEntity): Long
+
+    @Query("UPDATE workout_sessions SET endedAtMs = :endedAtMs, totalDistanceMeters = :distanceMeters WHERE id = :sessionId")
+    suspend fun finishSession(sessionId: Long, endedAtMs: Long, distanceMeters: Double = 0.0)
+
+    @Query("SELECT * FROM workout_sessions WHERE type = :type ORDER BY startedAtMs DESC LIMIT :limit")
+    fun observeSessionsByType(type: SessionType, limit: Int = 30): Flow<List<WorkoutSessionEntity>>
+
+    @Query("SELECT * FROM workout_sessions WHERE type = :type AND endedAtMs IS NULL ORDER BY startedAtMs DESC LIMIT 1")
+    suspend fun getActiveSession(type: SessionType): WorkoutSessionEntity?
+
+    @Query("SELECT * FROM workout_sessions ORDER BY startedAtMs DESC LIMIT :limit")
+    suspend fun getRecentSessions(limit: Int = 10): List<WorkoutSessionEntity>
+
+    @Insert
+    suspend fun insertStrengthSet(set: StrengthSetEntity): Long
+
+    @Query("SELECT * FROM strength_sets WHERE sessionId = :sessionId ORDER BY timestampMs DESC")
+    fun observeSetsForSession(sessionId: Long): Flow<List<StrengthSetEntity>>
+
+    @Query("SELECT * FROM strength_sets WHERE sessionId = :sessionId ORDER BY timestampMs ASC")
+    suspend fun getSetsForSession(sessionId: Long): List<StrengthSetEntity>
+
+    @Query("SELECT * FROM strength_sets WHERE LOWER(exerciseName) = LOWER(:exerciseName) ORDER BY timestampMs DESC LIMIT 1")
+    suspend fun getLastSetForExercise(exerciseName: String): StrengthSetEntity?
+
+    @Query("SELECT * FROM strength_sets WHERE LOWER(exerciseName) = LOWER(:exerciseName) ORDER BY timestampMs DESC LIMIT 6")
+    suspend fun getRecentSetsForExercise(exerciseName: String): List<StrengthSetEntity>
+
+    @Query("SELECT DISTINCT exerciseName FROM strength_sets ORDER BY timestampMs DESC LIMIT 50")
+    fun observeCustomExerciseNames(): Flow<List<String>>
+
+    @Insert
+    suspend fun insertTelemetryPoint(point: TelemetryPointEntity): Long
+
+    @Query("SELECT * FROM telemetry_points WHERE sessionId = :sessionId ORDER BY timestampMs ASC")
+    fun observeTelemetryForSession(sessionId: Long): Flow<List<TelemetryPointEntity>>
+
+    @Query("SELECT * FROM telemetry_points WHERE sessionId = :sessionId ORDER BY timestampMs DESC LIMIT 400")
+    suspend fun getTelemetryForSession(sessionId: Long): List<TelemetryPointEntity>
+
+    @Insert
+    suspend fun insertNutritionLog(log: NutritionLogEntity): Long
+
+    @Update
+    suspend fun updateNutritionLog(log: NutritionLogEntity)
+
+    @Query("DELETE FROM nutrition_logs WHERE id = :id")
+    suspend fun deleteNutritionLog(id: Long)
+
+    @Query("SELECT * FROM nutrition_logs WHERE dayKey = :dayKey ORDER BY timestampMs DESC")
+    fun observeNutritionForDay(dayKey: String): Flow<List<NutritionLogEntity>>
+
+    @Query("SELECT * FROM nutrition_logs WHERE dayKey = :dayKey ORDER BY timestampMs ASC")
+    suspend fun getNutritionForDay(dayKey: String): List<NutritionLogEntity>
+
+    @Query("SELECT * FROM nutrition_logs ORDER BY dayKey DESC, timestampMs DESC LIMIT 300")
+    fun observeAllNutritionLogs(): Flow<List<NutritionLogEntity>>
+
+    @Query("SELECT * FROM nutrition_logs WHERE needsAiSync = 1 ORDER BY timestampMs ASC")
+    suspend fun getPendingAiSyncMeals(): List<NutritionLogEntity>
+
+    // Moje Dania / Garnki (zapisane potrawy z waga calosci do wyliczania porcji w gramach)
+    @Insert
+    suspend fun insertSavedDish(dish: SavedDishEntity): Long
+
+    @Query("DELETE FROM saved_dishes WHERE id = :id")
+    suspend fun deleteSavedDish(id: Long)
+
+    @Query("SELECT * FROM saved_dishes ORDER BY id DESC")
+    fun observeSavedDishes(): Flow<List<SavedDishEntity>>
+
+    @Query("SELECT * FROM saved_dishes ORDER BY id DESC")
+    suspend fun getAllSavedDishes(): List<SavedDishEntity>
+
+    @Insert
+    suspend fun insertBodyMeasurement(entry: BodyMeasurementEntity): Long
+
+    @Query("SELECT * FROM body_metrics ORDER BY timestampMs DESC LIMIT :limit")
+    fun observeBodyMeasurements(limit: Int = 30): Flow<List<BodyMeasurementEntity>>
+
+    @Query("SELECT * FROM body_metrics ORDER BY timestampMs DESC LIMIT :limit")
+    suspend fun getRecentBodyMeasurements(limit: Int = 14): List<BodyMeasurementEntity>
+}
