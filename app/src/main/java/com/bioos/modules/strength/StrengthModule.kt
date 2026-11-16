@@ -33,6 +33,7 @@ import com.bioos.data.db.StrengthSetEntity
 import com.bioos.data.db.WorkoutSessionEntity
 import com.bioos.data.nutrition.CalorieTargetService
 import com.bioos.data.profile.ProfileRepository
+import com.bioos.domain.strength.ExerciseRef
 import com.bioos.ui.profile.WeeklySplitCard
 import com.bioos.ui.profile.collectProfile
 import com.bioos.sensors.BioForegroundService
@@ -139,7 +140,7 @@ class StrengthModule : BioModule {
 
         val catalog = remember(favorites, customExercises) {
             linkedMapOf(
-                "★ Ulubione" to (favorites.toList().sorted()),
+                "★ Ulubione" to (favorites.map { ExerciseRef.fromKey(it).name }.sorted()),
                 "Moje ostatnie" to (customExercises.ifEmpty { listOf("Wyciskanie hantli na ławce") }),
                 "Klatka" to listOf(
                     "Wyciskanie hantli na ławce",
@@ -198,7 +199,7 @@ class StrengthModule : BioModule {
         var autoProgressionNote by remember { mutableStateOf("") }
 
         val isCurrentFavorite = remember(exerciseName, favorites) {
-            favorites.any { it.equals(exerciseName.trim(), ignoreCase = true) }
+            ExerciseRef.fromName(exerciseName).key in favorites
         }
 
         var lastExerciseSet by remember { mutableStateOf<StrengthSetEntity?>(null) }
@@ -502,9 +503,8 @@ class StrengthModule : BioModule {
                     if (showAtlas) {
                         Spacer(Modifier.height(8.dp))
                         ExerciseAtlasCard(
-                            currentExerciseName = exerciseName,
-                            allCatalogExercises = catalog.values.flatten().distinct(),
-                            onSelectExercise = { picked -> exerciseName = picked },
+                            current = ExerciseRef.fromName(exerciseName),
+                            onSelectExercise = { picked -> exerciseName = picked.name },
                             onCloseAtlas = { showAtlas = false }
                         )
                     }
@@ -515,7 +515,7 @@ class StrengthModule : BioModule {
                         value = exerciseName, onValueChange = { exerciseName = it },
                         label = { Text("Aktualne cwiczenie (kliknij ★ aby dodac do Ulubionych)") },
                         trailingIcon = {
-                            IconButton(onClick = { configRepo.toggleFavoriteExercise(exerciseName) }) {
+                            IconButton(onClick = { configRepo.toggleFavoriteExercise(ExerciseRef.fromName(exerciseName).key) }) {
                                 Icon(if (isCurrentFavorite) Icons.Default.Star else Icons.Default.StarBorder, contentDescription = null, tint = if (isCurrentFavorite) Color(0xFFFACC15) else MaterialTheme.colorScheme.onSurface)
                             }
                         },
@@ -552,7 +552,8 @@ class StrengthModule : BioModule {
                                             reps = repsText.toIntOrNull() ?: 0,
                                             rir = (rirText.toIntOrNull() ?: 0).coerceIn(0, 10),
                                             restSecondsBeforeSet = restSec, peakBpm = peakBpmDuringSet ?: liveBpm,
-                                            startBpm = liveBpm, hrr60DropBpm = measuredHrr60Drop, timestampMs = now
+                                            startBpm = liveBpm, hrr60DropBpm = measuredHrr60Drop, timestampMs = now,
+                                            exerciseId = ExerciseRef.fromName(cleanEx).id
                                         )
                                     )
                                     lastLoggedSetTimeMs = now; restSecondsElapsed = 0; bpmAtRestStart = liveBpm; measuredHrr60Drop = null; peakBpmDuringSet = liveBpm

@@ -32,7 +32,7 @@ data class WorkoutSessionEntity(
             onDelete = ForeignKey.CASCADE
         )
     ],
-    indices = [Index("sessionId"), Index("exerciseName")]
+    indices = [Index("sessionId"), Index("exerciseName"), Index("exerciseId")]
 )
 data class StrengthSetEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
@@ -45,7 +45,9 @@ data class StrengthSetEntity(
     val peakBpm: Int?,
     val startBpm: Int?,
     val hrr60DropBpm: Int? = null,
-    val timestampMs: Long
+    val timestampMs: Long,
+    /** Stałe ID z katalogu ćwiczeń; null = ćwiczenie własne (identyfikowane po [exerciseName]). Dodane w v12. */
+    val exerciseId: String? = null
 )
 
 @Entity(

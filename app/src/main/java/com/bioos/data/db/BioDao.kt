@@ -43,6 +43,18 @@ interface BioDao {
     @Query("SELECT DISTINCT exerciseName FROM strength_sets ORDER BY timestampMs DESC LIMIT 50")
     fun observeCustomExerciseNames(): Flow<List<String>>
 
+    /** Historia ćwiczenia z katalogu (po stałym ID), najnowsze pierwsze. */
+    @Query("SELECT * FROM strength_sets WHERE exerciseId = :exerciseId ORDER BY timestampMs DESC LIMIT :limit")
+    suspend fun getRecentSetsForExerciseId(exerciseId: String, limit: Int = 80): List<StrengthSetEntity>
+
+    /** Historia ćwiczenia własnego (bez ID) po nazwie. */
+    @Query("SELECT * FROM strength_sets WHERE exerciseId IS NULL AND LOWER(exerciseName) = LOWER(:name) ORDER BY timestampMs DESC LIMIT :limit")
+    suspend fun getRecentSetsForCustomName(name: String, limit: Int = 80): List<StrengthSetEntity>
+
+    /** Wszystkie serie od podanej chwili (do wykrywania objawów przemęczenia i objętości tygodnia). */
+    @Query("SELECT * FROM strength_sets WHERE timestampMs >= :sinceMs ORDER BY timestampMs ASC")
+    suspend fun getSetsSince(sinceMs: Long): List<StrengthSetEntity>
+
     @Insert
     suspend fun insertTelemetryPoint(point: TelemetryPointEntity): Long
 

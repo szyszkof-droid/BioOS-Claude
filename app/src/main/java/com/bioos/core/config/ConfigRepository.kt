@@ -5,11 +5,14 @@ import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.bioos.domain.profile.ProfileDraft
+import com.bioos.domain.strength.ExerciseRef
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 private const val KEY_CALORIE_ADJ = "calorie_adj_kcal"
+private const val KEY_FAVORITES_V1 = "favorite_exercises_v1"
+private const val KEY_FAVORITES_V2 = "favorite_exercise_keys_v2"
 
 class ConfigRepository(context: Context) {
 
@@ -26,35 +29,35 @@ class ConfigRepository(context: Context) {
         )
     }
 
-    private val defaultFavorites = setOf(
-        "Wyciskanie hantli na ławce",
-        "Przysiad ze sztangą",
-        "Wiosłowanie sztangą w opadzie",
-        "Wyciskanie żołnierskie (OHP)"
-    )
+    private val defaultFavoriteKeys = setOf("bench_db", "squat_bb", "row_bb", "ohp_bb")
 
     private val _config = MutableStateFlow(loadConfig())
     val config: StateFlow<UserProfileConfig> = _config.asStateFlow()
 
+    /** Ulubione jako KLUCZE ćwiczeń (stałe ID z katalogu albo "custom:nazwa"), nie nazwy. */
     private val _favoriteExercises = MutableStateFlow(loadFavorites())
     val favoriteExercises: StateFlow<Set<String>> = _favoriteExercises.asStateFlow()
 
     private fun loadFavorites(): Set<String> {
-        val raw = prefs.getString("favorite_exercises_v1", null) ?: return defaultFavorites
-        return raw.split("||").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        prefs.getString(KEY_FAVORITES_V2, null)?.let { raw ->
+            return raw.split("||").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        }
+        // Migracja z v1 (zapis po nazwach): nazwy z katalogu → ID, reszta zostaje jako ćwiczenia własne.
+        val legacy = prefs.getString(KEY_FAVORITES_V1, null)
+            ?: return defaultFavoriteKeys
+        val migrated = legacy.split("||").map { it.trim() }.filter { it.isNotEmpty() }
+            .map { ExerciseRef.fromName(it).key }.toSet()
+        prefs.edit().putString(KEY_FAVORITES_V2, migrated.joinToString("||")).apply()
+        return migrated
     }
 
-    fun toggleFavoriteExercise(exerciseName: String) {
-        val clean = exerciseName.trim()
-        if (clean.isEmpty()) return
+    /** Przełącza ulubione dla ćwiczenia ([ExerciseRef.key]). */
+    fun toggleFavoriteExercise(key: String) {
+        val clean = key.trim()
+        if (clean.isEmpty() || clean == "custom:") return
         val current = _favoriteExercises.value.toMutableSet()
-        if (current.any { it.equals(clean, ignoreCase = true) }) {
-            val toRemove = current.first { it.equals(clean, ignoreCase = true) }
-            current.remove(toRemove)
-        } else {
-            current.add(clean)
-        }
-        prefs.edit().putString("favorite_exercises_v1", current.joinToString("||")).apply()
+        if (!current.remove(clean)) current.add(clean)
+        prefs.edit().putString(KEY_FAVORITES_V2, current.joinToString("||")).apply()
         _favoriteExercises.value = current
     }
 

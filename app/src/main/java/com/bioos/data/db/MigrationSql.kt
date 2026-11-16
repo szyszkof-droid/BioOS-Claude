@@ -1,5 +1,7 @@
 package com.bioos.data.db
 
+import com.bioos.domain.strength.ExerciseCatalog
+
 /**
  * SQL migracji w czystym Kotlinie (bez Androida), żeby dało się je przetestować na JVM
  * (sqlite-jdbc) na schemacie z `app/schemas/.../7.json` i `8.json`.
@@ -108,4 +110,18 @@ object MigrationSql {
             "SELECT strftime('%Y-%m-%d', `timestampMs` / 1000, 'unixepoch', 'localtime'), `weightKg`, `timestampMs` " +
             "FROM `body_metrics` ORDER BY `timestampMs` ASC"
     )
+
+    /**
+     * 11 → 12 (katalog ćwiczeń): kolumna `strength_sets.exerciseId` + indeks. Istniejące serie dostają ID tam, gdzie nazwa
+     * pasuje DOKŁADNIE (bez rozróżniania wielkości ASCII) do nazwy lub dawnego aliasu z katalogu; reszta zostaje NULL =
+     * ćwiczenie własne. Żadnych podciągów i zgadywania. `exerciseName` zostaje bez zmian.
+     */
+    fun v11ToV12(): List<String> = buildList {
+        add("ALTER TABLE `strength_sets` ADD COLUMN `exerciseId` TEXT")
+        add("CREATE INDEX IF NOT EXISTS `index_strength_sets_exerciseId` ON `strength_sets` (`exerciseId`)")
+        for ((name, id) in ExerciseCatalog.legacyNameToId()) {
+            val safeName = name.replace("'", "''")
+            add("UPDATE `strength_sets` SET `exerciseId` = '$id' WHERE `exerciseId` IS NULL AND `exerciseName` = '$safeName' COLLATE NOCASE")
+        }
+    }
 }
