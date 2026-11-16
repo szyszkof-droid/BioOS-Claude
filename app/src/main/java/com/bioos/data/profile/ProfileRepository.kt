@@ -42,6 +42,12 @@ class ProfileRepository(
     private val _state = MutableStateFlow<ProfileState>(ProfileState.Loading)
     val state: StateFlow<ProfileState> = _state.asStateFlow()
 
+    /** Seria wagi (jeden wpis na dzień, rosnąco po dacie) — jedyne źródło wagi dla trendu i adaptacyjnego TDEE. */
+    private val _weights = MutableStateFlow<List<WeightEntry>>(emptyList())
+    val weights: StateFlow<List<WeightEntry>> = _weights.asStateFlow()
+
+    // UWAGA: blok init MUSI stać po deklaracji wszystkich pól — wczytywanie rusza na innym wątku i od razu je zapisuje.
+    // (Wcześniej stał przed `_weights`: wyścig kończył się NPE i profil zostawał w stanie „Wczytuję”.)
     init {
         scope.launch(Dispatchers.IO) { mutex.withLock { reload("start") } }
     }
@@ -50,10 +56,6 @@ class ProfileRepository(
         data object Saved : SaveResult
         data class Invalid(val errors: List<ValidationError>) : SaveResult
     }
-
-    /** Seria wagi (jeden wpis na dzień, rosnąco po dacie) — jedyne źródło wagi dla trendu i adaptacyjnego TDEE. */
-    private val _weights = MutableStateFlow<List<WeightEntry>>(emptyList())
-    val weights: StateFlow<List<WeightEntry>> = _weights.asStateFlow()
 
     /** Wywoływać tylko pod [mutex]. */
     private suspend fun reload(reason: String) {
