@@ -44,6 +44,7 @@ import com.bioos.core.bus.BioEventBus
 import com.bioos.core.bus.SensorStatus
 import com.bioos.core.config.AiModelList
 import com.bioos.core.config.AiProvider
+import com.bioos.ui.ai.AiDataDisclosure
 import com.bioos.ui.ai.ModelListEditor
 import com.bioos.core.config.ConfigRepository
 import com.bioos.core.module.ModuleDeps
@@ -236,6 +237,9 @@ fun AiCoachScreen(dao: BioDao, configRepo: ConfigRepository, profileRepo: Profil
 
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Glowny Trener BIOGem AI (${config.aiProvider.displayName}: ${activeModel.ifBlank { "model nie wybrany — Ustawienia" }})", style = MaterialTheme.typography.titleLarge)
+        var showAiData by remember { mutableStateOf(false) }
+        OutlinedButton(onClick = { showAiData = !showAiData }, modifier = Modifier.fillMaxWidth()) { Text(if (showAiData) "Ukryj: jakie dane idą do AI" else "Jakie dane idą do AI?") }
+        if (showAiData) AiDataDisclosure(config, hasPrimaryKey = configRepo.getApiKey(config.aiProvider).isNotBlank(), hasBackupGroqKey = configRepo.getApiKey(AiProvider.GROQ).isNotBlank())
         OutlinedTextField(value = question, onValueChange = { question = it }, label = { Text("Pytanie / cel konsultacji") }, modifier = Modifier.fillMaxWidth())
 
         Button(
@@ -469,6 +473,13 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository)
                 Text(aiTestResult, color = if (aiTestSuccess) Color(0xFF4ADE80) else Color(0xFFFF6B6B), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(10.dp))
             }
         }
+
+        var showAiData by remember { mutableStateOf(false) }
+        OutlinedButton(onClick = { showAiData = !showAiData }, modifier = Modifier.fillMaxWidth()) { Text(if (showAiData) "Ukryj: jakie dane idą do AI" else "Jakie dane idą do AI?") }
+        if (showAiData) AiDataDisclosure(
+            config.copy(aiProvider = provider), hasPrimaryKey = when (provider) { AiProvider.GEMINI -> geminiKey; AiProvider.GROQ -> groqKey; AiProvider.OPENAI -> openAiKey }.isNotBlank(),
+            hasBackupGroqKey = groqKey.isNotBlank()
+        )
 
         Button(
             onClick = {
