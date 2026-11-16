@@ -74,11 +74,22 @@ class ConfigRepository(context: Context) {
             hrAlertBpm = prefs.getInt("hr_alert_bpm", 155),
             voicePromptsEnabled = prefs.getBoolean("voice_prompts", true),
             aiProvider = provider,
-            geminiModel = prefs.getString("gemini_model", "gemini-3.8-flash") ?: "gemini-3.8-flash",
-            groqModel = prefs.getString("groq_model", "meta-llama/llama-4-scout-17b-16e-instruct") ?: "meta-llama/llama-4-scout-17b-16e-instruct",
-            openAiModel = prefs.getString("openai_model", "gpt-6-luna") ?: "gpt-6-luna"
+            geminiModel = prefs.getString("gemini_model", "") ?: "",
+            groqModel = prefs.getString("groq_model", "") ?: "",
+            openAiModel = prefs.getString("openai_model", "") ?: "",
+            modelLists = AiProvider.entries.associateWith { p ->
+                AiModelList.migrate(prefs.getString(modelListKey(p), null), prefs.getString(modelKey(p), null))
+            }
         )
     }
+
+    private fun modelKey(p: AiProvider) = when (p) {
+        AiProvider.GEMINI -> "gemini_model"
+        AiProvider.GROQ -> "groq_model"
+        AiProvider.OPENAI -> "openai_model"
+    }
+
+    private fun modelListKey(p: AiProvider) = "ai_models_${p.name.lowercase()}"
 
     /**
      * Podpowiedzi z poprzedniej wersji (dane osobowe zapisane kiedyś w ustawieniach) — TYLKO jeśli
@@ -129,7 +140,8 @@ class ConfigRepository(context: Context) {
             .putString("gemini_model", newConfig.geminiModel.trim())
             .putString("groq_model", newConfig.groqModel.trim())
             .putString("openai_model", newConfig.openAiModel.trim())
-            .apply()
+        AiProvider.entries.forEach { p -> editor.putString(modelListKey(p), AiModelList.encode(newConfig.modelsFor(p))) }
+        editor.apply()
         _config.value = newConfig
     }
 

@@ -42,7 +42,9 @@ import com.bioos.core.ai.AiBridge
 import com.bioos.core.ai.AiPayloadBuilder
 import com.bioos.core.bus.BioEventBus
 import com.bioos.core.bus.SensorStatus
+import com.bioos.core.config.AiModelList
 import com.bioos.core.config.AiProvider
+import com.bioos.ui.ai.ModelListEditor
 import com.bioos.core.config.ConfigRepository
 import com.bioos.core.module.ModuleDeps
 import com.bioos.core.module.ModuleRegistry
@@ -233,7 +235,7 @@ fun AiCoachScreen(dao: BioDao, configRepo: ConfigRepository, profileRepo: Profil
     val activeModel = config.activeModelName()
 
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Glowny Trener BIOGem AI (${config.aiProvider.displayName}: $activeModel)", style = MaterialTheme.typography.titleLarge)
+        Text("Glowny Trener BIOGem AI (${config.aiProvider.displayName}: ${activeModel.ifBlank { "model nie wybrany — Ustawienia" }})", style = MaterialTheme.typography.titleLarge)
         OutlinedTextField(value = question, onValueChange = { question = it }, label = { Text("Pytanie / cel konsultacji") }, modifier = Modifier.fillMaxWidth())
 
         Button(
@@ -285,10 +287,6 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository)
         plVoices = ttsTester.getAvailablePolishVoices().map { it.name }
     }
 
-    val geminiPresets = remember { listOf("gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash") }
-    val groqPresets = remember { listOf("meta-llama/llama-4-scout-17b-16e-instruct", "llama-3.3-70b-versatile", "qwen/qwen3.8-27b") }
-    val openAiPresets = remember { listOf("gpt-6-luna", "gpt-5-mini", "gpt-4o") }
-
     var rhr by remember(config) { mutableStateOf(config.restingBpm.toString()) }
     var calAdj by remember(config) { mutableStateOf(config.calorieAdjustmentKcal?.toString() ?: "") }
     var z2Min by remember(config) { mutableStateOf(config.zone2MinBpm.toString()) }
@@ -302,6 +300,8 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository)
     var geminiModel by remember(config) { mutableStateOf(config.geminiModel) }
     var groqModel by remember(config) { mutableStateOf(config.groqModel) }
     var openAiModel by remember(config) { mutableStateOf(config.openAiModel) }
+    // listy modeli wpisuje użytkownik (po jednej na dostawcę); zapis razem z resztą ustawień
+    var modelLists by remember(config) { mutableStateOf(AiProvider.entries.associateWith { config.modelsFor(it) }) }
 
     var geminiKey by remember { mutableStateOf(configRepo.getApiKey(AiProvider.GEMINI)) }
     var groqKey by remember { mutableStateOf(configRepo.getApiKey(AiProvider.GROQ)) }
@@ -410,31 +410,28 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository)
             }
         }
 
-        val presets = when (provider) {
-            AiProvider.GEMINI -> geminiPresets
-            AiProvider.GROQ -> groqPresets
-            AiProvider.OPENAI -> openAiPresets
+        val selectedModel = when (provider) {
+            AiProvider.GEMINI -> geminiModel
+            AiProvider.GROQ -> groqModel
+            AiProvider.OPENAI -> openAiModel
         }
-        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            presets.forEach { m ->
-                val isSel = when (provider) {
-                    AiProvider.GEMINI -> geminiModel == m
-                    AiProvider.GROQ -> groqModel == m
-                    AiProvider.OPENAI -> openAiModel == m
+        ModelListEditor(
+            providerName = provider.displayName,
+            models = modelLists[provider].orEmpty(),
+            selected = selectedModel,
+            onChange = { list, sel ->
+                modelLists = modelLists + (provider to list)
+                when (provider) {
+                    AiProvider.GEMINI -> geminiModel = sel
+                    AiProvider.GROQ -> groqModel = sel
+                    AiProvider.OPENAI -> openAiModel = sel
                 }
-                FilterChip(
-                    selected = isSel,
-                    onClick = {
-                        when (provider) {
-                            AiProvider.GEMINI -> geminiModel = m
-                            AiProvider.GROQ -> groqModel = m
-                            AiProvider.OPENAI -> openAiModel = m
-                        }
-                    },
-                    label = { Text(m.substringAfterLast("/")) }
-                )
             }
-        }
+        )
+        Text(
+            "Zapasowy klucz Groq (poniżej) używa modelu wpisanego na liście Groq.",
+            style = MaterialTheme.typography.labelSmall, color = Color.Gray
+        )
 
         OutlinedTextField(value = groqKey, onValueChange = { groqKey = it }, label = { Text("Klucz Groq API (Darmowy: gsk_... — dziala tez jako Backup!)") }, visualTransformation = if (showKeys) VisualTransformation.None else PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = geminiKey, onValueChange = { geminiKey = it }, label = { Text("Klucz Google Gemini API (AIza...)") }, visualTransformation = if (showKeys) VisualTransformation.None else PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
@@ -498,9 +495,10 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository)
                         hrAlertBpm = hrAlert.toIntOrNull() ?: base.hrAlertBpm,
                         voicePromptsEnabled = voiceEnabled,
                         aiProvider = provider,
-                        geminiModel = geminiModel.ifBlank { "gemini-3.8-flash" },
-                        groqModel = groqModel.ifBlank { "meta-llama/llama-4-scout-17b-16e-instruct" },
-                        openAiModel = openAiModel.ifBlank { "gpt-6-luna" }
+                        geminiModel = AiModelList.normalizeSelection(geminiModel, modelLists[AiProvider.GEMINI].orEmpty()),
+                        groqModel = AiModelList.normalizeSelection(groqModel, modelLists[AiProvider.GROQ].orEmpty()),
+                        openAiModel = AiModelList.normalizeSelection(openAiModel, modelLists[AiProvider.OPENAI].orEmpty()),
+                        modelLists = modelLists
                     )
                     configRepo.updateConfig(updated)
                     configRepo.saveApiKey(AiProvider.GEMINI, geminiKey)

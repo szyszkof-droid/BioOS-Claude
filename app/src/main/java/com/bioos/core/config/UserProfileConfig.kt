@@ -11,6 +11,7 @@ enum class AiProvider(val displayName: String) {
  * (`UserProfile` w Room); kalorie i makro liczy `domain/nutrition` (DailyTargets + EnergyMath).
  *
  * [calorieAdjustmentKcal] to ręczne nadpisanie korekty kalorii; null = domyślna dla celu z profilu.
+ * Nazwy modeli AI wpisuje użytkownik ([modelLists]); puste pole modelu = brak wyboru (aplikacja niczego nie zakłada).
  */
 data class UserProfileConfig(
     val restingBpm: Int = 64,
@@ -22,13 +23,24 @@ data class UserProfileConfig(
     val hrAlertBpm: Int = 155,
     val voicePromptsEnabled: Boolean = true,
     val aiProvider: AiProvider = AiProvider.GROQ,
-    val geminiModel: String = "gemini-3.8-flash",
-    val groqModel: String = "meta-llama/llama-4-scout-17b-16e-instruct",
-    val openAiModel: String = "gpt-6-luna"
+    val geminiModel: String = "",
+    val groqModel: String = "",
+    val openAiModel: String = "",
+    val modelLists: Map<AiProvider, List<String>> = emptyMap()
 ) {
-    fun activeModelName(): String = when (aiProvider) {
+    fun activeModelName(): String = modelFor(aiProvider)
+
+    fun modelFor(provider: AiProvider): String = when (provider) {
         AiProvider.GEMINI -> geminiModel
         AiProvider.GROQ -> groqModel
         AiProvider.OPENAI -> openAiModel
+    }
+
+    fun modelsFor(provider: AiProvider): List<String> = modelLists[provider].orEmpty()
+
+    fun withModel(provider: AiProvider, model: String): UserProfileConfig = when (provider) {
+        AiProvider.GEMINI -> copy(geminiModel = model)
+        AiProvider.GROQ -> copy(groqModel = model)
+        AiProvider.OPENAI -> copy(openAiModel = model)
     }
 }
