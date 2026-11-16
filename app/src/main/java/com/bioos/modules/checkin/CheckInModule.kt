@@ -227,7 +227,7 @@ class CheckInModule : BioModule {
                     val decision = stored.decisions.getOrNull(i)
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("${i + 1}. ${changeLabel(c)}" + if (c.rule > 0) " (reguła ${c.rule})" else "", style = MaterialTheme.typography.titleSmall)
+                            Text("${i + 1}. ${changeLabel(c)}" + if (c.rule > 0) " (reguła ${if (r.goal == com.bioos.domain.profile.Goal.MAINTAIN) "M" else ""}${c.rule})" else "", style = MaterialTheme.typography.titleSmall)
                             Text(c.text, style = MaterialTheme.typography.bodyMedium)
                             when (decision?.status) {
                                 DecisionStatus.ACCEPTED -> Text("✓ Przyjęto. ${decision.note.orEmpty()}", color = Color(0xFF4ADE80), style = MaterialTheme.typography.bodySmall)

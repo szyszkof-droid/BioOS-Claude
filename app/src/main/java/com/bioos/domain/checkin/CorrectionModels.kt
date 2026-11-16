@@ -30,6 +30,11 @@ object Thresholds {
     const val MUSCLE_LOSS_CM = 0.5
     const val STRENGTH_DROP = 0.05         // −5% siły w 4 tyg.
 
+    // UTRZYMANIE (M1–M5)
+    const val MAINT_RATE = 0.25            // ±kg/tydz.
+    const val MAINT_MAX_OFFSET = 300       // korekta utrzymania nie schodzi poza ±300 kcal względem TDEE
+    const val MAINT_MIN_OFFSET = -300
+
     // Zmiany
     const val KCAL_SMALL = 150
     const val KCAL_BIG = 200

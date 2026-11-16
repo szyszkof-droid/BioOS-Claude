@@ -344,14 +344,6 @@ class WeeklyCorrectionTest {
         assertEquals(VerdictKind.ADHERENCE_FIRST, decide(signals, ctx(diet = Adherence(2, 7))).verdictKind)
     }
 
-    @Test fun `utrzymanie - brak zatwierdzonych regul, tylko trendy, zero zmian`() {
-        val r = decide(sig(wr = 0.6, waist = 1.2, biceps = 0.5), ctx(goal = Goal.MAINTAIN, offset = 0))
-        assertEquals(VerdictKind.NO_RULES_FOR_GOAL, r.verdictKind)
-        assertTrue(r.changes.isEmpty())
-        assertTrue(r.verdict, "nie zostały jeszcze zatwierdzone" in r.verdict)
-        assertTrue(r.trends.isNotEmpty())
-    }
-
     @Test fun `brak sygnalu - bez zmian z jasnym uzasadnieniem i lista co zostaje`() {
         val r = decide(sig(wr = 0.15, waist = 0.2, biceps = 0.1), ctx())
         assertEquals(VerdictKind.NO_CHANGE, r.verdictKind)

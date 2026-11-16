@@ -16,7 +16,7 @@ import kotlin.math.roundToInt
  *  1. HRV spada 2 tyg. z rzędu + sen < 6 h → deload (zamiast progresji),
  *  2. brak trendu wagi (min. 3 pomiary w tygodniu, 2 tygodnie) → „za mało danych”, żadnej zmiany,
  *  3. adherence < 70% (dieta i/lub trening; brak danych = nie da się ocenić) → najpierw adherence, bez zmian w tym obszarze,
- *  4. reguły 1–5 (masa) albo 6–9 (redukcja); utrzymanie: brak zatwierdzonych reguł (tylko trendy),
+ *  4. reguły 1–5 (masa), 6–9 (redukcja) albo M1–M5 (utrzymanie; bez pomiarów obwodów brak zmian),
  *  5. kalorie max raz na 7 dni, dolna granica kcal, max 2 zmiany naraz (reszta odłożona z powodem).
  * Kalorie zmienia istniejący silnik adaptacyjnego TDEE (przez naddatek/deficyt), objętość — istniejący planer objętości.
  */
@@ -95,19 +95,13 @@ object WeeklyCorrection {
             )
         }
 
-        if (c.goal == Goal.MAINTAIN) {
-            return CorrectionReport(
-                c.goal, VerdictKind.NO_RULES_FOR_GOAL,
-                "Cel „utrzymanie”: reguły automatycznej korekty nie zostały jeszcze zatwierdzone — pokazuję tylko trendy, niczego nie zmieniam.",
-                emptyList(), emptyList(),
-                listOf("Kalorie, makro i objętość bez zmian — brak zatwierdzonych reguł dla utrzymania."),
-                advice0 + adherenceLines, trends, emptyList()
-            )
-        }
-
         // ---- 4) reguły ----
         val acc = Acc()
-        if (c.goal == Goal.MASS) massRules(s, c, acc) else cutRules(s, c, acc)
+        when (c.goal) {
+            Goal.MASS -> massRules(s, c, acc)
+            Goal.CUT -> cutRules(s, c, acc)
+            Goal.MAINTAIN -> maintainRules(s, c, acc)
+        }
 
         // ---- 5) filtry bezpieczeństwa i limit zmian ----
         val allowed = mutableListOf<Cand>()
@@ -296,6 +290,75 @@ object WeeklyCorrection {
         if (r6 && !r7 && !r9 && !r8) {
             acc.matched += 6
             acc.ideal = "Idealnie: waga ${s2(wr)} kg/tydz., talia ${s1(w2!!)} cm${b?.let { ", biceps ${s1(it)} cm" } ?: ""} — bez zmian."
+        }
+    }
+
+    // =========================================================================================================
+    // UTRZYMANIE (reguły M1–M5, zatwierdzone przez użytkownika; M4 ma pierwszeństwo przed M3)
+    // =========================================================================================================
+    /**
+     * M1 bez zmian: waga ±0,25 kg/tydz. przez 2 tygodnie i talia ±0,5 cm.
+     * M2 za dużo: waga > +0,25 kg/tydz. przez 2 tygodnie i talia ≥ +1 cm → −150 kcal.
+     * M3 za mało: waga < −0,25 kg/tydz. przez 2 tygodnie i siła nie rośnie → +150 kcal.
+     * M4 ochrona mięśni: siła −5% lub więcej w 4 tyg. i waga spada → +150 kcal (adherence sprawdza bramka globalna).
+     * M5 rekompozycja: biceps i klatka rosną (≥ +0,2 cm) przy stabilnej talii → bez zmian.
+     * Kolejność przy konflikcie: M4 → M2 → M5 → M3 → M1 (reguła zmieniająca kalorie wyprzedza „bez zmian”, a rosnące mięśnie wyprzedzają M3).
+     * Bez trendu talii (brak pomiarów obwodów) w utrzymaniu nie zmieniamy niczego.
+     */
+    private fun maintainRules(s: Signals, c: CorrectionContext, acc: Acc) {
+        val wr = s.weightRate!!
+        val w2 = s.waist2w
+        if (w2 == null) {
+            acc.missing += "brak pomiarów obwodów (talia, 2 pomiary w odstępie ok. 2 tygodni) — w utrzymaniu bez pomiarów niczego nie zmieniam"
+            return
+        }
+        val prev = s.prevWeightRate
+        val b = s.bicepsDelta
+        val ch = s.chestDelta
+        val sc = c.strengthChangePct
+
+        val r4 = sc != null && sc <= -T.STRENGTH_DROP && wr <= -T.STALL_RATE
+        val r2 = prev != null && wr > T.MAINT_RATE && prev > T.MAINT_RATE && w2 >= T.FAT_WAIST_RISE_CM
+        val r5 = b != null && ch != null && b >= T.MUSCLE_GROWTH_CM && ch >= T.MUSCLE_GROWTH_CM && abs(w2) <= T.WAIST_STABLE_CM
+        val r3 = prev != null && wr < -T.MAINT_RATE && prev < -T.MAINT_RATE && sc != null && sc <= 0.0
+        val r1 = prev != null && abs(wr) <= T.MAINT_RATE && abs(prev) <= T.MAINT_RATE && abs(w2) <= T.WAIST_STABLE_CM
+
+        if (prev == null && abs(wr) > T.MAINT_RATE) acc.missing += "brak drugiego tygodnia wagi do oceny trendu (reguły M1–M3)"
+        if (wr <= -T.MAINT_RATE && sc == null && !r4) acc.missing += "brak trendu siły (reguły M3 i M4: czy to utrata mięśni)"
+
+        when {
+            r4 -> {
+                acc.matched += 4
+                kcalChange(4, c, T.KCAL_SMALL, minOffset = null, maxOffset = T.MAINT_MAX_OFFSET, acc) { from, to, delta ->
+                    "Siła spadła o ${pct(abs(sc!!))} w 4 tyg., a waga spada (${s2(wr)} kg/tydz.) — chronię mięśnie: podnoszę kalorie o $delta " +
+                        "(${s0(from)} → ${s0(to)} kcal względem TDEE)."
+                }?.let { acc.cands += Cand(it, Area.DIET, "Siła spada przy spadku wagi — podnoszę kalorie o ${it.deltaKcal}.") }
+                acc.advice += "Sprawdź adherence (białko ≥ 1,6 g/kg, regularne treningi) i sen — to najczęstsze przyczyny spadku siły."
+                if (r3) acc.advice += "Reguła M3 (waga spada 2 tygodnie) też się spełnia, ale M4 (ochrona mięśni) ma pierwszeństwo — jedna zmiana kalorii."
+            }
+            r2 -> {
+                acc.matched += 2
+                kcalChange(2, c, -T.KCAL_SMALL, minOffset = T.MAINT_MIN_OFFSET, maxOffset = null, acc) { from, to, delta ->
+                    "Waga rośnie od 2 tygodni (${s2(wr)} i ${s2(prev!!)} kg/tydz.), talia ${s1(w2)} cm — to nie jest utrzymanie. " +
+                        "Zmniejszam kalorie o ${abs(delta)} (${s0(from)} → ${s0(to)} kcal względem TDEE)."
+                }?.let { acc.cands += Cand(it, Area.DIET, "Waga i talia rosną przy utrzymaniu — zmniejszam kalorie o ${abs(it.deltaKcal)}.") }
+            }
+            r5 -> {
+                acc.matched += 5
+                if (r1) acc.matched += 1
+                acc.ideal = "Rekompozycja: biceps ${s1(b!!)} cm i klatka ${s1(ch!!)} cm rosną przy stabilnej talii (${s1(w2)} cm) — bez zmian."
+            }
+            r3 -> {
+                acc.matched += 3
+                kcalChange(3, c, T.KCAL_SMALL, minOffset = null, maxOffset = T.MAINT_MAX_OFFSET, acc) { from, to, delta ->
+                    "Waga spada od 2 tygodni (${s2(wr)} i ${s2(prev!!)} kg/tydz.), a siła nie rośnie (${s1(sc!! * 100)}%) — to nie jest utrzymanie. " +
+                        "Podnoszę kalorie o $delta (${s0(from)} → ${s0(to)} kcal względem TDEE)."
+                }?.let { acc.cands += Cand(it, Area.DIET, "Waga spada przy utrzymaniu, a siła nie rośnie — podnoszę kalorie o ${it.deltaKcal}.") }
+            }
+            r1 -> {
+                acc.matched += 1
+                acc.ideal = "Utrzymanie działa: waga ${s2(wr)} i ${s2(prev!!)} kg/tydz., talia ${s1(w2)} cm — bez zmian."
+            }
         }
     }
 
