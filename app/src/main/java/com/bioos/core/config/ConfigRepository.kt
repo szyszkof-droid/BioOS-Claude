@@ -71,7 +71,6 @@ class ConfigRepository(context: Context) {
             strengthRestGateBpm = prefs.getInt("strength_rest_gate_bpm", 118),
             hrAlertBpm = prefs.getInt("hr_alert_bpm", 155),
             voicePromptsEnabled = prefs.getBoolean("voice_prompts", true),
-            snoreThresholdDbfs = prefs.getFloat("snore_threshold_dbfs", -34.0f).toDouble(),
             aiProvider = provider,
             geminiModel = prefs.getString("gemini_model", "gemini-3.8-flash") ?: "gemini-3.8-flash",
             groqModel = prefs.getString("groq_model", "meta-llama/llama-4-scout-17b-16e-instruct") ?: "meta-llama/llama-4-scout-17b-16e-instruct",
@@ -93,7 +92,7 @@ class ConfigRepository(context: Context) {
             .putInt("strength_rest_gate_bpm", newConfig.strengthRestGateBpm)
             .putInt("hr_alert_bpm", newConfig.hrAlertBpm)
             .putBoolean("voice_prompts", newConfig.voicePromptsEnabled)
-            .putFloat("snore_threshold_dbfs", newConfig.snoreThresholdDbfs.toFloat())
+            .remove("snore_threshold_dbfs") // pozostałość po usuniętym SleepLab
             .remove("tapo_ip") // pozostałości po usuniętym module Tapo (w tym hasło kamery)
             .remove("tapo_user")
             .remove("tapo_pass")

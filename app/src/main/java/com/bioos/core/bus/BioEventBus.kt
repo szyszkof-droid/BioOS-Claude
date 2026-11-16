@@ -14,12 +14,6 @@ enum class SensorStatus {
     ERROR
 }
 
-enum class AudioEventType {
-    QUIET,
-    SNORE_CANDIDATE,
-    OTHER_SOUND
-}
-
 data class HeartRateSnapshot(
     val bpm: Int? = null,
     val rmssdMs: Double? = null,
@@ -57,22 +51,6 @@ data class StepSnapshot(
     val estimatedMetersToday: Double = 0.0
 )
 
-data class AudioSnapshot(
-    val active: Boolean = false,
-    val relativeDbfs: Double = -90.0,
-    val lowBandRatio: Double = 0.0,
-    val eventType: AudioEventType = AudioEventType.QUIET,
-    val timestampMs: Long = 0L,
-    val statusNote: String = "Nieaktywny"
-)
-
-data class CameraMotionSnapshot(
-    val status: SensorStatus = SensorStatus.DISCONNECTED,
-    val motionPercent: Float = 0f,
-    val timestampMs: Long = 0L,
-    val statusNote: String = "Nieaktywna"
-)
-
 class BioEventBus {
     private val _heartRate = MutableStateFlow(HeartRateSnapshot())
     val heartRate: StateFlow<HeartRateSnapshot> = _heartRate.asStateFlow()
@@ -82,12 +60,6 @@ class BioEventBus {
 
     private val _steps = MutableStateFlow(StepSnapshot())
     val steps: StateFlow<StepSnapshot> = _steps.asStateFlow()
-
-    private val _audio = MutableStateFlow(AudioSnapshot())
-    val audio: StateFlow<AudioSnapshot> = _audio.asStateFlow()
-
-    private val _cameraMotion = MutableStateFlow(CameraMotionSnapshot())
-    val cameraMotion: StateFlow<CameraMotionSnapshot> = _cameraMotion.asStateFlow()
 
     fun updateHeartRate(snapshot: HeartRateSnapshot) {
         _heartRate.value = snapshot
@@ -99,13 +71,5 @@ class BioEventBus {
 
     fun updateSteps(snapshot: StepSnapshot) {
         _steps.value = snapshot
-    }
-
-    fun updateAudio(snapshot: AudioSnapshot) {
-        _audio.value = snapshot
-    }
-
-    fun updateCameraMotion(snapshot: CameraMotionSnapshot) {
-        _cameraMotion.value = snapshot
     }
 }

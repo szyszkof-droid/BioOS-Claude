@@ -24,7 +24,6 @@ data class UserProfileConfig(
     val strengthRestGateBpm: Int = 118,
     val hrAlertBpm: Int = 155,
     val voicePromptsEnabled: Boolean = true,
-    val snoreThresholdDbfs: Double = -34.0,
     val aiProvider: AiProvider = AiProvider.GROQ,
     val geminiModel: String = "gemini-3.8-flash",
     val groqModel: String = "meta-llama/llama-4-scout-17b-16e-instruct",

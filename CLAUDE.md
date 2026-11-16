@@ -416,3 +416,15 @@ Profil → Dziś → Trening (z progresją) → Jedzenie/dziennik → Pomiary �
 
 V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3: mikro pełne, zegarki, integracje.
 
+
+## DECYZJE (użytkownik, 2026-11-16)
+1. Migracja Room: wiersze `SessionType.SLEEP` są usuwane (razem z telemetrią, kaskadowo).
+2. GpsTracker i CardioGps ZOSTAJĄ.
+3. SmartVoiceNote, BackgroundChatWake i PersistentBgChatTestCard ZOSTAJĄ bez zmian; RECORD_AUDIO zostaje
+   (typ FGS `microphone` i WAKE_LOCK też, bo BackgroundChatWake nagrywa w tle).
+4. (brak — numeracja zgodna z listą pytań z audytu; punkt 4 nie dotyczył decyzji.)
+5. Klucze AI: BYOK zostaje (EncryptedSharedPreferences) do czasu Supabase.
+6. `applicationId` bez zmian (`com.bioos.platform`); etykieta aplikacji = "BioOS".
+7. DI: ręczne (bez Hilt).
+8. Tapo i SleepLab usunięte w jednym kroku, ale w dwóch osobnych commitach (1a, 1b).
+9. Przed pierwszą migracją Room: eksport JSON danych użytkownika (backup).

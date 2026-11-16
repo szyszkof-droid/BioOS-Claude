@@ -33,7 +33,6 @@ android {
 
 dependencies {
     val roomVersion = "2.6.1"
-    val media3Version = "1.6.1"
 
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
@@ -54,7 +53,6 @@ dependencies {
     implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation("org.osmdroid:osmdroid-android:6.1.18")
 
-    implementation("androidx.media3:media3-exoplayer:$media3Version")
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.json:json:20240303")

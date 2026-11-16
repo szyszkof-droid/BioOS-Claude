@@ -2,7 +2,6 @@ package com.bioos.core.ai
 
 import android.graphics.Bitmap
 import android.util.Base64
-import com.bioos.core.bus.AudioEventType
 import com.bioos.core.bus.SensorStatus
 import com.bioos.core.config.AiProvider
 import com.bioos.core.config.UserProfileConfig
@@ -228,7 +227,6 @@ object AiPayloadBuilder {
                         val pts = runCatching { dao.getTelemetryForSession(ses.id) }.getOrDefault(emptyList())
                         val bpms = pts.mapNotNull { it.bpm }
                         sObj.put("lowestBpm", bpms.minOrNull() ?: JSONObject.NULL)
-                        sObj.put("snoreCandidates", pts.count { it.audioEventType == AudioEventType.SNORE_CANDIDATE.name })
                         sObj.put("hrSignalGaps", pts.count { it.hrStatus != SensorStatus.LIVE.name })
                     }
                 }

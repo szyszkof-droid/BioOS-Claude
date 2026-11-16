@@ -23,7 +23,6 @@ import androidx.compose.material.icons.automirrored.filled.BluetoothSearching
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MonitorWeight
-import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Settings
@@ -146,8 +145,7 @@ fun BioOsRootApp(app: BioOsApp) {
                         "strength" -> Icons.Default.FitnessCenter
                         "cardio_gps" -> Icons.AutoMirrored.Filled.DirectionsRun
                         "nutrition" -> Icons.Default.Restaurant
-                        "body_eval" -> Icons.Default.MonitorWeight
-                        else -> Icons.Default.NightsStay
+                        else -> Icons.Default.MonitorWeight
                     }
                     NavigationBarItem(selected = selectedTab == idx, onClick = { selectedTab = idx }, icon = { Icon(icon, contentDescription = mod.title) }, label = { Text(mod.title) })
                 }
@@ -240,7 +238,6 @@ fun SettingsScreen(configRepo: ConfigRepository) {
     var restGate by remember(config) { mutableStateOf(config.strengthRestGateBpm.toString()) }
     var hrAlert by remember(config) { mutableStateOf(config.hrAlertBpm.toString()) }
     var voiceEnabled by remember(config) { mutableStateOf(config.voicePromptsEnabled) }
-    var snoreDbfs by remember(config) { mutableStateOf(config.snoreThresholdDbfs.toString()) }
 
 
     var provider by remember(config) { mutableStateOf(config.aiProvider) }
@@ -298,8 +295,6 @@ fun SettingsScreen(configRepo: ConfigRepository) {
                 Button(onClick = { ttsTester.testSpeakNow() }, modifier = Modifier.fillMaxWidth()) { Text("Testuj polski glos") }
             }
         }
-
-        OutlinedTextField(value = snoreDbfs, onValueChange = { snoreDbfs = it }, label = { Text("Prog audio snu (dBFS, np. -34)") }, modifier = Modifier.fillMaxWidth())
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
         Text("Silnik AI (Groq Darmowy / Gemini / OpenAI)", style = MaterialTheme.typography.titleMedium)
@@ -386,7 +381,6 @@ fun SettingsScreen(configRepo: ConfigRepository) {
                     strengthRestGateBpm = restGate.toIntOrNull() ?: config.strengthRestGateBpm,
                     hrAlertBpm = hrAlert.toIntOrNull() ?: config.hrAlertBpm,
                     voicePromptsEnabled = voiceEnabled,
-                    snoreThresholdDbfs = snoreDbfs.replace(",", ".").toDoubleOrNull() ?: config.snoreThresholdDbfs,
                     aiProvider = provider,
                     geminiModel = geminiModel.ifBlank { "gemini-3.8-flash" },
                     groqModel = groqModel.ifBlank { "meta-llama/llama-4-scout-17b-16e-instruct" },

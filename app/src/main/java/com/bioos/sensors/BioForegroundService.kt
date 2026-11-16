@@ -1,26 +1,21 @@
 package com.bioos.sensors
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.Network
-import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
-import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.bioos.BioOsApp
 import com.bioos.core.ai.AiBridge
-import com.bioos.core.bus.AudioEventType
 import com.bioos.data.db.SessionType
 import com.bioos.data.db.TelemetryPointEntity
 import kotlinx.coroutines.CoroutineScope
@@ -42,8 +37,6 @@ class BioForegroundService : Service() {
         const val ACTION_STOP_BLE = "com.bioos.action.STOP_BLE"
         const val ACTION_START_GPS = "com.bioos.action.START_GPS"
         const val ACTION_STOP_GPS = "com.bioos.action.STOP_GPS"
-        const val ACTION_START_SLEEP = "com.bioos.action.START_SLEEP"
-        const val ACTION_STOP_SLEEP = "com.bioos.action.STOP_SLEEP"
         const val EXTRA_SESSION_ID = "extra_session_id"
     }
 
@@ -51,17 +44,11 @@ class BioForegroundService : Service() {
     private lateinit var polarManager: PolarH9Manager
     private lateinit var gpsManager: GpsTrackerManager
     private lateinit var stepManager: StepCounterManager
-    private lateinit var audioAnalyzer: AudioSleepAnalyzer
     private lateinit var voiceHelper: VoiceCueHelper
     private val aiBridge = AiBridge()
 
-    private var wakeLock: PowerManager.WakeLock? = null
-    private var wifiLock: WifiManager.WifiLock? = null
-
     private var activeCardioSessionId: Long? = null
-    private var activeSleepSessionId: Long? = null
     private var cardioLoggerJob: Job? = null
-    private var sleepLoggerJob: Job? = null
     private var liveHrCoachJob: Job? = null
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
@@ -87,7 +74,6 @@ class BioForegroundService : Service() {
         polarManager = PolarH9Manager(this, app.eventBus, serviceScope)
         gpsManager = GpsTrackerManager(this, app.eventBus)
         stepManager = StepCounterManager(this, app.eventBus)
-        audioAnalyzer = AudioSleepAnalyzer(this, app.eventBus, serviceScope)
         voiceHelper = VoiceCueHelper(this)
 
         stepManager.start()
@@ -99,10 +85,6 @@ class BioForegroundService : Service() {
         }
 
         serviceScope.launch {
-            val activeSleep = app.database.bioDao().getActiveSession(SessionType.SLEEP)
-            if (activeSleep != null && activeSleepSessionId == null) {
-                startSleepMonitoringInternal(activeSleep.id)
-            }
             val activeGps = app.database.bioDao().getActiveSession(SessionType.CARDIO_GPS)
             if (activeGps != null && activeCardioSessionId == null) {
                 activeCardioSessionId = activeGps.id
@@ -110,42 +92,6 @@ class BioForegroundService : Service() {
                 startCardioTelemetryLogger(activeGps.id)
             }
         }
-    }
-
-    @SuppressLint("WakelockTimeout")
-    private fun acquireNightLocks() {
-        runCatching {
-            if (wakeLock?.isHeld != true) {
-                val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
-                wakeLock = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BIOGem:NightSleepLock")?.apply {
-                    setReferenceCounted(false)
-                    acquire(12 * 60 * 60 * 1000L)
-                }
-            }
-            if (wifiLock?.isHeld != true) {
-                val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
-                wifiLock = wm?.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "BIOGem:NightWifiLock")?.apply {
-                    setReferenceCounted(false)
-                    acquire()
-                }
-            }
-        }
-    }
-
-    private fun releaseNightLocks() {
-        runCatching {
-            if (wakeLock?.isHeld == true) wakeLock?.release()
-            if (wifiLock?.isHeld == true) wifiLock?.release()
-        }
-    }
-
-    private fun startSleepMonitoringInternal(sid: Long) {
-        val app = application as BioOsApp
-        activeSleepSessionId = sid
-        acquireNightLocks()
-        polarManager.startScanAndConnect()
-        audioAnalyzer.startMonitoring { app.configRepository.config.value.snoreThresholdDbfs }
-        startSleepTimelineLogger(sid)
     }
 
     private fun startLiveHrVoiceWatcher() {
@@ -234,19 +180,6 @@ class BioForegroundService : Service() {
                 cardioLoggerJob?.cancel()
                 gpsManager.stopTracking()
             }
-
-            ACTION_START_SLEEP -> {
-                val sid = intent.getLongExtra(EXTRA_SESSION_ID, -1L)
-                if (sid > 0L) {
-                    startSleepMonitoringInternal(sid)
-                }
-            }
-            ACTION_STOP_SLEEP -> {
-                activeSleepSessionId = null
-                sleepLoggerJob?.cancel()
-                audioAnalyzer.stopMonitoring()
-                releaseNightLocks()
-            }
         }
         return START_STICKY
     }
@@ -278,35 +211,6 @@ class BioForegroundService : Service() {
         }
     }
 
-    private fun startSleepTimelineLogger(sessionId: Long) {
-        sleepLoggerJob?.cancel()
-        val app = application as BioOsApp
-        sleepLoggerJob = serviceScope.launch {
-            while (isActive && activeSleepSessionId == sessionId) {
-                delay(5000L)
-                val hr = app.eventBus.heartRate.value
-                val aud = app.eventBus.audio.value
-                val freshBpm = if (hr.isFresh()) hr.bpm else null
-
-                if (!aud.active) {
-                    audioAnalyzer.startMonitoring { app.configRepository.config.value.snoreThresholdDbfs }
-                }
-
-                app.database.bioDao().insertTelemetryPoint(
-                    TelemetryPointEntity(
-                        sessionId = sessionId,
-                        timestampMs = System.currentTimeMillis(),
-                        bpm = freshBpm,
-                        rmssdMs = hr.rmssdMs,
-                        hrStatus = hr.status.name,
-                        audioDbfs = if (aud.active) aud.relativeDbfs else null,
-                        audioEventType = if (aud.active && aud.eventType != AudioEventType.QUIET) aud.eventType.name else null
-                    )
-                )
-            }
-        }
-    }
-
     private fun hasBleConnectPermission(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
@@ -323,18 +227,15 @@ class BioForegroundService : Service() {
     }
 
     override fun onDestroy() {
-        releaseNightLocks()
         runCatching {
             val cm = getSystemService(ConnectivityManager::class.java)
             cm?.unregisterNetworkCallback(networkCallback)
         }
         liveHrCoachJob?.cancel()
         cardioLoggerJob?.cancel()
-        sleepLoggerJob?.cancel()
         stepManager.stop()
         polarManager.disconnect()
         gpsManager.stopTracking()
-        audioAnalyzer.stopMonitoring()
         voiceHelper.shutdown()
         serviceScope.cancel()
         super.onDestroy()

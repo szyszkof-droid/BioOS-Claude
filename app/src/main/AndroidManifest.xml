@@ -35,9 +35,8 @@
     <application
         android:name=".BioOsApp"
         android:allowBackup="false"
-        android:label="BIOGem PRO"
-        android:theme="@android:style/Theme.Material.NoActionBar"
-        android:usesCleartextTraffic="true">
+        android:label="BioOS"
+        android:theme="@android:style/Theme.Material.NoActionBar">
 
         <activity
             android:name=".MainActivity"
