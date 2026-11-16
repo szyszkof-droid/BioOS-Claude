@@ -436,7 +436,7 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
 
 12. Seria wagi = tabela `weight_log` (jeden wpis na dzień) — JEDYNE źródło wagi dla trendu i TDEE. Wpisy: szybki wpis na ekranie
     Dieta, zapis pomiarów ciała, zmiana wagi w Profilu i onboarding. `user_profile.weightKg` zawsze = najnowszy wpis serii.
-    `body_metrics.weightKg` to tylko migawka z chwili pomiaru obwodów (audyt w BodyEval, Siła i payload AI czytają ją do kroku 6).
+    `body_metrics.weightKg` to tylko migawka z chwili pomiaru obwodów (od kroku 6 tabela jest archiwum — patrz decyzja 16).
 13. Adaptacyjny cel kcal (`domain/nutrition/AdaptiveCalories`, parametry w `AdaptiveParams`): TDEE = średnie spożycie − bilans z trendu
     wagi (7 dni vs poprzednie 7, 7700 kcal/kg), mieszane z wzorem (max 90% danych). Dane: ≥14 dni wagi w 21 dniach (min. 3 w każdym
     z dwóch ostatnich tygodni), ≥10 pełnych dni jedzenia (≥1000 kcal) z 14 i ≥70% dni; inaczej cel z wzoru ("za mało danych").
@@ -453,6 +453,21 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
     Mesocycle (4–6 tyg. narastania + deload ok. 45%, automatyczny przy RPE↑ i sile↓ w ≥50% ćwiczeń od 3. tygodnia bloku), PlanGenerator (Full Body / Góra-Dół /
     Push-Pull-Nogi + Góra-Dół, każda grupa min. 2 dni). Plan i blok zapisuje WYŁĄCZNIE `TrainingService` (Room: training_plan, plan_day, plan_item, training_block).
     Plan powstaje dopiero po kliknięciu; zmiana profilu oznacza go jako nieaktualny, bez nadpisywania edycji. e1RM tylko do wykresów.
+16. Pomiary ciała (Room v14, `body_measurements`, jeden na dzień): każdy obwód mierzony 2x → średnia (`domain/body`); zakresy i walidacja w `MeasurementRules`.
+    Zdjęcia przód/bok/tył tylko w prywatnym katalogu aplikacji (FileProvider, nie galeria). Waga NADAL tylko przez `weight_log`.
+    Stara `body_metrics` zostaje jako archiwum (zmigrowana kopiowaniem, nigdzie nie czytana/zapisywana).
+17. Tygodniowa Korekta = czysta funkcja `domain/checkin/WeeklyCorrection.decide(Signals, CorrectionContext)`: reguły 1–5 (masa) i 6–9 (redukcja) z sekcji
+    TYGODNIOWA KOREKTA; bezpieczeństwo > adherence > reguły; min. 2 tyg. trendu; kcal najwyżej raz na 7 dni (`AdaptiveCalories.changeAllowed`);
+    adherence <70% → najpierw adherence; HRV spada 2 tyg. + sen <6 h → deload; max 2 zmiany; brak danych → „za mało danych”.
+    Brak danych o adherence diety = blokada zmian (nieznane ≠ dobre). Reguła HRV/sen jest nieaktywna bez pomiarów HRV i podanego snu.
+    Dla celu UTRZYMANIE nie ma zatwierdzonych reguł — raport mówi to wprost (propozycje reguł czekają na decyzję użytkownika).
+18. Wykonanie zaakceptowanej zmiany idzie WYŁĄCZNIE istniejącymi mechanizmami: kalorie → nadpisanie naddatku/deficytu (`calorieAdjustmentKcal`)
+    czytane przez `CalorieTargetService`/`AdaptiveCalories`; objętość → `volume_adjustment` (Room v15) czytane przez planer (max +4 serie/grupę);
+    deload → `Mesocycle.forceDeload`. Raporty w `checkin_report` (jeden na tydzień, poniedziałek = klucz); po decyzji raport jest zamrożony.
+    Kroki są tylko zaleceniem (aplikacja nie ma docelowej liczby kroków).
+19. Przypomnienie niedzielne 08:00: AlarmManager (dokładny po zgodzie „Alarmy i przypomnienia”, inaczej niedokładny) + zapas WorkManager,
+    jedno powiadomienie (dedup po dniu), odtwarzanie po restarcie/zmianie czasu. Zgodę na powiadomienia prosimy w kontekście (Android 13+).
+    Autostartu vivo nie da się sprawdzić z kodu — jest tylko instrukcja i skróty do ustawień.
 
 ## ZROBIONE KROKI (hashe commitów w `git log`)
 | Krok | Commit | Co |
@@ -472,6 +487,11 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
 | 5b | `5767a61` | progresja (double progression), objętość, blok i deload, detektor przemęczenia |
 | 5c | `eedbc32` | generator planu, plan w Room (v13), TrainingService |
 | 5d | `ab054c4` | ekran Siła: trening dnia z planu, uzasadnienie ciężaru, „Czuję się słabiej”, timer przerw |
+| 6a | `816ba6c` | pełne pomiary ciała (Room v14), zdjęcia prywatne, wykresy trendu, ekran Ciało |
+| Fix 3 | `2e6622c` | wyścig przy starcie ProfileRepository (init przed polem) |
+| 6b | `1e23310` | algorytm Tygodniowej Korekty (domain, reguły 1–9 + bezpieczeństwo, testy) |
+| 6c | `4ccdd41` | ekran Check-in, raporty w Room (v15), wykonanie zmian istniejącymi mechanizmami |
+| 6d | `ecc1683` | przypomnienia niedzielne (alarm + WorkManager), instrukcja vivo |
 
 Poprzedzające (przed krokiem 0): `f6b3578` baseline, `dff8f36` infrastruktura testów + `domain/` (EnergyMath, HeartRateZones).
 Zasady wyniesione z błędów kroku 3: logika kliknięcia i zapisu w testowalnych klasach (nie w Composable); jedno źródło prawdy
