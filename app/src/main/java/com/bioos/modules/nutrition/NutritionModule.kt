@@ -35,7 +35,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.bioos.core.ai.AiBridge
-import com.bioos.core.ai.AiPayloadBuilder
+import com.bioos.core.ai.OfflineMeals
 import com.bioos.core.ai.ChatGoalContext
 import com.bioos.core.ai.GeneratedDayMeal
 import com.bioos.core.ai.GeneratedFullDayMenu
@@ -89,7 +89,7 @@ class NutritionModule : BioModule {
         val config by configRepo.config.collectAsState()
         val profile = profileRepo.collectProfile() ?: return
         val steps by bus.steps.collectAsState()
-        val aiBridge = remember { AiBridge() }
+        val aiBridge = remember { AiBridge.create(configRepo) }
 
         val todayKey = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
         val todayLogs by dao.observeNutritionForDay(todayKey).collectAsState(initial = emptyList())
@@ -372,7 +372,7 @@ class NutritionModule : BioModule {
                                 Button(onClick = {
                                     val grams = pText.toIntOrNull() ?: 200
                                     scope.launch {
-                                        val log = AiPayloadBuilder.createPortionLogFromSavedDish(todayKey, dish, grams)
+                                        val log = OfflineMeals.createPortionLogFromSavedDish(todayKey, dish, grams)
                                         dao.insertNutritionLog(log)
                                         statusMessage = "Dodano do dzisiejszych: ${log.mealDescription} (${log.calories} kcal)"
                                         subTab = 0

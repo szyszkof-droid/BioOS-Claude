@@ -69,7 +69,7 @@ class BioOsApp : Application() {
 
     // Kroki i synchronizacja posiłków żyją w procesie aplikacji — nie potrzebują serwisu pierwszoplanowego.
     private var stepManager: StepCounterManager? = null
-    private val aiBridge = AiBridge()
+    private val aiBridge by lazy { AiBridge.create(configRepository) }
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             appScope.launch {

@@ -223,7 +223,7 @@ fun AiCoachScreen(dao: BioDao, configRepo: ConfigRepository, profileRepo: Profil
     LaunchedEffect(profile) { calorieTargets.refresh() }
     val steps by bus.steps.collectAsState()
     val hr by bus.heartRate.collectAsState()
-    val bridge = remember { AiBridge() }
+    val bridge = remember { AiBridge.create(configRepo) }
 
     var question by remember { mutableStateOf("Ocen moje tempo przyrostu masy/obwodow, tetno spoczynkowe, regeneracje HRR60 na silowni i dzisiejsza diete. Co korygujemy?") }
     var jsonPreview by remember { mutableStateOf("") }
@@ -273,7 +273,7 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository)
     val scope = rememberCoroutineScope()
     val config by configRepo.config.collectAsState()
     val profile = profileRepo.collectProfile() ?: return
-    val aiBridge = remember { AiBridge() }
+    val aiBridge = remember { AiBridge.create(configRepo) }
     val ttsTester = remember { VoiceCueHelper(context) }
     var ttsNote by remember { mutableStateOf("Sprawdzanie silnika mowy...") }
     var plVoices by remember { mutableStateOf<List<String>>(emptyList()) }

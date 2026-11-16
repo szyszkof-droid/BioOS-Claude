@@ -1,0 +1,132 @@
+package com.bioos.core.ai
+
+import com.bioos.core.config.AiProvider
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+/**
+ * Wywołania HTTP do dostawców AI (Gemini, Groq, OpenAI). Nazwy modeli NIE są wpisane w kodzie — zawsze przychodzą z ustawień użytkownika;
+ * pusta nazwa to jawny błąd z komunikatem, a nie cichy domyślny model.
+ *
+ * @param backupGroqModel nazwa modelu Groq używana przy zapasowym kluczu Groq (z ustawień użytkownika)
+ */
+class AiProviders(private val backupGroqModel: () -> String = { "" }) {
+
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(25, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)
+        .build()
+
+    /** Główny klucz najpierw; gdy zawiedzie (lub go nie ma) — zapasowy klucz Groq. */
+    fun callWithGroqBackup(
+        provider: AiProvider, model: String, primaryKey: String, backupGroqKey: String, instructions: String, prompt: String, forceJson: Boolean
+    ): Result<String> {
+        if (primaryKey.isNotBlank()) {
+            val res = callProviderText(provider, model, primaryKey.trim(), instructions, prompt, forceJson)
+            if (res.isSuccess) return res
+        }
+        if (backupGroqKey.isNotBlank()) {
+            return callGroq(backupGroqModel(), backupGroqKey.trim(), instructions, prompt, forceJson)
+        }
+        return Result.failure(IllegalStateException("Brak aktywnego klucza lub limit wyczerpany."))
+    }
+
+    fun callProviderText(provider: AiProvider, model: String, apiKey: String, instructions: String, prompt: String, forceJson: Boolean): Result<String> = when (provider) {
+        AiProvider.GEMINI -> callGemini(model, apiKey, instructions, prompt, forceJson)
+        AiProvider.GROQ -> callGroq(model, apiKey, instructions, prompt, forceJson)
+        AiProvider.OPENAI -> callOpenAiResponses(model, apiKey, instructions, prompt)
+    }
+
+    /** Wywołanie ze zdjęciem modelem wybranym przez użytkownika (model musi obsługiwać obraz — to jego wybór). */
+    fun callVision(provider: AiProvider, model: String, apiKey: String, prompt: String, base64Jpeg: String): Result<String> = when (provider) {
+        AiProvider.GEMINI -> callGeminiVision(model, apiKey, prompt, base64Jpeg)
+        AiProvider.GROQ -> callGroqVision(model, apiKey, prompt, base64Jpeg)
+        AiProvider.OPENAI -> callOpenAiVision(model, apiKey, prompt, base64Jpeg)
+    }
+
+    fun callGroqBackupVision(apiKey: String, prompt: String, base64Jpeg: String): Result<String> = callGroqVision(backupGroqModel(), apiKey, prompt, base64Jpeg)
+
+    private fun requireModel(model: String, provider: String): String? = model.trim().ifBlank { null }
+
+    private fun missingModel(providerName: String): Result<String> =
+        Result.failure(IllegalStateException("Nie wpisano nazwy modelu dla $providerName — dodaj ją w Ustawieniach (lista modeli AI)."))
+
+    private fun executePost(url: String, headerName: String, headerVal: String, payload: JSONObject): Result<String> = runCatching {
+        val req = Request.Builder().url(url).addHeader(headerName, headerVal)
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(req).execute().use { resp ->
+            val body = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) error("HTTP ${resp.code}: $body")
+            body
+        }
+    }
+
+    private fun callGroq(model: String, apiKey: String, instructions: String, prompt: String, forceJson: Boolean): Result<String> {
+        val m = requireModel(model, "Groq") ?: return missingModel("Groq")
+        val msgs = JSONArray()
+            .put(JSONObject().put("role", "system").put("content", instructions))
+            .put(JSONObject().put("role", "user").put("content", prompt))
+        val payload = JSONObject()
+            .put("model", m)
+            .put("messages", msgs)
+            .put("temperature", 0.1)
+        if (forceJson) {
+            payload.put("response_format", JSONObject().put("type", "json_object"))
+        }
+        return executePost("https://api.groq.com/openai/v1/chat/completions", "Authorization", "Bearer $apiKey", payload).map { AiParsers.extractChatCompletionText(it) }
+    }
+
+    private fun callGroqVision(model: String, apiKey: String, prompt: String, base64Jpeg: String): Result<String> {
+        val m = requireModel(model, "Groq") ?: return missingModel("Groq")
+        val contentArr = JSONArray()
+            .put(JSONObject().put("type", "text").put("text", prompt))
+            .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$base64Jpeg")))
+        val msgs = JSONArray().put(JSONObject().put("role", "user").put("content", contentArr))
+        val payload = JSONObject()
+            .put("model", m)
+            .put("messages", msgs)
+            .put("temperature", 0.1)
+        return executePost("https://api.groq.com/openai/v1/chat/completions", "Authorization", "Bearer $apiKey", payload).map { AiParsers.extractChatCompletionText(it) }
+    }
+
+    private fun callGemini(model: String, apiKey: String, instructions: String, prompt: String, forceJson: Boolean): Result<String> {
+        val m = requireModel(model, "Gemini") ?: return missingModel("Google Gemini")
+        val payload = JSONObject().apply {
+            put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", instructions))))
+            put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
+            if (forceJson) {
+                put("generationConfig", JSONObject().put("responseMimeType", "application/json"))
+            }
+        }
+        return executePost("https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent", "x-goog-api-key", apiKey, payload).map { AiParsers.extractGeminiText(it) }
+    }
+
+    private fun callGeminiVision(model: String, apiKey: String, prompt: String, base64Jpeg: String): Result<String> {
+        val m = requireModel(model, "Gemini") ?: return missingModel("Google Gemini")
+        val parts = JSONArray().put(JSONObject().put("text", prompt))
+            .put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", base64Jpeg)))
+        val payload = JSONObject()
+            .put("contents", JSONArray().put(JSONObject().put("parts", parts)))
+            .put("generationConfig", JSONObject().put("responseMimeType", "application/json"))
+        return executePost("https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent", "x-goog-api-key", apiKey, payload).map { AiParsers.extractGeminiText(it) }
+    }
+
+    private fun callOpenAiResponses(model: String, apiKey: String, instructions: String, prompt: String): Result<String> {
+        val m = requireModel(model, "OpenAI") ?: return missingModel("OpenAI")
+        val payload = JSONObject().put("model", m).put("instructions", instructions).put("input", prompt).put("store", false)
+        return executePost("https://api.openai.com/v1/responses", "Authorization", "Bearer $apiKey", payload).map { AiParsers.extractOpenAiText(it) }
+    }
+
+    private fun callOpenAiVision(model: String, apiKey: String, prompt: String, base64Jpeg: String): Result<String> {
+        val m = requireModel(model, "OpenAI") ?: return missingModel("OpenAI")
+        val contentArr = JSONArray().put(JSONObject().put("type", "input_text").put("text", prompt))
+            .put(JSONObject().put("type", "input_image").put("image_url", "data:image/jpeg;base64,$base64Jpeg"))
+        val payload = JSONObject().put("model", m).put("input", JSONArray().put(JSONObject().put("role", "user").put("content", contentArr))).put("store", false)
+        return executePost("https://api.openai.com/v1/responses", "Authorization", "Bearer $apiKey", payload).map { AiParsers.extractOpenAiText(it) }
+    }
+}

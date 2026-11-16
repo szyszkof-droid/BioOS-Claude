@@ -1,0 +1,209 @@
+package com.bioos.core.ai
+
+import com.bioos.data.db.NutritionLogEntity
+import com.bioos.data.db.SavedDishEntity
+import org.json.JSONObject
+import kotlin.math.roundToInt
+
+/**
+ * Parsery odpowiedzi modeli (czyste funkcje, bez sieci i Androida — testowane w JUnit).
+ * Zachowanie jest identyczne jak w poprzedniej wersji `AiBridge`: błąd parsowania = null (wywołujący ma fallback).
+ * Wartości odżywcze to SZACUNKI modelu — oznaczanie źródła i potwierdzanie jest po stronie wywołującego.
+ */
+object AiParsers {
+
+    /** Obiekt JSON od pierwszego „{” do ostatniego „}” (modele lubią owijać JSON w tekst/markdown). Rzuca wyjątek, gdy nie ma nawiasów. */
+    fun extractJsonObject(raw: String): JSONObject {
+        val start = raw.indexOf('{'); val end = raw.lastIndexOf('}')
+        return JSONObject(raw.substring(start, end + 1))
+    }
+
+    /** Liczba z pola JSON: liczba, tekst z liczbą („ok. 350 kcal”, przecinek dziesiętny) albo [defaultVal]. */
+    fun extractNum(j: JSONObject, key: String, defaultVal: Double = 0.0): Double {
+        val anyVal = j.opt(key) ?: return defaultVal
+        if (anyVal is Number) return anyVal.toDouble()
+        val str = anyVal.toString()
+        val match = Regex("(\\d+(?:[.,]\\d+)?)").find(str)?.groupValues?.get(1)?.replace(",", ".")
+        return match?.toDoubleOrNull() ?: defaultVal
+    }
+
+    /** Pojedynczy posiłek z JSON modelu (pola calories/kcal, makro, mikro). null = nie da się rozpoznać odpowiedzi. */
+    fun parseNutritionJsonOrNull(dayKey: String, fallbackTitle: String, raw: String, nowMs: Long = System.currentTimeMillis()): NutritionLogEntity? = runCatching {
+        val candidateJson = Regex("\\{[^{}]*\"calories\"[^{}]*\\}", RegexOption.DOT_MATCHES_ALL)
+            .find(raw)?.value
+            ?: run {
+                val start = raw.indexOf('{'); val end = raw.lastIndexOf('}')
+                if (start >= 0 && end > start) raw.substring(start, end + 1) else return null
+            }
+
+        val j = JSONObject(candidateJson)
+        val aiTitle = j.optString("mealName", "").trim()
+        val title = when {
+            aiTitle.isNotEmpty() -> aiTitle
+            fallbackTitle.isNotBlank() -> fallbackTitle.trim()
+            else -> "Posilek"
+        }
+        val cal = extractNum(j, "calories", extractNum(j, "kcal", -1.0)).roundToInt()
+        if (cal < 0) return null
+
+        NutritionLogEntity(
+            dayKey = dayKey, timestampMs = nowMs, mealDescription = title,
+            calories = cal,
+            proteinG = extractNum(j, "proteinG").roundToInt(),
+            fatG = extractNum(j, "fatG").roundToInt(),
+            carbsG = extractNum(j, "carbsG").roundToInt(),
+            fiberG = extractNum(j, "fiberG").roundToInt(),
+            potassiumMg = extractNum(j, "potassiumMg").roundToInt(),
+            magnesiumMg = extractNum(j, "magnesiumMg").roundToInt(),
+            sodiumMg = extractNum(j, "sodiumMg").roundToInt(),
+            zincMg = extractNum(j, "zincMg").toFloat(),
+            seleniumMcg = extractNum(j, "seleniumMcg").roundToInt(),
+            vitaminDIu = extractNum(j, "vitaminDIu").roundToInt(),
+            omega3Mg = extractNum(j, "omega3Mg").roundToInt(),
+            needsAiSync = false
+        )
+    }.getOrNull()
+
+    /** Tablica „meals” z całodziennej rozmowy → lista wpisów. null = błąd; pusta lista jest poprawnym wynikiem. */
+    fun parseMealsArray(dayKey: String, raw: String, nowMs: Long = System.currentTimeMillis()): List<NutritionLogEntity>? = runCatching {
+        val j = extractJsonObject(raw)
+        val arr = j.getJSONArray("meals")
+        val out = mutableListOf<NutritionLogEntity>()
+        for (i in 0 until arr.length()) {
+            val m = arr.getJSONObject(i)
+            out.add(
+                NutritionLogEntity(
+                    dayKey = dayKey,
+                    timestampMs = nowMs + i,
+                    mealDescription = m.optString("mealName", "Posiłek z czatu #${i + 1}"),
+                    calories = extractNum(m, "calories", 400.0).roundToInt(),
+                    proteinG = extractNum(m, "proteinG", 25.0).roundToInt(),
+                    fatG = extractNum(m, "fatG", 12.0).roundToInt(),
+                    carbsG = extractNum(m, "carbsG", 40.0).roundToInt(),
+                    fiberG = extractNum(m, "fiberG", 4.0).roundToInt(),
+                    potassiumMg = extractNum(m, "potassiumMg", 500.0).roundToInt(),
+                    magnesiumMg = extractNum(m, "magnesiumMg", 60.0).roundToInt(),
+                    sodiumMg = extractNum(m, "sodiumMg", 250.0).roundToInt(),
+                    zincMg = extractNum(m, "zincMg", 2.0).toFloat(),
+                    seleniumMcg = extractNum(m, "seleniumMcg", 15.0).roundToInt(),
+                    vitaminDIu = extractNum(m, "vitaminDIu", 10.0).roundToInt(),
+                    omega3Mg = extractNum(m, "omega3Mg", 50.0).roundToInt(),
+                    needsAiSync = false
+                )
+            )
+        }
+        out
+    }.getOrNull()
+
+    /** Wynik analizy sesji kuchennej. null = błąd parsowania (wywołujący używa szacunku offline). */
+    fun parseKitchenExtraction(raw: String, rawTranscript: String): KitchenExtractionResult? = runCatching {
+        val j = extractJsonObject(raw)
+        val cleanIng = j.optString("cleanedIngredients", j.optString("mealName", rawTranscript)).trim()
+        val dishTitle = j.optString("suggestedDishName", "Danie z kuchni").trim().ifEmpty { "Danie z kuchni" }
+        val totG = extractNum(j, "totalWeightGrams", 350.0).roundToInt().coerceAtLeast(30)
+        KitchenExtractionResult(
+            suggestedDishName = dishTitle,
+            cleanedIngredients = cleanIng,
+            totalWeightGrams = totG,
+            calories = extractNum(j, "calories", 400.0).roundToInt(),
+            proteinG = extractNum(j, "proteinG", 25.0).roundToInt(),
+            fatG = extractNum(j, "fatG", 12.0).roundToInt(),
+            carbsG = extractNum(j, "carbsG", 40.0).roundToInt(),
+            fiberG = extractNum(j, "fiberG", 4.0).roundToInt(),
+            potassiumMg = extractNum(j, "potassiumMg", 500.0).roundToInt(),
+            magnesiumMg = extractNum(j, "magnesiumMg", 60.0).roundToInt(),
+            sodiumMg = extractNum(j, "sodiumMg", 250.0).roundToInt(),
+            zincMg = extractNum(j, "zincMg", 2.0).toFloat(),
+            seleniumMcg = extractNum(j, "seleniumMcg", 18.0).roundToInt(),
+            vitaminDIu = extractNum(j, "vitaminDIu", 20.0).roundToInt(),
+            omega3Mg = extractNum(j, "omega3Mg", 80.0).roundToInt()
+        )
+    }.getOrNull()
+
+    /** Kroki przepisu z tablicy „steps” (puste teksty pomijane). null = błąd parsowania; pusta lista = model nie zwrócił kroków. */
+    fun parseRecipeSteps(raw: String): List<String>? = runCatching {
+        val arr = extractJsonObject(raw).getJSONArray("steps")
+        val list = mutableListOf<String>()
+        for (i in 0 until arr.length()) {
+            val s = arr.optString(i).trim()
+            if (s.isNotEmpty()) list.add(s)
+        }
+        list.toList()
+    }.getOrNull()
+
+    /** Jadłospis dnia z JSON modelu. null = błąd lub pusta lista posiłków. */
+    fun parseFullDayMenu(raw: String, isVegetarian: Boolean): GeneratedFullDayMenu? = runCatching {
+        val j = extractJsonObject(raw)
+        val arr = j.getJSONArray("meals")
+        val list = mutableListOf<GeneratedDayMeal>()
+        for (i in 0 until arr.length()) {
+            val m = arr.getJSONObject(i)
+            list.add(
+                GeneratedDayMeal(
+                    slot = m.optString("slot", "Posilek ${i + 1}"),
+                    title = m.optString("title", "Posilek"),
+                    ingredients = m.optString("ingredients", ""),
+                    calories = extractNum(m, "calories", 600.0).roundToInt(),
+                    proteinG = extractNum(m, "proteinG", 35.0).roundToInt(),
+                    fatG = extractNum(m, "fatG", 18.0).roundToInt(),
+                    carbsG = extractNum(m, "carbsG", 65.0).roundToInt(),
+                    potassiumMg = extractNum(m, "potassiumMg", 800.0).roundToInt(),
+                    magnesiumMg = extractNum(m, "magnesiumMg", 100.0).roundToInt(),
+                    zincMg = extractNum(m, "zincMg", 3.5).toFloat(),
+                    seleniumMcg = extractNum(m, "seleniumMcg", 20.0).roundToInt()
+                )
+            )
+        }
+        if (list.isEmpty()) error("Pusta lista posilkow")
+        GeneratedFullDayMenu(isVegetarian = isVegetarian, meals = list, shoppingList = j.optString("shoppingList", ""))
+    }.getOrNull()
+
+    /** Własne danie (sumy dla całości). Waga podana przez użytkownika ma pierwszeństwo przed wagą z modelu. null = błąd parsowania. */
+    fun parseSavedDish(raw: String, dishName: String, ingredientsText: String, explicitTotalGrams: Int?): SavedDishEntity? = runCatching {
+        val j = extractJsonObject(raw)
+        val aiGrams = extractNum(j, "totalWeightGrams", 400.0).roundToInt().coerceAtLeast(50)
+        val finalGrams = explicitTotalGrams?.takeIf { it > 0 } ?: aiGrams
+        SavedDishEntity(
+            dishName = dishName.trim().ifEmpty { "Moje Danie" },
+            ingredientsSummary = j.optString("cleanIngredients", ingredientsText.trim()),
+            totalWeightGrams = finalGrams,
+            totalCalories = extractNum(j, "calories", 500.0).roundToInt(),
+            totalProteinG = extractNum(j, "proteinG", 30.0).roundToInt(),
+            totalFatG = extractNum(j, "fatG", 15.0).roundToInt(),
+            totalCarbsG = extractNum(j, "carbsG", 50.0).roundToInt(),
+            totalFiberG = extractNum(j, "fiberG", 5.0).roundToInt(),
+            totalPotassiumMg = extractNum(j, "potassiumMg", 600.0).roundToInt(),
+            totalMagnesiumMg = extractNum(j, "magnesiumMg", 80.0).roundToInt(),
+            totalZincMg = extractNum(j, "zincMg", 2.5).toFloat(),
+            totalSeleniumMcg = extractNum(j, "seleniumMcg", 20.0).roundToInt()
+        )
+    }.getOrNull()
+
+    /** Tekst z odpowiedzi OpenAI Responses (output[].content[].output_text), z awaryjnym polem output_text. */
+    fun extractOpenAiText(body: String): String {
+        val json = JSONObject(body)
+        val sb = StringBuilder()
+        val output = json.optJSONArray("output")
+        if (output != null) {
+            for (i in 0 until output.length()) {
+                val item = output.optJSONObject(i) ?: continue
+                if (item.optString("type") == "message") {
+                    val content = item.optJSONArray("content") ?: continue
+                    for (j in 0 until content.length()) {
+                        val part = content.optJSONObject(j) ?: continue
+                        if (part.optString("type") == "output_text") sb.append(part.optString("text"))
+                    }
+                }
+            }
+        }
+        return sb.toString().ifBlank { json.optString("output_text", "Brak odpowiedzi.") }
+    }
+
+    /** Tekst z odpowiedzi Groq/OpenAI chat completions. */
+    fun extractChatCompletionText(body: String): String =
+        JSONObject(body).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
+
+    /** Tekst z odpowiedzi Gemini generateContent. */
+    fun extractGeminiText(body: String): String =
+        JSONObject(body).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
+}

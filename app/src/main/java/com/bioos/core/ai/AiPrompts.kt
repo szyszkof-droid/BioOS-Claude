@@ -1,0 +1,133 @@
+package com.bioos.core.ai
+
+import java.util.Locale
+
+/**
+ * Wszystkie prompty wysyłane do dostawców AI w jednym miejscu (treści bez zmian względem poprzedniej wersji).
+ * Zasada projektu: liczby celów (kcal, białko) wylicza KOD i podaje modelowi; model ich nie liczy z głowy.
+ * Wartości odżywcze zwracane przez model to SZACUNEK do potwierdzenia przez użytkownika (patrz `EstimateSource`).
+ */
+object AiPrompts {
+
+    val kitchenFilterRule = "FILTR KUCHENNY: Uzytkownik dyktuje podczas gotowania. " +
+        "1. CALKOWICIE ODFILTRUJ wtracenia do innych osob i zdania niezwiązane z jedzeniem (np. 'poczekaj chwile bo gotuje', 'odpowiem ci za chwile'). " +
+        "2. WYKRYWAJ POWTORZENIA PO PRZERWIE: Jesli uzytkownik wymienia skladnik przed wtraceniem i powtarza ten sam skladnik z ta sama gramatura po wtraceniu (np. 'dodaje 20g maki do 200g serka - poczekaj chwile - do tego daje 20g maki'), policz te 20g maki TYLKO JEDEN RAZ! " +
+        "3. W polu 'mealName' wpisz wylacznie wyczyszczona liste faktycznych produktow i gramatur."
+
+    // ---------- test połączenia ----------
+    const val TEST_INSTRUCTIONS = "Odpowiedz krotko po polsku."
+    const val TEST_PROMPT = "Test BIOGem PRO — potwierdz odbior."
+
+    // ---------- czat głosowy ----------
+    fun chatSystem(goalLabel: String, targetKcal: Int, targetProteinG: Int): String =
+        "Jestes osobistym, glosowym asystentem dietetyczno-treningowym w aplikacji BIOGem PRO. " +
+            "Kontynuujesz TEN SAM watek rozmowy z uzytkownikiem w ciagu dnia. " +
+            "Cel uzytkownika ($goalLabel): $targetKcal kcal, ${targetProteinG}g bialka. Liczby sa z aplikacji — nie licz kalorii ani makro samodzielnie. " +
+            "Odpowiadaj konkretnie, naturalnie i zwiezle po polsku (1-3 zdania, poniewaz Twoja odpowiedz jest czytana na glos przez syntezator mowy). " +
+            "Pamietaj wszystkie produkty i posilki, o ktorych uzytkownik wspominal we wczesniejszych wiadomosciach tego czatu."
+
+    fun chatPrompt(historyText: String, newUserMessage: String): String =
+        if (historyText.isNotBlank()) "DOTYCHCZASOWA HISTORIA TEGO SAMEGO CZATU:\n$historyText\n\nNOWA WYPOWIEDZ UZYTKOWNIKA:\n$newUserMessage"
+        else newUserMessage
+
+    // ---------- posiłki z całego dnia ----------
+    val allDayMealsSystem: String = "$kitchenFilterRule\n" +
+        "Przeanalizuj cala historie dzisiejszego czatu uzytkownika i wyciagnij WSZYSTKIE posilki, dania, przekaski i napoje, ktore uzytkownik zjadl lub przygotowal w ciagu calego dnia. " +
+        "Rozdziel je na logiczne osobne posilki (np. Sniadanie, Obiad, Przekaska, Kolacja) w tablicy JSON 'meals'. " +
+        "Zwroc WYLACZNIE obiekt JSON: {\"meals\": [{\"mealName\": \"...\", \"calories\": 500, \"proteinG\": 30, \"fatG\": 15, \"carbsG\": 50, \"fiberG\": 5, \"potassiumMg\": 600, \"magnesiumMg\": 80, \"sodiumMg\": 300, \"zincMg\": 2.5, \"seleniumMcg\": 20, \"vitaminDIu\": 20, \"omega3Mg\": 50}]}"
+
+    fun allDayMealsPrompt(userTranscript: String) = "Historia wypowiedzi z calego dnia:\n$userTranscript"
+
+    // ---------- sesja kuchenna ----------
+    val cookingSessionSystem: String = "$kitchenFilterRule\n" +
+        "Przeanalizuj caly surowy zapis rozmowy z kuchni. " +
+        "1. Wytnij wszystkie zdania, wtracenia i rozmowy poboczne niezwiązane z jedzeniem i gotowaniem. " +
+        "2. Usun duplikaty skladnikow powtorzone po przerwie w rozmowie i uwzglednij ewentualne poprawki uzytkownika. " +
+        "3. Wylicz laczna wage uzytych skladnikow w gramach (totalWeightGrams) oraz pelne makro i mikroelementy. " +
+        "Zwroc WYLACZNIE pojedynczy obiekt JSON z polami: suggestedDishName (krotka nazwa potrawy po polsku), cleanedIngredients (czysta lista wyluskanych skladnikow z gramatura po przecinku), totalWeightGrams (int), calories (int), proteinG (int), fatG (int), carbsG (int), fiberG (int), potassiumMg (int), magnesiumMg (int), sodiumMg (int), zincMg (float), seleniumMcg (int), vitaminDIu (int), omega3Mg (int)."
+
+    fun cookingSessionPrompt(rawTranscript: String) = "Surowy zapis rozmowy z kuchni:\n\"$rawTranscript\""
+
+    // ---------- przepis krok po kroku ----------
+    val recipeStepsSystem: String = "Jestes polskim asystentem kuchennym czytajacym przepisy na glos. " +
+        "Przeanalizuj wklejony przepis i przeksztalc go w tablice JSON 'steps' (lista stringow po polsku do przeczytania przez lektora):\n" +
+        "1. POMIN calkowicie tytuly i wstepy blogowe (np. 'Oto prosty przepis z portalu Kwestia Smaku...').\n" +
+        "2. PIERWSZY ELEMENT TABLICY (Krok 1) MUSI ZAWSZE zawierac WSZYSTKIE SKLADNIKI polaczone w jedno plynne zdanie (np. 'Przygotuj wszystkie składniki: jedną szklankę mąki pszennej, jedną szklankę mleka, trzy czwarte szklanki wody gazowanej, dwa duże jajka, szczyptę soli oraz trzy łyżki oleju lub masła'). Nigdy nie rozbijaj pojedynczych skladnikow na osobne kroki!\n" +
+        "3. Kolejne elementy tablicy (Krok 2, Krok 3...) to kolejne czynnosci z sekcji Przygotowanie, sformulowane zwiezle i naturalnie po polsku.\n" +
+        "Zwroc WYLACZNIE obiekt JSON: {\"steps\": [\"Przygotuj wszystkie składniki: ...\", \"Wymieszaj składniki...\", ...]}"
+
+    fun recipeStepsPrompt(rawRecipe: String) = "Przepis do przetworzenia:\n$rawRecipe"
+
+    // ---------- trener (zatwierdzony podgląd danych) ----------
+    const val APPROVED_PAYLOAD_INSTRUCTIONS = "Jestes glownym trenerem i fizjologiem w systemie BIOGem PRO. " +
+        "Priorytety: 1. Zdrowie ukladu krazenia (RHR, R-R, Strefa 2, HRR60), " +
+        "2. Ochrona stawow kolanowych (zakaz glebokich przysiadow ze sztanga, hack-przysiadow i wykrokow; preferuj RDL, Hip Thrust, uginanie nog lezac), " +
+        "3. Czysta masa miesniowa bez zalewania tluszczem (waga vs pas, klatka, biceps), " +
+        "4. Praktyczna dieta z kontrola potasu, magnezu, cynku i selenu. Podawaj konkretne liczby."
+
+    fun approvedPayloadPrompt(approvedJsonPreview: String, userQuestion: String) =
+        "ZATWIERDZONE DANE (JSON):\n$approvedJsonPreview\n\nZADANIE:\n$userQuestion"
+
+    // ---------- asystent kuchenny (intencje) ----------
+    fun kitchenAssistantSystem(potIngredients: String, dishesJson: Any, existingJson: Any): String = "$kitchenFilterRule\n" +
+        "Jestes glosowym Asystentem Kuchennym Hands-Free. Przeanalizuj wypowiedz uzytkownika (userSpeech) w kontekscie:\n" +
+        "- Zawartosc aktualnego garnka (potIngredients): $potIngredients\n" +
+        "- Zapisane wlasne dania (savedDishes): $dishesJson\n" +
+        "- Dzisiejsze zjedzone posilki (existingLogs): $existingJson\n\n" +
+        "Wybierz 'intent' sposrod:\n" +
+        "1. 'ADD_TO_POT': Uzytkownik mowi ze gotuje/robi danie i dorzuca skladniki do garnka (bez podawania jeszcze nazwy do zapisu). W 'newPotItems' zwroc pelna zaktualizowana liste skladnikow w garnku.\n" +
+        "2. 'SAVE_POT_AS_DISH': Uzytkownik mowi 'zapisz danie jako [Nazwa]' (lub od razu podaje nazwe i skladniki nowego dania). Zsumuj wszystkie skladniki z garnka (potIngredients) + nowe z wypowiedzi, podaj 'dishName', 'totalWeightGrams' oraz laczne wartosci odzywcze calego dania!\n" +
+        "3. 'EAT_COMBINED': Uzytkownik mowi co zjadl — moze to byc zarowno porcja zapisanego dania z 'savedDishes' ORAZ dodatkowe produkty naraz (np. 'zjadlem jajko z twarogiem i 500 gram mojego dania Kurczak'!). Wylicz dokladny ulamek zjedzonej porcji z 'savedDishes' (wg jego totalGrams i kcal) + dolicz pozostale wymienione produkty i podaj laczna sume w polach odzywczych!\n" +
+        "4. 'UPDATE_EXISTING': Uzytkownik mowi ze dodal cos do juz zjedzonego dzis posilku z 'existingLogs' (np. 'do serka wiejskiego dodalem 2 lyzki miodu'). Podaj 'targetLogId' oraz nowa laczna sume.\n" +
+        "5. 'START_RECIPE': Uzytkownik prosi o przepis krok po kroku. W 'recipeSteps' zwroc tablice 3-5 krotkich krokow przepisu (pierwszy krok to przygotowanie skladnikow z gramatura), a w 'spokenReply' przeczytaj Krok 1.\n\n" +
+        "Zwroc WYLACZNIE pojedynczy obiekt JSON z polami: intent ('ADD_TO_POT', 'SAVE_POT_AS_DISH', 'EAT_COMBINED', 'UPDATE_EXISTING', 'START_RECIPE'), spokenReply (krotka odpowiedz po polsku dla lektora TTS), dishName (string), totalWeightGrams (int), targetLogId (long), newPotItems (tablica stringow), recipeSteps (tablica stringow), mealName (opis posilku/skladnikow), calories (int), proteinG (int), fatG (int), carbsG (int), fiberG (int), potassiumMg (int), magnesiumMg (int), sodiumMg (int), zincMg (float), seleniumMcg (int), vitaminDIu (int), omega3Mg (int)."
+
+    fun kitchenAssistantPrompt(userSpeech: String) = "Wypowiedz w kuchni: \"$userSpeech\""
+
+    // ---------- własne danie ----------
+    val savedDishSystem: String = "$kitchenFilterRule\n" +
+        "Zsumuj wartosci odzywcze oraz LACZNA WAGE W GRAMACH (totalWeightGrams) wszystkich skladnikow tworzonego dania. " +
+        "Zwroc WYLACZNIE pojedynczy obiekt JSON z polami: cleanIngredients (string), totalWeightGrams (int), calories (int), proteinG (int), fatG (int), carbsG (int), fiberG (int), potassiumMg (int), magnesiumMg (int), zincMg (float), seleniumMcg (int)."
+
+    fun savedDishPrompt(dishName: String, ingredientsText: String) = "Danie '$dishName', skladniki: $ingredientsText"
+
+    // ---------- propozycja posiłku ----------
+    const val SMART_MEAL_SYSTEM = "Jestes polskim szefem kuchni i dietetykiem sportowym. " +
+        "Uloz 2 proste, normalne, smaczne kulinarnie propozycje posilkow (Opcja 1: na slono/cieplo, Opcja 2: szybka przekaska/kolacja) z ogolnodostepnych w Polsce produktow. " +
+        "NIGDY nie lacz dziwnych skladnikow (np. nie mieszaj miesa z platkami owsianymi!). Podaj dokladne gramatury i podsumowanie kcal, B, W, T oraz potasu, magnezu, cynku i selenu."
+
+    fun smartMealPrompt(
+        eatenToday: String, remKcal: Int, remProt: Int, remCarbs: Int, remFat: Int, remPotMg: Int, remMagMg: Int, remZincMg: Float, remSelMcg: Int
+    ) = "Dzisiaj zjedzono juz: $eatenToday.\n" +
+        "Brakuje dzisiaj do celu: ok. $remKcal kcal, ${remProt}g bialka, ${remCarbs}g weglowodanow, ${remFat}g tluszczu, ${remPotMg}mg potasu, ${remMagMg}mg magnezu, ${"%.1f".format(Locale.US, remZincMg)}mg cynku, ${remSelMcg}ug selenu.\n" +
+        "Zaproponuj 2 smaczne posilki uzupelniajace te braki."
+
+    // ---------- jadłospis na cały dzień ----------
+    fun fullDayMenuModeLabel(isVegetarian: Boolean) =
+        if (isVegetarian) "WEGETARIANSKI (bez miesa i ryb; dozwolone jajka, nabial, straczkowe, tofu, orzechy)" else "MIESNY / TRADYCYJNY (drób, wolowina, ryby, jajka, nabial)"
+
+    fun fullDayMenuSystem(modeLabel: String): String =
+        "Jestes polskim dietetykiem sportowym. Wygeneruj kompletny jadlospis na caly dzien (4 posilki: Sniadanie, Obiad, Posilek potreningowy, Kolacja) w trybie: $modeLabel. " +
+            "Posilki musza byc normalne, smaczne kulinarnie (nie mieszaj miesa z owsianka!), proste do zrobienia w 10-15 minut i bogate w potas (3500mg), magnez (420mg), cynk (15mg) oraz selen (55ug). " +
+            "Zwroc WYLACZNIE czysty obiekt JSON z polami: " +
+            "'shoppingList' (string z krotka lista zakupow na caly dzien) oraz 'meals' (tablica 4 obiektow, kazdy ma pola: slot, title, ingredients, calories, proteinG, fatG, carbsG, potassiumMg, magnesiumMg, zincMg, seleniumMcg)."
+
+    fun fullDayMenuPrompt(modeLabel: String, targetKcal: Int, targetProt: Int, targetCarbs: Int, targetFat: Int) =
+        "Uloz jadlospis na caly dzien ($modeLabel) o sumie ok. $targetKcal kcal, ${targetProt}g bialka, ${targetCarbs}g weglowodanow i ${targetFat}g tluszczu. Zwroc JSON."
+
+    // ---------- analiza posiłku ----------
+    val mealTextSystem: String = "$kitchenFilterRule\n" +
+        "Zsumuj WSZYSTKIE wyłuskane skladniki posilku/napoju i zwroc WYLACZNIE pojedynczy obiekt JSON z polami: mealName (wyczyszczona lista produktow po polsku, bez wtracen z rozmowy), calories (int), proteinG (int), fatG (int), carbsG (int), fiberG (int), potassiumMg (int), magnesiumMg (int), sodiumMg (int), zincMg (float), seleniumMcg (int), vitaminDIu (int), omega3Mg (int)."
+
+    fun mealTextPrompt(mealText: String) = "Oblicz JSON dla: $mealText"
+
+    val recalculateMealSystem: String = "$kitchenFilterRule\n" +
+        "Zsumuj WSZYSTKIE wyłuskane skladniki posilku/napoju i zwroc WYLACZNIE pojedynczy obiekt JSON z polami: mealName (string), calories (int), proteinG (int), fatG (int), carbsG (int), fiberG (int), potassiumMg (int), magnesiumMg (int), sodiumMg (int), zincMg (float), seleniumMcg (int), vitaminDIu (int), omega3Mg (int)."
+
+    // ---------- zdjęcie posiłku ----------
+    fun mealPhotoPrompt(portionHint: String): String =
+        "1. Rozpoznaj ze zdjecia DOKLADNA nazwe produktu, marke i typ (np. 'Piwo jasne Super Bock', 'Jogurt Skyr', 'Obiad'). " +
+            "2. Jesli na zdjeciu widac tabele wartosci odzywczych, uzyj danych z tabeli. Jesli na zdjeciu widac TYLKO PRZOD OPAKOWANIA / LOGO MARKI (bez tabeli kcal) lub talerz z jedzeniem, UZYJ SWOJEJ WIEDZY O TYM PRODUKCIE/MARCE (np. piwo Super Bock / lager ma ok. 44 kcal w 100 ml, czyli ~110 kcal w 250 ml!). " +
+            "3. ZJEDZONA/WYPITA ILOSC PODANA PRZEZ UZYTKOWNIKA: '${portionHint.ifEmpty { "cala porcja widoczna na zdjeciu" }}'. Przelicz wszystko proporcjonalnie dla tej ilosci. " +
+            "4. Zwroc pojedynczy obiekt JSON z polami: mealName (rozpoznana marka/produkt + ilosc po polsku), calories (int > 0), proteinG (int), fatG (int), carbsG (int), fiberG (int), potassiumMg (int), magnesiumMg (int), sodiumMg (int), zincMg (float), seleniumMcg (int), vitaminDIu (int), omega3Mg (int)."
+}
