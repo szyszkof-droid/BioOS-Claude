@@ -471,7 +471,7 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
 | 5a | `6e5fc46` | katalog ćwiczeń ze stałymi ID, migracja historii (Room v12), Atlas po ID + ViewModel + downsampling |
 | 5b | `5767a61` | progresja (double progression), objętość, blok i deload, detektor przemęczenia |
 | 5c | `eedbc32` | generator planu, plan w Room (v13), TrainingService |
-| 5d | commit „Krok 5d: ekran Siła" | ekran Siła: trening dnia z planu, uzasadnienie ciężaru, „Czuję się słabiej”, timer przerw |
+| 5d | `ab054c4` | ekran Siła: trening dnia z planu, uzasadnienie ciężaru, „Czuję się słabiej”, timer przerw |
 
 Poprzedzające (przed krokiem 0): `f6b3578` baseline, `dff8f36` infrastruktura testów + `domain/` (EnergyMath, HeartRateZones).
 Zasady wyniesione z błędów kroku 3: logika kliknięcia i zapisu w testowalnych klasach (nie w Composable); jedno źródło prawdy
