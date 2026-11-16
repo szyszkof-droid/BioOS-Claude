@@ -428,3 +428,25 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
 7. DI: ręczne (bez Hilt).
 8. Tapo i SleepLab usunięte w jednym kroku, ale w dwóch osobnych commitach (1a, 1b).
 9. Przed pierwszą migracją Room: eksport JSON danych użytkownika (backup).
+10. Cel żywieniowy = JEDEN z: masa / redukcja / utrzymanie (`Goal`: MASS, CUT, MAINTAIN); decyduje o kaloriach i makro.
+    Dawna „wydolność" nie jest celem żywieniowym (stary zapis ENDURANCE migrowany do MAINTAIN, Room v10).
+11. Priorytety treningu (wiele naraz, każdy 0–3): siła i masa mięśniowa, kondycja (strefa 2), wydolność (interwały).
+    Z nich `domain/training` liczy tygodniowy podział (min. 2 dni siły, strefa 2 120–150 min/tydz., interwały 1–2x)
+    oraz ostrzeżenia o sprzecznych ustawieniach. Pełne generowanie planu — krok 5.
+
+## ZROBIONE KROKI (hashe commitów w `git log`)
+| Krok | Commit | Co |
+|---|---|---|
+| 0 | `43fcc5f` | CLAUDE.md i `.env` w `.gitignore` |
+| 1a | `666b808` | usunięto Tapo |
+| 1b | `312612a` | usunięto SleepLab |
+| 2 | `7bec09e` | baza v8: migracja 7→8, eksport schematu, backup JSON |
+| 3 | `3b85b13` | profil i onboarding (Room v9, disclaimer, ekran Profil, cele z `DailyTargets`/`EnergyMath`) |
+| Fix | `23b5e89` | zapis celu profilu (stara waga docelowa blokowała walidację) |
+| Cele | `0870752` | cel żywieniowy + priorytety treningu, podział tygodnia, ostrzeżenia, Room v10 |
+| Fix 2 | `62022b3` | zapis profilu w UI (globalny przycisk zapisu, nieanulowalny zapis, jawne wyniki) |
+| Sprzątanie | `baf053b` | usunięto tymczasowe logi diagnostyczne (zostają tylko błędy `BioLog.e`) |
+
+Poprzedzające (przed krokiem 0): `f6b3578` baseline, `dff8f36` infrastruktura testów + `domain/` (EnergyMath, HeartRateZones).
+Zasady wyniesione z błędów kroku 3: logika kliknięcia i zapisu w testowalnych klasach (nie w Composable); jedno źródło prawdy
+dla każdej danej; zapisy użytkownika nieanulowalne i z jawnym wynikiem w UI; po zmianie UI sprawdź WSZYSTKIE przyciski zapisu.
