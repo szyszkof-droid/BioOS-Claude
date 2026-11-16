@@ -1,5 +1,8 @@
 package com.bioos.core.config
 
+import com.bioos.domain.cardio.HeartRateZones
+import com.bioos.domain.nutrition.EnergyMath
+import com.bioos.domain.nutrition.NutritionGoal
 import kotlin.math.roundToInt
 
 enum class AiProvider(val displayName: String) {
@@ -30,7 +33,7 @@ data class UserProfileConfig(
     val groqModel: String = "meta-llama/llama-4-scout-17b-16e-instruct",
     val openAiModel: String = "gpt-6-luna"
 ) {
-    fun bmrKcal(): Int = (10.0 * currentWeightKg + 6.25 * heightCm - 5.0 * ageYears + 5.0).roundToInt()
+    fun bmrKcal(): Int = EnergyMath.mifflinBmrKcal(currentWeightKg, heightCm, ageYears)
 
     fun dailyTargetKcal(stepsToday: Int): Int {
         val neatAndBase = (bmrKcal() * 1.35).roundToInt()
@@ -38,20 +41,15 @@ data class UserProfileConfig(
         return neatAndBase + stepsBurn + calorieAdjustmentKcal
     }
 
-    fun targetProteinG(): Int = (currentWeightKg * 2.0f).roundToInt()
-    fun targetFatG(): Int = (currentWeightKg * 1.0f).roundToInt()
-    fun targetCarbsG(stepsToday: Int): Int {
-        val remainingKcal = (dailyTargetKcal(stepsToday) - targetProteinG() * 4 - targetFatG() * 9).coerceAtLeast(800)
-        return remainingKcal / 4
-    }
+    // Tymczasowo cel = GAIN (zachowanie bez zmian). Cel z profilu dojdzie z onboardingiem (krok 3).
+    private fun macros(stepsToday: Int) =
+        EnergyMath.macros(currentWeightKg, dailyTargetKcal(stepsToday), NutritionGoal.GAIN)
 
-    fun suggestedKarvonenZone2(): Pair<Int, Int> {
-        val maxHr = (208 - (0.7 * ageYears)).roundToInt()
-        val hrr = (maxHr - restingBpm).coerceAtLeast(40)
-        val z2Low = (restingBpm + hrr * 0.50).roundToInt()
-        val z2High = (restingBpm + hrr * 0.62).roundToInt()
-        return z2Low to z2High
-    }
+    fun targetProteinG(): Int = macros(0).proteinG
+    fun targetFatG(): Int = macros(0).fatG
+    fun targetCarbsG(stepsToday: Int): Int = macros(stepsToday).carbsG
+
+    fun suggestedKarvonenZone2(): Pair<Int, Int> = HeartRateZones.zone2Karvonen(ageYears, restingBpm)
 
     fun activeModelName(): String = when (aiProvider) {
         AiProvider.GEMINI -> geminiModel
