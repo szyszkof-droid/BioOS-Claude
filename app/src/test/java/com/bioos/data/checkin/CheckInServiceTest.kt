@@ -10,6 +10,9 @@ import com.bioos.data.profile.InMemoryProfileDataSource
 import com.bioos.data.profile.ProfileMapper
 import com.bioos.data.profile.ProfileRepository
 import com.bioos.data.profile.ProfileState
+import com.bioos.data.readiness.InMemoryReadinessDataSource
+import com.bioos.data.readiness.ReadinessRepository
+import com.bioos.domain.readiness.MorningRecord
 import com.bioos.data.strength.InMemoryTrainingDataSource
 import com.bioos.data.strength.PlanState
 import com.bioos.data.strength.TrainingService
@@ -90,6 +93,8 @@ class CheckInServiceTest {
     private lateinit var calSource: FakeCalorieDataSource
     private lateinit var calories: CalorieTargetService
     private lateinit var ds: InMemoryCheckInDataSource
+    private lateinit var readinessDs: InMemoryReadinessDataSource
+    private lateinit var readiness: ReadinessRepository
     private lateinit var service: CheckInService
 
     private fun at(y: Int, m: Int, d: Int) = ZonedDateTime.of(y, m, d, 9, 0, 0, 0, ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -107,6 +112,7 @@ class CheckInServiceTest {
         bodySource = InMemoryBodyDataSource()
         calSource = FakeCalorieDataSource()
         ds = InMemoryCheckInDataSource()
+        readinessDs = InMemoryReadinessDataSource()
     }
 
     /** Uruchamia usługi po zasianiu danych (repozytoria wczytują stan przy starcie). */
@@ -115,7 +121,8 @@ class CheckInServiceTest {
         training = TrainingService(trainingStore, profiles, scope, clock = { nowMs })
         body = BodyRepository(bodySource, profiles, PhotoStorage(tmp.root), scope, clock = { nowMs })
         calories = CalorieTargetService(calSource, profiles, { override }, clock = { nowMs })
-        service = CheckInService(ds, profiles, body, training, calories, { override }, { override = it }, scope, clock = { nowMs })
+        readiness = ReadinessRepository(readinessDs, scope, clock = { nowMs })
+        service = CheckInService(ds, profiles, body, training, calories, readiness, { override }, { override = it }, scope, clock = { nowMs })
         withTimeout(5_000) { profiles.state.first { it is ProfileState.Ready || it is ProfileState.Missing } }
         withTimeout(5_000) { training.plan.first { it !is PlanState.Loading } }
         delay(100) // wczytanie pomiarów i raportów
@@ -127,13 +134,18 @@ class CheckInServiceTest {
     }
     private fun put(daysAgo: Int, kg: Double) { profileStore.weights[day(-daysAgo)] = WeightEntryEntity(day(-daysAgo), kg.toFloat(), nowMs) }
 
-    private fun measure(offset: Int, waist: Double, biceps: Double? = null, chest: Double? = null, rmssd: Float? = null) {
+    private fun measure(offset: Int, waist: Double, biceps: Double? = null, chest: Double? = null) {
         val readings = buildMap {
             put(Site.WAIST, Reading(waist, waist))
             biceps?.let { put(Site.BICEPS, Reading(it, it)) }
             chest?.let { put(Site.CHEST, Reading(it, it)) }
         }
-        bodySource.rows[day(offset)] = BodyMeasurement(day(offset), nowMs + offset * dayMs, readings, morningRmssdMs = rmssd)
+        bodySource.rows[day(offset)] = BodyMeasurement(day(offset), nowMs + offset * dayMs, readings)
+    }
+
+    /** Poranny zapis (HRV i/lub sen) — to samo źródło, które czyta ekran Dziś. */
+    private fun morning(offset: Int, rmssd: Double? = null, sleep: Double? = null) {
+        readinessDs.morning[day(offset)] = MorningRecord(day(offset), nowMs + offset * dayMs, rmssd, null, null, sleep, null)
     }
 
     private fun trainedThisWeek(sessions: Int) {
@@ -151,18 +163,21 @@ class CheckInServiceTest {
 
     private suspend fun withPlan() { assertTrue(training.generatePlan() is TrainingService.GenerateOutcome.Created) }
 
+    /** Jak [withPlan], ale dla scenariuszy, które najpierw zasiewają dane: plan powstaje na osobnym starcie, potem dane i drugi start. */
+    private suspend fun withPlan0() { start(); withPlan() }
+
     // =====================================================================================================
 
     @Test fun `bez profilu - jawny blad, nic nie zapisane`() = runBlocking {
         build(withProfile = false); start()
-        val r = service.generate(null)
+        val r = service.generate()
         assertTrue("wynik: $r", r is CheckInService.GenerateOutcome.Failed)
         assertTrue(ds.reports.isEmpty())
     }
 
     @Test fun `za malo danych - raport z werdyktem za malo danych, zapisany i widoczny jako biezacy`() = runBlocking {
         build(); start()
-        val r = service.generate(null)
+        val r = service.generate()
         assertTrue("wynik: $r", r is CheckInService.GenerateOutcome.Created)
         val stored = (r as CheckInService.GenerateOutcome.Created).report
         assertEquals(VerdictKind.INSUFFICIENT_DATA, stored.report.verdictKind)
@@ -174,34 +189,44 @@ class CheckInServiceTest {
     @Test fun `jeden raport na tydzien - drugie wywolanie nie nadpisuje, force przelicza, po decyzji juz nie`() = runBlocking {
         build(); start(); withPlan()
         massTooFast()
-        val first = (service.generate(null) as CheckInService.GenerateOutcome.Created).report
-        val again = service.generate(null)
+        val first = (service.generate() as CheckInService.GenerateOutcome.Created).report
+        val again = service.generate()
         assertTrue(again is CheckInService.GenerateOutcome.Existing)
         assertEquals(first.id, (again as CheckInService.GenerateOutcome.Existing).report.id)
 
-        val forced = service.generate(7.0, force = true)
+        assertNull(first.sleepHours) // brak wpisów snu → reguła HRV+sen nieaktywna
+        listOf(0, -1, -2).forEach { morning(it, sleep = 7.0) } // użytkownik dopisał sen na ekranie Dziś
+        val forced = service.generate(force = true)
         assertTrue(forced is CheckInService.GenerateOutcome.Created)
         assertEquals(first.id, (forced as CheckInService.GenerateOutcome.Created).report.id) // ten sam wiersz tygodnia, nie duplikat
-        assertEquals(7.0, forced.report.sleepHours!!, 1e-6)
+        assertEquals(7.0, forced.report.sleepHours!!, 1e-6) // średnia z wpisów porannych (to samo źródło co ekran Dziś)
         assertEquals(1, ds.reports.size)
 
         service.decide(first.weekKey, 0, accept = false)
-        val locked = service.generate(null, force = true)
+        val locked = service.generate(force = true)
         assertTrue(locked is CheckInService.GenerateOutcome.Existing)
         assertTrue((locked as CheckInService.GenerateOutcome.Existing).reason.contains("decyzje"))
     }
 
-    @Test fun `sen poza zakresem - jawny blad`() = runBlocking {
-        build(); start()
-        assertTrue(service.generate(17.0) is CheckInService.GenerateOutcome.Failed)
-        assertTrue(service.generate(-1.0) is CheckInService.GenerateOutcome.Failed)
+    @Test fun `mniej niz 3 wpisy snu - sen nieznany, a HRV bez snu nie uruchamia deloadu tylko radzi dopisac sen`() = runBlocking {
+        build(); withPlan0()
+        seedWeights(82.0, 81.4, 81.0)
+        measure(-14, 84.0, biceps = 35.0); measure(0, 85.2, biceps = 35.5)
+        listOf(-15 to 52.0, -17 to 52.0, -8 to 48.0, -10 to 48.0, 0 to 45.0, -2 to 45.0).forEach { (o, v) -> morning(o, rmssd = v) }
+        morning(-1, sleep = 5.0); morning(-3, sleep = 5.0) // tylko 2 wpisy snu
+        proteinGood(); trainedThisWeek(3)
+        start()
+        val stored = (service.generate() as CheckInService.GenerateOutcome.Created).report
+        assertNull(stored.sleepHours)
+        assertTrue(stored.report.verdictKind != VerdictKind.DELOAD)
+        assertTrue(stored.report.advice.joinToString(), stored.report.advice.any { "brak danych o śnie" in it })
     }
 
     // ---------- masa, reguła 2: pełny przepływ ----------
 
     @Test fun `regula 2 - zmiana kalorii jest przyjeta i wykonana przez naddatek silnika kalorii`() = runBlocking {
         build(); start(); withPlan(); massTooFast()
-        val stored = (service.generate(null) as CheckInService.GenerateOutcome.Created).report
+        val stored = (service.generate() as CheckInService.GenerateOutcome.Created).report
         assertEquals(VerdictKind.CHANGES, stored.report.verdictKind)
         val change = stored.report.changes.single() as Change.KcalOffset
         assertEquals(-150, change.deltaKcal)
@@ -220,7 +245,7 @@ class CheckInServiceTest {
 
     @Test fun `odrzucenie zmiany nic nie zmienia, ale decyzja jest zapisana`() = runBlocking {
         build(); start(); withPlan(); massTooFast()
-        val stored = (service.generate(null) as CheckInService.GenerateOutcome.Created).report
+        val stored = (service.generate() as CheckInService.GenerateOutcome.Created).report
         assertEquals(CheckInService.DecideOutcome.Rejected, service.decide(stored.weekKey, 0, accept = false))
         assertNull(override)
         assertEquals(DecisionStatus.REJECTED, ds.reports.values.single().decisions.single().status)
@@ -228,7 +253,7 @@ class CheckInServiceTest {
 
     @Test fun `ta sama zmiana nie moze byc rozpatrzona dwa razy, a bledny indeks lub tydzien daja jawny blad`() = runBlocking {
         build(); start(); withPlan(); massTooFast()
-        val stored = (service.generate(null) as CheckInService.GenerateOutcome.Created).report
+        val stored = (service.generate() as CheckInService.GenerateOutcome.Created).report
         service.decide(stored.weekKey, 0, accept = true)
         val twice = service.decide(stored.weekKey, 0, accept = true)
         assertTrue("wynik: $twice", twice is CheckInService.DecideOutcome.Failed)
@@ -240,7 +265,7 @@ class CheckInServiceTest {
     @Test fun `kalorie zmieniane niedawno - raport odklada zmiane kcal i nie wykonuje jej`() = runBlocking {
         build(); start(); withPlan(); massTooFast()
         calSource.state = com.bioos.domain.nutrition.CalorieTargetState(2900, day(-3), Goal.MASS, 2700)
-        val stored = (service.generate(null) as CheckInService.GenerateOutcome.Created).report
+        val stored = (service.generate() as CheckInService.GenerateOutcome.Created).report
         assertTrue(stored.report.changes.isEmpty())
         assertTrue(stored.report.deferred.joinToString(), stored.report.deferred.any { "7 dni" in it.reason })
     }
@@ -253,7 +278,7 @@ class CheckInServiceTest {
         measure(-28, 84.0, biceps = 35.0, chest = 100.0); measure(-14, 84.0, biceps = 35.0, chest = 100.5); measure(0, 84.2, biceps = 35.1, chest = 101.2)
         proteinGood(); trainedThisWeek(3)
         start()
-        val stored = (service.generate(null) as CheckInService.GenerateOutcome.Created).report
+        val stored = (service.generate() as CheckInService.GenerateOutcome.Created).report
         val v = stored.report.changes.filterIsInstance<Change.Volume>().single { it.rule == 5 }
         assertEquals(MuscleGroup.BICEPS, v.group)
 
@@ -273,7 +298,7 @@ class CheckInServiceTest {
         measure(-28, 84.0, biceps = 35.0, chest = 100.0); measure(-14, 84.0, biceps = 35.0, chest = 100.5); measure(0, 84.2, biceps = 35.1, chest = 101.2)
         proteinGood(); trainedThisWeek(3)
         start()
-        val stored = (service.generate(null) as CheckInService.GenerateOutcome.Created).report
+        val stored = (service.generate() as CheckInService.GenerateOutcome.Created).report
         val idx = stored.report.changes.indexOfFirst { it is Change.Volume }
 
         trainingStore.failOnAdjustment = IllegalStateException("dysk pelny")
@@ -291,10 +316,14 @@ class CheckInServiceTest {
     @Test fun `HRV spada i sen ponizej 6 h - raport proponuje deload, przyjecie rozpoczyna tydzien deload w bloku`() = runBlocking {
         build(); start(); withPlan()
         seedWeights(82.0, 81.4, 81.0)
-        measure(-14, 84.0, rmssd = 52f); measure(-7, 84.2, rmssd = 48f); measure(0, 85.0, rmssd = 45f)
+        measure(-14, 84.0); measure(-7, 84.2); measure(0, 85.0)
+        // HRV tygodniowo: 52 → 48 → 45 ms (min. 2 pomiary w tygodniu), sen 5,5 h z 3 wpisów — z ekranu Dziś
+        listOf(-15 to 52.0, -17 to 52.0, -8 to 48.0, -10 to 48.0, 0 to 45.0, -2 to 45.0).forEach { (o, v) -> morning(o, rmssd = v) }
+        listOf(0, -1, -3).forEach { morning(it, rmssd = readinessDs.morning[day(it)]?.rmssdMs, sleep = 5.5) }
         proteinGood(); trainedThisWeek(3)
         start()
-        val stored = (service.generate(5.5) as CheckInService.GenerateOutcome.Created).report
+        val stored = (service.generate() as CheckInService.GenerateOutcome.Created).report
+        assertEquals(5.5, stored.sleepHours!!, 1e-6)
         assertEquals(VerdictKind.DELOAD, stored.report.verdictKind)
         assertTrue(stored.report.changes.single() is Change.Deload)
 
@@ -305,19 +334,6 @@ class CheckInServiceTest {
         assertEquals(today(), trainingStore.block!!.deloadStartDayKey)
     }
 
-    @Test fun `HRV z pomiarow ciala - srednie tygodniowe z trzech tygodni`() {
-        val ms = listOf(
-            BodyMeasurement(day(0), 0, emptyMap(), morningRmssdMs = 45f),
-            BodyMeasurement(day(-3), 0, emptyMap(), morningRmssdMs = 47f),
-            BodyMeasurement(day(-7), 0, emptyMap(), morningRmssdMs = 50f),
-            BodyMeasurement(day(-30), 0, emptyMap(), morningRmssdMs = 60f)
-        )
-        nowMs = at(2026, 3, 22)
-        val w = CheckInService.hrvWeekly(ms, today())
-        assertEquals(46.0, w[0]!!, 1e-6)
-        assertEquals(50.0, w[1]!!, 1e-6)
-        assertNull(w[2])
-    }
 
     // ---------- adherence ----------
 
@@ -327,7 +343,7 @@ class CheckInServiceTest {
         measure(-14, 84.0, biceps = 35.0); measure(0, 85.2, biceps = 35.5)
         start()
         trainedThisWeek(3) // dieta: ds.protein puste → 0 z 7 dni
-        val stored = (service.generate(null) as CheckInService.GenerateOutcome.Created).report
+        val stored = (service.generate() as CheckInService.GenerateOutcome.Created).report
         assertTrue(stored.report.changes.none { it is Change.KcalOffset })
         assertTrue(stored.report.deferred.joinToString(), stored.report.deferred.any { "adherence diety" in it.reason })
         assertEquals(VerdictKind.ADHERENCE_FIRST, stored.report.verdictKind)
@@ -340,7 +356,7 @@ class CheckInServiceTest {
         proteinGood(); trainedThisWeek(3)
         ds.protein = ds.protein.mapValues { 220 } // cel białka na redukcji jest wyższy niż na masie
         start()
-        val stored = (service.generate(null) as CheckInService.GenerateOutcome.Created).report
+        val stored = (service.generate() as CheckInService.GenerateOutcome.Created).report
         assertTrue("raport: ${stored.report}", stored.report.changes.isNotEmpty())
         val change = stored.report.changes.filterIsInstance<Change.KcalOffset>().single()
         assertEquals(7, change.rule)
@@ -353,7 +369,7 @@ class CheckInServiceTest {
         build(); start(); withPlan(); massTooFast()
         ds.saveDelayMs = 150
         val screen = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val job = screen.launch { service.generate(null) }
+        val job = screen.launch { service.generate() }
         delay(60)
         job.cancelAndJoin()
         withTimeout(2_000) { service.current.first { it != null } }
@@ -363,11 +379,11 @@ class CheckInServiceTest {
     @Test fun `blad zapisu raportu - Failed z komunikatem, bez raportu, kolejna proba dziala`() = runBlocking {
         build(); start(); withPlan(); massTooFast()
         ds.failOnSave = IllegalStateException("blad bazy")
-        val r = service.generate(null)
+        val r = service.generate()
         assertTrue("wynik: $r", r is CheckInService.GenerateOutcome.Failed)
         assertTrue((r as CheckInService.GenerateOutcome.Failed).message.contains("blad bazy"))
         assertNull(service.current.value)
         ds.failOnSave = null
-        assertNotNull((service.generate(null) as? CheckInService.GenerateOutcome.Created)?.report)
+        assertNotNull((service.generate() as? CheckInService.GenerateOutcome.Created)?.report)
     }
 }

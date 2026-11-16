@@ -250,7 +250,7 @@ class WeeklyCorrectionTest {
         assertTrue(decide(sig(), ctx(hrv = listOf(48.0, 50.0, 52.0), sleep = 5.9)).verdictKind == VerdictKind.DELOAD) // −4,0% i −3,8%
         val noSleep = decide(sig(wr = 0.3, waist = 0.2, biceps = 0.4), ctx(hrv = listOf(45.0, 48.0, 52.0), sleep = null))
         assertFalse(noSleep.verdictKind == VerdictKind.DELOAD)
-        assertTrue(noSleep.advice.joinToString(), noSleep.advice.any { "średni sen" in it })
+        assertTrue(noSleep.advice.joinToString(), noSleep.advice.any { "sen codziennie na ekranie Dziś" in it })
         assertFalse(decide(sig(), ctx(hrv = listOf(45.0, null, 52.0), sleep = 5.0)).verdictKind == VerdictKind.DELOAD)
     }
 

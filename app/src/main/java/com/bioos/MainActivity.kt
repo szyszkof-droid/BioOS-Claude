@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.MonitorWeight
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -94,13 +95,16 @@ fun BioOsRootApp(app: BioOsApp) {
 @Composable
 fun BioOsMainApp(app: BioOsApp) {
     val context = LocalContext.current
+    // nawigacja między modułami (np. ze skrótu na ekranie Dziś): moduł zgłasza id, a zakładkę przełącza LaunchedEffect poniżej
+    val navTarget = remember { mutableStateOf<String?>(null) }
     val modules = remember {
         ModuleRegistry.createModules().onEach {
             it.bind(
                 ModuleDeps(
                     bus = app.eventBus, dao = app.database.bioDao(), configRepo = app.configRepository,
                     profileRepo = app.profileRepository, calorieTargets = app.calorieTargets,
-                    trainingService = app.trainingService, bodyRepository = app.bodyRepository, checkIn = app.checkInService
+                    trainingService = app.trainingService, bodyRepository = app.bodyRepository, checkIn = app.checkInService,
+                    readiness = app.readinessRepository, morningHrv = app.morningHrv, navigateTo = { id -> navTarget.value = id }
                 )
             )
         }
@@ -108,6 +112,12 @@ fun BioOsMainApp(app: BioOsApp) {
     val hr by app.eventBus.heartRate.collectAsState()
     val steps by app.eventBus.steps.collectAsState()
     var selectedTab by remember { mutableIntStateOf(0) }
+    LaunchedEffect(navTarget.value) {
+        val id = navTarget.value ?: return@LaunchedEffect
+        val idx = modules.indexOfFirst { it.id == id }
+        if (idx >= 0) selectedTab = idx else com.bioos.core.log.BioLog.e("Nie ma modułu o id „$id” (nawigacja)")
+        navTarget.value = null
+    }
 
     val requiredPermissions = remember {
         buildList {
@@ -177,6 +187,7 @@ fun BioOsMainApp(app: BioOsApp) {
             NavigationBar {
                 modules.forEachIndexed { idx, mod ->
                     val icon = when (mod.id) {
+                        "today" -> Icons.Default.WbSunny
                         "strength" -> Icons.Default.FitnessCenter
                         "cardio_gps" -> Icons.AutoMirrored.Filled.DirectionsRun
                         "nutrition" -> Icons.Default.Restaurant
@@ -191,7 +202,7 @@ fun BioOsMainApp(app: BioOsApp) {
         Box(modifier = Modifier.padding(innerPadding)) {
             when {
                 selectedTab < modules.size -> modules[selectedTab].RenderScreen()
-                selectedTab == modules.size -> AiCoachScreen(app.database.bioDao(), app.configRepository, app.profileRepository, app.calorieTargets, app.bodyRepository, app.eventBus)
+                selectedTab == modules.size -> AiCoachScreen(app.database.bioDao(), app.configRepository, app.profileRepository, app.calorieTargets, app.bodyRepository, app.eventBus, app.readinessRepository)
                 else -> SettingsScreen(app.configRepository, app.profileRepository)
             }
         }
@@ -199,7 +210,7 @@ fun BioOsMainApp(app: BioOsApp) {
 }
 
 @Composable
-fun AiCoachScreen(dao: BioDao, configRepo: ConfigRepository, profileRepo: ProfileRepository, calorieTargets: CalorieTargetService, bodyRepository: BodyRepository, bus: BioEventBus) {
+fun AiCoachScreen(dao: BioDao, configRepo: ConfigRepository, profileRepo: ProfileRepository, calorieTargets: CalorieTargetService, bodyRepository: BodyRepository, bus: BioEventBus, readiness: com.bioos.data.readiness.ReadinessRepository) {
     val scope = rememberCoroutineScope()
     val config by configRepo.config.collectAsState()
     val profile = profileRepo.collectProfile() ?: return
@@ -225,7 +236,8 @@ fun AiCoachScreen(dao: BioDao, configRepo: ConfigRepository, profileRepo: Profil
                     dao, config, profile,
                     DailyTargets.forToday(profile, calorieDecision, steps.stepsToday, config.calorieAdjustmentKcal).kcal,
                     steps.stepsToday, hr.rhythmJumpsCount,
-                    measurements = bodyRepository.measurements.value, weights = profileRepo.weights.value
+                    measurements = bodyRepository.measurements.value, weights = profileRepo.weights.value,
+                    morning = readiness.records.value
                 ) } },
             modifier = Modifier.fillMaxWidth()
         ) { Text("1. Przygotuj podglad danych (Cialo + Dieta + Sila + Sen)") }

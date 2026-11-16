@@ -81,7 +81,7 @@ class BioOsApp : Application() {
         morningHrv = MorningHrvService(heartRateHub, eventBus, readinessRepository, appScope)
         checkInService = CheckInService(
             source = RoomCheckInDataSource(database.bioDao()),
-            profileRepo = profileRepository, body = bodyRepository, training = trainingService, calories = calorieTargets,
+            profileRepo = profileRepository, body = bodyRepository, training = trainingService, calories = calorieTargets, readiness = readinessRepository,
             kcalOverride = { configRepository.config.value.calorieAdjustmentKcal },
             // jedno źródło: to samo nadpisanie naddatku/deficytu czyta silnik kalorii (CalorieTargetService) i ekran Ustawienia
             setKcalOverride = { configRepository.updateConfig(configRepository.config.value.copy(calorieAdjustmentKcal = it)) },

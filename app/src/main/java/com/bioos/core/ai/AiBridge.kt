@@ -171,7 +171,8 @@ object AiPayloadBuilder {
     /** [dailyTargetKcal] pochodzi z [com.bioos.domain.nutrition.DailyTargets.forToday] — ten sam cel, który widać na ekranie Dieta. */
     suspend fun buildSanitizedJson(
         dao: BioDao, config: UserProfileConfig, profile: UserProfile, dailyTargetKcal: Int, stepsToday: Int, rhythmJumps: Int,
-        measurements: List<BodyMeasurement> = emptyList(), weights: List<WeightEntry> = emptyList()
+        measurements: List<BodyMeasurement> = emptyList(), weights: List<WeightEntry> = emptyList(),
+        morning: List<com.bioos.domain.readiness.MorningRecord> = emptyList()
     ): String = withContext(Dispatchers.IO) {
         try {
             val dateFmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
@@ -185,7 +186,9 @@ object AiPayloadBuilder {
                 put("currentWeightKg", profile.weightKg.toDouble())
                 profile.targetWeightKg?.let { put("targetWeightKg", it.toDouble()) }
                 put("goal", profile.goal.name)
-                put("restingBpm", config.restingBpm); put("baselineRmssdMs", config.baselineRmssdMs.toDouble())
+                put("restingBpm", config.restingBpm)
+                // norma HRV tylko z porannych pomiarów (średnia 7 dni, min. 3 dni) — to samo źródło co ekran Dziś i Check-in
+                com.bioos.domain.readiness.ReadinessMath.baseline(morning, todayKey)?.let { put("baselineRmssdMs", (it.meanMs * 10).roundToInt() / 10.0) }
                 put("zone2TargetBpm", "${config.zone2MinBpm}-${config.zone2MaxBpm}")
                 put("stepsToday", stepsToday); put("rhythmJumpsDetectedToday", rhythmJumps)
                 put("dailyTargetKcal", dailyTargetKcal)
@@ -203,6 +206,17 @@ object AiPayloadBuilder {
             val weightArr = JSONArray()
             weights.takeLast(7).forEach { w -> weightArr.put(JSONObject().apply { put("date", w.dayKey); put("weightKg", w.weightKg.toDouble()) }) }
             root.put("recentWeights", weightArr)
+            val morningArr = JSONArray()
+            morning.takeLast(7).forEach { m ->
+                morningArr.put(JSONObject().apply {
+                    put("date", m.dayKey)
+                    m.rmssdMs?.let { put("rmssdMs", (it * 10).roundToInt() / 10.0) }
+                    m.restingBpm?.let { put("restingBpm", it) }
+                    m.sleepHours?.let { put("sleepHours", it) }
+                    m.readiness?.let { put("readiness1to10", it) }
+                })
+            }
+            root.put("morningReadiness", morningArr)
 
             root.put("nutritionToday", JSONObject().apply {
                 put("eatenKcal", todayMeals.sumOf { it.calories }); put("eatenProteinG", todayMeals.sumOf { it.proteinG })

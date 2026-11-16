@@ -98,33 +98,8 @@ class BodyEvalModule : BioModule {
         var warnings by remember { mutableStateOf<List<String>>(emptyList()) }
         var showOptional by remember { mutableStateOf(false) }
 
-        var evalRunning by remember { mutableStateOf(false) }
-        var evalSecondsLeft by remember { mutableIntStateOf(0) }
-        var evalMeasuredRhr by remember { mutableStateOf<Int?>(null) }
-        var evalMeasuredRmssd by remember { mutableStateOf<Float?>(null) }
-
         var chartSite by rememberSaveable { mutableStateOf(Site.WAIST.name) }
         val chartSiteEnum = Site.entries.first { it.name == chartSite }
-
-        LaunchedEffect(evalRunning) {
-            if (!evalRunning) return@LaunchedEffect
-            val bpmSamples = mutableListOf<Int>()
-            val rmssdSamples = mutableListOf<Double>()
-            evalSecondsLeft = 90
-            while (evalSecondsLeft > 0 && evalRunning) {
-                delay(1000L)
-                evalSecondsLeft--
-                val snap = bus.heartRate.value
-                if (snap.isFresh()) {
-                    snap.bpm?.let { bpmSamples.add(it) }
-                    snap.rmssdMs?.let { rmssdSamples.add(it) }
-                }
-            }
-            if (bpmSamples.isNotEmpty()) evalMeasuredRhr = bpmSamples.sorted().take((bpmSamples.size / 2).coerceAtLeast(1)).average().roundToInt()
-            if (rmssdSamples.isNotEmpty()) evalMeasuredRmssd = rmssdSamples.average().toFloat()
-            evalRunning = false
-        }
-
 
         // --- zdjęcia ---
         var photoMessage by remember { mutableStateOf<String?>(null) }
@@ -231,7 +206,7 @@ class BodyEvalModule : BioModule {
                                 scope.launch {
                                     saving = true
                                     try {
-                                        when (val r = body.saveMeasurement(parsed, weight, evalMeasuredRhr ?: hr.bpm, evalMeasuredRmssd ?: hr.rmssdMs?.toFloat())) {
+                                        when (val r = body.saveMeasurement(parsed, weight)) {
                                             is BodyRepository.SaveOutcome.Saved -> {
                                                 errors = emptyList(); warnings = r.warnings
                                                 info = "Zapisano pomiar z ${DayKeys.of(System.currentTimeMillis())}."
@@ -312,46 +287,10 @@ class BodyEvalModule : BioModule {
                 }
             }
 
-            // ---------- poranny test H9 ----------
-            item {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Poranny test spoczynkowy (90 s leżąc, Polar H9)", style = MaterialTheme.typography.titleSmall)
-                        Text("Zapisany standard: RHR ${config.restingBpm} BPM | HRV ${"%.1f".format(config.baselineRmssdMs)} ms")
-                        if (evalRunning) Text("Trwa pomiar spoczynkowy... Pozostało: ${evalSecondsLeft}s", color = Color(0xFF4ADE80))
-                        evalMeasuredRhr?.let { rhr ->
-                            val rmssd = evalMeasuredRmssd ?: config.baselineRmssdMs
-                            val diffHr = rhr - config.restingBpm
-                            val readiness = when {
-                                diffHr >= 6 -> "Niska gotowość (RHR +$diffHr BPM) — zrób dziś lżejszy trening"
-                                diffHr <= -2 -> "Wysoka gotowość (RHR $diffHr BPM)"
-                                else -> "Gotowość w normie (RHR: $rhr BPM)"
-                            }
-                            Text("Wynik testu: RHR $rhr BPM | HRV ${"%.1f".format(rmssd)} ms -> $readiness", color = Color(0xFF60A5FA))
-                            Text("Wynik zostanie dołączony do najbliższego zapisu pomiaru.", style = MaterialTheme.typography.bodySmall)
-                            TextButton(onClick = {
-                                val updated = config.copy(restingBpm = rhr, baselineRmssdMs = rmssd)
-                                val (z2Min, z2Max) = HeartRateZones.zone2Karvonen(profile.ageYears, updated.restingBpm, profile.hrMaxBpm)
-                                configRepo.updateConfig(updated.copy(zone2MinBpm = z2Min, zone2MaxBpm = z2Max))
-                            }) { Text("Zapisz jako mój nowy standard i przelicz strefę 2") }
-                        }
-                        Button(
-                            onClick = {
-                                if (!evalRunning) {
-                                    ContextCompat.startForegroundService(context, Intent(context, BioForegroundService::class.java).apply { action = BioForegroundService.ACTION_START_BLE })
-                                    evalRunning = true
-                                } else evalRunning = false
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (evalRunning) "Zatrzymaj test" else "Start 90 s testu z H9") }
-                    }
-                }
-            }
-
             // ---------- przypomnienie: jedno miejsce konfiguracji w zakładce Check-in ----------
             item {
                 Text(
-                    "Przypomnienie o pomiarach (niedziela 08:00) włączysz w zakładce Check-in.",
+                    "Poranny pomiar HRV (3 min, pas H9) i tętno spoczynkowe są w zakładce Dziś. Przypomnienie o pomiarach (niedziela 08:00) włączysz w zakładce Check-in.",
                     style = MaterialTheme.typography.bodySmall, color = Color.Gray
                 )
             }

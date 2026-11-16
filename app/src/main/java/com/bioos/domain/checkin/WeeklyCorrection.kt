@@ -62,7 +62,7 @@ object WeeklyCorrection {
             )
         }
         val advice0 = mutableListOf<String>()
-        if (hrvFalling && sleep == null) advice0 += "HRV spada od 2 tygodni, ale brak danych o śnie — wpisz średni sen, żeby ocenić, czy potrzebny jest deload."
+        if (hrvFalling && sleep == null) advice0 += "HRV spada od 2 tygodni, ale brak danych o śnie — wpisuj sen codziennie na ekranie Dziś (min. 3 wpisy w ostatnich 7 dniach), żeby ocenić, czy potrzebny jest deload."
 
         // ---- 2) dane: bez trendu wagi nie ma korekty ----
         if (s.weightRate == null) {

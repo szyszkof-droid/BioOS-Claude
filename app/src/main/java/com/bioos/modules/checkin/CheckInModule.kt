@@ -15,6 +15,7 @@ import com.bioos.data.body.BodyRepository
 import com.bioos.data.checkin.CheckInService
 import com.bioos.data.profile.ProfileRepository
 import com.bioos.data.strength.TrainingService
+import com.bioos.domain.readiness.ReadinessMath
 import com.bioos.domain.body.MeasurementSeries
 import com.bioos.domain.body.Site
 import com.bioos.domain.body.WeightSeries
@@ -39,9 +40,11 @@ class CheckInModule : BioModule {
     private lateinit var profileRepo: ProfileRepository
     private lateinit var body: BodyRepository
     private lateinit var training: TrainingService
+    private lateinit var readiness: com.bioos.data.readiness.ReadinessRepository
 
     override fun bind(deps: ModuleDeps) {
         checkIn = deps.checkIn; profileRepo = deps.profileRepo; body = deps.bodyRepository; training = deps.trainingService
+        readiness = deps.readiness
     }
 
     private fun kindColor(k: VerdictKind) = when (k) {
@@ -68,7 +71,7 @@ class CheckInModule : BioModule {
         val weights by profileRepo.weights.collectAsState()
         val adjustments by training.adjustments.collectAsState()
 
-        var sleepText by remember { mutableStateOf("") }
+        val morningRecords by readiness.records.collectAsState()
         var busy by remember { mutableStateOf(false) }
         var message by remember { mutableStateOf<String?>(null) }
         var messageIsError by remember { mutableStateOf(false) }
@@ -108,12 +111,15 @@ class CheckInModule : BioModule {
             item {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedTextField(
-                            value = sleepText, onValueChange = { sleepText = it },
-                            label = { Text("Średni sen w tym tygodniu (h) — opcjonalnie") },
-                            supportingText = { Text("Aplikacja nie mierzy snu. Podaj średnią, jeśli chcesz, żeby uwzględniła ją przy ocenie przemęczenia.") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                        // HRV i sen to TE SAME dane co na ekranie Dziś (poranne zapisy) — tu tylko pokazujemy, ile ich jest.
+                        val today = com.bioos.domain.nutrition.DayKeys.of(System.currentTimeMillis())
+                        val hrvDays = morningRecords.count { it.rmssdMs != null && it.dayKey >= com.bioos.domain.nutrition.DayKeys.plusDays(today, -20) }
+                        val sleepN = ReadinessMath.sleepEntries(morningRecords, today)
+                        val sleepAvg = ReadinessMath.averageSleep(morningRecords, today)
+                        Text(
+                            "Dane do reguły deloadu (HRV spada 2 tyg. + sen < 6 h) — z ekranu Dziś: HRV z $hrvDays pomiarów w 3 tygodniach; " +
+                                (if (sleepAvg != null) "sen: średnio ${"%.1f".format(sleepAvg)} h z $sleepN dni." else "sen: $sleepN z 3 wymaganych wpisów w 7 dniach — reguła nieaktywna."),
+                            style = MaterialTheme.typography.bodySmall, color = Color.Gray
                         )
                         val existing = current
                         val label = when {
@@ -127,13 +133,10 @@ class CheckInModule : BioModule {
                             enabled = !busy && !(existing?.anyDecided ?: false),
                             onClick = {
                                 if (existing != null && !confirmRecalc) { confirmRecalc = true; return@Button }
-                                val sleepTrim = sleepText.trim().replace(',', '.')
-                                val sleep = if (sleepTrim.isEmpty()) null else sleepTrim.toDoubleOrNull()
-                                if (sleepTrim.isNotEmpty() && sleep == null) { show("Sen: to nie jest liczba.", true); return@Button }
                                 scope.launch {
                                     busy = true
                                     try {
-                                        when (val r = checkIn.generate(sleep, force = existing != null)) {
+                                        when (val r = checkIn.generate(force = existing != null)) {
                                             is CheckInService.GenerateOutcome.Created -> show("Raport gotowy.", false)
                                             is CheckInService.GenerateOutcome.Existing -> show(r.reason, false)
                                             is CheckInService.GenerateOutcome.Failed -> show(r.message, true)

@@ -7,7 +7,8 @@ import com.bioos.data.profile.ProfileRepository
 import com.bioos.data.profile.ProfileState
 import com.bioos.data.strength.PlanState
 import com.bioos.data.strength.TrainingService
-import com.bioos.domain.body.BodyMeasurement
+import com.bioos.data.readiness.ReadinessRepository
+import com.bioos.domain.readiness.ReadinessMath
 import com.bioos.domain.checkin.AdherenceMath
 import com.bioos.domain.checkin.Change
 import com.bioos.domain.checkin.ChangeDecision
@@ -45,6 +46,8 @@ class CheckInService(
     private val body: BodyRepository,
     private val training: TrainingService,
     private val calories: CalorieTargetService,
+    /** HRV i sen — to samo źródło co ekran Dziś (poranne zapisy). */
+    private val readiness: ReadinessRepository,
     private val kcalOverride: () -> Int?,
     private val setKcalOverride: (Int) -> Unit,
     scope: CoroutineScope,
@@ -91,10 +94,9 @@ class CheckInService(
      * Generuje raport bieżącego tygodnia. Jeśli już istnieje: bez [force] albo po podjętej decyzji zwraca [GenerateOutcome.Existing];
      * z [force] i bez decyzji przelicza od nowa (np. po dopisaniu snu lub nowego pomiaru).
      */
-    suspend fun generate(sleepHours: Double?, force: Boolean = false): GenerateOutcome = withContext(NonCancellable) {
+    suspend fun generate(force: Boolean = false): GenerateOutcome = withContext(NonCancellable) {
         mutex.withLock {
             val profile = profileOrNull() ?: return@withLock GenerateOutcome.Failed("Brak profilu — uzupełnij go najpierw.")
-            if (sleepHours != null && sleepHours !in 0.0..16.0) return@withLock GenerateOutcome.Failed("Sen: podaj średnią liczbę godzin na dobę (0–16).")
             try {
                 val now = clock()
                 val today = DayKeys.of(now)
@@ -120,6 +122,11 @@ class CheckInService(
                 val trainingAdherence = planned?.let { AdherenceMath.training(sessions, it) }
                 val strength = StrengthTrend.compute(records, now)
 
+                // HRV i sen z porannych zapisów (ekran Dziś): tygodniowe średnie HRV z 3 tygodni i średni sen z 7 dni (min. 3 wpisy)
+                readiness.refresh()
+                val morning = readiness.records.value
+                val sleepHours = ReadinessMath.averageSleep(morning, today)
+
                 val ctx = CorrectionContext(
                     goal = profile.goal,
                     currentKcalOffset = AdaptiveCalories.effectiveOffset(profile, override, adaptiveMode = decision?.mode == CalorieMode.ADAPTIVE),
@@ -127,7 +134,7 @@ class CheckInService(
                     kcalChangeAllowed = calories.kcalChangeAllowed(),
                     diet = diet, training = trainingAdherence,
                     strengthChangePct = strength.changePct, weakestGroup = strength.weakestGroup,
-                    hrvWeekly = hrvWeekly(body.measurements.value, today), sleepHours = sleepHours,
+                    hrvWeekly = ReadinessMath.weeklyHrv(morning, today), sleepHours = sleepHours,
                     activeExtraSets = training.adjustments.value.associate { it.group to it.extraSets }
                 )
                 val report = WeeklyCorrection.decide(signals, ctx)
@@ -207,14 +214,5 @@ class CheckInService(
 
     companion object {
         private const val DAY_MS = 24L * 3600 * 1000
-
-        /** Średnie poranne HRV (RMSSD) z 3 ostatnich tygodni z pomiarów ciała: [ten, poprzedni, wcześniejszy]; null = brak pomiaru w tygodniu. */
-        fun hrvWeekly(measurements: List<BodyMeasurement>, todayKey: String): List<Double?> =
-            (0..2).map { k ->
-                val end = DayKeys.parse(todayKey).minusDays(7L * k)
-                val start = end.minusDays(6)
-                measurements.filter { m -> val d = DayKeys.parse(m.dayKey); !d.isBefore(start) && !d.isAfter(end) }
-                    .mapNotNull { it.morningRmssdMs?.toDouble() }.takeIf { it.isNotEmpty() }?.average()
-            }
     }
 }
