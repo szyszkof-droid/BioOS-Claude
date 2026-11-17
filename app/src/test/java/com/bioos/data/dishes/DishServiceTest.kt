@@ -175,4 +175,15 @@ class DishServiceTest {
         assertEquals(280, e.dishes.dishes[id]!!.totalCalories); assertNotNull(e.dishes.dishes[id])
         assertTrue(e.service.saveDish(spec(*eggRice), existingId = 404) is SaveDishResult.Rejected)
     }
+
+    @Test fun `szybkie Zjedz Xg z Moich Dan - bez typu posilku, bez doklejonego sodu, porcja wieksza niz danie odrzucona`() = runBlocking {
+        val e = env()
+        e.dishes.dishes[60] = SavedDishEntity(60, "Stare", "x", 400, 800, 70, 20, 60, estimateSource = "AI", estimateConfirmed = false)
+        val r = e.service.logPortion(60, PortionSpec.Grams(100.0), null) as LogMealResult.Logged
+        val log = e.dishes.logs.single()
+        assertNull(log.mealType); assertEquals(0, log.sodiumMg) // dawniej doklejano 300 mg × udział — to nie były dane
+        assertEquals(200, log.calories); assertEquals(r.entry.description, log.mealDescription)
+        assertTrue(e.service.logPortion(60, PortionSpec.Grams(401.0), null) is LogMealResult.Rejected)
+        assertEquals(1, e.dishes.logs.size)
+    }
 }

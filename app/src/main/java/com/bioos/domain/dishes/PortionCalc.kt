@@ -24,7 +24,8 @@ data class StoredDish(
 
 /** Wpis do dziennika (domain); do `nutrition_logs` mapuje go warstwa danych. */
 data class MealEntry(
-    val mealType: MealType,
+    /** null = typ posiłku nie został wybrany (np. szybkie „Zjedz Xg” w Moich Daniach). */
+    val mealType: MealType?,
     val description: String,
     val grams: Double,
     val kcal: Int, val proteinG: Int, val fatG: Int, val carbsG: Int, val fiberG: Int,
@@ -58,7 +59,7 @@ object PortionCalc {
         )
     }
 
-    fun byGrams(dish: StoredDish, grams: Double, mealType: MealType): PortionResult {
+    fun byGrams(dish: StoredDish, grams: Double, mealType: MealType?): PortionResult {
         if (!grams.isFinite() || grams <= 0.0) return PortionResult.Error("Podaj porcję większą od 0 g.")
         if (dish.weightG <= 0) return PortionResult.Error("Danie „${dish.name}” nie ma wagi — nie da się policzyć porcji.")
         if (grams > dish.weightG + 1e-9) {
@@ -69,7 +70,7 @@ object PortionCalc {
     }
 
     /** [count] porcji z [StoredDish.portions] (np. 2 z 4 albo 0,5). */
-    fun byPortions(dish: StoredDish, count: Double, mealType: MealType): PortionResult {
+    fun byPortions(dish: StoredDish, count: Double, mealType: MealType?): PortionResult {
         val total = dish.portions ?: return PortionResult.Error("Danie „${dish.name}” nie ma podziału na porcje — podaj porcję w gramach.")
         if (!count.isFinite() || count <= 0.0) return PortionResult.Error("Liczba porcji musi być większa od 0.")
         if (count > total + 1e-9) return PortionResult.Error("Danie ma tylko $total porcji, a podano ${fmt(count)}.")
@@ -79,7 +80,7 @@ object PortionCalc {
         return PortionResult.Ok(scale(dish, ratio, dish.weightG * ratio, mealType, "${dish.name} (${fmt(count)} z $total porcji$approx)"))
     }
 
-    private fun scale(d: StoredDish, r: Double, grams: Double, type: MealType, description: String) = MealEntry(
+    private fun scale(d: StoredDish, r: Double, grams: Double, type: MealType?, description: String) = MealEntry(
         mealType = type, description = description, grams = grams,
         kcal = (d.kcal * r).roundToInt(), proteinG = (d.proteinG * r).roundToInt(), fatG = (d.fatG * r).roundToInt(),
         carbsG = (d.carbsG * r).roundToInt(), fiberG = (d.fiberG * r).roundToInt(),

@@ -35,7 +35,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.bioos.core.ai.AiBridge
-import com.bioos.core.ai.OfflineMeals
 import com.bioos.domain.nutrition.EstimateSource
 import com.bioos.domain.nutrition.Estimates
 import com.bioos.ui.nutrition.EstimateHint
@@ -390,12 +389,19 @@ class NutritionModule : BioModule {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 OutlinedTextField(value = pText, onValueChange = { portionGramsMap = portionGramsMap.toMutableMap().apply { put(dish.id, it) } }, label = { Text("Zjedzona porcja (g)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
                                 Button(onClick = {
-                                    val grams = pText.toIntOrNull() ?: 200
-                                    scope.launch {
-                                        val log = OfflineMeals.createPortionLogFromSavedDish(todayKey, dish, grams)
-                                        dao.insertNutritionLog(log)
-                                        statusMessage = "Dodano do dzisiejszych: ${log.mealDescription} (${log.calories} kcal)"
-                                        subTab = 0
+                                    // porcja liczona przez DishService (jedno źródło prawdy), bez doklejonych wartości i bez cichej domyślnej porcji
+                                    val grams = pText.trim().replace(',', '.').toDoubleOrNull()
+                                    if (grams == null) {
+                                        statusMessage = "Podaj porcję w gramach (liczba), np. 150."
+                                    } else scope.launch {
+                                        when (val r = (context.applicationContext as com.bioos.BioOsApp).dishService
+                                            .logPortion(dish.id, com.bioos.data.dishes.PortionSpec.Grams(grams), null)) {
+                                            is com.bioos.data.dishes.LogMealResult.Logged -> {
+                                                statusMessage = "Dodano do dzisiejszych: ${r.entry.description} (${r.entry.kcal} kcal)"
+                                                subTab = 0
+                                            }
+                                            is com.bioos.data.dishes.LogMealResult.Rejected -> statusMessage = r.message
+                                        }
                                     }
                                 }) { Icon(Icons.Default.AddCircle, contentDescription = null); Spacer(Modifier.width(4.dp)); Text("Zjedz ${pText}g") }
                             }

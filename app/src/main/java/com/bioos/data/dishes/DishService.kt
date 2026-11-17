@@ -86,7 +86,7 @@ class DishService(
     }
 
     /** „Zjadłem 150 g dania X” albo „2 z 4 porcji” — proporcjonalnie do zapisanych sum, do dziennika z typem posiłku. */
-    suspend fun logPortion(dishId: Long, portion: PortionSpec, mealType: MealType): LogMealResult {
+    suspend fun logPortion(dishId: Long, portion: PortionSpec, mealType: MealType?): LogMealResult {
         val entity = dishes.getDish(dishId) ?: return LogMealResult.Rejected("Nie ma już takiego dania (zostało usunięte).")
         return log(DishMapper.toStored(entity), portion, mealType)
     }
@@ -102,7 +102,7 @@ class DishService(
             }
         }
 
-    private suspend fun log(stored: StoredDish, portion: PortionSpec, mealType: MealType): LogMealResult {
+    private suspend fun log(stored: StoredDish, portion: PortionSpec, mealType: MealType?): LogMealResult {
         val result = when (portion) {
             is PortionSpec.Grams -> PortionCalc.byGrams(stored, portion.grams, mealType)
             is PortionSpec.Portions -> PortionCalc.byPortions(stored, portion.count, mealType)
@@ -151,7 +151,7 @@ object DishMapper {
         potassiumMg = m.potassiumMg, magnesiumMg = m.magnesiumMg, sodiumMg = m.sodiumMg, zincMg = m.zincMg,
         seleniumMcg = m.seleniumMcg, vitaminDIu = m.vitaminDIu, omega3Mg = m.omega3Mg,
         needsAiSync = false, estimateSource = m.estimateSource, estimateConfirmed = m.estimateConfirmed,
-        mealType = m.mealType.id, microIncomplete = m.microIncomplete
+        mealType = m.mealType?.id, microIncomplete = m.microIncomplete
     )
 
     private fun fmt(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(java.util.Locale.US, v)
