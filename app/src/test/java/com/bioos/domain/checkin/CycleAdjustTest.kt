@@ -56,6 +56,21 @@ class CycleAdjustTest {
         assertTrue(r.verdict.contains("wstrzymana"))
     }
 
+    @Test fun `niepewna waga - podwyzszenie kalorii NIE czeka, obnizenie czeka (oba kierunki, rowniez kroki)`() {
+        val up = Change.KcalOffset(7, -250, +150, "Podnoszę kalorie o 150.")
+        val inp = CycleCorrectionInput(weightPhasesDiffer = true)
+        val raise = CycleAdjust.apply(report(up), signals, ctx(), inp)
+        assertEquals(listOf<Change>(up), raise.changes); assertTrue(raise.deferred.isEmpty()); assertEquals(VerdictKind.CHANGES, raise.verdictKind)
+        val lower = CycleAdjust.apply(report(kcalDown), signals, ctx(), inp)
+        assertTrue(lower.changes.isEmpty()); assertEquals(1, lower.deferred.size)
+        val mixed = CycleAdjust.apply(report(up, steps), signals, ctx(), inp)
+        assertEquals(listOf<Change>(up), mixed.changes); assertEquals(listOf(steps.text), mixed.deferred.map { it.text })
+        for (policy in listOf(UncertainWeightPolicy.WAIT_WEEK, UncertainWeightPolicy.TREND_4_WEEKS)) {
+            val r = CycleAdjust.apply(report(up), signals, ctx(), inp.copy(policy = policy, weight4wRate = null))
+            assertEquals("$policy", listOf<Change>(up), r.changes)
+        }
+    }
+
     @Test fun `jedyna zmiana kalorii wstrzymana - werdykt Bez zmian`() {
         val r = CycleAdjust.apply(report(kcalDown), signals, ctx(), CycleCorrectionInput(weightPhasesDiffer = true))
         assertEquals(VerdictKind.NO_CHANGE, r.verdictKind); assertTrue(r.changes.isEmpty())

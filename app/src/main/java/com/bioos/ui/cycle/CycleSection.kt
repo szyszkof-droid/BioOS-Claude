@@ -118,8 +118,8 @@ fun CycleSection(repo: CycleRepository) {
                 }
             }
             Text(
-                "Gdy porównywane tygodnie wagi wypadają w różnych fazach cyklu, sygnał wagi jest niepewny: zmiana kalorii wynikająca z wagi czeka tydzień " +
-                    "albo wymaga zgodnego trendu z 4 tygodni (do wyboru; można wyłączyć).",
+                "Gdy porównywane tygodnie wagi wypadają w różnych fazach cyklu, sygnał wagi jest niepewny: zmiana OBNIŻAJĄCA kalorie (mniejsza nadwyżka lub większy deficyt) czeka tydzień " +
+                    "albo wymaga zgodnego trendu z 4 tygodni (do wyboru; można wyłączyć). Podwyższenie kalorii nie czeka.",
                 style = MaterialTheme.typography.labelSmall
             )
 

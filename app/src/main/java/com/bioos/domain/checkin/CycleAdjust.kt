@@ -5,7 +5,7 @@ import kotlin.math.abs
 
 /**
  * Korekty raportu wynikające z dziennika cyklu. Teksty są NEUTRALNE (bez dat, statusów i prognoz) — raport trafia do bazy, a dane cyklu mają osobną
- * ścieżkę (przełącznik kopii, brak w AI i logach). Kolejność: 1) reguła bezpieczeństwa „Przerwa” (najwyższy priorytet), 2) niepewny sygnał wagi.
+ * ścieżkę (przełącznik kopii, brak w AI i logach). Kolejność: 1) reguła bezpieczeństwa „Przerwa” (najwyższy priorytet), 2) niepewny sygnał wagi (opóźnia wyłącznie zmiany OBNIŻAJĄCE kalorie).
  */
 object CycleAdjust {
     const val SAFETY_VERDICT = "Reguła bezpieczeństwa: dalsze obniżanie kalorii jest wstrzymane. Skonsultuj się z lekarzem lub dietetykiem (to nie jest diagnoza)."
@@ -14,7 +14,6 @@ object CycleAdjust {
     const val UNCERTAIN_TREND = "Sygnał wagi jest niepewny (możliwe wahania wagi między porównywanymi tygodniami)."
 
     private fun isLowering(ch: Change) = (ch is Change.KcalOffset && ch.deltaKcal < 0) || ch is Change.StepsAdvice
-    private fun isKcal(ch: Change) = ch is Change.KcalOffset || ch is Change.StepsAdvice
 
     fun apply(base: CorrectionReport, s: Signals, c: CorrectionContext, cy: CycleCorrectionInput): CorrectionReport {
         // 1) Przerwa + deficyt: wstrzymanie obniżania kalorii (najwyższy priorytet; nic innego tego nie odblokuje)
@@ -30,7 +29,8 @@ object CycleAdjust {
         // 2) waga z różnych faz = niepewna: zmiana kalorii wynikająca z wagi czeka tydzień albo wymaga trendu 4 tygodni
         if (!cy.weightPhasesDiffer || cy.policy == UncertainWeightPolicy.OFF) return base
         val trends = base.trends + UNCERTAIN_TREND
-        val kcal = base.changes.filter(::isKcal)
+        // opóźnienie dotyczy TYLKO zmian obniżających kalorie (mniejsza nadwyżka, większy deficyt, kroki zamiast cięcia); podwyższenie kalorii nie czeka
+        val kcal = base.changes.filter(::isLowering)
         if (kcal.isEmpty()) return base.copy(trends = trends)
         val confirmed = cy.policy == UncertainWeightPolicy.TREND_4_WEEKS && cy.weight4wRate != null && s.weightRate != null &&
             abs(cy.weight4wRate - s.weightRate) <= com.bioos.domain.cycle.CycleParams.TREND_CONFIRM_TOLERANCE

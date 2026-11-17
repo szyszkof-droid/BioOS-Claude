@@ -61,7 +61,7 @@ Bez danych porannych aplikacja pokazuje plan bez zmian i mówi, że danych braku
 - Dostępny w Ustawieniach (nie dla płci „mężczyzna”), domyślnie wyłączony. Zapisujesz początki (i końce) miesiączki; aplikacja liczy odstępy i pokazuje status:
   *za mało danych* (<4 początki), *regularny* (≥3 odstępy, wszystkie 21–35 dni, rozstęp ≤ 7 dni → prognoza z przedziałem ±2 dni), *nieregularny*, *przerwa*, *prognozy wyłączone ręcznie* (jedna opcja, bez podawania powodu).
 - **Cykl jest wyłącznie informacyjny**: nie zmienia automatycznie planu treningowego ani kalorii. Wpływa tylko na: adnotację o możliwych wahaniach wagi (wykres wagi i Check-in, gdy jest prognoza); ostrożność Tygodniowej Korekty
-  (gdy porównywane tygodnie wagi wypadają w różnych fazach, sygnał wagi jest „niepewny”: zmiana kalorii czeka tydzień albo wymaga zgodnego trendu z 4 tygodni — do wyboru, można wyłączyć);
+  (gdy porównywane tygodnie wagi wypadają w różnych fazach, sygnał wagi jest „niepewny”: zmiana OBNIŻAJĄCA kalorie (mniejsza nadwyżka, większy deficyt) czeka tydzień albo wymaga zgodnego trendu z 4 tygodni — do wyboru, można wyłączyć; podwyższenie kalorii nie czeka);
   oraz regułę bezpieczeństwa o najwyższym priorytecie: status **„Przerwa”** (od ostatniego początku minęło więcej niż własna średnia + 60 dni; tylko gdy śledzenie jest włączone i prognozy nie są wyłączone ręcznie)
   przy deficycie kalorii wstrzymuje dalsze obniżanie kalorii i pokazuje komunikat o konsultacji z lekarzem lub dietetykiem (bez diagnozy).
 - **Przypomnienie o spodziewanym początku** to opcja włączana ręcznie (1–3 dni przed, o 9:00): działa tylko przy aktywnej prognozie, na tej samej infrastrukturze co przypomnienie niedzielne (alarm dokładny + zapas WorkManager, ustawienia baterii vivo).
