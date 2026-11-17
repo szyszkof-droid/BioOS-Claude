@@ -537,6 +537,12 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
     Pisownia: `PolishText.canon` (podwójne litery + rdzeń), sklejanie/rozdzielanie słów w `ProductSearch` („deco moreno” ↔ „DecoMorreno”). Warianty tego samego produktu: `VariantRank` wybiera najtypowszy (bez light / z dodatkami / smakowych,
     chyba że wpisane), pełna nazwa z marką w szkicu, „Inny wariant” = lista pozostałych z kcal/100 g i wymiana jednym stuknięciem (`ToolCall.SwapVariant`); pytanie tylko, gdy RÓŻNE produkty mają ten sam klucz typowości.
 
+33. Poprawki po teście na telefonie (Room v24, `products.pieceWeightAi`): tura Kuchni ma DWIE FAZY — model proponuje akcje, kod je wykonuje, wyniki (`KitchenPrompts.statusOf`) wracają do modelu na krótką odpowiedź końcową (`FinalReply`);
+    jeśli nic nie dodano, a odpowiedź twierdzi „dodałem/dodano”, jest odrzucana (tekst z kodu). `reply` z fazy 1 nie jest pokazywane, gdy były narzędzia. Blok „Z aplikacji:” tylko gdy coś się zmieniło lub zignorowano (nigdy „Zignorowane: nic”).
+    Wyniki wyszukiwania pokazuje UI deterministycznie (`ToolResult.SearchResults`, `SearchPanel`): do 8 trafień z marką, kcal/100 g, źródłem i „Dodaj”; zapytanie o markę = wszystkie produkty marki (`BrandMatch.inBrandFamily`) z paginacją po 8.
+    Literówki tylko w słowach ≥ 4 znaki (fałszywe trafienie „Społem” → „Sól kuchenna”). Waga sztuki: ręczna → domyślna USDA → szacunek AI (osobne zapytanie, zakres 0,5–2000 g, zapis ze znacznikiem „!”, „Potwierdź/Popraw wagę”) → dopiero pytanie.
+    Czcionka: aplikacja nie osadza własnej (FontFamily.Default = systemowa); próbka „Zażółć gęślą jaźń” w Ustawieniach → O aplikacji.
+
 ## ANDROID 16 (SDK 36) — przegląd zmian zachowania pod nasze funkcje
 - Alarmy: bez zmian względem 14/15 (zgoda „Alarmy i przypomnienia” domyślnie cofnięta; flow z `canScheduleExactAlarms`). Receiver alarmu tylko pokazuje powiadomienie
   (nie startuje serwisu), więc ograniczenia startu FGS z tła nas nie dotyczą. NIEPEWNE: kwoty JobScheduler w 16 mogą opóźniać zapasowe zadanie WorkManager (stąd alarm jest ścieżką główną).

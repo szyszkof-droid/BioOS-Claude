@@ -7,6 +7,7 @@ import com.bioos.domain.kitchen.DraftEvaluation
 import com.bioos.domain.kitchen.DraftEvaluator
 import com.bioos.domain.kitchen.FoodExclusion
 import com.bioos.domain.kitchen.ExclusionFilter
+import com.bioos.domain.kitchen.SearchItem
 import com.bioos.domain.kitchen.KitchenDraft
 import com.bioos.domain.kitchen.PendingAction
 import com.bioos.domain.kitchen.Quantity
@@ -62,6 +63,15 @@ data class ConfirmRequest(val pending: PendingAction, val text: String)
 /** Wynik skanu: [product] != null = znaleziony (pytamy o ilość); null = nieznany kod (oznaczamy „nieznany”, proponujemy etykietę). */
 data class ScanPrompt(val barcode: String, val product: ProductData?, val note: String)
 
+/** Lista wyników wyszukiwania pokazywana przez UI deterministycznie (kodem). [shown] = ile pozycji widać (paginacja po [SearchPanel.PAGE]). */
+data class SearchPanel(val query: String, val brand: String?, val items: List<SearchItem>, val shown: Int = PAGE) {
+    val visible: List<SearchItem> get() = items.take(shown)
+    val hasMore: Boolean get() = items.size > shown
+    val title: String get() = if (brand != null) "Produkty marki $brand (${items.size})" else "Wyniki dla „$query” (${items.size})"
+
+    companion object { const val PAGE = 8 }
+}
+
 /** Pozostałe warianty produktu składnika (z kcal/100 g w UI). [items] puste = brak innych wariantów. */
 /** Dane paska podsumowania szkicu. [aiEstimates] > 0 → wykrzyknik „!”; [kcal] null = nie da się policzyć (brak znanych składników). */
 data class SummaryBar(val ingredients: Int, val kcal: Int?, val partial: Boolean, val aiEstimates: Int, val unconfirmed: Int, val missing: Int) {
@@ -104,6 +114,8 @@ data class ChatUiState(
     val onlineEnabled: Boolean? = null,
     /** Otwarta lista innych wariantów produktu dla składnika [VariantsPanel.lineIndex]. */
     val variants: VariantsPanel? = null,
+    /** Ostatnia lista wyników wyszukiwania (null = brak albo zamknięta). */
+    val searchPanel: SearchPanel? = null,
     /** Pierwsze użycie: pytamy o zgodę (wysyłana jest tylko nazwa produktu). */
     val askOnline: Boolean = false,
     /** Co sprawdzono przy ostatnim nieudanym szukaniu (np. „Twoje produkty i bazę startową”, „bazę PL”, „internet”) — pokazywane PRZED akcjami (skan, ręcznie, pomiń). */
@@ -226,6 +238,7 @@ class KitchenChatController(
                 busy = false, busyLabel = null,
                 error = r.error?.let { m -> ChatError(r.errorKind ?: ErrorKind.OTHER, m, r.errorDetails) },
                 notices = notes, lastActions = r.actions, lastIgnored = r.ignored, rawResponses = r.rawResponses,
+                searchPanel = r.actions.mapNotNull { a -> a.result as? ToolResult.SearchResults }.lastOrNull()?.let { SearchPanel(it.query, it.brand, it.items) } ?: it.searchPanel,
                 checkedSources = r.actions.mapNotNull { a -> (a.result as? ToolResult.UnknownProduct)?.checked?.takeIf { c -> c.isNotEmpty() } }.firstOrNull() ?: it.checkedSources,
                 questions = questionsOf(r.actions)
             )
@@ -354,6 +367,28 @@ class KitchenChatController(
         repo.append(conversationId, com.bioos.domain.kitchen.ChatRole.ASSISTANT, summary)
         val seen = unknownChecked.firstOrNull { it.isNotEmpty() }
         _state.update { it.copy(questions = it.questions + questions, checkedSources = seen ?: it.checkedSources) }
+        refresh()
+    }
+
+    fun showMoreResults() = _state.update { s -> s.searchPanel?.let { p -> s.copy(searchPanel = p.copy(shown = p.shown + SearchPanel.PAGE)) } ?: s }
+    fun closeResults() = _state.update { it.copy(searchPanel = null) }
+
+    /** „Dodaj” przy pozycji listy wyników: ilość w gramach; produkt z bazy PL jest zapisywany jako „do potwierdzenia” (ten sam tor co reszta). */
+    suspend fun addFromSearch(product: ProductData, gramsText: String) {
+        val grams = parseNumber(gramsText)
+        if (grams == null || grams <= 0.0) { notice("Podaj ilość w gramach (liczba większa od 0).", NoticeLevel.ERROR); return }
+        val saved = if (product.id == 0L) session.catalog.adopt(product) else product
+        if (saved == null) { notice("Nie udało się zapisać „${product.name}” — dane są niespójne.", NoticeLevel.ERROR); return }
+        runCall(ToolCall.AddIngredient(saved.name, Quantity(grams = grams), saved.id))
+        refresh()
+    }
+
+    /** Waga sztuki z szacunku AI: [gramsText] = nowa waga (popraw) albo null = potwierdź bieżącą. Zapis ręczny zdejmuje znacznik „!”. */
+    suspend fun setPieceWeight(productId: Long, gramsText: String?) {
+        val p = session.catalog.all().firstOrNull { it.id == productId } ?: return
+        val grams = if (gramsText != null) parseNumber(gramsText) else p.pieceWeightG
+        if (grams == null || grams <= 0.0) { notice("Podaj wagę jednej sztuki w gramach (liczba większa od 0).", NoticeLevel.ERROR); return }
+        runCall(ToolCall.SetPieceWeight(p.name, grams, p.id))
         refresh()
     }
 

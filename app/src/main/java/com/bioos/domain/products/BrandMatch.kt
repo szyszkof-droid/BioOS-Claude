@@ -17,6 +17,13 @@ object BrandMatch {
         return b == t || ProductSearch.tokenScore(t, b) >= 0.9
     }
 
+    /** Tekst należy do „rodziny” marki produktu: wszystkie słowa tekstu są słowami marki („Społem” ↔ „Społem Kielce”, „Społem”). Do list „produkty marki X”. */
+    fun inBrandFamily(text: String, p: ProductData): Boolean {
+        val brand = PolishText.tokens(p.brand.orEmpty()); val t = PolishText.tokens(text)
+        if (brand.isEmpty() || t.isEmpty()) return false
+        return t.all { w -> w.length >= 3 && brand.any { ProductSearch.tokenScore(w, it) >= MIN_SCORE } } || isExactBrand(text, p)
+    }
+
     fun matches(query: String, p: ProductData): Boolean {
         val brandTokens = PolishText.tokens(p.brand.orEmpty())
         if (brandTokens.isEmpty()) return false

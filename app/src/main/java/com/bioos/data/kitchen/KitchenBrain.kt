@@ -22,6 +22,7 @@ import com.bioos.domain.kitchen.RuleFallback
 import com.bioos.domain.kitchen.ToolCall
 import com.bioos.domain.kitchen.AddSummary
 import com.bioos.domain.kitchen.BrandMerge
+import com.bioos.domain.kitchen.FinalReply
 import com.bioos.domain.kitchen.ToolResult
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -154,8 +155,22 @@ class KitchenBrain(
                     )
                 }
             }
-            val guarded = NumberGuard.sanitize(reply.reply)
-            val text = compose(guarded.text, lines, reply.ignored)
+            // FAZA 2: wyniki narzędzi wracają do modelu na krótką końcową odpowiedź; „reply” z fazy 1 nie jest pokazywane, gdy były wywołane narzędzia
+            val fallbackNotice = if (usedFallback) reply.reply else "" // komunikat kodu o użyciu prostych reguł jest zawsze widoczny
+            val modelText: String = if (lines.isEmpty()) (if (usedFallback) "" else reply.reply) else {
+                val final = llm.complete(
+                    KitchenPrompts.FINAL_SYSTEM,
+                    KitchenPrompts.finalPrompt(userText, lines.map { it.tool to KitchenPrompts.statusOf(it.result) })
+                ).getOrNull()
+                final?.let { raw += it }
+                val cleaned = final?.let { FinalReply.clean(it) }.orEmpty()
+                val adds = lines.count { val r = it.result; r is ToolResult.Ok && (r.origin != null || r.draftChanged) }
+                // końcowa odpowiedź nie może twierdzić, że coś dodano, jeśli nic nie dodano
+                if (cleaned.isNotBlank() && adds == 0 && FinalReply.claimsAdded(cleaned)) "" else cleaned
+            }
+            val guarded = NumberGuard.sanitize(modelText)
+            var text = compose(listOf(fallbackNotice, guarded.text).filter { it.isNotBlank() }.joinToString("\n"), lines, reply.ignored)
+            if (text.isBlank()) text = if (lines.any { it.result is ToolResult.SearchResults }) "Wyniki wyszukiwania poniżej." else "Bez zmian."
             repo.append(conversationId, ChatRole.ASSISTANT, text, details(lines, reply.ignored, usedFallback))
             TurnResult(text, lines, reply.ignored, session.executor.pending(), null, null, usedFallback, raw, guarded.removedClauses)
         }
@@ -174,29 +189,41 @@ class KitchenBrain(
         return KitchenSummary(NumberGuard.sanitize(raw).text.take(1200), older.maxOf { it.id })
     }
 
-    private fun compose(replyText: String, lines: List<ActionLine>, ignored: List<String>): String = buildString {
-        if (replyText.isNotBlank()) { appendLine(replyText.trim()); appendLine() }
-        appendLine("Zmiany w szkicu:")
-        // brakujące produkty to JEDEN wiersz (szczegóły i akcje są na karcie „Brakujące produkty”), a nie osobny komunikat przy każdym
-        val missing = lines.filter { (it.result as? ToolResult.UnknownProduct)?.addedAsUnknown == true }
-        // dodane składniki to JEDNO zdanie (z pochodzeniem: baza / baza PL / internet / szacunek AI !); szczegóły każdej linii są w „details”
-        val added = lines.filter { (it.result as? ToolResult.Ok)?.origin != null }
-        val rest = lines.filterNot { it in missing || it in added }
-        if (lines.isEmpty()) appendLine("• bez zmian")
-        else {
-            AddSummary.of(added.map { (it.result as ToolResult.Ok).origin!! })?.let { appendLine("• $it") }
-            rest.forEach { appendLine("• ${it.message}") }
+    /** Linie, które mają trafić do bloku „Z aplikacji”: zmiany, problemy i odpowiedzi kodu. Wyniki wyszukiwania i pytania pokazuje UI (lista/karty), więc nie są powielane. */
+    private fun reportable(l: ActionLine): Boolean = when (l.result) {
+        null -> true
+        is ToolResult.SearchResults, is ToolResult.Found, is ToolResult.NeedProductName -> false
+        else -> true
+    }
+
+    private fun compose(replyText: String, lines: List<ActionLine>, ignored: List<String>): String {
+        val shown = lines.filter(::reportable)
+        // brakujące produkty to JEDEN wiersz; dodane składniki to JEDNO zdanie (pochodzenie: baza / baza PL / internet / szacunek AI !)
+        val missing = shown.filter { (it.result as? ToolResult.UnknownProduct)?.addedAsUnknown == true }
+        val added = shown.filter { (it.result as? ToolResult.Ok)?.origin != null }
+        val rest = shown.filterNot { it in missing || it in added }
+        val blockLines = buildList {
+            AddSummary.of(added.map { (it.result as ToolResult.Ok).origin!! })?.let { add("• $it") }
+            rest.forEach { add("• ${it.message}") }
+            if (missing.isNotEmpty()) {
+                val checked = missing.map { it.result as ToolResult.UnknownProduct }.firstOrNull { it.checked.isNotEmpty() }?.checked.orEmpty()
+                // najpierw co sprawdzono, dopiero potem akcje (karta poniżej: skan, ręcznie, pomiń)
+                add(
+                    "• Nie znaleziono (${missing.size}): ${missing.joinToString { (it.result as ToolResult.UnknownProduct).name }}." +
+                        (if (checked.isNotEmpty()) " Szukano w: ${checked.joinToString()}." else "") + " Dodane jako nieznane — akcje na karcie poniżej."
+                )
+            }
         }
-        if (missing.isNotEmpty()) {
-            val checked = missing.map { it.result as ToolResult.UnknownProduct }.firstOrNull { it.checked.isNotEmpty() }?.checked.orEmpty()
-            // najpierw co sprawdzono, dopiero potem akcje (karta poniżej: skan, ręcznie, pomiń)
-            appendLine(
-                "• Nie znaleziono (${missing.size}): ${missing.joinToString { (it.result as ToolResult.UnknownProduct).name }}." +
-                    (if (checked.isNotEmpty()) " Szukano w: ${checked.joinToString()}." else "") + " Dodane jako nieznane — akcje na karcie poniżej."
-            )
-        }
-        appendLine()
-        append(if (ignored.isEmpty()) "Zignorowane: nic." else "Zignorowane: " + ignored.joinToString("; ") { "„$it”" })
+        return buildString {
+            if (replyText.isNotBlank()) appendLine(replyText.trim())
+            // blok „Z aplikacji” tylko, gdy coś się zmieniło / wymaga uwagi albo coś zignorowano; nigdy puste „nic”
+            if (blockLines.isNotEmpty() || ignored.isNotEmpty()) {
+                if (isNotEmpty()) appendLine()
+                appendLine("Z aplikacji:")
+                blockLines.forEach { appendLine(it) }
+                if (ignored.isNotEmpty()) append("Zignorowane: " + ignored.joinToString("; ") { "„$it”" })
+            }
+        }.trimEnd()
     }
 
     private fun details(lines: List<ActionLine>, ignored: List<String>, fallback: Boolean): String = JSONObject()

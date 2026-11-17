@@ -83,7 +83,7 @@ import com.bioos.ui.products.BarcodeScanner
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-private const val CODE_MARKER = "Zmiany w szkicu:"
+private const val CODE_MARKER = "Z aplikacji:"
 
 private fun fmt(v: Double): String = if (Math.abs(v - Math.round(v)) < 0.05) Math.round(v).toString() else String.format(Locale.forLanguageTag("pl-PL"), "%.1f", v)
 
@@ -187,6 +187,7 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
                     if (ui.canRetry && ui.error == null && !ui.busy && ui.notices.any { "Anulowano" in it.text }) {
                         Button(onClick = c::retry, modifier = Modifier.heightIn(min = 48.dp)) { Text("Ponów ostatnią wiadomość") }
                     }
+                    ui.searchPanel?.let { p -> SearchResultsCard(p, c, scope) }
                     if (ui.missing.isNotEmpty()) MissingCard(ui, c, scope, navigate, onScanLine = { l -> c.scanForLine(l.index, l.name); cameraGate { scanning = true } })
                     ui.questions.forEach { q -> QuestionCard(q, c, scope, navigate, onScan = { cameraGate { scanning = true } }) }
                     ui.scanPrompt?.let { p -> ScanPromptCard(p, c, scope, navigate) }
@@ -264,7 +265,7 @@ private fun MessageBubble(m: ChatMessage) {
         if (model.isNotBlank()) Card(Modifier.fillMaxWidth(0.92f)) { Text(model, Modifier.padding(10.dp), style = MaterialTheme.typography.bodyMedium) }
         if (code.isNotBlank()) Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(10.dp)) {
-                Text("Z aplikacji (dodano / zignorowano — liczy kod)", style = MaterialTheme.typography.labelSmall)
+                Text("Z aplikacji (liczy kod, nie model)", style = MaterialTheme.typography.labelSmall)
                 Text(code, style = MaterialTheme.typography.bodySmall)
             }
         }
@@ -359,6 +360,32 @@ private fun MissingCard(
     }
 }
 
+/** Wyniki wyszukiwania: lista tworzona kodem (marka, nazwa, kcal/100 g, źródło, „Dodaj”), z paginacją. */
+@Composable
+private fun SearchResultsCard(p: com.bioos.data.kitchen.SearchPanel, c: KitchenChatController, scope: kotlinx.coroutines.CoroutineScope) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(p.title, style = MaterialTheme.typography.titleSmall)
+            p.visible.forEach { item ->
+                val prod = item.product
+                var adding by remember(prod.barcode, prod.id, prod.name) { mutableStateOf(false) }
+                var grams by remember(prod.barcode, prod.id, prod.name) { mutableStateOf("") }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(prod.displayName, style = MaterialTheme.typography.bodyMedium)
+                    Text("${fmt(prod.nutrients.kcal)} kcal/100 g • ${item.originLabel}" + if (!prod.confirmed) " • do potwierdzenia" else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!adding) OutlinedButton(onClick = { adding = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Dodaj") }
+                    else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(value = grams, onValueChange = { grams = it }, label = { Text("Ilość (g)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+                        Button(onClick = { scope.launch { c.addFromSearch(prod, grams) }; adding = false }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Dodaj do szkicu") }
+                    }
+                }
+            }
+            if (p.hasMore) OutlinedButton(onClick = c::showMoreResults, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Pokaż więcej (${p.visible.size} z ${p.items.size})") }
+            TextButton(onClick = c::closeResults, modifier = Modifier.heightIn(min = 48.dp)) { Text("Zamknij listę") }
+        }
+    }
+}
+
 @Composable
 private fun ScanPromptCard(p: com.bioos.data.kitchen.ScanPrompt, c: KitchenChatController, scope: kotlinx.coroutines.CoroutineScope, navigate: (String) -> Unit) {
     var grams by remember(p) { mutableStateOf("") }
@@ -418,6 +445,18 @@ private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("${l.index}. ${l.product?.displayName ?: l.name} — ${fmt(l.grams)} g", style = MaterialTheme.typography.bodyMedium)
+                            if (l.product?.pieceWeightAi == true) {
+                                var fix by remember(l.product.id) { mutableStateOf(false) }
+                                var gramsText by remember(l.product.id) { mutableStateOf("") }
+                                Text("Waga sztuki: ok. ${fmt(l.product.pieceWeightG ?: 0.0)} g/szt (szacunek AI) !", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                                if (!fix) Row {
+                                    TextButton(onClick = { scope.launch { c.setPieceWeight(l.product.id, null) } }, enabled = !ui.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("Potwierdź wagę") }
+                                    TextButton(onClick = { fix = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Popraw wagę") }
+                                } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    OutlinedTextField(value = gramsText, onValueChange = { gramsText = it }, label = { Text("g/szt") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+                                    Button(onClick = { scope.launch { c.setPieceWeight(l.product.id, gramsText) }; fix = false }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Zapisz") }
+                                }
+                            }
                             if (l.product != null) TextButton(onClick = { scope.launch { if (ui.variants?.lineIndex == l.index) c.closeVariants() else c.openVariants(l.index) } }, enabled = !ui.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (ui.variants?.lineIndex == l.index) "Zamknij warianty" else "Inny wariant") }
                             ui.variants?.takeIf { it.lineIndex == l.index }?.let { v ->
                                 if (v.items.isEmpty()) Text("Brak innych wariantów tego produktu.", style = MaterialTheme.typography.labelSmall)

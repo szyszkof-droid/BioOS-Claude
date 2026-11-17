@@ -137,11 +137,11 @@ class ProductRepository(
     suspend fun get(id: Long): ProductData? = store.get(id)
 
     /** Zapamiętuje wagę jednej sztuki przy produkcie (np. po odpowiedzi „jedno jajko to 55 g”). Liczby odżywcze i źródło bez zmian. */
-    suspend fun setPieceWeight(id: Long, grams: Double): Result<ProductData> {
+    suspend fun setPieceWeight(id: Long, grams: Double, ai: Boolean = false): Result<ProductData> {
         ProductValidation.pieceWeightError(grams)?.let { return Result.failure(IllegalArgumentException(it)) }
         if (!grams.isFinite() || grams <= 0.0) return Result.failure(IllegalArgumentException("Waga sztuki musi być większa od 0 g."))
         val p = store.get(id) ?: return Result.failure(IllegalStateException("Nie ma już takiego produktu."))
-        val updated = p.copy(pieceWeightG = grams, pieceWeightDefault = false)
+        val updated = p.copy(pieceWeightG = grams, pieceWeightDefault = false, pieceWeightAi = ai)
         store.update(updated, clock())
         return Result.success(updated)
     }

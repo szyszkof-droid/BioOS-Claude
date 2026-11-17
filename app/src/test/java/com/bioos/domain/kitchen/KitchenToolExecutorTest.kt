@@ -238,8 +238,10 @@ class KitchenToolExecutorTest {
 
     @Test fun `szukanie produktu - trafienie, wieloznacznosc, nieznany`() = runBlocking {
         val e = Kit.Env()
-        assertTrue(e.executor.execute(ToolCall.SearchProduct("kakao deco morena")) is ToolResult.Found)
-        assertTrue(e.executor.execute(ToolCall.SearchProduct("mleko")) is ToolResult.Ambiguous)
+        val kakao = e.executor.execute(ToolCall.SearchProduct("kakao deco morena")) as ToolResult.SearchResults
+        assertEquals("Kakao ciemne", kakao.items.first().product.name)
+        val mleko = e.executor.execute(ToolCall.SearchProduct("mleko")) as ToolResult.SearchResults
+        assertTrue(mleko.items.map { it.product.id }.containsAll(listOf(8L, 9L)))
         assertTrue(e.executor.execute(ToolCall.SearchProduct("pomidor")) is ToolResult.UnknownProduct)
         assertTrue(e.drafts.draft.ingredients.isEmpty()) // wyszukiwanie niczego nie dodaje
     }

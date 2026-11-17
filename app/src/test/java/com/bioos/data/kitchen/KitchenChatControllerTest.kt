@@ -105,7 +105,8 @@ class KitchenChatControllerTest {
 
     @Test fun `NumberGuard - informacja ze liczby sa w szkicu, nic nie zostaje po cichu`() = runBlocking {
         val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
-        f.llm.reply(json("To około 450 kcal.", listOf(act("dodaj_skladnik", """{"produkt":"ryż","gramy":100}"""))))
+        f.llm.reply(json("Dodaję.", listOf(act("dodaj_skladnik", """{"produkt":"ryż","gramy":100}"""))))
+        f.llm.reply("Dodano ryż. To około 450 kcal.")
         c.send("100 g ryżu"); c.join()
         assertTrue(c.state.value.notices.any { "usunięto je z odpowiedzi" in it.text && "szkicu" in it.text })
         assertFalse(c.state.value.messages.last().text.contains("450"))

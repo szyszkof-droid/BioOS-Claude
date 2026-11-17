@@ -29,10 +29,20 @@ interface ProductCatalog {
     suspend fun mentionsKnownBrand(text: String): Boolean = false
     /** Liczba produktów w polskiej bazie społeczności (0 = nie zaimportowana) — do komunikatu „co sprawdzono”. */
     suspend fun communityCount(): Int = 0
+    /** Wszystkie trafienia z bazy PL (do listy wyników, np. „produkty marki X”) — [limit] ponad domyślne 8. */
+    suspend fun searchCommunityAll(query: String, limit: Int): List<ProductData> = searchCommunity(query)
+    /** Szacunek AI wagi jednej sztuki produktu (osobne, walidowane zapytanie); zapisany przy produkcie ze znacznikiem „!” (szacunek AI). */
+    suspend fun estimatePieceWeight(product: ProductData): PieceWeightOutcome = PieceWeightOutcome.Off
     /** Szacunek AI dla produktu spoza baz (osobne, walidowane zapytanie). Zapisany produkt ma źródło AI_ESTIMATE i jest „do potwierdzenia”. */
     suspend fun estimateAi(name: String): AiEstimateOutcome = AiEstimateOutcome.Off
     /** „Potwierdzone z opakowaniem” — oznacza produkt jako sprawdzony. */
     suspend fun confirmProduct(id: Long): Boolean = false
+}
+
+sealed class PieceWeightOutcome {
+    object Off : PieceWeightOutcome()
+    data class Estimated(val grams: Double, val product: ProductData) : PieceWeightOutcome()
+    data class Failed(val reason: String) : PieceWeightOutcome()
 }
 
 sealed class AiEstimateOutcome {
@@ -45,6 +55,9 @@ sealed class AiEstimateOutcome {
     data class Inconsistent(val reason: String) : AiEstimateOutcome()
     data class Failed(val message: String) : AiEstimateOutcome()
 }
+
+/** Pozycja listy wyników: produkt i opis źródła („własny”, „USDA”, „baza PL”…). */
+data class SearchItem(val product: ProductData, val originLabel: String)
 
 /** Skąd pochodzi dodany składnik — do jednozdaniowego podsumowania tury („2 z bazy, 1 z internetu, 1 szacunek AI !”). */
 enum class AddOrigin { LOCAL, COMMUNITY, WEB, AI_ESTIMATE }
@@ -109,6 +122,8 @@ sealed class ToolResult {
     data class AmbiguousOnline(override val message: String, val candidates: List<ProductData>, val attribution: String) : ToolResult()
     /** Brak w bazie; podpowiedź: skan kodu albo etykieta. Niczego nie zgadujemy. */
     data class UnknownProduct(override val message: String, val name: String, val addedAsUnknown: Boolean, val checked: List<String> = emptyList()) : ToolResult()
+    /** Wynik wyszukiwania pokazywany DETERMINISTYCZNIE przez UI (lista z marką, nazwą, kcal/100 g, źródłem i przyciskiem „Dodaj”), nie przez model. [brand] != null = lista produktów marki. */
+    data class SearchResults(override val message: String, val query: String, val brand: String?, val items: List<SearchItem>) : ToolResult()
     /** Podano samą markę bez produktu — pytamy o nazwę produktu tej marki (zamiast szukać marki jako składnika). [suggestions] z bazy PL. */
     data class NeedProductName(override val message: String, val brand: String, val quantity: Quantity, val suggestions: List<String>) : ToolResult()
     data class Excluded(override val message: String, val exclusion: FoodExclusion) : ToolResult()

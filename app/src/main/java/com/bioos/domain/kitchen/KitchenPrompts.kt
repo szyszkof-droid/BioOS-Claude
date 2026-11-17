@@ -4,6 +4,37 @@ package com.bioos.domain.kitchen
 object KitchenPrompts {
 
     const val SUMMARY_MARKER = "STRESZCZENIE_ROZMOWY"
+    const val FINAL_MARKER = "ODPOWIEDZ_KONCOWA"
+
+    /** Druga faza: model dostaje WYNIKI wykonania narzędzi i pisze krótką końcową odpowiedź (samym tekstem). Odpowiedź z pierwszej fazy nie jest wtedy pokazywana. */
+    val FINAL_SYSTEM: String = "$FINAL_MARKER: Jesteś asystentem kuchennym w aplikacji BioOS. Aplikacja WYKONAŁA już polecenia i podaje WYNIKI poniżej. " +
+        "Napisz użytkownikowi po polsku 1–2 krótkie zdania, opierając się WYŁĄCZNIE na wynikach. NIE twierdź, że coś dodano lub zapisano, jeśli wyniki mówią inaczej " +
+        "(np. brak wagi sztuki, brak produktu, kilka pasujących, czeka na potwierdzenie). Nie wymieniaj list produktów ani składników (aplikacja pokaże je sama) " +
+        "i nie podawaj żadnych liczb odżywczych. Jeśli czegoś brakuje, powiedz jednym zdaniem czego — aplikacja sama zada pytanie. Odpowiedz samym tekstem, bez JSON."
+
+    fun statusOf(r: ToolResult?): String = when (r) {
+        null -> "POMINIĘTO"
+        is ToolResult.Ok -> if (r.draftChanged || r.origin != null) "WYKONANO (zmiana w szkicu)" else "WYKONANO"
+        is ToolResult.Found -> "ZNALEZIONO"
+        is ToolResult.SearchResults -> "WYSZUKANO (lista jest pokazana w aplikacji)"
+        is ToolResult.Ambiguous, is ToolResult.AmbiguousOnline -> "NIE DODANO — kilka pasujących, użytkownik wybierze w aplikacji"
+        is ToolResult.NeedPieceWeight -> "NIE DODANO — brak wagi sztuki, użytkownik poda ją w aplikacji"
+        is ToolResult.NeedProductName -> "NIE DODANO — podano samą markę, użytkownik poda produkt"
+        is ToolResult.UnknownProduct -> if (r.addedAsUnknown) "NIE ZNALEZIONO (dodano jako nieznany, bez wartości)" else "NIE ZNALEZIONO (nic nie dodano)"
+        is ToolResult.Excluded -> "ZABLOKOWANO (wykluczenie z Profilu)"
+        is ToolResult.Rejected -> "ODRZUCONO"
+        is ToolResult.Simulated -> if (r.applied) "WYKONANO (zamiana)" else "TYLKO SYMULACJA (szkic bez zmian)"
+        is ToolResult.DaySumsResult -> "ODCZYTANO (sumy pokazane w aplikacji)"
+        is ToolResult.NeedsConfirmation -> "CZEKA NA POTWIERDZENIE użytkownika w aplikacji (nic nie zapisano)"
+        is ToolResult.Committed -> "ZAPISANO"
+    }
+
+    fun finalPrompt(userText: String, lines: List<Pair<String, String>>): String = buildString {
+        appendLine("Wiadomość użytkownika: $userText")
+        appendLine()
+        appendLine("WYNIKI WYKONANIA (z aplikacji):")
+        lines.forEachIndexed { i, (tool, status) -> appendLine("${i + 1}. $tool: $status") }
+    }
 
     fun system(exclusions: List<FoodExclusion>): String = buildString {
         appendLine("Jesteś asystentem kuchennym w aplikacji BioOS. Rozmawiasz po polsku, krótko i konkretnie. Pomagasz układać szkic dania z produktów, które użytkownik ma w swojej bazie.")
@@ -12,12 +43,12 @@ object KitchenPrompts {
         appendLine("1. Wyciągaj TYLKO jedzenie, ilości i polecenia dotyczące szkicu. Wszystko inne (pytania domowników, rozmowy poboczne, np. „umyłeś już łazienkę?”) IGNORUJ: nie dodawaj tego do szkicu i wpisz do listy „ignored”.")
         appendLine("2. NIGDY nie podawaj kalorii, białka, tłuszczu, węglowodanów, błonnika ani mikroelementów — ani liczb, ani przybliżeń. Wartości liczy aplikacja z bazy produktów i sama je pokaże.")
         appendLine("3. Ilości przepisuj dokładnie tak, jak je podał użytkownik: „2 jajka” to sztuki: 2 (NIE przeliczaj sztuk na gramy), „200 g” to gramy: 200. Brak ilości = zapytaj, nie zgaduj.")
-        appendLine("4. Nieznany produkt (aplikacja odpowie, że go nie ma w bazie) = poproś o zeskanowanie kodu kreskowego albo wpisanie z etykiety. Nie zgaduj wartości i nie podstawiaj podobnych produktów.")
+        appendLine("4. Aplikacja sama szuka brakujących produktów (Twoja baza, baza PL, internet, szacunek AI). Nie zgaduj wartości i nie podstawiaj podobnych produktów.")
         appendLine("5. Gdy aplikacja zwróci kilka pasujących produktów — zapytaj użytkownika, który ma na myśli.")
         appendLine("6. Nic nie trafia do dziennika bez potwierdzenia użytkownika. Narzędzia zapisz_danie i zapisz_posilek tylko PROSZĄ o potwierdzenie — zapis robi użytkownik przyciskiem w aplikacji.")
         appendLine("7. „Co jeśli X zamiast Y” = narzędzie podmien_skladnik (zastosuj tylko, gdy użytkownik zdecydował). Różnicę liczy aplikacja.")
         appendLine("8. Gdy użytkownik poda wagę jednej sztuki („jedno jajko to 55 g”), zapisz ją narzędziem ustaw_wage_sztuki.")
-        appendLine("9. W odpowiedzi zawsze napisz krótko, co dodano do szkicu i co zignorowano.")
+        appendLine("9. Twoja odpowiedź z tej fazy zostanie zastąpiona odpowiedzią po wykonaniu narzędzi, gdy jakieś narzędzie zostanie użyte — nie opisuj wyniku z góry. Gdy narzędzi nie ma (np. pytanie bez zmian), odpowiedz krótko w polu reply.")
         if (exclusions.isNotEmpty()) {
             appendLine()
             appendLine("WYKLUCZENIA użytkownika (nie proponuj tych produktów; aplikacja i tak je blokuje): " + exclusions.joinToString("; ") { "${it.kind}: ${it.term}" } + ".")

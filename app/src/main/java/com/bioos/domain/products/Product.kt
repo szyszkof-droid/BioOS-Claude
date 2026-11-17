@@ -53,7 +53,9 @@ data class ProductData(
     /** Waga jednej sztuki w gramach (np. 1 jajko = 55 g); null = nie podano. */
     val pieceWeightG: Double? = null,
     /** true = waga sztuki to domyślna wartość z USDA (nie wpisana przez użytkownika); użytkownik może ją zmienić. */
-    val pieceWeightDefault: Boolean = false
+    val pieceWeightDefault: Boolean = false,
+    /** true = waga sztuki to szacunek AI („ok. X g/szt (szacunek AI) !”) — do poprawy albo potwierdzenia jednym stuknięciem. */
+    val pieceWeightAi: Boolean = false
 ) {
     /** Szacunek AI jeszcze niepotwierdzony przez użytkownika — w UI oznaczany „!”. */
     val isUnconfirmedAiEstimate: Boolean get() = source == ProductSource.AI_ESTIMATE && !confirmed

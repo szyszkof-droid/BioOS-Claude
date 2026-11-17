@@ -25,7 +25,8 @@ import java.io.IOException
 class FakeLlm : KitchenLlm {
     val queue = ArrayDeque<suspend (String, String) -> Result<String>>()
     val calls = mutableListOf<Pair<String, String>>()
-    val chatCalls get() = calls.filter { !it.first.contains("STRESZCZENIE_ROZMOWY") }
+    val chatCalls get() = calls.filter { !it.first.contains("STRESZCZENIE_ROZMOWY") && !it.first.contains("ODPOWIEDZ_KONCOWA") }
+    val finalCalls get() = calls.filter { it.first.contains("ODPOWIEDZ_KONCOWA") }
     fun reply(json: String) = apply { queue.addLast { _, _ -> Result.success(json) } }
     fun fail(msg: String = "brak sieci") = apply { queue.addLast { _, _ -> Result.failure(IOException(msg)) } }
     fun custom(f: suspend (String, String) -> Result<String>) = apply { queue.addLast(f) }
@@ -144,7 +145,8 @@ class KitchenBrainTest {
         w.llm.reply(json("Cześć! Co dziś gotujemy?"))
         val r = brain.send(id, "cześć")
         assertTrue(w.draft(id).ingredients.isEmpty() && w.writer.meals.isEmpty() && w.writer.dishes.isEmpty())
-        assertTrue(r.assistantText, "bez zmian" in r.assistantText && "Zignorowane: nic." in r.assistantText)
+        assertEquals("Cześć! Co dziś gotujemy?", r.assistantText)   // pytanie bez zmian: sama odpowiedź, bez bloku „Z aplikacji” i bez „Zignorowane: nic”
+        assertTrue(w.llm.finalCalls.isEmpty())                       // bez narzędzi nie ma drugiej fazy
     }
 
     @Test fun `model prosi o zapis - dziennik bez zmian do czasu potwierdzenia z UI`() = runBlocking {
@@ -160,10 +162,11 @@ class KitchenBrainTest {
 
     @Test fun `liczby odzywcze w tekscie modelu sa usuwane, ilosci skladnikow zostaja`() = runBlocking {
         val w = World(); val brain = w.newBrain(); val id = w.newConversation()
-        w.llm.reply(json("Dodałem 100 g ryżu. To będzie około 450 kcal i 30 g białka.", listOf(act("dodaj_skladnik", """{"produkt":"ryż","gramy":100}"""))))
+        w.llm.reply(json("Dodaję.", listOf(act("dodaj_skladnik", """{"produkt":"ryż","gramy":100}"""))))
+        w.llm.reply("Dodano 100 g ryżu. To będzie około 450 kcal i 30 g białka.")   // końcowa odpowiedź (faza 2) też przechodzi przez NumberGuard
         val r = brain.send(id, "100 g ryżu")
         assertFalse(r.assistantText, "450" in r.assistantText || "30 g białka" in r.assistantText)
-        assertTrue(r.assistantText, "Dodałem 100 g ryżu" in r.assistantText && "Dodano 1 składnik (1 z bazy)" in r.assistantText)
+        assertTrue(r.assistantText, "Dodano 100 g ryżu" in r.assistantText && "Dodano 1 składnik (1 z bazy)" in r.assistantText)
     }
 
     @Test fun `nieznane narzedzie od modelu jest pominiete i zgloszone`() = runBlocking {
@@ -307,9 +310,9 @@ class KitchenBrainTest {
     @Test fun `wynik tury niesie strukturalne wyniki akcji, surowa odpowiedz i liczbe usunietych fragmentow`() = runBlocking {
         val w = World(); val brain = w.newBrain(); val id = w.newConversation()
         val raw = json("To około 450 kcal.", listOf(act("dodaj_skladnik", """{"produkt":"mleko","gramy":200}""")))
-        w.llm.reply(raw)
+        w.llm.reply(raw); w.llm.reply("Mleko czeka na wybór. To około 450 kcal.")
         val r = brain.send(id, "200 g mleka")
-        assertEquals(listOf(raw), r.rawResponses); assertEquals(1, r.numbersRemoved)
+        assertEquals(2, r.rawResponses.size); assertEquals(raw, r.rawResponses.first()); assertEquals(1, r.numbersRemoved)
         val line = r.actions.single()
         assertTrue(line.result is ToolResult.Ambiguous); assertTrue(line.call is com.bioos.domain.kitchen.ToolCall.AddIngredient)
         assertNull(r.errorKind)

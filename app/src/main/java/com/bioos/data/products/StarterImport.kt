@@ -87,8 +87,10 @@ class StarterImportService(private val store: ProductStore, private val source: 
                 if (old == null) { store.insert(p, clock()); added++ }
                 else {
                     // waga sztuki ustawiona przez użytkownika (nie domyślna) zostaje; domyślna z USDA jest odświeżana
-                    val keep = old.pieceWeightG != null && !old.pieceWeightDefault
-                    store.update(p.copy(id = old.id, pieceWeightG = if (keep) old.pieceWeightG else p.pieceWeightG, pieceWeightDefault = if (keep) false else p.pieceWeightDefault), clock()); updated++
+                    // ręczna waga zostaje zawsze; szacunek AI zostaje tylko, gdy USDA nie ma własnej wagi (wtedy domyślna z USDA go zastępuje)
+                    val keepAi = old.pieceWeightAi && p.pieceWeightG == null
+                    val keep = (old.pieceWeightG != null && !old.pieceWeightDefault && !old.pieceWeightAi) || keepAi
+                    store.update(p.copy(id = old.id, pieceWeightG = if (keep) old.pieceWeightG else p.pieceWeightG, pieceWeightDefault = if (keep) false else p.pieceWeightDefault, pieceWeightAi = if (keep) old.pieceWeightAi else false), clock()); updated++
                 }
             }
             ImportResult.Done(ImportOutcome(added, updated, built.unmatched, built.incomplete))

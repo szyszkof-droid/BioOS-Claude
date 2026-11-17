@@ -38,7 +38,7 @@ object Kit {
         override suspend fun setPieceWeight(id: Long, grams: Double): Result<ProductData> {
             val i = products.indexOfFirst { it.id == id }
             if (i < 0) return Result.failure(IllegalStateException("brak"))
-            products[i] = products[i].copy(pieceWeightG = grams)
+            products[i] = products[i].copy(pieceWeightG = grams, pieceWeightDefault = false, pieceWeightAi = false)
             return Result.success(products[i])
         }
 
@@ -71,6 +71,24 @@ object Kit {
         }
         /** Opcjonalnie: prawdziwe wyszukiwanie w próbce bazy PL (zamiast mapy z góry zadanych wyników). */
         var communityFn: (suspend (String) -> List<ProductData>)? = null
+        /** Opcjonalnie: lista „wszystkich trafień” (do wyników wyszukiwania i list marki). */
+        var communityAllFn: (suspend (String, Int) -> List<ProductData>)? = null
+        override suspend fun searchCommunityAll(query: String, limit: Int): List<ProductData> = communityAllFn?.invoke(query, limit) ?: searchCommunity(query)
+
+        // ---- szacunek AI wagi sztuki (atrapa): wynik zadany z góry; zapis przy produkcie ze znacznikiem AI ----
+        val pieceResults = mutableMapOf<String, PieceWeightOutcome>()
+        val pieceAsked = mutableListOf<String>()
+        override suspend fun estimatePieceWeight(product: ProductData): PieceWeightOutcome {
+            pieceAsked += product.name
+            val r = pieceResults[product.name.lowercase()] ?: return PieceWeightOutcome.Off
+            if (r is PieceWeightOutcome.Estimated) {
+                val i = products.indexOfFirst { it.id == product.id }
+                products[i] = products[i].copy(pieceWeightG = r.grams, pieceWeightDefault = false, pieceWeightAi = true)
+                return PieceWeightOutcome.Estimated(r.grams, products[i])
+            }
+            return r
+        }
+
         override suspend fun searchCommunity(query: String): List<ProductData> { communitySearched += query; return communityFn?.invoke(query) ?: communityResults[query.lowercase()].orEmpty() }
         override suspend fun estimateAi(name: String): AiEstimateOutcome {
             aiAsked += name

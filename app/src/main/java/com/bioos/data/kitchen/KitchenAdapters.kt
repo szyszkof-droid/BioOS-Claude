@@ -20,6 +20,7 @@ import com.bioos.domain.dishes.MealType
 import com.bioos.domain.kitchen.AiConfigCheck
 import com.bioos.domain.kitchen.AiConfigException
 import com.bioos.domain.kitchen.AiEstimateOutcome
+import com.bioos.domain.kitchen.PieceWeightOutcome
 import com.bioos.domain.kitchen.DaySums
 import com.bioos.domain.kitchen.DefaultKitchenToolExecutor
 import com.bioos.domain.kitchen.DiaryReader
@@ -63,6 +64,22 @@ class RoomProductCatalog(
         if (text.isBlank()) return false
         if (store.observeAll().first().any { com.bioos.domain.products.BrandMatch.matches(text, it) }) return true
         return searchCommunityRaw(text).any { com.bioos.domain.products.BrandMatch.matches(text, it) }
+    }
+
+    override suspend fun searchCommunityAll(query: String, limit: Int): List<ProductData> =
+        community?.let { runCatching { com.bioos.domain.products.CommunitySearch.search(it, query, limit) }.getOrDefault(emptyList()) }.orEmpty()
+
+    override suspend fun estimatePieceWeight(product: ProductData): PieceWeightOutcome {
+        val llm = estimator ?: return PieceWeightOutcome.Off
+        val raw = llm.complete(com.bioos.domain.products.PieceWeightPrompts.SYSTEM, com.bioos.domain.products.PieceWeightPrompts.user(product.name, product.brand)).getOrElse {
+            return if (it is AiConfigException || (it as? com.bioos.core.ai.AiClassifiedException)?.error?.needsSettings == true) PieceWeightOutcome.Off
+            else PieceWeightOutcome.Failed("połączenie z AI nie powiodło się")
+        }
+        return when (val g = com.bioos.domain.products.PieceWeightParser.parse(raw)) {
+            is com.bioos.domain.products.PieceWeightParse.Ok ->
+                products.setPieceWeight(product.id, g.grams, ai = true).fold({ PieceWeightOutcome.Estimated(g.grams, it) }, { PieceWeightOutcome.Failed("zapis odrzucony") })
+            is com.bioos.domain.products.PieceWeightParse.Bad -> PieceWeightOutcome.Failed(g.reason)
+        }
     }
 
     override suspend fun communityCount(): Int = community?.let { runCatching { it.count() }.getOrDefault(0) } ?: 0
@@ -163,7 +180,7 @@ class ProviderKitchenLlm(private val bridge: AiBridge, private val config: Confi
             hasPrimaryKey = config.getApiKey(provider).isNotBlank(), hasBackupKey = config.getApiKey(AiProvider.GROQ).isNotBlank(), modelName = cfg.activeModelName()
         )?.let { return Result.failure(AiConfigException(it)) }
         val job = scope.async {
-            bridge.completeBlocking(provider, cfg.activeModelName(), config.getApiKey(provider), config.getApiKey(AiProvider.GROQ), system, prompt, forceJson = !system.contains("STRESZCZENIE_ROZMOWY"))
+            bridge.completeBlocking(provider, cfg.activeModelName(), config.getApiKey(provider), config.getApiKey(AiProvider.GROQ), system, prompt, forceJson = !(system.contains("STRESZCZENIE_ROZMOWY") || system.contains("ODPOWIEDZ_KONCOWA")))
         }
         val res = try { job.await() } catch (e: CancellationException) { job.cancel(); throw e }
         // błąd opisany po polsku z nazwą dostawcy i modelu (surowa treść zostaje w szczegółach)

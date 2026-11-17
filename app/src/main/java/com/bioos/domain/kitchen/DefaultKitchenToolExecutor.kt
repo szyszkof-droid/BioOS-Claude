@@ -80,15 +80,25 @@ class DefaultKitchenToolExecutor(
     private fun disp(p: ProductData) = p.displayName
 
     /** Grams z ilości: gramy wprost albo sztuki × waga sztuki z produktu. Zwraca gramy albo gotowy wynik (brak wagi sztuki / błąd). */
-    private fun gramsOf(q: Quantity, product: ProductData?, label: String): Pair<Double?, ToolResult?> {
+    /** Uwaga o wadze sztuki z szacunku AI („ok. 20 g/szt (szacunek AI) !”) — dopisywana do komunikatu o dodaniu. */
+    private var pieceNote = ""
+
+    private suspend fun gramsOf(q: Quantity, product: ProductData?, label: String): Pair<Double?, ToolResult?> {
         val g: Double? = when {
             q.grams != null -> q.grams
             q.pieces != null -> {
                 if (!q.pieces.isFinite() || q.pieces <= 0.0) return null to ToolResult.Rejected("Liczba sztuk dla „$label” musi być większa od 0.")
-                val pw = product?.pieceWeightG
-                    ?: return null to (if (product != null) ToolResult.NeedPieceWeight(
-                        "Nie znam wagi jednej sztuki produktu „${product.name}”. Ile gramów waży jedna sztuka? Zapiszę to przy produkcie i nie zapytam drugi raz.", product
-                    ) else ToolResult.Rejected("Dla nieznanego produktu „$label” podaj ilość w gramach."))
+                // kolejność: Twoja waga → domyślna z USDA (obie w produkcie) → szacunek AI (zapis ze znacznikiem „!”) → dopiero wtedy pytanie
+                var pw = product?.pieceWeightG
+                if (pw == null && product != null) {
+                    when (val est = catalog.estimatePieceWeight(product)) {
+                        is PieceWeightOutcome.Estimated -> { pw = est.grams; pieceNote = " Waga sztuki: ok. ${fmt(est.grams)} g/szt (szacunek AI) !" }
+                        else -> Unit
+                    }
+                }
+                pw ?: return null to (if (product != null) ToolResult.NeedPieceWeight(
+                    "Nie znam wagi jednej sztuki produktu „${product.name}” i nie udało się jej oszacować. Ile gramów waży jedna sztuka? Zapiszę to przy produkcie i nie zapytam drugi raz.", product
+                ) else ToolResult.Rejected("Dla nieznanego produktu „$label” podaj ilość w gramach."))
                 q.pieces * pw
             }
             else -> return null to ToolResult.Rejected("Podaj ilość dla „$label” (gramy albo sztuki).")
@@ -134,18 +144,39 @@ class DefaultKitchenToolExecutor(
 
     // ---------- narzędzia ----------
 
-    private suspend fun search(call: ToolCall.SearchProduct): ToolResult =
-        when (val r = ProductResolver.resolve(call.query, products(), exclusions())) {
-            is Resolution.Resolved -> ToolResult.Found("Znaleziono w bazie: ${disp(r.product)}.", r.product)
-            is Resolution.Ambiguous -> ToolResult.Ambiguous("Pasuje kilka produktów: ${r.candidates.joinToString { disp(it) }}. Który masz na myśli?", r.candidates)
-            is Resolution.Excluded -> ToolResult.Excluded(ExclusionFilter.message(r.name, r.exclusion), r.exclusion)
-            Resolution.Unknown -> ToolResult.UnknownProduct(unknownText(call.query), call.query, addedAsUnknown = false)
+    private fun originOf(p: ProductData) = if (p.id == 0L) "baza PL" else com.bioos.domain.products.ProductSource.label(p.source)
+
+    /**
+     * Wyszukiwanie pokazuje UI deterministycznie: lista do 8 trafień (marka, nazwa, kcal/100 g, źródło, „Dodaj”); dla samej marki — wszystkie jej produkty
+     * ze wszystkich źródeł (UI dzieli na strony). Model nie ma wpływu na treść listy.
+     */
+    private suspend fun search(call: ToolCall.SearchProduct): ToolResult {
+        val q = call.query.trim()
+        ExclusionFilter.matchName(q, exclusions())?.let { return ToolResult.Excluded(ExclusionFilter.message(q, it), it) }
+        val all = products()
+        val brandMode = q.isNotEmpty() && catalog.isKnownBrand(q)
+        val raw: List<ProductData> = if (brandMode) {
+            (all.filter { BrandMatch.inBrandFamily(q, it) } + catalog.searchCommunityAll(q, 300).filter { BrandMatch.inBrandFamily(q, it) })
+        } else {
+            ProductSearch.search(q, all + catalog.searchCommunityAll(q, 8), limit = 24).map { it.product }
         }
+        fun key(p: ProductData) = p.barcode?.takeIf { it.isNotBlank() } ?: PolishText.fold(p.name + " " + p.brand.orEmpty()).replace(Regex("\\s+"), " ").trim()
+        val deduped = raw.distinctBy { key(it) }
+        val allowed = usable(deduped)
+        if (allowed.isEmpty()) {
+            if (deduped.isNotEmpty()) { val ex = ExclusionFilter.matchProduct(deduped.first(), exclusions())!!; return ToolResult.Excluded(ExclusionFilter.message(deduped.first().displayName, ex), ex) }
+            return ToolResult.UnknownProduct(unknownText(q), q, addedAsUnknown = false, checked = listOf("Twoje produkty i bazę startową") + (if (catalog.communityCount() > 0) listOf("bazę PL") else emptyList()))
+        }
+        val items = (if (brandMode) allowed.sortedWith(compareBy({ if (it.id != 0L) 0 else 1 }, { it.name.lowercase() })) else allowed.take(8)).map { SearchItem(it, originOf(it)) }
+        val brandName = if (brandMode) items.mapNotNull { it.product.brand }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: q else null
+        val msg = if (brandMode) "Produkty marki $brandName: ${items.size} (lista poniżej)." else "Znaleziono ${items.size} dla „$q” (lista poniżej)."
+        return ToolResult.SearchResults(msg, q, brandName, items)
+    }
 
     private fun unknownText(name: String) = "Nie znaleziono produktu „$name” w bazach — nie zgaduję wartości."
 
     private suspend fun add(call: ToolCall.AddIngredient): ToolResult {
-        webNote = ""
+        webNote = ""; pieceNote = ""
         // sama marka (np. „piątnica”) to nie składnik: pytamy o produkt tej marki zamiast szukać marki w bazach
         if (call.productId == null && catalog.isKnownBrand(call.product)) {
             val brand = call.product.trim().replaceFirstChar { it.uppercase() }
@@ -212,7 +243,7 @@ class DefaultKitchenToolExecutor(
             msg = "Dodano do szkicu: ${disp(p)} ${fmt(grams)} g."
         }
         drafts.save(draft.copy(ingredients = list))
-        return ToolResult.Ok(msg + originNote(origin) + extraWarn(p), draftChanged = true, origin = origin)
+        return ToolResult.Ok(msg + originNote(origin) + pieceNote + extraWarn(p), draftChanged = true, origin = origin)
     }
 
     /**

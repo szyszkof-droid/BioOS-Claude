@@ -20,7 +20,8 @@ object ProductSearch {
         // użytkownik jeszcze pisze ("pia" → "piatnica"); krótkie przedrostki nie liczą się
         if (q.length >= 3 && c.startsWith(q)) return 0.85
         val maxLen = maxOf(q.length, c.length)
-        val allowed = when { maxLen <= 3 -> 0; maxLen <= 6 -> 1; else -> 2 }
+        // literówki tylko w słowach od 4 znaków (krótszy rdzeń + 1 edycja to fałszywe trafienia: „społem” → „spol” ≈ „sol” → „Sól kuchenna”)
+        val allowed = if (minOf(q.length, c.length) < 4) 0 else when { maxLen <= 3 -> 0; maxLen <= 6 -> 1; else -> 2 }
         val d = PolishText.levenshtein(q, c)
         return if (d <= allowed) 0.8 - 0.1 * d else 0.0
     }
