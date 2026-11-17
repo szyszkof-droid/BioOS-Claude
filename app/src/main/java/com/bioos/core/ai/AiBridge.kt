@@ -422,6 +422,14 @@ class AiBridge(private val providers: AiProviders = AiProviders()) {
     }
 
     /**
+     * Zwykłe wywołanie tekst → tekst na dostawcy i modelu z Ustawień (Kuchnia Live). Blokujące — wołać poza wątkiem głównym.
+     * Pusta nazwa modelu i brak klucza to jawne błędy ([AiProviders]); nic nie jest zakładane na sztywno.
+     */
+    fun completeBlocking(
+        provider: AiProvider, model: String, apiKey: String, backupGroqKey: String, system: String, prompt: String, forceJson: Boolean
+    ): Result<String> = providers.callWithGroqBackup(provider, model, apiKey, backupGroqKey, system, prompt, forceJson)
+
+    /**
      * Odczyt tabeli wartości odżywczych z ZDJĘCIA ETYKIETY (V2-1). Zdjęcie trafia do dostawcy wybranego w Ustawieniach (jak zdjęcie posiłku).
      * Wynik to tylko propozycja do formularza — użytkownik musi potwierdzić liczby, zanim produkt zostanie zapisany.
      */

@@ -1,0 +1,306 @@
+package com.bioos.data.kitchen
+
+import com.bioos.domain.dishes.MealType
+import com.bioos.domain.kitchen.ChatRole
+import com.bioos.domain.kitchen.FoodExclusion
+import com.bioos.domain.kitchen.Kit
+import com.bioos.domain.kitchen.KitchenSummary
+import com.bioos.domain.kitchen.PendingAction
+import com.bioos.domain.kitchen.ToolResult
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.IOException
+
+/** Atrapa modelu: kolejka odpowiedzi + zapis wszystkich wywołań (system, prompt). */
+class FakeLlm : KitchenLlm {
+    val queue = ArrayDeque<suspend (String, String) -> Result<String>>()
+    val calls = mutableListOf<Pair<String, String>>()
+    val chatCalls get() = calls.filter { !it.first.contains("STRESZCZENIE_ROZMOWY") }
+    fun reply(json: String) = apply { queue.addLast { _, _ -> Result.success(json) } }
+    fun fail(msg: String = "brak sieci") = apply { queue.addLast { _, _ -> Result.failure(IOException(msg)) } }
+    fun custom(f: suspend (String, String) -> Result<String>) = apply { queue.addLast(f) }
+    override suspend fun complete(system: String, prompt: String): Result<String> {
+        calls += system to prompt
+        val next = queue.removeFirstOrNull() ?: return Result.failure(IllegalStateException("atrapa: brak zaplanowanej odpowiedzi"))
+        return next(system, prompt)
+    }
+}
+
+class KitchenBrainTest {
+
+    private fun act(tool: String, args: String = "{}") = """{"tool":"$tool","args":$args}"""
+    private fun json(reply: String, actions: List<String> = emptyList(), ignored: List<String> = emptyList()) =
+        """{"reply":"$reply","actions":[${actions.joinToString(",")}],"ignored":[${ignored.joinToString(",") { "\"$it\"" }}]}"""
+
+    /** Wspólny „świat” testu: baza rozmów, katalog produktów i atrapy zapisu — trwają między „restartami” mózgu. */
+    private class World(products: MutableList<com.bioos.domain.products.ProductData> = Kit.catalogProducts(), var exclusions: List<FoodExclusion> = emptyList()) {
+        val store = FakeKitchenStore()
+        val catalog = Kit.FakeCatalog(products)
+        val writer = Kit.FakeWriter()
+        val diary = Kit.FakeDiary()
+        val llm = FakeLlm()
+        private var clock = 1_000L
+
+        /** Nowy mózg i nowe repozytorium na tym samym magazynie = „po restarcie aplikacji”. */
+        fun newBrain(l: KitchenLlm = llm): KitchenBrain {
+            val repo = KitchenRepository(store) { clock++ }
+            return KitchenBrain(l, repo, { id ->
+                val drafts = RepoDraftStore(repo, id)
+                KitchenSession(id, com.bioos.domain.kitchen.DefaultKitchenToolExecutor(catalog, drafts, writer, diary) { exclusions }, drafts, catalog)
+            }, { exclusions })
+        }
+        fun repo() = KitchenRepository(store) { clock++ }
+        suspend fun newConversation(): Long = repo().newConversation()
+        suspend fun draft(id: Long) = repo().draft(id)
+    }
+
+    private val userUtterance = "dodaję 200 g serka wiejskiego Piątnica, 10 g kakao Deco Moreno, 100 g masła, 2 jajka. Umyłeś już łazienkę?"
+
+    private fun butterOnlyCatalog() = Kit.catalogProducts().filter { it.id != 11L }.toMutableList()
+
+    // ---------- scenariusz z przykładu ----------
+
+    @Test fun `dodaje skladniki z wypowiedzi, wtracenie o lazience jest zignorowane i nie trafia do szkicu, brak wagi sztuki - pyta`() = runBlocking {
+        val w = World(butterOnlyCatalog())
+        val brain = w.newBrain(); val id = w.newConversation()
+        w.llm.reply(json("Dodaję składniki do szkicu.", listOf(
+            act("dodaj_skladnik", """{"produkt":"serek wiejski Piątnica","gramy":200}"""),
+            act("dodaj_skladnik", """{"produkt":"kakao Deco Moreno","gramy":10}"""),
+            act("dodaj_skladnik", """{"produkt":"masło","gramy":100}"""),
+            act("dodaj_skladnik", """{"produkt":"jajka","sztuki":2}""")
+        ), listOf("Umyłeś już łazienkę?")))
+
+        val r = brain.send(id, userUtterance)
+        assertNull(r.error); assertFalse(r.usedFallback)
+        val draft = w.draft(id)
+        assertEquals(listOf(4L to 200.0, 6L to 10.0, 7L to 100.0), draft.ingredients.map { it.productId to it.grams }) // jajek jeszcze nie ma
+        assertTrue(draft.ingredients.none { it.name.contains("łazienk", ignoreCase = true) })
+        assertTrue(r.assistantText, "Zignorowane: „Umyłeś już łazienkę?”" in r.assistantText)
+        assertTrue(r.assistantText, "Dodałem do szkicu: Serek wiejski naturalny (Piątnica) 200 g" in r.assistantText)
+        assertTrue(r.assistantText, "Ile gramów waży jedna sztuka" in r.assistantText)
+        assertTrue(w.writer.meals.isEmpty() && w.writer.dishes.isEmpty())
+    }
+
+    @Test fun `po podaniu wagi sztuki jajka trafiaja do szkicu jako 2 x 55 g, waga zapisana przy produkcie`() = runBlocking {
+        val w = World(); val brain = w.newBrain(); val id = w.newConversation()
+        w.llm.reply(json("Pytam o wagę.", listOf(act("dodaj_skladnik", """{"produkt":"jajka","sztuki":2}"""))))
+        assertTrue(brain.send(id, "2 jajka").actions.single().status == "NeedPieceWeight")
+        w.llm.reply(json("Zapisuję wagę i dodaję.", listOf(
+            act("ustaw_wage_sztuki", """{"produkt":"jajka","gramy":55}"""), act("dodaj_skladnik", """{"produkt":"jajka","sztuki":2}""")
+        )))
+        brain.send(id, "jedno jajko to 55 g")
+        assertEquals(110.0, w.draft(id).ingredients.single().grams, 1e-9)
+        assertEquals(55.0, w.catalog.products.first { it.id == 1L }.pieceWeightG!!, 0.0)
+    }
+
+    @Test fun `model dodaje cos bez ilosci albo smieciowa nazwe - nic nie trafia do szkicu`() = runBlocking {
+        val w = World(); val brain = w.newBrain(); val id = w.newConversation()
+        w.llm.reply(json("OK", listOf(act("dodaj_skladnik", """{"produkt":"łazienka"}"""), act("dodaj_skladnik", """{"produkt":"łazienka","sztuki":1}"""))))
+        val r = brain.send(id, "umyłeś już łazienkę?")
+        assertTrue(w.draft(id).ingredients.isEmpty()); assertEquals(2, r.actions.size)
+    }
+
+    // ---------- nieznany produkt ----------
+
+    @Test fun `nieznany produkt - zapytanie o skan lub etykiete, szkic oznacza go jako nieznany i blokuje zapis`() = runBlocking {
+        val w = World(); val brain = w.newBrain(); val id = w.newConversation()
+        w.llm.reply(json("Dodaję.", listOf(act("dodaj_skladnik", """{"produkt":"twaróg Tajemniczy","gramy":100}"""))))
+        val r = brain.send(id, "100 g twarogu Tajemniczy")
+        assertTrue(r.assistantText, "Zeskanuj kod" in r.assistantText && "NIEZNANY" in r.assistantText)
+        w.llm.reply(json("Zapis.", listOf(act("zapisz_posilek", """{"typ":"obiad"}"""))))
+        val save = brain.send(id, "zapisz")
+        assertTrue(save.assistantText, "nieznane produkty" in save.assistantText); assertNull(save.pending)
+        assertTrue(w.writer.meals.isEmpty())
+        assertTrue(w.llm.chatCalls.last().second.contains("[NIEZNANY PRODUKT]")) // szkic z oznaczeniem trafia do kontekstu
+    }
+
+    // ---------- co jeśli ----------
+
+    @Test fun `co jesli majonez zamiast jajek - roznica z kodu w odpowiedzi, szkic bez zmian`() = runBlocking {
+        val w = World(); val brain = w.newBrain(); val id = w.newConversation()
+        w.llm.reply(json("Dodaję.", listOf(act("dodaj_skladnik", """{"produkt":"jajka","gramy":100}"""), act("dodaj_skladnik", """{"produkt":"ryż","gramy":100}"""))))
+        brain.send(id, "100 g jajek i 100 g ryżu")
+        val before = w.draft(id)
+        w.llm.reply(json("Liczę różnicę.", listOf(act("podmien_skladnik", """{"skladnik":"jajka","nowy_produkt":"majonez","gramy":100}"""))))
+        val r = brain.send(id, "co jeśli majonez zamiast jajek?")
+        assertTrue(r.assistantText, "+560 kcal" in r.assistantText && "białko −11 g" in r.assistantText && "tłuszcz +65 g" in r.assistantText)
+        assertEquals(before, w.draft(id))
+    }
+
+    // ---------- odpowiedź bez narzędzia / zapis wymaga potwierdzenia ----------
+
+    @Test fun `odpowiedz bez narzedzia nie zmienia szkicu ani dziennika`() = runBlocking {
+        val w = World(); val brain = w.newBrain(); val id = w.newConversation()
+        w.llm.reply(json("Cześć! Co dziś gotujemy?"))
+        val r = brain.send(id, "cześć")
+        assertTrue(w.draft(id).ingredients.isEmpty() && w.writer.meals.isEmpty() && w.writer.dishes.isEmpty())
+        assertTrue(r.assistantText, "nic nie zmieniałem" in r.assistantText && "Zignorowane: nic." in r.assistantText)
+    }
+
+    @Test fun `model prosi o zapis - dziennik bez zmian do czasu potwierdzenia z UI`() = runBlocking {
+        val w = World(); val brain = w.newBrain(); val id = w.newConversation()
+        w.llm.reply(json("Dodaję i proszę o zapis.", listOf(act("dodaj_skladnik", """{"produkt":"ryż","gramy":100}"""), act("zapisz_posilek", """{"typ":"obiad"}"""))))
+        val r = brain.send(id, "100 g ryżu na obiad, zapisz")
+        val pending = r.pending as PendingAction.SaveMeal
+        assertTrue(w.writer.meals.isEmpty())
+        val done = brain.session(id).executor.confirm(pending)
+        assertTrue(done is ToolResult.Committed)
+        assertEquals(MealType.LUNCH, w.writer.meals.single().type)
+    }
+
+    @Test fun `liczby odzywcze w tekscie modelu sa usuwane, ilosci skladnikow zostaja`() = runBlocking {
+        val w = World(); val brain = w.newBrain(); val id = w.newConversation()
+        w.llm.reply(json("Dodałem 100 g ryżu. To będzie około 450 kcal i 30 g białka.", listOf(act("dodaj_skladnik", """{"produkt":"ryż","gramy":100}"""))))
+        val r = brain.send(id, "100 g ryżu")
+        assertFalse(r.assistantText, "450" in r.assistantText || "30 g białka" in r.assistantText)
+        assertTrue(r.assistantText, "Dodałem 100 g ryżu" in r.assistantText && "Ryż 100 g" in r.assistantText)
+    }
+
+    @Test fun `nieznane narzedzie od modelu jest pominiete i zgloszone`() = runBlocking {
+        val w = World(); val brain = w.newBrain(); val id = w.newConversation()
+        w.llm.reply(json("OK", listOf(act("usun_dziennik"))))
+        val r = brain.send(id, "usuń dziennik")
+        assertTrue(r.assistantText, "Pominąłem polecenie" in r.assistantText)
+    }
+
+    // ---------- wykluczenia ----------
+
+    @Test fun `alergia z Profilu jest egzekwowana w kodzie, nawet gdy model doda produkt, i trafia do promptu`() = runBlocking {
+        val w = World(exclusions = listOf(FoodExclusion("alergia", "orzechy"))); val brain = w.newBrain(); val id = w.newConversation()
+        w.llm.reply(json("Dodaję.", listOf(act("dodaj_skladnik", """{"produkt":"orzechy włoskie","gramy":30}"""))))
+        val r = brain.send(id, "30 g orzechów")
+        assertTrue(w.draft(id).ingredients.isEmpty()); assertTrue(r.assistantText, "wykluczeń" in r.assistantText)
+        assertTrue(w.llm.chatCalls.first().first.contains("alergia: orzechy"))
+    }
+
+    // ---------- błędy: sieć, zły JSON, anulowanie ----------
+
+    @Test fun `blad sieci - wiadomosc zapisana, brak odpowiedzi asystenta i zmian, ponowienie dziala`() = runBlocking {
+        val w = World(); val brain = w.newBrain(); val id = w.newConversation()
+        w.llm.fail("timeout")
+        val r = brain.send(id, "100 g ryżu")
+        assertTrue(r.error!!, "Nie udało się połączyć z AI" in r.error!! && "timeout" in r.error!!)
+        assertEquals(listOf(ChatRole.USER), w.repo().messages(id).map { it.role })
+        assertTrue(w.draft(id).ingredients.isEmpty())
+
+        w.llm.reply(json("Dodaję.", listOf(act("dodaj_skladnik", """{"produkt":"ryż","gramy":100}"""))))
+        val again = brain.retryLast(id)
+        assertNull(again.error)
+        assertEquals(1, w.repo().messages(id).count { it.role == ChatRole.USER }) // ponowienie nie dubluje wiadomości
+        assertEquals(100.0, w.draft(id).ingredients.single().grams, 0.0)
+    }
+
+    @Test fun `zly JSON - jedno ponowienie, potem poprawna odpowiedz`() = runBlocking {
+        val w = World(); val brain = w.newBrain(); val id = w.newConversation()
+        w.llm.reply("Jasne! Dodaję ryż.")
+        w.llm.reply(json("Dodaję.", listOf(act("dodaj_skladnik", """{"produkt":"ryż","gramy":100}"""))))
+        val r = brain.send(id, "100 g ryżu")
+        assertFalse(r.usedFallback); assertEquals(2, w.llm.chatCalls.size)
+        assertTrue(w.llm.chatCalls[1].second.contains("nie była poprawnym obiektem JSON"))
+        assertEquals(1, w.draft(id).ingredients.size)
+    }
+
+    @Test fun `zly JSON dwa razy - reguly z kodu, skladniki z iloscia dodane, reszta zignorowana`() = runBlocking {
+        val w = World(butterOnlyCatalog()); val brain = w.newBrain(); val id = w.newConversation()
+        w.llm.reply("nie json"); w.llm.reply("nadal nie json")
+        val r = brain.send(id, "200 g serka wiejskiego Piątnica, 10 g kakao Deco Moreno, 100 g masła, 2 jajka, umyłeś już łazienkę?")
+        assertTrue(r.usedFallback)
+        val d = w.draft(id)
+        assertEquals(listOf(4L to 200.0, 6L to 10.0, 7L to 100.0), d.ingredients.map { it.productId to it.grams })
+        assertTrue(r.ignored.any { "łazienk" in it }); assertTrue(d.ingredients.none { "łazienk" in it.name })
+        assertTrue(r.assistantText, "prostych reguł" in r.assistantText && "Ile gramów waży jedna sztuka" in r.assistantText)
+    }
+
+    @Test fun `zly JSON, potem blad sieci przy ponowieniu - brak zmian i jasny komunikat`() = runBlocking {
+        val w = World(); val brain = w.newBrain(); val id = w.newConversation()
+        w.llm.reply("śmieci"); w.llm.fail()
+        val r = brain.send(id, "100 g ryżu")
+        assertNotNull(r.error); assertTrue(w.draft(id).ingredients.isEmpty())
+    }
+
+    @Test fun `anulowanie w trakcie odpowiedzi - wiadomosc zapisana, zero zmian, pozniejsze ponowienie dziala`() = runBlocking {
+        val w = World(); val brain = w.newBrain(); val id = w.newConversation()
+        val started = CompletableDeferred<Unit>(); val never = CompletableDeferred<Result<String>>()
+        w.llm.custom { _, _ -> started.complete(Unit); never.await() }
+        val job = async(start = CoroutineStart.UNDISPATCHED) { brain.send(id, "100 g ryżu") }
+        withTimeout(2_000) { started.await() }
+        job.cancel()
+        runCatching { job.await() }
+        assertTrue(job.isCancelled)
+        assertEquals(listOf(ChatRole.USER), w.repo().messages(id).map { it.role }) // bez odpowiedzi asystenta
+        assertTrue(w.draft(id).ingredients.isEmpty() && w.writer.meals.isEmpty())
+
+        w.llm.reply(json("Dodaję.", listOf(act("dodaj_skladnik", """{"produkt":"ryż","gramy":100}"""))))
+        assertNull(brain.retryLast(id).error)
+        assertEquals(1, w.draft(id).ingredients.size)
+    }
+
+    // ---------- pamięć rozmowy ----------
+
+    @Test fun `wznowienie po restarcie - nowy mozg widzi historie i szkic, a prompt je zawiera`() = runBlocking {
+        val w = World(); val id = w.newConversation()
+        val brain1 = w.newBrain()
+        w.llm.reply(json("Dodaję.", listOf(act("dodaj_skladnik", """{"produkt":"ryż","gramy":100}"""))))
+        brain1.send(id, "100 g ryżu na obiad")
+
+        val brain2 = w.newBrain() // „restart”: nowe obiekty, ten sam magazyn
+        w.llm.reply(json("Dołożyłem jajka.", listOf(act("dodaj_skladnik", """{"produkt":"jajka","gramy":100}"""))))
+        val r = brain2.send(id, "dorzuć 100 g jajek")
+        assertNull(r.error)
+        val prompt = w.llm.chatCalls.last().second
+        assertTrue(prompt, "Użytkownik: 100 g ryżu na obiad" in prompt && "1. Ryż — 100 g" in prompt)
+        assertEquals(2, w.draft(id).ingredients.size)
+        assertEquals(4, w.repo().messages(id).size)
+    }
+
+    @Test fun `dluga rozmowa - starsze wiadomosci sa streszczane, streszczenie trafia do kolejnych promptow`() = runBlocking {
+        val w = World(); val id = w.newConversation()
+        val repo = w.repo()
+        repeat(14) { i -> repo.append(id, if (i % 2 == 0) ChatRole.USER else ChatRole.ASSISTANT, "wiadomość $i") }
+        val brain = w.newBrain()
+        w.llm.reply("Użytkownik układa szkic obiadu.")            // streszczenie
+        w.llm.reply(json("Cześć."))                                // tura
+        brain.send(id, "dalej")
+        assertEquals(1, w.llm.calls.count { it.first.contains("STRESZCZENIE_ROZMOWY") })
+        val saved = repo.summary(id)!!
+        assertEquals("Użytkownik układa szkic obiadu.", saved.text); assertEquals(2L, saved.coversUpToMessageId) // historia: 14 wiadomości; okno = ostatnie 12 (id 3..14), starsze (id 1..2) streszczone
+        w.llm.reply("Użytkownik układa szkic obiadu.")            // starsze wiadomości znów wypadły z okna — kolejne streszczenie
+        w.llm.reply(json("Jasne."))
+        brain.send(id, "i jeszcze")
+        assertTrue(w.llm.chatCalls.last().second.contains("Streszczenie wcześniejszej części rozmowy: Użytkownik układa szkic obiadu."))
+    }
+
+    @Test fun `blad streszczenia nie blokuje tury`() = runBlocking {
+        val w = World(); val id = w.newConversation(); val repo = w.repo()
+        repeat(14) { repo.append(id, ChatRole.USER, "m$it") }
+        w.llm.fail(); w.llm.reply(json("OK"))
+        assertNull(w.newBrain().send(id, "dalej").error)
+        assertNull(repo.summary(id))
+    }
+
+    @Test fun `pusta wiadomosc i nieistniejaca rozmowa`() = runBlocking {
+        val w = World(); val brain = w.newBrain()
+        assertNotNull(brain.send(w.newConversation(), "   ").error)
+        assertNotNull(brain.send(999, "cześć").error)
+        assertTrue(w.llm.calls.isEmpty())
+        assertNotNull(brain.retryLast(w.newConversation()).error)
+    }
+
+    @Test fun `szczegoly akcji sa zapisane przy odpowiedzi asystenta do pokazania po wznowieniu`() = runBlocking {
+        val w = World(); val brain = w.newBrain(); val id = w.newConversation()
+        w.llm.reply(json("OK", listOf(act("dodaj_skladnik", """{"produkt":"ryż","gramy":100}""")), listOf("pytanie domownika")))
+        brain.send(id, "100 g ryżu")
+        val details = w.repo().messages(id).last { it.role == ChatRole.ASSISTANT }.detailsJson!!
+        assertTrue(details, "pytanie domownika" in details && "Dodałem do szkicu" in details && "\"fallback\":false" in details)
+    }
+}
