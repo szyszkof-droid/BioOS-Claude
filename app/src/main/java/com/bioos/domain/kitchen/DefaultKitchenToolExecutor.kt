@@ -8,6 +8,7 @@ import com.bioos.domain.dishes.MealType
 import com.bioos.domain.dishes.PortionCalc
 import com.bioos.domain.dishes.PortionResult
 import com.bioos.domain.products.AutoPick
+import com.bioos.domain.products.BrandMatch
 import com.bioos.domain.products.Pick
 import com.bioos.domain.products.PolishText
 import com.bioos.domain.products.ProductData
@@ -150,7 +151,10 @@ class DefaultKitchenToolExecutor(
         val draft = drafts.load()
         when (val r = resolveWith(call.product, call.productId, all)) {
             is Resolution.Excluded -> return ToolResult.Excluded(ExclusionFilter.message(r.name, r.exclusion), r.exclusion)
-            is Resolution.Ambiguous -> return ToolResult.Ambiguous("„${call.product}”: pasuje kilka produktów — ${r.candidates.joinToString { disp(it) }}. Który dodać? Nic jeszcze nie zostało dodane.", r.candidates)
+            is Resolution.Ambiguous -> {
+                brandedFromCommunity(call, r.candidates)?.let { return addResolved(it, call, draft, AddOrigin.COMMUNITY) }
+                return ToolResult.Ambiguous("„${call.product}”: pasuje kilka produktów — ${r.candidates.joinToString { disp(it) }}. Który dodać? Nic jeszcze nie zostało dodane.", r.candidates)
+            }
             Resolution.Unknown -> {
                 // drabina bez pytań: (własne, baza startowa, zapisane z internetu — sprawdził resolver) → baza społeczności PL → internet → szacunek AI → ręcznie
                 when (val l = ladder(call.product)) {
@@ -171,7 +175,10 @@ class DefaultKitchenToolExecutor(
                     call.product, addedAsUnknown = true
                 )
             }
-            is Resolution.Resolved -> return addResolved(r.product, call, draft, AddOrigin.LOCAL)
+            is Resolution.Resolved -> {
+                brandedFromCommunity(call, listOf(r.product))?.let { return addResolved(it, call, draft, AddOrigin.COMMUNITY) }
+                return addResolved(r.product, call, draft, AddOrigin.LOCAL)
+            }
         }
     }
 
@@ -200,6 +207,17 @@ class DefaultKitchenToolExecutor(
         }
         drafts.save(draft.copy(ingredients = list))
         return ToolResult.Ok(msg + originNote(origin) + extraWarn(p), draftChanged = true, origin = origin)
+    }
+
+    /**
+     * Ocena dopasowania: MARKA > nazwa > źródło. Gdy zapytanie zawiera markę, a znalezione lokalnie produkty jej nie mają (np. ogólny „Serek wiejski 2% tłuszczu” z USDA),
+     * szukamy w bazie społeczności PL produktu z tą marką; jeśli jest jednoznaczny, wygrywa z ogólnym. Bez marki w zapytaniu nic się nie zmienia.
+     */
+    private suspend fun brandedFromCommunity(call: ToolCall.AddIngredient, local: List<ProductData>): ProductData? {
+        if (call.productId != null || local.any { BrandMatch.matches(call.product, it) }) return null
+        val branded = usable(catalog.searchCommunity(call.product)).filter { BrandMatch.matches(call.product, it) }
+        if (branded.isEmpty()) return null
+        return (AutoPick.best(call.product, branded) as? Pick.One)?.let { catalog.adopt(it.product) }
     }
 
     private fun originNote(o: AddOrigin) = when (o) {

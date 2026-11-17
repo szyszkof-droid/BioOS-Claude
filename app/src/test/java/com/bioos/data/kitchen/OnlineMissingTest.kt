@@ -60,7 +60,7 @@ class OnlineMissingTest {
     @Test fun `wlasny produkt wygrywa - zadne dalsze zrodlo nie jest pytane`() {
         val env = Kit.Env(); env.catalog.online = true
         addTo(env, "serek wiejski naturalny")
-        assertTrue(env.catalog.communitySearched.isEmpty() && env.catalog.searched.isEmpty() && env.catalog.aiAsked.isEmpty())
+        assertTrue("internet i AI nie są pytane (lokalna baza PL tylko sprawdza, czy w zapytaniu jest marka)", env.catalog.searched.isEmpty() && env.catalog.aiAsked.isEmpty())
         assertEquals(4L, env.drafts.draft.ingredients.single().productId)
     }
 

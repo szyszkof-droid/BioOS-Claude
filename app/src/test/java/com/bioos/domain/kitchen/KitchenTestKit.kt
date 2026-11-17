@@ -61,7 +61,9 @@ object Kit {
             searched += query
             return webResults[query.lowercase()] ?: OnlineLookup.NoHits("Dane: Open Food Facts")
         }
-        override suspend fun searchCommunity(query: String): List<ProductData> { communitySearched += query; return communityResults[query.lowercase()].orEmpty() }
+        /** Opcjonalnie: prawdziwe wyszukiwanie w próbce bazy PL (zamiast mapy z góry zadanych wyników). */
+        var communityFn: (suspend (String) -> List<ProductData>)? = null
+        override suspend fun searchCommunity(query: String): List<ProductData> { communitySearched += query; return communityFn?.invoke(query) ?: communityResults[query.lowercase()].orEmpty() }
         override suspend fun estimateAi(name: String): AiEstimateOutcome {
             aiAsked += name
             return aiResults[name.lowercase()]?.let { r ->

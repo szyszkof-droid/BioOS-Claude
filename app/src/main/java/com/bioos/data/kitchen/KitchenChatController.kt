@@ -336,9 +336,12 @@ class KitchenChatController(
     suspend fun openVariants(lineIndex: Int) {
         val line = _state.value.evaluation?.lines?.firstOrNull { it.index == lineIndex } ?: return
         val p = line.product ?: return
-        val core = com.bioos.domain.products.VariantRank.coreQuery(p)
-        val local = com.bioos.domain.products.ProductSearch.search(core, session.catalog.all(), limit = 30).map { it.product }
-        val found = local + session.catalog.searchCommunity(core)
+        val family = com.bioos.domain.products.VariantRank.familyQuery(p)       // sam rdzeń nazwy: warianty także innych marek i bazy startowej
+        val withBrand = com.bioos.domain.products.VariantRank.coreQuery(p)      // rdzeń + marka: warianty tej samej marki
+        // WSZYSTKIE źródła: własne, startowe, zapisane z internetu (baza produktów) + polska baza społeczności; wariant tej samej marki najpierw
+        val local = com.bioos.domain.products.ProductSearch.search(family, session.catalog.all(), limit = 60).map { it.product }
+        val community = session.catalog.searchCommunity(withBrand) + session.catalog.searchCommunity(family)
+        val found = local + community
         val others = com.bioos.domain.products.VariantRank.otherVariants(p, found.filter { ExclusionFilter.matchProduct(it, exclusions()) == null })
         _state.update { it.copy(variants = VariantsPanel(lineIndex, line.name, others)) }
     }

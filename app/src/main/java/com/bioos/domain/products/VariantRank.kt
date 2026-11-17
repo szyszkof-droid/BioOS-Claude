@@ -12,7 +12,7 @@ object VariantRank {
     )
     private val QUALIFIER_PREFIXES = listOf(
         "smak", "trusk", "malin", "wanil", "czekol", "brzoskw", "owoc", "ziol", "wysokobial", "niskotl", "odtluszcz", "obniz", "szczypior",
-        "jablk", "jagod", "gruszk", "ananas", "poziomk", "kawow", "karmel", "miod", "orzech", "sezam", "cebul", "czosn", "pomidor", "papryk", "bananow"
+        "jablk", "jagod", "gruszk", "ananas", "poziomk", "kawow", "karmel", "miod", "orzech", "sezam", "cebul", "czosn", "pomidor", "papryk", "bananow", "tluszcz", "zawartosc", "proc"
     )
     private val NATURAL_PREFIXES = listOf("natural", "klasyczn", "tradycyjn", "zwykl", "oryginaln", "original", "podstawow")
 
@@ -47,17 +47,20 @@ object VariantRank {
         return if (distinct.size == 1) top.first() else null
     }
 
+    /** Samo rdzeń nazwy (bez marki) — do szukania wariantów w WSZYSTKICH źródłach, także innych marek i bazy startowej. */
+    fun familyQuery(p: ProductData): String = coreNameTokens(p).joinToString(" ")
+
     /** Zapytanie opisujące „rodzinę” produktu (rdzeń nazwy bez dopisków + marka) — do wyszukania pozostałych wariantów. */
     fun coreQuery(p: ProductData): String {
         val name = PolishText.tokens(p.name)
-        val core = name.filterNot { isQualifier(it) || isNatural(it) }.ifEmpty { name }.take(3)
+        val core = name.filterNot { isQualifier(it) || isNatural(it) }.ifEmpty { name }.take(2)
         return (core + PolishText.tokens(p.brand.orEmpty())).joinToString(" ")
     }
 
     /** Słowa nazwy bez dopisków (rdzeń „rodziny” produktu), np. „serek wiejski”. */
     private fun coreNameTokens(p: ProductData): List<String> {
         val name = PolishText.tokens(p.name)
-        return name.filterNot { isQualifier(it) || isNatural(it) }.ifEmpty { name }.take(3)
+        return name.filterNot { isQualifier(it) || isNatural(it) }.ifEmpty { name }.take(2)
     }
 
     /**

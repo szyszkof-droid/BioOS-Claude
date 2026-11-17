@@ -1,0 +1,96 @@
+package com.bioos.data.kitchen
+
+import com.bioos.data.products.LookupResult
+import com.bioos.domain.kitchen.DefaultKitchenToolExecutor
+import com.bioos.domain.kitchen.Kit
+import com.bioos.domain.products.CommunityProduct
+import com.bioos.domain.products.CommunitySearch
+import com.bioos.domain.products.CommunityStore
+import com.bioos.domain.products.Nutrients100
+import com.bioos.domain.products.OffPlParser
+import com.bioos.domain.products.ProductData
+import com.bioos.domain.products.ProductSource
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** „Inny wariant” szuka we WSZYSTKICH źródłach (własne, startowe, zapisane z internetu, baza PL); wariant tej samej marki najpierw. */
+class AllSourceVariantsTest {
+    private val real: List<CommunityProduct> by lazy {
+        val out = mutableListOf<CommunityProduct>()
+        checkNotNull(javaClass.getResourceAsStream("/offpl/real_pl.tsv")).bufferedReader().use { OffPlParser.parse(it.lineSequence(), { p -> out += p }) }
+        out
+    }
+    private val store = object : CommunityStore {
+        override suspend fun count() = real.size
+        override suspend fun importedAtMs(): Long? = null
+        override suspend fun candidates(queryTerms: List<String>, limit: Int): List<CommunityProduct> {
+            fun m(p: CommunityProduct, all: Boolean): Boolean { val t = p.indexTerms().split(' '); val f = queryTerms.map { q -> t.any { it.startsWith(q) } }; return if (all) f.all { it } else f.any { it } }
+            val and = real.filter { m(it, true) }
+            return (if (and.isNotEmpty() || queryTerms.size < 2) and else real.filter { m(it, false) }).take(limit)
+        }
+        override suspend fun replaceAll(products: Sequence<CommunityProduct>, nowMs: Long, onProgress: (Int) -> Unit) {}
+    }
+
+    private val usda = ProductData(1, "Serek wiejski 2% tłuszczu", null, null, listOf("serek wiejski", "cottage"), Nutrients100(81.0, 10.45, 2.27, 4.76), ProductSource.USDA, true)
+    private val own = ProductData(2, "Serek wiejski light", "Mlekovita", null, emptyList(), Nutrients100(70.0, 11.0, 1.0, 3.0), ProductSource.OWN, true)
+    private val cached = ProductData(3, "Serek wiejski z ananasem", "Hochland", "5900000000013", emptyList(), Nutrients100(110.0, 8.0, 3.0, 12.0), ProductSource.OFF, false)
+
+    private class Fixture(products: MutableList<ProductData>) {
+        val storeK = FakeKitchenStore(); val catalog = Kit.FakeCatalog(products); val writer = Kit.FakeWriter(); val diary = Kit.FakeDiary(); val llm = FakeLlm()
+        private var clock = 1_000L
+        val scope = CoroutineScope(Job() + Dispatchers.Unconfined)
+        fun repo() = KitchenRepository(storeK) { clock++ }
+        fun brain(): KitchenBrain {
+            val repo = repo()
+            return KitchenBrain(llm, repo, { id -> val d = RepoDraftStore(repo, id); KitchenSession(id, DefaultKitchenToolExecutor(catalog, d, writer, diary) { emptyList() }, d, catalog) }, { emptyList() })
+        }
+        suspend fun conversation() = repo().newConversation()
+        fun controller(id: Long) = KitchenChatController(id, brain(), repo(), { emptyList() }, { LookupResult.Failed("atrapa") }, scope)
+    }
+
+    private fun json(a: String) = "{\"reply\":\"Dodaję.\",\"actions\":[$a],\"ignored\":[]}"
+    private fun add(name: String, g: Int) = "{\"tool\":\"dodaj_skladnik\",\"args\":{\"produkt\":\"$name\",\"gramy\":$g}}"
+
+    @Test fun `wybrany produkt startowy USDA - lista zawiera warianty z bazy PL, wlasnych i zapisanych z internetu`() = runBlocking {
+        val f = Fixture(mutableListOf(usda)); f.catalog.communityFn = { q -> CommunitySearch.search(store, q) }
+        val c = f.controller(f.conversation())
+        f.llm.reply(json(add("serek wiejski", 200))); c.send("x"); c.join()
+        assertEquals(1L, c.state.value.draft.ingredients.single().productId)                 // bez marki: USDA (jedyny lokalny)
+        f.catalog.products += own; f.catalog.products += cached                              // pojawiają się później: własny i zapisany z internetu
+        c.openVariants(1)
+        val names = c.state.value.variants!!.items.map { it.displayName }
+        assertTrue(names.toString(), names.any { it.startsWith("Serek wiejski lekki") && it.contains("Piątnica") })   // baza PL
+        assertTrue(names.toString(), "Serek wiejski light (Mlekovita)" in names)             // własny
+        assertTrue(names.toString(), "Serek wiejski z ananasem (Hochland)" in names)         // zapisany z internetu
+        assertTrue(c.state.value.variants!!.items.all { it.nutrients.kcal > 0 })
+    }
+
+    @Test fun `wybrany produkt Piatnicy z bazy PL - na liscie takze USDA, wlasne i inne marki, ta sama marka najpierw`() = runBlocking {
+        val f = Fixture(mutableListOf(usda, own, cached)); f.catalog.communityFn = { q -> CommunitySearch.search(store, q) }
+        val c = f.controller(f.conversation())
+        f.llm.reply(json(add("serek wiejski piątnica", 200))); c.send("x"); c.join()
+        val chosen = c.state.value.evaluation!!.lines.single().product!!
+        assertEquals("Piątnica", chosen.brand)
+        c.openVariants(1)
+        val items = c.state.value.variants!!.items
+        val names = items.map { it.displayName }
+        assertTrue(names.toString(), names.any { it.startsWith("Serek wiejski 2% tłuszczu") })      // USDA
+        assertTrue(names.toString(), "Serek wiejski light (Mlekovita)" in names)
+        val firstOther = items.indexOfFirst { it.brand != "Piątnica" }
+        assertTrue("warianty tej samej marki najpierw: $names", firstOther == -1 || items.take(firstOther).all { it.brand == "Piątnica" })
+        assertTrue(firstOther != 0)
+    }
+
+    @Test fun `komunikat o braku wariantow tylko gdy naprawde nic nie ma`() = runBlocking {
+        val f = Fixture(mutableListOf(Kit.product(9, "Kasza gryczana", n = Nutrients100(340.0, 12.0, 3.0, 66.0))))
+        val c = f.controller(f.conversation())
+        f.llm.reply(json(add("kasza gryczana", 100))); c.send("x"); c.join()
+        c.openVariants(1)
+        assertTrue(c.state.value.variants!!.items.isEmpty())
+    }
+}

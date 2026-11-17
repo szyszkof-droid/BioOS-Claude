@@ -51,7 +51,9 @@ data class ProductsUiState(
     val online: OnlineResult? = null,
     val onlineBusy: Boolean = false,
     /** Pierwsze użycie: pytamy, czy wolno szukać w internecie (wysyłana jest tylko nazwa). */
-    val askOnline: Boolean = false
+    val askOnline: Boolean = false,
+    /** Trafienia z polskiej bazy społeczności (po imporcie) dla bieżącego zapytania; pokazywane obok wyników lokalnych. */
+    val communityHits: List<ProductData> = emptyList()
 )
 
 /** Cała logika ekranu produktów poza Composable. Każdy zapis kończy się widocznym komunikatem. */
@@ -80,8 +82,24 @@ class ProductsViewModel(
     private fun filter(query: String, list: List<ProductData>): List<ProductData> =
         if (query.isBlank()) list else ProductSearch.search(query, list).map { it.product }
 
+    private var communityJob: Job? = null
+
+    private fun searchCommunity(q: String) {
+        val svc = community ?: return
+        communityJob?.cancel()
+        if (q.trim().length < 2) { _state.update { it.copy(communityHits = emptyList()) }; return }
+        communityJob = viewModelScope.launch {
+            val hits = runCatching { com.bioos.domain.products.CommunitySearch.search(svc.store0, q, 10) }.getOrDefault(emptyList())
+            _state.update { if (it.query == q) it.copy(communityHits = hits) else it }
+        }
+    }
+
+    /** „Dodaj do moich produktów” przy trafieniu z bazy PL: zapis jako „do potwierdzenia”; istniejącego produktu o tym kodzie nie ruszamy. */
+    fun addCommunity(p: ProductData) = addOnline(p)
+
     fun setQuery(q: String) {
         _state.update { it.copy(query = q, shown = filter(q, it.all), online = null) }
+        searchCommunity(q)
         onlineJob?.cancel()
         // przy włączonym przełączniku i braku lokalnych trafień szukamy w internecie sami (z opóźnieniem — żeby nie spalać limitu zapytań przy pisaniu)
         val s = _state.value

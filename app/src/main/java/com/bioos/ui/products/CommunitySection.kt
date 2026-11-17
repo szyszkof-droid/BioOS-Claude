@@ -4,12 +4,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -23,7 +26,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import android.content.Context
+import android.net.ConnectivityManager
 import com.bioos.data.products.CommunityImportService
 import com.bioos.data.products.CommunityImportState
 import kotlinx.coroutines.launch
@@ -32,30 +39,42 @@ import java.util.Date
 import java.util.Locale
 
 /** Polska baza społeczności (Open Food Facts przefiltrowany do Polski): status, import z pliku, pobranie oficjalnego eksportu (po zgodzie z rozmiarem), „Aktualizuj”. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CommunitySection(service: CommunityImportService) {
     val state by service.state.collectAsState()
     val count by service.count.collectAsState()
     val at by service.importedAt.collectAsState()
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var askSize by remember { mutableStateOf<Long?>(null) }
-    var askOpen by remember { mutableStateOf(false) }
+    var advanced by remember { mutableStateOf(false) }
+    var warn by remember { mutableStateOf(false) }
+    var understood by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { service.importFromUri(it.toString()) } }
     val running = state is CommunityImportState.Running
+    val metered = remember(warn) { runCatching { (context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered }.getOrDefault(true) }
 
-    if (askOpen) {
+    if (warn) {
         AlertDialog(
-            onDismissRequest = { askOpen = false },
-            title = { Text("Pobrać oficjalny eksport Open Food Facts?") },
+            onDismissRequest = { warn = false },
+            title = { Text("Pobieranie oficjalnego eksportu — uwaga") },
             text = {
-                Text(
-                    "Plik ma " + (askSize?.let { "ok. ${formatSize(it)}" } ?: "kilka GB (rozmiaru nie podano)") + " i zawiera produkty z całego świata; aplikacja przefiltruje z niego produkty sprzedawane w Polsce " +
-                        "(końcowa baza jest dużo mniejsza). Pobieranie i filtrowanie może trwać długo i zużyje dużo danych — zalecane Wi-Fi i ładowarka. Import działa, dopóki aplikacja jest uruchomiona. " +
-                        "Możesz zamiast tego wskazać plik już pobrany na telefon."
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Plik ma " + (askSize?.let { "ok. ${formatSize(it)}" } ?: "ok. 1,5 GB") + " i zawiera produkty z CAŁEGO świata. Telefon pobierze go w całości i odfiltruje produkty z Polski — " +
+                            "to potrwa od kilkunastu minut do kilku godzin, zużyje dużo baterii i danych. Wymagane Wi-Fi, ładowarka i aplikacja otwarta na pierwszym planie. " +
+                            "ZALECAMY zamiast tego import PRZYGOTOWANEGO pliku (kilka MB, przygotowany na komputerze skryptem tools/build_off_pl.py) przyciskiem „Importuj z pliku”."
+                    )
+                    if (metered) Text("Nie jesteś połączony z siecią bez limitu (Wi-Fi) — pobieranie jest zablokowane.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = understood, onCheckedChange = { understood = it })
+                        Text("Rozumiem i chcę pobrać 1,5 GB", modifier = Modifier.weight(1f))
+                    }
+                }
             },
-            confirmButton = { TextButton(onClick = { askOpen = false; service.downloadExport() }) { Text("Pobierz") } },
-            dismissButton = { TextButton(onClick = { askOpen = false }) { Text("Anuluj") } }
+            confirmButton = { TextButton(onClick = { warn = false; understood = false; service.downloadExport() }, enabled = understood && !metered) { Text("Pobierz") } },
+            dismissButton = { TextButton(onClick = { warn = false; understood = false }) { Text("Anuluj") } }
         )
     }
 
@@ -71,16 +90,24 @@ fun CommunitySection(service: CommunityImportService) {
                 is CommunityImportState.Running -> {
                     Text(s.stage, style = MaterialTheme.typography.bodySmall)
                     if (s.fraction != null) LinearProgressIndicator(progress = { s.fraction }, modifier = Modifier.fillMaxWidth()) else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    OutlinedButton(onClick = service::cancel, modifier = Modifier.heightIn(min = 48.dp)) { Text("Anuluj import") }
+                    OutlinedButton(onClick = service::cancel, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Anuluj import") }
                 }
                 is CommunityImportState.Done -> Text(s.message, style = MaterialTheme.typography.bodySmall)
                 is CommunityImportState.Failed -> Text(s.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 CommunityImportState.Idle -> Unit
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // przyciski zawijają się do kolejnych wierszy zamiast się ściskać; napisy nie są ucinane
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !running, modifier = Modifier.heightIn(min = 48.dp)) { Text("Importuj z pliku") }
-                OutlinedButton(onClick = { scope.launch { askSize = service.exportSizeBytes(); askOpen = true } }, enabled = !running, modifier = Modifier.heightIn(min = 48.dp)) { Text("Pobierz eksport") }
                 if (count != null && count!! > 0) OutlinedButton(onClick = { service.update() }, enabled = !running, modifier = Modifier.heightIn(min = 48.dp)) { Text("Aktualizuj") }
+                TextButton(onClick = { advanced = !advanced }, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (advanced) "Ukryj opcje zaawansowane" else "Opcje zaawansowane") }
+            }
+            if (advanced) {
+                Text("Pobranie oficjalnego eksportu (1,5 GB) to rozwiązanie awaryjne — lepiej zaimportować przygotowany plik.", style = MaterialTheme.typography.labelSmall)
+                OutlinedButton(
+                    onClick = { scope.launch { askSize = service.exportSizeBytes(); warn = true } }, enabled = !running,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                ) { Text("Pobierz oficjalny eksport (1,5 GB)…") }
             }
             Text(CommunityImportService.LICENSE_TEXT, style = MaterialTheme.typography.labelSmall)
         }

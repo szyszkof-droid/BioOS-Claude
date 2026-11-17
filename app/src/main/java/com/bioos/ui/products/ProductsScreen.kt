@@ -153,6 +153,20 @@ fun ProductsScreen(
             ProductCard(p, onEdit = { vm.edit(p) }, onDelete = { toDelete = p }, onConfirm = { vm.confirmOff(p) })
         }
 
+        // ---------- „Z bazy społeczności (PL)”: lokalna baza po imporcie (działa offline) ----------
+        if (community != null && ui.query.trim().length >= 2) {
+            item { Text("Z bazy społeczności (PL)", style = MaterialTheme.typography.titleMedium) }
+            val n = community.count.value
+            when {
+                ui.communityHits.isNotEmpty() -> {
+                    items(ui.communityHits, key = { "pl-${it.barcode}" }) { p -> CommunityProductCard(p, onAdd = { vm.addCommunity(p) }) }
+                    item { Text("Dane: Open Food Facts (ODbL), wkład społeczności — mogą być błędne; po dodaniu produkt jest „do potwierdzenia”.", style = MaterialTheme.typography.labelSmall) }
+                }
+                n == null || n == 0 -> item { Text("Polska baza społeczności nie jest jeszcze zaimportowana — sekcja „Polska baza społeczności” poniżej.", style = MaterialTheme.typography.bodySmall) }
+                else -> item { Text("Brak wyników w bazie PL ($n produktów) dla „${ui.query.trim()}”.", style = MaterialTheme.typography.bodyMedium) }
+            }
+        }
+
         // ---------- „Z internetu”: tylko przy włączonym przełączniku; do serwisu idzie wyłącznie wpisana nazwa ----------
         if (vm.onlineAvailable && ui.query.trim().length >= 2) {
             item { Text("Z internetu (Open Food Facts)", style = MaterialTheme.typography.titleMedium) }
@@ -213,6 +227,18 @@ fun OnlineSearchConsentDialog(onYes: () -> Unit, onNo: () -> Unit, onDismiss: ()
         confirmButton = { TextButton(onClick = onYes) { Text("Tak, szukaj") } },
         dismissButton = { TextButton(onClick = onNo) { Text("Nie, dziękuję") } }
     )
+}
+
+@Composable
+private fun CommunityProductCard(p: ProductData, onAdd: () -> Unit) {
+    val n = p.nutrients
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(p.displayName, style = MaterialTheme.typography.titleSmall)
+            Text("${fmt(n.kcal)} kcal • B ${fmt(n.proteinG)} • T ${fmt(n.fatG)} • W ${fmt(n.carbsG)}  (na 100 g)", style = MaterialTheme.typography.bodySmall)
+            Button(onClick = onAdd, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Dodaj do moich produktów") }
+        }
+    }
 }
 
 @Composable
