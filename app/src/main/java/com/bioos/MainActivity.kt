@@ -126,12 +126,22 @@ fun BioOsMainApp(app: BioOsApp) {
             idx >= 0 -> selectedTab = idx
             id == "settings" -> selectedTab = modules.size + 1
             id == "products" -> selectedTab = modules.size + 2
+            id.startsWith("products:newname:") -> {
+                // ekran Produkty od razu w formularzu nowego produktu z wpisaną nazwą (z karty „Brakujące produkty”)
+                var host: android.content.Context? = context
+                while (host is android.content.ContextWrapper && host !is androidx.activity.ComponentActivity) host = host.baseContext
+                (host as? androidx.activity.ComponentActivity)?.let { act ->
+                    androidx.lifecycle.ViewModelProvider(act, com.bioos.data.products.ProductsViewModel.Factory(app.productRepository, app.productSearch, app.starterImport))[com.bioos.data.products.ProductsViewModel::class.java]
+                        .newProductNamed(id.removePrefix("products:newname:"))
+                }
+                selectedTab = modules.size + 2
+            }
             id.startsWith("products:new:") -> {
                 // ekran Produkty od razu w formularzu nowego produktu z kodem kreskowym (ten sam ViewModel co na ekranie Produkty)
                 var host: android.content.Context? = context
                 while (host is android.content.ContextWrapper && host !is androidx.activity.ComponentActivity) host = host.baseContext
                 (host as? androidx.activity.ComponentActivity)?.let { act ->
-                    androidx.lifecycle.ViewModelProvider(act, com.bioos.data.products.ProductsViewModel.Factory(app.productRepository))[com.bioos.data.products.ProductsViewModel::class.java]
+                    androidx.lifecycle.ViewModelProvider(act, com.bioos.data.products.ProductsViewModel.Factory(app.productRepository, app.productSearch, app.starterImport))[com.bioos.data.products.ProductsViewModel::class.java]
                         .newProduct(id.removePrefix("products:new:"))
                 }
                 selectedTab = modules.size + 2
@@ -232,8 +242,8 @@ fun BioOsMainApp(app: BioOsApp) {
             when {
                 selectedTab < modules.size -> modules[selectedTab].RenderScreen()
                 selectedTab == modules.size -> AiCoachScreen(app.database.bioDao(), app.configRepository, app.profileRepository, app.calorieTargets, app.bodyRepository, app.eventBus, app.readinessRepository)
-                selectedTab == modules.size + 2 -> com.bioos.ui.products.ProductsScreen(app.productRepository, app.configRepository)
-                else -> SettingsScreen(app.configRepository, app.profileRepository)
+                selectedTab == modules.size + 2 -> com.bioos.ui.products.ProductsScreen(app.productRepository, app.configRepository, app.productSearch, app.starterImport)
+                else -> SettingsScreen(app.configRepository, app.profileRepository, app.productSearch)
             }
         }
     }
@@ -296,7 +306,7 @@ fun AiCoachScreen(dao: BioDao, configRepo: ConfigRepository, profileRepo: Profil
 }
 
 @Composable
-fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository) {
+fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository, productSearch: com.bioos.data.products.ProductSearchService? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val config by configRepo.config.collectAsState()
@@ -431,6 +441,22 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository)
                     }
                 }
                 Button(onClick = { ttsTester.testSpeakNow() }, modifier = Modifier.fillMaxWidth()) { Text("Testuj polski glos") }
+            }
+        }
+
+        if (productSearch != null) {
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            val online by productSearch.enabled.collectAsState()
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.weight(1f)) {
+                    Text("Szukaj brakujących produktów w internecie", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Gdy produktu nie ma u Ciebie, szukam go w Open Food Facts (openfoodfacts.org). Wysyłana jest tylko nazwa produktu. " +
+                            "Wyniki trafiają do bazy jako „do potwierdzenia”." + if (online == null) " Jeszcze nie zdecydowano — zapytam przy pierwszym użyciu." else "",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                Switch(checked = online == true, onCheckedChange = { productSearch.setEnabled(it) })
             }
         }
 

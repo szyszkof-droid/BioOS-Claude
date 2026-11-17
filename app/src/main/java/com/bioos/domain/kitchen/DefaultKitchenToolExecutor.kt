@@ -56,6 +56,7 @@ class DefaultKitchenToolExecutor(
             is ToolCall.SaveDish -> requestSaveDish(call)
             is ToolCall.SaveMeal -> requestSaveMeal(call)
             ToolCall.ShowDaySums -> daySums()
+            is ToolCall.AssignProduct -> assign(call)
         }
     }
 
@@ -140,12 +141,31 @@ class DefaultKitchenToolExecutor(
         "Nie mam produktu „$name” w bazie. Zeskanuj kod kreskowy albo dodaj go z etykiety (ekran Produkty) — nie zgaduję wartości."
 
     private suspend fun add(call: ToolCall.AddIngredient): ToolResult {
+        webNote = ""
         val all = products()
         val draft = drafts.load()
         when (val r = resolveWith(call.product, call.productId, all)) {
             is Resolution.Excluded -> return ToolResult.Excluded(ExclusionFilter.message(r.name, r.exclusion), r.exclusion)
             is Resolution.Ambiguous -> return ToolResult.Ambiguous("„${call.product}”: pasuje kilka produktów — ${r.candidates.joinToString { disp(it) }}. Który dodać? Niczego jeszcze nie dodałem.", r.candidates)
             Resolution.Unknown -> {
+                // drabina: własne → baza startowa → zapisane z internetu (to już sprawdził resolver) → internet po nazwie (jeśli włączony) → ręcznie
+                when (val on = catalog.searchOnline(call.product)) {
+                    is OnlineLookup.Hits -> {
+                        val usable = on.products.filter { ExclusionFilter.matchProduct(it, exclusions()) == null && ExclusionFilter.matchName(it.name, exclusions()) == null }
+                        if (usable.size == 1) {
+                            val adopted = catalog.adopt(usable.first())
+                            if (adopted != null) return addResolved(adopted, call, draft, fromWeb = true)
+                        } else if (usable.size > 1) {
+                            return ToolResult.AmbiguousOnline(
+                                "„${call.product}”: nie mam tego u Ciebie, a w internecie pasuje kilka produktów. Wybierz właściwy — zapiszę go jako DO POTWIERDZENIA. Niczego jeszcze nie dodałem.",
+                                usable.take(ProductResolver.MAX_CANDIDATES), on.attribution
+                            )
+                        }
+                    }
+                    is OnlineLookup.RateLimited -> webNote = " (limit zapytań do internetu — spróbuj za ${on.retryAfterSec} s)"
+                    is OnlineLookup.Failed -> webNote = " (${on.message})"
+                    else -> Unit
+                }
                 // nieznany produkt: tylko gramy; trafia do szkicu jako NIEZNANY (bez wartości), żeby nie zgubić ilości
                 val q = call.quantity
                 val (g, problem) = gramsOf(q.copy(pieces = null), null, call.product)
@@ -153,38 +173,56 @@ class DefaultKitchenToolExecutor(
                 if (problem != null) return problem
                 drafts.save(draft.copy(ingredients = draft.ingredients + IngredientRef(null, call.product.trim(), g!!)))
                 return ToolResult.UnknownProduct(
-                    "Dodałem do szkicu „${call.product.trim()}” ${fmt(g)} g jako NIEZNANY produkt — bez wartości odżywczych, więc sumy są niekompletne. ${unknownText(call.product)}",
+                    "„${call.product.trim()}” ${fmt(g)} g — brak w bazie, dodany do szkicu jako NIEZNANY (bez wartości odżywczych).${webNote}",
                     call.product, addedAsUnknown = true
                 )
             }
-            is Resolution.Resolved -> {
-                val p = r.product
-                // nieznany składnik czekający w szkicu pod tą samą nazwą zostaje uzupełniony produktem (bez duplikatu)
-                val waiting = draft.ingredients.indexOfFirst { it.productId == null && matchesName(it.name, call.product) }
-                val q = call.quantity
-                val (g, problem) = if (waiting >= 0 && !q.isGiven) draft.ingredients[waiting].grams to null else gramsOf(q, p, p.name)
-                if (problem != null) return problem
-                val grams = g!!
-                val list = draft.ingredients.toMutableList()
-                val existing = list.indexOfFirst { it.productId == p.id }
-                val msg: String
-                if (waiting >= 0) {
-                    list[waiting] = IngredientRef(p.id, p.name, grams)
-                    msg = "Przypisałem produkt „${disp(p)}” do składnika ${fmt(grams)} g, który czekał w szkicu."
-                } else if (existing >= 0) {
-                    list[existing] = list[existing].copy(grams = list[existing].grams + grams)
-                    msg = "Dodałem jeszcze ${fmt(grams)} g: ${disp(p)} (razem ${fmt(list[existing].grams)} g)."
-                } else {
-                    list += IngredientRef(p.id, p.name, grams)
-                    msg = "Dodałem do szkicu: ${disp(p)} ${fmt(grams)} g."
-                }
-                drafts.save(draft.copy(ingredients = list))
-                return ToolResult.Ok(msg + extraWarn(p), draftChanged = true)
-            }
+            is Resolution.Resolved -> return addResolved(r.product, call, draft, fromWeb = false)
         }
     }
 
-    private fun extraWarn(p: ProductData) = if (!p.confirmed) " (dane tego produktu z Open Food Facts nie są jeszcze potwierdzone)" else ""
+    private var webNote = ""
+
+    /** Dodanie ZNANEGO produktu do szkicu (z bazy użytkownika albo świeżo zapisanego z internetu jako „do potwierdzenia”). */
+    private suspend fun addResolved(p: ProductData, call: ToolCall.AddIngredient, draft: KitchenDraft, fromWeb: Boolean): ToolResult {
+        // nieznany składnik czekający w szkicu pod tą samą nazwą zostaje uzupełniony produktem (bez duplikatu)
+        val waiting = draft.ingredients.indexOfFirst { it.productId == null && matchesName(it.name, call.product) }
+        val q = call.quantity
+        val (g, problem) = if (waiting >= 0 && !q.isGiven) draft.ingredients[waiting].grams to null else gramsOf(q, p, p.name)
+        if (problem != null) return problem
+        val grams = g!!
+        val list = draft.ingredients.toMutableList()
+        val existing = list.indexOfFirst { it.productId == p.id }
+        val msg: String
+        if (waiting >= 0) {
+            list[waiting] = IngredientRef(p.id, p.name, grams)
+            msg = "Przypisałem produkt „${disp(p)}” do składnika ${fmt(grams)} g, który czekał w szkicu."
+        } else if (existing >= 0) {
+            list[existing] = list[existing].copy(grams = list[existing].grams + grams)
+            msg = "Dodałem jeszcze ${fmt(grams)} g: ${disp(p)} (razem ${fmt(list[existing].grams)} g)."
+        } else {
+            list += IngredientRef(p.id, p.name, grams)
+            msg = "Dodałem do szkicu: ${disp(p)} ${fmt(grams)} g."
+        }
+        drafts.save(draft.copy(ingredients = list))
+        val web = if (fromWeb) " Znalazłem w internecie (Open Food Facts) — DO POTWIERDZENIA z opakowaniem." else ""
+        return ToolResult.Ok(msg + web + extraWarn(p), draftChanged = true)
+    }
+
+    /** Przycisk w UI: przypisuje wybrany produkt do nieznanego składnika (gramatura zostaje). Wykluczenia są sprawdzane jak przy każdej zmianie. */
+    private suspend fun assign(call: ToolCall.AssignProduct): ToolResult {
+        val all = products(); val draft = drafts.load()
+        val idx = call.lineIndex - 1
+        val ref = draft.ingredients.getOrNull(idx) ?: return ToolResult.Rejected("Nie ma w szkicu składnika numer ${call.lineIndex}.")
+        if (ref.productId != null) return ToolResult.Rejected("Składnik „${ref.name}” ma już produkt — nie nadpisuję.")
+        if (call.name.isNotEmpty() && !ref.name.equals(call.name, ignoreCase = true)) return ToolResult.Rejected("Szkic zmienił się w międzyczasie (składnik ${call.lineIndex} to już nie „${call.name}”) — spróbuj jeszcze raz.")
+        val p = all.firstOrNull { it.id == call.productId } ?: return ToolResult.Rejected("Nie ma już takiego produktu w bazie.")
+        ExclusionFilter.matchProduct(p, exclusions())?.let { return ToolResult.Excluded(ExclusionFilter.message(p.displayName, it), it) }
+        drafts.save(draft.copy(ingredients = draft.ingredients.mapIndexed { i, r -> if (i == idx) IngredientRef(p.id, p.name, r.grams) else r }))
+        return ToolResult.Ok("Przypisałem „${disp(p)}” do składnika „${ref.name}” (${fmt(ref.grams)} g)." + extraWarn(p), draftChanged = true)
+    }
+
+    private fun extraWarn(p: ProductData) = if (!p.confirmed) " (dane tego produktu nie są jeszcze potwierdzone)" else ""
 
     private fun matchesName(a: String, b: String): Boolean {
         val qa = PolishText.tokens(a); val qb = PolishText.tokens(b)

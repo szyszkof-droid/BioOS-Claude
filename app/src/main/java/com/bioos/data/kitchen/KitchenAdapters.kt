@@ -10,7 +10,10 @@ import com.bioos.data.dishes.DishService
 import com.bioos.data.dishes.DishSpec
 import com.bioos.data.dishes.LogMealResult
 import com.bioos.data.dishes.SaveDishResult
+import com.bioos.data.products.AdoptResult
+import com.bioos.data.products.OnlineResult
 import com.bioos.data.products.ProductRepository
+import com.bioos.data.products.ProductSearchService
 import com.bioos.data.products.ProductStore
 import com.bioos.domain.dishes.IngredientRef
 import com.bioos.domain.dishes.MealType
@@ -23,6 +26,7 @@ import com.bioos.domain.kitchen.DishWriter
 import com.bioos.domain.kitchen.DraftStore
 import com.bioos.domain.kitchen.FoodExclusion
 import com.bioos.domain.kitchen.KitchenDraft
+import com.bioos.domain.kitchen.OnlineLookup
 import com.bioos.domain.kitchen.ProductCatalog
 import com.bioos.domain.kitchen.WriteOutcome
 import com.bioos.domain.nutrition.DayKeys
@@ -40,9 +44,30 @@ class RepoDraftStore(private val repo: KitchenRepository, private val conversati
     override suspend fun save(draft: KitchenDraft) = repo.saveDraft(conversationId, draft)
 }
 
-class RoomProductCatalog(private val store: ProductStore, private val products: ProductRepository) : ProductCatalog {
+class RoomProductCatalog(
+    private val store: ProductStore, private val products: ProductRepository, private val online: ProductSearchService? = null
+) : ProductCatalog {
     override suspend fun all(): List<ProductData> = store.observeAll().first()
     override suspend fun setPieceWeight(id: Long, grams: Double) = products.setPieceWeight(id, grams)
+
+    override fun onlineEnabled(): Boolean? = online?.enabled?.value ?: false
+    override fun setOnlineEnabled(value: Boolean) { online?.setEnabled(value) }
+
+    override suspend fun searchOnline(query: String): OnlineLookup = when (val r = online?.search(query)) {
+        null, OnlineResult.Disabled, OnlineResult.NotAsked -> OnlineLookup.Off
+        is OnlineResult.Hits -> OnlineLookup.Hits(r.products, r.attribution)
+        is OnlineResult.NoHits -> OnlineLookup.NoHits(r.attribution)
+        is OnlineResult.RateLimited -> OnlineLookup.RateLimited(r.retryAfterSec)
+        is OnlineResult.Failed -> OnlineLookup.Failed(r.message)
+    }
+
+    override suspend fun adopt(product: ProductData): ProductData? = when (val r = products.adoptOnline(product)) {
+        is AdoptResult.Added -> r.product
+        is AdoptResult.Existing -> r.product
+        is AdoptResult.Rejected -> null
+    }
+
+    override suspend fun confirmProduct(id: Long): Boolean = products.confirmOff(id)
 }
 
 /** Zapis do dań i dziennika przez [DishService] (jedyna droga do `nutrition_logs`). */
@@ -102,9 +127,9 @@ class ProviderKitchenLlm(private val bridge: AiBridge, private val config: Confi
 object KitchenWiring {
     fun create(
         llm: KitchenLlm, repo: KitchenRepository, productStore: ProductStore, productRepo: ProductRepository,
-        dishService: DishService, dao: BioDao, exclusions: () -> List<FoodExclusion>
+        dishService: DishService, dao: BioDao, exclusions: () -> List<FoodExclusion>, online: ProductSearchService? = null
     ): KitchenBrain {
-        val catalog = RoomProductCatalog(productStore, productRepo)
+        val catalog = RoomProductCatalog(productStore, productRepo, online)
         val writer = ServiceDishWriter(dishService)
         val diary = DaoDiaryReader(dao)
         return KitchenBrain(llm, repo, { id ->

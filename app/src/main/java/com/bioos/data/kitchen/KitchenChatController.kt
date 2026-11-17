@@ -6,7 +6,9 @@ import com.bioos.domain.kitchen.ChatMessage
 import com.bioos.domain.kitchen.DraftEvaluation
 import com.bioos.domain.kitchen.DraftEvaluator
 import com.bioos.domain.kitchen.FoodExclusion
+import com.bioos.domain.kitchen.ExclusionFilter
 import com.bioos.domain.kitchen.KitchenDraft
+import com.bioos.domain.kitchen.OnlineLookup
 import com.bioos.domain.kitchen.PendingAction
 import com.bioos.domain.kitchen.Quantity
 import com.bioos.domain.kitchen.SavedMealState
@@ -36,6 +38,13 @@ sealed class Question {
     data class Choose(val call: ToolCall, val candidates: List<ProductData>, override val text: String) : Question()
     /** Brak wagi jednej sztuki — pole liczbowe; po odpowiedzi waga trafia do produktu, a składnik jest dodawany. */
     data class PieceWeight(val call: ToolCall, val product: ProductData, override val text: String) : Question()
+    /**
+     * Kandydaci z internetu (Open Food Facts, DO POTWIERDZENIA): wybór zapisuje produkt w bazie i dodaje go do szkicu.
+     * [lineIndex] != null — przypisanie do istniejącego nieznanego składnika; w przeciwnym razie dodanie [call].
+     */
+    data class ChooseOnline(
+        val lineIndex: Int?, val call: ToolCall?, val name: String, val candidates: List<ProductData>, val attribution: String, override val text: String
+    ) : Question()
     /** Produkt nieznany: skrót do skanera i do ekranu Produkty. */
     data class Unknown(val name: String, override val text: String) : Question()
 }
@@ -74,8 +83,16 @@ data class ChatUiState(
     val dishNameText: String = "",
     val saved: SavedMealState? = null,
     val showRaw: Boolean = false,
-    val rawResponses: List<String> = emptyList()
+    val rawResponses: List<String> = emptyList(),
+    /** Przełącznik wyszukiwania w internecie: null = nie zdecydowano. */
+    val onlineEnabled: Boolean? = null,
+    /** Pierwsze użycie: pytamy o zgodę (wysyłana jest tylko nazwa produktu). */
+    val askOnline: Boolean = false
 ) {
+    /** Nieznane składniki szkicu — karta „Brakujące produkty” (jedna zamiast osobnych komunikatów). */
+    val missing: List<com.bioos.domain.kitchen.DraftLine> get() = evaluation?.lines?.filter { !it.known }.orEmpty()
+    /** Produkty ze szkicu czekające na „Potwierdziłem z opakowaniem”. */
+    val unconfirmed: List<com.bioos.domain.kitchen.DraftLine> get() = evaluation?.lines?.filter { it.product != null && !it.product.confirmed }.orEmpty()
     /** Przycisk „Zapisz do dziennika”: szkic kompletny i jeszcze niezapisany; nic nie czeka na potwierdzenie. */
     val canSaveMeal: Boolean get() = !busy && confirm == null && evaluation?.savable == true && saved?.matchesDraft != true
     val canSaveDish: Boolean get() = !busy && confirm == null && evaluation?.savable == true
@@ -116,6 +133,7 @@ class KitchenChatController(
         _state.update { s ->
             s.copy(
                 title = title, messages = messages, draft = draft, evaluation = ev, saved = session.executor.savedMealState(),
+                onlineEnabled = session.catalog.onlineEnabled(),
                 confirm = pending?.let { p -> s.confirm?.takeIf { it.pending == p } ?: ConfirmRequest(p, p.description) },
                 canRetry = messages.lastOrNull()?.role == com.bioos.domain.kitchen.ChatRole.USER
             )
@@ -179,7 +197,8 @@ class KitchenChatController(
         when (val res = a.result) {
             is ToolResult.Ambiguous -> if (call is ToolCall.AddIngredient || call is ToolCall.ReplaceIngredient) Question.Choose(call, res.candidates, res.message) else null
             is ToolResult.NeedPieceWeight -> Question.PieceWeight(call, res.product, res.message)
-            is ToolResult.UnknownProduct -> Question.Unknown(res.name, res.message)
+            is ToolResult.AmbiguousOnline -> if (call is ToolCall.AddIngredient) Question.ChooseOnline(null, call, call.product, res.candidates, res.attribution, res.message) else null
+            is ToolResult.UnknownProduct -> if (res.addedAsUnknown) null else Question.Unknown(res.name, res.message) // dodane jako nieznane → karta „Brakujące produkty”
             else -> null
         }
     }
@@ -225,11 +244,127 @@ class KitchenChatController(
         refresh()
     }
 
+    // ---------- brakujące produkty: internet, skaner, ręcznie, pominięcie ----------
+
+    /** Wybór kandydata z internetu: zapis jako „do potwierdzenia” i dodanie do szkicu (przypisanie do składnika albo dodanie z ilością z polecenia). */
+    suspend fun chooseOnline(q: Question.ChooseOnline, product: ProductData) {
+        _state.update { it.copy(questions = it.questions - q) }
+        val adopted = session.catalog.adopt(product)
+        if (adopted == null) { notice("Nie udało się zapisać „${product.name}” — dane z internetu są niespójne.", NoticeLevel.ERROR); refresh(); return }
+        val call = when {
+            q.lineIndex != null -> ToolCall.AssignProduct(q.lineIndex, adopted.id, q.name)
+            q.call is ToolCall.AddIngredient -> q.call.copy(product = adopted.name, productId = adopted.id)
+            else -> return
+        }
+        runCall(call)
+        refresh()
+    }
+
+    /** Zgoda (albo odmowa) na szukanie w internecie przy pierwszym użyciu / zmiana przełącznika w czacie. */
+    suspend fun setOnline(enabled: Boolean) {
+        session.catalog.setOnlineEnabled(enabled)
+        _state.update { it.copy(askOnline = false) }
+        refresh()
+        if (enabled && _state.value.missing.isNotEmpty()) searchMissing()
+    }
+
+    fun dismissAskOnline() = _state.update { it.copy(askOnline = false) }
+
+    /**
+     * „Szukaj w internecie” z karty brakujących produktów: każdy nieznany składnik idzie przez drabinę (internet po nazwie, z limitem zapytań).
+     * Jedno trafienie → zapis jako „do potwierdzenia” i przypisanie do składnika; kilka → pytanie z kandydatami (marka, kcal/100 g); brak → zostaje nieznany.
+     * Na końcu asystent dopisuje JEDNO podsumowanie (z kodu) i szkic jest od razu zaktualizowany — bez kolejnego zapytania do AI.
+     */
+    suspend fun searchMissing() {
+        val cat = session.catalog
+        when (cat.onlineEnabled()) {
+            null -> { _state.update { it.copy(askOnline = true) }; return }
+            false -> { notice("Wyszukiwanie w internecie jest wyłączone — włącz je przełącznikiem nad szkicem albo w Ustawieniach.", NoticeLevel.WARN); return }
+            true -> Unit
+        }
+        refresh()
+        val unknown = _state.value.missing
+        if (unknown.isEmpty()) return
+        _state.update { it.copy(busy = true, busyLabel = "Szukam w internecie…", error = null) }
+        val added = mutableListOf<String>(); val notFound = mutableListOf<String>(); val toChoose = mutableListOf<String>()
+        val questions = mutableListOf<Question>(); var stop: String? = null; var attribution = ""
+        try {
+            for (line in unknown) {
+                when (val r = cat.searchOnline(line.name)) {
+                    is OnlineLookup.Hits -> {
+                        attribution = r.attribution
+                        val usable = r.products.filter { ExclusionFilter.matchProduct(it, exclusions()) == null }
+                        when {
+                            usable.size == 1 -> {
+                                val adopted = cat.adopt(usable.first())
+                                val res = adopted?.let { session.executor.execute(ToolCall.AssignProduct(line.index, it.id, line.name)) }
+                                if (res is ToolResult.Ok) added += "${line.name} → ${adopted.displayName}" else notFound += line.name
+                            }
+                            usable.size > 1 -> {
+                                toChoose += line.name
+                                questions += Question.ChooseOnline(
+                                    line.index, null, line.name, usable.take(5), r.attribution,
+                                    "„${line.name}”: w internecie pasuje kilka produktów. Wybierz właściwy — zapiszę go jako DO POTWIERDZENIA."
+                                )
+                            }
+                            else -> notFound += line.name
+                        }
+                    }
+                    is OnlineLookup.NoHits -> { attribution = r.attribution; notFound += line.name }
+                    is OnlineLookup.RateLimited -> { stop = "Limit zapytań do Open Food Facts — pozostałe produkty spróbuj za ${r.retryAfterSec} s."; break }
+                    is OnlineLookup.Failed -> { stop = r.message; break }
+                    OnlineLookup.Off -> { stop = "Wyszukiwanie w internecie jest wyłączone."; break }
+                }
+            }
+        } finally {
+            _state.update { it.copy(busy = false, busyLabel = null) }
+        }
+        val summary = buildString {
+            append("Szukałem brakujących produktów w internecie.")
+            if (added.isNotEmpty()) append("\nDodałem (DO POTWIERDZENIA z opakowaniem): ${added.joinToString("; ")}.")
+            if (toChoose.isNotEmpty()) append("\nWybierz właściwy produkt dla: ${toChoose.joinToString()} (karta poniżej).")
+            val rest = notFound + unknown.map { it.name }.filter { n -> n !in added.map { a -> a.substringBefore(" → ") } && n !in toChoose && n !in notFound }
+            if (rest.isNotEmpty()) append("\nNie znalazłem: ${rest.joinToString()} — zeskanuj kod, dodaj ręcznie albo pomiń.")
+            stop?.let { append("\n$it") }
+            if (attribution.isNotBlank()) append("\n$attribution")
+        }
+        repo.append(conversationId, com.bioos.domain.kitchen.ChatRole.ASSISTANT, summary)
+        _state.update { it.copy(questions = it.questions + questions, notices = if (stop != null) it.notices + Notice(stop, NoticeLevel.WARN) else it.notices) }
+        refresh()
+    }
+
+    /** „Potwierdziłem z opakowaniem”: liczby produktu zgadzają się z opakowaniem — znika „do potwierdzenia” (jedno stuknięcie). */
+    suspend fun confirmProduct(productId: Long) {
+        val ok = session.catalog.confirmProduct(productId)
+        notice(if (ok) "Oznaczono jako potwierdzone z opakowaniem." else "Nie ma już takiego produktu.", if (ok) NoticeLevel.OK else NoticeLevel.ERROR)
+        refresh()
+    }
+
+    private var scanTarget: Pair<Int, String>? = null
+
+    /** Skan przypisany do konkretnego brakującego składnika (przycisk „Skanuj” przy produkcie): po odczycie kod trafia do tego składnika. */
+    fun scanForLine(index: Int, name: String) { scanTarget = index to name }
+
     // ---------- skaner kodów ----------
 
     /** Kod ze skanera (już zweryfikowany): produkt znaleziony → pytanie o ilość; nieznany → oznaczenie „nieznany” i propozycja etykiety. */
     suspend fun onScanned(code: String) {
+        val target = scanTarget; scanTarget = null
         _state.update { it.copy(busy = true, busyLabel = "Szukam kodu…", scanPrompt = null) }
+        if (target != null) {
+            // skan dla brakującego składnika: znaleziony produkt trafia od razu do tego składnika (gramatura już jest w szkicu)
+            val found = when (val r = barcodes.lookup(code)) {
+                is LookupResult.Local -> r.product
+                is LookupResult.Fetched -> r.product
+                is LookupResult.NotFound -> { notice("Kodu $code nie ma w bazie. Dodaj „${target.second}” ręcznie z etykiety.", NoticeLevel.WARN); null }
+                is LookupResult.Incomplete -> { notice("„${r.name}” jest w Open Food Facts bez kompletnych wartości. Dodaj „${target.second}” ręcznie z etykiety.", NoticeLevel.WARN); null }
+                is LookupResult.Failed -> { notice(r.message, NoticeLevel.ERROR); null }
+            }
+            _state.update { it.copy(busy = false, busyLabel = null) }
+            if (found != null) runCall(ToolCall.AssignProduct(target.first, found.id, target.second))
+            refresh()
+            return
+        }
         val prompt: ScanPrompt? = when (val r = barcodes.lookup(code)) {
             is LookupResult.Local -> ScanPrompt(code, r.product, "Masz ten produkt w bazie: ${r.product.displayName}." + confirmNote(r.product))
             is LookupResult.Fetched -> ScanPrompt(code, r.product, "Znaleziono w Open Food Facts: ${r.product.displayName}. Dane społeczności — do potwierdzenia." )

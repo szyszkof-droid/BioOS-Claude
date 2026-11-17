@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -61,11 +62,14 @@ private fun Context.findActivity(): ComponentActivity? {
 
 /** Ekran „Produkty”: własne produkty, kod kreskowy + Open Food Facts (bufor offline), dodawanie z etykiety z potwierdzeniem liczb. */
 @Composable
-fun ProductsScreen(repo: ProductRepository, configRepo: ConfigRepository) {
+fun ProductsScreen(
+    repo: ProductRepository, configRepo: ConfigRepository,
+    search: com.bioos.data.products.ProductSearchService? = null, starter: com.bioos.data.products.StarterImportService? = null
+) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
     val vm = remember(activity) {
-        ViewModelProvider(checkNotNull(activity) { "Produkty wymagają ComponentActivity" }, ProductsViewModel.Factory(repo))[ProductsViewModel::class.java]
+        ViewModelProvider(checkNotNull(activity) { "Produkty wymagają ComponentActivity" }, ProductsViewModel.Factory(repo, search, starter))[ProductsViewModel::class.java]
     }
     val ui by vm.state.collectAsState()
     val ed = ui.editor
@@ -93,6 +97,8 @@ fun ProductsScreen(repo: ProductRepository, configRepo: ConfigRepository) {
             dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Anuluj") } }
         )
     }
+
+    if (ui.askOnline) OnlineSearchConsentDialog(onYes = { vm.answerOnline(true) }, onNo = { vm.answerOnline(false) }, onDismiss = vm::dismissAskOnline)
 
     LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Text("Produkty", style = MaterialTheme.typography.titleLarge) }
@@ -144,6 +150,77 @@ fun ProductsScreen(repo: ProductRepository, configRepo: ConfigRepository) {
         }
         items(ui.shown, key = { it.id }) { p ->
             ProductCard(p, onEdit = { vm.edit(p) }, onDelete = { toDelete = p }, onConfirm = { vm.confirmOff(p) })
+        }
+
+        // ---------- „Z internetu”: tylko przy włączonym przełączniku; do serwisu idzie wyłącznie wpisana nazwa ----------
+        if (vm.onlineAvailable && ui.query.trim().length >= 2) {
+            item { Text("Z internetu (Open Food Facts)", style = MaterialTheme.typography.titleMedium) }
+            if (ui.onlineEnabled == false) {
+                item { Text("Wyszukiwanie w internecie jest wyłączone. Włączysz je w Ustawieniach albo przyciskiem poniżej.", style = MaterialTheme.typography.bodySmall) }
+            }
+            item {
+                OutlinedButton(onClick = vm::searchOnline, enabled = !ui.onlineBusy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text(if (ui.onlineBusy) "Szukam w internecie…" else if (ui.onlineEnabled == true) "Szukaj w internecie: „${ui.query.trim()}”" else "Szukaj w internecie (zapytam o zgodę)")
+                }
+            }
+            when (val o = ui.online) {
+                null -> Unit
+                is com.bioos.data.products.OnlineResult.Hits -> {
+                    items(o.products, key = { "online-${it.barcode}" }) { p -> OnlineProductCard(p, onAdd = { vm.addOnline(p) }) }
+                    item { Text(o.attribution + if (o.fromCache) " (z pamięci podręcznej)" else "", style = MaterialTheme.typography.labelSmall) }
+                }
+                is com.bioos.data.products.OnlineResult.NoHits -> item { Text("Nic nie znalazłem w internecie dla „${ui.query.trim()}”. Dodaj produkt z etykiety albo zeskanuj kod.", style = MaterialTheme.typography.bodyMedium) }
+                is com.bioos.data.products.OnlineResult.RateLimited -> item { Text("Limit zapytań do Open Food Facts — spróbuj za ${o.retryAfterSec} s.", color = MaterialTheme.colorScheme.error) }
+                is com.bioos.data.products.OnlineResult.Failed -> item { Text(o.message, color = MaterialTheme.colorScheme.error) }
+                com.bioos.data.products.OnlineResult.Disabled, com.bioos.data.products.OnlineResult.NotAsked -> Unit
+            }
+        }
+
+        if (vm.starterAvailable) {
+            item {
+                OutlinedButton(onClick = vm::importStarter, enabled = ui.busy == null, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text("Importuj bazę startową (USDA)")
+                }
+            }
+            item {
+                Text(
+                    "Pobiera publiczny plik USDA FoodData Central (ok. 6 MB) i dodaje ~70 podstawowych produktów (jajko, mleko, mąka…) z polskimi nazwami. " +
+                        "Liczby pochodzą z pliku USDA. Twoich produktów nie zmienia. Dane: USDA FoodData Central (domena publiczna).",
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+        }
+    }
+}
+
+/** Zgoda przy pierwszym użyciu: wysyłana jest tylko nazwa produktu, a odpowiedzią są dane społeczności Open Food Facts. */
+@Composable
+fun OnlineSearchConsentDialog(onYes: () -> Unit, onNo: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Szukać brakujących produktów w internecie?") },
+        text = {
+            Text(
+                "Gdy produktu nie ma u Ciebie, mogę poszukać go w Open Food Facts (openfoodfacts.org). Do serwisu wysyłana jest tylko nazwa produktu " +
+                    "(bez Twoich danych, bez kodów i bez dziennika). Wyniki to dane społeczności: trafiają do bazy jako „do potwierdzenia”, " +
+                    "dopóki nie sprawdzisz ich z opakowaniem. Możesz to zmienić w Ustawieniach."
+            )
+        },
+        confirmButton = { TextButton(onClick = onYes) { Text("Tak, szukaj") } },
+        dismissButton = { TextButton(onClick = onNo) { Text("Nie, dziękuję") } }
+    )
+}
+
+@Composable
+private fun OnlineProductCard(p: ProductData, onAdd: () -> Unit) {
+    val n = p.nutrients
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(p.displayName, style = MaterialTheme.typography.titleSmall)
+                Text("${fmt(n.kcal)} kcal • B ${fmt(n.proteinG)} • T ${fmt(n.fatG)} • W ${fmt(n.carbsG)}  (na 100 g) • DO POTWIERDZENIA", style = MaterialTheme.typography.bodySmall)
+            }
+            Button(onClick = onAdd, modifier = Modifier.heightIn(min = 48.dp)) { Text("Dodaj") }
         }
     }
 }

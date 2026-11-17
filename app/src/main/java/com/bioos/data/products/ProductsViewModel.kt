@@ -11,6 +11,8 @@ import com.bioos.domain.products.LabelTextParser
 import com.bioos.domain.products.ProductData
 import com.bioos.domain.products.ProductForm
 import com.bioos.domain.products.ProductSearch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,11 +44,22 @@ data class ProductsUiState(
     val scanning: Boolean = false,
     /** Opis trwającej operacji (sieć/AI); null = nic się nie dzieje. */
     val busy: String? = null,
-    val message: String? = null
+    val message: String? = null,
+    /** Przełącznik wyszukiwania w internecie: null = jeszcze nie pytaliśmy. */
+    val onlineEnabled: Boolean? = null,
+    /** Wynik wyszukiwania w internecie dla bieżącego zapytania (sekcja „Z internetu”). */
+    val online: OnlineResult? = null,
+    val onlineBusy: Boolean = false,
+    /** Pierwsze użycie: pytamy, czy wolno szukać w internecie (wysyłana jest tylko nazwa). */
+    val askOnline: Boolean = false
 )
 
 /** Cała logika ekranu produktów poza Composable. Każdy zapis kończy się widocznym komunikatem. */
-class ProductsViewModel(private val repo: ProductRepository) : ViewModel() {
+class ProductsViewModel(
+    private val repo: ProductRepository,
+    private val search: ProductSearchService? = null,
+    private val starter: StarterImportService? = null
+) : ViewModel() {
 
     private val _state = MutableStateFlow(ProductsUiState())
     val state: StateFlow<ProductsUiState> = _state.asStateFlow()
@@ -55,16 +68,78 @@ class ProductsViewModel(private val repo: ProductRepository) : ViewModel() {
         viewModelScope.launch {
             repo.observeAll().collect { list -> _state.update { it.copy(all = list, shown = filter(it.query, list)) } }
         }
+        search?.let { svc -> viewModelScope.launch { svc.enabled.collect { e -> _state.update { it.copy(onlineEnabled = e) } } } }
     }
+
+    private var onlineJob: Job? = null
+    val onlineAvailable: Boolean get() = search != null
+    val starterAvailable: Boolean get() = starter != null
 
     private fun filter(query: String, list: List<ProductData>): List<ProductData> =
         if (query.isBlank()) list else ProductSearch.search(query, list).map { it.product }
 
-    fun setQuery(q: String) = _state.update { it.copy(query = q, shown = filter(q, it.all)) }
+    fun setQuery(q: String) {
+        _state.update { it.copy(query = q, shown = filter(q, it.all), online = null) }
+        onlineJob?.cancel()
+        // przy włączonym przełączniku i braku lokalnych trafień szukamy w internecie sami (z opóźnieniem — żeby nie spalać limitu zapytań przy pisaniu)
+        val s = _state.value
+        if (search != null && s.onlineEnabled == true && q.trim().length >= 3 && s.shown.isEmpty()) {
+            onlineJob = viewModelScope.launch { delay(900); runOnline(q) }
+        }
+    }
+
+    /** Przycisk „Szukaj w internecie”: przy pierwszym użyciu najpierw pytamy o zgodę. */
+    fun searchOnline() {
+        if (search == null) return
+        if (_state.value.onlineEnabled == null) { _state.update { it.copy(askOnline = true) }; return }
+        onlineJob?.cancel()
+        onlineJob = viewModelScope.launch { runOnline(_state.value.query) }
+    }
+
+    fun answerOnline(enable: Boolean) {
+        search?.setEnabled(enable)
+        _state.update { it.copy(askOnline = false, online = if (enable) it.online else null) }
+        if (enable && _state.value.query.isNotBlank()) searchOnline()
+    }
+
+    fun dismissAskOnline() = _state.update { it.copy(askOnline = false) }
+
+    private suspend fun runOnline(q: String) {
+        val svc = search ?: return
+        _state.update { it.copy(onlineBusy = true) }
+        val r = svc.search(q)
+        _state.update { if (it.query == q) it.copy(onlineBusy = false, online = r) else it.copy(onlineBusy = false) }
+    }
+
+    /** „Dodaj” przy wyniku z internetu: zapis jako niepotwierdzony (OFF); istniejącego produktu o tym kodzie nie ruszamy. */
+    fun addOnline(p: ProductData) = viewModelScope.launch {
+        val msg = when (val r = repo.adoptOnline(p)) {
+            is AdoptResult.Added -> "Dodano „${r.product.displayName}” z Open Food Facts jako DO POTWIERDZENIA — sprawdź liczby z opakowaniem i dotknij „Sprawdziłem”."
+            is AdoptResult.Existing -> "Masz już ten produkt: ${r.product.displayName} (bez zmian)."
+            is AdoptResult.Rejected -> r.message
+        }
+        _state.update { it.copy(message = msg) }
+    }
+
+    /** Import bazy startowej z USDA FoodData Central (pobranie pliku, bez wysyłania danych). Wynik zawsze w komunikacie. */
+    fun importStarter() {
+        val svc = starter ?: return
+        _state.update { it.copy(busy = "Pobieram i importuję dane USDA…", message = null) }
+        viewModelScope.launch {
+            val msg = when (val r = svc.import()) {
+                is ImportResult.Done -> "Baza startowa USDA: dodano ${r.outcome.added}, odświeżono ${r.outcome.updated}." +
+                    (if (r.outcome.unmatched.isNotEmpty()) " Nie znaleziono w pliku: ${r.outcome.unmatched.joinToString { it.name }}." else "") +
+                    (if (r.outcome.incomplete.isNotEmpty()) " Pominięto (niekompletne dane): ${r.outcome.incomplete.joinToString { it.name }}." else "")
+                is ImportResult.Failed -> r.message
+            }
+            _state.update { it.copy(busy = null, message = msg) }
+        }
+    }
     fun setBarcodeInput(v: String) = _state.update { it.copy(barcodeInput = v) }
     fun dismissMessage() = _state.update { it.copy(message = null) }
 
     fun newProduct(barcode: String = "") = _state.update { it.copy(editor = ProductEditor(ProductForm(barcode = barcode))) }
+    fun newProductNamed(name: String) = _state.update { it.copy(editor = ProductEditor(ProductForm(name = name))) }
     fun edit(p: ProductData) = _state.update { it.copy(editor = ProductEditor(ProductForm.from(p))) }
     fun closeEditor() = _state.update { it.copy(editor = null) }
 
@@ -162,8 +237,12 @@ class ProductsViewModel(private val repo: ProductRepository) : ViewModel() {
         }
     }
 
-    class Factory(private val repo: ProductRepository) : ViewModelProvider.Factory {
+    class Factory(
+        private val repo: ProductRepository,
+        private val search: ProductSearchService? = null,
+        private val starter: StarterImportService? = null
+    ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T = ProductsViewModel(repo) as T
+        override fun <T : ViewModel> create(modelClass: Class<T>): T = ProductsViewModel(repo, search, starter) as T
     }
 }

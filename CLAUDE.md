@@ -641,6 +641,13 @@ Stary `LiveAssistant`, `SmartVoiceNote` i `BackgroundChatWake` zostają NIETKNI�
   • Poprawki po teście na telefonie (błędy HTTP): modele rozdzielone na listę TEKSTOWĄ (czat, plany, analiza) i GŁOSOWĄ (live/realtime/audio, `VoiceModels.looksVoice`); zapytanie tekstowe do modelu głosowego jest odrzucane w kodzie bez sieci;
     „Pobierz listę modeli z konta” (`ModelCatalog`, filtr do czatu tekstowego — nazw nie wpisujemy); błędy HTTP klasyfikuje `AiErrorClassifier` (400/401/403/404/429/5xx/sieć) na polskie komunikaty, surowa treść pod „Szczegóły”;
     klucze czyszczone ze spacji/nowych linii, ostrzeżenie o prefiksie innego dostawcy (`ApiKeyCheck`, bez blokady); „Testuj połączenie” = zapytanie tekstowe + raport działa/klucz/model/limit/sieć.
+  • V2-3b (wyszukiwanie brakujących produktów): drabina `ProductLadder`: własne (OWN/LABEL) → baza startowa (USDA) → zapisane z internetu (OFF) → Open Food Facts po nazwie (tylko przy włączonym przełączniku,
+    zapytanie = sama nazwa; `OffNameSource`: limiter 8/min, wyniki tylko z kompletnymi liczbami, Polska najpierw, bufor 24 h, atrybucja w UI, User-Agent z nazwą i wersją aplikacji) → ręcznie.
+    Pierwszy poziom z trafieniem kończy szukanie. Produkt z internetu zapisuje WYŁĄCZNIE `ProductRepository.adoptOnline` (źródło OFF, `confirmed=false`; istniejącego produktu o tym kodzie nie ruszamy);
+    w szkicu „do potwierdzenia”, sumy to zaznaczają, „Potwierdziłem z opakowaniem” = `confirmOff`. Przełącznik (Ustawienia, czat, ekran Produkty): null = pytamy przy pierwszym użyciu, nigdy domyślnie włączony.
+    Karta „Brakujące produkty” w czacie zamiast osobnych komunikatów (Szukaj w internecie / Skanuj / Dodaj ręcznie / Pomiń); po wyniku szkic aktualizuje się bez kolejnego zapytania do AI.
+    Baza startowa: import z publicznych plików USDA FoodData Central SR Legacy (CSV, bez klucza API) — `FdcImporter` + słownik nazw `UsdaNameMap` (tylko nazwy PL↔EN, liczby wyłącznie z pliku; reguła bez opisu w pliku jest zgłaszana).
+    `ProductLookupSource` = interfejs pod przyszłe źródła (np. AI z internetem — nie zaimplementowane).
   • Przycisk „Zjedz Xg” w Moich Daniach liczy przez `DishService` (bez doklejonego sodu); `OfflineMeals.createPortionLogFromSavedDish` zostaje nieużywany do polecenia „usuń”.
 - V2-4: głos na przycisk (push-to-talk): `VoiceEngine`, `AudioRecord` + VAD, odpowiedź głosem, przerwanie, tryb zapasowy STT→LLM→TTS.
 - V2-5: tryb kuchenny + „Hej Bajo” (spike silnika hasła, potem usługa microphone, powiadomienie ze Stop, auto-wyłączenie, instrukcja vivo).

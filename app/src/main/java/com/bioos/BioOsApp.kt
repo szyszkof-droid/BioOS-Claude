@@ -68,6 +68,10 @@ class BioOsApp : Application() {
         private set
     lateinit var dishService: com.bioos.data.dishes.DishService
         private set
+    lateinit var productSearch: com.bioos.data.products.ProductSearchService
+        private set
+    lateinit var starterImport: com.bioos.data.products.StarterImportService
+        private set
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -80,7 +84,7 @@ class BioOsApp : Application() {
         com.bioos.data.kitchen.KitchenWiring.create(
             llm = com.bioos.data.kitchen.ProviderKitchenLlm(aiBridge, configRepository),
             repo = kitchenRepository, productStore = com.bioos.data.products.RoomProductStore(dao), productRepo = productRepository,
-            dishService = dishService, dao = dao,
+            dishService = dishService, dao = dao, online = productSearch,
             exclusions = { com.bioos.domain.kitchen.ProfileExclusions.of((profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile) }
         )
     }
@@ -125,7 +129,14 @@ class BioOsApp : Application() {
         )
         trainingService = TrainingService(RoomTrainingDataSource(database), profileRepository, appScope)
         bodyRepository = BodyRepository(RoomBodyDataSource(database.bioDao()), profileRepository, PhotoStorage(filesDir), appScope)
-        productRepository = com.bioos.data.products.ProductRepository(com.bioos.data.products.RoomProductStore(database.bioDao()), com.bioos.data.products.OffClient())
+        val offClient = com.bioos.data.products.OffClient()
+        productRepository = com.bioos.data.products.ProductRepository(com.bioos.data.products.RoomProductStore(database.bioDao()), offClient)
+        // Open Food Facts po nazwie: limiter z zapasem poniżej limitu OFF (wyszukiwanie ok. 10/min), przełącznik użytkownika (pytamy przy pierwszym użyciu)
+        productSearch = com.bioos.data.products.ProductSearchService(
+            listOf(com.bioos.data.products.OffNameSource(offClient, com.bioos.domain.products.RateLimiter(com.bioos.data.products.OffNameSource.MAX_PER_MINUTE, 60_000L, System::currentTimeMillis))),
+            com.bioos.data.products.SharedOnlineSearchPrefs(this)
+        )
+        starterImport = com.bioos.data.products.StarterImportService(com.bioos.data.products.RoomProductStore(database.bioDao()), com.bioos.data.products.UsdaDownloader(cacheDir))
         dishService = com.bioos.data.dishes.DishService(com.bioos.data.dishes.RoomDishStore(database.bioDao()), com.bioos.data.products.RoomProductStore(database.bioDao()))
         heartRateSource = PolarH9Manager(this, appScope)
         heartRateHub = HeartRateHub(heartRateSource, eventBus, appScope)

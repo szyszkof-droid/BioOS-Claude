@@ -116,7 +116,7 @@ class KitchenBrainTest {
         val w = World(); val brain = w.newBrain(); val id = w.newConversation()
         w.llm.reply(json("Dodaję.", listOf(act("dodaj_skladnik", """{"produkt":"twaróg Tajemniczy","gramy":100}"""))))
         val r = brain.send(id, "100 g twarogu Tajemniczy")
-        assertTrue(r.assistantText, "Zeskanuj kod" in r.assistantText && "NIEZNANY" in r.assistantText)
+        assertTrue(r.assistantText, "Brakuje w bazie (1)" in r.assistantText && "twaróg Tajemniczy" in r.assistantText && "Brakujące produkty" in r.assistantText)
         w.llm.reply(json("Zapis.", listOf(act("zapisz_posilek", """{"typ":"obiad"}"""))))
         val save = brain.send(id, "zapisz")
         assertTrue(save.assistantText, "nieznane produkty" in save.assistantText); assertNull(save.pending)

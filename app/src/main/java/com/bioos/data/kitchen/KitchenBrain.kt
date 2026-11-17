@@ -174,7 +174,11 @@ class KitchenBrain(
     private fun compose(replyText: String, lines: List<ActionLine>, ignored: List<String>): String = buildString {
         if (replyText.isNotBlank()) { appendLine(replyText.trim()); appendLine() }
         appendLine("Co zrobiłem w szkicu:")
-        if (lines.isEmpty()) appendLine("• nic nie zmieniałem") else lines.forEach { appendLine("• ${it.message}") }
+        // brakujące produkty to JEDEN wiersz (szczegóły i akcje są na karcie „Brakujące produkty”), a nie osobny komunikat przy każdym
+        val missing = lines.filter { (it.result as? ToolResult.UnknownProduct)?.addedAsUnknown == true }
+        val rest = lines.filterNot { it in missing }
+        if (lines.isEmpty()) appendLine("• nic nie zmieniałem") else rest.forEach { appendLine("• ${it.message}") }
+        if (missing.isNotEmpty()) appendLine("• Brakuje w bazie (${missing.size}): ${missing.joinToString { (it.result as ToolResult.UnknownProduct).name }} — dodane jako nieznane; zobacz kartę „Brakujące produkty”.")
         appendLine()
         append(if (ignored.isEmpty()) "Zignorowane: nic." else "Zignorowane: " + ignored.joinToString("; ") { "„$it”" })
     }

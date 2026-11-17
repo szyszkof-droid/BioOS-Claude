@@ -11,6 +11,26 @@ import com.bioos.domain.products.ProductData
 interface ProductCatalog {
     suspend fun all(): List<ProductData>
     suspend fun setPieceWeight(id: Long, grams: Double): Result<ProductData>
+
+    /** Przełącznik „Szukaj brakujących produktów w internecie”: null = nie zdecydowano (pytamy użytkownika), false = wyłączony. */
+    fun onlineEnabled(): Boolean? = false
+    fun setOnlineEnabled(value: Boolean) {}
+    /** Szukanie w internecie po NAZWIE (tylko przy włączonym przełączniku; limity, bufor i atrybucja po stronie danych). */
+    suspend fun searchOnline(query: String): OnlineLookup = OnlineLookup.Off
+    /** Zapis wybranego produktu z internetu jako „do potwierdzenia” (albo istniejącego o tym samym kodzie); null = nie udało się. */
+    suspend fun adopt(product: ProductData): ProductData? = null
+    /** „Potwierdziłem z opakowaniem” — oznacza produkt jako sprawdzony. */
+    suspend fun confirmProduct(id: Long): Boolean = false
+}
+
+/** Wynik szukania w internecie widziany przez warstwę rozmowy. */
+sealed class OnlineLookup {
+    /** Przełącznik wyłączony, nie zdecydowano albo brak źródła — nic nie zostało wysłane. */
+    object Off : OnlineLookup()
+    data class Hits(val products: List<ProductData>, val attribution: String) : OnlineLookup()
+    data class NoHits(val attribution: String) : OnlineLookup()
+    data class RateLimited(val retryAfterSec: Int) : OnlineLookup()
+    data class Failed(val message: String) : OnlineLookup()
 }
 
 /** Szkic dania bieżącej rozmowy. */
@@ -59,6 +79,8 @@ sealed class ToolResult {
     data class Found(override val message: String, val product: ProductData) : ToolResult()
     /** Kilka podobnych produktów — asystent ma ZAPYTAĆ, który. Nic nie zostało dodane. */
     data class Ambiguous(override val message: String, val candidates: List<ProductData>) : ToolResult()
+    /** Brak lokalnie, w internecie jest kilka kandydatów (DO POTWIERDZENIA) — użytkownik wybiera. Nic nie zostało dodane ani zapisane. */
+    data class AmbiguousOnline(override val message: String, val candidates: List<ProductData>, val attribution: String) : ToolResult()
     /** Brak w bazie; podpowiedź: skan kodu albo etykieta. Niczego nie zgadujemy. */
     data class UnknownProduct(override val message: String, val name: String, val addedAsUnknown: Boolean) : ToolResult()
     data class Excluded(override val message: String, val exclusion: FoodExclusion) : ToolResult()

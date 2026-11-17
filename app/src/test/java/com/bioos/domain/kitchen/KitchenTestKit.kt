@@ -40,6 +40,29 @@ object Kit {
             products[i] = products[i].copy(pieceWeightG = grams)
             return Result.success(products[i])
         }
+
+        // ---- internet (atrapa): wyniki zadane z góry, zapis „do potwierdzenia” jak w ProductRepository.adoptOnline ----
+        var online: Boolean? = false
+        val webResults = mutableMapOf<String, OnlineLookup>()
+        val searched = mutableListOf<String>()
+        override fun onlineEnabled() = online
+        override fun setOnlineEnabled(value: Boolean) { online = value }
+        override suspend fun searchOnline(query: String): OnlineLookup {
+            if (online != true) return OnlineLookup.Off
+            searched += query
+            return webResults[query.lowercase()] ?: OnlineLookup.NoHits("Dane: Open Food Facts")
+        }
+        override suspend fun adopt(product: ProductData): ProductData? {
+            products.firstOrNull { it.barcode != null && it.barcode == product.barcode }?.let { return it }
+            val saved = product.copy(id = (products.maxOfOrNull { it.id } ?: 0) + 1, source = "OFF", confirmed = false)
+            products += saved
+            return saved
+        }
+        override suspend fun confirmProduct(id: Long): Boolean {
+            val i = products.indexOfFirst { it.id == id }
+            if (i < 0) return false
+            products[i] = products[i].copy(confirmed = true); return true
+        }
     }
 
     class FakeDrafts(var draft: KitchenDraft = KitchenDraft()) : DraftStore {

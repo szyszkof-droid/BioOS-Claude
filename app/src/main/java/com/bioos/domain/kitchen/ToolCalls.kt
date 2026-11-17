@@ -25,6 +25,8 @@ sealed class ToolCall {
     /** Zapis posiłku do dziennika wymaga potwierdzenia użytkownika — to polecenie tylko go o nie prosi. */
     data class SaveMeal(val mealType: MealType, val eatenGrams: Double?, val eatenPortions: Double?) : ToolCall()
     object ShowDaySums : ToolCall()
+    /** Wywołanie WEWNĘTRZNE (przycisk w UI, nie model): przypisuje produkt z bazy do nieznanego składnika szkicu (numer od 1), zachowując gramaturę. */
+    data class AssignProduct(val lineIndex: Int, val productId: Long, val name: String = "") : ToolCall()
 }
 
 sealed class ParsedCall {

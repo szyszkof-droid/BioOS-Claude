@@ -100,6 +100,13 @@ nie z korekty tygodniowej.
 7. **Diagnoza**: przełącznik „Pokaż surową odpowiedź modelu” (z kopiowaniem). Gdy odpowiedź AI ma zły format, aplikacja to zgłasza i używa prostych reguł
    (tylko lista składników z ilościami). Brak klucza/modelu → przycisk przejścia do Ustawień; brak sieci → „Ponów”.
 
+### Brakujące produkty i wyszukiwanie w internecie
+- Kolejność szukania: **własne produkty → baza startowa (USDA) → zapisane wcześniej z internetu → Open Food Facts po nazwie → ręczne dodanie**. Pierwszy poziom z trafieniem kończy szukanie.
+- Wyszukiwanie w internecie jest **wyłączone, dopóki go nie włączysz** (zapytam przy pierwszym użyciu; przełącznik w Ustawieniach, w czacie Kuchni i na ekranie Produkty). Do Open Food Facts idzie tylko nazwa produktu.
+- Produkt z internetu zapisuje się jako **„do potwierdzenia”** (dane społeczności) i tak jest oznaczony w szkicu i w sumach, dopóki nie dotkniesz „Potwierdziłem z opakowaniem”. Twoich produktów to nie nadpisuje.
+- Brakujące produkty w rozmowie są na jednej karcie: Szukaj w internecie / Skanuj / Dodaj ręcznie / Pomiń.
+- **Baza startowa**: na ekranie Produkty „Importuj bazę startową (USDA)” pobiera publiczny plik USDA FoodData Central (ok. 6 MB) i dodaje ~70 podstawowych produktów z polskimi nazwami; liczby pochodzą z pliku USDA.
+
 ## Przypomnienia
 
 Niedziela 08:00: „Czas na pomiary — 3 minuty” (Check-in → przełącznik). Na telefonach vivo wykonaj kroki z karty „Instrukcja vivo”

@@ -34,7 +34,7 @@ class KitchenToolExecutorTest {
     @Test fun `nieznany produkt z gramatura - w szkicu jako NIEZNANY, z podpowiedzia skanu, bez wartosci`() = runBlocking {
         val e = Kit.Env()
         val r = e.executor.execute(ToolCall.AddIngredient("tajemniczy twarożek", grams(150.0))) as ToolResult.UnknownProduct
-        assertTrue(r.addedAsUnknown); assertTrue(r.message, "Zeskanuj" in r.message && "etykiety" in r.message)
+        assertTrue(r.addedAsUnknown); assertTrue(r.message, "NIEZNANY" in r.message && "bez wartości odżywczych" in r.message)
         val ev = DraftEvaluator.evaluate(e.drafts.draft, e.catalog.products.associateBy { it.id }, emptyList())
         assertEquals(listOf("tajemniczy twarożek"), ev.unknownNames); assertTrue(ev.partial); assertFalse(ev.savable)
         assertNull(ev.calculation) // żadnych wartości dla nieznanego produktu

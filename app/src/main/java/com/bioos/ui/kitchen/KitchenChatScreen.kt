@@ -100,6 +100,10 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
         )
     }
 
+    if (ui.askOnline) com.bioos.ui.products.OnlineSearchConsentDialog(
+        onYes = { scope.launch { c.setOnline(true) } }, onNo = { scope.launch { c.setOnline(false) } }, onDismiss = c::dismissAskOnline
+    )
+
     if (scanning) {
         BackHandler { scanning = false }
         BarcodeScanner(onCode = { code -> scanning = false; scope.launch { c.onScanned(code) } }, onClose = { scanning = false })
@@ -115,6 +119,14 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
                 Text("Wiadomości i lista składników (bez wartości odżywczych) idą do dostawcy AI z Ustawień. Dźwięku nie ma.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             IconButton(onClick = { showInfo = true }, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.Info, contentDescription = "Co jest wysyłane do AI") }
+        }
+        // przełącznik: szukanie brakujących produktów w internecie (do Open Food Facts idzie tylko nazwa produktu)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Szukaj brakujących produktów w internecie (wysyłana tylko nazwa)",
+                style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f)
+            )
+            Switch(checked = ui.onlineEnabled == true, onCheckedChange = { scope.launch { c.setOnline(it) } }, modifier = Modifier.heightIn(min = 48.dp))
         }
 
         // ---------- czat ----------
@@ -161,6 +173,9 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
             }
             if (ui.canRetry && ui.error == null && !ui.busy && ui.notices.any { "Anulowano" in it.text }) {
                 item { Button(onClick = c::retry, modifier = Modifier.heightIn(min = 48.dp)) { Text("Ponów ostatnią wiadomość") } }
+            }
+            if (ui.missing.isNotEmpty()) item {
+                MissingCard(ui, c, scope, navigate, onScanLine = { l -> c.scanForLine(l.index, l.name); cameraGate { scanning = true } })
             }
             items(ui.questions) { q -> QuestionCard(q, c, scope, navigate, onScan = { cameraGate { scanning = true } }) }
             ui.scanPrompt?.let { p -> item { ScanPromptCard(p, c, scope, navigate) } }
@@ -235,6 +250,15 @@ private fun QuestionCard(q: Question, c: KitchenChatController, scope: kotlinx.c
                 is Question.Choose -> q.candidates.forEach { p ->
                     Button(onClick = { scope.launch { c.choose(q, p) } }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(p.displayName) }
                 }
+                is Question.ChooseOnline -> {
+                    q.candidates.forEach { p ->
+                        val n = p.nutrients
+                        Button(onClick = { scope.launch { c.chooseOnline(q, p) } }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            Text("${p.displayName} — ${fmt(n.kcal)} kcal/100 g")
+                        }
+                    }
+                    Text(q.attribution, style = MaterialTheme.typography.labelSmall)
+                }
                 is Question.PieceWeight -> {
                     var grams by remember(q) { mutableStateOf("") }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -250,6 +274,43 @@ private fun QuestionCard(q: Question, c: KitchenChatController, scope: kotlinx.c
                     OutlinedButton(onClick = { navigate("products") }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Produkty") }
                 }
             }
+        }
+    }
+}
+
+/** Jedna karta dla wszystkich brakujących produktów (zamiast osobnego komunikatu przy każdym): lista + akcje Szukaj w internecie / Skanuj / Dodaj ręcznie / Pomiń. */
+@Composable
+private fun MissingCard(
+    ui: ChatUiState, c: KitchenChatController, scope: kotlinx.coroutines.CoroutineScope, navigate: (String) -> Unit,
+    onScanLine: (com.bioos.domain.kitchen.DraftLine) -> Unit
+) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Brakujące produkty (${ui.missing.size})", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onErrorContainer)
+            Text(
+                "Tych produktów nie ma w Twojej bazie, więc nie mają wartości odżywczych, a zapis jest zablokowany. Niczego nie zgaduję.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer
+            )
+            ui.missing.forEach { l ->
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("${l.index}. ${l.name} — ${fmt(l.grams)} g", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                        TextButton(onClick = { onScanLine(l) }, enabled = !ui.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("Skanuj") }
+                        TextButton(onClick = { navigate("products:newname:${l.name}") }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Dodaj ręcznie") }
+                        TextButton(onClick = { scope.launch { c.removeIngredient(l.index) } }, enabled = !ui.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("Pomiń") }
+                    }
+                }
+            }
+            Button(onClick = { scope.launch { if (ui.onlineEnabled == false) c.setOnline(true) else c.searchMissing() } }, enabled = !ui.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text(
+                    when (ui.onlineEnabled) {
+                        true -> "Szukaj w internecie (wszystkie)"
+                        false -> "Włącz i szukaj w internecie"
+                        null -> "Szukaj w internecie (zapytam o zgodę)"
+                    }
+                )
+            }
+            Text("Wyszukiwanie wysyła tylko nazwy produktów do Open Food Facts. Wyniki zapisuję jako DO POTWIERDZENIA.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onErrorContainer)
         }
     }
 }
@@ -314,7 +375,10 @@ private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx
                         Column(Modifier.weight(1f)) {
                             Text("${l.index}. ${l.name} — ${fmt(l.grams)} g", style = MaterialTheme.typography.bodyMedium)
                             if (!l.known) Text("NIEZNANY PRODUKT — bez wartości odżywczych (zeskanuj kod albo dodaj z etykiety)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-                            if (l.product != null && !l.product.confirmed) Text("do potwierdzenia — dane z Open Food Facts", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                            if (l.product != null && !l.product.confirmed) {
+                                Text("do potwierdzenia — dane ${com.bioos.domain.products.ProductSource.label(l.product.source)} (niesprawdzone z opakowaniem)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                                TextButton(onClick = { scope.launch { c.confirmProduct(l.product.id) } }, enabled = !ui.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("Potwierdziłem z opakowaniem") }
+                            }
                             l.excludedBy?.let { Text("wykluczony (${it.kind}: ${it.term})", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error) }
                         }
                         IconButton(onClick = { scope.launch { c.removeIngredient(l.index) } }, enabled = !ui.busy, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.Close, contentDescription = "Usuń składnik ${l.name}") }
@@ -362,6 +426,7 @@ private fun Totals(ev: DraftEvaluation) {
             (if (ev.partial) "Razem (częściowo, bez nieznanych): " else "Razem: ") + "${fmt(m.kcal)} kcal • B ${fmt(m.proteinG)} g • T ${fmt(m.fatG)} g • W ${fmt(m.carbsG)} g",
             style = MaterialTheme.typography.bodyMedium
         )
+        if (!calc.allProductsConfirmed) Text("W sumie są produkty DO POTWIERDZENIA (dane z internetu) — liczby orientacyjne, dopóki ich nie sprawdzisz z opakowaniem.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
         Text("Na 100 g: ${fmt(per100.kcal)} kcal • waga ${fmt(calc.weightG)} g" + if (calc.weightApproximate) " (przybliżona)" else "", style = MaterialTheme.typography.bodySmall)
         val fiber = calc.totals.micros.fiberG
         Text("Błonnik: ${fmt(fiber.value)} g" + if (!fiber.complete) " (niekompletny)" else "", style = MaterialTheme.typography.bodySmall)

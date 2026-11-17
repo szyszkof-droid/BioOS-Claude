@@ -70,7 +70,8 @@ class KitchenChatControllerTest {
         f.llm.reply(json("Dodaję.", listOf(act("dodaj_skladnik", """{"produkt":"twaróg Tajemniczy","gramy":100}"""))))
         c.send("100 g twarogu Tajemniczy"); c.join()
         val s = c.state.value
-        assertTrue(s.questions.single() is Question.Unknown)
+        assertTrue("nieznany z gramaturą trafia na kartę brakujących, bez osobnego pytania", s.questions.isEmpty())
+        assertEquals(listOf("twaróg Tajemniczy"), s.missing.map { it.name })
         assertEquals(listOf("twaróg Tajemniczy"), s.evaluation!!.unknownNames)
         assertFalse(s.canSaveMeal); assertFalse(s.canSaveDish)
     }
