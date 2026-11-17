@@ -16,10 +16,13 @@ object DailyTargets {
 
     fun bmrKcal(p: UserProfile): Int = EnergyMath.mifflinBmrKcal(p.weightKg, p.heightCm, p.ageYears, p.sex)
 
+    /** Dolna granica celu dla profilu: wyższa z granicy dla płci i BMR ([com.bioos.domain.profile.SexParams.effectiveFloor]). */
+    fun floorKcal(p: UserProfile): Int = com.bioos.domain.profile.SexParams.effectiveFloor(p.sex, bmrKcal(p))
+
     fun targetKcal(p: UserProfile, stepsToday: Int, calorieAdjustmentKcal: Int): Int {
         val neatAndBase = (bmrKcal(p) * ACTIVITY_FACTOR).roundToInt()
         val stepsBurn = (stepsToday * 0.04).roundToInt()
-        return neatAndBase + stepsBurn + calorieAdjustmentKcal
+        return (neatAndBase + stepsBurn + calorieAdjustmentKcal).coerceAtLeast(floorKcal(p))
     }
 
     fun macros(p: UserProfile, stepsToday: Int, calorieAdjustmentKcal: Int): MacroTargets =

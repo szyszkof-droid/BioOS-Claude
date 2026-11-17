@@ -51,7 +51,9 @@ class CheckInService(
     private val kcalOverride: () -> Int?,
     private val setKcalOverride: (Int) -> Unit,
     scope: CoroutineScope,
-    private val clock: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long = System::currentTimeMillis,
+    /** Dziennik cyklu (opcjonalny): daje Tygodniowej Korekcie ostrożność dla wagi i regułę bezpieczeństwa „Przerwa”. Dane nie trafiają do raportu. */
+    private val cycle: com.bioos.data.cycle.CycleRepository? = null
 ) {
     private val mutex = Mutex()
 
@@ -131,12 +133,16 @@ class CheckInService(
                     goal = profile.goal,
                     currentKcalOffset = AdaptiveCalories.effectiveOffset(profile, override, adaptiveMode = decision?.mode == CalorieMode.ADAPTIVE),
                     targetKcal = targets.kcal,
-                    kcalFloor = com.bioos.domain.profile.SexParams.kcalFloor(profile.sex),
+                    kcalFloor = DailyTargets.floorKcal(profile),
                     kcalChangeAllowed = calories.kcalChangeAllowed(),
                     diet = diet, training = trainingAdherence,
                     strengthChangePct = strength.changePct, weakestGroup = strength.weakestGroup,
                     hrvWeekly = ReadinessMath.weeklyHrv(morning, today), sleepHours = sleepHours,
-                    activeExtraSets = training.adjustments.value.associate { it.group to it.extraSets }
+                    activeExtraSets = training.adjustments.value.associate { it.group to it.extraSets },
+                    cycle = cycle?.let { cy ->
+                        val periods = cy.periods()
+                        com.bioos.domain.cycle.CycleSignals.build(cy.assess(periods, today), periods.map { it.startDayKey }, profileRepo.weights.value, today, cy.settings.value)
+                    }
                 )
                 val report = WeeklyCorrection.decide(signals, ctx)
                 val stored = source.saveReport(

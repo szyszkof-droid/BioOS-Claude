@@ -176,6 +176,17 @@ data class UserProfileEntity(
     @ColumnInfo(defaultValue = "0") val safetyAck: Boolean = false
 )
 
+/**
+ * Początki (i opcjonalnie końce) miesiączki — dziennik cyklu (v22). Tabela jest JEDYNYM miejscem z danymi cyklu; prefiks `cycle_` pozwala
+ * [DbBackup] pominąć ją w kopii, gdy użytkownik wyłączy przełącznik „Uwzględnij dane cyklu w kopii zapasowej”.
+ */
+@Entity(tableName = "cycle_period")
+data class CyclePeriodEntity(
+    @PrimaryKey val startDayKey: String,
+    val endDayKey: String? = null,
+    val createdAtMs: Long
+)
+
 /** Wykluczenia żywieniowe (alergie / nie jem / nie lubię) — twarde filtry dla kodu i LLM. */
 @Entity(
     tableName = "food_exclusions",

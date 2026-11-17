@@ -259,4 +259,9 @@ object MigrationSql {
         "ALTER TABLE `user_profile` ADD COLUMN `smallStepsOverride` INTEGER",
         "ALTER TABLE `user_profile` ADD COLUMN `safetyAck` INTEGER NOT NULL DEFAULT 0"
     )
+
+    /** 21 → 22 (dziennik cyklu): nowa tabela `cycle_period`; istniejące dane nietknięte. Definicja identyczna z `22.json`. */
+    val V21_TO_V22: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `cycle_period` (`startDayKey` TEXT NOT NULL, `endDayKey` TEXT, `createdAtMs` INTEGER NOT NULL, PRIMARY KEY(`startDayKey`))"
+    )
 }

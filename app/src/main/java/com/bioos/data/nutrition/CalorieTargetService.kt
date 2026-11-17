@@ -50,7 +50,9 @@ class CalorieTargetService(
     private val profileRepo: ProfileRepository,
     private val overrideKcal: () -> Int?,
     private val clock: () -> Long = System::currentTimeMillis,
-    private val params: AdaptiveParams = AdaptiveParams()
+    private val params: AdaptiveParams = AdaptiveParams(),
+    /** Reguła bezpieczeństwa wstrzymująca obniżanie kalorii (np. status „Przerwa” w dzienniku cyklu). */
+    private val holdLowering: suspend () -> Boolean = { false }
 ) {
     private val mutex = Mutex()
     private val _decision = MutableStateFlow<CalorieDecision?>(null)
@@ -75,7 +77,8 @@ class CalorieTargetService(
                     intake = source.dailyKcalSince(from),
                     state = source.getState(),
                     userOverrideKcal = overrideKcal(),
-                    params = params
+                    params = params,
+                    holdLowering = holdLowering()
                 )
             )
             decision.newState?.let { source.saveState(it) }

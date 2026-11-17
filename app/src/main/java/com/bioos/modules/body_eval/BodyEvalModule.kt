@@ -231,6 +231,7 @@ class BodyEvalModule : BioModule {
                         val weightPoints = weights.takeLast(60).map { ChartPoint(it.dayKey, it.weightKg.toDouble()) }
                         val avgPoints = WeightSeries.movingAverage(weights.takeLast(60)).map { ChartPoint(it.first, it.second) }
                         TrendChart("Waga (średnia 7 dni)", "kg", avgPoints, secondary = weightPoints)
+                        com.bioos.ui.cycle.CycleWeightNote()
                         Text("Wybierz obwód:", style = MaterialTheme.typography.labelLarge)
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Site.entries.forEach { s -> FilterChip(selected = chartSiteEnum == s, onClick = { chartSite = s.name }, label = { Text(s.label.substringBefore(" (")) }) }

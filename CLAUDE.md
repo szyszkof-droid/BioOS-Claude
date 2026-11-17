@@ -514,6 +514,11 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
     pokazuje ekran „Uzupełnij profil”. Dolna granica kcal: OBECNIE 1800 dla wszystkich (bez zmian); propozycja osobnych wartości (K 1400 / M 1800 / nie podaję 1600) czeka na potwierdzenie użytkownika.
     Normy mikro zależne od płci: mechanizm gotowy, tabela pusta do czasu dostarczenia źródła (nie wpisujemy norm z pamięci). Teksty UI bezosobowe („Zapisano”, nie „Zapisałem”) — pilnuje tego test.
 
+30. Dolna granica kcal (zatwierdzona): kobieta 1400, mężczyzna 1800, „nie podaję”/brak wyboru 1600; cel NIGDY poniżej BMR (`SexParams.effectiveFloor`, także w trybie wzoru). Normy mikro (% zalecanego spożycia): pomijamy, zostaje szkielet `MicroNormTable` do importu ze źródła.
+31. Cykl (Room v22, `cycle_period`, domena `domain/cycle`): opcjonalny dziennik informacyjny, nie zmienia planu ani kalorii. Statusy: regularny (21–35 dni, rozstęp ≤ 7), nieregularny, za mało danych (<4 początki), przerwa (> własna średnia + 60 dni), prognozy wyłączone ręcznie.
+    Przerwa + deficyt = wstrzymanie obniżania kalorii (najwyższy priorytet; `CycleAdjust`, `AdaptiveCalories.Input.holdLowering`). Waga z różnych faz = „niepewna” (parametr: czekaj tydzień / trend 4 tyg. / wyłączone). Przypomnienie (opcja, 9:00, 1–3 dni przed,
+    tylko przy prognozie, neutralne powiadomienie). Dane cyklu poza AI/logami/raportami (test `CyclePrivacyTest`); do kopii JSON trafiają, o ile włączony przełącznik (domyślnie tak).
+
 ## ANDROID 16 (SDK 36) — przegląd zmian zachowania pod nasze funkcje
 - Alarmy: bez zmian względem 14/15 (zgoda „Alarmy i przypomnienia” domyślnie cofnięta; flow z `canScheduleExactAlarms`). Receiver alarmu tylko pokazuje powiadomienie
   (nie startuje serwisu), więc ograniczenia startu FGS z tła nas nie dotyczą. NIEPEWNE: kwoty JobScheduler w 16 mogą opóźniać zapasowe zadanie WorkManager (stąd alarm jest ścieżką główną).

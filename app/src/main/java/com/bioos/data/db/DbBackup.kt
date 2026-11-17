@@ -21,7 +21,13 @@ import java.util.Locale
 object DbBackup {
 
     /** @return plik z kopią albo null, gdy kopia niepotrzebna (brak bazy, baza już aktualna, kopia już istnieje). */
-    fun exportIfNeeded(context: Context, dbName: String = BIO_DB_NAME, targetVersion: Int = BIO_DB_VERSION): File? {
+    /** Tabele cyklu (prefiks `cycle_`) trafiają do kopii tylko przy włączonym przełączniku „Uwzględnij dane cyklu w kopii zapasowej”. Pozostałe tabele zawsze. */
+    fun selectTables(all: List<String>, includeCycle: Boolean): List<String> =
+        if (includeCycle) all else all.filterNot { it.startsWith(CYCLE_TABLE_PREFIX) }
+
+    const val CYCLE_TABLE_PREFIX = "cycle_"
+
+    fun exportIfNeeded(context: Context, dbName: String = BIO_DB_NAME, targetVersion: Int = BIO_DB_VERSION, includeCycle: Boolean = true): File? {
         val dbFile = context.getDatabasePath(dbName)
         if (!dbFile.exists()) return null
 
@@ -37,7 +43,7 @@ object DbBackup {
             val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
             val tmp = File(dir, "$prefix$stamp.json.tmp")
             val target = File(dir, "$prefix$stamp.json")
-            writeJson(db, version, tmp)
+            writeJson(db, version, tmp, includeCycle)
             check(tmp.renameTo(target)) { "Nie udało się zapisać kopii bazy: ${target.path}" }
             return target
         } finally {
@@ -45,7 +51,7 @@ object DbBackup {
         }
     }
 
-    private fun writeJson(db: SQLiteDatabase, version: Int, out: File) {
+    private fun writeJson(db: SQLiteDatabase, version: Int, out: File, includeCycle: Boolean) {
         JsonWriter(out.bufferedWriter(Charsets.UTF_8)).use { w ->
             w.setIndent("")
             w.beginObject()
@@ -53,7 +59,7 @@ object DbBackup {
             w.name("dbVersion").value(version.toLong())
             w.name("exportedAtMs").value(System.currentTimeMillis())
             w.name("tables").beginObject()
-            for (table in userTables(db)) {
+            for (table in selectTables(userTables(db), includeCycle)) {
                 w.name(table).beginArray()
                 db.rawQuery("SELECT * FROM `$table`", null).use { c -> writeRows(w, c) }
                 w.endArray()

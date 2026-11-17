@@ -23,7 +23,7 @@ import kotlin.math.roundToInt
 object WeeklyCorrection {
     /**
      * Informacja w opisie raportu: waga zmienia się z przyczyn niezwiązanych z tkanką (woda, zawartość jelit, sól, węglowodany, sen, stres, ćwiczenia, u części osób
-     * faza cyklu). Dlatego każda zmiana opiera się na trendzie z min. 2 tygodni, nie na pojedynczych odczytach. Aplikacja nie śledzi cyklu.
+     * faza cyklu). Dlatego każda zmiana opiera się na trendzie z min. 2 tygodni, nie na pojedynczych odczytach.
      */
     const val FLUCTUATION_NOTE =
         "Waga może zmieniać się o kilka dziesiątych kilograma z dnia na dzień, a w ciągu tygodni nawet o kilka kilogramów, " +
@@ -50,7 +50,14 @@ object WeeklyCorrection {
         var ideal: String? = null
     }
 
+    /** Korekta tygodniowa + (opcjonalnie) ostrożność wynikająca z dziennika cyklu ([CycleAdjust]). Reguły 1–9 i M1–M5 są niezmienione. */
     fun decide(s: Signals, c: CorrectionContext): CorrectionReport {
+        val base = decideCore(s, c)
+        val cy = c.cycle ?: return base
+        return CycleAdjust.apply(base, s, c, cy)
+    }
+
+    private fun decideCore(s: Signals, c: CorrectionContext): CorrectionReport {
         val trends = trendLines(s)
 
         // ---- 1) bezpieczeństwo: deload z HRV + sen ----

@@ -55,7 +55,20 @@ Bez danych porannych aplikacja pokazuje plan bez zmian i mówi, że danych braku
 - **Bezpieczeństwo:** aplikacja nie jest przeznaczona dla osób w ciąży ani karmiących piersią — wtedy cele kalorii, makro i trening wymagają porady lekarza lub dietetyka. W onboardingu i w profilu jest to zastrzeżenie z polem „Rozumiem”.
 - **Małe skoki ciężaru** (1,25 kg zamiast 2,5 kg) dla ćwiczeń z hantlami i izolowanych: domyślnie włączone dla kobiet i osób zaawansowanych, do zmiany w profilu.
 - **Normy mikroelementów zależne od płci i wieku:** mechanizm jest gotowy (`MicroNormTable`), ale tabela jest PUSTA — normy muszą pochodzić z dokumentu źródłowego (np. polskie Normy żywienia albo DRI), a nie z pamięci. Do czasu załadowania źródła aplikacja nie pokazuje % norm.
-- Aplikacja nie śledzi cyklu. Waga zmienia się z powodów niezwiązanych z tkanką (woda, jelita, sól, sen, stres), dlatego każda zmiana opiera się na trendzie z co najmniej 2 tygodni (opis jest też w raporcie Check-inu).
+- Waga zmienia się z powodów niezwiązanych z tkanką (woda, jelita, sól, sen, stres), dlatego każda zmiana opiera się na trendzie z co najmniej 2 tygodni (opis jest też w raporcie Check-inu).
+
+## Cykl (opcjonalny dziennik)
+- Dostępny w Ustawieniach (nie dla płci „mężczyzna”), domyślnie wyłączony. Zapisujesz początki (i końce) miesiączki; aplikacja liczy odstępy i pokazuje status:
+  *za mało danych* (<4 początki), *regularny* (≥3 odstępy, wszystkie 21–35 dni, rozstęp ≤ 7 dni → prognoza z przedziałem ±2 dni), *nieregularny*, *przerwa*, *prognozy wyłączone ręcznie* (jedna opcja, bez podawania powodu).
+- **Cykl jest wyłącznie informacyjny**: nie zmienia automatycznie planu treningowego ani kalorii. Wpływa tylko na: adnotację o możliwych wahaniach wagi (wykres wagi i Check-in, gdy jest prognoza); ostrożność Tygodniowej Korekty
+  (gdy porównywane tygodnie wagi wypadają w różnych fazach, sygnał wagi jest „niepewny”: zmiana kalorii czeka tydzień albo wymaga zgodnego trendu z 4 tygodni — do wyboru, można wyłączyć);
+  oraz regułę bezpieczeństwa o najwyższym priorytecie: status **„Przerwa”** (od ostatniego początku minęło więcej niż własna średnia + 60 dni; tylko gdy śledzenie jest włączone i prognozy nie są wyłączone ręcznie)
+  przy deficycie kalorii wstrzymuje dalsze obniżanie kalorii i pokazuje komunikat o konsultacji z lekarzem lub dietetykiem (bez diagnozy).
+- **Przypomnienie o spodziewanym początku** to opcja włączana ręcznie (1–3 dni przed, o 9:00): działa tylko przy aktywnej prognozie, na tej samej infrastrukturze co przypomnienie niedzielne (alarm dokładny + zapas WorkManager, ustawienia baterii vivo).
+  Powiadomienie jest neutralne („Przypomnienie z BioOS”, bez treści, bez widoku na ekranie blokady).
+- **Prywatność:** dane cyklu (daty, statusy, prognozy) NIE trafiają do AI, promptów, streszczeń rozmów ani logów (pilnuje tego test). Raporty Check-inu nie zawierają dat ani statusów cyklu.
+- **Kopia zapasowa:** dane cyklu trafiają do kopii JSON bazy (tabela `cycle_period`). Przełącznik „Uwzględnij dane cyklu w kopii zapasowej” (domyślnie włączony) pozwala je pominąć. Plik kopii leży na telefonie i może trafić na komputer;
+  po wyłączeniu historia cyklu nie będzie w kopii i nie odtworzy się po przywróceniu kopii. Pozostałe tabele kopii bez zmian.
 
 ## Tygodniowa Korekta (Check-in) — jak działa algorytm
 

@@ -1,0 +1,124 @@
+package com.bioos.data.cycle
+
+import android.content.Context
+import com.bioos.data.db.BioDao
+import com.bioos.data.db.CyclePeriodEntity
+import com.bioos.domain.cycle.CycleAssessment
+import com.bioos.domain.cycle.CycleEngine
+import com.bioos.domain.cycle.CycleParams
+import com.bioos.domain.cycle.CycleSettings
+import com.bioos.domain.cycle.UncertainWeightPolicy
+import com.bioos.domain.nutrition.DayKeys
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+
+data class CyclePeriod(val startDayKey: String, val endDayKey: String?)
+
+/** Magazyn dziennika cyklu (Room w aplikacji, atrapa w testach). */
+interface CycleStore {
+    fun observe(): Flow<List<CyclePeriod>>
+    suspend fun all(): List<CyclePeriod>
+    suspend fun insert(p: CyclePeriod, nowMs: Long)
+    suspend fun setEnd(startDayKey: String, endDayKey: String?)
+    suspend fun delete(startDayKey: String)
+}
+
+class RoomCycleStore(private val dao: BioDao) : CycleStore {
+    override fun observe() = dao.observeCyclePeriods().map { l -> l.map { CyclePeriod(it.startDayKey, it.endDayKey) } }
+    override suspend fun all() = dao.getCyclePeriods().map { CyclePeriod(it.startDayKey, it.endDayKey) }
+    override suspend fun insert(p: CyclePeriod, nowMs: Long) = dao.upsertCyclePeriod(CyclePeriodEntity(p.startDayKey, p.endDayKey, nowMs))
+    override suspend fun setEnd(startDayKey: String, endDayKey: String?) = dao.setCyclePeriodEnd(startDayKey, endDayKey)
+    override suspend fun delete(startDayKey: String) = dao.deleteCyclePeriod(startDayKey)
+}
+
+/** Ustawienia cyklu (SharedPreferences, żeby kopia przed otwarciem bazy mogła je odczytać). */
+interface CyclePrefs {
+    val settings: StateFlow<CycleSettings>
+    fun update(change: (CycleSettings) -> CycleSettings)
+}
+
+class MemoryCyclePrefs(initial: CycleSettings = CycleSettings()) : CyclePrefs {
+    private val _s = MutableStateFlow(initial)
+    override val settings: StateFlow<CycleSettings> = _s.asStateFlow()
+    override fun update(change: (CycleSettings) -> CycleSettings) { _s.value = change(_s.value) }
+}
+
+class SharedCyclePrefs(context: Context) : CyclePrefs {
+    private val p = context.applicationContext.getSharedPreferences("cycle_settings", Context.MODE_PRIVATE)
+    private val _s = MutableStateFlow(load())
+    override val settings: StateFlow<CycleSettings> = _s.asStateFlow()
+
+    private fun load() = runCatching {
+        CycleSettings(
+            enabled = p.getBoolean("enabled", false), forecastsDisabled = p.getBoolean("forecastsDisabled", false),
+            reminderEnabled = p.getBoolean("reminderEnabled", false),
+            reminderDaysBefore = p.getInt("reminderDaysBefore", CycleParams.DEFAULT_DAYS_BEFORE).coerceIn(CycleParams.DAYS_BEFORE_RANGE),
+            includeInBackup = p.getBoolean("includeInBackup", true),
+            weightPolicy = runCatching { UncertainWeightPolicy.valueOf(p.getString("weightPolicy", UncertainWeightPolicy.WAIT_WEEK.name)!!) }.getOrDefault(UncertainWeightPolicy.WAIT_WEEK)
+        )
+    }.getOrDefault(CycleSettings())
+
+    override fun update(change: (CycleSettings) -> CycleSettings) {
+        val n = change(_s.value)
+        runCatching {
+            p.edit().putBoolean("enabled", n.enabled).putBoolean("forecastsDisabled", n.forecastsDisabled).putBoolean("reminderEnabled", n.reminderEnabled)
+                .putInt("reminderDaysBefore", n.reminderDaysBefore).putBoolean("includeInBackup", n.includeInBackup).putString("weightPolicy", n.weightPolicy.name).apply()
+        }
+        _s.value = n
+    }
+}
+
+sealed class CycleResult {
+    data class Ok(val message: String) : CycleResult()
+    data class Rejected(val message: String) : CycleResult()
+}
+
+/**
+ * Dziennik cyklu + ocena. Dane (daty, statusy, prognozy) żyją TYLKO tutaj i w ekranie cyklu: nie trafiają do AI, promptów, streszczeń rozmów ani logów
+ * (pilnuje tego test ścieżek źródeł). [onChanged] woła przeliczenie przypomnienia.
+ */
+class CycleRepository(
+    private val store: CycleStore,
+    private val prefs: CyclePrefs,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val onChanged: () -> Unit = {}
+) {
+    val settings: StateFlow<CycleSettings> get() = prefs.settings
+    fun observePeriods(): Flow<List<CyclePeriod>> = store.observe()
+
+    suspend fun periods(): List<CyclePeriod> = store.all()
+
+    suspend fun assessment(todayKey: String = DayKeys.of(clock())): CycleAssessment =
+        CycleEngine.assess(store.all().map { it.startDayKey }, todayKey, prefs.settings.value)
+
+    fun assess(periods: List<CyclePeriod>, todayKey: String = DayKeys.of(clock())): CycleAssessment =
+        CycleEngine.assess(periods.map { it.startDayKey }, todayKey, prefs.settings.value)
+
+    fun updateSettings(change: (CycleSettings) -> CycleSettings) {
+        prefs.update { s -> change(s).let { it.copy(reminderDaysBefore = it.reminderDaysBefore.coerceIn(CycleParams.DAYS_BEFORE_RANGE)) } }
+        onChanged()
+    }
+
+    suspend fun addStart(dayKey: String): CycleResult {
+        val today = DayKeys.of(clock())
+        val existing = store.all().map { it.startDayKey }
+        return when (val c = CycleEngine.checkNewStart(existing, dayKey, today)) {
+            is CycleEngine.AddCheck.Rejected -> CycleResult.Rejected(c.message)
+            CycleEngine.AddCheck.Ok -> { store.insert(CyclePeriod(dayKey, null), clock()); onChanged(); CycleResult.Ok("Zapisano początek: $dayKey.") }
+        }
+    }
+
+    suspend fun setEnd(startDayKey: String, endDayKey: String): CycleResult {
+        val len = DayKeys.daysBetween(startDayKey, endDayKey)
+        if (len < 0) return CycleResult.Rejected("Koniec nie może być przed początkiem.")
+        if (len > 14) return CycleResult.Rejected("Koniec jest zbyt odległy od początku (maks. 14 dni).")
+        if (DayKeys.daysBetween(endDayKey, DayKeys.of(clock())) < 0) return CycleResult.Rejected("Data nie może być z przyszłości.")
+        store.setEnd(startDayKey, endDayKey)
+        return CycleResult.Ok("Zapisano koniec: $endDayKey.")
+    }
+
+    suspend fun delete(startDayKey: String): CycleResult { store.delete(startDayKey); onChanged(); return CycleResult.Ok("Usunięto wpis z $startDayKey.") }
+}

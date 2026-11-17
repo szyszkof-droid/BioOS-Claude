@@ -87,7 +87,21 @@ data class CorrectionContext(
     val hrvWeekly: List<Double?> = emptyList(),
     val sleepHours: Double? = null,
     /** Już aktywne dodatkowe serie na grupę (limit [Thresholds.MAX_EXTRA_SETS_PER_GROUP]). */
-    val activeExtraSets: Map<MuscleGroup, Int> = emptyMap()
+    val activeExtraSets: Map<MuscleGroup, Int> = emptyMap(),
+    /** Sygnały z dziennika cyklu (null = śledzenie wyłączone). Bez dat — raport jest zapisywany w bazie i nie może ujawniać danych cyklu. */
+    val cycle: CycleCorrectionInput? = null
+)
+
+/**
+ * Wejście z dziennika cyklu dla Tygodniowej Korekty. [gapHold]: status „Przerwa” (śledzenie włączone, prognozy nie wyłączone ręcznie) — reguła bezpieczeństwa
+ * o NAJWYŻSZYM priorytecie. [weightPhasesDiffer]: porównywane tygodnie wagi wypadają w różnych fazach (sygnał wagi niepewny).
+ */
+data class CycleCorrectionInput(
+    val gapHold: Boolean = false,
+    val weightPhasesDiffer: Boolean = false,
+    val policy: com.bioos.domain.cycle.UncertainWeightPolicy = com.bioos.domain.cycle.UncertainWeightPolicy.WAIT_WEEK,
+    /** Trend wagi z ~4 tygodni (kg/tydz.) do potwierdzenia sygnału; null = za mało danych. */
+    val weight4wRate: Double? = null
 )
 
 /** Proponowana zmiana. [priority]: mniejszy = ważniejszy (przy limicie 2 zmian). */
@@ -119,7 +133,7 @@ sealed interface Change {
 
 data class Deferred(val text: String, val reason: String)
 
-enum class VerdictKind { IDEAL, CHANGES, ADHERENCE_FIRST, DELOAD, INSUFFICIENT_DATA, NO_CHANGE, NO_RULES_FOR_GOAL }
+enum class VerdictKind { IDEAL, CHANGES, ADHERENCE_FIRST, DELOAD, INSUFFICIENT_DATA, NO_CHANGE, NO_RULES_FOR_GOAL, SAFETY_HOLD }
 
 data class CorrectionReport(
     val goal: Goal,

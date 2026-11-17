@@ -233,6 +233,22 @@ interface BioDao {
     suspend fun upsertTrainingBlock(block: TrainingBlockEntity)
 
     // ---------- baza produktów (V2-1) ----------
+    // ---- cykl (v22) ----
+    @Query("SELECT * FROM cycle_period ORDER BY startDayKey ASC")
+    fun observeCyclePeriods(): Flow<List<CyclePeriodEntity>>
+
+    @Query("SELECT * FROM cycle_period ORDER BY startDayKey ASC")
+    suspend fun getCyclePeriods(): List<CyclePeriodEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCyclePeriod(e: CyclePeriodEntity)
+
+    @Query("UPDATE cycle_period SET endDayKey = :endDayKey WHERE startDayKey = :startDayKey")
+    suspend fun setCyclePeriodEnd(startDayKey: String, endDayKey: String?)
+
+    @Query("DELETE FROM cycle_period WHERE startDayKey = :startDayKey")
+    suspend fun deleteCyclePeriod(startDayKey: String)
+
     @Query("SELECT * FROM products ORDER BY name COLLATE NOCASE ASC")
     fun observeProducts(): Flow<List<ProductEntity>>
 

@@ -296,5 +296,6 @@ class ReminderWorker(context: Context, params: WorkerParameters) : Worker(contex
 class ReminderBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         CheckInReminder.rescheduleIfEnabled(context)
+        CycleReminder.rescheduleAsync(context) // przypomnienie o spodziewanym początku (tylko gdy włączone i jest prognoza)
     }
 }

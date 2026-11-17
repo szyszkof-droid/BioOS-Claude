@@ -50,7 +50,7 @@ class CheckInModule : BioModule {
     private fun kindColor(k: VerdictKind) = when (k) {
         VerdictKind.IDEAL -> Color(0xFF4ADE80)
         VerdictKind.CHANGES -> Color(0xFF60A5FA)
-        VerdictKind.DELOAD, VerdictKind.ADHERENCE_FIRST -> Color(0xFFFACC15)
+        VerdictKind.DELOAD, VerdictKind.ADHERENCE_FIRST, VerdictKind.SAFETY_HOLD -> Color(0xFFFACC15)
         VerdictKind.INSUFFICIENT_DATA, VerdictKind.NO_CHANGE, VerdictKind.NO_RULES_FOR_GOAL -> Color(0xFF9CA3AF)
     }
 
@@ -221,6 +221,7 @@ class CheckInModule : BioModule {
                     Text("Werdykt (${stored.dayKey})", style = MaterialTheme.typography.labelLarge, color = Color.Gray)
                     Text(r.verdict, style = MaterialTheme.typography.titleMedium, color = kindColor(r.verdictKind))
                     Text(com.bioos.domain.checkin.WeeklyCorrection.FLUCTUATION_NOTE, style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                    com.bioos.ui.cycle.CycleWeightNote()
                     stored.sleepHours?.let { Text("Podany średni sen: ${"%.1f".format(it)} h", style = MaterialTheme.typography.labelSmall, color = Color.Gray) }
                 }
             }

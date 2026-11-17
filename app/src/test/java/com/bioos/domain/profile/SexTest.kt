@@ -55,12 +55,30 @@ class SexTest {
     }
 
     // ---------- dolne granice kcal ----------
-    @Test fun `dolna granica to osobny parametr dla kazdej plci - obecnie bez zmian 1800, propozycja nieuzywana`() {
-        for (s in listOf(Sex.MALE, Sex.FEMALE, Sex.UNDISCLOSED, null)) assertEquals(1800, SexParams.kcalFloor(s))
-        assertEquals(1800, AdaptiveParams().floorFor(Sex.FEMALE))
+    @Test fun `dolna granica to osobny parametr dla kazdej plci - K 1400, M 1800, nie podaje i brak 1600`() {
+        assertEquals(1400, SexParams.kcalFloor(Sex.FEMALE)); assertEquals(1800, SexParams.kcalFloor(Sex.MALE))
+        assertEquals(1600, SexParams.kcalFloor(Sex.UNDISCLOSED)); assertEquals(1600, SexParams.kcalFloor(null))
+        assertEquals(1400, AdaptiveParams().floorFor(Sex.FEMALE))
         assertEquals(2000, AdaptiveParams(floorKcal = 2000).floorFor(Sex.FEMALE)) // jawne nadpisanie
-        assertEquals(1400, SexParams.PROPOSED_FLOOR_FEMALE); assertEquals(1600, SexParams.PROPOSED_FLOOR_UNDISCLOSED); assertEquals(1800, SexParams.PROPOSED_FLOOR_MALE)
         assertEquals(SexParams.kcalFloor(null), CorrectionContext(com.bioos.domain.profile.Goal.CUT, -300).kcalFloor)
+    }
+
+    @Test fun `cel nigdy nie schodzi ponizej BMR - granica efektywna to wyzsza z granicy plci i BMR`() {
+        assertEquals(1883, SexParams.effectiveFloor(Sex.FEMALE, 1883)); assertEquals(1400, SexParams.effectiveFloor(Sex.FEMALE, 1139))
+        val woman = validProfile().copy(sex = Sex.FEMALE, weightKg = 110f, heightCm = 175, ageYears = 30)
+        val bmr = DailyTargets.bmrKcal(woman)
+        assertTrue(bmr > SexParams.kcalFloor(Sex.FEMALE))
+        // absurdalny deficyt −1500 kcal: wzór dałby ok. 1040, cel zostaje na BMR
+        assertEquals(bmr, DailyTargets.targetKcal(woman, 0, -1500))
+        assertTrue(DailyTargets.forToday(woman, null, 0, -1500).kcal >= bmr)
+    }
+
+    @Test fun `adaptacyjny cel nie schodzi ponizej granicy plci ani BMR`() {
+        val light = validProfile().copy(sex = Sex.FEMALE, weightKg = 50f, heightCm = 160, ageYears = 40, goal = Goal.CUT, targetWeightKg = 45f, paceKgPerWeek = 0.5f)
+        val floor = AdaptiveParams().effectiveFloor(Sex.FEMALE, DailyTargets.bmrKcal(light))
+        assertEquals(1400, floor) // BMR ok. 1139 < 1400
+        val heavy = light.copy(weightKg = 110f, heightCm = 175, ageYears = 30)
+        assertEquals(DailyTargets.bmrKcal(heavy), AdaptiveParams().effectiveFloor(Sex.FEMALE, DailyTargets.bmrKcal(heavy)))
     }
 
     // ---------- profil: brak domyślnej płci, wymuszenie wyboru ----------

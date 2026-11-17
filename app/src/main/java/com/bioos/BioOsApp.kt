@@ -68,6 +68,8 @@ class BioOsApp : Application() {
         private set
     lateinit var dishService: com.bioos.data.dishes.DishService
         private set
+    lateinit var cycleRepository: com.bioos.data.cycle.CycleRepository
+        private set
     lateinit var productSearch: com.bioos.data.products.ProductSearchService
         private set
     lateinit var starterImport: com.bioos.data.products.StarterImportService
@@ -118,14 +120,19 @@ class BioOsApp : Application() {
         Configuration.getInstance().userAgentValue = packageName
         eventBus = BioEventBus()
         // Kopia JSON przed migracją schematu; wyjątek = nie migrujemy bez kopii.
-        DbBackup.exportIfNeeded(this)
+        DbBackup.exportIfNeeded(this, includeCycle = com.bioos.data.cycle.SharedCyclePrefs(this).settings.value.includeInBackup)
         database = BioDatabase.getInstance(this)
+        cycleRepository = com.bioos.data.cycle.CycleRepository(
+            com.bioos.data.cycle.RoomCycleStore(database.bioDao()), com.bioos.data.cycle.SharedCyclePrefs(this),
+            onChanged = { com.bioos.reminder.CycleReminder.rescheduleAsync(this) }
+        )
         configRepository = ConfigRepository(this)
         profileRepository = ProfileRepository(RoomProfileDataSource(database), appScope)
         calorieTargets = CalorieTargetService(
             source = RoomCalorieDataSource(database.bioDao()),
             profileRepo = profileRepository,
-            overrideKcal = { configRepository.config.value.calorieAdjustmentKcal }
+            overrideKcal = { configRepository.config.value.calorieAdjustmentKcal },
+            holdLowering = { cycleRepository.assessment().status == com.bioos.domain.cycle.CycleStatus.GAP }
         )
         trainingService = TrainingService(RoomTrainingDataSource(database), profileRepository, appScope)
         bodyRepository = BodyRepository(RoomBodyDataSource(database.bioDao()), profileRepository, PhotoStorage(filesDir), appScope)
@@ -148,7 +155,8 @@ class BioOsApp : Application() {
             kcalOverride = { configRepository.config.value.calorieAdjustmentKcal },
             // jedno źródło: to samo nadpisanie naddatku/deficytu czyta silnik kalorii (CalorieTargetService) i ekran Ustawienia
             setKcalOverride = { configRepository.updateConfig(configRepository.config.value.copy(calorieAdjustmentKcal = it)) },
-            scope = appScope
+            scope = appScope,
+            cycle = cycleRepository
         )
         // proces mógł zginąć w trakcie nasłuchu z wyciszonymi strumieniami
         com.bioos.sensors.BeepMuteGuard.restoreIfNeeded(this)

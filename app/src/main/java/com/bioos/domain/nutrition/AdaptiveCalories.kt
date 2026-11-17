@@ -35,6 +35,9 @@ data class AdaptiveParams(
     val plausibleMax: Double = 1.5
 ) {
     fun floorFor(sex: com.bioos.domain.profile.Sex?): Int = floorKcal ?: com.bioos.domain.profile.SexParams.kcalFloor(sex)
+
+    /** Granica użyta w obliczeniach: wyższa z [floorFor] i BMR (cel nigdy poniżej podstawowej przemiany materii). */
+    fun effectiveFloor(sex: com.bioos.domain.profile.Sex?, bmrKcal: Int): Int = maxOf(floorFor(sex), bmrKcal)
 }
 
 /** Ostatnio zastosowany cel kcal w trybie adaptacyjnym (zapisywany w bazie). */
@@ -71,7 +74,9 @@ object AdaptiveCalories {
         val intake: List<DayIntake>,
         val state: CalorieTargetState?,
         val userOverrideKcal: Int?,
-        val params: AdaptiveParams = AdaptiveParams()
+        val params: AdaptiveParams = AdaptiveParams(),
+        /** Reguła bezpieczeństwa (np. „Przerwa” z dziennika cyklu) przy deficycie: cel nie jest dalej obniżany. Powód nie jest zapisywany w wyjaśnieniu. */
+        val holdLowering: Boolean = false
     )
 
     /**
@@ -178,7 +183,7 @@ object AdaptiveCalories {
 
         val offset = i.userOverrideKcal ?: goalOffsetKcal(profile, p.kcalPerKg)
         val rawTarget = maintenance + offset
-        val floor = p.floorFor(profile.sex)
+        val floor = p.effectiveFloor(profile.sex, DailyTargets.bmrKcal(profile))
         val proposal = rawTarget.coerceIn(floor, p.ceilingKcal)
 
         val lines = mutableListOf<String>()
@@ -208,7 +213,9 @@ object AdaptiveCalories {
             return CalorieDecision(CalorieMode.ADAPTIVE, state.targetKcal, maintenance, null, lines)
         }
 
-        val step = (proposal - previousTarget).coerceIn(-p.maxStepKcal, p.maxStepKcal)
+        val rawStep = (proposal - previousTarget).coerceIn(-p.maxStepKcal, p.maxStepKcal)
+        val holdApplied = i.holdLowering && offset < 0 && rawStep < 0
+        val step = if (holdApplied) 0 else rawStep
         val newTarget = (previousTarget + step).coerceIn(floor, p.ceilingKcal)
         val changed = newTarget != previousTarget
 
@@ -226,6 +233,7 @@ object AdaptiveCalories {
                 "największa dozwolona zmiana na raz to ±${p.maxStepKcal} kcal; docelowo $proposal kcal."
         }
         if (state != null && !goalSame) lines += "Zmienił się cel żywieniowy (${state.goal.label} → ${profile.goal.label}), więc ocena jest od razu, ale nadal małymi krokami."
+        if (holdApplied) lines += "Reguła bezpieczeństwa: dalsze obniżanie kalorii jest wstrzymane. Skonsultuj się z lekarzem lub dietetykiem."
         lines += "Kroki są już w zmierzonym TDEE — nie dodaję ich osobno."
         return CalorieDecision(CalorieMode.ADAPTIVE, newTarget, maintenance, newState, lines)
     }

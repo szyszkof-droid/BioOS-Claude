@@ -448,6 +448,11 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository,
             }
         }
 
+        if (profile.sex != com.bioos.domain.profile.Sex.MALE) {
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            com.bioos.ui.cycle.CycleSection((context.applicationContext as BioOsApp).cycleRepository)
+        }
+
         if (productSearch != null) {
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
             val online by productSearch.enabled.collectAsState()

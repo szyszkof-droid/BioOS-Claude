@@ -47,24 +47,21 @@ object SexParams {
     }
 
     /**
-     * Dolna granica dziennego celu kcal (adaptacyjny cel i Tygodniowa Korekta nie schodzą poniżej). OBECNIE 1800 dla wszystkich —
-     * bez zmiany względem poprzednich wersji. Propozycja osobnych wartości czeka na potwierdzenie użytkownika: [PROPOSED_FLOOR_FEMALE] itd.
-     * (zmiana = podmiana trzech stałych poniżej, nic więcej).
+     * Dolna granica dziennego celu kcal (zatwierdzona przez użytkownika): kobieta 1400, mężczyzna 1800, „nie podaję” i brak wyboru 1600.
+     * Adaptacyjny cel, Tygodniowa Korekta i cel dnia nie schodzą poniżej; dodatkowo NIGDY poniżej BMR — patrz [effectiveFloor].
      */
     const val KCAL_FLOOR_MALE = 1800
-    const val KCAL_FLOOR_FEMALE = 1800
-    const val KCAL_FLOOR_UNDISCLOSED = 1800
-
-    /** PROPOZYCJA (nieużywana w obliczeniach do czasu potwierdzenia): ostrożne, niemedyczne wartości. */
-    const val PROPOSED_FLOOR_MALE = 1800
-    const val PROPOSED_FLOOR_FEMALE = 1400
-    const val PROPOSED_FLOOR_UNDISCLOSED = 1600
+    const val KCAL_FLOOR_FEMALE = 1400
+    const val KCAL_FLOOR_UNDISCLOSED = 1600
 
     fun kcalFloor(sex: Sex?): Int = when (sex) {
         Sex.MALE -> KCAL_FLOOR_MALE
         Sex.FEMALE -> KCAL_FLOOR_FEMALE
         Sex.UNDISCLOSED, null -> KCAL_FLOOR_UNDISCLOSED
     }
+
+    /** Faktyczna dolna granica celu: wyższa z granicy dla płci i BMR (cel nigdy nie jest niższy od podstawowej przemiany materii). */
+    fun effectiveFloor(sex: Sex?, bmrKcal: Int): Int = maxOf(kcalFloor(sex), bmrKcal)
 
     /** Mały skok ciężaru (kg) dla ćwiczeń z hantlami i izolacji, gdy małe skoki są włączone. */
     const val SMALL_STEP_KG = 1.25f
