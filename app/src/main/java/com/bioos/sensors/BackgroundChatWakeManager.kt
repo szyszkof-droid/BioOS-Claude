@@ -72,13 +72,12 @@ class BackgroundChatWakeManager(
     private var lastActivityMs = 0L
     private val wakeRegex = Regex("\\b(hej|ej|hejka|halo|bio|czat)\\b", RegexOption.IGNORE_CASE)
 
+    private val muteGuard = BeepMuteGuard.from(context)
+
     private fun setBeepMuted(mute: Boolean) {
-        val am = audioManager ?: return
         if (isBeepMuted == mute) return
-        val dir = if (mute) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE
-        runCatching { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, 0) }
-        runCatching { am.adjustStreamVolume(AudioManager.STREAM_NOTIFICATION, dir, 0) }
-        runCatching { am.adjustStreamVolume(AudioManager.STREAM_SYSTEM, dir, 0) }
+        // zapis wyciszenia jest trwały (przeżywa zabicie procesu) — patrz BeepMuteGuard
+        if (mute) muteGuard.mute() else muteGuard.restore()
         isBeepMuted = mute
     }
 

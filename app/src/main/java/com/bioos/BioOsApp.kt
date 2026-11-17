@@ -119,6 +119,8 @@ class BioOsApp : Application() {
             setKcalOverride = { configRepository.updateConfig(configRepository.config.value.copy(calorieAdjustmentKcal = it)) },
             scope = appScope
         )
+        // proces mógł zginąć w trakcie nasłuchu z wyciszonymi strumieniami
+        com.bioos.sensors.BeepMuteGuard.restoreIfNeeded(this)
         startStepCounter()
         runCatching { getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(networkCallback) }
             .onFailure { BioLog.e("Rejestracja nasłuchu sieci nie powiodła się", it) }

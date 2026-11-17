@@ -62,13 +62,12 @@ class SmartVoiceNoteManager(
     private val quickRepeatWords = listOf("powtórz", "powtorz", "jeszcze raz", "powtórz krok", "powtorz krok")
     private val quickPrevWords = listOf("poprzedni krok", "cofnij", "wróć", "wroc")
 
+    private val muteGuard = BeepMuteGuard.from(context)
+
     private fun setRecognizerBeepMuted(mute: Boolean) {
-        val am = audioManager ?: return
         if (isBeepMuted == mute) return
-        val dir = if (mute) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE
-        runCatching { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, 0) }
-        runCatching { am.adjustStreamVolume(AudioManager.STREAM_NOTIFICATION, dir, 0) }
-        runCatching { am.adjustStreamVolume(AudioManager.STREAM_SYSTEM, dir, 0) }
+        // zapis wyciszenia jest trwały (przeżywa zabicie procesu) — patrz BeepMuteGuard
+        if (mute) muteGuard.mute() else muteGuard.restore()
         isBeepMuted = mute
     }
 

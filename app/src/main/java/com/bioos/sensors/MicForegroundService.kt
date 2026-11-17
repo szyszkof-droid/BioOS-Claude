@@ -66,5 +66,11 @@ class MicForegroundService : Service() {
         .setOngoing(true)
         .build()
 
+    override fun onDestroy() {
+        // serwis kończy się = koniec nasłuchu; oddaj dźwięk, jeśli nasłuch zostawił strumienie wyciszone
+        BeepMuteGuard.restoreIfNeeded(this)
+        super.onDestroy()
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 }
