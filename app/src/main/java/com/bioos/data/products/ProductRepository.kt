@@ -1,0 +1,118 @@
+package com.bioos.data.products
+
+import com.bioos.domain.products.Ean
+import com.bioos.domain.products.OffParser
+import com.bioos.domain.products.OffResult
+import com.bioos.domain.products.ProductData
+import com.bioos.domain.products.ProductSource
+import com.bioos.domain.products.ProductValidation
+import kotlinx.coroutines.flow.Flow
+
+/** Magazyn produktów (Room w aplikacji, atrapa w testach). */
+interface ProductStore {
+    fun observeAll(): Flow<List<ProductData>>
+    suspend fun byBarcode(code: String): ProductData?
+    suspend fun get(id: Long): ProductData?
+    suspend fun insert(product: ProductData, nowMs: Long): Long
+    suspend fun update(product: ProductData, nowMs: Long)
+    suspend fun delete(id: Long)
+}
+
+/** Źródło danych Open Food Facts: surowy JSON albo błąd sieci. */
+fun interface OffSource {
+    suspend fun fetch(barcode: String): Result<String>
+}
+
+sealed class SaveResult {
+    data class Saved(val id: Long, val warnings: List<String>) : SaveResult()
+    data class Rejected(val messages: List<String>) : SaveResult()
+}
+
+sealed class LookupResult {
+    /** Był już w bazie (własny albo wcześniej zbuforowany z OFF) — działa offline. */
+    data class Local(val product: ProductData) : LookupResult()
+    /** Pobrany z Open Food Facts i zapisany w buforze (niepotwierdzony). */
+    data class Fetched(val product: ProductData) : LookupResult()
+    /** Brak w bazie OFF. */
+    data class NotFound(val barcode: String) : LookupResult()
+    /** Jest w OFF, ale bez kompletnych liczb — trzeba je wpisać z etykiety. */
+    data class Incomplete(val name: String, val barcode: String) : LookupResult()
+    data class Failed(val message: String) : LookupResult()
+}
+
+/**
+ * Jedyne miejsce zapisu produktów. Wymusza potwierdzenie liczb przez użytkownika i walidację (nie tylko UI).
+ * Dziennika żywienia (`nutrition_logs`) nie dotyka.
+ */
+class ProductRepository(
+    private val store: ProductStore,
+    private val off: OffSource,
+    private val clock: () -> Long = System::currentTimeMillis
+) {
+    fun observeAll(): Flow<List<ProductData>> = store.observeAll()
+
+    /**
+     * Zapis nowego (id = 0) lub zmiana istniejącego produktu. [userConfirmed] = użytkownik zaznaczył, że liczby zgadzają się z opakowaniem;
+     * bez tego nic nie jest zapisywane. Zmiana liczb produktu z OFF zmienia jego źródło na „własny” (dane już nie są z OFF).
+     */
+    suspend fun save(draft: ProductData, userConfirmed: Boolean): SaveResult {
+        if (!userConfirmed) return SaveResult.Rejected(listOf("Potwierdź, że liczby są zgodne z opakowaniem — bez tego nie zapiszę produktu."))
+        val check = ProductValidation.check(draft.name, draft.nutrients)
+        val errors = check.errors.toMutableList()
+
+        val barcode = draft.barcode?.takeIf { it.isNotBlank() }?.let { Ean.clean(it) }
+        if (barcode != null) {
+            val codeError = Ean.error(draft.barcode)
+            if (codeError != null) errors += codeError
+            else store.byBarcode(barcode)?.let { if (it.id != draft.id) errors += "Ten kod kreskowy ma już produkt: ${it.displayName}." }
+        }
+        if (errors.isNotEmpty()) return SaveResult.Rejected(errors)
+
+        val existing = if (draft.id != 0L) store.get(draft.id) else null
+        if (draft.id != 0L && existing == null) return SaveResult.Rejected(listOf("Nie ma już takiego produktu (został usunięty)."))
+        val source = when {
+            existing != null && existing.source == ProductSource.OFF && existing.nutrients != draft.nutrients -> ProductSource.OWN
+            else -> draft.source
+        }
+        val clean = draft.copy(
+            name = draft.name.trim(),
+            brand = draft.brand?.trim()?.takeIf { it.isNotEmpty() },
+            barcode = barcode,
+            aliases = draft.aliases.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
+            source = source,
+            confirmed = true
+        )
+        val now = clock()
+        val id = if (clean.id == 0L) store.insert(clean, now) else { store.update(clean, now); clean.id }
+        return SaveResult.Saved(id, check.warnings)
+    }
+
+    /** Użytkownik sprawdził produkt z bufora OFF z opakowaniem. */
+    suspend fun confirmOff(id: Long): Boolean {
+        val p = store.get(id) ?: return false
+        store.update(p.copy(confirmed = true), clock())
+        return true
+    }
+
+    suspend fun delete(id: Long) = store.delete(id)
+
+    /** Kod kreskowy: najpierw lokalnie (offline), potem Open Food Facts; udane pobranie trafia do bufora. */
+    suspend fun lookupBarcode(raw: String): LookupResult {
+        Ean.error(raw)?.let { return LookupResult.Failed(it) }
+        val code = Ean.clean(raw)
+        store.byBarcode(code)?.let { return LookupResult.Local(it) }
+
+        val body = off.fetch(code).getOrElse {
+            return LookupResult.Failed("Brak połączenia z Open Food Facts (${it.message ?: "błąd sieci"}). Tego kodu nie ma jeszcze w pamięci telefonu — spróbuj z internetem albo wpisz produkt z etykiety.")
+        }
+        return when (val r = OffParser.parse(code, body)) {
+            is OffResult.Found -> {
+                val id = store.insert(r.product, clock())
+                LookupResult.Fetched(r.product.copy(id = id))
+            }
+            is OffResult.NotFound -> LookupResult.NotFound(code)
+            is OffResult.Incomplete -> LookupResult.Incomplete(r.name, r.barcode)
+            is OffResult.Invalid -> LookupResult.Failed(r.message)
+        }
+    }
+}

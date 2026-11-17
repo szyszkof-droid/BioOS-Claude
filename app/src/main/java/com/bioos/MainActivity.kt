@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.Assessment
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.BluetoothConnected
 import androidx.compose.material.icons.filled.BluetoothDisabled
 import androidx.compose.material.icons.automirrored.filled.BluetoothSearching
@@ -186,6 +187,7 @@ fun BioOsMainApp(app: BioOsApp) {
                         }
                     ) { Icon(btIcon, contentDescription = "Polar H9", tint = btTint) }
 
+                    IconButton(onClick = { selectedTab = modules.size + 2 }) { Icon(Icons.Default.Inventory2, contentDescription = "Produkty") }
                     IconButton(onClick = { selectedTab = modules.size }) { Icon(Icons.Default.Psychology, contentDescription = "Trener AI") }
                     IconButton(onClick = { selectedTab = modules.size + 1 }) { Icon(Icons.Default.Settings, contentDescription = "Ustawienia") }
                 }
@@ -211,6 +213,7 @@ fun BioOsMainApp(app: BioOsApp) {
             when {
                 selectedTab < modules.size -> modules[selectedTab].RenderScreen()
                 selectedTab == modules.size -> AiCoachScreen(app.database.bioDao(), app.configRepository, app.profileRepository, app.calorieTargets, app.bodyRepository, app.eventBus, app.readinessRepository)
+                selectedTab == modules.size + 2 -> com.bioos.ui.products.ProductsScreen(app.productRepository, app.configRepository)
                 else -> SettingsScreen(app.configRepository, app.profileRepository)
             }
         }

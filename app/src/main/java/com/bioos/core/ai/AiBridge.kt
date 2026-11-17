@@ -421,6 +421,35 @@ class AiBridge(private val providers: AiProviders = AiProviders()) {
         )
     }
 
+    /**
+     * Odczyt tabeli wartości odżywczych z ZDJĘCIA ETYKIETY (V2-1). Zdjęcie trafia do dostawcy wybranego w Ustawieniach (jak zdjęcie posiłku).
+     * Wynik to tylko propozycja do formularza — użytkownik musi potwierdzić liczby, zanim produkt zostanie zapisany.
+     */
+    suspend fun readLabelFromPhoto(
+        bitmap: Bitmap, provider: AiProvider, model: String, apiKey: String, backupGroqKey: String = ""
+    ): Result<com.bioos.domain.products.LabelPhotoResult> = withContext(Dispatchers.IO) {
+        val key = apiKey.trim()
+        val backup = backupGroqKey.trim()
+        if (key.isEmpty() && backup.isEmpty()) return@withContext Result.failure(IllegalStateException("Brak klucza API w Ustawieniach."))
+        if (model.isBlank()) return@withContext Result.failure(IllegalStateException("Brak wybranego modelu AI w Ustawieniach (musi obsługiwać obraz)."))
+
+        val baos = ByteArrayOutputStream()
+        scaleBitmap(bitmap, 1600).compress(Bitmap.CompressFormat.JPEG, 88, baos) // etykieta ma drobny druk — wyższa rozdzielczość niż posiłek
+        val b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+
+        val primary = if (key.isNotEmpty()) providers.callVision(provider, model, key, AiPrompts.labelPhotoPrompt, b64)
+        else Result.failure(IllegalStateException("Brak klucza"))
+        val res = if (primary.isSuccess) primary else if (backup.isNotEmpty()) providers.callGroqBackupVision(backup, AiPrompts.labelPhotoPrompt, b64) else primary
+
+        res.fold(
+            onSuccess = { raw ->
+                com.bioos.domain.products.LabelJson.parse(raw)?.let { Result.success(it) }
+                    ?: Result.failure(IllegalStateException("Nie udało się odczytać tabeli z etykiety — zrób zdjęcie bliżej i w dobrym świetle albo wpisz liczby ręcznie."))
+            },
+            onFailure = { Result.failure(it) }
+        )
+    }
+
     private fun scaleBitmap(src: Bitmap, maxDim: Int): Bitmap {
         if (src.width <= maxDim && src.height <= maxDim) return src
         val ratio = src.width.toFloat() / src.height.toFloat()

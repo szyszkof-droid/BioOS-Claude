@@ -125,6 +125,14 @@ object AiPrompts {
         "Zsumuj WSZYSTKIE wyłuskane skladniki posilku/napoju i zwroc WYLACZNIE pojedynczy obiekt JSON z polami: mealName (string), calories (int), proteinG (int), fatG (int), carbsG (int), fiberG (int), potassiumMg (int), magnesiumMg (int), sodiumMg (int), zincMg (float), seleniumMcg (int), vitaminDIu (int), omega3Mg (int)."
 
     // ---------- zdjęcie posiłku ----------
+    /** Odczyt ETYKIETY (V2-1): model tylko przepisuje wydrukowaną tabelę wartości odżywczych — bez wiedzy o produkcie i bez zgadywania. */
+    val labelPhotoPrompt: String =
+        "Na zdjeciu jest etykieta produktu spozywczego. Przepisz WYLACZNIE liczby, ktore sa wydrukowane w tabeli wartosci odzywczych, " +
+            "z kolumny NA 100 g (albo na 100 ml). NIE uzywaj swojej wiedzy o produkcie ani o marce, nie szacuj, nie przeliczaj z porcji. " +
+            "Jesli liczby nie widac wyraznie albo jej nie ma w tabeli, wpisz null. Energie podaj w kcal (nie kJ). " +
+            "Zwroc pojedynczy obiekt JSON z polami: name (nazwa produktu z opakowania albo null), brand (marka albo null), " +
+            "kcal, proteinG, fatG, carbsG, fiberG (blonnik), sodiumMg (sod w mg; jesli jest tylko sol w gramach, wpisz null) — liczby lub null."
+
     fun mealPhotoPrompt(portionHint: String): String =
         "1. Rozpoznaj ze zdjecia DOKLADNA nazwe produktu, marke i typ (np. 'Piwo jasne Super Bock', 'Jogurt Skyr', 'Obiad'). " +
             "2. Jesli na zdjeciu widac tabele wartosci odzywczych, uzyj danych z tabeli. Jesli na zdjeciu widac TYLKO PRZOD OPAKOWANIA / LOGO MARKI (bez tabeli kcal) lub talerz z jedzeniem, UZYJ SWOJEJ WIEDZY O TYM PRODUKCIE/MARCE (np. piwo Super Bock / lager ma ok. 44 kcal w 100 ml, czyli ~110 kcal w 250 ml!). " +

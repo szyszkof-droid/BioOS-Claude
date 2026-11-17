@@ -225,4 +225,23 @@ interface BioDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertTrainingBlock(block: TrainingBlockEntity)
+
+    // ---------- baza produktów (V2-1) ----------
+    @Query("SELECT * FROM products ORDER BY name COLLATE NOCASE ASC")
+    fun observeProducts(): Flow<List<ProductEntity>>
+
+    @Query("SELECT * FROM products WHERE barcode = :barcode LIMIT 1")
+    suspend fun getProductByBarcode(barcode: String): ProductEntity?
+
+    @Query("SELECT * FROM products WHERE id = :id")
+    suspend fun getProduct(id: Long): ProductEntity?
+
+    @Insert
+    suspend fun insertProduct(product: ProductEntity): Long
+
+    @Update
+    suspend fun updateProduct(product: ProductEntity)
+
+    @Query("DELETE FROM products WHERE id = :id")
+    suspend fun deleteProduct(id: Long)
 }

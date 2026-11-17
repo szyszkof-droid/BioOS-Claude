@@ -1,0 +1,258 @@
+package com.bioos.ui.products
+
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import androidx.lifecycle.ViewModelProvider
+import com.bioos.core.ai.AiBridge
+import com.bioos.core.config.ConfigRepository
+import com.bioos.data.products.LabelPhotoFile
+import com.bioos.data.products.LabelPhotoReader
+import com.bioos.data.products.ProductRepository
+import com.bioos.data.products.ProductsViewModel
+import com.bioos.domain.products.ProductData
+import com.bioos.domain.products.ProductForm
+import com.bioos.domain.products.ProductSource
+import java.io.File
+
+private fun Context.findActivity(): ComponentActivity? {
+    var c: Context? = this
+    while (c is ContextWrapper) { if (c is ComponentActivity) return c; c = c.baseContext }
+    return null
+}
+
+/** Ekran „Produkty”: własne produkty, kod kreskowy + Open Food Facts (bufor offline), dodawanie z etykiety z potwierdzeniem liczb. */
+@Composable
+fun ProductsScreen(repo: ProductRepository, configRepo: ConfigRepository) {
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
+    val vm = remember(activity) {
+        ViewModelProvider(checkNotNull(activity) { "Produkty wymagają ComponentActivity" }, ProductsViewModel.Factory(repo))[ProductsViewModel::class.java]
+    }
+    val ui by vm.state.collectAsState()
+    val ed = ui.editor
+    var toDelete by remember { mutableStateOf<ProductData?>(null) }
+
+    BackHandler(enabled = ed != null) { vm.closeEditor() }
+
+    if (ed != null) {
+        ProductEditorScreen(vm, ed, configRepo)
+        return
+    }
+
+    toDelete?.let { p ->
+        AlertDialog(
+            onDismissRequest = { toDelete = null },
+            title = { Text("Usunąć produkt?") },
+            text = { Text("„${p.displayName}” zniknie z Twojej bazy produktów. Wpisy w dzienniku żywienia zostają bez zmian.") },
+            confirmButton = { TextButton(onClick = { vm.delete(p); toDelete = null }) { Text("Usuń") } },
+            dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Anuluj") } }
+        )
+    }
+
+    LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { Text("Produkty", style = MaterialTheme.typography.titleLarge) }
+        item {
+            Text(
+                "Wartości na 100 g. Własne produkty działają offline. Kod kreskowy: najpierw szukam u Ciebie, potem w Open Food Facts " +
+                    "(do serwisu idzie tylko sam kod). Wyniki z Open Food Facts to dane społeczności — sprawdź z opakowaniem.",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        ui.message?.let { m ->
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(m, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick = vm::dismissMessage) { Text("OK") }
+                    }
+                }
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = ui.barcodeInput, onValueChange = vm::setBarcodeInput, label = { Text("Kod kreskowy (EAN)") },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f)
+                )
+                Button(onClick = vm::lookupBarcode, enabled = ui.busy == null) { Text("Szukaj") }
+            }
+        }
+        ui.busy?.let { b -> item { Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.padding(end = 8.dp)); Text(b) } } }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = ui.query, onValueChange = vm::setQuery, label = { Text("Szukaj po nazwie, marce, aliasie") },
+                    singleLine = true, modifier = Modifier.weight(1f)
+                )
+                Button(onClick = { vm.newProduct() }) { Text("Dodaj") }
+            }
+        }
+        if (ui.shown.isEmpty()) {
+            item {
+                Text(
+                    if (ui.all.isEmpty()) "Nie masz jeszcze produktów. Dodaj pierwszy z etykiety albo wpisz kod kreskowy."
+                    else "Nic nie pasuje do „${ui.query}”.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
+        items(ui.shown, key = { it.id }) { p ->
+            ProductCard(p, onEdit = { vm.edit(p) }, onDelete = { toDelete = p }, onConfirm = { vm.confirmOff(p) })
+        }
+    }
+}
+
+@Composable
+private fun ProductCard(p: ProductData, onEdit: () -> Unit, onDelete: () -> Unit, onConfirm: () -> Unit) {
+    val n = p.nutrients
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(p.displayName, style = MaterialTheme.typography.titleMedium)
+            Text(
+                "${fmt(n.kcal)} kcal • B ${fmt(n.proteinG)} g • T ${fmt(n.fatG)} g • W ${fmt(n.carbsG)} g" +
+                    (n.fiberG?.let { " • błonnik ${fmt(it)} g" } ?: "") + "  (na 100 g)",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            val unconfirmed = !p.confirmed
+            Text(
+                "Źródło: ${ProductSource.label(p.source)}" + (p.barcode?.let { " • kod $it" } ?: "") + if (unconfirmed) " • DO POTWIERDZENIA" else "",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (unconfirmed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onEdit) { Text("Edytuj") }
+                if (unconfirmed) OutlinedButton(onClick = onConfirm) { Text("Sprawdziłem") }
+                TextButton(onClick = onDelete) { Text("Usuń") }
+            }
+        }
+    }
+}
+
+private fun fmt(v: Double): String = if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(v).replace('.', ',')
+
+@Composable
+private fun ProductEditorScreen(vm: ProductsViewModel, ed: com.bioos.data.products.ProductEditor, configRepo: ConfigRepository) {
+    val context = LocalContext.current
+    val f = ed.form
+    val ui by vm.state.collectAsState()
+    val photoFile = remember { File(context.cacheDir, "label_photo.jpg") }
+    val bridge = remember { AiBridge.create(configRepo) }
+
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        if (!ok) return@rememberLauncherForActivityResult
+        val bmp = LabelPhotoFile.decode(photoFile)
+        runCatching { photoFile.delete() } // zdjęcie etykiety nie zostaje na telefonie
+        if (bmp == null) { vm.photoFailed(); return@rememberLauncherForActivityResult }
+        val cfg = configRepo.config.value
+        vm.readLabelPhoto(bmp, LabelPhotoReader { b ->
+            bridge.readLabelFromPhoto(b, cfg.aiProvider, cfg.activeModelName(), configRepo.getApiKey(cfg.aiProvider), configRepo.getApiKey(com.bioos.core.config.AiProvider.GROQ))
+        })
+    }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(if (f.id == 0L) "Nowy produkt" else "Edycja produktu", style = MaterialTheme.typography.titleLarge)
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Z etykiety (opcjonalnie)", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Wklej albo podyktuj klawiaturą (mikrofon na klawiaturze) tekst typu „kalorie 250, białko 12, tłuszcz 5, węglowodany 30”. " +
+                        "Liczby odczyta kod, bez AI — wartości muszą być na 100 g.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                OutlinedTextField(value = ed.labelText, onValueChange = vm::setLabelText, label = { Text("Tekst z etykiety") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = vm::parseLabelText, enabled = ed.labelText.isNotBlank()) { Text("Odczytaj liczby") }
+                    OutlinedButton(
+                        onClick = {
+                            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", photoFile)
+                            camera.launch(uri)
+                        },
+                        enabled = ui.busy == null
+                    ) { Text("Zdjęcie etykiety") }
+                }
+                Text(
+                    "Zdjęcie etykiety jest wysyłane do dostawcy AI wybranego w Ustawieniach (Twój klucz) i nie zostaje na telefonie. " +
+                        "AI tylko przepisuje tabelę — liczby zawsze sprawdzasz sam.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                ui.busy?.let { Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.padding(end = 8.dp)); Text(it) } }
+            }
+        }
+
+        fun change(block: (ProductForm) -> ProductForm) = vm.updateForm(block(f))
+        OutlinedTextField(value = f.name, onValueChange = { v -> change { it.copy(name = v) } }, label = { Text("Nazwa") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = f.brand, onValueChange = { v -> change { it.copy(brand = v) } }, label = { Text("Marka (opcjonalnie)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            value = f.barcode, onValueChange = { v -> change { it.copy(barcode = v) } }, label = { Text("Kod kreskowy (opcjonalnie)") },
+            singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = f.aliases, onValueChange = { v -> change { it.copy(aliases = v) } }, label = { Text("Aliasy (po przecinku, np. „jajko, jajo”)") },
+            modifier = Modifier.fillMaxWidth()
+        )
+        Text("Wartości na 100 g", style = MaterialTheme.typography.titleSmall)
+        NumberRow("Kalorie (kcal)", f.kcal, { v -> change { it.copy(kcal = v) } }, "Białko (g)", f.protein, { v -> change { it.copy(protein = v) } })
+        NumberRow("Tłuszcz (g)", f.fat, { v -> change { it.copy(fat = v) } }, "Węglowodany (g)", f.carbs, { v -> change { it.copy(carbs = v) } })
+        NumberRow("Błonnik (g, opc.)", f.fiber, { v -> change { it.copy(fiber = v) } }, "Sód (mg, opc.)", f.sodiumMg, { v -> change { it.copy(sodiumMg = v) } })
+        Text("Źródło: ${ProductSource.label(f.source)}", style = MaterialTheme.typography.bodySmall)
+
+        ed.warnings.forEach { Text("⚠ $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary) }
+        ed.errors.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = ed.confirmed, onCheckedChange = vm::setConfirmed)
+            Text("Sprawdziłem liczby z opakowaniem (wartości na 100 g)", modifier = Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = vm::save, enabled = ed.confirmed) { Text("Zapisz produkt") }
+            OutlinedButton(onClick = vm::closeEditor) { Text("Anuluj") }
+        }
+        if (!ed.confirmed) Text("Zapis jest zablokowany, dopóki nie potwierdzisz liczb.", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun NumberRow(l1: String, v1: String, c1: (String) -> Unit, l2: String, v2: String, c2: (String) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        OutlinedTextField(value = v1, onValueChange = c1, label = { Text(l1) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+        OutlinedTextField(value = v2, onValueChange = c2, label = { Text(l2) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+    }
+}

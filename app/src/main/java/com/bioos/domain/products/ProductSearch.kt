@@ -1,0 +1,56 @@
+package com.bioos.domain.products
+
+data class ProductHit(val product: ProductData, val score: Double)
+
+/**
+ * Wyszukiwanie produktów po nazwie, marce i aliasach, odporne na polskie końcówki, brak ogonków i literówki
+ * ("serek wiejski piątnica", "kakao deco morena"). Czysta funkcja — bez Androida, bez bazy.
+ */
+object ProductSearch {
+    private const val MIN_TOKEN_SCORE = 0.6
+
+    /** Podobieństwo dwóch słów 0..1 (0 = brak dopasowania). */
+    fun tokenScore(queryToken: String, candidateToken: String): Double {
+        val q = PolishText.stem(queryToken)
+        val c = PolishText.stem(candidateToken)
+        if (q.isEmpty() || c.isEmpty()) return 0.0
+        if (q == c) return 1.0
+        // użytkownik jeszcze pisze ("pia" → "piatnica"); krótkie przedrostki nie liczą się
+        if (q.length >= 3 && c.startsWith(q)) return 0.85
+        val maxLen = maxOf(q.length, c.length)
+        val allowed = when { maxLen <= 3 -> 0; maxLen <= 6 -> 1; else -> 2 }
+        val d = PolishText.levenshtein(q, c)
+        return if (d <= allowed) 0.8 - 0.1 * d else 0.0
+    }
+
+    /** Wyniki od najlepszego; pusty tekst zwraca pustą listę. Przy ≥ 3 słowach wolno jednego nie trafić. */
+    fun search(query: String, products: List<ProductData>, limit: Int = 30): List<ProductHit> {
+        val qTokens = PolishText.tokens(query)
+        if (qTokens.isEmpty()) return emptyList()
+        val allowedMisses = if (qTokens.size >= 3) 1 else 0
+        val hits = ArrayList<ProductHit>()
+        for (p in products) {
+            val cTokens = (listOf(p.name, p.brand.orEmpty()) + p.aliases).flatMap { PolishText.tokens(it) }.distinct()
+            if (cTokens.isEmpty()) continue
+            var total = 0.0
+            var misses = 0
+            for (q in qTokens) {
+                val best = cTokens.maxOf { tokenScore(q, it) }
+                if (best >= MIN_TOKEN_SCORE) total += best else misses++
+            }
+            if (misses > allowedMisses || misses == qTokens.size) continue
+            var score = total / qTokens.size
+            // dokładna nazwa (po normalizacji) wygrywa; potwierdzone przed niepotwierdzonymi
+            if (PolishText.tokens(p.name) == qTokens) score += 0.2
+            if (!p.confirmed) score -= 0.05
+            hits += ProductHit(p, score)
+        }
+        return hits.sortedWith(compareByDescending<ProductHit> { it.score }.thenBy { it.product.name.length }).take(limit)
+    }
+
+    /** Dokładny kod kreskowy (lokalnie). */
+    fun byBarcode(raw: String, products: List<ProductData>): ProductData? {
+        val code = Ean.clean(raw)
+        return products.firstOrNull { it.barcode == code }
+    }
+}

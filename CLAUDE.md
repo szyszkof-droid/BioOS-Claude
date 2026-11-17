@@ -606,7 +606,10 @@ Stary `LiveAssistant`, `SmartVoiceNote` i `BackgroundChatWake` zostają NIETKNI�
 
 ### Kroki V2 — DO ZROBIENIA
 - V2-0: audyt `LiveAssistant`/`SmartVoiceNote`/`BackgroundChatWake`/`PersistentBgChatTestCard`/`VoiceCueHelper`, struktura pakietów, ryzyka (bez zmian w kodzie).
-- V2-1: baza produktów (Room, aliasy, wyszukiwanie po polsku, kod kreskowy + Open Food Facts z cache offline, produkt z etykiety z potwierdzeniem liczb, ekran własnych produktów).
+- V2-1: ZROBIONE (kod w `domain/products`, `data/products`, `ui/products`; Room v18 `products`). Decyzje: produkty (własny/OFF/z etykiety) w jednej tabeli, wartości na 100 g,
+  mikro opcjonalne (NULL ≠ 0); zapis TYLKO przez `ProductRepository` z wymuszonym potwierdzeniem liczb i walidacją; wynik OFF trafia do bufora jako niepotwierdzony;
+  zmiana liczb produktu z OFF zmienia źródło na „własny”; zdjęcie etykiety = AI tylko przepisuje tabelę (nie zgaduje), zdjęcie nie zostaje na telefonie;
+  „dyktowanie” = klawiatura głosowa + parser w kodzie (bez mikrofonu aplikacji). Wejście: ikona „Produkty” w górnym pasku. Skaner kodów kreskowych NIE jest zrobiony (wpisuje się cyfry) — decyzja: ML Kit/CameraX.
 - V2-2: silnik dań w `domain/` (sumy, porcje, symulacja podmiany, zapis posiłku z typem do dziennika, rozszerzenie `saved_dishes`).
 - V2-3: czat z pamięcią (tekst): zakładka „Kuchnia Live”, rozmowy w Room, szkic dania, narzędzia AI z potwierdzeniem.
 - V2-4: głos na przycisk (push-to-talk): `VoiceEngine`, `AudioRecord` + VAD, odpowiedź głosem, przerwanie, tryb zapasowy STT→LLM→TTS.

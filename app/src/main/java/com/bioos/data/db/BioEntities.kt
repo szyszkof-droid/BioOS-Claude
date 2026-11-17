@@ -329,3 +329,34 @@ data class TrainingBlockEntity(
     val accumulationWeeks: Int,
     val deloadStartDayKey: String?
 )
+
+/**
+ * Baza produktów (V2-1): wartości na 100 g. Własne, z etykiety i bufor Open Food Facts w jednej tabeli.
+ * Mikro opcjonalne (NULL = brak danych, nie zero). Aliasy rozdzielone znakiem `|`. Kod kreskowy unikalny (wielokrotny NULL dozwolony).
+ * Nie jest powiązana z dziennikiem (`nutrition_logs`) — ten jest bez zmian.
+ */
+@Entity(tableName = "products", indices = [Index(value = ["barcode"], unique = true)])
+data class ProductEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    val brand: String?,
+    val barcode: String?,
+    @ColumnInfo(defaultValue = "''") val aliases: String = "",
+    val kcal100: Double,
+    val protein100: Double,
+    val fat100: Double,
+    val carbs100: Double,
+    val fiber100: Double?,
+    val sodiumMg100: Double?,
+    val potassiumMg100: Double?,
+    val magnesiumMg100: Double?,
+    val zincMg100: Double?,
+    val seleniumMcg100: Double?,
+    val vitaminDIu100: Double?,
+    val omega3Mg100: Double?,
+    /** OWN / OFF / LABEL — patrz `ProductSource`. */
+    val source: String,
+    @ColumnInfo(defaultValue = "1") val confirmed: Boolean = true,
+    val createdAtMs: Long,
+    val updatedAtMs: Long
+)

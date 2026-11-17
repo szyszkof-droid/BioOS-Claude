@@ -209,4 +209,15 @@ object MigrationSql {
             add("UPDATE `strength_sets` SET `exerciseId` = '$id' WHERE `exerciseId` IS NULL AND `exerciseName` = '$safeName' COLLATE NOCASE")
         }
     }
+
+    /** 17 → 18 (baza produktów): wyłącznie nowa tabela `products`. Definicja identyczna z `18.json`. */
+    val V17_TO_V18: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `products` (" +
+            "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `brand` TEXT, `barcode` TEXT, " +
+            "`aliases` TEXT NOT NULL DEFAULT '', `kcal100` REAL NOT NULL, `protein100` REAL NOT NULL, `fat100` REAL NOT NULL, " +
+            "`carbs100` REAL NOT NULL, `fiber100` REAL, `sodiumMg100` REAL, `potassiumMg100` REAL, `magnesiumMg100` REAL, " +
+            "`zincMg100` REAL, `seleniumMcg100` REAL, `vitaminDIu100` REAL, `omega3Mg100` REAL, `source` TEXT NOT NULL, " +
+            "`confirmed` INTEGER NOT NULL DEFAULT 1, `createdAtMs` INTEGER NOT NULL, `updatedAtMs` INTEGER NOT NULL)",
+        "CREATE UNIQUE INDEX IF NOT EXISTS `index_products_barcode` ON `products` (`barcode`)"
+    )
 }

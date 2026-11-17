@@ -1,0 +1,31 @@
+package com.bioos.domain.products
+
+import org.json.JSONObject
+
+/** Odczyt etykiety ze zdjęcia: nazwa/marka widoczne na opakowaniu + liczby z tabeli (na 100 g). */
+data class LabelPhotoResult(val name: String?, val brand: String?, val parse: LabelParse)
+
+/**
+ * Parser odpowiedzi modelu, który TYLKO przepisuje tabelę wartości odżywczych ze zdjęcia. Model nie podaje liczb z wiedzy —
+ * nieczytelne pola mają być `null`, a użytkownik i tak potwierdza wszystko w formularzu przed zapisem.
+ */
+object LabelJson {
+    fun parse(raw: String): LabelPhotoResult? {
+        val start = raw.indexOf('{')
+        val end = raw.lastIndexOf('}')
+        if (start < 0 || end <= start) return null
+        val j = runCatching { JSONObject(raw.substring(start, end + 1)) }.getOrNull() ?: return null
+        fun num(key: String): Double? =
+            if (j.has(key) && !j.isNull(key)) j.optDouble(key, Double.NaN).takeUnless { it.isNaN() } else null
+        fun text(key: String): String? = if (j.has(key) && !j.isNull(key)) j.optString(key).trim().takeIf { it.isNotEmpty() && it != "null" } else null
+
+        val parse = LabelParse(
+            kcal = num("kcal"), proteinG = num("proteinG"), fatG = num("fatG"), carbsG = num("carbsG"),
+            fiberG = num("fiberG"), sodiumMg = num("sodiumMg"),
+            warnings = listOf("Liczby odczytał model ze zdjęcia — porównaj każdą z opakowaniem, zanim zapiszesz.")
+        )
+        val anyNumber = listOf(parse.kcal, parse.proteinG, parse.fatG, parse.carbsG, parse.fiberG, parse.sodiumMg).any { it != null }
+        if (!anyNumber && text("name") == null) return null
+        return LabelPhotoResult(text("name"), text("brand"), parse)
+    }
+}

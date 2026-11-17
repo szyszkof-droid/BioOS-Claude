@@ -1,0 +1,45 @@
+package com.bioos.domain.products
+
+import org.json.JSONObject
+import kotlin.math.roundToInt
+
+/** Wynik odczytu odpowiedzi Open Food Facts. */
+sealed class OffResult {
+    data class Found(val product: ProductData) : OffResult()
+    /** Produktu nie ma w bazie (status 0). */
+    object NotFound : OffResult()
+    /** Produkt jest, ale brakuje kcal/makro na 100 g — nie zgadujemy, prosimy o dane z etykiety. */
+    data class Incomplete(val name: String, val barcode: String) : OffResult()
+    data class Invalid(val message: String) : OffResult()
+}
+
+/** Czysty parser JSON z `api/v2/product/{kod}` (bez sieci). */
+object OffParser {
+    fun parse(barcode: String, json: String): OffResult {
+        val root = runCatching { JSONObject(json) }.getOrNull() ?: return OffResult.Invalid("Odpowiedź Open Food Facts nie jest poprawnym JSON-em.")
+        if (root.optInt("status", 0) != 1) return OffResult.NotFound
+        val p = root.optJSONObject("product") ?: return OffResult.NotFound
+        val name = (p.optString("product_name_pl").ifBlank { p.optString("product_name") }).trim()
+        val brand = p.optString("brands").split(',').firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+        val n = p.optJSONObject("nutriments") ?: return OffResult.Incomplete(name.ifBlank { "produkt $barcode" }, barcode)
+
+        fun num(key: String): Double? = if (n.has(key) && !n.isNull(key)) n.optDouble(key, Double.NaN).takeUnless { it.isNaN() } else null
+        val kcal = num("energy-kcal_100g") ?: num("energy_100g")?.let { (it / 4.184).roundToInt().toDouble() } // energy_100g jest w kJ
+        val protein = num("proteins_100g"); val fat = num("fat_100g"); val carbs = num("carbohydrates_100g")
+        val display = name.ifBlank { "Produkt $barcode" }
+        if (kcal == null || protein == null || fat == null || carbs == null) return OffResult.Incomplete(display, barcode)
+
+        val nutrients = Nutrients100(
+            kcal = kcal, proteinG = protein, fatG = fat, carbsG = carbs,
+            fiberG = num("fiber_100g"),
+            sodiumMg = num("sodium_100g")?.let { it * 1000 }, // OFF podaje gramy
+            potassiumMg = num("potassium_100g")?.let { it * 1000 },
+            magnesiumMg = num("magnesium_100g")?.let { it * 1000 },
+            zincMg = num("zinc_100g")?.let { it * 1000 },
+            seleniumMcg = num("selenium_100g")?.let { it * 1_000_000 },
+            omega3Mg = num("omega-3-fat_100g")?.let { it * 1000 }
+        )
+        if (!ProductValidation.check(display, nutrients).ok) return OffResult.Incomplete(display, barcode) // dane wewnętrznie sprzeczne
+        return OffResult.Found(ProductData(name = display, brand = brand, barcode = barcode, nutrients = nutrients, source = ProductSource.OFF, confirmed = false))
+    }
+}
