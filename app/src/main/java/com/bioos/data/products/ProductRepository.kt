@@ -59,6 +59,7 @@ class ProductRepository(
         if (!userConfirmed) return SaveResult.Rejected(listOf("Potwierdź, że liczby są zgodne z opakowaniem — bez tego nie zapiszę produktu."))
         val check = ProductValidation.check(draft.name, draft.nutrients)
         val errors = check.errors.toMutableList()
+        ProductValidation.pieceWeightError(draft.pieceWeightG)?.let { errors += it }
 
         val barcode = draft.barcode?.takeIf { it.isNotBlank() }?.let { Ean.clean(it) }
         if (barcode != null) {
@@ -95,6 +96,16 @@ class ProductRepository(
     }
 
     suspend fun delete(id: Long) = store.delete(id)
+
+    /** Zapamiętuje wagę jednej sztuki przy produkcie (np. po odpowiedzi „jedno jajko to 55 g”). Liczby odżywcze i źródło bez zmian. */
+    suspend fun setPieceWeight(id: Long, grams: Double): Result<ProductData> {
+        ProductValidation.pieceWeightError(grams)?.let { return Result.failure(IllegalArgumentException(it)) }
+        if (!grams.isFinite() || grams <= 0.0) return Result.failure(IllegalArgumentException("Waga sztuki musi być większa od 0 g."))
+        val p = store.get(id) ?: return Result.failure(IllegalStateException("Nie ma już takiego produktu."))
+        val updated = p.copy(pieceWeightG = grams)
+        store.update(updated, clock())
+        return Result.success(updated)
+    }
 
     /** Kod kreskowy: najpierw lokalnie (offline), potem Open Food Facts; udane pobranie trafia do bufora. */
     suspend fun lookupBarcode(raw: String): LookupResult {

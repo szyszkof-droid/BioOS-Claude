@@ -8,7 +8,7 @@ import androidx.room.TypeConverter
 import androidx.room.TypeConverters
 
 const val BIO_DB_NAME = "biogem_pro.db"
-const val BIO_DB_VERSION = 19
+const val BIO_DB_VERSION = 20
 
 class BioTypeConverters {
     @TypeConverter
@@ -40,7 +40,11 @@ class BioTypeConverters {
         VolumeAdjustmentEntity::class,
         HrvSessionEntity::class,
         MorningReadinessEntity::class,
-        ProductEntity::class
+        ProductEntity::class,
+        KitchenConversationEntity::class,
+        KitchenMessageEntity::class,
+        KitchenSummaryEntity::class,
+        KitchenDraftEntity::class
     ],
     version = BIO_DB_VERSION,
     exportSchema = true

@@ -43,7 +43,9 @@ data class ProductData(
     val nutrients: Nutrients100,
     val source: String,
     /** false = dane z zewnątrz (OFF) jeszcze niepotwierdzone przez użytkownika. */
-    val confirmed: Boolean = true
+    val confirmed: Boolean = true,
+    /** Waga jednej sztuki w gramach (np. 1 jajko = 55 g); null = nie podano. */
+    val pieceWeightG: Double? = null
 ) {
     val displayName: String get() = if (brand.isNullOrBlank()) name else "$name ($brand)"
 }

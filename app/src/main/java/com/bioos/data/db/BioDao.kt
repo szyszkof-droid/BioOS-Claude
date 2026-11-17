@@ -247,4 +247,53 @@ interface BioDao {
 
     @Query("DELETE FROM products WHERE id = :id")
     suspend fun deleteProduct(id: Long)
+
+    // ---------- Kuchnia Live (V2-3) ----------
+    @Insert
+    suspend fun insertKitchenConversation(c: KitchenConversationEntity): Long
+
+    @Update
+    suspend fun updateKitchenConversation(c: KitchenConversationEntity)
+
+    @Query("SELECT * FROM kitchen_conversation WHERE id = :id")
+    suspend fun getKitchenConversation(id: Long): KitchenConversationEntity?
+
+    @Query("SELECT * FROM kitchen_conversation ORDER BY updatedAtMs DESC")
+    fun observeKitchenConversations(): Flow<List<KitchenConversationEntity>>
+
+    @Query("DELETE FROM kitchen_conversation WHERE id = :id")
+    suspend fun deleteKitchenConversation(id: Long)
+
+    @Insert
+    suspend fun insertKitchenMessage(m: KitchenMessageEntity): Long
+
+    @Query("SELECT * FROM kitchen_message WHERE conversationId = :conversationId ORDER BY id ASC")
+    suspend fun getKitchenMessages(conversationId: Long): List<KitchenMessageEntity>
+
+    @Query("SELECT * FROM kitchen_message WHERE conversationId = :conversationId ORDER BY id ASC")
+    fun observeKitchenMessages(conversationId: Long): Flow<List<KitchenMessageEntity>>
+
+    @Query("DELETE FROM kitchen_message WHERE conversationId = :conversationId")
+    suspend fun deleteKitchenMessages(conversationId: Long)
+
+    @Query("SELECT * FROM kitchen_summary WHERE conversationId = :conversationId")
+    suspend fun getKitchenSummary(conversationId: Long): KitchenSummaryEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertKitchenSummary(s: KitchenSummaryEntity)
+
+    @Query("DELETE FROM kitchen_summary WHERE conversationId = :conversationId")
+    suspend fun deleteKitchenSummary(conversationId: Long)
+
+    @Query("SELECT * FROM kitchen_draft WHERE conversationId = :conversationId")
+    suspend fun getKitchenDraft(conversationId: Long): KitchenDraftEntity?
+
+    @Query("SELECT * FROM kitchen_draft WHERE conversationId = :conversationId")
+    fun observeKitchenDraft(conversationId: Long): Flow<KitchenDraftEntity?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertKitchenDraft(d: KitchenDraftEntity)
+
+    @Query("DELETE FROM kitchen_draft WHERE conversationId = :conversationId")
+    suspend fun deleteKitchenDraft(conversationId: Long)
 }

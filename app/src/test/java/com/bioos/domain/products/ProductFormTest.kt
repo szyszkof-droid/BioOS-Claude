@@ -48,4 +48,13 @@ class ProductFormTest {
         val f = ProductForm.from(ProductData(1, "A", null, null, emptyList(), Nutrients100(98.0, 11.0, 0.5, 3.25), ProductSource.OWN))
         assertEquals("98", f.kcal); assertEquals("0,5", f.fat); assertEquals("3,25", f.carbs)
     }
+
+    @Test fun `waga sztuki - przecinek, puste to null, zla wartosc to blad, edycja zachowuje`() {
+        assertEquals(55.5, ok(base.copy(pieceWeight = "55,5")).pieceWeightG!!, 0.0)
+        assertNull(ok(base).pieceWeightG)
+        assertTrue(base.copy(pieceWeight = "abc").build() is FormResult.Errors)
+        val p = ProductData(3, "Jajko", null, null, emptyList(), Nutrients100(140.0, 12.0, 10.0, 1.0), ProductSource.OWN, pieceWeightG = 55.0)
+        assertEquals("55", ProductForm.from(p).pieceWeight)
+        assertEquals(55.0, ok(ProductForm.from(p)).pieceWeightG!!, 0.0)
+    }
 }

@@ -113,4 +113,24 @@ class ProductRepositoryTest {
         assertFalse(r.confirmOff(999))
         r.delete(id); assertNull(store.rows[id])
     }
+
+    @Test fun `waga sztuki - zapis przy produkcie nie zmienia liczb ani zrodla, zle wartosci odrzucone`() = runBlocking {
+        val (r, store, _) = repo()
+        val id = (r.save(draft(name = "Jajko"), true) as SaveResult.Saved).id
+        val before = store.rows[id]!!
+        assertTrue(r.setPieceWeight(id, 55.0).isSuccess)
+        assertEquals(55.0, store.rows[id]!!.pieceWeightG!!, 0.0)
+        assertEquals(before.nutrients, store.rows[id]!!.nutrients); assertEquals(before.source, store.rows[id]!!.source)
+        assertTrue(r.setPieceWeight(id, 0.0).isFailure)
+        assertTrue(r.setPieceWeight(id, -5.0).isFailure)
+        assertTrue(r.setPieceWeight(id, 2000.1).isFailure)
+        assertTrue(r.setPieceWeight(id, 2000.0).isSuccess) // granica włącznie
+        assertTrue(r.setPieceWeight(999, 10.0).isFailure)
+    }
+
+    @Test fun `zapis produktu z zla waga sztuki jest odrzucony`() = runBlocking {
+        val (r, store, _) = repo()
+        assertTrue(r.save(draft().copy(pieceWeightG = -1.0), true) is SaveResult.Rejected)
+        assertTrue(store.rows.isEmpty())
+    }
 }

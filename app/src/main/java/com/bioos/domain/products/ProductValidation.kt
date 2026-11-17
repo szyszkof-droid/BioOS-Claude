@@ -10,6 +10,11 @@ data class ProductCheck(val errors: List<String>, val warnings: List<String>) {
 
 object ProductValidation {
     const val MAX_KCAL_100G = 900.0 // czysty tłuszcz ≈ 900 kcal/100 g
+    const val MAX_PIECE_WEIGHT_G = 2000.0
+
+    /** Komunikat błędu dla wagi sztuki albo null. */
+    fun pieceWeightError(g: Double?): String? =
+        if (g == null || (g.isFinite() && g > 0.0 && g <= MAX_PIECE_WEIGHT_G)) null else "Waga sztuki: od 0 do ${MAX_PIECE_WEIGHT_G.toInt()} g."
 
     fun check(name: String, n: Nutrients100): ProductCheck {
         val errors = mutableListOf<String>()

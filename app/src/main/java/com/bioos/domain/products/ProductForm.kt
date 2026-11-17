@@ -24,6 +24,7 @@ data class ProductForm(
     val carbs: String = "",
     val fiber: String = "",
     val sodiumMg: String = "",
+    val pieceWeight: String = "",
     val source: String = ProductSource.OWN,
     /** Mikro bez pól w formularzu (np. z OFF) zostają przy edycji bez zmian. */
     val extraMicro: Nutrients100? = null
@@ -38,7 +39,7 @@ data class ProductForm(
         fun from(p: ProductData) = ProductForm(
             id = p.id, name = p.name, brand = p.brand.orEmpty(), barcode = p.barcode.orEmpty(), aliases = p.aliases.joinToString(", "),
             kcal = fmt(p.nutrients.kcal), protein = fmt(p.nutrients.proteinG), fat = fmt(p.nutrients.fatG), carbs = fmt(p.nutrients.carbsG),
-            fiber = fmt(p.nutrients.fiberG), sodiumMg = fmt(p.nutrients.sodiumMg), source = p.source, extraMicro = p.nutrients
+            fiber = fmt(p.nutrients.fiberG), sodiumMg = fmt(p.nutrients.sodiumMg), pieceWeight = fmt(p.pieceWeightG), source = p.source, extraMicro = p.nutrients
         )
     }
 
@@ -71,6 +72,7 @@ data class ProductForm(
         val carbs = number("węglowodany na 100 g", carbs, true, errors)
         val fiber = number("błonnik na 100 g", fiber, false, errors)
         val sodium = number("sód (mg na 100 g)", sodiumMg, false, errors)
+        val piece = number("waga sztuki (g)", pieceWeight, false, errors)
         if (errors.isNotEmpty() || kcal == null || protein == null || fat == null || carbs == null) return FormResult.Errors(errors)
         val extra = extraMicro
         val n = Nutrients100(
@@ -82,7 +84,7 @@ data class ProductForm(
             ProductData(
                 id = id, name = name, brand = brand.ifBlank { null }, barcode = barcode.ifBlank { null },
                 aliases = aliases.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() },
-                nutrients = n, source = source
+                nutrients = n, source = source, pieceWeightG = piece
             )
         )
     }

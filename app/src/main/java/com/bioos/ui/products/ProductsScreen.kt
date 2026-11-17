@@ -156,7 +156,7 @@ private fun ProductCard(p: ProductData, onEdit: () -> Unit, onDelete: () -> Unit
             Text(p.displayName, style = MaterialTheme.typography.titleMedium)
             Text(
                 "${fmt(n.kcal)} kcal • B ${fmt(n.proteinG)} g • T ${fmt(n.fatG)} g • W ${fmt(n.carbsG)} g" +
-                    (n.fiberG?.let { " • błonnik ${fmt(it)} g" } ?: "") + "  (na 100 g)",
+                    (n.fiberG?.let { " • błonnik ${fmt(it)} g" } ?: "") + "  (na 100 g)" + (p.pieceWeightG?.let { " • sztuka ${fmt(it)} g" } ?: ""),
                 style = MaterialTheme.typography.bodyMedium
             )
             val unconfirmed = !p.confirmed
@@ -241,6 +241,10 @@ private fun ProductEditorScreen(vm: ProductsViewModel, ed: com.bioos.data.produc
         NumberRow("Kalorie (kcal)", f.kcal, { v -> change { it.copy(kcal = v) } }, "Białko (g)", f.protein, { v -> change { it.copy(protein = v) } })
         NumberRow("Tłuszcz (g)", f.fat, { v -> change { it.copy(fat = v) } }, "Węglowodany (g)", f.carbs, { v -> change { it.copy(carbs = v) } })
         NumberRow("Błonnik (g, opc.)", f.fiber, { v -> change { it.copy(fiber = v) } }, "Sód (mg, opc.)", f.sodiumMg, { v -> change { it.copy(sodiumMg = v) } })
+        OutlinedTextField(
+            value = f.pieceWeight, onValueChange = { v -> change { it.copy(pieceWeight = v) } }, label = { Text("Waga jednej sztuki (g, opc. — np. jajko 55)") },
+            singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth()
+        )
         Text("Źródło: ${ProductSource.label(f.source)}", style = MaterialTheme.typography.bodySmall)
 
         ed.warnings.forEach { Text("⚠ $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary) }

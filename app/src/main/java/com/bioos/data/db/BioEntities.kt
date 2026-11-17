@@ -373,5 +373,65 @@ data class ProductEntity(
     val source: String,
     @ColumnInfo(defaultValue = "1") val confirmed: Boolean = true,
     val createdAtMs: Long,
+    val updatedAtMs: Long,
+    /** Waga jednej sztuki w gramach (np. jajko) — NULL = nie podano (asystent zapyta, nie zgaduje). Na końcu: kolejność kolumn = ALTER TABLE w migracji 19→20. */
+    val pieceWeightG: Double? = null
+)
+
+
+/**
+ * „Kuchnia Live” (V2-3): rozmowy z asystentem. Zapisujemy wyłącznie TEKST (transkrypty) — nigdy dźwięk.
+ * Usunięcie rozmowy kasuje kaskadowo wiadomości, streszczenie i szkic.
+ */
+@Entity(tableName = "kitchen_conversation", indices = [Index("updatedAtMs")])
+data class KitchenConversationEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val title: String,
+    val createdAtMs: Long,
+    val updatedAtMs: Long,
+    /** ACTIVE / ARCHIVED. */
+    val status: String
+)
+
+@Entity(
+    tableName = "kitchen_message",
+    foreignKeys = [ForeignKey(entity = KitchenConversationEntity::class, parentColumns = ["id"], childColumns = ["conversationId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("conversationId")]
+)
+data class KitchenMessageEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val conversationId: Long,
+    /** USER / ASSISTANT. */
+    val role: String,
+    val text: String,
+    val timestampMs: Long,
+    /** Wynik wykonania akcji (co dodano do szkicu, co zignorowano) jako JSON — do pokazania po wznowieniu rozmowy; NULL gdy brak. */
+    val detailsJson: String? = null
+)
+
+/** Streszczenie kroczące (jedno na rozmowę): starsze wiadomości są zastępowane streszczeniem w oknie kontekstu. */
+@Entity(
+    tableName = "kitchen_summary",
+    foreignKeys = [ForeignKey(entity = KitchenConversationEntity::class, parentColumns = ["id"], childColumns = ["conversationId"], onDelete = ForeignKey.CASCADE)]
+)
+data class KitchenSummaryEntity(
+    @PrimaryKey val conversationId: Long,
+    val text: String,
+    /** Streszczenie obejmuje wiadomości do tego id włącznie. */
+    val coversUpToMessageId: Long,
+    val updatedAtMs: Long
+)
+
+/** Szkic dania powiązany z rozmową (jeden na rozmowę); składniki to odwołania do produktów (`IngredientsJson`). */
+@Entity(
+    tableName = "kitchen_draft",
+    foreignKeys = [ForeignKey(entity = KitchenConversationEntity::class, parentColumns = ["id"], childColumns = ["conversationId"], onDelete = ForeignKey.CASCADE)]
+)
+data class KitchenDraftEntity(
+    @PrimaryKey val conversationId: Long,
+    val name: String,
+    val ingredientsJson: String,
+    val cookedWeightG: Double?,
+    val portions: Int?,
     val updatedAtMs: Long
 )

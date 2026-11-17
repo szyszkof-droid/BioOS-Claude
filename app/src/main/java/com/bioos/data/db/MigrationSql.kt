@@ -237,4 +237,16 @@ object MigrationSql {
         "ALTER TABLE `nutrition_logs` ADD COLUMN `mealType` TEXT",
         "ALTER TABLE `nutrition_logs` ADD COLUMN `microIncomplete` INTEGER NOT NULL DEFAULT 0"
     )
+
+    /** 19 → 20 (Kuchnia Live): kolumna `products.pieceWeightG` + nowe tabele rozmów. Definicje identyczne z `20.json`. Istniejące dane nietknięte. */
+    val V19_TO_V20: List<String> = listOf(
+        "ALTER TABLE `products` ADD COLUMN `pieceWeightG` REAL",
+        "CREATE TABLE IF NOT EXISTS `kitchen_conversation` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `createdAtMs` INTEGER NOT NULL, `updatedAtMs` INTEGER NOT NULL, `status` TEXT NOT NULL)",
+        "CREATE INDEX IF NOT EXISTS `index_kitchen_conversation_updatedAtMs` ON `kitchen_conversation` (`updatedAtMs`)",
+        "CREATE TABLE IF NOT EXISTS `kitchen_message` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `conversationId` INTEGER NOT NULL, `role` TEXT NOT NULL, `text` TEXT NOT NULL, `timestampMs` INTEGER NOT NULL, `detailsJson` TEXT, FOREIGN KEY(`conversationId`) REFERENCES `kitchen_conversation`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "CREATE INDEX IF NOT EXISTS `index_kitchen_message_conversationId` ON `kitchen_message` (`conversationId`)",
+        "CREATE TABLE IF NOT EXISTS `kitchen_summary` (`conversationId` INTEGER NOT NULL, `text` TEXT NOT NULL, `coversUpToMessageId` INTEGER NOT NULL, `updatedAtMs` INTEGER NOT NULL, PRIMARY KEY(`conversationId`), FOREIGN KEY(`conversationId`) REFERENCES `kitchen_conversation`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "CREATE TABLE IF NOT EXISTS `kitchen_draft` (`conversationId` INTEGER NOT NULL, `name` TEXT NOT NULL, `ingredientsJson` TEXT NOT NULL, `cookedWeightG` REAL, `portions` INTEGER, `updatedAtMs` INTEGER NOT NULL, PRIMARY KEY(`conversationId`), FOREIGN KEY(`conversationId`) REFERENCES `kitchen_conversation`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+
+    )
 }
