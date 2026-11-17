@@ -624,7 +624,21 @@ Stary `LiveAssistant`, `SmartVoiceNote` i `BackgroundChatWake` zostają NIETKNI�
   (bez niej porcje z sumy surowych i znacznik „~”); porcje zawsze z ZAPISANYCH sum dania (zmiana/usunięcie produktu nie zmienia zapisanych dań); zapis posiłku tylko przez `DishService` do `nutrition_logs`
   z `mealType`. UI jeszcze nie podpięte (V2-3). Znany dług: stary przycisk „Zjedz Xg” w „Moje Dania” liczy przez `OfflineMeals.createPortionLogFromSavedDish` (dolicza zmyślone 300 mg sodu) —
   do przepięcia na `DishService` przy V2-3.
-- V2-3: czat z pamięcią (tekst): zakładka „Kuchnia Live”, rozmowy w Room, szkic dania, narzędzia AI z potwierdzeniem.
+- V2-3: ZROBIONE (commity `7ca2553`, `af07b5f`, `34e059d`, `6ea3f0d`, `f864c2d`; Room v20). Decyzje:
+  • Zakładka „Kuchnia” w dolnym pasku (7. zakładka; `BioBottomBar`: zwykły pasek, gdy zakładka ≥ 64 dp, inaczej przewijany). Stary asystent w Diecie nietknięty.
+  • Warstwa narzędzi niezależna od dostawcy: model zwraca JSON z akcjami (`KitchenReplyParser`, schemat walidowany w kodzie), wykonanie w osobnym interfejsie
+    `KitchenToolExecutor` (V2-4: silnik głosowy z natywnym wywoływaniem narzędzi użyje tego samego wykonawcy). Natywne function calling — później.
+  • Zapis do dziennika/dań WYŁĄCZNIE przez `executor.confirm(pending)` (przycisk w UI; później to samo potwierdzenie głosowe). `execute()` zapisuje tylko prośbę.
+    Po zapisie szkic zostaje (stan „zapisano ✓”, brak podwójnego zapisu po odcisku szkicu), jest „Cofnij ostatni zapis” (`DishService.undoLog`: tylko wpisy ze źródłem DATABASE).
+  • `NumberGuard` usuwa tylko część zdania z liczbą odżywczą (kcal, białko, tłuszcz, węgle, błonnik, mikro); ilości składników, czasy i temperatury zostają.
+    Znane ograniczenie: „30 g białka jajka” (białko jako składnik) też jest ukrywane.
+  • Wykluczenia z Profilu egzekwowane w kodzie przy każdej zmianie szkicu i przy zapisie (`ExclusionFilter`), niezależnie od modelu.
+  • Waga sztuki: kolumna `products.pieceWeightG`; asystent pyta raz i zapisuje; sztuki liczy kod (model nie przelicza).
+  • Okno kontekstu: 12 ostatnich wiadomości + streszczenie kroczące starszych (streszczenie robi ten sam model; jego brak nie blokuje tury).
+  • Błędy zawsze jawne w UI: brak klucza/modelu (CONFIG → przejście do Ustawień), brak sieci (Ponów), anulowanie, zły format odpowiedzi (reguły z kodu — z komunikatem).
+  • Skaner w rozmowie: kod → `ProductRepository.lookupBarcode`; znaleziony produkt → pytanie o ilość, nieznany → „NIEZNANY” + skrót do etykiety.
+  • Stan „zapisano”/„cofnij” żyje w pamięci rozmowy — po restarcie aplikacji nie da się cofnąć wcześniejszego zapisu (szkic, wiadomości i streszczenie wracają z bazy).
+  • Przycisk „Zjedz Xg” w Moich Daniach liczy przez `DishService` (bez doklejonego sodu); `OfflineMeals.createPortionLogFromSavedDish` zostaje nieużywany do polecenia „usuń”.
 - V2-4: głos na przycisk (push-to-talk): `VoiceEngine`, `AudioRecord` + VAD, odpowiedź głosem, przerwanie, tryb zapasowy STT→LLM→TTS.
 - V2-5: tryb kuchenny + „Hej Bajo” (spike silnika hasła, potem usługa microphone, powiadomienie ze Stop, auto-wyłączenie, instrukcja vivo).
 - V2-6: przepisy i przebudowa menu (`znajdź_przepis`, „co jeśli”, `przebuduj_menu`, import przepisu z tekstu/strony/zrzutu).

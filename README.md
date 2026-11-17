@@ -11,6 +11,7 @@ funkcjom AI. Nie jest poradą medyczną — to narzędzie pomocnicze, a decyzje 
 | **Siła** | plan tygodnia, trening dnia z sugerowanym ciężarem, timer przerw |
 | **Cardio** | sesje terenowe z GPS i tętnem |
 | **Dieta** | dziennik posiłków, cel kcal (adaptacyjny), własne dania |
+| **Kuchnia** | rozmowa tekstowa z asystentem, który układa szkic dania z Twoich produktów; zapis do dziennika dopiero po Twoim potwierdzeniu |
 | **Ciało** | pomiary obwodów, zdjęcia, wykresy trendu |
 | **Check-in** | tygodniowy raport z propozycjami zmian i przypomnienie niedzielne |
 
@@ -82,6 +83,22 @@ Zasady bezpieczeństwa:
 
 Kalorie zmienia ten sam silnik, który liczy cel na ekranie Dieta; objętość — ten sam planer co w Sile. Białko i makro wynikają z wagi i celu,
 nie z korekty tygodniowej.
+
+## Kuchnia (czat + szkic dania)
+
+1. **Produkty** (ikona pudełka w górnym pasku): dodaj swoje produkty — z etykiety (wpisz/podyktuj klawiaturą albo zdjęcie), kodem kreskowym
+   (skaner) lub z Open Food Facts. Wartości są na 100 g; przy produktach liczonych w sztukach (np. jajko) wpisz też **wagę jednej sztuki**.
+2. **Kuchnia → Nowa rozmowa**: napisz np. „200 g serka wiejskiego Piątnica, 10 g kakao Deco Moreno, 2 jajka”. Asystent dodaje składniki do **szkicu**
+   (panel na dole). Wszystko, co nie dotyczy jedzenia („umyłeś już łazienkę?”), jest ignorowane i wypisane w sekcji „Zignorowane”.
+3. **Liczby kcal/makro/mikro zawsze liczy aplikacja** z bazy produktów — nigdy model. Gdy model poda taką liczbę w odpowiedzi, aplikacja ją usuwa.
+   „Nieznany produkt” (brak w bazie) i „mikro niekompletne” (brak wartości ≠ zero) są oznaczone w szkicu; nieznany składnik blokuje zapis.
+4. **Pytania asystenta**: przy kilku pasujących produktach wybierasz przyciskiem; przy braku wagi sztuki wpisujesz ją raz (zapisuje się przy produkcie).
+5. **Zapis**: „Zapisz do dziennika” (wybierz typ posiłku; opcjonalnie ile gramów zjadłeś) → okno z opisem policzonym przez aplikację → „Potwierdź zapis”.
+   Po zapisie szkic zostaje: możesz „Zapisz jako danie”, **„Cofnij ostatni zapis”** albo zacząć „Nowy szkic”. Zapis tego samego szkicu dwa razy jest zablokowany.
+6. **Co idzie do dostawcy AI**: Twoje wiadomości w rozmowie i lista składników szkicu (nazwy i gramy, bez wartości odżywczych), do dostawcy i modelu z Ustawień,
+   z Twoim kluczem. Dźwięk nie jest nagrywany ani wysyłany. Możesz usunąć rozmowę razem z transkryptami (lista rozmów).
+7. **Diagnoza**: przełącznik „Pokaż surową odpowiedź modelu” (z kopiowaniem). Gdy odpowiedź AI ma zły format, aplikacja to zgłasza i używa prostych reguł
+   (tylko lista składników z ilościami). Brak klucza/modelu → przycisk przejścia do Ustawień; brak sieci → „Ponów”.
 
 ## Przypomnienia
 
