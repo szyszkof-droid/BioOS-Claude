@@ -91,7 +91,7 @@ data class ChatUiState(
 ) {
     /** Nieznane składniki szkicu — karta „Brakujące produkty” (jedna zamiast osobnych komunikatów). */
     val missing: List<com.bioos.domain.kitchen.DraftLine> get() = evaluation?.lines?.filter { !it.known }.orEmpty()
-    /** Produkty ze szkicu czekające na „Potwierdziłem z opakowaniem”. */
+    /** Produkty ze szkicu czekające na „Potwierdzone z opakowaniem”. */
     val unconfirmed: List<com.bioos.domain.kitchen.DraftLine> get() = evaluation?.lines?.filter { it.product != null && !it.product.confirmed }.orEmpty()
     /** Przycisk „Zapisz do dziennika”: szkic kompletny i jeszcze niezapisany; nic nie czeka na potwierdzenie. */
     val canSaveMeal: Boolean get() = !busy && confirm == null && evaluation?.savable == true && saved?.matchesDraft != true
@@ -178,8 +178,8 @@ class KitchenChatController(
 
     private suspend fun applyTurn(r: TurnResult) {
         val notes = buildList {
-            if (r.usedFallback) add(Notice("Odpowiedź AI miała zły format (po ponowieniu), więc użyłem prostych reguł: rozpoznaję tylko listę składników z ilościami. Sprawdź szkic.", NoticeLevel.WARN))
-            if (r.numbersRemoved > 0) add(Notice("Model podał liczby odżywcze — usunąłem je z odpowiedzi. Prawdziwe wartości są w szkicu obok (liczy je aplikacja z bazy produktów).", NoticeLevel.INFO))
+            if (r.usedFallback) add(Notice("Odpowiedź AI miała zły format (po ponowieniu), więc użyto prostych reguł: rozpoznawana jest tylko lista składników z ilościami. Sprawdź szkic.", NoticeLevel.WARN))
+            if (r.numbersRemoved > 0) add(Notice("Model podał liczby odżywcze — usunięto je z odpowiedzi. Prawdziwe wartości są w szkicu obok (liczy je aplikacja z bazy produktów).", NoticeLevel.INFO))
         }
         _state.update {
             it.copy(
@@ -320,11 +320,11 @@ class KitchenChatController(
             _state.update { it.copy(busy = false, busyLabel = null) }
         }
         val summary = buildString {
-            append("Szukałem brakujących produktów w internecie.")
-            if (added.isNotEmpty()) append("\nDodałem (DO POTWIERDZENIA z opakowaniem): ${added.joinToString("; ")}.")
+            append("Wyszukiwanie brakujących produktów w internecie.")
+            if (added.isNotEmpty()) append("\nDodano (DO POTWIERDZENIA z opakowaniem): ${added.joinToString("; ")}.")
             if (toChoose.isNotEmpty()) append("\nWybierz właściwy produkt dla: ${toChoose.joinToString()} (karta poniżej).")
             val rest = notFound + unknown.map { it.name }.filter { n -> n !in added.map { a -> a.substringBefore(" → ") } && n !in toChoose && n !in notFound }
-            if (rest.isNotEmpty()) append("\nNie znalazłem: ${rest.joinToString()} — zeskanuj kod, dodaj ręcznie albo pomiń.")
+            if (rest.isNotEmpty()) append("\nNie znaleziono: ${rest.joinToString()} — zeskanuj kod, dodaj ręcznie albo pomiń.")
             stop?.let { append("\n$it") }
             if (attribution.isNotBlank()) append("\n$attribution")
         }
@@ -333,7 +333,7 @@ class KitchenChatController(
         refresh()
     }
 
-    /** „Potwierdziłem z opakowaniem”: liczby produktu zgadzają się z opakowaniem — znika „do potwierdzenia” (jedno stuknięcie). */
+    /** „Potwierdzone z opakowaniem”: liczby produktu zgadzają się z opakowaniem — znika „do potwierdzenia” (jedno stuknięcie). */
     suspend fun confirmProduct(productId: Long) {
         val ok = session.catalog.confirmProduct(productId)
         notice(if (ok) "Oznaczono jako potwierdzone z opakowaniem." else "Nie ma już takiego produktu.", if (ok) NoticeLevel.OK else NoticeLevel.ERROR)

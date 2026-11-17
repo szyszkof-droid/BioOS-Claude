@@ -70,7 +70,7 @@ import com.bioos.ui.products.BarcodeScanner
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-private const val CODE_MARKER = "Co zrobiłem w szkicu:"
+private const val CODE_MARKER = "Zmiany w szkicu:"
 
 private fun fmt(v: Double): String = if (Math.abs(v - Math.round(v)) < 0.05) Math.round(v).toString() else String.format(Locale.forLanguageTag("pl-PL"), "%.1f", v)
 
@@ -377,7 +377,7 @@ private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx
                             if (!l.known) Text("NIEZNANY PRODUKT — bez wartości odżywczych (zeskanuj kod albo dodaj z etykiety)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                             if (l.product != null && !l.product.confirmed) {
                                 Text("do potwierdzenia — dane ${com.bioos.domain.products.ProductSource.label(l.product.source)} (niesprawdzone z opakowaniem)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
-                                TextButton(onClick = { scope.launch { c.confirmProduct(l.product.id) } }, enabled = !ui.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("Potwierdziłem z opakowaniem") }
+                                TextButton(onClick = { scope.launch { c.confirmProduct(l.product.id) } }, enabled = !ui.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("Potwierdzone z opakowaniem") }
                             }
                             l.excludedBy?.let { Text("wykluczony (${it.kind}: ${it.term})", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error) }
                         }

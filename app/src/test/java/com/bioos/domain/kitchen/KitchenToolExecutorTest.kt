@@ -51,7 +51,7 @@ class KitchenToolExecutorTest {
         e.executor.execute(ToolCall.AddIngredient("twarożek zielony", grams(150.0)))
         e.catalog.products += Kit.product(20, "Twarożek zielony", n = Kit.cottage)
         val r = e.executor.execute(ToolCall.AddIngredient("twarożek zielony", Quantity())) as ToolResult.Ok
-        assertTrue(r.message, "Przypisałem" in r.message)
+        assertTrue(r.message, "przypisany" in r.message)
         assertEquals(listOf(20L to 150.0), e.drafts.draft.ingredients.map { it.productId to it.grams }) // bez duplikatu, gramy zachowane
     }
 

@@ -21,6 +21,14 @@ import kotlin.math.roundToInt
  * Kalorie zmienia istniejący silnik adaptacyjnego TDEE (przez naddatek/deficyt), objętość — istniejący planer objętości.
  */
 object WeeklyCorrection {
+    /**
+     * Informacja w opisie raportu: waga zmienia się z przyczyn niezwiązanych z tkanką (woda, zawartość jelit, sól, węglowodany, sen, stres, ćwiczenia, u części osób
+     * faza cyklu). Dlatego każda zmiana opiera się na trendzie z min. 2 tygodni, nie na pojedynczych odczytach. Aplikacja nie śledzi cyklu.
+     */
+    const val FLUCTUATION_NOTE =
+        "Waga może zmieniać się o kilka dziesiątych kilograma z dnia na dzień, a w ciągu tygodni nawet o kilka kilogramów, " +
+            "z przyczyn niezwiązanych z tkanką (woda, zawartość jelit, sól, sen, stres, trening). Dlatego liczy się trend z co najmniej 2 tygodni, a nie pojedyncze odczyty."
+
 
     private val PL = Locale.forLanguageTag("pl-PL")
     private fun n1(v: Double) = String.format(PL, "%.1f", v)

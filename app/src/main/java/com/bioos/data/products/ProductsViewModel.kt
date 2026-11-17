@@ -27,7 +27,7 @@ fun interface LabelPhotoReader {
 data class ProductEditor(
     val form: ProductForm,
     val labelText: String = "",
-    /** Użytkownik zaznaczył „sprawdziłem liczby z opakowaniem” — bez tego zapis jest zablokowany (także w repozytorium). */
+    /** Użytkownik zaznaczył „liczby sprawdzone z opakowaniem” — bez tego zapis jest zablokowany (także w repozytorium). */
     val confirmed: Boolean = false,
     val errors: List<String> = emptyList(),
     /** Ostrzeżenia z odczytu etykiety i walidacji (nie blokują). */
@@ -114,7 +114,7 @@ class ProductsViewModel(
     /** „Dodaj” przy wyniku z internetu: zapis jako niepotwierdzony (OFF); istniejącego produktu o tym kodzie nie ruszamy. */
     fun addOnline(p: ProductData) = viewModelScope.launch {
         val msg = when (val r = repo.adoptOnline(p)) {
-            is AdoptResult.Added -> "Dodano „${r.product.displayName}” z Open Food Facts jako DO POTWIERDZENIA — sprawdź liczby z opakowaniem i dotknij „Sprawdziłem”."
+            is AdoptResult.Added -> "Dodano „${r.product.displayName}” z Open Food Facts jako DO POTWIERDZENIA — sprawdź liczby z opakowaniem i dotknij „Sprawdzone”."
             is AdoptResult.Existing -> "Masz już ten produkt: ${r.product.displayName} (bez zmian)."
             is AdoptResult.Rejected -> r.message
         }
@@ -153,10 +153,10 @@ class ProductsViewModel(
     fun parseLabelText() = editor { ed ->
         val parse = LabelTextParser.parse(ed.labelText)
         val found = listOf(parse.kcal, parse.proteinG, parse.fatG, parse.carbsG, parse.fiberG, parse.sodiumMg).any { it != null }
-        if (!found) ed.copy(errors = listOf("Nie znalazłem w tekście żadnych liczb (np. „kalorie 250, białko 12, tłuszcz 5, węglowodany 30”)."))
+        if (!found) ed.copy(errors = listOf("Nie znaleziono w tekście żadnych liczb (np. „kalorie 250, białko 12, tłuszcz 5, węglowodany 30”)."))
         else {
             val notes = parse.warnings.toMutableList()
-            if (parse.missingRequired.isNotEmpty()) notes += "Nie znalazłem: ${parse.missingRequired.joinToString()} — uzupełnij ręcznie."
+            if (parse.missingRequired.isNotEmpty()) notes += "Nie znaleziono: ${parse.missingRequired.joinToString()} — uzupełnij ręcznie."
             ed.copy(form = ed.form.withLabel(parse), confirmed = false, errors = emptyList(), warnings = notes)
         }
     }
@@ -171,7 +171,7 @@ class ProductsViewModel(
                 res.fold(
                     onSuccess = { r ->
                         val notes = r.parse.warnings.toMutableList()
-                        if (r.parse.missingRequired.isNotEmpty()) notes += "Nie odczytałem: ${r.parse.missingRequired.joinToString()} — uzupełnij ręcznie."
+                        if (r.parse.missingRequired.isNotEmpty()) notes += "Nie odczytano: ${r.parse.missingRequired.joinToString()} — uzupełnij ręcznie."
                         s.copy(busy = null, editor = ed?.copy(form = ed.form.withLabel(r.parse, r.name, r.brand), confirmed = false, errors = emptyList(), warnings = notes))
                     },
                     onFailure = { e ->

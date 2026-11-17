@@ -131,6 +131,7 @@ class CheckInService(
                     goal = profile.goal,
                     currentKcalOffset = AdaptiveCalories.effectiveOffset(profile, override, adaptiveMode = decision?.mode == CalorieMode.ADAPTIVE),
                     targetKcal = targets.kcal,
+                    kcalFloor = com.bioos.domain.profile.SexParams.kcalFloor(profile.sex),
                     kcalChangeAllowed = calories.kcalChangeAllowed(),
                     diet = diet, training = trainingAdherence,
                     strengthChangePct = strength.changePct, weakestGroup = strength.weakestGroup,

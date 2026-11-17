@@ -47,6 +47,16 @@ Z trzech czynników — HRV względem normy, sen i Twoja gotowość — aplikacj
 Progi: HRV 90/80/70% normy, sen 7/6/5 h, gotowość 7/5/3. To **podpowiedź** — plan w zakładce Siła nie zmienia się sam.
 Bez danych porannych aplikacja pokazuje plan bez zmian i mówi, że danych brakuje.
 
+## Płeć, bezpieczeństwo i wzory
+- **Płeć w profilu** (kobieta / mężczyzna / nie podaję) nie ma wartości domyślnej. Wpływa na: BMR (Mifflin-St Jeor: stała +5 dla mężczyzn, −161 dla kobiet, −78 = średnia dla „nie podaję” i braku wyboru — wynik jest wtedy przybliżony),
+  tętno maksymalne (kobiety: Gulati 206 − 0,88 × wiek; pozostali: Tanaka 208 − 0,7 × wiek; własne HRmax ma pierwszeństwo), dolną granicę kalorii i domyślną wielkość skoku ciężaru.
+  Wszystkie te progi są w jednym pliku: `domain/profile/SexParams.kt`.
+- **Profile sprzed tej funkcji** pokazują ekran „Uzupełnij profil” (wybór płci + „Rozumiem”). Do czasu wyboru cele kalorii są liczone ostrożnie ze średniej wzorów i opisane jako przybliżone.
+- **Bezpieczeństwo:** aplikacja nie jest przeznaczona dla osób w ciąży ani karmiących piersią — wtedy cele kalorii, makro i trening wymagają porady lekarza lub dietetyka. W onboardingu i w profilu jest to zastrzeżenie z polem „Rozumiem”.
+- **Małe skoki ciężaru** (1,25 kg zamiast 2,5 kg) dla ćwiczeń z hantlami i izolowanych: domyślnie włączone dla kobiet i osób zaawansowanych, do zmiany w profilu.
+- **Normy mikroelementów zależne od płci i wieku:** mechanizm jest gotowy (`MicroNormTable`), ale tabela jest PUSTA — normy muszą pochodzić z dokumentu źródłowego (np. polskie Normy żywienia albo DRI), a nie z pamięci. Do czasu załadowania źródła aplikacja nie pokazuje % norm.
+- Aplikacja nie śledzi cyklu. Waga zmienia się z powodów niezwiązanych z tkanką (woda, jelita, sól, sen, stres), dlatego każda zmiana opiera się na trendzie z co najmniej 2 tygodni (opis jest też w raporcie Check-inu).
+
 ## Tygodniowa Korekta (Check-in) — jak działa algorytm
 
 Raz w tygodniu (najlepiej w niedzielę, po pomiarach) aplikacja porównuje **trend wagi** (średnia ostatnich 7 dni z poprzednimi 7), **obwody**

@@ -24,7 +24,11 @@ data class ProfileDraft(
     val hrMax: String = "",
     val allergies: String = "",
     val wontEat: String = "",
-    val dislikes: String = ""
+    val dislikes: String = "",
+    /** null = niewybrana (brak płci domyślnej). */
+    val sex: Sex? = null,
+    val smallSteps: SmallStepsChoice = SmallStepsChoice.AUTO,
+    val safetyAck: Boolean = false
 ) {
     data class Result(val profile: UserProfile?, val errors: List<ValidationError>) {
         val isValid: Boolean get() = profile != null && errors.isEmpty()
@@ -61,6 +65,9 @@ data class ProfileDraft(
         val hrMaxV: Int? = if (hrMax.isBlank()) null
         else hrMax.trim().toIntOrNull().also { if (it == null) req(ProfileField.HR_MAX, "HRmax: podaj liczbę albo zostaw puste.") }
 
+        val sexV = sex.also { if (it == null) req(ProfileField.SEX, "Wybierz płeć (albo „Nie podaję”) — od tego zależy wzór na kalorie i tętno maksymalne.") }
+        if (!safetyAck) req(ProfileField.SAFETY_ACK, "Zaznacz „Rozumiem”: aplikacja nie jest przeznaczona dla ciąży ani karmienia piersią.")
+
         if (errors.isNotEmpty()) return Result(null, errors)
 
         val profile = UserProfile(
@@ -68,7 +75,9 @@ data class ProfileDraft(
             goal = goalV!!, paceKgPerWeek = paceV!!, experience = expV!!, trainingDays = daysV!!,
             priorities = prioritiesV!!, equipment = equipV!!, injuries = injuries.trim(), diet = dietV!!, lactoseFree = lactoseFree,
             maxCookMinutes = cookV!!, hrMaxBpm = hrMaxV,
-            allergies = FoodTerms.parse(allergies), wontEat = FoodTerms.parse(wontEat), dislikes = FoodTerms.parse(dislikes)
+            allergies = FoodTerms.parse(allergies), wontEat = FoodTerms.parse(wontEat), dislikes = FoodTerms.parse(dislikes),
+            sex = sexV, safetyAcknowledged = true,
+            smallStepsOverride = when (smallSteps) { SmallStepsChoice.AUTO -> null; SmallStepsChoice.ON -> true; SmallStepsChoice.OFF -> false }
         )
         val validation = ProfileValidation.validate(profile)
         return Result(if (validation.isEmpty()) profile else null, validation)
@@ -130,7 +139,10 @@ data class ProfileDraft(
             hrMax = p.hrMaxBpm?.toString() ?: "",
             allergies = FoodTerms.format(p.allergies),
             wontEat = FoodTerms.format(p.wontEat),
-            dislikes = FoodTerms.format(p.dislikes)
+            dislikes = FoodTerms.format(p.dislikes),
+            sex = p.sex,
+            smallSteps = when (p.smallStepsOverride) { null -> SmallStepsChoice.AUTO; true -> SmallStepsChoice.ON; false -> SmallStepsChoice.OFF },
+            safetyAck = p.safetyAcknowledged
         )
 
         private fun fmt(v: Float): String =

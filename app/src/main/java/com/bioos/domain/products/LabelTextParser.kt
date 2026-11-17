@@ -50,7 +50,7 @@ object LabelTextParser {
             val kj = first(KJ, t)
             if (kj != null) {
                 kcal = (kj / 4.184).roundToInt().toDouble()
-                warnings += "Podano tylko kJ — przeliczyłem na kcal (÷ 4,184). Sprawdź z opakowaniem."
+                warnings += "Podano tylko kJ — przeliczono na kcal (÷ 4,184). Sprawdź z opakowaniem."
             }
         }
         if (kcal == null) kcal = find(t, """(?:kalori\w*|energia|wartosc energetyczna)""")?.first
@@ -67,7 +67,7 @@ object LabelTextParser {
             find(t, """\bsol\w*""")?.let { (v, unit) ->
                 if (unit == "g" || unit == "") {
                     sodium = (v / 2.5) * 1000
-                    warnings += "Sód policzyłem z soli (sól ÷ 2,5) — to przybliżenie."
+                    warnings += "Sód policzony z soli (sól ÷ 2,5) — to przybliżenie."
                 }
             }
         }

@@ -509,6 +509,11 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
 28. Kroki dziś (`domain/steps/StepsTracker`): różnica odczytu czujnika względem zapisanej bazy — niezależnie od życia procesu, bez serwisu. Zmiana dnia bez działania aplikacji
     o północy i restart telefonu → podział proporcjonalny do czasu, wynik oznaczony „~”.
 
+29. Płeć (Room v21, `user_profile.sex`, NULL = nie wybrano — brak wartości domyślnej): Sex = KOBIETA/MĘŻCZYZNA/NIE PODAJĘ. Wzory i progi zależne od płci TYLKO w `domain/profile/SexParams`
+    (BMR: +5 / −161 / −78; HRmax: Gulati dla kobiet, Tanaka dla pozostałych; dolna granica kcal per płeć; małe skoki ciężaru). Profil bez płci lub bez „Rozumiem” (zastrzeżenie: ciąża/karmienie piersią)
+    pokazuje ekran „Uzupełnij profil”. Dolna granica kcal: OBECNIE 1800 dla wszystkich (bez zmian); propozycja osobnych wartości (K 1400 / M 1800 / nie podaję 1600) czeka na potwierdzenie użytkownika.
+    Normy mikro zależne od płci: mechanizm gotowy, tabela pusta do czasu dostarczenia źródła (nie wpisujemy norm z pamięci). Teksty UI bezosobowe („Zapisano”, nie „Zapisałem”) — pilnuje tego test.
+
 ## ANDROID 16 (SDK 36) — przegląd zmian zachowania pod nasze funkcje
 - Alarmy: bez zmian względem 14/15 (zgoda „Alarmy i przypomnienia” domyślnie cofnięta; flow z `canScheduleExactAlarms`). Receiver alarmu tylko pokazuje powiadomienie
   (nie startuje serwisu), więc ograniczenia startu FGS z tła nas nie dotyczą. NIEPEWNE: kwoty JobScheduler w 16 mogą opóźniać zapasowe zadanie WorkManager (stąd alarm jest ścieżką główną).

@@ -1,5 +1,7 @@
 package com.bioos.domain.nutrition
 
+import com.bioos.domain.profile.Sex
+import com.bioos.domain.profile.SexParams
 import kotlin.math.roundToInt
 
 /** Cel dietetyczny — wpływa na dobór białka/tłuszczu (g/kg). */
@@ -10,9 +12,9 @@ data class MacroTargets(val proteinG: Int, val fatG: Int, val carbsG: Int)
 /** Czyste funkcje (bez Androida) do obliczeń energetycznych. Liczy KOD, nie LLM. */
 object EnergyMath {
 
-    /** Mifflin-St Jeor dla mężczyzn (+5). */
-    fun mifflinBmrKcal(weightKg: Float, heightCm: Int, ageYears: Int): Int =
-        (10.0 * weightKg + 6.25 * heightCm - 5.0 * ageYears + 5.0).roundToInt()
+    /** Mifflin-St Jeor ze stałą zależną od płci ([SexParams.mifflinConstant]: +5 / −161; brak wyboru lub „nie podaję” = średnia). */
+    fun mifflinBmrKcal(weightKg: Float, heightCm: Int, ageYears: Int, sex: Sex?): Int =
+        (10.0 * weightKg + 6.25 * heightCm - 5.0 * ageYears + SexParams.mifflinConstant(sex)).roundToInt()
 
     /** Białko g/kg wg celu (zakresy ISSN: masa 1,6-2,2; redukcja 2,0-2,4). */
     fun proteinPerKg(goal: NutritionGoal): Float = when (goal) {

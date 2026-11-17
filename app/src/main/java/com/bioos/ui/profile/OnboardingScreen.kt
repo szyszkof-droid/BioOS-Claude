@@ -27,6 +27,11 @@ import com.bioos.domain.profile.ProfileDraft
 import com.bioos.domain.profile.ValidationError
 import kotlinx.coroutines.launch
 
+/** Zastrzeżenie dla ciąży i karmienia piersią — pokazywane z checkboxem „Rozumiem” (też w README). */
+const val PREGNANCY_NOTICE =
+    "Aplikacja nie jest przeznaczona dla osób w ciąży ani karmiących piersią. W takiej sytuacji cele kalorii, makro i trening wymagają " +
+        "porady lekarza lub dietetyka — nie korzystaj z wyliczeń aplikacji bez niej."
+
 const val DISCLAIMER_TEXT =
     "BioOS nie jest wyrobem medycznym i niczego nie diagnozuje. Liczby (kalorie, makro, obciążenia, strefy tętna) " +
         "to wyliczenia orientacyjne oparte na Twoich danych, a nie porada lekarska ani dietetyczna. " +

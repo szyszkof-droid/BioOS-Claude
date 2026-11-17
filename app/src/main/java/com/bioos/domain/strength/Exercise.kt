@@ -70,6 +70,13 @@ data class Exercise(
     val loadStepKg: Float = if (group.lowerBody) 5f else 2.5f
 
     val isBodyweight: Boolean get() = startBodyweightFraction == 0f
+
+    /**
+     * Skok ciężaru z uwzględnieniem ustawienia „małe skoki” z profilu: dla ćwiczeń z hantlami (poziom sprzętu hantle) i izolowanych
+     * [com.bioos.domain.profile.SexParams.SMALL_STEP_KG] (1,25 kg); pozostałe ćwiczenia zostają przy standardowym skoku.
+     */
+    fun loadStep(smallSteps: Boolean): Float =
+        if (smallSteps && (type == ExerciseType.ISOLATION || tier == EquipmentTier.DUMBBELLS)) com.bioos.domain.profile.SexParams.SMALL_STEP_KG else loadStepKg
 }
 
 /** Normalizacja nazw do porównań (małe litery, pojedyncze spacje). */

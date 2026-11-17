@@ -14,7 +14,8 @@ class ProfileDraftTest {
         experience = Experience.BEGINNER, trainingDays = 3,
         priorityStrength = 3, priorityZone2 = 1, priorityIntervals = 0, equipment = Equipment.HOME,
         injuries = " kolano ", diet = Diet.VEGETARIAN, lactoseFree = true, maxCookMinutes = "30",
-        hrMax = "", allergies = "Orzechy, jaja", wontEat = "", dislikes = "brokuły"
+        hrMax = "", allergies = "Orzechy, jaja", wontEat = "", dislikes = "brokuły",
+        sex = Sex.FEMALE, safetyAck = true
     )
 
     @Test fun `pusty formularz - wszystkie wybory wymagane, brak ukrytych domyslnych`() {

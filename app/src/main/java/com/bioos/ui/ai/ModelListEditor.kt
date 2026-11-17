@@ -81,7 +81,7 @@ fun ModelListEditor(
                 if (!voiceList && VoiceModels.looksVoice(typed)) {
                     // ostrzeżenie zamiast cichego przyjęcia: do czatu tekstowego takiego modelu nie wolno wybrać
                     onVoiceModelEntered(typed); input = ""; warning = true
-                    message = "Ten model („$typed”) działa tylko w trybie głosowym — nie użyję go do czatu tekstowego. Dodałem go do listy modeli głosowych."
+                    message = "Ten model („$typed”) działa tylko w trybie głosowym — nie będzie używany do czatu tekstowego. Dodano go do listy modeli głosowych."
                 } else when (val r = AiModelList.add(models, input)) {
                     is AiModelList.AddResult.Added -> { onChange(r.list, if (voiceList) selected else r.name); input = ""; warning = false; message = "Dodano „${r.name}”. Sprawdź go przyciskiem „Testuj połączenie”." }
                     is AiModelList.AddResult.Duplicate -> { onChange(r.list, if (voiceList) selected else r.name); input = ""; warning = false; message = "„${r.name}” już jest na liście — wybrano go." }

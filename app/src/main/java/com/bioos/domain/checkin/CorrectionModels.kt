@@ -76,7 +76,8 @@ data class CorrectionContext(
     val targetKcal: Int? = null,
     /** false = cel kcal zmieniono < 7 dni temu (zasada: raz na 7 dni). */
     val kcalChangeAllowed: Boolean = true,
-    val kcalFloor: Int = 1800,
+    /** Dolna granica kcal zależna od płci ([com.bioos.domain.profile.SexParams.kcalFloor]); korekta nigdy nie schodzi poniżej. */
+    val kcalFloor: Int = com.bioos.domain.profile.SexParams.kcalFloor(null),
     val diet: Adherence? = null,
     val training: Adherence? = null,
     /** Zmiana siły w 4 tyg. (−0,06 = −6%) i grupa z największym spadkiem. */

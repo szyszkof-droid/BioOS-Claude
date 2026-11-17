@@ -73,8 +73,17 @@ data class UserProfile(
     val hrMaxBpm: Int?,
     val allergies: List<String>,
     val wontEat: List<String>,
-    val dislikes: List<String>
+    val dislikes: List<String>,
+    /** null = jeszcze nie wybrano (profil sprzed tej funkcji) — NIE ma płci domyślnej, aplikacja wymusza wybór. */
+    val sex: Sex? = null,
+    /** null = automatycznie wg płci i doświadczenia ([SexParams.smallStepsDefault]); true/false = wybór użytkownika. */
+    val smallStepsOverride: Boolean? = null,
+    /** „Rozumiem”: aplikacja nie jest przeznaczona dla ciąży ani karmienia piersią (wymaga porady lekarza/dietetyka). */
+    val safetyAcknowledged: Boolean = false
 ) {
+    /** Profil wymaga uzupełnienia (płeć albo zastrzeżenie bezpieczeństwa) — aplikacja pokazuje ekran „uzupełnij profil”. */
+    val needsCompletion: Boolean get() = sex == null || !safetyAcknowledged
+
     fun nutritionGoal(): NutritionGoal = when (goal) {
         Goal.MASS -> NutritionGoal.GAIN
         Goal.CUT -> NutritionGoal.CUT

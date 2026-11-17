@@ -140,7 +140,7 @@ class TodayModule : BioModule {
                             if (med != null && med != config.restingBpm) {
                                 TextButton(onClick = {
                                     val updated = config.copy(restingBpm = med)
-                                    val (z2Min, z2Max) = HeartRateZones.zone2Karvonen(profile.ageYears, med, profile.hrMaxBpm)
+                                    val (z2Min, z2Max) = HeartRateZones.zone2Karvonen(profile.ageYears, med, profile.hrMaxBpm, profile.sex)
                                     configRepo.updateConfig(updated.copy(zone2MinBpm = z2Min, zone2MaxBpm = z2Max))
                                     show("Tętno spoczynkowe w ustawieniach: $med BPM, strefa 2 przeliczona ($z2Min–$z2Max).", false)
                                 }) { Text("Użyj $med BPM w strefach (teraz: ${config.restingBpm})") }

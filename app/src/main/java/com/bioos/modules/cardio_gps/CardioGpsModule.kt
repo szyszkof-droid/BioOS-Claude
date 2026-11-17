@@ -108,7 +108,7 @@ class CardioGpsModule : BioModule {
         val totalDistanceMeters = remember(points) { computeTotalDistance(points) }
         val isFresh = hr.isFresh(nowMs)
         val liveBpm = if (isFresh) hr.bpm else null
-        val (karvonenMin, karvonenMax) = HeartRateZones.zone2Karvonen(profile.ageYears, config.restingBpm, profile.hrMaxBpm)
+        val (karvonenMin, karvonenMax) = HeartRateZones.zone2Karvonen(profile.ageYears, config.restingBpm, profile.hrMaxBpm, profile.sex)
 
         val mapView = remember {
             MapView(context).apply {

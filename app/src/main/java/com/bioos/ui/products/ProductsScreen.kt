@@ -169,7 +169,7 @@ fun ProductsScreen(
                     items(o.products, key = { "online-${it.barcode}" }) { p -> OnlineProductCard(p, onAdd = { vm.addOnline(p) }) }
                     item { Text(o.attribution + if (o.fromCache) " (z pamięci podręcznej)" else "", style = MaterialTheme.typography.labelSmall) }
                 }
-                is com.bioos.data.products.OnlineResult.NoHits -> item { Text("Nic nie znalazłem w internecie dla „${ui.query.trim()}”. Dodaj produkt z etykiety albo zeskanuj kod.", style = MaterialTheme.typography.bodyMedium) }
+                is com.bioos.data.products.OnlineResult.NoHits -> item { Text("Nic nie znaleziono w internecie dla „${ui.query.trim()}”. Dodaj produkt z etykiety albo zeskanuj kod.", style = MaterialTheme.typography.bodyMedium) }
                 is com.bioos.data.products.OnlineResult.RateLimited -> item { Text("Limit zapytań do Open Food Facts — spróbuj za ${o.retryAfterSec} s.", color = MaterialTheme.colorScheme.error) }
                 is com.bioos.data.products.OnlineResult.Failed -> item { Text(o.message, color = MaterialTheme.colorScheme.error) }
                 com.bioos.data.products.OnlineResult.Disabled, com.bioos.data.products.OnlineResult.NotAsked -> Unit
@@ -244,7 +244,7 @@ private fun ProductCard(p: ProductData, onEdit: () -> Unit, onDelete: () -> Unit
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = onEdit) { Text("Edytuj") }
-                if (unconfirmed) OutlinedButton(onClick = onConfirm) { Text("Sprawdziłem") }
+                if (unconfirmed) OutlinedButton(onClick = onConfirm) { Text("Sprawdzone") }
                 TextButton(onClick = onDelete) { Text("Usuń") }
             }
         }
@@ -329,7 +329,7 @@ private fun ProductEditorScreen(vm: ProductsViewModel, ed: com.bioos.data.produc
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = ed.confirmed, onCheckedChange = vm::setConfirmed)
-            Text("Sprawdziłem liczby z opakowaniem (wartości na 100 g)", modifier = Modifier.weight(1f))
+            Text("Liczby sprawdzone z opakowaniem (wartości na 100 g)", modifier = Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = vm::save, enabled = ed.confirmed) { Text("Zapisz produkt") }

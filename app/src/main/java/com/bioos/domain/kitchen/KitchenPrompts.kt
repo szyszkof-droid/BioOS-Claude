@@ -17,7 +17,7 @@ object KitchenPrompts {
         appendLine("6. Nic nie trafia do dziennika bez potwierdzenia użytkownika. Narzędzia zapisz_danie i zapisz_posilek tylko PROSZĄ o potwierdzenie — zapis robi użytkownik przyciskiem w aplikacji.")
         appendLine("7. „Co jeśli X zamiast Y” = narzędzie podmien_skladnik (zastosuj tylko, gdy użytkownik zdecydował). Różnicę liczy aplikacja.")
         appendLine("8. Gdy użytkownik poda wagę jednej sztuki („jedno jajko to 55 g”), zapisz ją narzędziem ustaw_wage_sztuki.")
-        appendLine("9. W odpowiedzi zawsze napisz krótko, co dodałeś do szkicu i co zignorowałeś.")
+        appendLine("9. W odpowiedzi zawsze napisz krótko, co dodano do szkicu i co zignorowano.")
         if (exclusions.isNotEmpty()) {
             appendLine()
             appendLine("WYKLUCZENIA użytkownika (nie proponuj tych produktów; aplikacja i tak je blokuje): " + exclusions.joinToString("; ") { "${it.kind}: ${it.term}" } + ".")

@@ -134,7 +134,7 @@ class KitchenBrain(
                 BioLog.e("Odpowiedź AI w Kuchni Live nie jest poprawnym JSON-em: ${parsed.reason}")
                 val plan2 = RuleFallback.parse(userText)
                 ModelReply(
-                    "Nie udało się odczytać odpowiedzi AI, więc użyłem prostych reguł: rozpoznaję tylko listę składników z ilościami.",
+                    "Nie udało się odczytać odpowiedzi AI, więc użyto prostych reguł: rozpoznawana jest tylko lista składników z ilościami.",
                     plan2.calls.map { ParsedCall.Ok(it as ToolCall) }, plan2.ignored
                 )
             }
@@ -144,7 +144,7 @@ class KitchenBrain(
         return withContext(NonCancellable) {
             val lines = reply.calls.map { call ->
                 when (call) {
-                    is ParsedCall.Invalid -> ActionLine("pominięte", "Invalid", "Pominąłem polecenie „${call.name}”: ${call.reason}.")
+                    is ParsedCall.Invalid -> ActionLine("pominięte", "Invalid", "Pominięto polecenie „${call.name}”: ${call.reason}.")
                     is ParsedCall.Ok -> runCatching { session.executor.execute(call.call) }.fold(
                         onSuccess = { ActionLine(call.call::class.simpleName.orEmpty(), it::class.simpleName.orEmpty(), it.message, call.call, it) },
                         onFailure = { BioLog.e("Błąd wykonania narzędzia", it); ActionLine(call.call::class.simpleName.orEmpty(), "Error", "Nie udało się wykonać polecenia (${it.message}).", call.call) }
@@ -173,11 +173,11 @@ class KitchenBrain(
 
     private fun compose(replyText: String, lines: List<ActionLine>, ignored: List<String>): String = buildString {
         if (replyText.isNotBlank()) { appendLine(replyText.trim()); appendLine() }
-        appendLine("Co zrobiłem w szkicu:")
+        appendLine("Zmiany w szkicu:")
         // brakujące produkty to JEDEN wiersz (szczegóły i akcje są na karcie „Brakujące produkty”), a nie osobny komunikat przy każdym
         val missing = lines.filter { (it.result as? ToolResult.UnknownProduct)?.addedAsUnknown == true }
         val rest = lines.filterNot { it in missing }
-        if (lines.isEmpty()) appendLine("• nic nie zmieniałem") else rest.forEach { appendLine("• ${it.message}") }
+        if (lines.isEmpty()) appendLine("• bez zmian") else rest.forEach { appendLine("• ${it.message}") }
         if (missing.isNotEmpty()) appendLine("• Brakuje w bazie (${missing.size}): ${missing.joinToString { (it.result as ToolResult.UnknownProduct).name }} — dodane jako nieznane; zobacz kartę „Brakujące produkty”.")
         appendLine()
         append(if (ignored.isEmpty()) "Zignorowane: nic." else "Zignorowane: " + ignored.joinToString("; ") { "„$it”" })

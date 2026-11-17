@@ -19,7 +19,7 @@ object AiModelList {
     fun add(list: List<String>, raw: String): AddResult {
         val name = raw.trim()
         if (name.isEmpty()) return AddResult.Invalid("Wpisz nazwę modelu dokładnie tak, jak podaje ją dostawca.")
-        if (name.any { it.isWhitespace() }) return AddResult.Invalid("Nazwa modelu nie może zawierać spacji — sprawdź, czy nie wkleiłeś/aś czegoś więcej.")
+        if (name.any { it.isWhitespace() }) return AddResult.Invalid("Nazwa modelu nie może zawierać spacji — sprawdź, czy nie wklejono czegoś więcej.")
         if (name.length > MAX_LENGTH) return AddResult.Invalid("Nazwa modelu jest za długa (maks. $MAX_LENGTH znaków).")
         val existing = list.firstOrNull { it.equals(name, ignoreCase = true) }
         if (existing != null) return AddResult.Duplicate(list, existing)

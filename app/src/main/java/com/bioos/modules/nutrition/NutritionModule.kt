@@ -201,7 +201,7 @@ class NutritionModule : BioModule {
                             extractedIngredients = res.cleanedIngredients
                             extractedWeightG = res.totalWeightGrams.toString()
                             loadingMeal = false
-                            val summarySpeech = "Wyłuskałem: ${res.cleanedIngredients}. Razem ${res.calories} kilokalorii. Wybierz na ekranie czy dodać jako zjedzony posiłek czy zapisać jako danie."
+                            val summarySpeech = "Wyłuskano: ${res.cleanedIngredients}. Razem ${res.calories} kilokalorii. Wybierz na ekranie czy dodać jako zjedzony posiłek czy zapisać jako danie."
                             statusMessage = summarySpeech
                             voiceCue.speakCue(summarySpeech, enabled = true, minIntervalMs = 200L)
                         }

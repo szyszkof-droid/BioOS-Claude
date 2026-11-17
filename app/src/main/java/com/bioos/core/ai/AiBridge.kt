@@ -164,9 +164,9 @@ class AiBridge(private val providers: AiProviders = AiProviders()) {
         // 1. Szybka nawigacja głosowa po aktywnym przepisie + komenda zamknięcia przepisu
         if (currentRecipeSteps.isNotEmpty()) {
             if (listOf("zamknij przepis", "koniec przepisu", "wyczyść przepis", "wyczysc przepis", "anuluj przepis").any { it in lower }) {
-                return@withContext KitchenTurnOutcome("Zamknąłem przepis. Wracam do zwykłego nasłuchu w kuchni.", currentPotIngredients, emptyList(), 0)
+                return@withContext KitchenTurnOutcome("Przepis zamknięty. Powrót do zwykłego nasłuchu w kuchni.", currentPotIngredients, emptyList(), 0)
             }
-            if (listOf("co dalej", "dalej", "następny krok", "nastepny krok", "przygotowałem", "przygotowalem", "gotowe", "zrobiłem", "zrobilem", "kolejny krok").any { it in lower }) {
+            if (listOf("co dalej", "dalej", "następny krok", "nastepny krok", "przygotowałem", "przygotowałam", "przygotowalem", "gotowe", "zrobiłem", "zrobiłam", "zrobilem", "kolejny krok").any { it in lower }) {
                 val nextIdx = currentStepIdx + 1
                 return@withContext if (nextIdx < currentRecipeSteps.size) {
                     val stepText = currentRecipeSteps[nextIdx]

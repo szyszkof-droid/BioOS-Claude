@@ -70,7 +70,7 @@ fun H9Card(bus: BioEventBus) {
                 color = when (battery.level) { BatteryReminder.Level.OVERDUE -> MaterialTheme.colorScheme.error; BatteryReminder.Level.SOON -> YELLOW; else -> GRAY }
             )
             TextButton(onClick = { H9Battery.markChanged(context); tick++; message = "Zapisano: bateria wymieniona dzisiaj. Przypomnę za ok. 12 miesięcy." }) {
-                Text(if (battery.level == BatteryReminder.Level.UNKNOWN) "Ustaw: wymieniłem/am dziś" else "Wymieniłem/am baterię dzisiaj")
+                Text(if (battery.level == BatteryReminder.Level.UNKNOWN) "Ustaw: bateria wymieniona dziś" else "Bateria wymieniona dzisiaj")
             }
         }
     }

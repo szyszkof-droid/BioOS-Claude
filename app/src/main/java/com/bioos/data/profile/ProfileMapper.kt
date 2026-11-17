@@ -34,7 +34,10 @@ object ProfileMapper {
         updatedAtMs = nowMs,
         priorityStrength = p.priorities.strength,
         priorityZone2 = p.priorities.zone2,
-        priorityIntervals = p.priorities.intervals
+        priorityIntervals = p.priorities.intervals,
+        sex = p.sex?.name,
+        smallStepsOverride = p.smallStepsOverride,
+        safetyAck = p.safetyAcknowledged
     )
 
     fun toExclusions(p: UserProfile): List<FoodExclusionEntity> =
@@ -70,7 +73,10 @@ object ProfileMapper {
             hrMaxBpm = e.hrMaxBpm,
             allergies = terms(ExclusionKind.ALLERGY),
             wontEat = terms(ExclusionKind.WONT_EAT),
-            dislikes = terms(ExclusionKind.DISLIKE)
+            dislikes = terms(ExclusionKind.DISLIKE),
+            sex = e.sex?.let { enumOrNull<com.bioos.domain.profile.Sex>(it) }, // nieznana wartość = jak brak wyboru (wymusi uzupełnienie)
+            smallStepsOverride = e.smallStepsOverride,
+            safetyAcknowledged = e.safetyAck
         )
     }
 

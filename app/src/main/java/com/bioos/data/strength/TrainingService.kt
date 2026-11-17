@@ -204,7 +204,7 @@ class TrainingService(
         return WorkoutBuilder.build(
             plan = stored.plan, dayIndex = dayIndex, experience = profile.experience,
             strengthPriority = profile.priorities.strength, week = week, bodyWeightKg = profile.weightKg,
-            adjustments = _adjustments.value,
+            adjustments = _adjustments.value, smallSteps = com.bioos.domain.profile.SexParams.smallStepsEnabled(profile),
             history = { id -> history[id].orEmpty() }
         )
     }
@@ -217,7 +217,7 @@ class TrainingService(
         val exercise = ref.exercise
         val deload = week?.isDeload == true
         return if (exercise != null) {
-            com.bioos.domain.strength.DoubleProgression.next(exercise, history, profile?.weightKg ?: 80f, deload)
+            com.bioos.domain.strength.DoubleProgression.next(exercise, history, profile?.weightKg ?: 80f, deload, profile?.let { com.bioos.domain.profile.SexParams.smallStepsEnabled(it) } ?: false)
         } else {
             com.bioos.domain.strength.DoubleProgression.next(com.bioos.domain.strength.ProgressionSpec.CUSTOM, history, deload)
         }

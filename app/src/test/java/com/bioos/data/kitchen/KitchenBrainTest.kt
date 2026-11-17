@@ -86,7 +86,7 @@ class KitchenBrainTest {
         assertEquals(listOf(4L to 200.0, 6L to 10.0, 7L to 100.0), draft.ingredients.map { it.productId to it.grams }) // jajek jeszcze nie ma
         assertTrue(draft.ingredients.none { it.name.contains("łazienk", ignoreCase = true) })
         assertTrue(r.assistantText, "Zignorowane: „Umyłeś już łazienkę?”" in r.assistantText)
-        assertTrue(r.assistantText, "Dodałem do szkicu: Serek wiejski naturalny (Piątnica) 200 g" in r.assistantText)
+        assertTrue(r.assistantText, "Dodano do szkicu: Serek wiejski naturalny (Piątnica) 200 g" in r.assistantText)
         assertTrue(r.assistantText, "Ile gramów waży jedna sztuka" in r.assistantText)
         assertTrue(w.writer.meals.isEmpty() && w.writer.dishes.isEmpty())
     }
@@ -144,7 +144,7 @@ class KitchenBrainTest {
         w.llm.reply(json("Cześć! Co dziś gotujemy?"))
         val r = brain.send(id, "cześć")
         assertTrue(w.draft(id).ingredients.isEmpty() && w.writer.meals.isEmpty() && w.writer.dishes.isEmpty())
-        assertTrue(r.assistantText, "nic nie zmieniałem" in r.assistantText && "Zignorowane: nic." in r.assistantText)
+        assertTrue(r.assistantText, "bez zmian" in r.assistantText && "Zignorowane: nic." in r.assistantText)
     }
 
     @Test fun `model prosi o zapis - dziennik bez zmian do czasu potwierdzenia z UI`() = runBlocking {
@@ -170,7 +170,7 @@ class KitchenBrainTest {
         val w = World(); val brain = w.newBrain(); val id = w.newConversation()
         w.llm.reply(json("OK", listOf(act("usun_dziennik"))))
         val r = brain.send(id, "usuń dziennik")
-        assertTrue(r.assistantText, "Pominąłem polecenie" in r.assistantText)
+        assertTrue(r.assistantText, "Pominięto polecenie" in r.assistantText)
     }
 
     // ---------- wykluczenia ----------
@@ -301,7 +301,7 @@ class KitchenBrainTest {
         w.llm.reply(json("OK", listOf(act("dodaj_skladnik", """{"produkt":"ryż","gramy":100}""")), listOf("pytanie domownika")))
         brain.send(id, "100 g ryżu")
         val details = w.repo().messages(id).last { it.role == ChatRole.ASSISTANT }.detailsJson!!
-        assertTrue(details, "pytanie domownika" in details && "Dodałem do szkicu" in details && "\"fallback\":false" in details)
+        assertTrue(details, "pytanie domownika" in details && "Dodano do szkicu" in details && "\"fallback\":false" in details)
     }
 
     @Test fun `wynik tury niesie strukturalne wyniki akcji, surowa odpowiedz i liczbe usunietych fragmentow`() = runBlocking {

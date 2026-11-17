@@ -28,7 +28,8 @@ val ProfileDraftSaver = listSaver<ProfileDraft, Any>(
             d.experience?.name ?: "", d.trainingDays ?: 0, d.equipment?.name ?: "", d.injuries,
             d.diet?.name ?: "", d.lactoseFree, d.maxCookMinutes, d.hrMax,
             d.allergies, d.wontEat, d.dislikes,
-            d.priorityStrength ?: -1, d.priorityZone2 ?: -1, d.priorityIntervals ?: -1
+            d.priorityStrength ?: -1, d.priorityZone2 ?: -1, d.priorityIntervals ?: -1,
+            d.sex?.name ?: "", d.smallSteps.name, d.safetyAck
         )
     },
     restore = { l ->
@@ -52,7 +53,10 @@ val ProfileDraftSaver = listSaver<ProfileDraft, Any>(
             dislikes = l[16] as String,
             priorityStrength = (l[17] as Int).takeIf { it >= 0 },
             priorityZone2 = (l[18] as Int).takeIf { it >= 0 },
-            priorityIntervals = (l[19] as Int).takeIf { it >= 0 }
+            priorityIntervals = (l[19] as Int).takeIf { it >= 0 },
+            sex = com.bioos.domain.profile.Sex.entries.firstOrNull { it.name == l[20] },
+            smallSteps = com.bioos.domain.profile.SmallStepsChoice.entries.firstOrNull { it.name == l[21] } ?: com.bioos.domain.profile.SmallStepsChoice.AUTO,
+            safetyAck = l[22] as Boolean
         )
     }
 )

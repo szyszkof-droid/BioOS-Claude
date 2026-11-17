@@ -131,7 +131,7 @@ class DefaultKitchenToolExecutor(
 
     private suspend fun search(call: ToolCall.SearchProduct): ToolResult =
         when (val r = ProductResolver.resolve(call.query, products(), exclusions())) {
-            is Resolution.Resolved -> ToolResult.Found("Znalazłem w bazie: ${disp(r.product)}.", r.product)
+            is Resolution.Resolved -> ToolResult.Found("Znaleziono w bazie: ${disp(r.product)}.", r.product)
             is Resolution.Ambiguous -> ToolResult.Ambiguous("Pasuje kilka produktów: ${r.candidates.joinToString { disp(it) }}. Który masz na myśli?", r.candidates)
             is Resolution.Excluded -> ToolResult.Excluded(ExclusionFilter.message(r.name, r.exclusion), r.exclusion)
             Resolution.Unknown -> ToolResult.UnknownProduct(unknownText(call.query), call.query, addedAsUnknown = false)
@@ -146,7 +146,7 @@ class DefaultKitchenToolExecutor(
         val draft = drafts.load()
         when (val r = resolveWith(call.product, call.productId, all)) {
             is Resolution.Excluded -> return ToolResult.Excluded(ExclusionFilter.message(r.name, r.exclusion), r.exclusion)
-            is Resolution.Ambiguous -> return ToolResult.Ambiguous("„${call.product}”: pasuje kilka produktów — ${r.candidates.joinToString { disp(it) }}. Który dodać? Niczego jeszcze nie dodałem.", r.candidates)
+            is Resolution.Ambiguous -> return ToolResult.Ambiguous("„${call.product}”: pasuje kilka produktów — ${r.candidates.joinToString { disp(it) }}. Który dodać? Nic jeszcze nie zostało dodane.", r.candidates)
             Resolution.Unknown -> {
                 // drabina: własne → baza startowa → zapisane z internetu (to już sprawdził resolver) → internet po nazwie (jeśli włączony) → ręcznie
                 when (val on = catalog.searchOnline(call.product)) {
@@ -157,7 +157,7 @@ class DefaultKitchenToolExecutor(
                             if (adopted != null) return addResolved(adopted, call, draft, fromWeb = true)
                         } else if (usable.size > 1) {
                             return ToolResult.AmbiguousOnline(
-                                "„${call.product}”: nie mam tego u Ciebie, a w internecie pasuje kilka produktów. Wybierz właściwy — zapiszę go jako DO POTWIERDZENIA. Niczego jeszcze nie dodałem.",
+                                "„${call.product}”: nie mam tego u Ciebie, a w internecie pasuje kilka produktów. Wybierz właściwy — zapiszę go jako DO POTWIERDZENIA. Nic jeszcze nie zostało dodane.",
                                 usable.take(ProductResolver.MAX_CANDIDATES), on.attribution
                             )
                         }
@@ -196,16 +196,16 @@ class DefaultKitchenToolExecutor(
         val msg: String
         if (waiting >= 0) {
             list[waiting] = IngredientRef(p.id, p.name, grams)
-            msg = "Przypisałem produkt „${disp(p)}” do składnika ${fmt(grams)} g, który czekał w szkicu."
+            msg = "Produkt „${disp(p)}” przypisany do składnika ${fmt(grams)} g, który czekał w szkicu."
         } else if (existing >= 0) {
             list[existing] = list[existing].copy(grams = list[existing].grams + grams)
-            msg = "Dodałem jeszcze ${fmt(grams)} g: ${disp(p)} (razem ${fmt(list[existing].grams)} g)."
+            msg = "Dodano jeszcze ${fmt(grams)} g: ${disp(p)} (razem ${fmt(list[existing].grams)} g)."
         } else {
             list += IngredientRef(p.id, p.name, grams)
-            msg = "Dodałem do szkicu: ${disp(p)} ${fmt(grams)} g."
+            msg = "Dodano do szkicu: ${disp(p)} ${fmt(grams)} g."
         }
         drafts.save(draft.copy(ingredients = list))
-        val web = if (fromWeb) " Znalazłem w internecie (Open Food Facts) — DO POTWIERDZENIA z opakowaniem." else ""
+        val web = if (fromWeb) " Znaleziono w internecie (Open Food Facts) — DO POTWIERDZENIA z opakowaniem." else ""
         return ToolResult.Ok(msg + web + extraWarn(p), draftChanged = true)
     }
 
@@ -219,7 +219,7 @@ class DefaultKitchenToolExecutor(
         val p = all.firstOrNull { it.id == call.productId } ?: return ToolResult.Rejected("Nie ma już takiego produktu w bazie.")
         ExclusionFilter.matchProduct(p, exclusions())?.let { return ToolResult.Excluded(ExclusionFilter.message(p.displayName, it), it) }
         drafts.save(draft.copy(ingredients = draft.ingredients.mapIndexed { i, r -> if (i == idx) IngredientRef(p.id, p.name, r.grams) else r }))
-        return ToolResult.Ok("Przypisałem „${disp(p)}” do składnika „${ref.name}” (${fmt(ref.grams)} g)." + extraWarn(p), draftChanged = true)
+        return ToolResult.Ok("Przypisano „${disp(p)}” do składnika „${ref.name}” (${fmt(ref.grams)} g)." + extraWarn(p), draftChanged = true)
     }
 
     private fun extraWarn(p: ProductData) = if (!p.confirmed) " (dane tego produktu nie są jeszcze potwierdzone)" else ""
@@ -237,7 +237,7 @@ class DefaultKitchenToolExecutor(
         val idx = (m as LineMatch.One).index
         val removed = draft.ingredients[idx]
         drafts.save(draft.copy(ingredients = draft.ingredients.filterIndexed { i, _ -> i != idx }))
-        return ToolResult.Ok("Usunąłem ze szkicu: ${ev.lines[idx].name} ${fmt(removed.grams)} g.", draftChanged = true)
+        return ToolResult.Ok("Usunięto ze szkicu: ${ev.lines[idx].name} ${fmt(removed.grams)} g.", draftChanged = true)
     }
 
     private suspend fun change(call: ToolCall.ChangeAmount): ToolResult {
@@ -251,7 +251,7 @@ class DefaultKitchenToolExecutor(
         if (problem != null) return problem
         val old = draft.ingredients[idx].grams
         drafts.save(draft.copy(ingredients = draft.ingredients.mapIndexed { i, r -> if (i == idx) r.copy(grams = g!!) else r }))
-        return ToolResult.Ok("Zmieniłem ilość: ${line.name} z ${fmt(old)} g na ${fmt(g!!)} g.", draftChanged = true)
+        return ToolResult.Ok("Zmieniono ilość: ${line.name} z ${fmt(old)} g na ${fmt(g!!)} g.", draftChanged = true)
     }
 
     private suspend fun replace(call: ToolCall.ReplaceIngredient): ToolResult {
@@ -282,7 +282,7 @@ class DefaultKitchenToolExecutor(
         if (!call.apply) return ToolResult.Simulated("$text To tylko symulacja — szkic bez zmian.", sim, applied = false)
         drafts.save(draft.copy(ingredients = draft.ingredients.mapIndexed { i, r -> if (i == idx) IngredientRef(newP.id, newP.name, g) else r }))
         pending = null
-        return ToolResult.Simulated("$text Zastosowałem zamianę w szkicu.", sim, applied = true)
+        return ToolResult.Simulated("$text Zamiana zastosowana w szkicu.", sim, applied = true)
     }
 
     private suspend fun setPieceWeight(call: ToolCall.SetPieceWeight): ToolResult {
@@ -290,7 +290,7 @@ class DefaultKitchenToolExecutor(
         if (!call.grams.isFinite() || call.grams <= 0.0) return ToolResult.Rejected("Waga sztuki musi być większa od 0 g.")
         return when (val r = resolveWith(call.product, call.productId, products())) {
             is Resolution.Resolved -> catalog.setPieceWeight(r.product.id, call.grams).fold(
-                onSuccess = { ToolResult.Ok("Zapisałem przy produkcie ${disp(it)}: 1 sztuka = ${fmt(call.grams)} g.") },
+                onSuccess = { ToolResult.Ok("Zapisano przy produkcie ${disp(it)}: 1 sztuka = ${fmt(call.grams)} g.") },
                 onFailure = { ToolResult.Rejected(it.message ?: "Nie udało się zapisać wagi sztuki.") }
             )
             is Resolution.Ambiguous -> ToolResult.Ambiguous("Któremu produktowi zapisać wagę sztuki: ${r.candidates.joinToString { disp(it) }}?", r.candidates)
@@ -304,7 +304,7 @@ class DefaultKitchenToolExecutor(
         call.cookedWeightG?.let { if (!it.isFinite() || it <= 0.0 || it > MAX_GRAMS) return ToolResult.Rejected("Waga gotowego dania musi być większa od 0 g.") }
         call.portions?.let { if (it < 1 || it > MAX_PORTIONS) return ToolResult.Rejected("Liczba porcji: od 1 do $MAX_PORTIONS.") }
         drafts.save(draft.copy(name = call.name?.trim()?.ifEmpty { null } ?: draft.name, cookedWeightG = call.cookedWeightG ?: draft.cookedWeightG, portions = call.portions ?: draft.portions))
-        return ToolResult.Ok("Zaktualizowałem szkic.", draftChanged = true)
+        return ToolResult.Ok("Szkic zaktualizowany.", draftChanged = true)
     }
 
     // ---------- zapis: tylko prośba o potwierdzenie ----------
@@ -335,7 +335,7 @@ class DefaultKitchenToolExecutor(
         val desc = "Zapisać danie „$name” (${fmt(calc.weightG)} g): ${fmt(m.kcal)} kcal, B ${fmt(m.proteinG)} g, T ${fmt(m.fatG)} g, W ${fmt(m.carbsG)} g${notes(calc, ev)}?"
         val p = PendingAction.SaveDish(name, desc, draft.hashCode())
         pending = p
-        return ToolResult.NeedsConfirmation("$desc Potwierdź przyciskiem w aplikacji — niczego jeszcze nie zapisałem.", p)
+        return ToolResult.NeedsConfirmation("$desc Potwierdź przyciskiem w aplikacji — nic jeszcze nie zostało zapisane.", p)
     }
 
     private suspend fun requestSaveMeal(call: ToolCall.SaveMeal): ToolResult {
@@ -350,7 +350,7 @@ class DefaultKitchenToolExecutor(
         val grams = when {
             call.eatenGrams != null -> call.eatenGrams
             call.eatenPortions != null -> {
-                val n = draft.portions ?: return ToolResult.Rejected("Szkic nie ma podziału na porcje — podaj, ile gramów zjadłeś.")
+                val n = draft.portions ?: return ToolResult.Rejected("Szkic nie ma podziału na porcje — podaj, ile gramów zjedzono.")
                 if (!call.eatenPortions.isFinite() || call.eatenPortions <= 0.0 || call.eatenPortions > n) return ToolResult.Rejected("Liczba porcji: od 0 do $n.")
                 calc.weightG * call.eatenPortions / n
             }

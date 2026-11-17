@@ -2,7 +2,7 @@ package com.bioos.domain.profile
 
 enum class ProfileField {
     AGE, HEIGHT, WEIGHT, TARGET_WEIGHT, GOAL, PACE, EXPERIENCE, TRAINING_DAYS,
-    PRIORITIES, EQUIPMENT, INJURIES, DIET, COOK_MINUTES, HR_MAX, EXCLUSIONS
+    PRIORITIES, EQUIPMENT, INJURIES, DIET, COOK_MINUTES, HR_MAX, EXCLUSIONS, SEX, SAFETY_ACK
 }
 
 data class ValidationError(val field: ProfileField, val message: String)

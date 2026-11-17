@@ -249,4 +249,14 @@ object MigrationSql {
         "CREATE TABLE IF NOT EXISTS `kitchen_draft` (`conversationId` INTEGER NOT NULL, `name` TEXT NOT NULL, `ingredientsJson` TEXT NOT NULL, `cookedWeightG` REAL, `portions` INTEGER, `updatedAtMs` INTEGER NOT NULL, PRIMARY KEY(`conversationId`), FOREIGN KEY(`conversationId`) REFERENCES `kitchen_conversation`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
 
     )
+
+    /**
+     * 20 → 21 (płeć w profilu): `sex` i `smallStepsOverride` bez wartości (NULL = nie wybrano — NIE ustawiamy płci domyślnie),
+     * `safetyAck` = 0 (istniejący profil musi zaznaczyć „Rozumiem”). Definicje identyczne z `21.json`.
+     */
+    val V20_TO_V21: List<String> = listOf(
+        "ALTER TABLE `user_profile` ADD COLUMN `sex` TEXT",
+        "ALTER TABLE `user_profile` ADD COLUMN `smallStepsOverride` INTEGER",
+        "ALTER TABLE `user_profile` ADD COLUMN `safetyAck` INTEGER NOT NULL DEFAULT 0"
+    )
 }

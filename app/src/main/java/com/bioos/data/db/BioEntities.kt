@@ -169,7 +169,11 @@ data class UserProfileEntity(
     // Priorytety treningu 0–3 (dodane w v10; kolumny na końcu, bo ALTER TABLE ADD COLUMN dopisuje na końcu).
     @ColumnInfo(defaultValue = "2") val priorityStrength: Int = 2,
     @ColumnInfo(defaultValue = "1") val priorityZone2: Int = 1,
-    @ColumnInfo(defaultValue = "1") val priorityIntervals: Int = 1
+    @ColumnInfo(defaultValue = "1") val priorityIntervals: Int = 1,
+    // v21: płeć (NULL = jeszcze nie wybrano — bez wartości domyślnej), ustawienie małych skoków ciężaru (NULL = automatycznie), zastrzeżenie „Rozumiem”.
+    val sex: String? = null,
+    val smallStepsOverride: Boolean? = null,
+    @ColumnInfo(defaultValue = "0") val safetyAck: Boolean = false
 )
 
 /** Wykluczenia żywieniowe (alergie / nie jem / nie lubię) — twarde filtry dla kodu i LLM. */

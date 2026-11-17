@@ -94,7 +94,11 @@ fun BioOsRootApp(app: BioOsApp) {
             CircularProgressIndicator()
         }
         ProfileState.Missing -> OnboardingScreen(app.profileRepository, app.configRepository)
-        is ProfileState.Ready -> BioOsMainApp(app)
+        is ProfileState.Ready -> {
+            val p = (profileState as ProfileState.Ready).profile
+            // profile sprzed pola płci: wymuszamy wybór i zastrzeżenie, zanim aplikacja ruszy dalej
+            if (p.needsCompletion) com.bioos.ui.profile.CompleteProfileScreen(p, app.profileRepository) else BioOsMainApp(app)
+        }
     }
 }
 
@@ -542,7 +546,7 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository,
         // klucze: spacje i znaki nowej linii są usuwane od razu przy wklejeniu; ostrzeżenie, gdy klucz wygląda na innego dostawcę (zapis nie jest blokowany)
         fun cleanKey(v: String): String {
             val c = com.bioos.core.ai.ApiKeyCheck.clean(v)
-            keyNote = if (c != v) "Usunąłem spacje/znaki nowej linii z wklejonego klucza." else null
+            keyNote = if (c != v) "Usunięto spacje/znaki nowej linii z wklejonego klucza." else null
             return c
         }
         @Composable fun keyField(value: String, p: AiProvider, label: String, set: (String) -> Unit) {

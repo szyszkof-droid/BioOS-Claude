@@ -74,7 +74,7 @@ class RoomProductCatalog(
 class ServiceDishWriter(private val service: DishService) : DishWriter {
     override suspend fun saveDish(name: String, ingredients: List<IngredientRef>, cookedWeightG: Double?, portions: Int?): WriteOutcome =
         when (val r = service.saveDish(DishSpec(name, ingredients, cookedWeightG, portions))) {
-            is SaveDishResult.Saved -> WriteOutcome(true, "Zapisałem danie „$name”.", r.id)
+            is SaveDishResult.Saved -> WriteOutcome(true, "Zapisano danie „$name”.", r.id)
             is SaveDishResult.Unknown -> WriteOutcome(false, "Nie znam produktów: ${r.ingredients.joinToString()}.")
             is SaveDishResult.Rejected -> WriteOutcome(false, r.messages.joinToString(" "))
         }
@@ -82,12 +82,12 @@ class ServiceDishWriter(private val service: DishService) : DishWriter {
     override suspend fun logMeal(
         name: String, ingredients: List<IngredientRef>, cookedWeightG: Double?, portions: Int?, mealType: MealType, eatenGrams: Double?
     ): WriteOutcome = when (val r = service.logDraft(DishSpec(name, ingredients, cookedWeightG, portions), mealType, eatenGrams)) {
-        is LogMealResult.Logged -> WriteOutcome(true, "Zapisałem do dziennika (${mealType.label}): ${r.entry.description} — ${r.entry.kcal} kcal.", r.logId)
+        is LogMealResult.Logged -> WriteOutcome(true, "Zapisano do dziennika (${mealType.label}): ${r.entry.description} — ${r.entry.kcal} kcal.", r.logId)
         is LogMealResult.Rejected -> WriteOutcome(false, r.message)
     }
 
     override suspend fun undoMeal(logId: Long): WriteOutcome =
-        if (service.undoLog(logId)) WriteOutcome(true, "Cofnąłem zapis — wpis usunięty z dziennika.", logId)
+        if (service.undoLog(logId)) WriteOutcome(true, "Cofnięto zapis — wpis usunięty z dziennika.", logId)
         else WriteOutcome(false, "Nie mogę cofnąć tego wpisu (nie ma go już w dzienniku albo nie pochodzi z Kuchni Live).")
 }
 

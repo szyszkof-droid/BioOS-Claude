@@ -19,7 +19,7 @@ fun FetchedModelsSection(fetched: ModelCatalog.Fetched, current: List<String>, s
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Modele tekstowe dostępne na koncie (${fetched.chat.size})", style = MaterialTheme.typography.titleSmall)
             Text(
-                "Dotknij nazwy, żeby ją wybrać. Pominąłem ${fetched.hidden} pozycji, które nie służą do zwykłego czatu tekstowego (głosowe, obrazy, osadzenia, mowa).",
+                "Dotknij nazwy, żeby ją wybrać. Pominięto ${fetched.hidden} pozycji, które nie służą do zwykłego czatu tekstowego (głosowe, obrazy, osadzenia, mowa).",
                 style = MaterialTheme.typography.bodySmall, color = Color.Gray
             )
             if (fetched.chat.isEmpty()) Text("Dostawca nie zwrócił żadnego modelu tekstowego dla tego klucza.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)

@@ -19,7 +19,7 @@ interface ProductCatalog {
     suspend fun searchOnline(query: String): OnlineLookup = OnlineLookup.Off
     /** Zapis wybranego produktu z internetu jako „do potwierdzenia” (albo istniejącego o tym samym kodzie); null = nie udało się. */
     suspend fun adopt(product: ProductData): ProductData? = null
-    /** „Potwierdziłem z opakowaniem” — oznacza produkt jako sprawdzony. */
+    /** „Potwierdzone z opakowaniem” — oznacza produkt jako sprawdzony. */
     suspend fun confirmProduct(id: Long): Boolean = false
 }
 

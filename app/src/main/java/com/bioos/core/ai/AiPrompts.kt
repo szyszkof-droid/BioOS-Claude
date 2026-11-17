@@ -108,7 +108,7 @@ object AiPrompts {
 
     fun fullDayMenuSystem(modeLabel: String): String =
         "Jestes polskim dietetykiem sportowym. Wygeneruj kompletny jadlospis na caly dzien (4 posilki: Sniadanie, Obiad, Posilek potreningowy, Kolacja) w trybie: $modeLabel. " +
-            "Posilki musza byc normalne, smaczne kulinarnie (nie mieszaj miesa z owsianka!), proste do zrobienia w 10-15 minut i bogate w potas (3500mg), magnez (420mg), cynk (15mg) oraz selen (55ug). " +
+            "Posilki musza byc normalne, smaczne kulinarnie (nie mieszaj miesa z owsianka!), proste do zrobienia w 10-15 minut i bogate w potas, magnez, cynk oraz selen (bez podawania norm w mg/ug - normy zalezne od plci i wieku liczy aplikacja). " +
             "Zwroc WYLACZNIE czysty obiekt JSON z polami: " +
             "'shoppingList' (string z krotka lista zakupow na caly dzien) oraz 'meals' (tablica 4 obiektow, kazdy ma pola: slot, title, ingredients, calories, proteinG, fatG, carbsG, potassiumMg, magnesiumMg, zincMg, seleniumMcg)."
 

@@ -14,7 +14,7 @@ import kotlin.math.roundToInt
 object DailyTargets {
     const val ACTIVITY_FACTOR = 1.35
 
-    fun bmrKcal(p: UserProfile): Int = EnergyMath.mifflinBmrKcal(p.weightKg, p.heightCm, p.ageYears)
+    fun bmrKcal(p: UserProfile): Int = EnergyMath.mifflinBmrKcal(p.weightKg, p.heightCm, p.ageYears, p.sex)
 
     fun targetKcal(p: UserProfile, stepsToday: Int, calorieAdjustmentKcal: Int): Int {
         val neatAndBase = (bmrKcal(p) * ACTIVITY_FACTOR).roundToInt()

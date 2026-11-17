@@ -217,7 +217,7 @@ class AdaptiveCaloriesTest {
         // wzór 2268, dane 1500 (przycięte do 0,7 × 2268 = 1588), deficyt −500 → ok. 1156 → podniesione do 1800
         assertEquals(1800, d.targetKcal)
         assertTrue(d.text(), "Dolna granica bezpieczeństwa to 1800 kcal" in d.text())
-        assertTrue(d.targetKcal!! >= AdaptiveParams().floorKcal)
+        assertTrue(d.targetKcal!! >= AdaptiveParams().floorFor(cut.sex))
     }
 
     @Test fun `dolna granica jest parametrem`() {

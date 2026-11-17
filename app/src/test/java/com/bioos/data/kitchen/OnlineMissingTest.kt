@@ -146,8 +146,8 @@ class OnlineMissingTest {
         val q = s.questions.single() as Question.ChooseOnline
         assertEquals("kefir x", q.name); assertEquals(2, q.candidates.size)
         val summary = s.messages.last().text
-        assertTrue(summary, "DO POTWIERDZENIA" in summary && "Cottage cheese" in summary && "Nie znalazłem: skyr x" in summary && "Open Food Facts" in summary)
-        assertEquals(1, s.messages.count { it.text.startsWith("Szukałem") })
+        assertTrue(summary, "DO POTWIERDZENIA" in summary && "Cottage cheese" in summary && "Nie znaleziono: skyr x" in summary && "Open Food Facts" in summary)
+        assertEquals(1, s.messages.count { it.text.startsWith("Wyszukiwanie brakujących") })
         // szkic zaktualizowany bez kolejnego zapytania do AI; produkt z internetu oznaczony w szkicu
         assertEquals(1, s.unconfirmed.size); assertFalse(s.evaluation!!.calculation!!.allProductsConfirmed)
         assertFalse(s.canSaveMeal)

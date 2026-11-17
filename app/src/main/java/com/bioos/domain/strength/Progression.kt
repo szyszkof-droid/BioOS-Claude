@@ -45,8 +45,8 @@ data class ProgressionDecision(
 /** Parametry progresji ćwiczenia (z katalogu albo domyślne dla ćwiczenia własnego). */
 data class ProgressionSpec(val repRange: RepRange, val loadStepKg: Float, val startWeightKg: Float) {
     companion object {
-        fun of(e: Exercise, bodyWeightKg: Float) =
-            ProgressionSpec(e.repRange, e.loadStepKg, startWeight(e.startBodyweightFraction, bodyWeightKg))
+        fun of(e: Exercise, bodyWeightKg: Float, smallSteps: Boolean = false) =
+            ProgressionSpec(e.repRange, e.loadStep(smallSteps), startWeight(e.startBodyweightFraction, bodyWeightKg))
 
         /** Ćwiczenie własne: bez katalogu nie znamy ciężaru startowego (0 = użytkownik wpisuje sam). */
         val CUSTOM = ProgressionSpec(RepRange(6, 12), 2.5f, 0f)
@@ -70,8 +70,8 @@ object DoubleProgression {
 
     const val STALL_NOTICE_AFTER = 3
 
-    fun next(exercise: Exercise, history: List<SessionSets>, bodyWeightKg: Float, deload: Boolean = false): ProgressionDecision =
-        next(ProgressionSpec.of(exercise, bodyWeightKg), history, deload)
+    fun next(exercise: Exercise, history: List<SessionSets>, bodyWeightKg: Float, deload: Boolean = false, smallSteps: Boolean = false): ProgressionDecision =
+        next(ProgressionSpec.of(exercise, bodyWeightKg, smallSteps), history, deload)
 
     fun next(spec: ProgressionSpec, history: List<SessionSets>, deload: Boolean = false): ProgressionDecision {
         val range = spec.repRange
@@ -157,7 +157,7 @@ object DoubleProgression {
     /** „Czuję się słabiej”: −10% ciężaru na dziś, zaokrąglone do 0,5 kg (bez ruszania zapisanej rekomendacji). */
     fun feelWeakWeight(weightKg: Float, factor: Float = 0.9f): Float = roundToStep(weightKg * factor, 0.5f)
 
-    private fun kg(v: Float): String = if (v == v.toInt().toFloat()) v.toInt().toString() else String.format(Locale.US, "%.1f", v)
+    private fun kg(v: Float): String = if (v == v.toInt().toFloat()) v.toInt().toString() else String.format(Locale.US, "%.2f", v).trimEnd('0')
     private fun fmt1(v: Double): String = String.format(Locale("pl", "PL"), "%.1f", v)
 }
 

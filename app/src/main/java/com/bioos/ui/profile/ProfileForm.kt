@@ -27,6 +27,8 @@ import com.bioos.domain.profile.Goal
 import com.bioos.domain.profile.ProfileDraft
 import com.bioos.domain.profile.ProfileField
 import com.bioos.domain.profile.ProfileValidation
+import com.bioos.domain.profile.Sex
+import com.bioos.domain.profile.SmallStepsChoice
 import com.bioos.domain.profile.TrainingPriorities
 import com.bioos.domain.training.GoalConflicts
 import com.bioos.domain.training.WeeklySplitCalculator
@@ -63,6 +65,14 @@ fun ProfileForm(
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Podstawowe dane", style = MaterialTheme.typography.titleMedium)
+        Text("Płeć", style = MaterialTheme.typography.labelLarge)
+        ChipRow(Sex.entries, draft.sex, { it.label }) { onChange(draft.copy(sex = it)) }
+        FieldError(ProfileField.SEX)
+        Text(
+            "Płeć wpływa na wzór podstawowej przemiany materii (Mifflin-St Jeor) i na tętno maksymalne (kobiety: wzór Gulati). " +
+                "„Nie podaję” = średnia wzorów, wynik jest wtedy przybliżony.",
+            style = MaterialTheme.typography.bodySmall
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NumberField(draft.age, "Wiek", ProfileField.AGE, false, Modifier.weight(1f)) { onChange(draft.copy(age = it)) }
             NumberField(draft.height, "Wzrost (cm)", ProfileField.HEIGHT, false, Modifier.weight(1f)) { onChange(draft.copy(height = it)) }
@@ -129,6 +139,13 @@ fun ProfileForm(
             }
         }
 
+        Text("Skoki ciężaru (ćwiczenia z hantlami i izolowane)", style = MaterialTheme.typography.labelLarge)
+        ChipRow(SmallStepsChoice.entries, draft.smallSteps, { it.label }) { onChange(draft.copy(smallSteps = it)) }
+        Text(
+            "Automatycznie: małe skoki (1,25 kg zamiast 2,5 kg) mają kobiety i osoby zaawansowane; pozostali — standardowe. Możesz to zmienić.",
+            style = MaterialTheme.typography.bodySmall
+        )
+
         Text("Sprzęt", style = MaterialTheme.typography.labelLarge)
         ChipRow(Equipment.entries, draft.equipment, { it.label }) { onChange(draft.copy(equipment = it)) }
         FieldError(ProfileField.EQUIPMENT)
@@ -166,6 +183,24 @@ fun ProfileForm(
             label = { Text("Nie lubię") }, modifier = Modifier.fillMaxWidth()
         )
         FieldError(ProfileField.EXCLUSIONS)
+
+        SafetyAck(draft.safetyAck, err(ProfileField.SAFETY_ACK)) { onChange(draft.copy(safetyAck = it)) }
+    }
+}
+
+/** Zastrzeżenie bezpieczeństwa z checkboxem „Rozumiem” (onboarding, edycja profilu i ekran „uzupełnij profil”). */
+@Composable
+fun SafetyAck(checked: Boolean, error: String?, onChecked: (Boolean) -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Bezpieczeństwo", style = MaterialTheme.typography.titleSmall)
+            Text(PREGNANCY_NOTICE, style = MaterialTheme.typography.bodySmall)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = checked, onCheckedChange = onChecked)
+                Text("Rozumiem")
+            }
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        }
     }
 }
 

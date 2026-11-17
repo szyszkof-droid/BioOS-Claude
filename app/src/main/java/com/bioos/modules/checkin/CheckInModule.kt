@@ -220,6 +220,7 @@ class CheckInModule : BioModule {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Werdykt (${stored.dayKey})", style = MaterialTheme.typography.labelLarge, color = Color.Gray)
                     Text(r.verdict, style = MaterialTheme.typography.titleMedium, color = kindColor(r.verdictKind))
+                    Text(com.bioos.domain.checkin.WeeklyCorrection.FLUCTUATION_NOTE, style = MaterialTheme.typography.labelSmall, color = Color.Gray)
                     stored.sleepHours?.let { Text("Podany średni sen: ${"%.1f".format(it)} h", style = MaterialTheme.typography.labelSmall, color = Color.Gray) }
                 }
             }
@@ -234,7 +235,7 @@ class CheckInModule : BioModule {
                             Text(c.text, style = MaterialTheme.typography.bodyMedium)
                             when (decision?.status) {
                                 DecisionStatus.ACCEPTED -> Text("✓ Przyjęto. ${decision.note.orEmpty()}", color = Color(0xFF4ADE80), style = MaterialTheme.typography.bodySmall)
-                                DecisionStatus.REJECTED -> Text("✗ Odrzucono — nic nie zmieniłem.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                                DecisionStatus.REJECTED -> Text("✗ Odrzucono — bez zmian.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
                                 else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(onClick = { onDecide(i, true) }, enabled = !busy) { Text("Przyjmij") }
                                     OutlinedButton(onClick = { onDecide(i, false) }, enabled = !busy) { Text("Odrzuć") }

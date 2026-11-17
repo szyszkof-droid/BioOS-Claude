@@ -9,7 +9,7 @@ class EnergyMathTest {
     @Test
     fun mifflin_knownValue() {
         // 10*78 + 6.25*180 - 5*32 + 5 = 780 + 1125 - 160 + 5 = 1750
-        assertEquals(1750, EnergyMath.mifflinBmrKcal(78f, 180, 32))
+        assertEquals(1750, EnergyMath.mifflinBmrKcal(78f, 180, 32, com.bioos.domain.profile.Sex.MALE))
     }
 
     @Test
