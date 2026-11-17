@@ -44,6 +44,8 @@ sealed class Question {
     data class ChooseOnline(
         val lineIndex: Int?, val call: ToolCall?, val name: String, val candidates: List<ProductData>, val attribution: String, override val text: String
     ) : Question()
+    /** Podano samą markę („piątnica”) — pytamy o nazwę produktu tej marki; odpowiedź tworzy składnik „<nazwa> <marka>” z zachowaną ilością. */
+    data class BrandOnly(val brand: String, val quantity: Quantity, val suggestions: List<String>, override val text: String) : Question()
     /** Produkt nieznany: skrót do skanera i do ekranu Produkty. */
     data class Unknown(val name: String, override val text: String) : Question()
 }
@@ -61,6 +63,18 @@ data class ConfirmRequest(val pending: PendingAction, val text: String)
 data class ScanPrompt(val barcode: String, val product: ProductData?, val note: String)
 
 /** Pozostałe warianty produktu składnika (z kcal/100 g w UI). [items] puste = brak innych wariantów. */
+/** Dane paska podsumowania szkicu. [aiEstimates] > 0 → wykrzyknik „!”; [kcal] null = nie da się policzyć (brak znanych składników). */
+data class SummaryBar(val ingredients: Int, val kcal: Int?, val partial: Boolean, val aiEstimates: Int, val unconfirmed: Int, val missing: Int) {
+    /** Krótki tekst paska: „Szkic: 4 skł. • 530 kcal • ! szacunek AI • brak: 1”. */
+    fun text(): String = buildString {
+        append("Szkic: $ingredients skł.")
+        kcal?.let { append(" • ${if (partial) "ok. " else ""}$it kcal") }
+        if (aiEstimates > 0) append(" • ! szacunek AI")
+        if (unconfirmed > 0) append(" • do potwierdzenia: $unconfirmed")
+        if (missing > 0) append(" • brak: $missing")
+    }
+}
+
 data class VariantsPanel(val lineIndex: Int, val lineName: String, val items: List<ProductData>)
 
 data class ChatUiState(
@@ -91,8 +105,15 @@ data class ChatUiState(
     /** Otwarta lista innych wariantów produktu dla składnika [VariantsPanel.lineIndex]. */
     val variants: VariantsPanel? = null,
     /** Pierwsze użycie: pytamy o zgodę (wysyłana jest tylko nazwa produktu). */
-    val askOnline: Boolean = false
+    val askOnline: Boolean = false,
+    /** Co sprawdzono przy ostatnim nieudanym szukaniu (np. „Twoje produkty i bazę startową”, „bazę PL”, „internet”) — pokazywane PRZED akcjami (skan, ręcznie, pomiń). */
+    val checkedSources: List<String> = emptyList()
 ) {
+    /** Wąski pasek podsumowania szkicu nad polem wpisywania (null = szkic pusty). */
+    val summaryBar: SummaryBar? get() = evaluation?.takeIf { it.lines.isNotEmpty() }?.let { ev ->
+        SummaryBar(ev.lines.size, ev.calculation?.totals?.macros?.kcal?.let { Math.round(it).toInt() }, ev.partial, ev.aiEstimateNames.size, unconfirmed.count { it.product?.isUnconfirmedAiEstimate != true }, missing.size)
+    }
+
     /** Nieznane składniki szkicu — karta „Brakujące produkty” (jedna zamiast osobnych komunikatów). */
     val missing: List<com.bioos.domain.kitchen.DraftLine> get() = evaluation?.lines?.filter { !it.known }.orEmpty()
     /** Produkty ze szkicu czekające na „Potwierdzone z opakowaniem”. */
@@ -205,6 +226,7 @@ class KitchenChatController(
                 busy = false, busyLabel = null,
                 error = r.error?.let { m -> ChatError(r.errorKind ?: ErrorKind.OTHER, m, r.errorDetails) },
                 notices = notes, lastActions = r.actions, lastIgnored = r.ignored, rawResponses = r.rawResponses,
+                checkedSources = r.actions.mapNotNull { a -> (a.result as? ToolResult.UnknownProduct)?.checked?.takeIf { c -> c.isNotEmpty() } }.firstOrNull() ?: it.checkedSources,
                 questions = questionsOf(r.actions)
             )
         }
@@ -221,6 +243,7 @@ class KitchenChatController(
                 is ToolCall.ResolveMissing -> Question.ChooseOnline(call.lineIndex, null, call.name, res.candidates, res.attribution, res.message)
                 else -> null
             }
+            is ToolResult.NeedProductName -> Question.BrandOnly(res.brand, res.quantity, res.suggestions, res.message)
             is ToolResult.UnknownProduct -> if (res.addedAsUnknown) null else Question.Unknown(res.name, res.message) // dodane jako nieznane → karta „Brakujące produkty”
             else -> null
         }
@@ -304,6 +327,7 @@ class KitchenChatController(
         val unknown = _state.value.missing
         if (unknown.isEmpty()) return
         _state.update { it.copy(busy = true, busyLabel = "Szukam produktów…", error = null) }
+        val unknownChecked = mutableListOf<List<String>>()
         val origins = mutableListOf<com.bioos.domain.kitchen.AddOrigin>(); val notFound = mutableListOf<String>(); val toChoose = mutableListOf<String>()
         val questions = mutableListOf<Question>(); val notes = mutableListOf<String>()
         try {
@@ -312,7 +336,7 @@ class KitchenChatController(
                 when (val r = session.executor.execute(call)) {
                     is ToolResult.Ok -> r.origin?.let { origins += it }
                     is ToolResult.AmbiguousOnline -> { toChoose += line.name; questions += questionsOf(listOf(ActionLine("ResolveMissing", "AmbiguousOnline", r.message, call, r))) }
-                    is ToolResult.UnknownProduct -> { notFound += line.name; r.message.substringAfter("żadnym źródle.", "").trim().takeIf { it.isNotEmpty() }?.let { notes += it } }
+                    is ToolResult.UnknownProduct -> { notFound += line.name; unknownChecked += r.checked; r.message.substringAfter("żadnym źródle.", "").trim().takeIf { it.isNotEmpty() }?.let { notes += it } }
                     else -> notFound += line.name
                 }
             }
@@ -328,7 +352,17 @@ class KitchenChatController(
             if (onlineOff && notFound.isNotEmpty()) append(" Szukanie w internecie jest wyłączone — włącz je, żeby spróbować jeszcze raz.")
         }
         repo.append(conversationId, com.bioos.domain.kitchen.ChatRole.ASSISTANT, summary)
-        _state.update { it.copy(questions = it.questions + questions) }
+        val seen = unknownChecked.firstOrNull { it.isNotEmpty() }
+        _state.update { it.copy(questions = it.questions + questions, checkedSources = seen ?: it.checkedSources) }
+        refresh()
+    }
+
+    /** Odpowiedź na „Który produkt marki X?”: składnik „<nazwa> <marka>” z ilością z pierwotnego polecenia (idzie przez zwykłą drabinę wyszukiwania). */
+    suspend fun answerBrand(q: Question.BrandOnly, productName: String) {
+        val name = productName.trim()
+        if (name.length < 2) { notice("Wpisz nazwę produktu (np. serek wiejski).", NoticeLevel.ERROR); return }
+        _state.update { it.copy(questions = it.questions - q) }
+        runCall(ToolCall.AddIngredient("$name ${q.brand}", q.quantity))
         refresh()
     }
 

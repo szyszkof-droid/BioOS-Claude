@@ -8,6 +8,15 @@ package com.bioos.domain.products
 object BrandMatch {
     private const val MIN_SCORE = 0.8
 
+    private fun canonJoin(text: String) = PolishText.tokens(text).joinToString("") { PolishText.collapseDoubles(it) }
+
+    /** Tekst to WYŁĄCZNIE marka produktu [p] (np. „piątnica”, „deco moreno” ↔ „DecoMorreno”) — bez żadnych innych słów. */
+    fun isExactBrand(text: String, p: ProductData): Boolean {
+        val b = canonJoin(p.brand.orEmpty()); val t = canonJoin(text)
+        if (b.length < 3 || t.isEmpty()) return false
+        return b == t || ProductSearch.tokenScore(t, b) >= 0.9
+    }
+
     fun matches(query: String, p: ProductData): Boolean {
         val brandTokens = PolishText.tokens(p.brand.orEmpty())
         if (brandTokens.isEmpty()) return false

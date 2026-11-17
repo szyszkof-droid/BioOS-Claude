@@ -23,6 +23,12 @@ interface ProductCatalog {
     fun onlineEnabledFlow(): kotlinx.coroutines.flow.Flow<Boolean?> = kotlinx.coroutines.flow.flowOf(onlineEnabled())
     /** Lokalna polska baza społeczności (Open Food Facts, przefiltrowana do Polski) — wyniki NIE są jeszcze w bazie produktów (id = 0), zapis przez [adopt]. */
     suspend fun searchCommunity(query: String): List<ProductData> = emptyList()
+    /** Czy tekst to WYŁĄCZNIE znana marka (indeks marek: produkty własne + baza PL). */
+    suspend fun isKnownBrand(text: String): Boolean = false
+    /** Czy tekst zawiera znaną markę (np. „serek wiejski piątnica”). */
+    suspend fun mentionsKnownBrand(text: String): Boolean = false
+    /** Liczba produktów w polskiej bazie społeczności (0 = nie zaimportowana) — do komunikatu „co sprawdzono”. */
+    suspend fun communityCount(): Int = 0
     /** Szacunek AI dla produktu spoza baz (osobne, walidowane zapytanie). Zapisany produkt ma źródło AI_ESTIMATE i jest „do potwierdzenia”. */
     suspend fun estimateAi(name: String): AiEstimateOutcome = AiEstimateOutcome.Off
     /** „Potwierdzone z opakowaniem” — oznacza produkt jako sprawdzony. */
@@ -102,7 +108,9 @@ sealed class ToolResult {
     /** Brak lokalnie, w internecie jest kilka kandydatów (DO POTWIERDZENIA) — użytkownik wybiera. Nic nie zostało dodane ani zapisane. */
     data class AmbiguousOnline(override val message: String, val candidates: List<ProductData>, val attribution: String) : ToolResult()
     /** Brak w bazie; podpowiedź: skan kodu albo etykieta. Niczego nie zgadujemy. */
-    data class UnknownProduct(override val message: String, val name: String, val addedAsUnknown: Boolean) : ToolResult()
+    data class UnknownProduct(override val message: String, val name: String, val addedAsUnknown: Boolean, val checked: List<String> = emptyList()) : ToolResult()
+    /** Podano samą markę bez produktu — pytamy o nazwę produktu tej marki (zamiast szukać marki jako składnika). [suggestions] z bazy PL. */
+    data class NeedProductName(override val message: String, val brand: String, val quantity: Quantity, val suggestions: List<String>) : ToolResult()
     data class Excluded(override val message: String, val exclusion: FoodExclusion) : ToolResult()
     /** Brak wagi sztuki przy produkcie — asystent pyta o nią raz; po odpowiedzi użytkownika zapisuje ją przy produkcie. */
     data class NeedPieceWeight(override val message: String, val product: ProductData) : ToolResult()

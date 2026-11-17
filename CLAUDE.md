@@ -531,6 +531,9 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
     Przerwa (cykl) = SZTYWNE 60 dni od ostatniego początku.
     Ocena dopasowania: MARKA > nazwa > źródło (`BrandMatch`): gdy zapytanie zawiera markę, produkt z tą marką z bazy PL wygrywa z ogólnym produktem bez marki (np. USDA); bez marki zwykły produkt startowy nadal wygrywa.
     „Inny wariant” szuka we WSZYSTKICH źródłach (baza produktów: własne/startowe/zapisane + baza PL); ta sama marka najpierw. Pobranie 1,5 GB eksportu OFF na telefonie ukryte w „Opcjach zaawansowanych” za ostrzeżeniem i potwierdzeniem (tylko Wi-Fi).
+    Ekran rozmowy: JEDEN przewijany ekran (czat min. ok. 3/4 wysokości + pod nim „Szkic dania”), pole wpisywania przypięte do dołu (imePadding), wąski pasek podsumowania szkicu (`SummaryBar`) z przewijaniem do szkicu;
+    przełącznik „Internet” w nagłówku (wyjaśnienie w oknie (i)). Marka rozdzielona przez model od produktu jest scalana (`BrandMerge`, indeks marek: produkty własne + baza PL); sama marka → pytanie „Który produkt marki X?”.
+    Brak wyniku: najpierw „Szukano w: …” (co sprawdzono), dopiero potem akcje. Ustawienia → „O aplikacji”: wersja, hash commita (+zmiany), data budowy (BuildConfig z gradle).
     Pisownia: `PolishText.canon` (podwójne litery + rdzeń), sklejanie/rozdzielanie słów w `ProductSearch` („deco moreno” ↔ „DecoMorreno”). Warianty tego samego produktu: `VariantRank` wybiera najtypowszy (bez light / z dodatkami / smakowych,
     chyba że wpisane), pełna nazwa z marką w szkicu, „Inny wariant” = lista pozostałych z kcal/100 g i wymiana jednym stuknięciem (`ToolCall.SwapVariant`); pytanie tylko, gdy RÓŻNE produkty mają ten sam klucz typowości.
 

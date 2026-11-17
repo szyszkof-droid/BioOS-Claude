@@ -54,6 +54,19 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.Surface
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import com.bioos.data.kitchen.ChatUiState
 import com.bioos.data.kitchen.ErrorKind
 import com.bioos.data.kitchen.KitchenChatController
@@ -74,6 +87,7 @@ private const val CODE_MARKER = "Zmiany w szkicu:"
 
 private fun fmt(v: Double): String = if (Math.abs(v - Math.round(v)) < 0.05) Math.round(v).toString() else String.format(Locale.forLanguageTag("pl-PL"), "%.1f", v)
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onBack: () -> Unit, navigate: (String) -> Unit) {
     val ui by c.state.collectAsState()
@@ -82,20 +96,22 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
     var showInfo by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
     var input by rememberSaveable { mutableStateOf("") }
-    val listState = rememberLazyListState()
+    val scroll = rememberScrollState()
+    var draftTopPx by remember { mutableIntStateOf(0) }
+    var viewportPx by remember { mutableIntStateOf(0) }
     val cameraGate = rememberPermissionGate(Perms.camera(), "Bez zgody na aparat nie zeskanuję kodu — możesz dodać produkt w Produktach.") { c.notify(it, NoticeLevel.ERROR) }
 
     LaunchedEffect(Unit) { c.refresh() }
     LaunchedEffect(ui.messages.size, ui.busy, ui.questions.size, ui.notices.size, ui.scanPrompt) {
-        val n = listState.layoutInfo.totalItemsCount
-        if (n > 0) listState.animateScrollToItem(n - 1)
+        // po nowej wiadomości dół czatu jest widoczny (szkic leży tuż pod nim, wystarczy przewinąć)
+        if (draftTopPx > 0) scroll.animateScrollTo((draftTopPx - viewportPx).coerceAtLeast(0))
     }
 
     if (showWarning || showInfo) {
         AlertDialog(
             onDismissRequest = { if (!showWarning) showInfo = false },
             title = { Text("Co trafia do dostawcy AI") },
-            text = { Text(AI_WARNING) },
+            text = { Text(AI_WARNING + "\n\n" + INTERNET_INFO) },
             confirmButton = { TextButton(onClick = { if (showWarning) { list.acknowledgeAiWarning(); showWarning = false }; showInfo = false }) { Text("Rozumiem") } }
         )
     }
@@ -111,78 +127,104 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
     }
 
     Column(Modifier.fillMaxSize().imePadding()) {
-        // ---------- nagłówek ----------
+        // ---------- nagłówek (jeden wąski wiersz; nic nie jest ucinane: tytuł skraca się z wielokropkiem) ----------
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Wróć do listy rozmów") }
             Column(Modifier.weight(1f)) {
-                Text(ui.title.ifBlank { "Rozmowa" }, style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                Text("Wiadomości i lista składników (bez wartości odżywczych) idą do dostawcy AI z Ustawień. Dźwięku nie ma.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(ui.title.ifBlank { "Rozmowa" }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Dane idą do dostawcy AI (i)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            IconButton(onClick = { showInfo = true }, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.Info, contentDescription = "Co jest wysyłane do AI") }
-        }
-        // przełącznik: szukanie brakujących produktów w internecie (do Open Food Facts idzie tylko nazwa produktu)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Szukaj brakujących produktów w internecie (wysyłana tylko nazwa)",
-                style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f)
-            )
-            Switch(checked = ui.onlineEnabled == true, onCheckedChange = { scope.launch { c.setOnline(it) } }, modifier = Modifier.heightIn(min = 48.dp))
+            // przełącznik szukania w internecie: ikona + krótki napis; wyjaśnienie („wysyłana tylko nazwa produktu”) w oknie informacji (i)
+            Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Internet", style = MaterialTheme.typography.labelMedium, maxLines = 1, modifier = Modifier.padding(start = 2.dp, end = 4.dp))
+            Switch(checked = ui.onlineEnabled == true, onCheckedChange = { scope.launch { c.setOnline(it) } })
+            IconButton(onClick = { showInfo = true }, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.Info, contentDescription = "Co jest wysyłane do AI i do internetu") }
         }
 
-        // ---------- czat ----------
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp), state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (ui.messages.isEmpty() && !ui.busy) item { Text("Napisz, co dodajesz, np. „200 g serka wiejskiego Piątnica, 2 jajka”. Wszystko inne asystent zignoruje.", style = MaterialTheme.typography.bodyMedium) }
-            items(ui.messages, key = { it.id }) { MessageBubble(it) }
-            if (ui.busy) item {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    Text(ui.busyLabel.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    OutlinedButton(onClick = c::cancel, modifier = Modifier.heightIn(min = 48.dp)) { Text("Anuluj") }
-                }
-            }
-            ui.error?.let { e ->
-                item {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer), modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(e.message, color = MaterialTheme.colorScheme.onErrorContainer)
-                            var showDetails by remember(e) { mutableStateOf(false) }
-                            val errClipboard = LocalClipboardManager.current
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (e.kind == ErrorKind.CONFIG) Button(onClick = { navigate("settings") }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Przejdź do Ustawień") }
-                                if (ui.canRetry && e.kind != ErrorKind.CONFIG) Button(onClick = c::retry, modifier = Modifier.heightIn(min = 48.dp)) { Text("Ponów") }
-                                if (!e.details.isNullOrBlank()) TextButton(onClick = { showDetails = !showDetails }, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (showDetails) "Ukryj szczegóły" else "Szczegóły") }
-                            }
-                            if (showDetails && !e.details.isNullOrBlank()) {
-                                Text(e.details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
-                                TextButton(onClick = { errClipboard.setText(AnnotatedString(e.details)) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Kopiuj szczegóły") }
+        // ---------- JEDEN przewijany ekran: czat (min. ok. 3/4 widocznej wysokości) + pod nim „Szkic dania” ----------
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().onSizeChanged { viewportPx = it.height }) {
+            val chatMin = (maxHeight * 0.75f).coerceAtLeast(240.dp)
+            Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+                Column(Modifier.fillMaxWidth().heightIn(min = chatMin).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (ui.messages.isEmpty() && !ui.busy) Text("Napisz, co dodajesz, np. „200 g serka wiejskiego Piątnica, 2 jajka”. Wszystko inne asystent zignoruje.", style = MaterialTheme.typography.bodyMedium)
+                    ui.messages.forEach { m -> key(m.id) { MessageBubble(m) } }
+                    if (ui.busy) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            Text(ui.busyLabel.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            OutlinedButton(onClick = c::cancel, modifier = Modifier.heightIn(min = 48.dp)) { Text("Anuluj") }
+                        }
+                    }
+                    ui.error?.let { e ->
+                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(e.message, color = MaterialTheme.colorScheme.onErrorContainer)
+                                var showDetails by remember(e) { mutableStateOf(false) }
+                                val errClipboard = LocalClipboardManager.current
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (e.kind == ErrorKind.CONFIG) Button(onClick = { navigate("settings") }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Przejdź do Ustawień") }
+                                    if (ui.canRetry && e.kind != ErrorKind.CONFIG) Button(onClick = c::retry, modifier = Modifier.heightIn(min = 48.dp)) { Text("Ponów") }
+                                    if (!e.details.isNullOrBlank()) TextButton(onClick = { showDetails = !showDetails }, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (showDetails) "Ukryj szczegóły" else "Szczegóły") }
+                                }
+                                if (showDetails && !e.details.isNullOrBlank()) {
+                                    Text(e.details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                                    TextButton(onClick = { errClipboard.setText(AnnotatedString(e.details)) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Kopiuj szczegóły") }
+                                }
                             }
                         }
                     }
-                }
-            }
-            items(ui.notices) { n ->
-                Text(
-                    n.text, style = MaterialTheme.typography.bodySmall,
-                    color = when (n.level) {
-                        NoticeLevel.ERROR -> MaterialTheme.colorScheme.error
-                        NoticeLevel.WARN -> MaterialTheme.colorScheme.tertiary
-                        NoticeLevel.OK -> MaterialTheme.colorScheme.primary
-                        NoticeLevel.INFO -> MaterialTheme.colorScheme.onSurfaceVariant
+                    ui.notices.forEach { n ->
+                        Text(
+                            n.text, style = MaterialTheme.typography.bodySmall,
+                            color = when (n.level) {
+                                NoticeLevel.ERROR -> MaterialTheme.colorScheme.error
+                                NoticeLevel.WARN -> MaterialTheme.colorScheme.tertiary
+                                NoticeLevel.OK -> MaterialTheme.colorScheme.primary
+                                NoticeLevel.INFO -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
                     }
-                )
+                    if (ui.canRetry && ui.error == null && !ui.busy && ui.notices.any { "Anulowano" in it.text }) {
+                        Button(onClick = c::retry, modifier = Modifier.heightIn(min = 48.dp)) { Text("Ponów ostatnią wiadomość") }
+                    }
+                    if (ui.missing.isNotEmpty()) MissingCard(ui, c, scope, navigate, onScanLine = { l -> c.scanForLine(l.index, l.name); cameraGate { scanning = true } })
+                    ui.questions.forEach { q -> QuestionCard(q, c, scope, navigate, onScan = { cameraGate { scanning = true } }) }
+                    ui.scanPrompt?.let { p -> ScanPromptCard(p, c, scope, navigate) }
+                    RawResponseSection(ui, c)
+                }
+                Box(Modifier.onGloballyPositioned { draftTopPx = it.positionInParent().y.toInt() }) { DraftPanel(ui, c, scope, navigate) }
             }
-            if (ui.canRetry && ui.error == null && !ui.busy && ui.notices.any { "Anulowano" in it.text }) {
-                item { Button(onClick = c::retry, modifier = Modifier.heightIn(min = 48.dp)) { Text("Ponów ostatnią wiadomość") } }
-            }
-            if (ui.missing.isNotEmpty()) item {
-                MissingCard(ui, c, scope, navigate, onScanLine = { l -> c.scanForLine(l.index, l.name); cameraGate { scanning = true } })
-            }
-            items(ui.questions) { q -> QuestionCard(q, c, scope, navigate, onScan = { cameraGate { scanning = true } }) }
-            ui.scanPrompt?.let { p -> item { ScanPromptCard(p, c, scope, navigate) } }
-            item { RawResponseSection(ui, c) }
         }
 
-        // ---------- pole wiadomości ----------
+        // ---------- wąski pasek podsumowania szkicu: stuknięcie przewija do szkicu ----------
+        ui.summaryBar?.let { bar ->
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { scope.launch { scroll.animateScrollTo(draftTopPx) } }
+            ) {
+                Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        bar.text(), style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                        color = if (bar.aiEstimates > 0 || bar.missing > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Przewiń do szkicu")
+                }
+            }
+        }
+
+        // ---------- prośba o potwierdzenie (od modelu albo z przycisku) ----------
+        ui.confirm?.let { req ->
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(req.text, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { scope.launch { c.confirm() } }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Potwierdź zapis") }
+                        OutlinedButton(onClick = { scope.launch { c.dismissConfirm() } }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Anuluj") }
+                    }
+                }
+            }
+        }
+
+        // ---------- pole wiadomości: przypięte do dołu ekranu (imePadding na całej kolumnie) ----------
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f), enabled = !ui.busy, maxLines = 4,
@@ -193,23 +235,11 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Wyślij")
             }
         }
-
-        // ---------- prośba o potwierdzenie (od modelu albo z przycisku) ----------
-        ui.confirm?.let { req ->
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(req.text, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { scope.launch { c.confirm() } }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Potwierdź zapis") }
-                        OutlinedButton(onClick = { scope.launch { c.dismissConfirm() } }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Anuluj") }
-                    }
-                }
-            }
-        }
-
-        DraftPanel(ui, c, scope, navigate)
     }
 }
+
+private const val INTERNET_INFO = "Przełącznik „Internet”: gdy produktu nie ma w Twoich bazach ani w polskiej bazie, asystent może poszukać go w Open Food Facts. " +
+    "Wysyłana jest tylko NAZWA produktu (bez Twoich danych, kodów i dziennika). Wyniki są zapisywane jako „do potwierdzenia”."
 
 private const val AI_WARNING = "Wiadomości, które tu piszesz, oraz bieżąca lista składników szkicu (nazwy i gramy, BEZ wartości odżywczych) są wysyłane " +
     "do dostawcy AI wybranego w Ustawieniach, z Twoim kluczem API. Zasady przetwarzania zależą od dostawcy — sprawdź jego warunki. " +
@@ -241,6 +271,7 @@ private fun MessageBubble(m: ChatMessage) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QuestionCard(q: Question, c: KitchenChatController, scope: kotlinx.coroutines.CoroutineScope, navigate: (String) -> Unit, onScan: () -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), modifier = Modifier.fillMaxWidth()) {
@@ -258,6 +289,16 @@ private fun QuestionCard(q: Question, c: KitchenChatController, scope: kotlinx.c
                         }
                     }
                     Text(q.attribution, style = MaterialTheme.typography.labelSmall)
+                }
+                is Question.BrandOnly -> {
+                    var name by remember(q) { mutableStateOf("") }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        q.suggestions.forEach { sug -> OutlinedButton(onClick = { scope.launch { c.answerBrand(q, sug) } }, modifier = Modifier.heightIn(min = 48.dp)) { Text(sug) } }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nazwa produktu (marka ${q.brand})") }, singleLine = true, modifier = Modifier.weight(1f))
+                        Button(onClick = { scope.launch { c.answerBrand(q, name) } }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Dodaj") }
+                    }
                 }
                 is Question.PieceWeight -> {
                     var grams by remember(q) { mutableStateOf("") }
@@ -287,8 +328,11 @@ private fun MissingCard(
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Nie znaleziono produktów (${ui.missing.size})", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onErrorContainer)
+            // najpierw co sprawdzono, dopiero potem akcje (skan, ręcznie, pomiń)
             Text(
-                "Nie znaleziono ich w żadnym źródle (Twoja baza, baza PL, internet) i szacunek AI się nie powiódł, więc nie mają wartości odżywczych, a zapis jest zablokowany.",
+                (if (ui.checkedSources.isNotEmpty()) "Szukano w: ${ui.checkedSources.joinToString()}." else "Szukano w Twoich produktach i bazie startowej.") +
+                    (if (ui.onlineEnabled != true) " Szukanie w internecie jest wyłączone (przełącznik „Internet” u góry)." else "") +
+                    " Nic nie pasuje, więc składniki nie mają wartości odżywczych, a zapis jest zablokowany.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer
             )
             ui.missing.forEach { l ->
@@ -360,8 +404,8 @@ private fun RawResponseSection(ui: ChatUiState, c: KitchenChatController) {
 
 @Composable
 private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx.coroutines.CoroutineScope, navigate: (String) -> Unit) {
-    Card(Modifier.fillMaxWidth().padding(8.dp).heightIn(max = 340.dp)) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Card(Modifier.fillMaxWidth().padding(8.dp)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Szkic dania", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                 TextButton(onClick = { scope.launch { c.newDraft() } }, enabled = !ui.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("Nowy szkic") }

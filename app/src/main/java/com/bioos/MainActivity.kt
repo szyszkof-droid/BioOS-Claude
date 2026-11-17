@@ -661,5 +661,8 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository,
             val failed = banner.contains("NIE")
             Text(banner, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
         }
+
+        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+        com.bioos.ui.about.AboutSection()
     }
 }

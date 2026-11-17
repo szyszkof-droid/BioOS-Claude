@@ -53,6 +53,14 @@ object Kit {
         val communitySearched = mutableListOf<String>()
         val aiResults = mutableMapOf<String, AiEstimateOutcome>()
         val aiAsked = mutableListOf<String>()
+        /** Indeks marek (poza markami własnych produktów): „znana marka” = baza PL + własne. */
+        val knownBrands = mutableSetOf<String>()
+        var communityCountValue = 0
+        private fun asBrand(b: String) = ProductData(0, "x", b, null, emptyList(), Nutrients100(1.0, 0.0, 0.0, 0.0), ProductSource.OFF, false)
+        private fun allBrands() = knownBrands + products.mapNotNull { it.brand }
+        override suspend fun isKnownBrand(text: String) = allBrands().any { com.bioos.domain.products.BrandMatch.isExactBrand(text, asBrand(it)) }
+        override suspend fun mentionsKnownBrand(text: String) = allBrands().any { com.bioos.domain.products.BrandMatch.matches(text, asBrand(it)) }
+        override suspend fun communityCount() = communityCountValue
         override fun onlineEnabled() = online
         override fun setOnlineEnabled(value: Boolean) { online = value }
         override fun onlineEnabledFlow(): kotlinx.coroutines.flow.Flow<Boolean?> = onlineFlow

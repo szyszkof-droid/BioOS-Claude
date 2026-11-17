@@ -53,6 +53,23 @@ class RoomProductCatalog(
 ) : ProductCatalog {
     override fun onlineEnabledFlow(): kotlinx.coroutines.flow.Flow<Boolean?> = online?.enabled ?: kotlinx.coroutines.flow.flowOf(false)
 
+    override suspend fun isKnownBrand(text: String): Boolean {
+        if (text.isBlank()) return false
+        if (store.observeAll().first().any { com.bioos.domain.products.BrandMatch.isExactBrand(text, it) }) return true
+        return searchCommunityRaw(text).any { com.bioos.domain.products.BrandMatch.isExactBrand(text, it) }
+    }
+
+    override suspend fun mentionsKnownBrand(text: String): Boolean {
+        if (text.isBlank()) return false
+        if (store.observeAll().first().any { com.bioos.domain.products.BrandMatch.matches(text, it) }) return true
+        return searchCommunityRaw(text).any { com.bioos.domain.products.BrandMatch.matches(text, it) }
+    }
+
+    override suspend fun communityCount(): Int = community?.let { runCatching { it.count() }.getOrDefault(0) } ?: 0
+
+    private suspend fun searchCommunityRaw(q: String): List<ProductData> =
+        community?.let { runCatching { it.candidates(com.bioos.domain.products.CommunitySearch.queryTerms(q), 300).map { c -> c.toProductData() } }.getOrDefault(emptyList()) }.orEmpty()
+
     override suspend fun searchCommunity(query: String): List<ProductData> =
         community?.let { runCatching { com.bioos.domain.products.CommunitySearch.search(it, query) }.getOrDefault(emptyList()) }.orEmpty()
 

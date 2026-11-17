@@ -182,7 +182,7 @@ class OnlineMissingTest {
         c.send("x"); c.join()
         val s = c.state.value
         val reply = s.messages.last { it.role == ChatRole.ASSISTANT }.text
-        assertTrue(reply, "Brakuje w bazie (2): cottage, kefir x" in reply)
+        assertTrue(reply, "Nie znaleziono (2): cottage, kefir x" in reply)
         assertTrue(s.questions.none { it is Question.Unknown })
         assertEquals(listOf("cottage", "kefir x"), s.missing.map { it.name })
     }

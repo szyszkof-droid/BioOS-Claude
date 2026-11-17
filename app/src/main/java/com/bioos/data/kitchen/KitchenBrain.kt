@@ -21,6 +21,7 @@ import com.bioos.domain.kitchen.ReplyParse
 import com.bioos.domain.kitchen.RuleFallback
 import com.bioos.domain.kitchen.ToolCall
 import com.bioos.domain.kitchen.AddSummary
+import com.bioos.domain.kitchen.BrandMerge
 import com.bioos.domain.kitchen.ToolResult
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -143,7 +144,8 @@ class KitchenBrain(
 
         // wykonanie i zapis odpowiedzi nie są przerywane w połowie (szkic i rozmowa zostają spójne)
         return withContext(NonCancellable) {
-            val lines = reply.calls.map { call ->
+            // marka rozdzielona przez model od produktu („serek wiejski” + „piątnica”) wraca do jednego składnika
+            val lines = BrandMerge.merge(reply.calls, session.catalog).map { call ->
                 when (call) {
                     is ParsedCall.Invalid -> ActionLine("pominięte", "Invalid", "Pominięto polecenie „${call.name}”: ${call.reason}.")
                     is ParsedCall.Ok -> runCatching { session.executor.execute(call.call) }.fold(
@@ -185,7 +187,14 @@ class KitchenBrain(
             AddSummary.of(added.map { (it.result as ToolResult.Ok).origin!! })?.let { appendLine("• $it") }
             rest.forEach { appendLine("• ${it.message}") }
         }
-        if (missing.isNotEmpty()) appendLine("• Brakuje w bazie (${missing.size}): ${missing.joinToString { (it.result as ToolResult.UnknownProduct).name }} — dodane jako nieznane; zobacz kartę „Brakujące produkty”.")
+        if (missing.isNotEmpty()) {
+            val checked = missing.map { it.result as ToolResult.UnknownProduct }.firstOrNull { it.checked.isNotEmpty() }?.checked.orEmpty()
+            // najpierw co sprawdzono, dopiero potem akcje (karta poniżej: skan, ręcznie, pomiń)
+            appendLine(
+                "• Nie znaleziono (${missing.size}): ${missing.joinToString { (it.result as ToolResult.UnknownProduct).name }}." +
+                    (if (checked.isNotEmpty()) " Szukano w: ${checked.joinToString()}." else "") + " Dodane jako nieznane — akcje na karcie poniżej."
+            )
+        }
         appendLine()
         append(if (ignored.isEmpty()) "Zignorowane: nic." else "Zignorowane: " + ignored.joinToString("; ") { "„$it”" })
     }

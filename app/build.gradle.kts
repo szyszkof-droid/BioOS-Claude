@@ -1,9 +1,21 @@
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
 }
+
+// Informacja o wersji (Ustawienia → O aplikacji): hash commita (z „+zmiany”, gdy są niezacommitowane zmiany) i data budowy
+fun gitOutput(vararg args: String): String = runCatching {
+    val p = ProcessBuilder(listOf("git") + args).directory(rootProject.projectDir).redirectErrorStream(true).start()
+    p.inputStream.bufferedReader().readText().trim().also { p.waitFor() }
+}.getOrDefault("")
+val gitHash: String = gitOutput("rev-parse", "--short", "HEAD").ifBlank { "nieznany" }
+val gitDirty: Boolean = gitOutput("status", "--porcelain").isNotBlank()
+val buildDate: String = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
 
 android {
     namespace = "com.bioos"
@@ -15,10 +27,13 @@ android {
         targetSdk = 36
         versionCode = 5
         versionName = "5.0.0-BIOGem-PRO"
+        buildConfigField("String", "GIT_HASH", "\"$gitHash${if (gitDirty) "+zmiany" else ""}\"")
+        buildConfigField("String", "BUILD_DATE", "\"$buildDate\"")
     }
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {

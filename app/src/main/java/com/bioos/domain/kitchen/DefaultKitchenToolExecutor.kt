@@ -142,11 +142,16 @@ class DefaultKitchenToolExecutor(
             Resolution.Unknown -> ToolResult.UnknownProduct(unknownText(call.query), call.query, addedAsUnknown = false)
         }
 
-    private fun unknownText(name: String) =
-        "Nie mam produktu „$name” w bazie. Zeskanuj kod kreskowy albo dodaj go z etykiety (ekran Produkty) — nie zgaduję wartości."
+    private fun unknownText(name: String) = "Nie znaleziono produktu „$name” w bazach — nie zgaduję wartości."
 
     private suspend fun add(call: ToolCall.AddIngredient): ToolResult {
         webNote = ""
+        // sama marka (np. „piątnica”) to nie składnik: pytamy o produkt tej marki zamiast szukać marki w bazach
+        if (call.productId == null && catalog.isKnownBrand(call.product)) {
+            val brand = call.product.trim().replaceFirstChar { it.uppercase() }
+            val suggestions = catalog.searchCommunity(call.product).map { it.name }.distinctBy { PolishText.fold(it) }.take(4)
+            return ToolResult.NeedProductName("Który produkt marki $brand? Np. ${if (suggestions.isEmpty()) "serek wiejski, skyr, jogurt" else suggestions.joinToString(", ")}.", brand, call.quantity, suggestions)
+        }
         val all = products()
         val draft = drafts.load()
         when (val r = resolveWith(call.product, call.productId, all)) {
@@ -162,17 +167,17 @@ class DefaultKitchenToolExecutor(
                     is Ladder.Choose -> return ToolResult.AmbiguousOnline(
                         "„${call.product}”: pasuje kilka różnych produktów. Wybierz właściwy — zapiszę go jako DO POTWIERDZENIA. Nic jeszcze nie zostało dodane.", l.candidates, l.attribution
                     )
-                    is Ladder.Nothing -> webNote = l.note
+                    is Ladder.Nothing -> { webNote = l.note; checkedNote = l.checked }
                 }
                 // nic nie znaleziono (albo szacunek odrzucony): składnik zostaje „nieznany” — karta z akcjami pojawia się tylko w tym przypadku
                 val q = call.quantity
                 val (g, problem) = gramsOf(q.copy(pieces = null), null, call.product)
-                if (q.grams == null) return ToolResult.UnknownProduct(unknownText(call.product) + " Podaj też gramaturę, a dodam go do szkicu jako nieznany.", call.product, addedAsUnknown = false)
+                if (q.grams == null) return ToolResult.UnknownProduct(unknownText(call.product) + " Sprawdzono: ${checkedNote.joinToString()}. Podaj też gramaturę, a dodam go do szkicu jako nieznany.", call.product, addedAsUnknown = false, checked = checkedNote)
                 if (problem != null) return problem
                 drafts.save(draft.copy(ingredients = draft.ingredients + IngredientRef(null, call.product.trim(), g!!)))
                 return ToolResult.UnknownProduct(
-                    "„${call.product.trim()}” ${fmt(g)} g — brak w bazach, dodany do szkicu jako NIEZNANY (bez wartości odżywczych).${webNote}",
-                    call.product, addedAsUnknown = true
+                    "„${call.product.trim()}” ${fmt(g)} g — nie znaleziono (sprawdzono: ${checkedNote.joinToString()}); dodany do szkicu jako NIEZNANY (bez wartości odżywczych).${webNote}",
+                    call.product, addedAsUnknown = true, checked = checkedNote
                 )
             }
             is Resolution.Resolved -> {
@@ -183,6 +188,7 @@ class DefaultKitchenToolExecutor(
     }
 
     private var webNote = ""
+    private var checkedNote: List<String> = emptyList()
 
     /** Dodanie ZNANEGO produktu do szkicu (z bazy użytkownika albo świeżo zapisanego z internetu jako „do potwierdzenia”). */
     private suspend fun addResolved(p: ProductData, call: ToolCall.AddIngredient, draft: KitchenDraft, origin: AddOrigin): ToolResult {
@@ -232,7 +238,7 @@ class DefaultKitchenToolExecutor(
     private sealed class Ladder {
         data class One(val product: ProductData, val origin: AddOrigin) : Ladder()
         data class Choose(val candidates: List<ProductData>, val attribution: String) : Ladder()
-        data class Nothing(val note: String) : Ladder()
+        data class Nothing(val note: String, val checked: List<String>) : Ladder()
     }
 
     private fun usable(list: List<ProductData>) = list.filter { ExclusionFilter.matchProduct(it, exclusions()) == null }
@@ -247,9 +253,12 @@ class DefaultKitchenToolExecutor(
 
     private suspend fun ladder(name: String): Ladder {
         var note = ""
+        val checked = mutableListOf("Twoje produkty i bazę startową")
         // 1) polska baza społeczności (lokalna, offline)
+        if (catalog.communityCount() > 0) checked += "bazę PL"
         pickFrom(name, catalog.searchCommunity(name), AddOrigin.COMMUNITY, "Dane: Open Food Facts (polska baza społeczności), licencja ODbL.")?.let { return it }
         // 2) Open Food Facts online po nazwie (tylko przy włączonym przełączniku)
+        if (catalog.onlineEnabled() == true) checked += "internet"
         when (val on = catalog.searchOnline(name)) {
             is OnlineLookup.Hits -> pickFrom(name, on.products, AddOrigin.WEB, on.attribution)?.let { return it }
             is OnlineLookup.RateLimited -> note += " (limit zapytań do internetu — spróbuj za ${on.retryAfterSec} s)"
@@ -257,13 +266,15 @@ class DefaultKitchenToolExecutor(
             else -> Unit
         }
         // 3) szacunek AI — osobne, walidowane zapytanie; wynik oznaczony „!”
-        when (val ai = catalog.estimateAi(name)) {
+        val ai = catalog.estimateAi(name)
+        if (ai !is AiEstimateOutcome.Off) checked += "szacunek AI"
+        when (ai) {
             is AiEstimateOutcome.Estimated -> if (usable(listOf(ai.product)).isNotEmpty()) return Ladder.One(ai.product, AddOrigin.AI_ESTIMATE)
             is AiEstimateOutcome.Inconsistent -> note += " Szacunek AI odrzucony: ${ai.reason}."
             is AiEstimateOutcome.Failed -> note += " (szacunek AI: ${ai.message})"
             else -> Unit
         }
-        return Ladder.Nothing(note)
+        return Ladder.Nothing(note, checked)
     }
 
     /** Przycisk „Inny wariant”: zamiana produktu składnika na inny wariant tego samego produktu (np. naturalny → lekki); gramatura zostaje. */
@@ -292,7 +303,7 @@ class DefaultKitchenToolExecutor(
                 ToolResult.Ok("Przypisano „${disp(l.product)}” do składnika „${ref.name}” (${fmt(ref.grams)} g)." + originNote(l.origin) + extraWarn(l.product), draftChanged = true, origin = l.origin)
             }
             is Ladder.Choose -> ToolResult.AmbiguousOnline("„${ref.name}”: pasuje kilka różnych produktów. Wybierz właściwy.", l.candidates, l.attribution)
-            is Ladder.Nothing -> ToolResult.UnknownProduct("Nie znaleziono „${ref.name}” w żadnym źródle.${l.note}", ref.name, addedAsUnknown = false)
+            is Ladder.Nothing -> ToolResult.UnknownProduct("Nie znaleziono „${ref.name}” (sprawdzono: ${l.checked.joinToString()}).${l.note}", ref.name, addedAsUnknown = false, checked = l.checked)
         }
     }
 
