@@ -40,6 +40,14 @@ sealed class LookupResult {
     data class Failed(val message: String) : LookupResult()
 }
 
+sealed class AdoptResult {
+    /** Zapisany jako NIEPOTWIERDZONY produkt z internetu. */
+    data class Added(val product: ProductData) : AdoptResult()
+    /** Produkt z tym kodem kreskowym już jest w bazie (własny albo zbuforowany) — zostaje bez zmian, używamy istniejącego. */
+    data class Existing(val product: ProductData) : AdoptResult()
+    data class Rejected(val message: String) : AdoptResult()
+}
+
 /**
  * Jedyne miejsce zapisu produktów. Wymusza potwierdzenie liczb przez użytkownika i walidację (nie tylko UI).
  * Dziennika żywienia (`nutrition_logs`) nie dotyka.
@@ -86,6 +94,19 @@ class ProductRepository(
         val now = clock()
         val id = if (clean.id == 0L) store.insert(clean, now) else { store.update(clean, now); clean.id }
         return SaveResult.Saved(id, check.warnings)
+    }
+
+    /**
+     * Produkt znaleziony w internecie po nazwie trafia do bazy ze źródłem OFF i jako „do potwierdzenia” (niepotwierdzony; sumy w szkicu to zaznaczają).
+     * NIGDY nie nadpisuje istniejących produktów: gdy kod kreskowy już jest w bazie, zwracamy istniejący wiersz bez zmian.
+     */
+    suspend fun adoptOnline(found: ProductData): AdoptResult {
+        val check = ProductValidation.check(found.name, found.nutrients)
+        if (!check.ok) return AdoptResult.Rejected("Dane „${found.name}” z internetu są niespójne — nie zapisuję: ${check.errors.joinToString(" ")}")
+        found.barcode?.takeIf { it.isNotBlank() }?.let { code -> store.byBarcode(Ean.clean(code))?.let { return AdoptResult.Existing(it) } }
+        val clean = found.copy(id = 0L, source = ProductSource.OFF, confirmed = false, pieceWeightG = null)
+        val id = store.insert(clean, clock())
+        return AdoptResult.Added(clean.copy(id = id))
     }
 
     /** Użytkownik sprawdził produkt z bufora OFF z opakowaniem. */

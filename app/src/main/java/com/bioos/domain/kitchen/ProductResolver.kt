@@ -1,7 +1,7 @@
 package com.bioos.domain.kitchen
 
 import com.bioos.domain.products.ProductData
-import com.bioos.domain.products.ProductSearch
+import com.bioos.domain.products.ProductLadder
 
 sealed class Resolution {
     data class Resolved(val product: ProductData) : Resolution()
@@ -20,8 +20,8 @@ object ProductResolver {
 
     fun resolve(query: String, products: List<ProductData>, exclusions: List<FoodExclusion>): Resolution {
         ExclusionFilter.matchName(query, exclusions)?.let { return Resolution.Excluded(query, it) }
-        val hits = ProductSearch.search(query, products, limit = 8)
-        if (hits.isEmpty()) return Resolution.Unknown
+        // drabina: własne → baza startowa → zapisane z internetu; pierwszy poziom z trafieniem kończy szukanie
+        val hits = ProductLadder.searchLocal(query, products, limit = 8)?.hits ?: return Resolution.Unknown
         val allowed = hits.filter { ExclusionFilter.matchProduct(it.product, exclusions) == null }
         if (allowed.isEmpty()) return Resolution.Excluded(hits.first().product.displayName, ExclusionFilter.matchProduct(hits.first().product, exclusions)!!)
         val top = allowed.first()

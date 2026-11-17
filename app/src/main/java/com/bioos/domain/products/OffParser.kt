@@ -19,6 +19,11 @@ object OffParser {
         val root = runCatching { JSONObject(json) }.getOrNull() ?: return OffResult.Invalid("Odpowiedź Open Food Facts nie jest poprawnym JSON-em.")
         if (root.optInt("status", 0) != 1) return OffResult.NotFound
         val p = root.optJSONObject("product") ?: return OffResult.NotFound
+        return fromProduct(barcode, p)
+    }
+
+    /** Jeden obiekt `product` (z wyszukiwania po kodzie albo po nazwie). */
+    fun fromProduct(barcode: String, p: JSONObject): OffResult {
         val name = (p.optString("product_name_pl").ifBlank { p.optString("product_name") }).trim()
         val brand = p.optString("brands").split(',').firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
         val n = p.optJSONObject("nutriments") ?: return OffResult.Incomplete(name.ifBlank { "produkt $barcode" }, barcode)
@@ -41,5 +46,29 @@ object OffParser {
         )
         if (!ProductValidation.check(display, nutrients).ok) return OffResult.Incomplete(display, barcode) // dane wewnętrznie sprzeczne
         return OffResult.Found(ProductData(name = display, brand = brand, barcode = barcode, nutrients = nutrients, source = ProductSource.OFF, confirmed = false))
+    }
+
+    /** Wynik wyszukiwania po nazwie: tylko produkty z KOMPLETNYMI wartościami (reszta jest policzona w [skipped], nie zgadujemy braków). */
+    data class SearchParse(val hits: List<OffHit>, val skipped: Int)
+    data class OffHit(val product: ProductData, val polish: Boolean)
+
+    fun parseSearch(json: String): SearchParse? {
+        val root = runCatching { JSONObject(json) }.getOrNull() ?: return null
+        val arr = root.optJSONArray("products") ?: return null
+        val hits = ArrayList<OffHit>()
+        var skipped = 0
+        for (i in 0 until arr.length()) {
+            val p = arr.optJSONObject(i) ?: continue
+            val code = p.optString("code").trim()
+            if (code.isEmpty() || Ean.error(code) != null) { skipped++; continue }
+            when (val r = fromProduct(Ean.clean(code), p)) {
+                is OffResult.Found -> {
+                    val polish = p.optJSONArray("countries_tags")?.let { t -> (0 until t.length()).any { t.optString(it) == "en:poland" } } ?: false
+                    hits += OffHit(r.product, polish)
+                }
+                else -> skipped++
+            }
+        }
+        return SearchParse(hits, skipped)
     }
 }

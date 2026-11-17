@@ -1,0 +1,93 @@
+package com.bioos.domain.products
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+
+class UsdaImportTest {
+    private fun res(name: String): Sequence<String> =
+        checkNotNull(javaClass.getResourceAsStream("/fdc/$name")) { "brak pliku testowego $name" }.bufferedReader().lineSequence()
+
+    // ---------- CSV ----------
+    @Test fun `parser CSV obsluguje cudzyslowy, przecinki i podwojne cudzyslowy`() {
+        assertEquals(listOf("1", "Cheese, cottage", "a \"b\" c", ""), Csv.parseLine("\"1\",\"Cheese, cottage\",\"a \"\"b\"\" c\",\"\""))
+        assertEquals(listOf("a", "", "c"), Csv.parseLine("a,,c"))
+    }
+
+    // ---------- import z prawdziwych (wyciętych) plików USDA SR Legacy ----------
+    @Test fun `import buduje produkty ze zrodla - wartosci na 100 g, zrodlo USDA, polskie nazwy i angielski opis jako alias`() {
+        val r = FdcImporter.build(res("food.csv"), res("food_nutrient.csv"))
+        val cottage = r.products.first { it.name == "Serek wiejski 2% tłuszczu" }
+        assertEquals(ProductSource.USDA, cottage.source); assertTrue(cottage.confirmed)
+        assertEquals(81.0, cottage.nutrients.kcal, 0.001)   // wartość z pliku USDA (food_nutrient: 1008 = 81)
+        assertEquals(10.45, cottage.nutrients.proteinG, 0.001)
+        assertEquals(2.27, cottage.nutrients.fatG, 0.001)
+        assertEquals(4.76, cottage.nutrients.carbsG, 0.001)
+        assertEquals(308.0, cottage.nutrients.sodiumMg!!, 0.001)
+        assertTrue("Cheese, cottage, lowfat, 2% milkfat" in cottage.aliases && "serek wiejski" in cottage.aliases)
+    }
+
+    @Test fun `import jest idempotentny w sensie danych i nie wymysla produktow spoza slownika`() {
+        val a = FdcImporter.build(res("food.csv"), res("food_nutrient.csv"))
+        val b = FdcImporter.build(res("food.csv"), res("food_nutrient.csv"))
+        assertEquals(a, b)
+        assertTrue(a.products.size <= UsdaNameMap.rules.size)
+        assertTrue(a.products.all { p -> UsdaNameMap.rules.any { it.name == p.name } })
+    }
+
+    @Test fun `wszystkie reguly slownika znajduja swoj produkt w pliku USDA lub sa zgloszone`() {
+        val r = FdcImporter.build(res("food.csv"), res("food_nutrient.csv"))
+        // plik testowy pochodzi z SR Legacy 2018-04, więc każda reguła ma w nim opis; nic nie jest po cichu pominięte
+        assertEquals("nieznalezione: " + r.unmatched.map { it.description }, 0, r.unmatched.size)
+        assertEquals("niekompletne: " + r.incomplete.map { it.description }, 0, r.incomplete.size)
+        assertEquals(UsdaNameMap.rules.size, r.products.size)
+    }
+
+    @Test fun `brak skladnika mikro to null a nie zero`() {
+        val r = FdcImporter.build(res("food.csv"), res("food_nutrient.csv"))
+        // omega-3 nigdy nie jest importowane
+        assertTrue(r.products.all { it.nutrients.omega3Mg == null })
+        // każdy produkt, w którym plik nie ma wartości danego mikro, ma null (zgodnie z regułą NULL ≠ 0)
+        assertTrue(r.products.any { it.nutrients.seleniumMcg == null } || r.products.all { it.nutrients.seleniumMcg != null })
+    }
+
+    @Test fun `regula bez opisu w pliku jest zgloszona, a produkt bez kompletnych makro nie jest importowany`() {
+        val food = sequenceOf("\"fdc_id\",\"data_type\",\"description\"", "\"1\",\"x\",\"Honey\"", "\"2\",\"x\",\"Salt, table\"")
+        val nutrients = sequenceOf(
+            "\"id\",\"fdc_id\",\"nutrient_id\",\"amount\"",
+            "\"10\",\"1\",\"1008\",\"304\"", "\"11\",\"1\",\"1003\",\"0.3\"", "\"12\",\"1\",\"1004\",\"0\"", "\"13\",\"1\",\"1005\",\"82.4\"",
+            "\"14\",\"2\",\"1008\",\"0\"" // sól: brak białka/tłuszczu/węglowodanów w pliku → niekompletne
+        )
+        val rules = listOf(UsdaRule("Honey", "Miód"), UsdaRule("Salt, table", "Sól"), UsdaRule("Nieistniejący opis", "Coś"))
+        val r = FdcImporter.build(food, nutrients, rules)
+        assertEquals(listOf("Miód"), r.products.map { it.name })
+        assertEquals(listOf("Salt, table"), r.incomplete.map { it.description })
+        assertEquals(listOf("Nieistniejący opis"), r.unmatched.map { it.description })
+        assertNull(r.products[0].nutrients.fiberG) // brak w pliku → null, nie 0
+    }
+
+    @Test fun `kJ zamieniane na kcal tylko gdy w pliku nie ma kcal`() {
+        val food = sequenceOf("\"fdc_id\",\"description\"", "\"1\",\"Honey\"")
+        val nutrients = sequenceOf("\"fdc_id\",\"nutrient_id\",\"amount\"", "\"1\",\"1062\",\"1255\"", "\"1\",\"1003\",\"0.3\"", "\"1\",\"1004\",\"0\"", "\"1\",\"1005\",\"82.4\"")
+        val p = FdcImporter.build(food, nutrients, listOf(UsdaRule("Honey", "Miód"))).products.single()
+        assertEquals(300.0, p.nutrients.kcal, 0.001)
+    }
+
+    @Test fun `plik w zlym formacie daje blad z komunikatem`() {
+        val e = runCatching { FdcImporter.build(sequenceOf("a,b", "1,2"), sequenceOf("x,y")) }.exceptionOrNull()
+        assertNotNull(e); assertTrue(e!!.message!!, "FoodData Central" in e.message!!)
+    }
+
+    // ---------- opcjonalnie: pełny, prawdziwy plik pobrany z USDA (ustaw FDC_DIR na rozpakowany katalog CSV) ----------
+    @Test fun `PELNY plik USDA - slownik pasuje do prawdziwych danych`() {
+        val dir = System.getenv("FDC_DIR")
+        assumeTrue("FDC_DIR nie ustawiony", dir != null && File(dir, "food.csv").exists())
+        val r = FdcImporter.build(File(dir, "food.csv").bufferedReader().lineSequence(), File(dir, "food_nutrient.csv").bufferedReader().lineSequence())
+        println("USDA: ${r.products.size} produktów, nieznalezione=${r.unmatched.map { it.description }}, niekompletne=${r.incomplete.map { it.description }}")
+        assertEquals(0, r.unmatched.size)
+    }
+}

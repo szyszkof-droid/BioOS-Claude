@@ -8,11 +8,14 @@ object ProductSource {
     const val OFF = "OFF"
     /** Z etykiety (podyktowane/wklejone albo ze zdjęcia) — po obowiązkowym potwierdzeniu liczb. */
     const val LABEL = "LABEL"
+    /** Baza startowa: USDA FoodData Central (dane referencyjne pobrane z publicznego pliku USDA). */
+    const val USDA = "USDA"
 
     fun label(source: String): String = when (source) {
         OWN -> "własny"
         OFF -> "Open Food Facts"
         LABEL -> "z etykiety"
+        USDA -> "USDA FoodData Central"
         else -> "nieznane źródło"
     }
 }
