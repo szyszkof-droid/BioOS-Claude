@@ -19,7 +19,7 @@ object ProductMapper {
             sodiumMg = e.sodiumMg100, potassiumMg = e.potassiumMg100, magnesiumMg = e.magnesiumMg100, zincMg = e.zincMg100,
             seleniumMcg = e.seleniumMcg100, vitaminDIu = e.vitaminDIu100, omega3Mg = e.omega3Mg100
         ),
-        source = e.source, confirmed = e.confirmed, pieceWeightG = e.pieceWeightG
+        source = e.source, confirmed = e.confirmed, pieceWeightG = e.pieceWeightG, pieceWeightDefault = e.pieceWeightDefault
     )
 
     /** [createdAtMs] zostaje z istniejącego wiersza przy aktualizacji. */
@@ -30,7 +30,7 @@ object ProductMapper {
         fiber100 = p.nutrients.fiberG, sodiumMg100 = p.nutrients.sodiumMg, potassiumMg100 = p.nutrients.potassiumMg,
         magnesiumMg100 = p.nutrients.magnesiumMg, zincMg100 = p.nutrients.zincMg, seleniumMcg100 = p.nutrients.seleniumMcg,
         vitaminDIu100 = p.nutrients.vitaminDIu, omega3Mg100 = p.nutrients.omega3Mg,
-        pieceWeightG = p.pieceWeightG, source = p.source, confirmed = p.confirmed, createdAtMs = createdAtMs, updatedAtMs = updatedAtMs
+        pieceWeightG = p.pieceWeightG, pieceWeightDefault = p.pieceWeightDefault, source = p.source, confirmed = p.confirmed, createdAtMs = createdAtMs, updatedAtMs = updatedAtMs
     )
 }
 

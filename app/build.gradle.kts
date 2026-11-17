@@ -76,4 +76,5 @@ dependencies {
     // Testy migracji Room na JVM (czysty SQLite, bez Androida)
     testImplementation("org.xerial:sqlite-jdbc:3.46.1.3")
     testImplementation("org.json:json:20240303")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
 }

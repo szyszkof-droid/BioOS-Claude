@@ -26,6 +26,8 @@ sealed class ToolCall {
     data class SaveMeal(val mealType: MealType, val eatenGrams: Double?, val eatenPortions: Double?) : ToolCall()
     object ShowDaySums : ToolCall()
     /** Wywołanie WEWNĘTRZNE (przycisk w UI, nie model): przypisuje produkt z bazy do nieznanego składnika szkicu (numer od 1), zachowując gramaturę. */
+    /** Wywołanie WEWNĘTRZNE: uruchamia drabinę wyszukiwania dla nieznanego składnika szkicu (np. po włączeniu szukania w internecie). */
+    data class ResolveMissing(val lineIndex: Int, val name: String) : ToolCall()
     data class AssignProduct(val lineIndex: Int, val productId: Long, val name: String = "") : ToolCall()
 }
 

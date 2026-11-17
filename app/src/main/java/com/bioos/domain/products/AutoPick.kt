@@ -1,0 +1,37 @@
+package com.bioos.domain.products
+
+/** Automatyczny wybór najlepszego trafienia (nazwa + marka) bez pytania; pytamy tylko, gdy wynik jest niejednoznaczny. */
+sealed class Pick {
+    data class One(val product: ProductData) : Pick()
+    /** Co najmniej dwa różne produkty dopasowane identycznie dobrze — dopiero wtedy pytamy użytkownika. */
+    data class Ambiguous(val candidates: List<ProductData>) : Pick()
+    object None : Pick()
+}
+
+object AutoPick {
+    /** Różnica ocen, od której zwycięzca jest wyraźny. */
+    const val CLEAR_MARGIN = 0.02
+    const val MAX_CANDIDATES = 5
+
+    /**
+     * [candidates] w kolejności źródła (np. produkty z Polski najpierw). Ocena = [ProductSearch] względem zapytania (nazwa + marka); przy remisie rozstrzyga
+     * kolejność źródła, więc remis dotyczy tylko produktów o IDENTYCZNEJ ocenie i różnych nazwach (albo markach) — wtedy [Pick.Ambiguous].
+     */
+    fun best(query: String, candidates: List<ProductData>): Pick {
+        if (candidates.isEmpty()) return Pick.None
+        val hits = ProductSearch.search(query, candidates, limit = candidates.size)
+        if (hits.isEmpty()) return Pick.None
+        val top = hits.first()
+        // remis rozstrzyga kolejność źródła (np. produkty z Polski i najczęściej skanowane są pierwsze)
+        val tied = hits.filter { top.score - it.score < CLEAR_MARGIN }.map { it.product }.sortedBy { c -> candidates.indexOfFirst { it === c } }
+        if (tied.size == 1) return Pick.One(tied.first())
+        // ta sama nazwa u różnych marek = ten sam rodzaj produktu → bierzemy pierwszy z kolejności źródła (oznaczony do sprawdzenia)
+        val names = tied.map { PolishText.tokens(it.name) }.distinct()
+        if (names.size == 1) return Pick.One(tied.first())
+        // różne nazwy o takiej samej ocenie: rozstrzyga marka podana w zapytaniu, inaczej pytamy
+        val qTokens = PolishText.tokens(query).toSet()
+        val byBrand = tied.filter { p -> p.brand?.let { b -> PolishText.tokens(b).any { it in qTokens } } == true }
+        if (byBrand.size == 1) return Pick.One(byBrand.first())
+        return Pick.Ambiguous(tied.take(MAX_CANDIDATES))
+    }
+}

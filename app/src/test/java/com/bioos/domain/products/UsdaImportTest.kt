@@ -2,6 +2,7 @@ package com.bioos.domain.products
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -80,6 +81,32 @@ class UsdaImportTest {
     @Test fun `plik w zlym formacie daje blad z komunikatem`() {
         val e = runCatching { FdcImporter.build(sequenceOf("a,b", "1,2"), sequenceOf("x,y")) }.exceptionOrNull()
         assertNotNull(e); assertTrue(e!!.message!!, "FoodData Central" in e.message!!)
+    }
+
+    // ---------- domyślne wagi sztuk z pliku porcji USDA ----------
+    @Test fun `waga sztuki z pliku porcji - jajko, banan, zabek czosnku, oznaczona jako domyslna`() {
+        val r = FdcImporter.build(res("food.csv"), res("food_nutrient.csv"), portionLines = res("food_portion.csv"))
+        fun p(prefix: String) = r.products.first { it.name.startsWith(prefix) }
+        assertEquals(50.0, p("Jajko kurze").pieceWeightG!!, 0.0)          // „large” = 50 g w pliku USDA
+        assertEquals(33.0, p("Białko jaja").pieceWeightG!!, 0.0)
+        assertEquals(118.0, p("Banan").pieceWeightG!!, 0.0)                // „medium (7" to 7-7/8" long)”
+        assertEquals(3.0, p("Czosnek").pieceWeightG!!, 0.0)                // „clove”
+        assertTrue(p("Jajko kurze").pieceWeightDefault)
+        assertNull("mąka nie jest liczona w sztukach", p("Mąka").pieceWeightG)
+        assertFalse(p("Mąka").pieceWeightDefault)
+    }
+
+    @Test fun `bez pliku porcji produkty sa importowane bez wag sztuk`() {
+        val r = FdcImporter.build(res("food.csv"), res("food_nutrient.csv"))
+        assertTrue(r.products.all { it.pieceWeightG == null && !it.pieceWeightDefault })
+    }
+
+    @Test fun `gram_weight dzielone przez amount`() {
+        val food = sequenceOf("\"fdc_id\",\"description\"", "\"1\",\"Garlic, raw\"")
+        val nut = sequenceOf("\"fdc_id\",\"nutrient_id\",\"amount\"", "\"1\",\"1008\",\"149\"", "\"1\",\"1003\",\"6.4\"", "\"1\",\"1004\",\"0.5\"", "\"1\",\"1005\",\"33\"")
+        val por = sequenceOf("\"fdc_id\",\"seq_num\",\"amount\",\"modifier\",\"gram_weight\"", "\"1\",\"4\",\"3\",\"cloves\",\"9\"", "\"1\",\"3\",\"1\",\"clove\",\"3\"")
+        val p = FdcImporter.build(food, nut, listOf(UsdaRule("Garlic, raw", "Czosnek", piece = "clove")), por).products.single()
+        assertEquals(3.0, p.pieceWeightG!!, 0.0)   // „clove”: 3 g / 1; „cloves” ma ten sam prefiks, ale pierwszy trafiony wiersz to 3 × 3 g = 9 g / 3 = 3 g
     }
 
     // ---------- opcjonalnie: pełny, prawdziwy plik pobrany z USDA (ustaw FDC_DIR na rozpakowany katalog CSV) ----------

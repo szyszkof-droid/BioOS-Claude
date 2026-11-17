@@ -28,7 +28,7 @@ object Csv {
  * Reguła tłumaczenia nazwy: [description] to DOKŁADNY opis produktu w pliku USDA (angielski), [name] i [aliases] to polskie nazwy do wyszukiwania.
  * To jest tylko słownik nazw — żadnych liczb. Wartości odżywcze zawsze pochodzą z pobranego pliku USDA.
  */
-data class UsdaRule(val description: String, val name: String, val aliases: List<String> = emptyList())
+data class UsdaRule(val description: String, val name: String, val aliases: List<String> = emptyList(), val piece: String? = null)
 
 /**
  * Słownik polsko-angielski dla importu z USDA FoodData Central (SR Legacy). Importujemy WYŁĄCZNIE produkty z tej listy; reguła, której opisu
@@ -36,12 +36,14 @@ data class UsdaRule(val description: String, val name: String, val aliases: List
  */
 object UsdaNameMap {
     private fun r(d: String, n: String, vararg a: String) = UsdaRule(d, n, a.toList())
+    /** Z wagą jednej sztuki: [piece] to początek opisu porcji w pliku food_portion.csv (kolumna `modifier`), np. „large”, „medium”. */
+    private fun p(d: String, n: String, piece: String, vararg a: String) = UsdaRule(d, n, a.toList(), piece)
 
     val rules: List<UsdaRule> = listOf(
         // jaja i nabiał
-        r("Egg, whole, raw, fresh", "Jajko kurze, całe, surowe", "jajko", "jajka", "jaja"),
-        r("Egg, white, raw, fresh", "Białko jaja, surowe", "białko jajka", "białko jajka kurzego"),
-        r("Egg, yolk, raw, fresh", "Żółtko jaja, surowe", "żółtko jajka"),
+        p("Egg, whole, raw, fresh", "Jajko kurze, całe, surowe", "large", "jajko", "jajka", "jaja"),
+        p("Egg, white, raw, fresh", "Białko jaja, surowe", "large", "białko jajka", "białko jajka kurzego"),
+        p("Egg, yolk, raw, fresh", "Żółtko jaja, surowe", "large", "żółtko jajka"),
         r("Cheese, cottage, lowfat, 2% milkfat", "Serek wiejski 2% tłuszczu", "serek wiejski", "cottage", "serek cottage"),
         r("Cheese, cottage, nonfat, uncreamed, dry, large or small curd", "Serek wiejski odtłuszczony", "serek wiejski chudy", "cottage chudy"),
         r("Butter, salted", "Masło solone", "masło"),
@@ -63,7 +65,7 @@ object UsdaNameMap {
         r("Beef, ground, 85% lean meat / 15% fat, raw (Includes foods for USDA's Food Distribution Program)", "Mielona wołowina 85/15, surowa", "mięso mielone wołowe", "wołowina mielona"),
         r("Pork, ground, 84% lean / 16% fat, raw", "Mielona wieprzowina 84/16, surowa", "mięso mielone wieprzowe", "wieprzowina mielona"),
         r("Pork, fresh, loin, whole, separable lean and fat, raw", "Schab wieprzowy, surowy", "schab"),
-        r("Ham, sliced, regular (approximately 11% fat)", "Szynka w plastrach", "szynka"),
+        p("Ham, sliced, regular (approximately 11% fat)", "Szynka w plastrach", "slice", "szynka"),
         r("Fish, salmon, Atlantic, farmed, raw", "Łosoś atlantycki hodowlany, surowy", "łosoś"),
         r("Fish, tuna, light, canned in water, drained solids (Includes foods for USDA's Food Distribution Program)", "Tuńczyk w wodzie, odsączony", "tuńczyk", "tuńczyk w puszce"),
         // zboża, mąka, słodycze
@@ -77,24 +79,24 @@ object UsdaNameMap {
         r("Sugars, granulated", "Cukier", "cukier biały"),
         r("Honey", "Miód", "miód pszczeli"),
         r("Salt, table", "Sól kuchenna", "sól"),
-        r("Bread, whole-wheat, commercially prepared", "Chleb pełnoziarnisty", "chleb razowy", "chleb graham"),
-        r("Bread, rye", "Chleb żytni", "chleb"),
+        p("Bread, whole-wheat, commercially prepared", "Chleb pełnoziarnisty", "slice", "chleb razowy", "chleb graham"),
+        p("Bread, rye", "Chleb żytni", "slice, regular", "chleb"),
         // owoce i warzywa
-        r("Bananas, raw", "Banan, surowy", "banan", "banany"),
-        r("Apples, raw, with skin (Includes foods for USDA's Food Distribution Program)", "Jabłko ze skórką, surowe", "jabłko", "jabłka"),
-        r("Oranges, raw, all commercial varieties", "Pomarańcza, surowa", "pomarańcza", "pomarańcze"),
+        p("Bananas, raw", "Banan, surowy", "medium", "banan", "banany"),
+        p("Apples, raw, with skin (Includes foods for USDA's Food Distribution Program)", "Jabłko ze skórką, surowe", "medium", "jabłko", "jabłka"),
+        p("Oranges, raw, all commercial varieties", "Pomarańcza, surowa", "fruit", "pomarańcza", "pomarańcze"),
         r("Strawberries, raw", "Truskawki, surowe", "truskawki", "truskawka"),
         r("Blueberries, raw", "Borówki amerykańskie, surowe", "borówki", "jagody"),
-        r("Potatoes, flesh and skin, raw", "Ziemniaki ze skórką, surowe", "ziemniaki", "ziemniak"),
-        r("Tomatoes, red, ripe, raw, year round average", "Pomidor, surowy", "pomidor", "pomidory"),
-        r("Cucumber, with peel, raw", "Ogórek ze skórką, surowy", "ogórek", "ogórki"),
-        r("Onions, raw", "Cebula, surowa", "cebula"),
-        r("Carrots, raw", "Marchew, surowa", "marchew", "marchewka"),
+        p("Potatoes, flesh and skin, raw", "Ziemniaki ze skórką, surowe", "Potato medium", "ziemniaki", "ziemniak"),
+        p("Tomatoes, red, ripe, raw, year round average", "Pomidor, surowy", "medium whole", "pomidor", "pomidory"),
+        p("Cucumber, with peel, raw", "Ogórek ze skórką, surowy", "cucumber", "ogórek", "ogórki"),
+        p("Onions, raw", "Cebula, surowa", "medium", "cebula"),
+        p("Carrots, raw", "Marchew, surowa", "medium", "marchew", "marchewka"),
         r("Broccoli, raw", "Brokuł, surowy", "brokuł", "brokuły"),
         r("Spinach, raw", "Szpinak, surowy", "szpinak"),
-        r("Peppers, sweet, red, raw", "Papryka czerwona, surowa", "papryka"),
-        r("Mushrooms, white, raw", "Pieczarki, surowe", "pieczarki", "pieczarka"),
-        r("Garlic, raw", "Czosnek, surowy", "czosnek"),
+        p("Peppers, sweet, red, raw", "Papryka czerwona, surowa", "medium", "papryka"),
+        p("Mushrooms, white, raw", "Pieczarki, surowe", "medium", "pieczarki", "pieczarka"),
+        p("Garlic, raw", "Czosnek, surowy", "clove", "czosnek"),
         r("Cabbage, raw", "Kapusta, surowa", "kapusta"),
         // tłuszcze, nasiona, strączkowe
         r("Oil, olive, salad or cooking", "Oliwa z oliwek", "oliwa", "olej oliwkowy"),
@@ -115,7 +117,7 @@ object UsdaNameMap {
 }
 
 /** Wynik budowania produktów z plików FDC: [unmatched] = reguły, których opisu nie ma w pliku; [incomplete] = są w pliku, ale bez kompletnych liczb (nie importujemy). */
-data class FdcResult(val products: List<ProductData>, val unmatched: List<UsdaRule>, val incomplete: List<UsdaRule>)
+data class FdcResult(val products: List<ProductData>, val unmatched: List<UsdaRule>, val incomplete: List<UsdaRule>, val piecesMissing: List<UsdaRule> = emptyList())
 
 /**
  * Import z publicznych plików CSV USDA FoodData Central (`food.csv`, `food_nutrient.csv`). Wartości są na 100 g i pochodzą wyłącznie z plików;
@@ -129,7 +131,7 @@ object FdcImporter {
     private const val MAGNESIUM = "1090"; private const val ZINC = "1095"; private const val SELENIUM = "1103"; private const val VITD_IU = "1110"
     private val wanted = setOf(KCAL, KJ, PROTEIN, FAT, CARBS, FIBER, SODIUM, POTASSIUM, MAGNESIUM, ZINC, SELENIUM, VITD_IU)
 
-    fun build(foodLines: Sequence<String>, nutrientLines: Sequence<String>, rules: List<UsdaRule> = UsdaNameMap.rules): FdcResult {
+    fun build(foodLines: Sequence<String>, nutrientLines: Sequence<String>, rules: List<UsdaRule> = UsdaNameMap.rules, portionLines: Sequence<String> = emptySequence()): FdcResult {
         val byDescription = rules.associateBy { it.description }
         // 1. food.csv: fdc_id → reguła (pierwszy produkt o danym opisie)
         val idToRule = HashMap<String, UsdaRule>()
@@ -159,8 +161,27 @@ object FdcImporter {
             val amount = f.getOrNull(aI)?.toDoubleOrNull() ?: continue
             values.getOrPut(id) { HashMap() }[nid] = amount
         }
+        // 3. food_portion.csv (opcjonalny): domyślna waga jednej sztuki (gram_weight / amount) dla reguł z [UsdaRule.piece]
+        val pieces = HashMap<String, Double>()
+        var ph: List<String>? = null
+        for (line in portionLines) {
+            if (line.isBlank()) continue
+            val f = Csv.parseLine(line)
+            if (ph == null) { ph = f; continue }
+            val idI = ph.indexOf("fdc_id"); val mI = ph.indexOf("modifier"); val aI = ph.indexOf("amount"); val gI = ph.indexOf("gram_weight")
+            if (idI < 0 || mI < 0 || aI < 0 || gI < 0) throw IllegalArgumentException("food_portion.csv nie ma kolumn fdc_id/modifier/amount/gram_weight.")
+            val id = f.getOrNull(idI) ?: continue
+            val rule = idToRule[id] ?: continue
+            val piece = rule.piece ?: continue
+            if (id in pieces) continue
+            if (f.getOrNull(mI)?.trim()?.startsWith(piece, ignoreCase = true) != true) continue
+            val amount = f.getOrNull(aI)?.toDoubleOrNull()?.takeIf { it > 0 } ?: continue
+            val grams = f.getOrNull(gI)?.toDoubleOrNull()?.takeIf { it > 0 } ?: continue
+            pieces[id] = grams / amount
+        }
         val products = ArrayList<ProductData>()
         val incomplete = ArrayList<UsdaRule>()
+        val piecesMissing = ArrayList<UsdaRule>()
         for ((id, rule) in idToRule) {
             val v = values[id].orEmpty()
             val kcal = v[KCAL] ?: v[KJ]?.let { (it / 4.184).roundToInt().toDouble() }
@@ -171,12 +192,15 @@ object FdcImporter {
                 magnesiumMg = v[MAGNESIUM], zincMg = v[ZINC], seleniumMcg = v[SELENIUM], vitaminDIu = v[VITD_IU]
             )
             if (!ProductValidation.check(rule.name, n).ok) { incomplete += rule; continue }
+            val pieceG = pieces[id]
+            if (rule.piece != null && pieceG == null && portionLines.iterator().hasNext()) piecesMissing += rule
             products += ProductData(
                 name = rule.name, brand = null, barcode = null,
-                aliases = (rule.aliases + rule.description).distinct(), nutrients = n, source = ProductSource.USDA, confirmed = true
+                aliases = (rule.aliases + rule.description).distinct(), nutrients = n, source = ProductSource.USDA, confirmed = true,
+                pieceWeightG = pieceG, pieceWeightDefault = pieceG != null
             )
         }
         val found = idToRule.values.toSet()
-        return FdcResult(products.sortedBy { it.name }, rules.filter { it !in found }, incomplete)
+        return FdcResult(products.sortedBy { it.name }, rules.filter { it !in found }, incomplete, piecesMissing)
     }
 }

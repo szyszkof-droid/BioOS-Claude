@@ -7,6 +7,7 @@ import com.bioos.domain.products.ProductData
 import com.bioos.domain.products.ProductSource
 import com.bioos.domain.products.ProductValidation
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 
 /** Magazyn produktów (Room w aplikacji, atrapa w testach). */
 interface ProductStore {
@@ -80,7 +81,7 @@ class ProductRepository(
         val existing = if (draft.id != 0L) store.get(draft.id) else null
         if (draft.id != 0L && existing == null) return SaveResult.Rejected(listOf("Nie ma już takiego produktu (został usunięty)."))
         val source = when {
-            existing != null && existing.source == ProductSource.OFF && existing.nutrients != draft.nutrients -> ProductSource.OWN
+            existing != null && (existing.source == ProductSource.OFF || existing.source == ProductSource.AI_ESTIMATE) && existing.nutrients != draft.nutrients -> ProductSource.OWN
             else -> draft.source
         }
         val clean = draft.copy(
@@ -109,6 +110,21 @@ class ProductRepository(
         return AdoptResult.Added(clean.copy(id = id))
     }
 
+    /**
+     * Zapis szacunku AI (po walidacji kodem: [com.bioos.domain.products.AiEstimateValidator]) jako produkt ze źródłem AI_ESTIMATE, „do potwierdzenia”.
+     * Ten sam produkt (nazwa + marka) nie jest dublowany — zwracamy istniejący wpis.
+     */
+    suspend fun addAiEstimate(e: com.bioos.domain.products.AiEstimate): AdoptResult {
+        val check = ProductValidation.check(e.name, e.nutrients)
+        if (!check.ok) return AdoptResult.Rejected("Szacunek AI dla „${e.name}” jest niespójny — nie zapisuję.")
+        val key = com.bioos.domain.products.PolishText.tokens(e.name + " " + e.brand.orEmpty())
+        store.observeAll().first().firstOrNull {
+            it.source == ProductSource.AI_ESTIMATE && com.bioos.domain.products.PolishText.tokens(it.name + " " + it.brand.orEmpty()) == key
+        }?.let { return AdoptResult.Existing(it) }
+        val p = ProductData(0L, e.name.trim(), e.brand, null, emptyList(), e.nutrients, ProductSource.AI_ESTIMATE, confirmed = false)
+        return AdoptResult.Added(p.copy(id = store.insert(p, clock())))
+    }
+
     /** Użytkownik sprawdził produkt z bufora OFF z opakowaniem. */
     suspend fun confirmOff(id: Long): Boolean {
         val p = store.get(id) ?: return false
@@ -118,12 +134,14 @@ class ProductRepository(
 
     suspend fun delete(id: Long) = store.delete(id)
 
+    suspend fun get(id: Long): ProductData? = store.get(id)
+
     /** Zapamiętuje wagę jednej sztuki przy produkcie (np. po odpowiedzi „jedno jajko to 55 g”). Liczby odżywcze i źródło bez zmian. */
     suspend fun setPieceWeight(id: Long, grams: Double): Result<ProductData> {
         ProductValidation.pieceWeightError(grams)?.let { return Result.failure(IllegalArgumentException(it)) }
         if (!grams.isFinite() || grams <= 0.0) return Result.failure(IllegalArgumentException("Waga sztuki musi być większa od 0 g."))
         val p = store.get(id) ?: return Result.failure(IllegalStateException("Nie ma już takiego produktu."))
-        val updated = p.copy(pieceWeightG = grams)
+        val updated = p.copy(pieceWeightG = grams, pieceWeightDefault = false)
         store.update(updated, clock())
         return Result.success(updated)
     }

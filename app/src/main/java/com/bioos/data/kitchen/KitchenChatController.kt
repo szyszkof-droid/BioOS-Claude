@@ -8,7 +8,6 @@ import com.bioos.domain.kitchen.DraftEvaluator
 import com.bioos.domain.kitchen.FoodExclusion
 import com.bioos.domain.kitchen.ExclusionFilter
 import com.bioos.domain.kitchen.KitchenDraft
-import com.bioos.domain.kitchen.OnlineLookup
 import com.bioos.domain.kitchen.PendingAction
 import com.bioos.domain.kitchen.Quantity
 import com.bioos.domain.kitchen.SavedMealState
@@ -116,6 +115,21 @@ class KitchenChatController(
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
     private var turnJob: Job? = null
 
+    init {
+        // po włączeniu szukania w internecie (z dowolnego miejsca: Ustawienia, Produkty, czat) dokończ to, co wisiało — bez ponownego pisania
+        scope.launch {
+            var previous: Boolean? = null; var first = true
+            session.catalog.onlineEnabledFlow().collect { now ->
+                val wasOff = first.not() && previous != true
+                previous = now; first = false
+                if (wasOff && now == true) {
+                    refresh()
+                    if (_state.value.missing.isNotEmpty() && !_state.value.busy) searchMissing()
+                }
+            }
+        }
+    }
+
     fun start() { scope.launch { refresh() } }
 
     /** Do testów: czeka na zakończenie bieżącej tury. */
@@ -197,7 +211,11 @@ class KitchenChatController(
         when (val res = a.result) {
             is ToolResult.Ambiguous -> if (call is ToolCall.AddIngredient || call is ToolCall.ReplaceIngredient) Question.Choose(call, res.candidates, res.message) else null
             is ToolResult.NeedPieceWeight -> Question.PieceWeight(call, res.product, res.message)
-            is ToolResult.AmbiguousOnline -> if (call is ToolCall.AddIngredient) Question.ChooseOnline(null, call, call.product, res.candidates, res.attribution, res.message) else null
+            is ToolResult.AmbiguousOnline -> when (call) {
+                is ToolCall.AddIngredient -> Question.ChooseOnline(null, call, call.product, res.candidates, res.attribution, res.message)
+                is ToolCall.ResolveMissing -> Question.ChooseOnline(call.lineIndex, null, call.name, res.candidates, res.attribution, res.message)
+                else -> null
+            }
             is ToolResult.UnknownProduct -> if (res.addedAsUnknown) null else Question.Unknown(res.name, res.message) // dodane jako nieznane → karta „Brakujące produkty”
             else -> null
         }
@@ -264,72 +282,48 @@ class KitchenChatController(
     suspend fun setOnline(enabled: Boolean) {
         session.catalog.setOnlineEnabled(enabled)
         _state.update { it.copy(askOnline = false) }
-        refresh()
-        if (enabled && _state.value.missing.isNotEmpty()) searchMissing()
+        refresh() // dokończenie wiszących składników po włączeniu robi obserwator przełącznika (init), z dowolnego miejsca
     }
 
     fun dismissAskOnline() = _state.update { it.copy(askOnline = false) }
 
     /**
-     * „Szukaj w internecie” z karty brakujących produktów: każdy nieznany składnik idzie przez drabinę (internet po nazwie, z limitem zapytań).
-     * Jedno trafienie → zapis jako „do potwierdzenia” i przypisanie do składnika; kilka → pytanie z kandydatami (marka, kcal/100 g); brak → zostaje nieznany.
-     * Na końcu asystent dopisuje JEDNO podsumowanie (z kodu) i szkic jest od razu zaktualizowany — bez kolejnego zapytania do AI.
+     * „Szukaj…” z karty brakujących produktów (i automatycznie po włączeniu szukania w internecie): każdy nieznany składnik idzie przez drabinę wykonawcy
+     * (baza społeczności PL → internet po nazwie, jeśli włączony → szacunek AI) — bez pytań. Jedno trafienie → przypisanie jako „do sprawdzenia”;
+     * niejednoznaczne → pytanie z kandydatami; nic → składnik zostaje nieznany. Na końcu JEDNO podsumowanie (z kodu); szkic jest od razu zaktualizowany.
      */
     suspend fun searchMissing() {
         val cat = session.catalog
-        when (cat.onlineEnabled()) {
-            null -> { _state.update { it.copy(askOnline = true) }; return }
-            false -> { notice("Wyszukiwanie w internecie jest wyłączone — włącz je przełącznikiem nad szkicem albo w Ustawieniach.", NoticeLevel.WARN); return }
-            true -> Unit
-        }
+        if (cat.onlineEnabled() == null) { _state.update { it.copy(askOnline = true) }; return } // pierwsze użycie: pytamy o zgodę na internet
         refresh()
         val unknown = _state.value.missing
         if (unknown.isEmpty()) return
-        _state.update { it.copy(busy = true, busyLabel = "Szukam w internecie…", error = null) }
-        val added = mutableListOf<String>(); val notFound = mutableListOf<String>(); val toChoose = mutableListOf<String>()
-        val questions = mutableListOf<Question>(); var stop: String? = null; var attribution = ""
+        _state.update { it.copy(busy = true, busyLabel = "Szukam produktów…", error = null) }
+        val origins = mutableListOf<com.bioos.domain.kitchen.AddOrigin>(); val notFound = mutableListOf<String>(); val toChoose = mutableListOf<String>()
+        val questions = mutableListOf<Question>(); val notes = mutableListOf<String>()
         try {
             for (line in unknown) {
-                when (val r = cat.searchOnline(line.name)) {
-                    is OnlineLookup.Hits -> {
-                        attribution = r.attribution
-                        val usable = r.products.filter { ExclusionFilter.matchProduct(it, exclusions()) == null }
-                        when {
-                            usable.size == 1 -> {
-                                val adopted = cat.adopt(usable.first())
-                                val res = adopted?.let { session.executor.execute(ToolCall.AssignProduct(line.index, it.id, line.name)) }
-                                if (res is ToolResult.Ok) added += "${line.name} → ${adopted.displayName}" else notFound += line.name
-                            }
-                            usable.size > 1 -> {
-                                toChoose += line.name
-                                questions += Question.ChooseOnline(
-                                    line.index, null, line.name, usable.take(5), r.attribution,
-                                    "„${line.name}”: w internecie pasuje kilka produktów. Wybierz właściwy — zapiszę go jako DO POTWIERDZENIA."
-                                )
-                            }
-                            else -> notFound += line.name
-                        }
-                    }
-                    is OnlineLookup.NoHits -> { attribution = r.attribution; notFound += line.name }
-                    is OnlineLookup.RateLimited -> { stop = "Limit zapytań do Open Food Facts — pozostałe produkty spróbuj za ${r.retryAfterSec} s."; break }
-                    is OnlineLookup.Failed -> { stop = r.message; break }
-                    OnlineLookup.Off -> { stop = "Wyszukiwanie w internecie jest wyłączone."; break }
+                val call = ToolCall.ResolveMissing(line.index, line.name)
+                when (val r = session.executor.execute(call)) {
+                    is ToolResult.Ok -> r.origin?.let { origins += it }
+                    is ToolResult.AmbiguousOnline -> { toChoose += line.name; questions += questionsOf(listOf(ActionLine("ResolveMissing", "AmbiguousOnline", r.message, call, r))) }
+                    is ToolResult.UnknownProduct -> { notFound += line.name; r.message.substringAfter("żadnym źródle.", "").trim().takeIf { it.isNotEmpty() }?.let { notes += it } }
+                    else -> notFound += line.name
                 }
             }
         } finally {
             _state.update { it.copy(busy = false, busyLabel = null) }
         }
+        val onlineOff = cat.onlineEnabled() != true
         val summary = buildString {
-            append("Wyszukiwanie brakujących produktów w internecie.")
-            if (added.isNotEmpty()) append("\nDodano (DO POTWIERDZENIA z opakowaniem): ${added.joinToString("; ")}.")
-            if (toChoose.isNotEmpty()) append("\nWybierz właściwy produkt dla: ${toChoose.joinToString()} (karta poniżej).")
-            val rest = notFound + unknown.map { it.name }.filter { n -> n !in added.map { a -> a.substringBefore(" → ") } && n !in toChoose && n !in notFound }
-            if (rest.isNotEmpty()) append("\nNie znaleziono: ${rest.joinToString()} — zeskanuj kod, dodaj ręcznie albo pomiń.")
-            stop?.let { append("\n$it") }
-            if (attribution.isNotBlank()) append("\n$attribution")
+            append(com.bioos.domain.kitchen.AddSummary.of(origins) ?: "Nie dodano żadnego składnika.")
+            if (toChoose.isNotEmpty()) append(" Wybierz właściwy produkt dla: ${toChoose.joinToString()} (karta poniżej).")
+            if (notFound.isNotEmpty()) append(" Nie znaleziono: ${notFound.joinToString()} — zeskanuj kod, dodaj ręcznie albo pomiń.")
+            notes.distinct().forEach { append(" $it") }
+            if (onlineOff && notFound.isNotEmpty()) append(" Szukanie w internecie jest wyłączone — włącz je, żeby spróbować jeszcze raz.")
         }
         repo.append(conversationId, com.bioos.domain.kitchen.ChatRole.ASSISTANT, summary)
-        _state.update { it.copy(questions = it.questions + questions, notices = if (stop != null) it.notices + Notice(stop, NoticeLevel.WARN) else it.notices) }
+        _state.update { it.copy(questions = it.questions + questions) }
         refresh()
     }
 

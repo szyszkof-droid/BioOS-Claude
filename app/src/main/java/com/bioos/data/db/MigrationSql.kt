@@ -261,6 +261,11 @@ object MigrationSql {
     )
 
     /** 21 → 22 (dziennik cyklu): nowa tabela `cycle_period`; istniejące dane nietknięte. Definicja identyczna z `22.json`. */
+    /** 22 → 23: `products.pieceWeightDefault` (waga sztuki domyślna z USDA). Definicja identyczna z `23.json`. */
+    val V22_TO_V23: List<String> = listOf(
+        "ALTER TABLE `products` ADD COLUMN `pieceWeightDefault` INTEGER NOT NULL DEFAULT 0"
+    )
+
     val V21_TO_V22: List<String> = listOf(
         "CREATE TABLE IF NOT EXISTS `cycle_period` (`startDayKey` TEXT NOT NULL, `endDayKey` TEXT, `createdAtMs` INTEGER NOT NULL, PRIMARY KEY(`startDayKey`))"
     )

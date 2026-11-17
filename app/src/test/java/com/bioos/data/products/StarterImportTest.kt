@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -28,6 +29,7 @@ class StarterImportTest {
         Result.success(object : FdcFiles {
             override fun foodLines() = res("food.csv").asSequence()
             override fun nutrientLines() = res("food_nutrient.csv").asSequence()
+            override fun portionLines() = res("food_portion.csv").asSequence()
             override fun close() {}
         })
     }
@@ -43,12 +45,25 @@ class StarterImportTest {
         val store = FakeStore(); val svc = StarterImportService(store, fixture)
         svc.import()
         val egg = store.rows.values.first { it.name.startsWith("Jajko") }
-        store.update(egg.copy(pieceWeightG = 55.0, nutrients = egg.nutrients.copy(kcal = 1.0)), 0)
+        store.update(egg.copy(pieceWeightG = 55.0, pieceWeightDefault = false, nutrients = egg.nutrients.copy(kcal = 1.0)), 0)
         val r = svc.import() as ImportResult.Done
         assertEquals(0, r.outcome.added); assertEquals(UsdaNameMap.rules.size, r.outcome.updated)
         assertEquals(UsdaNameMap.rules.size, store.rows.size)
         val after = store.rows[egg.id]!!
         assertEquals(55.0, after.pieceWeightG!!, 0.0); assertTrue("liczby wróciły do wartości ze źródła", after.nutrients.kcal > 50)
+    }
+
+    @Test fun `jajko nie wymaga pytania o wage - domyslna waga sztuki z USDA, reczna waga uzytkownika zostaje po aktualizacji`() = runBlocking {
+        val store = FakeStore(); val svc = StarterImportService(store, fixture)
+        svc.import()
+        val egg = store.rows.values.first { it.name.startsWith("Jajko kurze") }
+        assertEquals(50.0, egg.pieceWeightG!!, 0.0); assertTrue(egg.pieceWeightDefault)
+        store.update(egg.copy(pieceWeightG = 58.0, pieceWeightDefault = false), 0)     // użytkownik ustawił własną
+        val banana = store.rows.values.first { it.name.startsWith("Banan") }
+        store.update(banana.copy(pieceWeightG = 1.0, pieceWeightDefault = true), 0)    // stara domyślna zostaje odświeżona
+        svc.import()
+        assertEquals(58.0, store.rows[egg.id]!!.pieceWeightG!!, 0.0); assertFalse(store.rows[egg.id]!!.pieceWeightDefault)
+        assertEquals(118.0, store.rows[banana.id]!!.pieceWeightG!!, 0.0); assertTrue(store.rows[banana.id]!!.pieceWeightDefault)
     }
 
     @Test fun `import nie rusza produktow wlasnych, z etykiety i z OFF - nawet o tej samej nazwie`() = runBlocking {

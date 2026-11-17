@@ -62,7 +62,7 @@ Bez danych porannych aplikacja pokazuje plan bez zmian i mówi, że danych braku
   *za mało danych* (<4 początki), *regularny* (≥3 odstępy, wszystkie 21–35 dni, rozstęp ≤ 7 dni → prognoza z przedziałem ±2 dni), *nieregularny*, *przerwa*, *prognozy wyłączone ręcznie* (jedna opcja, bez podawania powodu).
 - **Cykl jest wyłącznie informacyjny**: nie zmienia automatycznie planu treningowego ani kalorii. Wpływa tylko na: adnotację o możliwych wahaniach wagi (wykres wagi i Check-in, gdy jest prognoza); ostrożność Tygodniowej Korekty
   (gdy porównywane tygodnie wagi wypadają w różnych fazach, sygnał wagi jest „niepewny”: zmiana OBNIŻAJĄCA kalorie (mniejsza nadwyżka, większy deficyt) czeka tydzień albo wymaga zgodnego trendu z 4 tygodni — do wyboru, można wyłączyć; podwyższenie kalorii nie czeka);
-  oraz regułę bezpieczeństwa o najwyższym priorytecie: status **„Przerwa”** (od ostatniego początku minęło więcej niż własna średnia + 60 dni; tylko gdy śledzenie jest włączone i prognozy nie są wyłączone ręcznie)
+  oraz regułę bezpieczeństwa o najwyższym priorytecie: status **„Przerwa”** (od ostatniego początku minęło więcej niż 60 dni (sztywno); tylko gdy śledzenie jest włączone i prognozy nie są wyłączone ręcznie)
   przy deficycie kalorii wstrzymuje dalsze obniżanie kalorii i pokazuje komunikat o konsultacji z lekarzem lub dietetykiem (bez diagnozy).
 - **Przypomnienie o spodziewanym początku** to opcja włączana ręcznie (1–3 dni przed, o 9:00): działa tylko przy aktywnej prognozie, na tej samej infrastrukturze co przypomnienie niedzielne (alarm dokładny + zapas WorkManager, ustawienia baterii vivo).
   Powiadomienie jest neutralne („Przypomnienie z BioOS”, bez treści, bez widoku na ekranie blokady).
@@ -122,6 +122,16 @@ nie z korekty tygodniowej.
    z Twoim kluczem. Dźwięk nie jest nagrywany ani wysyłany. Możesz usunąć rozmowę razem z transkryptami (lista rozmów).
 7. **Diagnoza**: przełącznik „Pokaż surową odpowiedź modelu” (z kopiowaniem). Gdy odpowiedź AI ma zły format, aplikacja to zgłasza i używa prostych reguł
    (tylko lista składników z ilościami). Brak klucza/modelu → przycisk przejścia do Ustawień; brak sieci → „Ponów”.
+
+### Dodawanie produktów w Kuchni (automatyczna drabina)
+Gdy asystent dostaje składnik, którego nie ma w Twoich produktach, szuka sam, w tej kolejności: **Twoje i startowe (USDA) → polska baza społeczności → Open Food Facts online (po włączeniu przełącznika) → szacunek AI**.
+Pyta Cię tylko wtedy, gdy nic nie znajdzie, wynik jest niespójny albo naprawdę niejednoznaczny. Wynik tury to jedno zdanie, np. „Dodano 4 składniki (2 z bazy, 1 z internetu, 1 szacunek AI !) — do sprawdzenia.”
+- **Szacunek AI (!)**: osobne zapytanie o wartości na 100 g dla produktu spoza baz. Kod sprawdza zakresy i spójność kcal z makroskładnikami (odpowiedzi niespójne są odrzucane). Produkt zapisuje się ze źródłem „szacunek AI”, „do potwierdzenia”, z wykrzyknikiem;
+  sumy dostają adnotację „zawiera szacunki AI”. Jednym stuknięciem „Potwierdź” albo „Popraw”. W tekście odpowiedzi czatu nadal nie ma liczb odżywczych.
+- **Polska baza społeczności**: Ekran Produkty → „Polska baza społeczności”. Źródłem jest oficjalny eksport Open Food Facts (ok. **1,5 GB** skompresowany, dane z całego świata; brak eksportu tylko dla Polski), z którego aplikacja zostawia produkty sprzedawane w Polsce
+  (ok. 40 tys.), z kompletnymi wartościami odżywczymi, w małej bazie z wyszukiwaniem pełnotekstowym (odmiany, literówki). Pobieranie wymaga Twojej zgody (pokazuję rozmiar); możesz też wskazać plik już pobrany. Po imporcie działa offline; „Aktualizuj” powtarza import.
+  Dane: Open Food Facts (openfoodfacts.org), licencja bazy ODbL, zawartość produktów CC BY-SA — wkład społeczności, mogą być błędne.
+- **Waga sztuki**: domyślne wagi (jajko, banan, jabłko, ząbek czosnku…) pochodzą z pliku porcji USDA i są oznaczone jako domyślne; Twoja ręczna waga ma pierwszeństwo.
 
 ### Brakujące produkty i wyszukiwanie w internecie
 - Kolejność szukania: **własne produkty → baza startowa (USDA) → zapisane wcześniej z internetu → Open Food Facts po nazwie → ręczne dodanie**. Pierwszy poziom z trafieniem kończy szukanie.

@@ -207,7 +207,7 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
             }
         }
 
-        DraftPanel(ui, c, scope)
+        DraftPanel(ui, c, scope, navigate)
     }
 }
 
@@ -286,9 +286,9 @@ private fun MissingCard(
 ) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Brakujące produkty (${ui.missing.size})", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onErrorContainer)
+            Text("Nie znaleziono produktów (${ui.missing.size})", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onErrorContainer)
             Text(
-                "Tych produktów nie ma w Twojej bazie, więc nie mają wartości odżywczych, a zapis jest zablokowany. Niczego nie zgaduję.",
+                "Nie znaleziono ich w żadnym źródle (Twoja baza, baza PL, internet) i szacunek AI się nie powiódł, więc nie mają wartości odżywczych, a zapis jest zablokowany.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer
             )
             ui.missing.forEach { l ->
@@ -301,12 +301,12 @@ private fun MissingCard(
                     }
                 }
             }
-            Button(onClick = { scope.launch { if (ui.onlineEnabled == false) c.setOnline(true) else c.searchMissing() } }, enabled = !ui.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Button(onClick = { scope.launch { c.searchMissing() } }, enabled = !ui.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Text(
                     when (ui.onlineEnabled) {
-                        true -> "Szukaj w internecie (wszystkie)"
-                        false -> "Włącz i szukaj w internecie"
-                        null -> "Szukaj w internecie (zapytam o zgodę)"
+                        true -> "Szukaj ponownie (baza PL, internet, szacunek AI)"
+                        false -> "Szukaj ponownie (baza PL i szacunek AI)"
+                        null -> "Szukaj (zapytam o zgodę na internet)"
                     }
                 )
             }
@@ -359,7 +359,7 @@ private fun RawResponseSection(ui: ChatUiState, c: KitchenChatController) {
 }
 
 @Composable
-private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx.coroutines.CoroutineScope) {
+private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx.coroutines.CoroutineScope, navigate: (String) -> Unit) {
     Card(Modifier.fillMaxWidth().padding(8.dp).heightIn(max = 340.dp)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -375,7 +375,13 @@ private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx
                         Column(Modifier.weight(1f)) {
                             Text("${l.index}. ${l.name} — ${fmt(l.grams)} g", style = MaterialTheme.typography.bodyMedium)
                             if (!l.known) Text("NIEZNANY PRODUKT — bez wartości odżywczych (zeskanuj kod albo dodaj z etykiety)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-                            if (l.product != null && !l.product.confirmed) {
+                            if (l.product != null && l.product.isUnconfirmedAiEstimate) {
+                                Text("! szacunek AI — możliwy błąd (wartości na 100 g oszacowane przez AI, nie z bazy)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                                Row {
+                                    TextButton(onClick = { scope.launch { c.confirmProduct(l.product.id) } }, enabled = !ui.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("Potwierdź") }
+                                    TextButton(onClick = { navigate("products:edit:${l.product.id}") }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Popraw") }
+                                }
+                            } else if (l.product != null && !l.product.confirmed) {
                                 Text("do potwierdzenia — dane ${com.bioos.domain.products.ProductSource.label(l.product.source)} (niesprawdzone z opakowaniem)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
                                 TextButton(onClick = { scope.launch { c.confirmProduct(l.product.id) } }, enabled = !ui.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("Potwierdzone z opakowaniem") }
                             }
@@ -426,7 +432,8 @@ private fun Totals(ev: DraftEvaluation) {
             (if (ev.partial) "Razem (częściowo, bez nieznanych): " else "Razem: ") + "${fmt(m.kcal)} kcal • B ${fmt(m.proteinG)} g • T ${fmt(m.fatG)} g • W ${fmt(m.carbsG)} g",
             style = MaterialTheme.typography.bodyMedium
         )
-        if (!calc.allProductsConfirmed) Text("W sumie są produkty DO POTWIERDZENIA (dane z internetu) — liczby orientacyjne, dopóki ich nie sprawdzisz z opakowaniem.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+        if (ev.aiEstimateNames.isNotEmpty()) Text("Zawiera szacunki AI ! (${ev.aiEstimateNames.joinToString()}) — liczby orientacyjne, możliwy błąd.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+        else if (!calc.allProductsConfirmed) Text("W sumie są produkty DO POTWIERDZENIA (dane z internetu) — liczby orientacyjne, dopóki ich nie sprawdzisz z opakowaniem.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
         Text("Na 100 g: ${fmt(per100.kcal)} kcal • waga ${fmt(calc.weightG)} g" + if (calc.weightApproximate) " (przybliżona)" else "", style = MaterialTheme.typography.bodySmall)
         val fiber = calc.totals.micros.fiberG
         Text("Błonnik: ${fmt(fiber.value)} g" + if (!fiber.complete) " (niekompletny)" else "", style = MaterialTheme.typography.bodySmall)

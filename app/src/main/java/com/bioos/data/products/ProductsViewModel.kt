@@ -58,8 +58,10 @@ data class ProductsUiState(
 class ProductsViewModel(
     private val repo: ProductRepository,
     private val search: ProductSearchService? = null,
-    private val starter: StarterImportService? = null
+    private val starter: StarterImportService? = null,
+    private val community: CommunityImportService? = null
 ) : ViewModel() {
+    val communityService: CommunityImportService? get() = community
 
     private val _state = MutableStateFlow(ProductsUiState())
     val state: StateFlow<ProductsUiState> = _state.asStateFlow()
@@ -90,15 +92,19 @@ class ProductsViewModel(
 
     /** Przycisk „Szukaj w internecie”: przy pierwszym użyciu najpierw pytamy o zgodę. */
     fun searchOnline() {
-        if (search == null) return
-        if (_state.value.onlineEnabled == null) { _state.update { it.copy(askOnline = true) }; return }
+        if (search == null) { BioLog.i("Produkty/online: etap=brak-serwisu"); return }
+        val enabled = _state.value.onlineEnabled
+        // BŁĄD z zrzutu: przy przełączniku jawnie WYŁĄCZONYM (false) przycisk uruchamiał szukanie, które po cichu zwracało „wyłączone” i nic nie pokazywało.
+        // Teraz zawsze, gdy szukanie nie jest włączone (nie zdecydowano LUB wyłączone), pytamy o zgodę.
+        if (enabled != true) { BioLog.i("Produkty/online: etap=zgoda przelacznik=$enabled"); _state.update { it.copy(askOnline = true) }; return }
         onlineJob?.cancel()
         onlineJob = viewModelScope.launch { runOnline(_state.value.query) }
     }
 
     fun answerOnline(enable: Boolean) {
         search?.setEnabled(enable)
-        _state.update { it.copy(askOnline = false, online = if (enable) it.online else null) }
+        // stan ustawiamy od razu (obserwator przełącznika dochodzi chwilę później) — inaczej kolejny krok widziałby stare „niezdecydowano” i znów pytał
+        _state.update { it.copy(onlineEnabled = enable, askOnline = false, online = if (enable) it.online else null) }
         if (enable && _state.value.query.isNotBlank()) searchOnline()
     }
 
@@ -106,9 +112,22 @@ class ProductsViewModel(
 
     private suspend fun runOnline(q: String) {
         val svc = search ?: return
-        _state.update { it.copy(onlineBusy = true) }
+        BioLog.i("Produkty/online: etap=szukam dlugosc=${q.trim().length}")
+        _state.update { it.copy(onlineBusy = true, online = null) }
         val r = svc.search(q)
-        _state.update { if (it.query == q) it.copy(onlineBusy = false, online = r) else it.copy(onlineBusy = false) }
+        BioLog.i("Produkty/online: etap=wynik ${stageOf(r)}")
+        // wyścig: przełącznik wyłączony w trakcie → pytamy o zgodę zamiast pokazywać pustkę
+        val ask = r == OnlineResult.Disabled || r == OnlineResult.NotAsked
+        _state.update { if (it.query == q) it.copy(onlineBusy = false, online = r.takeUnless { ask }, askOnline = ask || it.askOnline) else it.copy(onlineBusy = false) }
+    }
+
+    private fun stageOf(r: OnlineResult) = when (r) {
+        is OnlineResult.Hits -> "trafienia=${r.products.size} bufor=${r.fromCache}"
+        is OnlineResult.NoHits -> "brak-wynikow"
+        is OnlineResult.RateLimited -> "limit=${r.retryAfterSec}s"
+        is OnlineResult.Failed -> "blad"
+        OnlineResult.Disabled -> "wylaczone"
+        OnlineResult.NotAsked -> "niezapytane"
     }
 
     /** „Dodaj” przy wyniku z internetu: zapis jako niepotwierdzony (OFF); istniejącego produktu o tym kodzie nie ruszamy. */
@@ -139,6 +158,8 @@ class ProductsViewModel(
     fun dismissMessage() = _state.update { it.copy(message = null) }
 
     fun newProduct(barcode: String = "") = _state.update { it.copy(editor = ProductEditor(ProductForm(barcode = barcode))) }
+    /** Edycja produktu po id (np. „Popraw” przy szacunku AI w szkicu Kuchni). */
+    fun editById(id: Long) { viewModelScope.launch { repo.get(id)?.let { p -> _state.update { it.copy(editor = ProductEditor(ProductForm.from(p))) } } } }
     fun newProductNamed(name: String) = _state.update { it.copy(editor = ProductEditor(ProductForm(name = name))) }
     fun edit(p: ProductData) = _state.update { it.copy(editor = ProductEditor(ProductForm.from(p))) }
     fun closeEditor() = _state.update { it.copy(editor = null) }
@@ -240,9 +261,10 @@ class ProductsViewModel(
     class Factory(
         private val repo: ProductRepository,
         private val search: ProductSearchService? = null,
-        private val starter: StarterImportService? = null
+        private val starter: StarterImportService? = null,
+        private val community: CommunityImportService? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T = ProductsViewModel(repo, search, starter) as T
+        override fun <T : ViewModel> create(modelClass: Class<T>): T = ProductsViewModel(repo, search, starter, community) as T
     }
 }

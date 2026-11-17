@@ -16,6 +16,8 @@ import java.util.zip.ZipFile
 interface FdcFiles : AutoCloseable {
     fun foodLines(): Sequence<String>
     fun nutrientLines(): Sequence<String>
+    /** Plik porcji (domyślne wagi sztuk); pusty, gdy źródło go nie ma. */
+    fun portionLines(): Sequence<String> = emptySequence()
 }
 
 /** Źródło plików USDA (pobranie z internetu albo, w testach, atrapa). Błąd = komunikat po polsku, nic nie jest importowane. */
@@ -47,9 +49,11 @@ class UsdaDownloader(
             fun entry(suffix: String) = zip.entries().asSequence().firstOrNull { it.name.endsWith(suffix) && !it.isDirectory }
                 ?: error("W pobranym pliku USDA nie ma $suffix.")
             val food = entry("/food.csv") ?: entry("food.csv"); val nut = entry("food_nutrient.csv")
+            val portion = zip.entries().asSequence().firstOrNull { it.name.endsWith("food_portion.csv") && !it.isDirectory }
             object : FdcFiles {
                 override fun foodLines() = zip.getInputStream(food).bufferedReader().lineSequence()
                 override fun nutrientLines() = zip.getInputStream(nut).bufferedReader().lineSequence()
+                override fun portionLines() = portion?.let { zip.getInputStream(it).bufferedReader().lineSequence() } ?: emptySequence()
                 override fun close() { runCatching { zip.close() }; runCatching { tmp.delete() } }
             }
         }
@@ -73,7 +77,7 @@ class StarterImportService(private val store: ProductStore, private val source: 
             return ImportResult.Failed("Nie udało się pobrać danych USDA (${it.message ?: "błąd sieci"}). Nic nie zostało zaimportowane.")
         }
         return files.use {
-            val built = runCatching { FdcImporter.build(files.foodLines(), files.nutrientLines()) }.getOrElse { e ->
+            val built = runCatching { FdcImporter.build(files.foodLines(), files.nutrientLines(), portionLines = files.portionLines()) }.getOrElse { e ->
                 return@use ImportResult.Failed("Plik USDA ma nieoczekiwany format: ${e.message}. Nic nie zostało zaimportowane.")
             }
             val existing = store.observeAll().first().filter { it.source == ProductSource.USDA }.associateBy { it.name }
@@ -81,7 +85,11 @@ class StarterImportService(private val store: ProductStore, private val source: 
             for (p in built.products) {
                 val old = existing[p.name]
                 if (old == null) { store.insert(p, clock()); added++ }
-                else { store.update(p.copy(id = old.id, pieceWeightG = old.pieceWeightG), clock()); updated++ }
+                else {
+                    // waga sztuki ustawiona przez użytkownika (nie domyślna) zostaje; domyślna z USDA jest odświeżana
+                    val keep = old.pieceWeightG != null && !old.pieceWeightDefault
+                    store.update(p.copy(id = old.id, pieceWeightG = if (keep) old.pieceWeightG else p.pieceWeightG, pieceWeightDefault = if (keep) false else p.pieceWeightDefault), clock()); updated++
+                }
             }
             ImportResult.Done(ImportOutcome(added, updated, built.unmatched, built.incomplete))
         }

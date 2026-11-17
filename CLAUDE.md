@@ -44,7 +44,11 @@ z lekarzem/fizjoterapeutą", bez diagnozowania. Apka nie jest wyrobem medycznym 
 
 &#x20; polskie etykiety, własne dania) i z podaniem źródła. Brak w bazie → "nie znalazłem", nie zgaduj.
 
-\- Wynik LLM zawsze jako walidowany JSON (schema); zły JSON → retry → fallback na regułę z kodu.
+\- WYJĄTEK (Kuchnia Live, decyzja użytkownika): szacunek AI wartości na 100 g dla produktu SPOZA wszystkich baz jest dozwolony, ale WYŁĄCZNIE przez osobne, strukturalne zapytanie
+  (`AiEstimatePrompts`) z walidacją w kodzie (zakresy + spójność kcal ≈ 4·B + 4·W + 9·T w tolerancji z `AiEstimateParams`; niespójne odrzucamy i pytamy użytkownika), zapisany jako
+  produkt ze źródłem `AI_ESTIMATE`, „do potwierdzenia”, ZAWSZE oznaczony „!” jako możliwy błąd, z adnotacją „zawiera szacunki AI” w sumach. W tekście odpowiedzi czatu nadal żadnych liczb
+  odżywczych (`NumberGuard` bez zmian). Pozostałe liczby tylko z danych.
+- Wynik LLM zawsze jako walidowany JSON (schema); zły JSON → retry → fallback na regułę z kodu.
 
 \- Wykluczenia użytkownika (nie lubię/alergia/nie jem) to twarde filtry W KODZIE przed LLM i po nim.
 
@@ -515,9 +519,16 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
     Normy mikro zależne od płci: mechanizm gotowy, tabela pusta do czasu dostarczenia źródła (nie wpisujemy norm z pamięci). Teksty UI bezosobowe („Zapisano”, nie „Zapisałem”) — pilnuje tego test.
 
 30. Dolna granica kcal (zatwierdzona): kobieta 1400, mężczyzna 1800, „nie podaję”/brak wyboru 1600; cel NIGDY poniżej BMR (`SexParams.effectiveFloor`, także w trybie wzoru). Normy mikro (% zalecanego spożycia): pomijamy, zostaje szkielet `MicroNormTable` do importu ze źródła.
-31. Cykl (Room v22, `cycle_period`, domena `domain/cycle`): opcjonalny dziennik informacyjny, nie zmienia planu ani kalorii. Statusy: regularny (21–35 dni, rozstęp ≤ 7), nieregularny, za mało danych (<4 początki), przerwa (> własna średnia + 60 dni), prognozy wyłączone ręcznie.
+31. Cykl (Room v22, `cycle_period`, domena `domain/cycle`): opcjonalny dziennik informacyjny, nie zmienia planu ani kalorii. Statusy: regularny (21–35 dni, rozstęp ≤ 7), nieregularny, za mało danych (<4 początki), przerwa (> 60 dni od ostatniego początku, sztywno), prognozy wyłączone ręcznie.
     Przerwa + deficyt = wstrzymanie obniżania kalorii (najwyższy priorytet; `CycleAdjust`, `AdaptiveCalories.Input.holdLowering`). Waga z różnych faz = „niepewna” (parametr: czekaj tydzień / trend 4 tyg. / wyłączone). Przypomnienie (opcja, 9:00, 1–3 dni przed,
     tylko przy prognozie, neutralne powiadomienie). Dane cyklu poza AI/logami/raportami (test `CyclePrivacyTest`); do kopii JSON trafiają, o ile włączony przełącznik (domyślnie tak).
+
+32. V2-3b (uproszczone dodawanie produktów w Kuchni; zastępuje „uciążliwy” przepływ): AUTOMATYCZNA drabina bez pytań: własne/start/zapisane → polska baza społeczności (OFF przefiltrowany do Polski, osobny plik `off_pl.db`,
+    FTS4) → Open Food Facts online po nazwie (przełącznik) → szacunek AI (wyjątek od zasady nr 1, patrz wyżej) → pytanie TYLKO gdy nic nie znaleziono, wynik jest niespójny albo niejednoznaczny (`AutoPick`).
+    Wiele podobnych trafień: najlepsze dopasowanie (nazwa + marka), „do sprawdzenia”, bez pytania. Podsumowanie tury jednym zdaniem (`AddSummary`). Karta „Nie znaleziono produktów” tylko gdy naprawdę nic nie wyszło.
+    Po włączeniu szukania w internecie (z dowolnego miejsca) wiszące składniki są dokańczane automatycznie. Waga sztuki: domyślne wagi z USDA (`food_portion.csv`, Room v23 `pieceWeightDefault`) — jajko itp. bez pytania.
+    Baza PL: eksport OFF ma ok. 1,5 GB (CSV.gz; JSONL 13,7 GB), brak eksportu per kraj → pobieranie TYLKO po zgodzie z pokazanym rozmiarem albo import z pliku; ok. 40 tys. produktów w Polsce w OFF.
+    Przerwa (cykl) = SZTYWNE 60 dni od ostatniego początku.
 
 ## ANDROID 16 (SDK 36) — przegląd zmian zachowania pod nasze funkcje
 - Alarmy: bez zmian względem 14/15 (zgoda „Alarmy i przypomnienia” domyślnie cofnięta; flow z `canScheduleExactAlarms`). Receiver alarmu tylko pokazuje powiadomienie

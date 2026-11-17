@@ -25,6 +25,8 @@ data class DraftEvaluation(
     val partial: Boolean get() = unknownNames.isNotEmpty()
     val microIncomplete: Boolean get() = calculation?.totals?.micros?.incomplete ?: false
     val excluded: List<DraftLine> get() = lines.filter { it.excludedBy != null }
+    /** Składniki ze szacunku AI jeszcze niepotwierdzone („!”) — sumy szkicu dostają adnotację „zawiera szacunki AI”. */
+    val aiEstimateNames: List<String> get() = lines.filter { it.product?.isUnconfirmedAiEstimate == true }.map { it.name }
     /** Można zapisać: są składniki, wszystkie znane, bez błędów i bez wykluczonych produktów. */
     val savable: Boolean get() = lines.isNotEmpty() && !partial && errors.isEmpty() && excluded.isEmpty() && calculation != null
 }

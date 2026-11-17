@@ -64,12 +64,13 @@ private fun Context.findActivity(): ComponentActivity? {
 @Composable
 fun ProductsScreen(
     repo: ProductRepository, configRepo: ConfigRepository,
-    search: com.bioos.data.products.ProductSearchService? = null, starter: com.bioos.data.products.StarterImportService? = null
+    search: com.bioos.data.products.ProductSearchService? = null, starter: com.bioos.data.products.StarterImportService? = null,
+    community: com.bioos.data.products.CommunityImportService? = null
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
     val vm = remember(activity) {
-        ViewModelProvider(checkNotNull(activity) { "Produkty wymagają ComponentActivity" }, ProductsViewModel.Factory(repo, search, starter))[ProductsViewModel::class.java]
+        ViewModelProvider(checkNotNull(activity) { "Produkty wymagają ComponentActivity" }, ProductsViewModel.Factory(repo, search, starter, community))[ProductsViewModel::class.java]
     }
     val ui by vm.state.collectAsState()
     val ed = ui.editor
@@ -155,9 +156,10 @@ fun ProductsScreen(
         // ---------- „Z internetu”: tylko przy włączonym przełączniku; do serwisu idzie wyłącznie wpisana nazwa ----------
         if (vm.onlineAvailable && ui.query.trim().length >= 2) {
             item { Text("Z internetu (Open Food Facts)", style = MaterialTheme.typography.titleMedium) }
-            if (ui.onlineEnabled == false) {
-                item { Text("Wyszukiwanie w internecie jest wyłączone. Włączysz je w Ustawieniach albo przyciskiem poniżej.", style = MaterialTheme.typography.bodySmall) }
+            if (ui.onlineEnabled != true) {
+                item { Text("Wyszukiwanie w internecie jest wyłączone. Włączysz je w Ustawieniach albo przyciskiem poniżej (zapytam o zgodę).", style = MaterialTheme.typography.bodySmall) }
             }
+            if (ui.onlineBusy) item { Text("Szukam w internecie…", style = MaterialTheme.typography.bodyMedium) }
             item {
                 OutlinedButton(onClick = vm::searchOnline, enabled = !ui.onlineBusy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text(if (ui.onlineBusy) "Szukam w internecie…" else if (ui.onlineEnabled == true) "Szukaj w internecie: „${ui.query.trim()}”" else "Szukaj w internecie (zapytam o zgodę)")
@@ -169,12 +171,14 @@ fun ProductsScreen(
                     items(o.products, key = { "online-${it.barcode}" }) { p -> OnlineProductCard(p, onAdd = { vm.addOnline(p) }) }
                     item { Text(o.attribution + if (o.fromCache) " (z pamięci podręcznej)" else "", style = MaterialTheme.typography.labelSmall) }
                 }
-                is com.bioos.data.products.OnlineResult.NoHits -> item { Text("Nic nie znaleziono w internecie dla „${ui.query.trim()}”. Dodaj produkt z etykiety albo zeskanuj kod.", style = MaterialTheme.typography.bodyMedium) }
+                is com.bioos.data.products.OnlineResult.NoHits -> item { Text("Brak wyników w internecie dla „${ui.query.trim()}”. Dodaj produkt z etykiety albo zeskanuj kod.", style = MaterialTheme.typography.bodyMedium) }
                 is com.bioos.data.products.OnlineResult.RateLimited -> item { Text("Limit zapytań do Open Food Facts — spróbuj za ${o.retryAfterSec} s.", color = MaterialTheme.colorScheme.error) }
                 is com.bioos.data.products.OnlineResult.Failed -> item { Text(o.message, color = MaterialTheme.colorScheme.error) }
-                com.bioos.data.products.OnlineResult.Disabled, com.bioos.data.products.OnlineResult.NotAsked -> Unit
+                com.bioos.data.products.OnlineResult.Disabled, com.bioos.data.products.OnlineResult.NotAsked -> item { Text("Wyszukiwanie w internecie nie jest włączone.", style = MaterialTheme.typography.bodyMedium) }
             }
         }
+
+        if (community != null) item { CommunitySection(community) }
 
         if (vm.starterAvailable) {
             item {

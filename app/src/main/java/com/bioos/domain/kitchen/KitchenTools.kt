@@ -19,9 +19,29 @@ interface ProductCatalog {
     suspend fun searchOnline(query: String): OnlineLookup = OnlineLookup.Off
     /** Zapis wybranego produktu z internetu jako „do potwierdzenia” (albo istniejącego o tym samym kodzie); null = nie udało się. */
     suspend fun adopt(product: ProductData): ProductData? = null
+    /** Zmiany przełącznika szukania w internecie (do automatycznego dokończenia składników po jego włączeniu z dowolnego miejsca). */
+    fun onlineEnabledFlow(): kotlinx.coroutines.flow.Flow<Boolean?> = kotlinx.coroutines.flow.flowOf(onlineEnabled())
+    /** Lokalna polska baza społeczności (Open Food Facts, przefiltrowana do Polski) — wyniki NIE są jeszcze w bazie produktów (id = 0), zapis przez [adopt]. */
+    suspend fun searchCommunity(query: String): List<ProductData> = emptyList()
+    /** Szacunek AI dla produktu spoza baz (osobne, walidowane zapytanie). Zapisany produkt ma źródło AI_ESTIMATE i jest „do potwierdzenia”. */
+    suspend fun estimateAi(name: String): AiEstimateOutcome = AiEstimateOutcome.Off
     /** „Potwierdzone z opakowaniem” — oznacza produkt jako sprawdzony. */
     suspend fun confirmProduct(id: Long): Boolean = false
 }
+
+sealed class AiEstimateOutcome {
+    /** AI niedostępne (brak klucza/modelu) albo wyłączone — krok pominięty. */
+    object Off : AiEstimateOutcome()
+    data class Estimated(val product: ProductData) : AiEstimateOutcome()
+    /** AI nie rozpoznaje produktu. */
+    object Unknown : AiEstimateOutcome()
+    /** Odpowiedź odrzucona przez kod (zakresy, spójność kcal z makro) — użytkownik zostaje zapytany. */
+    data class Inconsistent(val reason: String) : AiEstimateOutcome()
+    data class Failed(val message: String) : AiEstimateOutcome()
+}
+
+/** Skąd pochodzi dodany składnik — do jednozdaniowego podsumowania tury („2 z bazy, 1 z internetu, 1 szacunek AI !”). */
+enum class AddOrigin { LOCAL, COMMUNITY, WEB, AI_ESTIMATE }
 
 /** Wynik szukania w internecie widziany przez warstwę rozmowy. */
 sealed class OnlineLookup {
@@ -52,7 +72,7 @@ interface DishWriter {
     suspend fun undoMeal(logId: Long): WriteOutcome
 }
 
-data class DaySums(val kcal: Int, val proteinG: Int, val fatG: Int, val carbsG: Int, val fiberG: Int, val meals: Int, val mealsWithIncompleteMicro: Int)
+data class DaySums(val kcal: Int, val proteinG: Int, val fatG: Int, val carbsG: Int, val fiberG: Int, val meals: Int, val mealsWithIncompleteMicro: Int, val unconfirmedMeals: Int = 0)
 
 interface DiaryReader {
     suspend fun today(): DaySums
@@ -75,7 +95,7 @@ sealed class PendingAction {
 sealed class ToolResult {
     abstract val message: String
 
-    data class Ok(override val message: String, val draftChanged: Boolean = false) : ToolResult()
+    data class Ok(override val message: String, val draftChanged: Boolean = false, val origin: AddOrigin? = null) : ToolResult()
     data class Found(override val message: String, val product: ProductData) : ToolResult()
     /** Kilka podobnych produktów — asystent ma ZAPYTAĆ, który. Nic nie zostało dodane. */
     data class Ambiguous(override val message: String, val candidates: List<ProductData>) : ToolResult()

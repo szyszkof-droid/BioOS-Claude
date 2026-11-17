@@ -7,6 +7,8 @@ import com.bioos.domain.dishes.IngredientRef
 import com.bioos.domain.dishes.MealType
 import com.bioos.domain.dishes.PortionCalc
 import com.bioos.domain.dishes.PortionResult
+import com.bioos.domain.products.AutoPick
+import com.bioos.domain.products.Pick
 import com.bioos.domain.products.PolishText
 import com.bioos.domain.products.ProductData
 import com.bioos.domain.products.ProductSearch
@@ -57,6 +59,7 @@ class DefaultKitchenToolExecutor(
             is ToolCall.SaveMeal -> requestSaveMeal(call)
             ToolCall.ShowDaySums -> daySums()
             is ToolCall.AssignProduct -> assign(call)
+            is ToolCall.ResolveMissing -> resolveMissing(call)
         }
     }
 
@@ -148,43 +151,33 @@ class DefaultKitchenToolExecutor(
             is Resolution.Excluded -> return ToolResult.Excluded(ExclusionFilter.message(r.name, r.exclusion), r.exclusion)
             is Resolution.Ambiguous -> return ToolResult.Ambiguous("„${call.product}”: pasuje kilka produktów — ${r.candidates.joinToString { disp(it) }}. Który dodać? Nic jeszcze nie zostało dodane.", r.candidates)
             Resolution.Unknown -> {
-                // drabina: własne → baza startowa → zapisane z internetu (to już sprawdził resolver) → internet po nazwie (jeśli włączony) → ręcznie
-                when (val on = catalog.searchOnline(call.product)) {
-                    is OnlineLookup.Hits -> {
-                        val usable = on.products.filter { ExclusionFilter.matchProduct(it, exclusions()) == null && ExclusionFilter.matchName(it.name, exclusions()) == null }
-                        if (usable.size == 1) {
-                            val adopted = catalog.adopt(usable.first())
-                            if (adopted != null) return addResolved(adopted, call, draft, fromWeb = true)
-                        } else if (usable.size > 1) {
-                            return ToolResult.AmbiguousOnline(
-                                "„${call.product}”: nie mam tego u Ciebie, a w internecie pasuje kilka produktów. Wybierz właściwy — zapiszę go jako DO POTWIERDZENIA. Nic jeszcze nie zostało dodane.",
-                                usable.take(ProductResolver.MAX_CANDIDATES), on.attribution
-                            )
-                        }
-                    }
-                    is OnlineLookup.RateLimited -> webNote = " (limit zapytań do internetu — spróbuj za ${on.retryAfterSec} s)"
-                    is OnlineLookup.Failed -> webNote = " (${on.message})"
-                    else -> Unit
+                // drabina bez pytań: (własne, baza startowa, zapisane z internetu — sprawdził resolver) → baza społeczności PL → internet → szacunek AI → ręcznie
+                when (val l = ladder(call.product)) {
+                    is Ladder.One -> return addResolved(l.product, call, draft, l.origin)
+                    is Ladder.Choose -> return ToolResult.AmbiguousOnline(
+                        "„${call.product}”: pasuje kilka różnych produktów. Wybierz właściwy — zapiszę go jako DO POTWIERDZENIA. Nic jeszcze nie zostało dodane.", l.candidates, l.attribution
+                    )
+                    is Ladder.Nothing -> webNote = l.note
                 }
-                // nieznany produkt: tylko gramy; trafia do szkicu jako NIEZNANY (bez wartości), żeby nie zgubić ilości
+                // nic nie znaleziono (albo szacunek odrzucony): składnik zostaje „nieznany” — karta z akcjami pojawia się tylko w tym przypadku
                 val q = call.quantity
                 val (g, problem) = gramsOf(q.copy(pieces = null), null, call.product)
                 if (q.grams == null) return ToolResult.UnknownProduct(unknownText(call.product) + " Podaj też gramaturę, a dodam go do szkicu jako nieznany.", call.product, addedAsUnknown = false)
                 if (problem != null) return problem
                 drafts.save(draft.copy(ingredients = draft.ingredients + IngredientRef(null, call.product.trim(), g!!)))
                 return ToolResult.UnknownProduct(
-                    "„${call.product.trim()}” ${fmt(g)} g — brak w bazie, dodany do szkicu jako NIEZNANY (bez wartości odżywczych).${webNote}",
+                    "„${call.product.trim()}” ${fmt(g)} g — brak w bazach, dodany do szkicu jako NIEZNANY (bez wartości odżywczych).${webNote}",
                     call.product, addedAsUnknown = true
                 )
             }
-            is Resolution.Resolved -> return addResolved(r.product, call, draft, fromWeb = false)
+            is Resolution.Resolved -> return addResolved(r.product, call, draft, AddOrigin.LOCAL)
         }
     }
 
     private var webNote = ""
 
     /** Dodanie ZNANEGO produktu do szkicu (z bazy użytkownika albo świeżo zapisanego z internetu jako „do potwierdzenia”). */
-    private suspend fun addResolved(p: ProductData, call: ToolCall.AddIngredient, draft: KitchenDraft, fromWeb: Boolean): ToolResult {
+    private suspend fun addResolved(p: ProductData, call: ToolCall.AddIngredient, draft: KitchenDraft, origin: AddOrigin): ToolResult {
         // nieznany składnik czekający w szkicu pod tą samą nazwą zostaje uzupełniony produktem (bez duplikatu)
         val waiting = draft.ingredients.indexOfFirst { it.productId == null && matchesName(it.name, call.product) }
         val q = call.quantity
@@ -205,8 +198,70 @@ class DefaultKitchenToolExecutor(
             msg = "Dodano do szkicu: ${disp(p)} ${fmt(grams)} g."
         }
         drafts.save(draft.copy(ingredients = list))
-        val web = if (fromWeb) " Znaleziono w internecie (Open Food Facts) — DO POTWIERDZENIA z opakowaniem." else ""
-        return ToolResult.Ok(msg + web + extraWarn(p), draftChanged = true)
+        return ToolResult.Ok(msg + originNote(origin) + extraWarn(p), draftChanged = true, origin = origin)
+    }
+
+    private fun originNote(o: AddOrigin) = when (o) {
+        AddOrigin.LOCAL -> ""
+        AddOrigin.COMMUNITY -> " Znaleziono w polskiej bazie społeczności (Open Food Facts) — DO POTWIERDZENIA z opakowaniem."
+        AddOrigin.WEB -> " Znaleziono w internecie (Open Food Facts) — DO POTWIERDZENIA z opakowaniem."
+        AddOrigin.AI_ESTIMATE -> " Szacunek AI ! (możliwy błąd) — potwierdź albo popraw."
+    }
+
+    // ---------- drabina wyszukiwania (bez pytań do użytkownika) ----------
+
+    private sealed class Ladder {
+        data class One(val product: ProductData, val origin: AddOrigin) : Ladder()
+        data class Choose(val candidates: List<ProductData>, val attribution: String) : Ladder()
+        data class Nothing(val note: String) : Ladder()
+    }
+
+    private fun usable(list: List<ProductData>) = list.filter { ExclusionFilter.matchProduct(it, exclusions()) == null }
+
+    /** Wynik wyboru: jeden produkt (zapisany w bazie jako „do potwierdzenia”), kilka niejednoznacznych albo nic. */
+    private suspend fun pickFrom(name: String, list: List<ProductData>, origin: AddOrigin, attribution: String): Ladder? =
+        when (val pick = AutoPick.best(name, usable(list))) {
+            is Pick.One -> catalog.adopt(pick.product)?.let { Ladder.One(it, origin) }
+            is Pick.Ambiguous -> Ladder.Choose(pick.candidates, attribution)
+            Pick.None -> null
+        }
+
+    private suspend fun ladder(name: String): Ladder {
+        var note = ""
+        // 1) polska baza społeczności (lokalna, offline)
+        pickFrom(name, catalog.searchCommunity(name), AddOrigin.COMMUNITY, "Dane: Open Food Facts (polska baza społeczności), licencja ODbL.")?.let { return it }
+        // 2) Open Food Facts online po nazwie (tylko przy włączonym przełączniku)
+        when (val on = catalog.searchOnline(name)) {
+            is OnlineLookup.Hits -> pickFrom(name, on.products, AddOrigin.WEB, on.attribution)?.let { return it }
+            is OnlineLookup.RateLimited -> note += " (limit zapytań do internetu — spróbuj za ${on.retryAfterSec} s)"
+            is OnlineLookup.Failed -> note += " (${on.message})"
+            else -> Unit
+        }
+        // 3) szacunek AI — osobne, walidowane zapytanie; wynik oznaczony „!”
+        when (val ai = catalog.estimateAi(name)) {
+            is AiEstimateOutcome.Estimated -> if (usable(listOf(ai.product)).isNotEmpty()) return Ladder.One(ai.product, AddOrigin.AI_ESTIMATE)
+            is AiEstimateOutcome.Inconsistent -> note += " Szacunek AI odrzucony: ${ai.reason}."
+            is AiEstimateOutcome.Failed -> note += " (szacunek AI: ${ai.message})"
+            else -> Unit
+        }
+        return Ladder.Nothing(note)
+    }
+
+    /** Przycisk w UI („Szukaj…”): drabina dla nieznanego składnika szkicu; gramatura zostaje. */
+    private suspend fun resolveMissing(call: ToolCall.ResolveMissing): ToolResult {
+        val draft = drafts.load()
+        val idx = call.lineIndex - 1
+        val ref = draft.ingredients.getOrNull(idx) ?: return ToolResult.Rejected("Nie ma w szkicu składnika numer ${call.lineIndex}.")
+        if (ref.productId != null) return ToolResult.Rejected("Składnik „${ref.name}” ma już produkt.")
+        if (!ref.name.equals(call.name, ignoreCase = true)) return ToolResult.Rejected("Szkic zmienił się w międzyczasie — spróbuj jeszcze raz.")
+        return when (val l = ladder(ref.name)) {
+            is Ladder.One -> {
+                drafts.save(draft.copy(ingredients = draft.ingredients.mapIndexed { i, r -> if (i == idx) IngredientRef(l.product.id, l.product.name, r.grams) else r }))
+                ToolResult.Ok("Przypisano „${disp(l.product)}” do składnika „${ref.name}” (${fmt(ref.grams)} g)." + originNote(l.origin) + extraWarn(l.product), draftChanged = true, origin = l.origin)
+            }
+            is Ladder.Choose -> ToolResult.AmbiguousOnline("„${ref.name}”: pasuje kilka różnych produktów. Wybierz właściwy.", l.candidates, l.attribution)
+            is Ladder.Nothing -> ToolResult.UnknownProduct("Nie znaleziono „${ref.name}” w żadnym źródle.${l.note}", ref.name, addedAsUnknown = false)
+        }
     }
 
     /** Przycisk w UI: przypisuje wybrany produkt do nieznanego składnika (gramatura zostaje). Wykluczenia są sprawdzane jak przy każdej zmianie. */
@@ -321,7 +376,8 @@ class DefaultKitchenToolExecutor(
     private fun notes(calc: DishCalculation.Ok, ev: DraftEvaluation): String = buildList {
         if (ev.microIncomplete) add("mikro niekompletne")
         if (calc.weightApproximate) add("waga przybliżona")
-        if (!calc.allProductsConfirmed) add("są produkty z Open Food Facts do potwierdzenia")
+        if (ev.aiEstimateNames.isNotEmpty()) add("zawiera szacunki AI !")
+        else if (!calc.allProductsConfirmed) add("są produkty z internetu do potwierdzenia")
     }.let { if (it.isEmpty()) "" else " (${it.joinToString("; ")})" }
 
     private suspend fun requestSaveDish(call: ToolCall.SaveDish): ToolResult {
@@ -409,10 +465,11 @@ class DefaultKitchenToolExecutor(
 
     private suspend fun daySums(): ToolResult {
         val s = diary.today()
+        val ai = if (s.unconfirmedMeals > 0) " Niepotwierdzone wpisy: ${s.unconfirmedMeals} (zawierają szacunki AI ! albo dane z internetu)." else ""
         val micro = if (s.mealsWithIncompleteMicro > 0) " W ${s.mealsWithIncompleteMicro} posiłkach mikro jest niekompletne." else ""
         return ToolResult.DaySumsResult(
             if (s.meals == 0) "Dziś nic jeszcze nie ma w dzienniku." else
-                "Dziś w dzienniku (${s.meals} wpisów): ${s.kcal} kcal, B ${s.proteinG} g, T ${s.fatG} g, W ${s.carbsG} g, błonnik ${s.fiberG} g.$micro", s
+                "Dziś w dzienniku (${s.meals} wpisów): ${s.kcal} kcal, B ${s.proteinG} g, T ${s.fatG} g, W ${s.carbsG} g, błonnik ${s.fiberG} g.$micro$ai", s
         )
     }
 }

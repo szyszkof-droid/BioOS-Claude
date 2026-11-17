@@ -130,12 +130,21 @@ fun BioOsMainApp(app: BioOsApp) {
             idx >= 0 -> selectedTab = idx
             id == "settings" -> selectedTab = modules.size + 1
             id == "products" -> selectedTab = modules.size + 2
+            id.startsWith("products:edit:") -> {
+                var host: android.content.Context? = context
+                while (host is android.content.ContextWrapper && host !is androidx.activity.ComponentActivity) host = host.baseContext
+                (host as? androidx.activity.ComponentActivity)?.let { act ->
+                    androidx.lifecycle.ViewModelProvider(act, com.bioos.data.products.ProductsViewModel.Factory(app.productRepository, app.productSearch, app.starterImport, app.communityImport))[com.bioos.data.products.ProductsViewModel::class.java]
+                        .editById(id.removePrefix("products:edit:").toLongOrNull() ?: 0L)
+                }
+                selectedTab = modules.size + 2
+            }
             id.startsWith("products:newname:") -> {
                 // ekran Produkty od razu w formularzu nowego produktu z wpisaną nazwą (z karty „Brakujące produkty”)
                 var host: android.content.Context? = context
                 while (host is android.content.ContextWrapper && host !is androidx.activity.ComponentActivity) host = host.baseContext
                 (host as? androidx.activity.ComponentActivity)?.let { act ->
-                    androidx.lifecycle.ViewModelProvider(act, com.bioos.data.products.ProductsViewModel.Factory(app.productRepository, app.productSearch, app.starterImport))[com.bioos.data.products.ProductsViewModel::class.java]
+                    androidx.lifecycle.ViewModelProvider(act, com.bioos.data.products.ProductsViewModel.Factory(app.productRepository, app.productSearch, app.starterImport, app.communityImport))[com.bioos.data.products.ProductsViewModel::class.java]
                         .newProductNamed(id.removePrefix("products:newname:"))
                 }
                 selectedTab = modules.size + 2
@@ -145,7 +154,7 @@ fun BioOsMainApp(app: BioOsApp) {
                 var host: android.content.Context? = context
                 while (host is android.content.ContextWrapper && host !is androidx.activity.ComponentActivity) host = host.baseContext
                 (host as? androidx.activity.ComponentActivity)?.let { act ->
-                    androidx.lifecycle.ViewModelProvider(act, com.bioos.data.products.ProductsViewModel.Factory(app.productRepository, app.productSearch, app.starterImport))[com.bioos.data.products.ProductsViewModel::class.java]
+                    androidx.lifecycle.ViewModelProvider(act, com.bioos.data.products.ProductsViewModel.Factory(app.productRepository, app.productSearch, app.starterImport, app.communityImport))[com.bioos.data.products.ProductsViewModel::class.java]
                         .newProduct(id.removePrefix("products:new:"))
                 }
                 selectedTab = modules.size + 2
@@ -246,7 +255,7 @@ fun BioOsMainApp(app: BioOsApp) {
             when {
                 selectedTab < modules.size -> modules[selectedTab].RenderScreen()
                 selectedTab == modules.size -> AiCoachScreen(app.database.bioDao(), app.configRepository, app.profileRepository, app.calorieTargets, app.bodyRepository, app.eventBus, app.readinessRepository)
-                selectedTab == modules.size + 2 -> com.bioos.ui.products.ProductsScreen(app.productRepository, app.configRepository, app.productSearch, app.starterImport)
+                selectedTab == modules.size + 2 -> com.bioos.ui.products.ProductsScreen(app.productRepository, app.configRepository, app.productSearch, app.starterImport, app.communityImport)
                 else -> SettingsScreen(app.configRepository, app.profileRepository, app.productSearch)
             }
         }

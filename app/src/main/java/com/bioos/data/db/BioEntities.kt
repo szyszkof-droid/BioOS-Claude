@@ -390,7 +390,9 @@ data class ProductEntity(
     val createdAtMs: Long,
     val updatedAtMs: Long,
     /** Waga jednej sztuki w gramach (np. jajko) — NULL = nie podano (asystent zapyta, nie zgaduje). Na końcu: kolejność kolumn = ALTER TABLE w migracji 19→20. */
-    val pieceWeightG: Double? = null
+    val pieceWeightG: Double? = null,
+    /** v23: 1 = waga sztuki jest domyślna (z USDA), nie wpisana przez użytkownika. */
+    @ColumnInfo(defaultValue = "0") val pieceWeightDefault: Boolean = false
 )
 
 

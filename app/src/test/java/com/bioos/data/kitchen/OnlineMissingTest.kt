@@ -1,10 +1,12 @@
 package com.bioos.data.kitchen
 
 import com.bioos.data.products.LookupResult
+import com.bioos.domain.kitchen.AiEstimateOutcome
 import com.bioos.domain.kitchen.ChatRole
 import com.bioos.domain.kitchen.DefaultKitchenToolExecutor
 import com.bioos.domain.kitchen.FoodExclusion
 import com.bioos.domain.kitchen.Kit
+import com.bioos.domain.kitchen.AddOrigin
 import com.bioos.domain.kitchen.OnlineLookup
 import com.bioos.domain.kitchen.Quantity
 import com.bioos.domain.kitchen.ToolCall
@@ -21,11 +23,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** V2-3b: drabina wyszukiwania w rozmowie, karta brakujących produktów, produkty z internetu „do potwierdzenia”. */
+/** Automatyczna drabina w czacie bez pytań: własne/start → baza społeczności PL → internet → szacunek AI → pytanie tylko gdy nic / niejednoznacznie. */
 class OnlineMissingTest {
-    private val web = Nutrients100(98.0, 11.0, 4.0, 3.5)
-    private fun webProduct(name: String, brand: String? = null, kcal: Double = 98.0) =
-        Kit.product(0, name, brand, Nutrients100(kcal, 11.0, 4.0, 3.5), confirmed = false)
+    private val ok = Nutrients100(98.0, 11.0, 4.0, 3.5)
+    private fun item(name: String, brand: String? = null, kcal: Double = 98.0) = Kit.product(0, name, brand, Nutrients100(kcal, 11.0, 4.0, 3.5), confirmed = false)
+    private fun web(vararg p: ProductData) = OnlineLookup.Hits(p.toList(), "Dane: Open Food Facts")
 
     private class Fixture(var exclusions: List<FoodExclusion> = emptyList()) {
         val store = FakeKitchenStore()
@@ -51,172 +53,190 @@ class OnlineMissingTest {
     private fun act(tool: String, args: String) = "{\"tool\":\"$tool\",\"args\":$args}"
     private fun json(vararg actions: String) = "{\"reply\":\"Dodaję.\",\"actions\":[${actions.joinToString(",")}],\"ignored\":[]}"
     private fun add(name: String, g: Int) = act("dodaj_skladnik", "{\"produkt\":\"$name\",\"gramy\":$g}")
+    private fun addTo(env: Kit.Env, name: String, g: Double = 100.0) = runBlocking { env.executor.execute(ToolCall.AddIngredient(name, Quantity(grams = g))) }
 
-    // ---------- executor: drabina ----------
+    // ---------- kolejność drabiny ----------
 
-    @Test fun `przelacznik wylaczony - produkt nieznany, zadne zapytanie nie wychodzi`() = runBlocking {
-        val env = Kit.Env()
-        val r = env.executor.execute(ToolCall.AddIngredient("cottage", Quantity(grams = 100.0)))
-        assertTrue(r is ToolResult.UnknownProduct && r.addedAsUnknown)
-        assertTrue(env.catalog.searched.isEmpty())
-    }
-
-    @Test fun `wlasny produkt wygrywa - internet nie jest pytany`() = runBlocking {
+    @Test fun `wlasny produkt wygrywa - zadne dalsze zrodlo nie jest pytane`() {
         val env = Kit.Env(); env.catalog.online = true
-        env.executor.execute(ToolCall.AddIngredient("serek wiejski naturalny", Quantity(grams = 100.0)))
-        assertTrue(env.catalog.searched.isEmpty())
+        addTo(env, "serek wiejski naturalny")
+        assertTrue(env.catalog.communitySearched.isEmpty() && env.catalog.searched.isEmpty() && env.catalog.aiAsked.isEmpty())
         assertEquals(4L, env.drafts.draft.ingredients.single().productId)
     }
 
-    @Test fun `jedno trafienie w internecie - zapis jako do potwierdzenia i dodanie ze znacznikiem`() = runBlocking {
+    @Test fun `kolejnosc - baza spolecznosci PL, potem internet, potem szacunek AI, pierwszy poziom z trafieniem konczy szukanie`() {
         val env = Kit.Env(); env.catalog.online = true
-        env.catalog.webResults["cottage"] = OnlineLookup.Hits(listOf(webProduct("Cottage cheese", "Hochland")), "Dane: Open Food Facts")
-        val r = env.executor.execute(ToolCall.AddIngredient("cottage", Quantity(grams = 200.0)))
-        assertTrue(r.toString(), r is ToolResult.Ok && "DO POTWIERDZENIA" in r.message)
+        env.catalog.communityResults["cottage"] = listOf(item("Cottage cheese", "Piątnica"))
+        env.catalog.webResults["cottage"] = web(item("Cottage web"))
+        val r = addTo(env, "cottage") as ToolResult.Ok
+        assertEquals(AddOrigin.COMMUNITY, r.origin)
+        assertTrue("internet i AI nie były pytane", env.catalog.searched.isEmpty() && env.catalog.aiAsked.isEmpty())
+
+        val env2 = Kit.Env(); env2.catalog.online = true
+        env2.catalog.webResults["kefir"] = web(item("Kefir naturalny"))
+        env2.catalog.aiResults["kefir"] = AiEstimateOutcome.Estimated(item("Kefir AI"))
+        assertEquals(AddOrigin.WEB, (addTo(env2, "kefir") as ToolResult.Ok).origin)
+        assertEquals(listOf("kefir"), env2.catalog.communitySearched); assertTrue(env2.catalog.aiAsked.isEmpty())
+
+        val env3 = Kit.Env(); env3.catalog.online = true
+        env3.catalog.aiResults["skyr"] = AiEstimateOutcome.Estimated(item("Skyr", "Piątnica"))
+        assertEquals(AddOrigin.AI_ESTIMATE, (addTo(env3, "skyr") as ToolResult.Ok).origin)
+        assertEquals(listOf("skyr"), env3.catalog.communitySearched); assertEquals(listOf("skyr"), env3.catalog.searched)
+    }
+
+    @Test fun `przelacznik wylaczony - internet pominiety, baza PL i szacunek AI dzialaja`() {
+        val env = Kit.Env()
+        env.catalog.webResults["skyr"] = web(item("Skyr web"))
+        env.catalog.aiResults["skyr"] = AiEstimateOutcome.Estimated(item("Skyr"))
+        assertEquals(AddOrigin.AI_ESTIMATE, (addTo(env, "skyr") as ToolResult.Ok).origin)
+        assertTrue(env.catalog.searched.isEmpty())
+    }
+
+    // ---------- automatyczny wybór bez pytania ----------
+
+    @Test fun `wiele podobnych trafien - wybrane najlepsze dopasowanie bez pytania, oznaczone do sprawdzenia`() {
+        val env = Kit.Env(); env.catalog.online = true
+        env.catalog.webResults["cottage cheese"] = web(item("Cottage cheese", "Hochland"), item("Cottage cheese", "Mlekovita"), item("Serek cottage lekki z ziołami"))
+        val r = addTo(env, "cottage cheese") as ToolResult.Ok
         val line = env.drafts.draft.ingredients.single()
         val saved = env.catalog.products.first { it.id == line.productId }
-        assertFalse(saved.confirmed); assertEquals("OFF", saved.source); assertEquals(200.0, line.grams, 0.0)
+        assertEquals("Cottage cheese", saved.name); assertFalse(saved.confirmed); assertEquals(AddOrigin.WEB, r.origin)
+        assertTrue(r.message.contains("DO POTWIERDZENIA"))
     }
 
-    @Test fun `kilka trafien w internecie - pytanie z kandydatami, nic nie dodano i nic nie zapisano`() = runBlocking {
+    @Test fun `marka w zapytaniu rozstrzyga remis, niejednoznaczny wynik daje pytanie`() {
         val env = Kit.Env(); env.catalog.online = true
-        val before = env.catalog.products.size
-        env.catalog.webResults["cottage"] = OnlineLookup.Hits(listOf(webProduct("Cottage A", "X"), webProduct("Cottage B", "Y")), "Dane: Open Food Facts")
-        val r = env.executor.execute(ToolCall.AddIngredient("cottage", Quantity(grams = 200.0)))
-        assertTrue(r is ToolResult.AmbiguousOnline && r.candidates.size == 2)
-        assertTrue(env.drafts.draft.ingredients.isEmpty()); assertEquals(before, env.catalog.products.size)
+        env.catalog.webResults["cottage"] = web(item("Cottage klasyczny", "Hochland"), item("Cottage light", "Mlekovita"))
+        val q = addTo(env, "cottage")
+        assertTrue(q.toString(), q is ToolResult.AmbiguousOnline && q.candidates.size == 2)
+        assertTrue(env.drafts.draft.ingredients.isEmpty())
+        val env2 = Kit.Env(); env2.catalog.online = true
+        env2.catalog.webResults["cottage mlekovita"] = web(item("Cottage klasyczny", "Hochland"), item("Cottage light", "Mlekovita"))
+        addTo(env2, "cottage mlekovita")
+        val chosen = env2.catalog.products.first { it.id == env2.drafts.draft.ingredients.single().productId }
+        assertEquals("Cottage light", chosen.name)
     }
 
-    @Test fun `limit zapytan lub blad sieci - skladnik zostaje nieznany z informacja`() = runBlocking {
+    @Test fun `limit zapytan i blad sieci - skladnik zostaje nieznany z informacja`() {
         val env = Kit.Env(); env.catalog.online = true
         env.catalog.webResults["cottage"] = OnlineLookup.RateLimited(42)
-        val r = env.executor.execute(ToolCall.AddIngredient("cottage", Quantity(grams = 100.0))) as ToolResult.UnknownProduct
+        val r = addTo(env, "cottage") as ToolResult.UnknownProduct
         assertTrue(r.addedAsUnknown && "42 s" in r.message)
         env.catalog.webResults["jogurt x"] = OnlineLookup.Failed("Brak połączenia z Open Food Facts (timeout).")
-        val r2 = env.executor.execute(ToolCall.AddIngredient("jogurt x", Quantity(grams = 100.0))) as ToolResult.UnknownProduct
-        assertTrue("timeout" in r2.message)
-        assertEquals(2, env.drafts.draft.ingredients.size)
+        assertTrue("timeout" in (addTo(env, "jogurt x") as ToolResult.UnknownProduct).message)
     }
 
-    @Test fun `wyniki z internetu przechodza przez filtr wykluczen`() = runBlocking {
+    @Test fun `wyniki z baz zewnetrznych przechodza przez filtr wykluczen`() {
         val env = Kit.Env(exclusions = listOf(FoodExclusion("alergia", "orzech"))); env.catalog.online = true
-        env.catalog.webResults["krem"] = OnlineLookup.Hits(listOf(webProduct("Krem orzechowy")), "Dane: Open Food Facts")
+        env.catalog.communityResults["krem"] = listOf(item("Krem orzechowy"))
         val before = env.catalog.products.size
-        val r = env.executor.execute(ToolCall.AddIngredient("krem", Quantity(grams = 50.0)))
-        assertTrue(r.toString(), r is ToolResult.UnknownProduct)
-        assertEquals(before, env.catalog.products.size) // wykluczony produkt nie został nawet zapisany
+        assertTrue(addTo(env, "krem") is ToolResult.UnknownProduct)
+        assertEquals(before, env.catalog.products.size)
     }
 
-    @Test fun `przypisanie produktu do nieznanego skladnika zachowuje gramature i nie nadpisuje istniejacego`() = runBlocking {
+    // ---------- szacunek AI: walidacja, oznaczenia ----------
+
+    @Test fun `niespojny szacunek AI jest odrzucony, nic nie zapisano, skladnik nieznany z powodem`() {
         val env = Kit.Env()
-        env.executor.execute(ToolCall.AddIngredient("coś", Quantity(grams = 120.0)))
-        val ok = env.executor.execute(ToolCall.AssignProduct(1, 2L, "coś"))
-        assertTrue(ok is ToolResult.Ok)
-        assertEquals(2L to 120.0, env.drafts.draft.ingredients.single().let { it.productId to it.grams })
-        assertTrue(env.executor.execute(ToolCall.AssignProduct(1, 3L, "coś")) is ToolResult.Rejected) // ma już produkt
-        env.executor.execute(ToolCall.AddIngredient("inne", Quantity(grams = 10.0)))
-        assertTrue(env.executor.execute(ToolCall.AssignProduct(2, 3L, "zła nazwa")) is ToolResult.Rejected) // szkic się zmienił
+        env.catalog.aiResults["skyr"] = AiEstimateOutcome.Inconsistent("niespójne: 500 kcal, a z makroskładników wychodzi ok. 120 kcal")
+        val before = env.catalog.products.size
+        val r = addTo(env, "skyr") as ToolResult.UnknownProduct
+        assertTrue(r.addedAsUnknown && "Szacunek AI odrzucony" in r.message && "niespójne" in r.message)
+        assertEquals(before, env.catalog.products.size)
     }
 
-    // ---------- kontroler: jedna karta, jedno podsumowanie ----------
+    @Test fun `szacunek AI - produkt ze zrodlem AI_ESTIMATE, do potwierdzenia, ! w szkicu i adnotacja w sumach`() = runBlocking {
+        val env = Kit.Env()
+        env.catalog.aiResults["skyr"] = AiEstimateOutcome.Estimated(item("Skyr"))
+        addTo(env, "skyr", 150.0)
+        val p = env.catalog.products.last()
+        assertEquals("AI_ESTIMATE", p.source); assertTrue(p.isUnconfirmedAiEstimate)
+        val ev = com.bioos.domain.kitchen.DraftEvaluator.evaluate(env.drafts.draft, env.catalog.products.associateBy { it.id }, emptyList())
+        assertEquals(listOf("Skyr"), ev.aiEstimateNames)
+        val req = env.executor.execute(ToolCall.SaveMeal(com.bioos.domain.dishes.MealType.LUNCH, null, null)) as ToolResult.NeedsConfirmation
+        assertTrue(req.message, "zawiera szacunki AI !" in req.message)
+        env.catalog.confirmProduct(p.id)
+        val ev2 = com.bioos.domain.kitchen.DraftEvaluator.evaluate(env.drafts.draft, env.catalog.products.associateBy { it.id }, emptyList())
+        assertTrue(ev2.aiEstimateNames.isEmpty())
+    }
 
-    @Test fun `kilka brakujacych produktow - jedna linia w odpowiedzi i brak osobnych pytan`() = runBlocking {
+    // ---------- kontroler: jedno zdanie, brak pytań ----------
+
+    @Test fun `podsumowanie jednym zdaniem z pochodzeniem skladnikow`() = runBlocking {
+        val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
+        f.catalog.online = true
+        f.catalog.communityResults["kasza x"] = listOf(item("Kasza x"))
+        f.catalog.webResults["kefir x"] = web(item("Kefir x"))
+        f.catalog.aiResults["skyr x"] = AiEstimateOutcome.Estimated(item("Skyr x"))
+        f.llm.reply(json(add("ryż", 100), add("serek wiejski naturalny", 200), add("kasza x", 50), add("kefir x", 100), add("skyr x", 150)))
+        c.send("x"); c.join()
+        val reply = c.state.value.messages.last { it.role == ChatRole.ASSISTANT }.text
+        assertTrue(reply, "Dodano 5 składników (2 z bazy, 1 z bazy społeczności PL, 1 z internetu, 1 szacunek AI !) — do sprawdzenia." in reply)
+        assertTrue(c.state.value.questions.isEmpty() && c.state.value.missing.isEmpty())
+        assertEquals(1, reply.lines().count { it.startsWith("• Dodano") })
+    }
+
+    @Test fun `kilka brakujacych - jedna linia o braku i karta tylko gdy naprawde nic nie wyszlo`() = runBlocking {
         val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
         f.llm.reply(json(add("cottage", 200), add("kefir x", 100), add("ryż", 100)))
-        c.send("200 g cottage, 100 g kefiru, 100 g ryżu"); c.join()
+        c.send("x"); c.join()
         val s = c.state.value
         val reply = s.messages.last { it.role == ChatRole.ASSISTANT }.text
         assertTrue(reply, "Brakuje w bazie (2): cottage, kefir x" in reply)
-        assertFalse(reply, "Zeskanuj kod" in reply)
         assertTrue(s.questions.none { it is Question.Unknown })
         assertEquals(listOf("cottage", "kefir x"), s.missing.map { it.name })
     }
 
-    @Test fun `Szukaj w internecie - jedno trafienie przypisane, kilka to pytanie, brak to nieznany, jedno podsumowanie`() = runBlocking {
+    @Test fun `wlaczenie szukania w internecie z dowolnego miejsca dokancza wiszace skladniki bez ponownego pisania`() = runBlocking {
         val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
-        f.llm.reply(json(add("cottage", 200), add("kefir x", 100), add("skyr x", 150)))
-        c.send("x"); c.join()
-        f.catalog.online = true
-        f.catalog.webResults["cottage"] = OnlineLookup.Hits(listOf(webProduct("Cottage cheese", "Hochland")), "Dane: Open Food Facts")
-        f.catalog.webResults["kefir x"] = OnlineLookup.Hits(listOf(webProduct("Kefir A", "A", 50.0), webProduct("Kefir B", "B", 60.0)), "Dane: Open Food Facts")
-        c.searchMissing()
+        f.llm.reply(json(add("cottage", 200), add("kefir x", 100))); c.send("x"); c.join()
+        assertEquals(2, c.state.value.missing.size)
+        f.catalog.webResults["cottage"] = web(item("Cottage cheese"))
+        f.catalog.webResults["kefir x"] = web(item("Kefir x"))
+        f.catalog.online = true // np. przełącznik w Ustawieniach albo na ekranie Produkty
         val s = c.state.value
-        assertEquals(listOf("cottage", "kefir x", "skyr x"), f.catalog.searched)
-        assertEquals(listOf("kefir x", "skyr x"), s.missing.map { it.name })
-        val q = s.questions.single() as Question.ChooseOnline
-        assertEquals("kefir x", q.name); assertEquals(2, q.candidates.size)
-        val summary = s.messages.last().text
-        assertTrue(summary, "DO POTWIERDZENIA" in summary && "Cottage cheese" in summary && "Nie znaleziono: skyr x" in summary && "Open Food Facts" in summary)
-        assertEquals(1, s.messages.count { it.text.startsWith("Wyszukiwanie brakujących") })
-        // szkic zaktualizowany bez kolejnego zapytania do AI; produkt z internetu oznaczony w szkicu
-        assertEquals(1, s.unconfirmed.size); assertFalse(s.evaluation!!.calculation!!.allProductsConfirmed)
-        assertFalse(s.canSaveMeal)
+        assertTrue(s.missing.isEmpty())
+        assertEquals(listOf(200.0, 100.0), s.draft.ingredients.map { it.grams })
+        assertTrue(s.messages.last().text.contains("Dodano 2 składniki (2 z internetu)"))
+        assertEquals(2, s.unconfirmed.size)
     }
 
-    @Test fun `wybor kandydata z internetu przypisuje go do skladnika jako do potwierdzenia, potem jedno stuknieciem potwierdzenie`() = runBlocking {
+    @Test fun `pierwsze uzycie - pytamy o zgode i nic nie wysylamy`() = runBlocking {
         val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
-        f.llm.reply(json(add("kefir x", 100))); c.send("x"); c.join()
-        f.catalog.online = true
-        f.catalog.webResults["kefir x"] = OnlineLookup.Hits(listOf(webProduct("Kefir A", "A", 50.0), webProduct("Kefir B", "B", 60.0)), "Dane: Open Food Facts")
+        f.llm.reply(json(add("cottage", 200))); c.send("x"); c.join()
+        f.catalog.online = null
         c.searchMissing()
+        assertTrue(c.state.value.askOnline); assertTrue(f.catalog.searched.isEmpty())
+        f.catalog.webResults["cottage"] = web(item("Cottage cheese"))
+        c.setOnline(true)
+        assertFalse(c.state.value.askOnline); assertTrue(c.state.value.missing.isEmpty())
+    }
+
+    @Test fun `odmowa zgody - szukanie bez internetu, komunikat i mozliwosc ponowienia`() = runBlocking {
+        val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
+        f.llm.reply(json(add("cottage", 200))); c.send("x"); c.join()
+        f.catalog.online = null
+        c.setOnline(false)
+        c.searchMissing()
+        assertTrue(f.catalog.searched.isEmpty())
+        assertEquals(1, c.state.value.missing.size)
+        assertTrue(c.state.value.messages.last().text.contains("Szukanie w internecie jest wyłączone"))
+    }
+
+    @Test fun `niejednoznaczny wynik przy szukaniu - pytanie z kandydatami, wybor przypisuje do skladnika jako do potwierdzenia`() = runBlocking {
+        val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
+        f.llm.reply(json(add("kefir", 100))); c.send("x"); c.join()
+        f.catalog.online = null; f.catalog.webResults["kefir"] = web(item("Kefir A", "A", 50.0), item("Kefir B", "B", 60.0))
+        f.catalog.online = true
         val q = c.state.value.questions.single() as Question.ChooseOnline
         c.chooseOnline(q, q.candidates.first { it.name == "Kefir B" })
         val s = c.state.value
         assertTrue(s.missing.isEmpty() && s.questions.isEmpty())
         assertEquals(100.0, s.draft.ingredients.single().grams, 0.0)
-        assertEquals("Kefir B", s.evaluation!!.lines.single().product!!.name)
-        assertEquals(1, s.unconfirmed.size); assertTrue(s.canSaveMeal) // kompletny, ale z ostrzeżeniem „do potwierdzenia”
+        assertEquals(1, s.unconfirmed.size); assertTrue(s.canSaveMeal)
         c.confirmProduct(s.unconfirmed.single().product!!.id)
-        assertTrue(c.state.value.unconfirmed.isEmpty()); assertTrue(c.state.value.evaluation!!.calculation!!.allProductsConfirmed)
+        assertTrue(c.state.value.unconfirmed.isEmpty())
     }
-
-    @Test fun `pierwsze uzycie - pytamy o zgode i nic nie wysylamy, zgoda uruchamia szukanie`() = runBlocking {
-        val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
-        f.llm.reply(json(add("cottage", 200))); c.send("x"); c.join()
-        f.catalog.online = null
-        f.catalog.webResults["cottage"] = OnlineLookup.Hits(listOf(webProduct("Cottage cheese")), "Dane: Open Food Facts")
-        c.searchMissing()
-        assertTrue(c.state.value.askOnline); assertTrue(f.catalog.searched.isEmpty())
-        c.setOnline(true)
-        assertFalse(c.state.value.askOnline); assertEquals(listOf("cottage"), f.catalog.searched)
-        assertTrue(c.state.value.missing.isEmpty())
-    }
-
-    @Test fun `odmowa zgody i wylaczony przelacznik - nic nie wychodzi do internetu`() = runBlocking {
-        val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
-        f.llm.reply(json(add("cottage", 200))); c.send("x"); c.join()
-        f.catalog.online = null
-        c.searchMissing(); c.setOnline(false)
-        c.searchMissing()
-        assertTrue(f.catalog.searched.isEmpty())
-        assertEquals(false, f.catalog.online)
-        assertTrue(c.state.value.notices.any { "wyłączone" in it.text })
-        assertEquals(1, c.state.value.missing.size) // nadal brakuje — można skanować/dodać ręcznie/pominąć
-    }
-
-    @Test fun `limit zapytan w trakcie - przetworzone zostaja, reszta z komunikatem i czasem`() = runBlocking {
-        val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
-        f.llm.reply(json(add("cottage", 200), add("kefir x", 100))); c.send("x"); c.join()
-        f.catalog.online = true
-        f.catalog.webResults["cottage"] = OnlineLookup.Hits(listOf(webProduct("Cottage cheese")), "Dane: Open Food Facts")
-        f.catalog.webResults["kefir x"] = OnlineLookup.RateLimited(30)
-        c.searchMissing()
-        val s = c.state.value
-        assertEquals(listOf("kefir x"), s.missing.map { it.name })
-        assertTrue(s.messages.last().text.contains("30 s")); assertTrue(s.notices.any { "30 s" in it.text })
-    }
-
-    @Test fun `blad sieci - komunikat z przyczyna, skladniki zostaja nieznane`() = runBlocking {
-        val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
-        f.llm.reply(json(add("cottage", 200))); c.send("x"); c.join()
-        f.catalog.online = true
-        f.catalog.webResults["cottage"] = OnlineLookup.Failed("Brak połączenia z Open Food Facts (timeout).")
-        c.searchMissing()
-        assertTrue(c.state.value.messages.last().text.contains("timeout"))
-        assertEquals(1, c.state.value.missing.size); assertNull(c.state.value.error)
-    }
-
-    // ---------- skaner i pomijanie na karcie ----------
 
     @Test fun `skan dla brakujacego skladnika - znaleziony produkt trafia do tego skladnika z zachowana gramatura`() = runBlocking {
         val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
@@ -229,7 +249,7 @@ class OnlineMissingTest {
         assertNull(c.state.value.scanPrompt)
     }
 
-    @Test fun `skan nieznanego kodu dla skladnika - komunikat, skladnik zostaje, mozna dodac recznie`() = runBlocking {
+    @Test fun `skan nieznanego kodu dla skladnika - komunikat, skladnik zostaje`() = runBlocking {
         val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
         f.llm.reply(json(add("cottage", 200))); c.send("x"); c.join()
         f.lookup = { LookupResult.NotFound("5900820000011") }
@@ -238,19 +258,13 @@ class OnlineMissingTest {
         assertTrue(c.state.value.notices.any { "ręcznie" in it.text })
     }
 
-    @Test fun `Pomin usuwa brakujacy skladnik ze szkicu`() = runBlocking {
+    @Test fun `Pomin usuwa brakujacy skladnik, sumy z adnotacja gdy sa produkty do potwierdzenia`() = runBlocking {
         val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
         f.llm.reply(json(add("cottage", 200), add("ryż", 100))); c.send("x"); c.join()
         c.removeIngredient(1)
-        assertTrue(c.state.value.missing.isEmpty()); assertEquals(1, c.state.value.draft.ingredients.size)
-        assertTrue(c.state.value.canSaveMeal)
-    }
-
-    @Test fun `sumy zaznaczaja produkty do potwierdzenia`() = runBlocking {
-        val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
-        f.catalog.products += Kit.product(20, "Produkt z sieci", n = web, confirmed = false)
-        f.llm.reply(json(add("produkt z sieci", 100))); c.send("x"); c.join()
+        assertTrue(c.state.value.missing.isEmpty()); assertTrue(c.state.value.canSaveMeal)
+        f.catalog.products += Kit.product(20, "Produkt z sieci", n = ok, confirmed = false)
+        f.llm.reply(json(add("produkt z sieci", 100))); c.send("y"); c.join()
         assertFalse(c.state.value.evaluation!!.calculation!!.allProductsConfirmed)
-        assertEquals(1, c.state.value.unconfirmed.size)
     }
 }

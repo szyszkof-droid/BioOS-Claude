@@ -20,6 +20,7 @@ import com.bioos.domain.kitchen.ProductCatalog
 import com.bioos.domain.kitchen.ReplyParse
 import com.bioos.domain.kitchen.RuleFallback
 import com.bioos.domain.kitchen.ToolCall
+import com.bioos.domain.kitchen.AddSummary
 import com.bioos.domain.kitchen.ToolResult
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -176,8 +177,14 @@ class KitchenBrain(
         appendLine("Zmiany w szkicu:")
         // brakujące produkty to JEDEN wiersz (szczegóły i akcje są na karcie „Brakujące produkty”), a nie osobny komunikat przy każdym
         val missing = lines.filter { (it.result as? ToolResult.UnknownProduct)?.addedAsUnknown == true }
-        val rest = lines.filterNot { it in missing }
-        if (lines.isEmpty()) appendLine("• bez zmian") else rest.forEach { appendLine("• ${it.message}") }
+        // dodane składniki to JEDNO zdanie (z pochodzeniem: baza / baza PL / internet / szacunek AI !); szczegóły każdej linii są w „details”
+        val added = lines.filter { (it.result as? ToolResult.Ok)?.origin != null }
+        val rest = lines.filterNot { it in missing || it in added }
+        if (lines.isEmpty()) appendLine("• bez zmian")
+        else {
+            AddSummary.of(added.map { (it.result as ToolResult.Ok).origin!! })?.let { appendLine("• $it") }
+            rest.forEach { appendLine("• ${it.message}") }
+        }
         if (missing.isNotEmpty()) appendLine("• Brakuje w bazie (${missing.size}): ${missing.joinToString { (it.result as ToolResult.UnknownProduct).name }} — dodane jako nieznane; zobacz kartę „Brakujące produkty”.")
         appendLine()
         append(if (ignored.isEmpty()) "Zignorowane: nic." else "Zignorowane: " + ignored.joinToString("; ") { "„$it”" })

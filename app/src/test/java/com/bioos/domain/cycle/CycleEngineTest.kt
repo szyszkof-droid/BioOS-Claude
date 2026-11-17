@@ -59,20 +59,20 @@ class CycleEngineTest {
     }
 
     // ---------- Przerwa ----------
-    @Test fun `Przerwa - brak poczatku powyzej wlasnej sredniej plus 60 dni, tylko gdy sledzenie wlaczone i prognozy nie wylaczone`() {
-        // średnia 28, od ostatniego początku 88 dni = granica (nie więcej): jeszcze regularny
-        assertTrue(status(starts(5, 28, lastAgo = 88)) != CycleStatus.GAP)
-        assertEquals(CycleStatus.GAP, status(starts(5, 28, lastAgo = 89)))
+    @Test fun `Przerwa - sztywno wiecej niz 60 dni od ostatniego poczatku, niezaleznie od sredniej`() {
+        assertTrue(status(starts(5, 28, lastAgo = 60)) != CycleStatus.GAP)      // dokładnie 60: jeszcze nie
+        assertEquals(CycleStatus.GAP, status(starts(5, 28, lastAgo = 61)))
+        assertEquals(CycleStatus.GAP, status(starts(4, 35, lastAgo = 61)))      // długi cykl: też 60, nie średnia + 60
+        assertEquals(CycleStatus.GAP, status(listOf(DayKeys.plusDays(today, -61))))   // bez żadnych odstępów
+        assertEquals(CycleStatus.GAP, status(starts(2, 80, lastAgo = 70)))      // nieregularny/mało danych — bez dodatkowych warunków
         val a = CycleEngine.assess(starts(5, 28, lastAgo = 120), today, on)
         assertEquals(CycleStatus.GAP, a.status); assertNull(a.forecast); assertTrue(a.message.contains("lekarz"))
-        assertEquals(CycleStatus.FORECASTS_OFF, status(starts(5, 28, lastAgo = 120), CycleSettings(enabled = true, forecastsDisabled = true)))
-        assertEquals(CycleStatus.NOT_TRACKING, status(starts(5, 28, lastAgo = 120), CycleSettings(enabled = false)))
     }
 
-    @Test fun `Przerwa liczona wzgledem WLASNEJ sredniej - dlugie cykle maja wyzszy prog`() {
-        assertTrue(status(starts(4, 35, lastAgo = 95)) != CycleStatus.GAP) // 35 + 60 = 95: jeszcze nie
-        assertEquals(CycleStatus.GAP, status(starts(4, 35, lastAgo = 96)))
-        assertEquals(CycleStatus.GAP, status(listOf(DayKeys.plusDays(today, -150), DayKeys.plusDays(today, -121)))) // jeden odstęp 29 dni, 121 > 89
+    @Test fun `Przerwa tylko gdy sledzenie wlaczone i prognozy nie wylaczone recznie`() {
+        assertEquals(CycleStatus.FORECASTS_OFF, status(starts(5, 28, lastAgo = 120), CycleSettings(enabled = true, forecastsDisabled = true)))
+        assertEquals(CycleStatus.NOT_TRACKING, status(starts(5, 28, lastAgo = 120), CycleSettings(enabled = false)))
+        assertEquals(CycleStatus.NO_DATA, status(emptyList()))   // brak początków: nie ma od czego liczyć
     }
 
     // ---------- walidacja wpisu ----------

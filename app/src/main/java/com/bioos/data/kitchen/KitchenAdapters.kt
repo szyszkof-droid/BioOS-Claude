@@ -19,6 +19,7 @@ import com.bioos.domain.dishes.IngredientRef
 import com.bioos.domain.dishes.MealType
 import com.bioos.domain.kitchen.AiConfigCheck
 import com.bioos.domain.kitchen.AiConfigException
+import com.bioos.domain.kitchen.AiEstimateOutcome
 import com.bioos.domain.kitchen.DaySums
 import com.bioos.domain.kitchen.DefaultKitchenToolExecutor
 import com.bioos.domain.kitchen.DiaryReader
@@ -45,8 +46,37 @@ class RepoDraftStore(private val repo: KitchenRepository, private val conversati
 }
 
 class RoomProductCatalog(
-    private val store: ProductStore, private val products: ProductRepository, private val online: ProductSearchService? = null
+    private val store: ProductStore, private val products: ProductRepository, private val online: ProductSearchService? = null,
+    private val community: com.bioos.domain.products.CommunityStore? = null,
+    /** Model z Ustawień do szacunku AI (osobne zapytanie strukturalne); null = krok pominięty. */
+    private val estimator: KitchenLlm? = null
 ) : ProductCatalog {
+    override fun onlineEnabledFlow(): kotlinx.coroutines.flow.Flow<Boolean?> = online?.enabled ?: kotlinx.coroutines.flow.flowOf(false)
+
+    override suspend fun searchCommunity(query: String): List<ProductData> =
+        community?.let { runCatching { com.bioos.domain.products.CommunitySearch.search(it, query) }.getOrDefault(emptyList()) }.orEmpty()
+
+    override suspend fun estimateAi(name: String): AiEstimateOutcome {
+        val llm = estimator ?: return AiEstimateOutcome.Off
+        val raw = llm.complete(com.bioos.domain.products.AiEstimatePrompts.SYSTEM, com.bioos.domain.products.AiEstimatePrompts.user(name, null)).getOrElse {
+            // brak klucza/modelu to nie błąd tego kroku — po prostu go pomijamy (użytkownik dostanie zwykłe pytanie)
+            return if (it is AiConfigException || (it as? com.bioos.core.ai.AiClassifiedException)?.error?.needsSettings == true) AiEstimateOutcome.Off
+            else AiEstimateOutcome.Failed("połączenie z AI nie powiodło się")
+        }
+        return when (val parsed = com.bioos.domain.products.AiEstimateParser.parse(name, null, raw)) {
+            com.bioos.domain.products.AiEstimateParse.Unknown -> AiEstimateOutcome.Unknown
+            is com.bioos.domain.products.AiEstimateParse.Bad -> AiEstimateOutcome.Inconsistent(parsed.reason)
+            is com.bioos.domain.products.AiEstimateParse.Ok -> when (val c = com.bioos.domain.products.AiEstimateValidator.validate(parsed.estimate)) {
+                is com.bioos.domain.products.AiEstimateCheck.Rejected -> AiEstimateOutcome.Inconsistent(c.reason)
+                com.bioos.domain.products.AiEstimateCheck.Ok -> when (val r = products.addAiEstimate(parsed.estimate)) {
+                    is AdoptResult.Added -> AiEstimateOutcome.Estimated(r.product)
+                    is AdoptResult.Existing -> AiEstimateOutcome.Estimated(r.product)
+                    is AdoptResult.Rejected -> AiEstimateOutcome.Inconsistent("zapis odrzucony")
+                }
+            }
+        }
+    }
+
     override suspend fun all(): List<ProductData> = store.observeAll().first()
     override suspend fun setPieceWeight(id: Long, grams: Double) = products.setPieceWeight(id, grams)
 
@@ -96,7 +126,8 @@ class DaoDiaryReader(private val dao: BioDao, private val clock: () -> Long = Sy
         val logs = dao.getNutritionForDay(DayKeys.of(clock()))
         return DaySums(
             kcal = logs.sumOf { it.calories }, proteinG = logs.sumOf { it.proteinG }, fatG = logs.sumOf { it.fatG }, carbsG = logs.sumOf { it.carbsG },
-            fiberG = logs.sumOf { it.fiberG }, meals = logs.size, mealsWithIncompleteMicro = logs.count { it.microIncomplete }
+            fiberG = logs.sumOf { it.fiberG }, meals = logs.size, mealsWithIncompleteMicro = logs.count { it.microIncomplete },
+            unconfirmedMeals = logs.count { !it.estimateConfirmed }
         )
     }
 }
@@ -127,9 +158,10 @@ class ProviderKitchenLlm(private val bridge: AiBridge, private val config: Confi
 object KitchenWiring {
     fun create(
         llm: KitchenLlm, repo: KitchenRepository, productStore: ProductStore, productRepo: ProductRepository,
-        dishService: DishService, dao: BioDao, exclusions: () -> List<FoodExclusion>, online: ProductSearchService? = null
+        dishService: DishService, dao: BioDao, exclusions: () -> List<FoodExclusion>, online: ProductSearchService? = null,
+        community: com.bioos.domain.products.CommunityStore? = null
     ): KitchenBrain {
-        val catalog = RoomProductCatalog(productStore, productRepo, online)
+        val catalog = RoomProductCatalog(productStore, productRepo, online, community, estimator = llm)
         val writer = ServiceDishWriter(dishService)
         val diary = DaoDiaryReader(dao)
         return KitchenBrain(llm, repo, { id ->

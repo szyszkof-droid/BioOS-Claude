@@ -10,12 +10,15 @@ object ProductSource {
     const val LABEL = "LABEL"
     /** Baza startowa: USDA FoodData Central (dane referencyjne pobrane z publicznego pliku USDA). */
     const val USDA = "USDA"
+    /** Szacunek AI dla produktu spoza baz (osobne, walidowane zapytanie): zawsze „do potwierdzenia”, oznaczany „!” jako możliwy błąd. */
+    const val AI_ESTIMATE = "AI_ESTIMATE"
 
     fun label(source: String): String = when (source) {
         OWN -> "własny"
         OFF -> "Open Food Facts"
         LABEL -> "z etykiety"
         USDA -> "USDA FoodData Central"
+        AI_ESTIMATE -> "szacunek AI !"
         else -> "nieznane źródło"
     }
 }
@@ -48,7 +51,12 @@ data class ProductData(
     /** false = dane z zewnątrz (OFF) jeszcze niepotwierdzone przez użytkownika. */
     val confirmed: Boolean = true,
     /** Waga jednej sztuki w gramach (np. 1 jajko = 55 g); null = nie podano. */
-    val pieceWeightG: Double? = null
+    val pieceWeightG: Double? = null,
+    /** true = waga sztuki to domyślna wartość z USDA (nie wpisana przez użytkownika); użytkownik może ją zmienić. */
+    val pieceWeightDefault: Boolean = false
 ) {
+    /** Szacunek AI jeszcze niepotwierdzony przez użytkownika — w UI oznaczany „!”. */
+    val isUnconfirmedAiEstimate: Boolean get() = source == ProductSource.AI_ESTIMATE && !confirmed
+
     val displayName: String get() = if (brand.isNullOrBlank()) name else "$name ($brand)"
 }

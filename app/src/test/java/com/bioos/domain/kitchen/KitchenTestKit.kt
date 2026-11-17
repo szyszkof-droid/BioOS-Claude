@@ -1,6 +1,7 @@
 package com.bioos.domain.kitchen
 
 import com.bioos.domain.dishes.IngredientRef
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.bioos.domain.dishes.MealType
 import com.bioos.domain.products.Nutrients100
 import com.bioos.domain.products.ProductData
@@ -41,20 +42,36 @@ object Kit {
             return Result.success(products[i])
         }
 
-        // ---- internet (atrapa): wyniki zadane z góry, zapis „do potwierdzenia” jak w ProductRepository.adoptOnline ----
-        var online: Boolean? = false
+        // ---- internet, baza społeczności PL i szacunek AI (atrapy): wyniki zadane z góry ----
+        private val onlineFlow = MutableStateFlow<Boolean?>(false)
+        var online: Boolean?
+            get() = onlineFlow.value
+            set(v) { onlineFlow.value = v }
         val webResults = mutableMapOf<String, OnlineLookup>()
         val searched = mutableListOf<String>()
+        val communityResults = mutableMapOf<String, List<ProductData>>()
+        val communitySearched = mutableListOf<String>()
+        val aiResults = mutableMapOf<String, AiEstimateOutcome>()
+        val aiAsked = mutableListOf<String>()
         override fun onlineEnabled() = online
         override fun setOnlineEnabled(value: Boolean) { online = value }
+        override fun onlineEnabledFlow(): kotlinx.coroutines.flow.Flow<Boolean?> = onlineFlow
         override suspend fun searchOnline(query: String): OnlineLookup {
             if (online != true) return OnlineLookup.Off
             searched += query
             return webResults[query.lowercase()] ?: OnlineLookup.NoHits("Dane: Open Food Facts")
         }
+        override suspend fun searchCommunity(query: String): List<ProductData> { communitySearched += query; return communityResults[query.lowercase()].orEmpty() }
+        override suspend fun estimateAi(name: String): AiEstimateOutcome {
+            aiAsked += name
+            return aiResults[name.lowercase()]?.let { r ->
+                if (r is AiEstimateOutcome.Estimated) AiEstimateOutcome.Estimated(adopt(r.product.copy(source = "AI_ESTIMATE", confirmed = false))!!) else r
+            } ?: AiEstimateOutcome.Off
+        }
         override suspend fun adopt(product: ProductData): ProductData? {
             products.firstOrNull { it.barcode != null && it.barcode == product.barcode }?.let { return it }
-            val saved = product.copy(id = (products.maxOfOrNull { it.id } ?: 0) + 1, source = "OFF", confirmed = false)
+            products.firstOrNull { it.id != 0L && it.id == product.id }?.let { return it }
+            val saved = product.copy(id = (products.maxOfOrNull { it.id } ?: 0) + 1, source = if (product.source == "AI_ESTIMATE") "AI_ESTIMATE" else "OFF", confirmed = false)
             products += saved
             return saved
         }

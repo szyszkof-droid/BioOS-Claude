@@ -16,8 +16,8 @@ object CycleParams {
     /** Cykl „regularny”: wszystkie odstępy w tym zakresie dni i rozstęp (maks − min) nie większy niż [MAX_SPREAD_DAYS]. */
     val REGULAR_RANGE = 21..35
     const val MAX_SPREAD_DAYS = 7
-    /** „Przerwa”: od ostatniego początku minęło więcej niż własna średnia + tyle dni. */
-    const val GAP_OVER_AVERAGE_DAYS = 60
+    /** „Przerwa”: od ostatniego początku minęło więcej niż tyle dni (sztywno, bez względu na własną średnią i liczbę danych). */
+    const val GAP_DAYS = 60
     /** Prognoza jako przedział ± tyle dni. */
     const val FORECAST_HALF_RANGE_DAYS = 2
     /** Wpisy bliżej niż tyle dni od siebie traktujemy jako pomyłkę/duplikat. */
@@ -93,10 +93,10 @@ object CycleEngine {
 
         if (!settings.enabled) return out(CycleStatus.NOT_TRACKING, "Śledzenie cyklu jest wyłączone.")
         if (settings.forecastsDisabled) return out(CycleStatus.FORECASTS_OFF, "Prognozy są wyłączone — zapisywane są tylko daty.")
-        if (avg != null && since != null && since > avg + CycleParams.GAP_OVER_AVERAGE_DAYS) {
+        if (since != null && since > CycleParams.GAP_DAYS) {
             return out(
                 CycleStatus.GAP,
-                "Od ostatniego początku minęło $since dni (Twoja średnia: ${avg.roundToInt()} dni). Prognozy są wstrzymane. " +
+                "Od ostatniego początku minęło $since dni (więcej niż ${CycleParams.GAP_DAYS}). Prognozy są wstrzymane. " +
                     "Przy dłuższej przerwie warto skonsultować się z lekarzem."
             )
         }

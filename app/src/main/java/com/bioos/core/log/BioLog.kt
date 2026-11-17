@@ -9,6 +9,11 @@ import android.util.Log
 object BioLog {
     const val TAG = "BioOS"
 
+    /** Etapy diagnostyczne (logcat, tag BioOS) — bez danych osobowych i bez treści zdrowotnych. */
+    fun i(message: String) {
+        runCatching { Log.i(TAG, message) }
+    }
+
     fun e(message: String, error: Throwable? = null) {
         runCatching { if (error != null) Log.e(TAG, message, error) else Log.e(TAG, message) }
     }

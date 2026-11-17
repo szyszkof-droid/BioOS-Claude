@@ -86,7 +86,7 @@ class KitchenBrainTest {
         assertEquals(listOf(4L to 200.0, 6L to 10.0, 7L to 100.0), draft.ingredients.map { it.productId to it.grams }) // jajek jeszcze nie ma
         assertTrue(draft.ingredients.none { it.name.contains("łazienk", ignoreCase = true) })
         assertTrue(r.assistantText, "Zignorowane: „Umyłeś już łazienkę?”" in r.assistantText)
-        assertTrue(r.assistantText, "Dodano do szkicu: Serek wiejski naturalny (Piątnica) 200 g" in r.assistantText)
+        assertTrue(r.assistantText, "Dodano 3 składniki (3 z bazy)" in r.assistantText)
         assertTrue(r.assistantText, "Ile gramów waży jedna sztuka" in r.assistantText)
         assertTrue(w.writer.meals.isEmpty() && w.writer.dishes.isEmpty())
     }
@@ -163,7 +163,7 @@ class KitchenBrainTest {
         w.llm.reply(json("Dodałem 100 g ryżu. To będzie około 450 kcal i 30 g białka.", listOf(act("dodaj_skladnik", """{"produkt":"ryż","gramy":100}"""))))
         val r = brain.send(id, "100 g ryżu")
         assertFalse(r.assistantText, "450" in r.assistantText || "30 g białka" in r.assistantText)
-        assertTrue(r.assistantText, "Dodałem 100 g ryżu" in r.assistantText && "Ryż 100 g" in r.assistantText)
+        assertTrue(r.assistantText, "Dodałem 100 g ryżu" in r.assistantText && "Dodano 1 składnik (1 z bazy)" in r.assistantText)
     }
 
     @Test fun `nieznane narzedzie od modelu jest pominiete i zgloszone`() = runBlocking {

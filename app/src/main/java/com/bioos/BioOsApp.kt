@@ -68,6 +68,8 @@ class BioOsApp : Application() {
         private set
     lateinit var dishService: com.bioos.data.dishes.DishService
         private set
+    lateinit var communityImport: com.bioos.data.products.CommunityImportService
+        private set
     lateinit var cycleRepository: com.bioos.data.cycle.CycleRepository
         private set
     lateinit var productSearch: com.bioos.data.products.ProductSearchService
@@ -86,7 +88,7 @@ class BioOsApp : Application() {
         com.bioos.data.kitchen.KitchenWiring.create(
             llm = com.bioos.data.kitchen.ProviderKitchenLlm(aiBridge, configRepository),
             repo = kitchenRepository, productStore = com.bioos.data.products.RoomProductStore(dao), productRepo = productRepository,
-            dishService = dishService, dao = dao, online = productSearch,
+            dishService = dishService, dao = dao, online = productSearch, community = communityImport.store0,
             exclusions = { com.bioos.domain.kitchen.ProfileExclusions.of((profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile) }
         )
     }
@@ -122,6 +124,9 @@ class BioOsApp : Application() {
         // Kopia JSON przed migracją schematu; wyjątek = nie migrujemy bez kopii.
         DbBackup.exportIfNeeded(this, includeCycle = com.bioos.data.cycle.SharedCyclePrefs(this).settings.value.includeInBackup)
         database = BioDatabase.getInstance(this)
+        communityImport = com.bioos.data.products.CommunityImportService(
+            com.bioos.data.products.SqliteCommunityStore(this), appScope, { uri -> runCatching { contentResolver.openInputStream(android.net.Uri.parse(uri)) }.getOrNull() }
+        ).also { it.refreshStatus() }
         cycleRepository = com.bioos.data.cycle.CycleRepository(
             com.bioos.data.cycle.RoomCycleStore(database.bioDao()), com.bioos.data.cycle.SharedCyclePrefs(this),
             onChanged = { com.bioos.reminder.CycleReminder.rescheduleAsync(this) }
