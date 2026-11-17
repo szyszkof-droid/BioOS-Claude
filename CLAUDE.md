@@ -550,3 +550,66 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
 Poprzedzające (przed krokiem 0): `f6b3578` baseline, `dff8f36` infrastruktura testów + `domain/` (EnergyMath, HeartRateZones).
 Zasady wyniesione z błędów kroku 3: logika kliknięcia i zapisu w testowalnych klasach (nie w Composable); jedno źródło prawdy
 dla każdej danej; zapisy użytkownika nieanulowalne i z jawnym wynikiem w UI; po zmianie UI sprawdź WSZYSTKIE przyciski zapisu.
+
+## V2 — KUCHNIA LIVE
+Źródło: `BioOS-V2-PLAN.md` (sekcje 1–5 i 7). Nowy moduł powstaje RÓWNOLEGLE do starego `LiveAssistant` jako nowa zakładka „Kuchnia Live”.
+Stary `LiveAssistant`, `SmartVoiceNote` i `BackgroundChatWake` zostają NIETKNIĘTE, dopóki użytkownik nie napisze „usuń”
+(w V2-5 stary nasłuch tylko oznaczamy w ustawieniach jako „stary”).
+
+### Wymagania
+- Rozmowa głosowa z AI (głos w obie strony, odpowiedź głosem i tekstem); rozmowy zapisane w bazie, lista i wznowienie z pamięcią (transkrypty + streszczenia).
+- Start hasłem „Hej Bajo”; dyktowanie składników z gramaturą; ignorowanie rozmów obok (po treści); z dyktowania powstaje danie
+  (zapis jako danie do ponownego użycia ALBO posiłek w dzienniku); dzienne kcal/makro/mikro aktualizują się z jednego źródła prawdy.
+- Pytania w trakcie przepisu („co gdybym dał majonez zamiast jajek”), „znajdź przepis”, „nie zjem tyle, przebuduj menu”.
+- Bez pikania mikrofonu: własne przechwytywanie dźwięku (`AudioRecord`) + VAD, BEZ systemowego `SpeechRecognizer`, bez sygnałów dźwiękowych.
+
+### Ograniczenia
+- ZADZIAŁA: dyktowanie → szkic → potwierdzenie → danie/posiłek → sumy dnia; „co jeśli” (liczby liczy KOD, AI opisuje smak/strukturę);
+  wznowienie rozmowy; brak pikania; przebudowa menu w rozmowie.
+- Z OGRANICZENIAMI: „Hej Bajo” działa w „trybie kuchennym” (włączany raz, stałe powiadomienie, auto-wyłączenie po bezczynności) — to NIE jest nasłuch 24/7;
+  po restarcie telefonu tryb trzeba włączyć ponownie. AI odfiltruje cudze rozmowy po treści, ale nie rozpozna CZYJ to głos → nic bez potwierdzenia.
+  Polskich produktów może brakować w Open Food Facts → dane z etykiety (dyktowanie/zdjęcie) jako własny produkt. Sumy z wag surowych;
+  porcja z wagi gotowego dania, inaczej przybliżenie. „Znajdź przepis” na start = propozycja AI (wykluczenia z profilu, składniki dopasowane do bazy).
+- NIE ZADZIAŁA: nasłuch całą dobę odporny na restart i oszczędzanie baterii vivo; rozpoznanie mówiącego; makro z głowy AI (zawsze baza/etykieta, brak → pytaj);
+  zerowy koszt (strumień audio do chmury kosztuje — hasło i VAD działają na telefonie, do chmury dźwięk idzie dopiero po „Hej Bajo” i tylko gdy mówisz).
+
+### Architektura: głos → mózg z narzędziami → szkic → dane
+1. Głos (telefon): przechwytywanie, VAD, hasło, odtwarzanie. Wymienialny `VoiceEngine` (jedna implementacja na start: Gemini Live albo OpenAI Realtime — wybór po teście;
+   tryb zapasowy STT → LLM → TTS za tym samym interfejsem). Claude nie ma głosu realtime, może być „mózgiem” w łańcuchu.
+2. Mózg (AI z function calling): `szukaj_produktu`, `dodaj_składnik`, `usuń_składnik`, `zmień_ilość`, `podmień_składnik` (symulacja różnicy), `zapisz_danie`,
+   `zapisz_posiłek(typ)`, `pokaż_sumy_dnia`, `znajdź_przepis`, `przebuduj_menu`. Liczby kcal/makro/mikro wyłącznie z narzędzi (kod + baza), nigdy z pamięci modelu.
+3. Szkic (draft): bieżące składniki rozmowy = szkic dania widoczny na ekranie; dopiero potwierdzenie zapisuje do bazy.
+4. Dane (Room): produkty (na 100 g, mikro), dania (rozszerzenie istniejących `saved_dishes`, nie druga tabela), rozmowy/wiadomości/streszczenia, istniejący dziennik.
+   Każda zmiana schematu = migracja + test + kopia JSON.
+5. Prywatność: dźwięk NIE jest zapisywany (tylko transkrypt, usuwalny przez użytkownika); po „Hej Bajo” dźwięk idzie do dostawcy AI (także osoby w pobliżu);
+   ekran „Jakie dane idą do AI” zostaje rozszerzony o głos.
+- Menu („nie zjem tyle”): cel kcal nadal z `AdaptiveCalories`; AI NIE obniża celu po cichu — proponuje mniejszą objętość przy tych samych kcal;
+  ręczna zmiana celu tylko z ostrzeżeniem i zapisem w historii.
+
+### Zasady pracy V2
+- Jedno źródło prawdy dla każdej liczby (dziennik, cele, produkty); przed zmianą sprawdź wszystkie miejsca UI, które to zapisują/odczytują.
+- Żadnych cichych `return` przy błędach: zawsze komunikat.
+- Każdy krok: testy JUnit, build, migracja z testem, logiczne commity, kopia JSON bazy, test na telefonie przed następnym.
+- Raport max 40 linii: najpierw lista commitów, potem „co kliknąć na telefonie” i czego nie sprawdzono.
+- Nazw modeli AI nie wpisujemy na sztywno (lista w ustawieniach, jak w decyzji 24).
+
+### Decyzje V2 (ustalone)
+1. Stary nasłuch w tle (nie włącza się, nie reaguje na hasło, słaby zasięg, nie rozumie mowy, piszczy): NIE naprawiamy, budujemy nowy od zera (V2-5); stary oznaczony „stary”.
+2. Hasło: „Hej Bajo”. Silnik hasła wybierany po teście na telefonie (spike w V2-5: openWakeWord z własnym modelem vs Vosk; Porcupine tylko po sprawdzeniu licencji).
+3. Silnik rozmowy: JESZCZE NIEWYBRANY (Gemini Live / OpenAI Realtime / STT→LLM→TTS). Klucz kupujemy dopiero po teście na własnym polskim głosie. Interfejs `VoiceEngine` + tryb zapasowy.
+4. Tryb kuchenny: włączany raz, działa także przy wygaszonym ekranie i reaguje na „Hej Bajo” do auto-wyłączenia po bezczynności (domyślnie 2 h) albo przycisku Stop.
+   Usługa foreground `microphone` startowana wyłącznie z widocznej akcji w aplikacji.
+5. Zapis do dziennika: TYLKO po potwierdzeniu (głosem „zapisz” albo tapnięciem). Po testach wrócimy do rozmowy o auto-zapisie.
+6. Przepisy: propozycje AI + import własnego przepisu (tekst, strona przez „Udostępnij”/link, zrzut ekranu). Strony: przetwarzanie na telefonie (Recipe/JSON-LD albo tekst).
+   Linki do Instagrama/TikToka/Facebooka niezawodnie nie działają (logowanie) → prośba o wklejenie opisu lub zrzutu, bez obchodzenia logowania.
+   Brakujące gramatury: pytaj, nie zgaduj.
+
+### Kroki V2 — DO ZROBIENIA
+- V2-0: audyt `LiveAssistant`/`SmartVoiceNote`/`BackgroundChatWake`/`PersistentBgChatTestCard`/`VoiceCueHelper`, struktura pakietów, ryzyka (bez zmian w kodzie).
+- V2-1: baza produktów (Room, aliasy, wyszukiwanie po polsku, kod kreskowy + Open Food Facts z cache offline, produkt z etykiety z potwierdzeniem liczb, ekran własnych produktów).
+- V2-2: silnik dań w `domain/` (sumy, porcje, symulacja podmiany, zapis posiłku z typem do dziennika, rozszerzenie `saved_dishes`).
+- V2-3: czat z pamięcią (tekst): zakładka „Kuchnia Live”, rozmowy w Room, szkic dania, narzędzia AI z potwierdzeniem.
+- V2-4: głos na przycisk (push-to-talk): `VoiceEngine`, `AudioRecord` + VAD, odpowiedź głosem, przerwanie, tryb zapasowy STT→LLM→TTS.
+- V2-5: tryb kuchenny + „Hej Bajo” (spike silnika hasła, potem usługa microphone, powiadomienie ze Stop, auto-wyłączenie, instrukcja vivo).
+- V2-6: przepisy i przebudowa menu (`znajdź_przepis`, „co jeśli”, `przebuduj_menu`, import przepisu z tekstu/strony/zrzutu).
+- V2-7: szlify (licznik minut/kosztu, ekran prywatności o głosie, usuwanie rozmów, kolejka offline, README, porządek w ustawieniach).
