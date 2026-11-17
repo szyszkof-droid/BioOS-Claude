@@ -89,6 +89,9 @@ interface BioDao {
     @Query("DELETE FROM saved_dishes WHERE id = :id")
     suspend fun deleteSavedDish(id: Long)
 
+    @Query("SELECT * FROM saved_dishes WHERE id = :id")
+    suspend fun getSavedDish(id: Long): SavedDishEntity?
+
     @Query("SELECT * FROM saved_dishes ORDER BY id DESC")
     fun observeSavedDishes(): Flow<List<SavedDishEntity>>
 

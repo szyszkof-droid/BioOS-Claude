@@ -96,7 +96,11 @@ data class NutritionLogEntity(
     /** Skąd liczby: AI / OFFLINE (katalog) / USER (poprawione ręcznie) / UNKNOWN (wpis sprzed oznaczeń). Patrz `domain/nutrition/Estimates`. */
     @ColumnInfo(defaultValue = "'UNKNOWN'") val estimateSource: String = "UNKNOWN",
     /** false = szacunek czeka na potwierdzenie albo poprawkę użytkownika. */
-    @ColumnInfo(defaultValue = "1") val estimateConfirmed: Boolean = true
+    @ColumnInfo(defaultValue = "1") val estimateConfirmed: Boolean = true,
+    /** Typ posiłku (`MealType.id`: BREAKFAST/LUNCH/DINNER/SNACK); NULL = wpis bez typu (starsze wpisy, szybkie dodanie). */
+    val mealType: String? = null,
+    /** true: część wartości mikro/błonnika to brak danych (zapisane 0 ≠ zero). Dotyczy wpisów z silnika dań. */
+    @ColumnInfo(defaultValue = "0") val microIncomplete: Boolean = false
 )
 
 @Entity(tableName = "saved_dishes")
@@ -115,7 +119,18 @@ data class SavedDishEntity(
     val totalZincMg: Float = 0f,
     val totalSeleniumMcg: Int = 0,
     @ColumnInfo(defaultValue = "'UNKNOWN'") val estimateSource: String = "UNKNOWN",
-    @ColumnInfo(defaultValue = "1") val estimateConfirmed: Boolean = true
+    @ColumnInfo(defaultValue = "1") val estimateConfirmed: Boolean = true,
+    /** Składniki dania jako JSON z odwołaniami do produktów (`IngredientsJson`); NULL = starsze danie bez składników. */
+    val ingredientsJson: String? = null,
+    /** Waga gotowego dania (zważona); NULL = nie podano (porcje liczone z sumy wag surowych — przybliżenie). */
+    val cookedWeightGrams: Int? = null,
+    /** Na ile równych porcji dzielimy danie; NULL = bez podziału. */
+    val portions: Int? = null,
+    @ColumnInfo(defaultValue = "0") val totalSodiumMg: Int = 0,
+    @ColumnInfo(defaultValue = "0") val totalVitaminDIu: Int = 0,
+    @ColumnInfo(defaultValue = "0") val totalOmega3Mg: Int = 0,
+    /** true: część wartości mikro/błonnika to brak danych (zapisane 0 ≠ zero). */
+    @ColumnInfo(defaultValue = "0") val microIncomplete: Boolean = false
 )
 
 @Entity(tableName = "body_metrics", indices = [Index("timestampMs")])

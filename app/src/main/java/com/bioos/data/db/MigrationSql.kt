@@ -220,4 +220,21 @@ object MigrationSql {
             "`confirmed` INTEGER NOT NULL DEFAULT 1, `createdAtMs` INTEGER NOT NULL, `updatedAtMs` INTEGER NOT NULL)",
         "CREATE UNIQUE INDEX IF NOT EXISTS `index_products_barcode` ON `products` (`barcode`)"
     )
+
+    /**
+     * 18 → 19 (silnik dań): wyłącznie dodane kolumny — `saved_dishes` (składniki JSON, waga gotowego dania, porcje, sód/wit. D/omega-3, flaga
+     * niekompletnego mikro) i `nutrition_logs` (typ posiłku, flaga niekompletnego mikro). Istniejące dania i wpisy zostają bez zmian
+     * (nowe kolumny: NULL albo 0). Definicje identyczne z `19.json`.
+     */
+    val V18_TO_V19: List<String> = listOf(
+        "ALTER TABLE `saved_dishes` ADD COLUMN `ingredientsJson` TEXT",
+        "ALTER TABLE `saved_dishes` ADD COLUMN `cookedWeightGrams` INTEGER",
+        "ALTER TABLE `saved_dishes` ADD COLUMN `portions` INTEGER",
+        "ALTER TABLE `saved_dishes` ADD COLUMN `totalSodiumMg` INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE `saved_dishes` ADD COLUMN `totalVitaminDIu` INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE `saved_dishes` ADD COLUMN `totalOmega3Mg` INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE `saved_dishes` ADD COLUMN `microIncomplete` INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE `nutrition_logs` ADD COLUMN `mealType` TEXT",
+        "ALTER TABLE `nutrition_logs` ADD COLUMN `microIncomplete` INTEGER NOT NULL DEFAULT 0"
+    )
 }

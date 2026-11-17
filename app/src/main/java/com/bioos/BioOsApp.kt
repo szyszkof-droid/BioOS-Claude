@@ -66,6 +66,8 @@ class BioOsApp : Application() {
         private set
     lateinit var productRepository: com.bioos.data.products.ProductRepository
         private set
+    lateinit var dishService: com.bioos.data.dishes.DishService
+        private set
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -110,6 +112,7 @@ class BioOsApp : Application() {
         trainingService = TrainingService(RoomTrainingDataSource(database), profileRepository, appScope)
         bodyRepository = BodyRepository(RoomBodyDataSource(database.bioDao()), profileRepository, PhotoStorage(filesDir), appScope)
         productRepository = com.bioos.data.products.ProductRepository(com.bioos.data.products.RoomProductStore(database.bioDao()), com.bioos.data.products.OffClient())
+        dishService = com.bioos.data.dishes.DishService(com.bioos.data.dishes.RoomDishStore(database.bioDao()), com.bioos.data.products.RoomProductStore(database.bioDao()))
         heartRateSource = PolarH9Manager(this, appScope)
         heartRateHub = HeartRateHub(heartRateSource, eventBus, appScope)
         readinessRepository = ReadinessRepository(RoomReadinessDataSource(database.bioDao()), appScope)

@@ -619,7 +619,11 @@ Stary `LiveAssistant`, `SmartVoiceNote` i `BackgroundChatWake` zostają NIETKNI�
   „dyktowanie” = klawiatura głosowa + parser w kodzie (bez mikrofonu aplikacji). Wejście: ikona „Produkty” w górnym pasku. Skaner kodów (decyzja użytkownika): ML Kit `barcode-scanning` w wersji WBUDOWANEJ (offline) + CameraX 1.4.2 (1.3.x miało bibliotekę natywną niewyrównaną do 16 KB);
   uprawnienie CAMERA tylko dla skanera, proszone w kontekście przez `rememberPermissionGate`; kod przechodzi filtr `BarcodeStabilizer` (poprawna suma EAN, 2 odczyty) i idzie do `ProductRepository.lookupBarcode`.
   Zasada od tego kroku: NIE commitujemy przy czerwonych testach (`HeartRateHubTest` był czerwony od 7a — wyścig testu z korutynami huba, naprawiony w `66d633f`).
-- V2-2: silnik dań w `domain/` (sumy, porcje, symulacja podmiany, zapis posiłku z typem do dziennika, rozszerzenie `saved_dishes`).
+- V2-2: ZROBIONE (`domain/dishes`: `DishCalc`, `DishSimulator`, `PortionCalc`; `data/dishes/DishService`; Room v19: kolumny w `saved_dishes` i `nutrition_logs`). Decyzje: wartości zawsze z bazy produktów
+  (`EstimateSource.DATABASE`); NULL ≠ 0 (`NutrientSum.complete`, flaga `microIncomplete` w daniu i wpisie dziennika); nieznany składnik = wynik `Unknown`, bez sum; waga gotowego dania opcjonalna
+  (bez niej porcje z sumy surowych i znacznik „~”); porcje zawsze z ZAPISANYCH sum dania (zmiana/usunięcie produktu nie zmienia zapisanych dań); zapis posiłku tylko przez `DishService` do `nutrition_logs`
+  z `mealType`. UI jeszcze nie podpięte (V2-3). Znany dług: stary przycisk „Zjedz Xg” w „Moje Dania” liczy przez `OfflineMeals.createPortionLogFromSavedDish` (dolicza zmyślone 300 mg sodu) —
+  do przepięcia na `DishService` przy V2-3.
 - V2-3: czat z pamięcią (tekst): zakładka „Kuchnia Live”, rozmowy w Room, szkic dania, narzędzia AI z potwierdzeniem.
 - V2-4: głos na przycisk (push-to-talk): `VoiceEngine`, `AudioRecord` + VAD, odpowiedź głosem, przerwanie, tryb zapasowy STT→LLM→TTS.
 - V2-5: tryb kuchenny + „Hej Bajo” (spike silnika hasła, potem usługa microphone, powiadomienie ze Stop, auto-wyłączenie, instrukcja vivo).

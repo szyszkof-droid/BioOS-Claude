@@ -1,0 +1,158 @@
+package com.bioos.data.dishes
+
+import com.bioos.data.db.BioDao
+import com.bioos.data.db.NutritionLogEntity
+import com.bioos.data.db.SavedDishEntity
+import com.bioos.data.products.ProductStore
+import com.bioos.domain.dishes.DishCalc
+import com.bioos.domain.dishes.DishCalculation
+import com.bioos.domain.dishes.DishDraft
+import com.bioos.domain.dishes.Ingredient
+import com.bioos.domain.dishes.IngredientRef
+import com.bioos.domain.dishes.IngredientsJson
+import com.bioos.domain.dishes.MealEntry
+import com.bioos.domain.dishes.MealType
+import com.bioos.domain.dishes.PortionCalc
+import com.bioos.domain.dishes.PortionResult
+import com.bioos.domain.dishes.StoredDish
+import com.bioos.domain.nutrition.DayKeys
+import kotlin.math.roundToInt
+
+/** Magazyn dań i dziennika (Room w aplikacji, atrapa w testach). */
+interface DishStore {
+    suspend fun getDish(id: Long): SavedDishEntity?
+    suspend fun insertDish(dish: SavedDishEntity): Long
+    suspend fun updateDish(dish: SavedDishEntity)
+    suspend fun insertLog(log: NutritionLogEntity): Long
+}
+
+class RoomDishStore(private val dao: BioDao) : DishStore {
+    override suspend fun getDish(id: Long) = dao.getSavedDish(id)
+    override suspend fun insertDish(dish: SavedDishEntity) = dao.insertSavedDish(dish)
+    override suspend fun updateDish(dish: SavedDishEntity) = dao.updateSavedDish(dish)
+    override suspend fun insertLog(log: NutritionLogEntity) = dao.insertNutritionLog(log)
+}
+
+/** Danie z odwołaniami do produktów (zanim wartości zostaną pobrane z bazy produktów). */
+data class DishSpec(val name: String, val ingredients: List<IngredientRef>, val cookedWeightG: Double? = null, val portions: Int? = null)
+
+sealed class PortionSpec {
+    data class Grams(val grams: Double) : PortionSpec()
+    data class Portions(val count: Double) : PortionSpec()
+}
+
+sealed class SaveDishResult {
+    data class Saved(val id: Long, val calculation: DishCalculation.Ok) : SaveDishResult()
+    /** Składniki bez produktu w bazie (lub bez wartości) — nic nie zapisano. */
+    data class Unknown(val ingredients: List<String>) : SaveDishResult()
+    data class Rejected(val messages: List<String>) : SaveDishResult()
+}
+
+sealed class LogMealResult {
+    data class Logged(val logId: Long, val entry: MealEntry) : LogMealResult()
+    data class Rejected(val message: String) : LogMealResult()
+}
+
+/**
+ * Jedyne miejsce, które zapisuje dania i posiłki z silnika dań. Wartości odżywcze zawsze pochodzą z bazy produktów (liczy [DishCalc]),
+ * a posiłek trafia do `nutrition_logs` — tej samej tabeli, z której czytają Dieta i Dziś (jedno źródło prawdy).
+ */
+class DishService(
+    private val dishes: DishStore,
+    private val products: ProductStore,
+    private val clock: () -> Long = System::currentTimeMillis
+) {
+    /** Zamiana odwołań na składniki z wartościami z bazy produktów; produkt usunięty lub nieznany = składnik „nieznany”. */
+    suspend fun resolve(refs: List<IngredientRef>): List<Ingredient> = refs.map { r ->
+        val p = r.productId?.let { products.get(it) }
+        Ingredient(r.productId, p?.name ?: r.name, r.grams, p?.nutrients, p?.confirmed ?: true)
+    }
+
+    private suspend fun draftOf(spec: DishSpec) = DishDraft(spec.name, resolve(spec.ingredients), spec.cookedWeightG, portions = spec.portions)
+
+    /** Zapis nowego dania (albo zmiana istniejącego, gdy [existingId] podane). Zapisuje tylko, gdy wszystkie składniki są znane. */
+    suspend fun saveDish(spec: DishSpec, existingId: Long? = null): SaveDishResult {
+        if (spec.name.trim().length < 2) return SaveDishResult.Rejected(listOf("Podaj nazwę dania (min. 2 znaki)."))
+        val existing = existingId?.let { dishes.getDish(it) ?: return SaveDishResult.Rejected(listOf("Nie ma już takiego dania (zostało usunięte).")) }
+        return when (val calc = DishCalc.compute(draftOf(spec))) {
+            is DishCalculation.Invalid -> SaveDishResult.Rejected(calc.messages)
+            is DishCalculation.Unknown -> SaveDishResult.Unknown(calc.ingredients)
+            is DishCalculation.Ok -> {
+                val entity = DishMapper.toEntity(calc, spec, id = existing?.id ?: 0L)
+                val id = if (existing == null) dishes.insertDish(entity) else { dishes.updateDish(entity); existing.id }
+                SaveDishResult.Saved(id, calc)
+            }
+        }
+    }
+
+    /** „Zjadłem 150 g dania X” albo „2 z 4 porcji” — proporcjonalnie do zapisanych sum, do dziennika z typem posiłku. */
+    suspend fun logPortion(dishId: Long, portion: PortionSpec, mealType: MealType): LogMealResult {
+        val entity = dishes.getDish(dishId) ?: return LogMealResult.Rejected("Nie ma już takiego dania (zostało usunięte).")
+        return log(DishMapper.toStored(entity), portion, mealType)
+    }
+
+    /** Posiłek ze szkicu bez zapisywania dania („dodaj jako moje śniadanie”); [eatenGrams] null = zjedzone całe. */
+    suspend fun logDraft(spec: DishSpec, mealType: MealType, eatenGrams: Double? = null): LogMealResult =
+        when (val calc = DishCalc.compute(draftOf(spec))) {
+            is DishCalculation.Invalid -> LogMealResult.Rejected(calc.messages.joinToString(" "))
+            is DishCalculation.Unknown -> LogMealResult.Rejected("Nie znam produktów: ${calc.ingredients.joinToString()} — dodaj je do bazy produktów.")
+            is DishCalculation.Ok -> {
+                val stored = PortionCalc.storedFrom(calc, spec.name.ifBlank { "Posiłek" })
+                log(stored, PortionSpec.Grams(eatenGrams ?: stored.weightG.toDouble()), mealType)
+            }
+        }
+
+    private suspend fun log(stored: StoredDish, portion: PortionSpec, mealType: MealType): LogMealResult {
+        val result = when (portion) {
+            is PortionSpec.Grams -> PortionCalc.byGrams(stored, portion.grams, mealType)
+            is PortionSpec.Portions -> PortionCalc.byPortions(stored, portion.count, mealType)
+        }
+        return when (result) {
+            is PortionResult.Error -> LogMealResult.Rejected(result.message)
+            is PortionResult.Ok -> {
+                val now = clock()
+                val id = dishes.insertLog(DishMapper.toLog(result.entry, DayKeys.of(now), now))
+                LogMealResult.Logged(id, result.entry)
+            }
+        }
+    }
+}
+
+/** Domain ↔ Room dla dań i wpisów dziennika. */
+object DishMapper {
+    fun toEntity(c: DishCalculation.Ok, spec: DishSpec, id: Long): SavedDishEntity {
+        val s = PortionCalc.storedFrom(c, spec.name.trim())
+        return SavedDishEntity(
+            id = id, dishName = s.name,
+            ingredientsSummary = c.draft.ingredients.joinToString(", ") { "${it.name} ${fmt(it.grams)} g" },
+            totalWeightGrams = s.weightG, totalCalories = s.kcal, totalProteinG = s.proteinG, totalFatG = s.fatG, totalCarbsG = s.carbsG,
+            totalFiberG = s.fiberG, totalPotassiumMg = s.potassiumMg, totalMagnesiumMg = s.magnesiumMg, totalZincMg = s.zincMg, totalSeleniumMcg = s.seleniumMcg,
+            estimateSource = s.estimateSource, estimateConfirmed = s.estimateConfirmed,
+            ingredientsJson = IngredientsJson.encode(c.draft.ingredients.map { it.ref() }),
+            cookedWeightGrams = spec.cookedWeightG?.roundToInt(), portions = spec.portions,
+            totalSodiumMg = s.sodiumMg, totalVitaminDIu = s.vitaminDIu, totalOmega3Mg = s.omega3Mg, microIncomplete = s.microIncomplete
+        )
+    }
+
+    /** Wspólne dla dań z silnika i starszych (szacunki AI): porcje zawsze z zapisanych sum. */
+    fun toStored(e: SavedDishEntity) = StoredDish(
+        name = e.dishName, weightG = e.totalWeightGrams,
+        kcal = e.totalCalories, proteinG = e.totalProteinG, fatG = e.totalFatG, carbsG = e.totalCarbsG, fiberG = e.totalFiberG,
+        potassiumMg = e.totalPotassiumMg, magnesiumMg = e.totalMagnesiumMg, zincMg = e.totalZincMg, seleniumMcg = e.totalSeleniumMcg,
+        sodiumMg = e.totalSodiumMg, vitaminDIu = e.totalVitaminDIu, omega3Mg = e.totalOmega3Mg,
+        portions = e.portions, microIncomplete = e.microIncomplete,
+        weightApproximate = e.ingredientsJson != null && e.cookedWeightGrams == null,
+        estimateSource = e.estimateSource, estimateConfirmed = e.estimateConfirmed
+    )
+
+    fun toLog(m: MealEntry, dayKey: String, nowMs: Long) = NutritionLogEntity(
+        dayKey = dayKey, timestampMs = nowMs, mealDescription = m.description,
+        calories = m.kcal, proteinG = m.proteinG, fatG = m.fatG, carbsG = m.carbsG, fiberG = m.fiberG,
+        potassiumMg = m.potassiumMg, magnesiumMg = m.magnesiumMg, sodiumMg = m.sodiumMg, zincMg = m.zincMg,
+        seleniumMcg = m.seleniumMcg, vitaminDIu = m.vitaminDIu, omega3Mg = m.omega3Mg,
+        needsAiSync = false, estimateSource = m.estimateSource, estimateConfirmed = m.estimateConfirmed,
+        mealType = m.mealType.id, microIncomplete = m.microIncomplete
+    )
+
+    private fun fmt(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(java.util.Locale.US, v)
+}

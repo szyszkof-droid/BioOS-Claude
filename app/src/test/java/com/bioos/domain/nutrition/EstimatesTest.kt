@@ -67,4 +67,11 @@ class EstimatesTest {
         assertTrue(Estimates.validateCorrection("5000", "500", "500", "500").isSuccess)
         assertTrue(Estimates.validateCorrection("0", "0", "0", "0").isSuccess)
     }
+
+    @Test fun `zrodlo baza produktow - potwierdzone bez przycisku, niepotwierdzone (Open Food Facts) do potwierdzenia`() {
+        assertFalse(Estimates.needsConfirmation(EstimateSource.DATABASE, true))
+        assertTrue(Estimates.needsConfirmation(EstimateSource.DATABASE, false))
+        assertEquals("z bazy produktów", Estimates.label(EstimateSource.DATABASE, true)!!.text)
+        assertTrue(Estimates.label(EstimateSource.DATABASE, false)!!.pending)
+    }
 }

@@ -9,6 +9,8 @@ object EstimateSource {
     const val AI = "AI"
     const val OFFLINE = "OFFLINE"
     const val USER = "USER"
+    /** Wartości z bazy produktów (silnik dań). Potwierdzone, o ile żaden składnik nie pochodzi z niesprawdzonego wpisu Open Food Facts. */
+    const val DATABASE = "DATABASE"
     /** Wpisy sprzed wprowadzenia oznaczeń — źródło nieznane (bez znacznika). */
     const val UNKNOWN = "UNKNOWN"
 }
@@ -24,12 +26,13 @@ object Estimates {
     private val PL = Locale.forLanguageTag("pl-PL")
 
     fun needsConfirmation(source: String, confirmed: Boolean): Boolean =
-        !confirmed && (source == EstimateSource.AI || source == EstimateSource.OFFLINE)
+        !confirmed && (source == EstimateSource.AI || source == EstimateSource.OFFLINE || source == EstimateSource.DATABASE)
 
     /** Etykieta do pokazania przy wpisie; null = brak znacznika (wpis sprzed oznaczeń). */
     fun label(source: String, confirmed: Boolean): EstimateLabel? = when (source) {
         EstimateSource.AI -> if (confirmed) EstimateLabel("szacunek AI — potwierdzony", false) else EstimateLabel("szacunek AI — do potwierdzenia", true)
         EstimateSource.OFFLINE -> if (confirmed) EstimateLabel("szacunek z katalogu offline — potwierdzony", false) else EstimateLabel("szacunek z katalogu offline — do potwierdzenia", true)
+        EstimateSource.DATABASE -> if (confirmed) EstimateLabel("z bazy produktów", false) else EstimateLabel("z bazy produktów — dane (Open Food Facts) do potwierdzenia", true)
         EstimateSource.USER -> EstimateLabel("wpisane przez Ciebie", false)
         else -> null
     }
