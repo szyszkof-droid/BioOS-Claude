@@ -373,7 +373,14 @@ private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx
                 ev.lines.forEach { l ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("${l.index}. ${l.name} — ${fmt(l.grams)} g", style = MaterialTheme.typography.bodyMedium)
+                            Text("${l.index}. ${l.product?.displayName ?: l.name} — ${fmt(l.grams)} g", style = MaterialTheme.typography.bodyMedium)
+                            if (l.product != null) TextButton(onClick = { scope.launch { if (ui.variants?.lineIndex == l.index) c.closeVariants() else c.openVariants(l.index) } }, enabled = !ui.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (ui.variants?.lineIndex == l.index) "Zamknij warianty" else "Inny wariant") }
+                            ui.variants?.takeIf { it.lineIndex == l.index }?.let { v ->
+                                if (v.items.isEmpty()) Text("Brak innych wariantów tego produktu.", style = MaterialTheme.typography.labelSmall)
+                                v.items.forEach { it2 ->
+                                    OutlinedButton(onClick = { scope.launch { c.swapVariant(it2) } }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("${it2.displayName} — ${fmt(it2.nutrients.kcal)} kcal/100 g") }
+                                }
+                            }
                             if (!l.known) Text("NIEZNANY PRODUKT — bez wartości odżywczych (zeskanuj kod albo dodaj z etykiety)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                             if (l.product != null && l.product.isUnconfirmedAiEstimate) {
                                 Text("! szacunek AI — możliwy błąd (wartości na 100 g oszacowane przez AI, nie z bazy)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)

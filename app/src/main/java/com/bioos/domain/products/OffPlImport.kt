@@ -21,7 +21,7 @@ data class CommunityProduct(
     )
 
     /** Tekst do indeksu pełnotekstowego: odmiany sprowadzone do rdzeni ([PolishText.tokens]) — nazwa + marka. */
-    fun indexTerms(): String = PolishText.tokens("$name ${brand.orEmpty()}").map { PolishText.stem(it) }.distinct().joinToString(" ")
+    fun indexTerms(): String = PolishText.tokens("$name ${brand.orEmpty()}").map { PolishText.canon(it) }.distinct().joinToString(" ")
 }
 
 data class OffPlStats(val rowsRead: Long, val kept: Int, val skippedIncomplete: Int, val skippedOtherCountry: Long)
@@ -85,7 +85,7 @@ object CommunitySearch {
     const val RESULT_LIMIT = 8
 
     /** Początki rdzeni (min. 3 znaki) użyte do wybrania kandydatów z indeksu — odporne na końcówki i literówki w dalszej części słowa. */
-    fun queryTerms(query: String): List<String> = PolishText.tokens(query).map { PolishText.stem(it) }.filter { it.length >= 2 }.map { it.take(4) }.distinct()
+    fun queryTerms(query: String): List<String> = PolishText.tokens(query).map { PolishText.canon(it) }.filter { it.length >= 2 }.map { it.take(4) }.distinct()
 
     suspend fun search(store: CommunityStore, query: String, limit: Int = RESULT_LIMIT): List<ProductData> {
         val terms = queryTerms(query)

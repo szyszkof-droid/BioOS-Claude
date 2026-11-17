@@ -2,6 +2,7 @@ package com.bioos.domain.kitchen
 
 import com.bioos.domain.products.ProductData
 import com.bioos.domain.products.ProductLadder
+import com.bioos.domain.products.VariantRank
 
 sealed class Resolution {
     data class Resolved(val product: ProductData) : Resolution()
@@ -26,6 +27,9 @@ object ProductResolver {
         if (allowed.isEmpty()) return Resolution.Excluded(hits.first().product.displayName, ExclusionFilter.matchProduct(hits.first().product, exclusions)!!)
         val top = allowed.first()
         if (allowed.size == 1 || top.score - allowed[1].score >= CLEAR_WIN_MARGIN) return Resolution.Resolved(top.product)
-        return Resolution.Ambiguous(allowed.filter { top.score - it.score < CLEAR_WIN_MARGIN }.take(MAX_CANDIDATES).map { it.product })
+        val tied = allowed.filter { top.score - it.score < CLEAR_WIN_MARGIN }.map { it.product }
+        // warianty tego samego produktu (np. serek wiejski naturalny / light / z dodatkami): najbardziej typowy wygrywa bez pytania
+        VariantRank.pickTypical(query, tied)?.let { return Resolution.Resolved(it) }
+        return Resolution.Ambiguous(tied.take(MAX_CANDIDATES))
     }
 }

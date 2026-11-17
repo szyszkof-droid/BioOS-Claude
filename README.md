@@ -131,6 +131,8 @@ Pyta Cię tylko wtedy, gdy nic nie znajdzie, wynik jest niespójny albo naprawd�
 - **Polska baza społeczności**: Ekran Produkty → „Polska baza społeczności”. Źródłem jest oficjalny eksport Open Food Facts (ok. **1,5 GB** skompresowany, dane z całego świata; brak eksportu tylko dla Polski), z którego aplikacja zostawia produkty sprzedawane w Polsce
   (ok. 40 tys.), z kompletnymi wartościami odżywczymi, w małej bazie z wyszukiwaniem pełnotekstowym (odmiany, literówki). Pobieranie wymaga Twojej zgody (pokazuję rozmiar); możesz też wskazać plik już pobrany. Po imporcie działa offline; „Aktualizuj” powtarza import.
   Dane: Open Food Facts (openfoodfacts.org), licencja bazy ODbL, zawartość produktów CC BY-SA — wkład społeczności, mogą być błędne.
+- **Pisownia i warianty**: „deco moreno” znajduje „DecoMorreno” (łączenie i rozdzielanie słów, podwójne litery, literówki). Przy wielu wariantach produktu (np. serek wiejski Piątnica: naturalny, lekki, bez laktozy, z dodatkami)
+  wybierany jest najtypowszy — bez dopisków, chyba że je wpiszesz; w szkicu widać pełną nazwę z marką, a „Inny wariant” pokazuje pozostałe z kcal/100 g i zamienia jednym stuknięciem.
 - **Waga sztuki**: domyślne wagi (jajko, banan, jabłko, ząbek czosnku…) pochodzą z pliku porcji USDA i są oznaczone jako domyślne; Twoja ręczna waga ma pierwszeństwo.
 
 ### Brakujące produkty i wyszukiwanie w internecie

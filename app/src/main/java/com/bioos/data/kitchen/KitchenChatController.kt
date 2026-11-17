@@ -60,6 +60,9 @@ data class ConfirmRequest(val pending: PendingAction, val text: String)
 /** Wynik skanu: [product] != null = znaleziony (pytamy o ilość); null = nieznany kod (oznaczamy „nieznany”, proponujemy etykietę). */
 data class ScanPrompt(val barcode: String, val product: ProductData?, val note: String)
 
+/** Pozostałe warianty produktu składnika (z kcal/100 g w UI). [items] puste = brak innych wariantów. */
+data class VariantsPanel(val lineIndex: Int, val lineName: String, val items: List<ProductData>)
+
 data class ChatUiState(
     val conversationId: Long,
     val title: String = "",
@@ -85,6 +88,8 @@ data class ChatUiState(
     val rawResponses: List<String> = emptyList(),
     /** Przełącznik wyszukiwania w internecie: null = nie zdecydowano. */
     val onlineEnabled: Boolean? = null,
+    /** Otwarta lista innych wariantów produktu dla składnika [VariantsPanel.lineIndex]. */
+    val variants: VariantsPanel? = null,
     /** Pierwsze użycie: pytamy o zgodę (wysyłana jest tylko nazwa produktu). */
     val askOnline: Boolean = false
 ) {
@@ -324,6 +329,29 @@ class KitchenChatController(
         }
         repo.append(conversationId, com.bioos.domain.kitchen.ChatRole.ASSISTANT, summary)
         _state.update { it.copy(questions = it.questions + questions) }
+        refresh()
+    }
+
+    /** „Inny wariant”: szuka pozostałych wariantów produktu składnika (Twoje produkty + polska baza społeczności) i otwiera listę. */
+    suspend fun openVariants(lineIndex: Int) {
+        val line = _state.value.evaluation?.lines?.firstOrNull { it.index == lineIndex } ?: return
+        val p = line.product ?: return
+        val core = com.bioos.domain.products.VariantRank.coreQuery(p)
+        val local = com.bioos.domain.products.ProductSearch.search(core, session.catalog.all(), limit = 30).map { it.product }
+        val found = local + session.catalog.searchCommunity(core)
+        val others = com.bioos.domain.products.VariantRank.otherVariants(p, found.filter { ExclusionFilter.matchProduct(it, exclusions()) == null })
+        _state.update { it.copy(variants = VariantsPanel(lineIndex, line.name, others)) }
+    }
+
+    fun closeVariants() = _state.update { it.copy(variants = null) }
+
+    /** Wybór wariantu: zapis w bazie (jeśli z bazy PL, jako „do potwierdzenia”) i zamiana w szkicu jednym stuknięciem. */
+    suspend fun swapVariant(product: ProductData) {
+        val panel = _state.value.variants ?: return
+        _state.update { it.copy(variants = null) }
+        val saved = if (product.id == 0L) session.catalog.adopt(product) else product
+        if (saved == null) { notice("Nie udało się zapisać wariantu „${product.name}”.", NoticeLevel.ERROR); return }
+        runCall(ToolCall.SwapVariant(panel.lineIndex, saved.id, panel.lineName))
         refresh()
     }
 

@@ -28,6 +28,8 @@ sealed class ToolCall {
     /** Wywołanie WEWNĘTRZNE (przycisk w UI, nie model): przypisuje produkt z bazy do nieznanego składnika szkicu (numer od 1), zachowując gramaturę. */
     /** Wywołanie WEWNĘTRZNE: uruchamia drabinę wyszukiwania dla nieznanego składnika szkicu (np. po włączeniu szukania w internecie). */
     data class ResolveMissing(val lineIndex: Int, val name: String) : ToolCall()
+    /** Wywołanie WEWNĘTRZNE (przycisk „Inny wariant”): zamienia produkt ZNANEGO składnika na wybrany wariant, gramatura zostaje. [name] = nazwa składnika w chwili wyboru. */
+    data class SwapVariant(val lineIndex: Int, val productId: Long, val name: String) : ToolCall()
     data class AssignProduct(val lineIndex: Int, val productId: Long, val name: String = "") : ToolCall()
 }
 

@@ -20,7 +20,12 @@ class ResolverAndWindowTest {
     @Test fun `rowne trafienia - pytamy, a kandydaci to tylko podobnie dobre`() {
         val r = resolve("mleko") as Resolution.Ambiguous
         assertEquals(setOf(8L, 9L), r.candidates.map { it.id }.toSet())
-        assertTrue((resolve("serek wiejski") as Resolution.Ambiguous).candidates.size == 2)
+    }
+
+    @Test fun `warianty tego samego produktu - wygrywa typowy (naturalny), light tylko gdy wpisany`() {
+        val r = resolve("serek wiejski") as Resolution.Resolved
+        assertEquals(4L, r.product.id)                                   // „Serek wiejski naturalny”, nie „light”
+        assertEquals(5L, (resolve("serek wiejski light") as Resolution.Resolved).product.id)
     }
 
     @Test fun `brak trafienia - nieznany`() = assertTrue(resolve("pomidor") is Resolution.Unknown)

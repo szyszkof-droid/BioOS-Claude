@@ -529,6 +529,8 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
     Po włączeniu szukania w internecie (z dowolnego miejsca) wiszące składniki są dokańczane automatycznie. Waga sztuki: domyślne wagi z USDA (`food_portion.csv`, Room v23 `pieceWeightDefault`) — jajko itp. bez pytania.
     Baza PL: eksport OFF ma ok. 1,5 GB (CSV.gz; JSONL 13,7 GB), brak eksportu per kraj → pobieranie TYLKO po zgodzie z pokazanym rozmiarem albo import z pliku; ok. 40 tys. produktów w Polsce w OFF.
     Przerwa (cykl) = SZTYWNE 60 dni od ostatniego początku.
+    Pisownia: `PolishText.canon` (podwójne litery + rdzeń), sklejanie/rozdzielanie słów w `ProductSearch` („deco moreno” ↔ „DecoMorreno”). Warianty tego samego produktu: `VariantRank` wybiera najtypowszy (bez light / z dodatkami / smakowych,
+    chyba że wpisane), pełna nazwa z marką w szkicu, „Inny wariant” = lista pozostałych z kcal/100 g i wymiana jednym stuknięciem (`ToolCall.SwapVariant`); pytanie tylko, gdy RÓŻNE produkty mają ten sam klucz typowości.
 
 ## ANDROID 16 (SDK 36) — przegląd zmian zachowania pod nasze funkcje
 - Alarmy: bez zmian względem 14/15 (zgoda „Alarmy i przypomnienia” domyślnie cofnięta; flow z `canScheduleExactAlarms`). Receiver alarmu tylko pokazuje powiadomienie

@@ -8,11 +8,13 @@ data class ProductHit(val product: ProductData, val score: Double)
  */
 object ProductSearch {
     private const val MIN_TOKEN_SCORE = 0.6
+    /** Słowa zapytania od tej długości mogą być dopasowane do SKLEJONYCH sąsiednich słów kandydata. */
+    private const val JOIN_MIN_LEN = 6
 
     /** Podobieństwo dwóch słów 0..1 (0 = brak dopasowania). */
     fun tokenScore(queryToken: String, candidateToken: String): Double {
-        val q = PolishText.stem(queryToken)
-        val c = PolishText.stem(candidateToken)
+        val q = PolishText.canon(queryToken)
+        val c = PolishText.canon(candidateToken)
         if (q.isEmpty() || c.isEmpty()) return 0.0
         if (q == c) return 1.0
         // użytkownik jeszcze pisze ("pia" → "piatnica"); krótkie przedrostki nie liczą się
@@ -30,14 +32,22 @@ object ProductSearch {
         val allowedMisses = if (qTokens.size >= 3) 1 else 0
         val hits = ArrayList<ProductHit>()
         for (p in products) {
-            val cTokens = (listOf(p.name, p.brand.orEmpty()) + p.aliases).flatMap { PolishText.tokens(it) }.distinct()
+            // słowa po polach (nazwa, marka, aliasy); sklejone sąsiednie słowa pozwalają znaleźć „decomoreno” w „Deco Moreno”
+            val fields = (listOf(p.name, p.brand.orEmpty()) + p.aliases).map { PolishText.tokens(it) }
+            val cTokens = fields.flatten().distinct()
             if (cTokens.isEmpty()) continue
+            val cJoined = fields.flatMap { f -> f.zipWithNext { a, b -> a + b } }
+            val cAll = cTokens + cJoined
+            val scores = DoubleArray(qTokens.size) { i -> val q = qTokens[i]; (if (q.length >= JOIN_MIN_LEN) cAll else cTokens).maxOf { tokenScore(q, it) } }
+            // zapytanie rozdzielone, a w bazie jedno słowo („deco moreno” ↔ „DecoMorreno”): para sąsiednich słów zaliczona razem
+            for (i in 0 until qTokens.size - 1) {
+                val joined = qTokens[i] + qTokens[i + 1]
+                val js = cTokens.maxOf { tokenScore(joined, it) }
+                if (js >= MIN_TOKEN_SCORE && js > maxOf(scores[i], scores[i + 1])) { scores[i] = js; scores[i + 1] = js }
+            }
             var total = 0.0
             var misses = 0
-            for (q in qTokens) {
-                val best = cTokens.maxOf { tokenScore(q, it) }
-                if (best >= MIN_TOKEN_SCORE) total += best else misses++
-            }
+            for (s in scores) if (s >= MIN_TOKEN_SCORE) total += s else misses++
             if (misses > allowedMisses || misses == qTokens.size) continue
             var score = total / qTokens.size
             // dokładna nazwa (po normalizacji) wygrywa; potwierdzone przed niepotwierdzonymi

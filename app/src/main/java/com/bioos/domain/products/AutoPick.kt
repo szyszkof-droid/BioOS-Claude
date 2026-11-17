@@ -26,12 +26,14 @@ object AutoPick {
         val tied = hits.filter { top.score - it.score < CLEAR_MARGIN }.map { it.product }.sortedBy { c -> candidates.indexOfFirst { it === c } }
         if (tied.size == 1) return Pick.One(tied.first())
         // ta sama nazwa u różnych marek = ten sam rodzaj produktu → bierzemy pierwszy z kolejności źródła (oznaczony do sprawdzenia)
-        val names = tied.map { PolishText.tokens(it.name) }.distinct()
+        val names = tied.map { PolishText.fold(it.name).replace(Regex("\\s+"), " ").trim() }.distinct()
         if (names.size == 1) return Pick.One(tied.first())
-        // różne nazwy o takiej samej ocenie: rozstrzyga marka podana w zapytaniu, inaczej pytamy
+        // marka podana w zapytaniu rozstrzyga
         val qTokens = PolishText.tokens(query).toSet()
         val byBrand = tied.filter { p -> p.brand?.let { b -> PolishText.tokens(b).any { it in qTokens } } == true }
         if (byBrand.size == 1) return Pick.One(byBrand.first())
+        // warianty tego samego produktu: najbardziej typowy (bez light / z dodatkami / smakowych, chyba że wpisane); inaczej pytamy
+        VariantRank.pickTypical(query, tied)?.let { return Pick.One(it) }
         return Pick.Ambiguous(tied.take(MAX_CANDIDATES))
     }
 }

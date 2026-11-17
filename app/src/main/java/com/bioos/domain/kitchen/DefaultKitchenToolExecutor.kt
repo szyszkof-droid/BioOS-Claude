@@ -59,6 +59,7 @@ class DefaultKitchenToolExecutor(
             is ToolCall.SaveMeal -> requestSaveMeal(call)
             ToolCall.ShowDaySums -> daySums()
             is ToolCall.AssignProduct -> assign(call)
+            is ToolCall.SwapVariant -> swapVariant(call)
             is ToolCall.ResolveMissing -> resolveMissing(call)
         }
     }
@@ -245,6 +246,19 @@ class DefaultKitchenToolExecutor(
             else -> Unit
         }
         return Ladder.Nothing(note)
+    }
+
+    /** Przycisk „Inny wariant”: zamiana produktu składnika na inny wariant tego samego produktu (np. naturalny → lekki); gramatura zostaje. */
+    private suspend fun swapVariant(call: ToolCall.SwapVariant): ToolResult {
+        val all = products(); val draft = drafts.load()
+        val idx = call.lineIndex - 1
+        val ref = draft.ingredients.getOrNull(idx) ?: return ToolResult.Rejected("Nie ma w szkicu składnika numer ${call.lineIndex}.")
+        val old = all.firstOrNull { it.id == ref.productId } ?: return ToolResult.Rejected("Składnik „${ref.name}” nie ma produktu — najpierw go znajdź.")
+        if (!ref.name.equals(call.name, ignoreCase = true)) return ToolResult.Rejected("Szkic zmienił się w międzyczasie — spróbuj jeszcze raz.")
+        val p = all.firstOrNull { it.id == call.productId } ?: return ToolResult.Rejected("Nie ma już takiego produktu w bazie.")
+        ExclusionFilter.matchProduct(p, exclusions())?.let { return ToolResult.Excluded(ExclusionFilter.message(p.displayName, it), it) }
+        drafts.save(draft.copy(ingredients = draft.ingredients.mapIndexed { i, r -> if (i == idx) IngredientRef(p.id, p.name, r.grams) else r }))
+        return ToolResult.Ok("Zamieniono wariant: ${disp(old)} → ${disp(p)} (${fmt(ref.grams)} g)." + extraWarn(p), draftChanged = true)
     }
 
     /** Przycisk w UI („Szukaj…”): drabina dla nieznanego składnika szkicu; gramatura zostaje. */

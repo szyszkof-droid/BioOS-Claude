@@ -65,7 +65,8 @@ class AiAndCommunityTest {
         assertEquals("Hochland", same.product.brand)                       // kolejność źródła
         val byBrand = AutoPick.best("cottage mlekovita", listOf(prod("Cottage klasyczny", "Hochland"), prod("Cottage light", "Mlekovita"))) as Pick.One
         assertEquals("Mlekovita", byBrand.product.brand)
-        assertTrue(AutoPick.best("cottage", listOf(prod("Cottage klasyczny", "Hochland"), prod("Cottage light", "Mlekovita"))) is Pick.Ambiguous)
+        assertEquals("Cottage klasyczny", ((AutoPick.best("cottage", listOf(prod("Cottage light", "Mlekovita"), prod("Cottage klasyczny", "Hochland"))) as Pick.One).product.name)) // typowy wariant
+        assertTrue(AutoPick.best("cottage", listOf(prod("Cottage Alfa", "Hochland"), prod("Cottage Beta", "Mlekovita"))) is Pick.Ambiguous)
         assertEquals(Pick.None, AutoPick.best("masło", listOf(prod("Cottage"))))
         assertEquals(Pick.None, AutoPick.best("masło", emptyList()))
     }

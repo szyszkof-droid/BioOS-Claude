@@ -22,6 +22,12 @@ object PolishText {
     fun tokens(text: String): List<String> =
         fold(text).split(NON_ALNUM).filter { it.isNotEmpty() && !QUANTITY.matches(it) }
 
+    /** Skleja powtórzone litery („decomorreno” → „decomoreno”, „mleeko” → „mleko”) — tolerancja na podwójne/pojedyncze litery w nazwach i markach. */
+    fun collapseDoubles(token: String): String = buildString(token.length) { for (c in token) if (isEmpty() || last() != c) append(c) }
+
+    /** Postać porównawcza słowa: bez podwojonych liter, potem rdzeń. Używana w wyszukiwaniu i w indeksie bazy PL. */
+    fun canon(token: String): String = stem(collapseDoubles(token))
+
     /** Prosty rdzeń: "serka"/"serek" → "serk", "wiejskiego" → "wiejsk". Nie jest to pełny stemmer — tylko tolerancja na odmianę. */
     fun stem(token: String): String {
         var t = token

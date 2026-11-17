@@ -106,15 +106,15 @@ class OnlineMissingTest {
 
     @Test fun `marka w zapytaniu rozstrzyga remis, niejednoznaczny wynik daje pytanie`() {
         val env = Kit.Env(); env.catalog.online = true
-        env.catalog.webResults["cottage"] = web(item("Cottage klasyczny", "Hochland"), item("Cottage light", "Mlekovita"))
+        env.catalog.webResults["cottage"] = web(item("Cottage Alfa", "Hochland"), item("Cottage Beta", "Mlekovita"))
         val q = addTo(env, "cottage")
         assertTrue(q.toString(), q is ToolResult.AmbiguousOnline && q.candidates.size == 2)
         assertTrue(env.drafts.draft.ingredients.isEmpty())
         val env2 = Kit.Env(); env2.catalog.online = true
-        env2.catalog.webResults["cottage mlekovita"] = web(item("Cottage klasyczny", "Hochland"), item("Cottage light", "Mlekovita"))
+        env2.catalog.webResults["cottage mlekovita"] = web(item("Cottage Alfa", "Hochland"), item("Cottage Beta", "Mlekovita"))
         addTo(env2, "cottage mlekovita")
         val chosen = env2.catalog.products.first { it.id == env2.drafts.draft.ingredients.single().productId }
-        assertEquals("Cottage light", chosen.name)
+        assertEquals("Cottage Beta", chosen.name)
     }
 
     @Test fun `limit zapytan i blad sieci - skladnik zostaje nieznany z informacja`() {
