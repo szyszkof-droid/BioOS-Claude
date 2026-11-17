@@ -7,6 +7,7 @@ import com.bioos.sensors.HrLink
 import com.bioos.sensors.MockHeartRateSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -22,7 +23,17 @@ class HeartRateHubTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val bus = BioEventBus()
     private val source = MockHeartRateSource()
-    private val hub = HeartRateHub(source, bus, scope)
+
+    /**
+     * Testy wołające onPacket/onLink/tick wprost są DETERMINISTYCZNE: hub dostaje zakończony scope, więc jego korutyny z init
+     * (odbiór pakietów i łącza, tick co 1 s na zegarze rzeczywistym) nie startują. Wcześniej działały równolegle z testem:
+     * początkowy stan łącza (DISCONNECTED) docierał asynchronicznie i czyścił okno / zmieniał status, a tick z prawdziwym zegarem
+     * (~1,7e12 ms) przy sztucznych znacznikach czasu (10 000 ms) od razu ustawiał STALE.
+     */
+    private val hub = HeartRateHub(source, bus, CoroutineScope(Job().also { it.cancel() }), clock = { 0L })
+
+    /** Hub z działającymi korutynami (tylko do testów okablowania z MockHeartRateSource). */
+    private fun liveHub() = HeartRateHub(source, bus, scope)
 
     private fun p(ts: Long, ms: Double, bpm: Int = 75) = HrPacket(ts, bpm, listOf(Math.round(ms * 1024.0 / 1000.0).toInt()))
 
@@ -104,6 +115,7 @@ class HeartRateHubTest {
     // ---------- z MockHeartRateSource (okablowanie przepływów) ----------
 
     @Test fun `MockHeartRateSource - pakiety ze zrodla trafiaja na magistrale`() = runBlocking {
+        liveHub()
         awaitTrue("hub podpięty") { source.subscribers >= 1 }
         val end = source.playRr(List(30) { if (it % 2 == 0) 800.0 else 820.0 }, startTs = 1_000)
         awaitTrue("ostatni pakiet dotarł") { bus.heartRate.value.lastPacketTimestampMs == end }
@@ -113,6 +125,7 @@ class HeartRateHubTest {
     }
 
     @Test fun `MockHeartRateSource - start i stop zrodla widac w statusie lacza`() = runBlocking {
+        liveHub()
         source.start()
         awaitTrue("połączono") { bus.heartRate.value.status == SensorStatus.CONNECTED_NO_DATA }
         assertEquals(1, source.startCalls)
