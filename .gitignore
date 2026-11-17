@@ -9,3 +9,7 @@ local.properties
 
 .env
 *.env
+
+# Wyniki skryptów tools/ (duże pliki — nie commitujemy)
+tools/out/
+*.tsv.gz
