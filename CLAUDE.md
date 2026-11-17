@@ -172,6 +172,13 @@ Braki i problemy (do naprawy w kolejności priorytetu):
 
 Zasady pracy: każda zmiana schematu Room = migracja + test; po każdym kroku build + `./gradlew test` + commit.
 
+### Zasady raportowania i commitów (obowiązują w każdym kroku)
+1. „Testy zielone” raportujemy WYŁĄCZNIE po świeżym przebiegu: `./gradlew test --rerun-tasks` (nie z cache Gradle ani z pojedynczej klasy).
+   W raporcie podajemy użytą komendę i liczby: uruchomione / zaliczone / nieudane (np. „589 / 589 / 0”).
+2. NIE commitujemy przy czerwonych testach. Czerwony test najpierw diagnozujemy (przyczyna, nie rozluźnianie asercji ani usuwanie testu),
+   naprawiamy w osobnym commicie i dopiero potem commitujemy resztę.
+3. Każdy raport zawiera wyraźną sekcję „NIE sprawdzono na telefonie” (co działa tylko w teorii/na JVM) oraz listę rzeczy do sprawdzenia na vivo.
+
 
 
 \## SPRZĘT DOCELOWY (testy tylko na nim)
