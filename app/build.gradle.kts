@@ -62,6 +62,13 @@ dependencies {
     implementation("org.osmdroid:osmdroid-android:6.1.18")
 
 
+    // Skaner kodów kreskowych (V2-1): ML Kit w wersji WBUDOWANEJ (model w aplikacji, działa offline, bez Usług Google Play) + CameraX
+    implementation("com.google.mlkit:barcode-scanning:17.3.0")
+    implementation("androidx.camera:camera-core:1.4.2")
+    implementation("androidx.camera:camera-camera2:1.4.2")
+    implementation("androidx.camera:camera-lifecycle:1.4.2")
+    implementation("androidx.camera:camera-view:1.4.2")
+
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.json:json:20240303")
 

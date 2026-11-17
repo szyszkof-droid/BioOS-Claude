@@ -49,6 +49,8 @@ import com.bioos.data.products.ProductsViewModel
 import com.bioos.domain.products.ProductData
 import com.bioos.domain.products.ProductForm
 import com.bioos.domain.products.ProductSource
+import com.bioos.ui.permissions.Perms
+import com.bioos.ui.permissions.rememberPermissionGate
 import java.io.File
 
 private fun Context.findActivity(): ComponentActivity? {
@@ -69,7 +71,13 @@ fun ProductsScreen(repo: ProductRepository, configRepo: ConfigRepository) {
     val ed = ui.editor
     var toDelete by remember { mutableStateOf<ProductData?>(null) }
 
-    BackHandler(enabled = ed != null) { vm.closeEditor() }
+    BackHandler(enabled = ed != null || ui.scanning) { if (ui.scanning) vm.stopScan() else vm.closeEditor() }
+    val cameraGate = rememberPermissionGate(Perms.camera(), "Bez zgody na aparat nie zeskanuję kodu — możesz go wpisać ręcznie.") { vm.showMessage(it) }
+
+    if (ui.scanning) {
+        BarcodeScanner(onCode = vm::onScanned, onClose = vm::stopScan)
+        return
+    }
 
     if (ed != null) {
         ProductEditorScreen(vm, ed, configRepo)
@@ -112,6 +120,7 @@ fun ProductsScreen(repo: ProductRepository, configRepo: ConfigRepository) {
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f)
                 )
                 Button(onClick = vm::lookupBarcode, enabled = ui.busy == null) { Text("Szukaj") }
+                OutlinedButton(onClick = { cameraGate { vm.startScan() } }, enabled = ui.busy == null) { Text("Skanuj") }
             }
         }
         ui.busy?.let { b -> item { Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.padding(end = 8.dp)); Text(b) } } }
@@ -127,7 +136,7 @@ fun ProductsScreen(repo: ProductRepository, configRepo: ConfigRepository) {
         if (ui.shown.isEmpty()) {
             item {
                 Text(
-                    if (ui.all.isEmpty()) "Nie masz jeszcze produktów. Dodaj pierwszy z etykiety albo wpisz kod kreskowy."
+                    if (ui.all.isEmpty()) "Nie masz jeszcze produktów. Dodaj pierwszy z etykiety albo zeskanuj kod kreskowy."
                     else "Nic nie pasuje do „${ui.query}”.",
                     style = MaterialTheme.typography.bodyMedium
                 )

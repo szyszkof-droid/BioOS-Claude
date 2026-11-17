@@ -28,6 +28,9 @@ object Perms {
     /** Notatki głosowe i cichy czat. */
     fun microphone(): List<String> = listOf(Manifest.permission.RECORD_AUDIO)
 
+    /** Skaner kodów kreskowych (ekran Produkty). */
+    fun camera(): List<String> = listOf(Manifest.permission.CAMERA)
+
     /** Licznik kroków (czujnik aktywności). */
     fun activity(): List<String> =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) listOf(Manifest.permission.ACTIVITY_RECOGNITION) else emptyList()

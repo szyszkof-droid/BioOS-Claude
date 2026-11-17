@@ -38,6 +38,8 @@ data class ProductsUiState(
     val shown: List<ProductData> = emptyList(),
     val barcodeInput: String = "",
     val editor: ProductEditor? = null,
+    /** Skaner kodów kreskowych jest otwarty. */
+    val scanning: Boolean = false,
     /** Opis trwającej operacji (sieć/AI); null = nic się nie dzieje. */
     val busy: String? = null,
     val message: String? = null
@@ -131,6 +133,17 @@ class ProductsViewModel(private val repo: ProductRepository) : ViewModel() {
     fun confirmOff(p: ProductData) = viewModelScope.launch {
         val ok = repo.confirmOff(p.id)
         _state.update { it.copy(message = if (ok) "Oznaczono jako sprawdzone: ${p.name}." else "Nie ma już takiego produktu.") }
+    }
+
+    fun startScan() = _state.update { it.copy(scanning = true, message = null) }
+    fun stopScan() = _state.update { it.copy(scanning = false) }
+    fun showMessage(m: String) = _state.update { it.copy(message = m) }
+
+    /** Kod ze skanera (już zweryfikowany filtrem): zamyka skaner i szuka przez [ProductRepository] — lokalnie, potem Open Food Facts. */
+    fun onScanned(code: String) {
+        if (!_state.value.scanning) return // ignoruj spóźnione odczyty po zamknięciu
+        _state.update { it.copy(scanning = false, barcodeInput = code) }
+        lookupBarcode()
     }
 
     fun lookupBarcode() {

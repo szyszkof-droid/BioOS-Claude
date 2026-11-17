@@ -509,7 +509,7 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
 - BLE: H9 bez parowania (bond), więc nowe zachowania „bond loss” z 16 nas nie dotyczą. NIEPEWNE: zachowanie `connectGatt(autoConnect=true)` + auto-reconnect na SDK 36 — do sprawdzenia na telefonie.
 - Zdjęcia: aparat przez TakePicture do prywatnego FileProvider (bez uprawnień do mediów) — bez zmian.
 - UI: edge-to-edge obowiązywało już od targetSdk 35 (Scaffold obsługuje insety); brak `onBackPressed`/`BackHandler` — predictive back działa domyślnie (wstecz zamyka aplikację z dowolnej zakładki).
-- Biblioteki natywne: tylko `libandroidx.graphics.path.so` (segmenty wyrównane do 16 KB — sprawdzone).
+- Biblioteki natywne (arm64): `libandroidx.graphics.path`, `libbarhopper_v3` (ML Kit), `libimage_processing_util_jni`, `libsurface_util_jni` (CameraX 1.4.2) — wszystkie wyrównane do 16 KB (sprawdzone na APK).
 - Ograniczenia producenta (vivo/OriginOS: autostart, bateria) nie są objęte SDK — patrz instrukcja w Check-in.
 
 ## ZROBIONE KROKI (hashe commitów w `git log`)
@@ -609,7 +609,9 @@ Stary `LiveAssistant`, `SmartVoiceNote` i `BackgroundChatWake` zostają NIETKNI�
 - V2-1: ZROBIONE (kod w `domain/products`, `data/products`, `ui/products`; Room v18 `products`). Decyzje: produkty (własny/OFF/z etykiety) w jednej tabeli, wartości na 100 g,
   mikro opcjonalne (NULL ≠ 0); zapis TYLKO przez `ProductRepository` z wymuszonym potwierdzeniem liczb i walidacją; wynik OFF trafia do bufora jako niepotwierdzony;
   zmiana liczb produktu z OFF zmienia źródło na „własny”; zdjęcie etykiety = AI tylko przepisuje tabelę (nie zgaduje), zdjęcie nie zostaje na telefonie;
-  „dyktowanie” = klawiatura głosowa + parser w kodzie (bez mikrofonu aplikacji). Wejście: ikona „Produkty” w górnym pasku. Skaner kodów kreskowych NIE jest zrobiony (wpisuje się cyfry) — decyzja: ML Kit/CameraX.
+  „dyktowanie” = klawiatura głosowa + parser w kodzie (bez mikrofonu aplikacji). Wejście: ikona „Produkty” w górnym pasku. Skaner kodów (decyzja użytkownika): ML Kit `barcode-scanning` w wersji WBUDOWANEJ (offline) + CameraX 1.4.2 (1.3.x miało bibliotekę natywną niewyrównaną do 16 KB);
+  uprawnienie CAMERA tylko dla skanera, proszone w kontekście przez `rememberPermissionGate`; kod przechodzi filtr `BarcodeStabilizer` (poprawna suma EAN, 2 odczyty) i idzie do `ProductRepository.lookupBarcode`.
+  Zasada od tego kroku: NIE commitujemy przy czerwonych testach (`HeartRateHubTest` był czerwony od 7a — wyścig testu z korutynami huba, naprawiony w `66d633f`).
 - V2-2: silnik dań w `domain/` (sumy, porcje, symulacja podmiany, zapis posiłku z typem do dziennika, rozszerzenie `saved_dishes`).
 - V2-3: czat z pamięcią (tekst): zakładka „Kuchnia Live”, rozmowy w Room, szkic dania, narzędzia AI z potwierdzeniem.
 - V2-4: głos na przycisk (push-to-talk): `VoiceEngine`, `AudioRecord` + VAD, odpowiedź głosem, przerwanie, tryb zapasowy STT→LLM→TTS.
