@@ -26,8 +26,14 @@ data class UserProfileConfig(
     val geminiModel: String = "",
     val groqModel: String = "",
     val openAiModel: String = "",
-    val modelLists: Map<AiProvider, List<String>> = emptyMap()
+    val modelLists: Map<AiProvider, List<String>> = emptyMap(),
+    /** Modele głosowe (Live/Realtime) — osobna lista; czat tekstowy z niej NIE korzysta. Wybór na przyszły tryb głosowy (V2-4). */
+    val voiceModelLists: Map<AiProvider, List<String>> = emptyMap(),
+    val voiceModels: Map<AiProvider, String> = emptyMap()
 ) {
+    fun voiceModelsFor(provider: AiProvider): List<String> = voiceModelLists[provider].orEmpty()
+    fun voiceModelFor(provider: AiProvider): String = voiceModels[provider].orEmpty()
+
     fun activeModelName(): String = modelFor(aiProvider)
 
     fun modelFor(provider: AiProvider): String = when (provider) {

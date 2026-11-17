@@ -43,7 +43,8 @@ sealed class Question {
 enum class NoticeLevel { INFO, OK, WARN, ERROR }
 data class Notice(val text: String, val level: NoticeLevel)
 
-data class ChatError(val kind: ErrorKind, val message: String)
+/** [details]: surowy błąd od dostawcy (UI: przycisk „Szczegóły” z kopiowaniem); null, gdy nie ma czego pokazać. */
+data class ChatError(val kind: ErrorKind, val message: String, val details: String? = null)
 
 /** Prośba o potwierdzenie zapisu (od modelu albo z przycisku) — opis liczy kod. */
 data class ConfirmRequest(val pending: PendingAction, val text: String)
@@ -165,7 +166,7 @@ class KitchenChatController(
         _state.update {
             it.copy(
                 busy = false, busyLabel = null,
-                error = r.error?.let { m -> ChatError(r.errorKind ?: ErrorKind.OTHER, m) },
+                error = r.error?.let { m -> ChatError(r.errorKind ?: ErrorKind.OTHER, m, r.errorDetails) },
                 notices = notes, lastActions = r.actions, lastIgnored = r.ignored, rawResponses = r.rawResponses,
                 questions = questionsOf(r.actions)
             )

@@ -112,14 +112,25 @@ class AiBridge(private val providers: AiProviders = AiProviders()) {
         return@withContext AiParsers.parseRecipeSteps(raw)?.takeIf { it.isNotEmpty() } ?: OfflineMeals.splitRecipeTextIntoStepsOffline(rawRecipe)
     }
 
-    suspend fun testConnection(provider: AiProvider, model: String, apiKey: String): Result<String> = withContext(Dispatchers.IO) {
-        val cleanKey = apiKey.trim()
-        if (cleanKey.isEmpty()) return@withContext Result.failure(IllegalStateException("Wklej najpierw klucz API dla ${provider.displayName}."))
-        if (model.isBlank()) return@withContext Result.failure(IllegalStateException("Wpisz najpierw nazwę modelu dla ${provider.displayName} (Ustawienia → lista modeli AI)."))
+    /** „Testuj połączenie”: proste zapytanie TEKSTOWE do wybranego modelu tekstowego. Raport mówi jasno: działa / klucz / model / limit / sieć. */
+    suspend fun testConnection(provider: AiProvider, model: String, apiKey: String): TestReport = withContext(Dispatchers.IO) {
+        val cleanKey = ApiKeyCheck.clean(apiKey)
+        fun cfg(msg: String) = ConnectionTest.fromError(AiError(AiErrorKind.CONFIG, msg, msg))
+        if (cleanKey.isEmpty()) return@withContext cfg("Wklej najpierw klucz API dla ${provider.displayName}.")
+        if (model.isBlank()) return@withContext cfg("Wybierz najpierw model tekstowy dla ${provider.displayName} (Ustawienia → Modele tekstowe).")
         val t0 = System.currentTimeMillis()
         val res = providers.callProviderText(provider, model.trim(), cleanKey, AiPrompts.TEST_INSTRUCTIONS, AiPrompts.TEST_PROMPT, forceJson = false)
         val elapsedMs = System.currentTimeMillis() - t0
-        return@withContext res.map { "Polaczenie OK (${elapsedMs} ms, ${provider.displayName} / $model): ${it.trim()}" }
+        res.fold(
+            onSuccess = { ConnectionTest.ok(provider, model.trim(), elapsedMs, it) },
+            onFailure = { ConnectionTest.fromError(AiErrorClassifier.classify(it, provider, model.trim())) }
+        )
+    }
+
+    /** Pobiera z konta listę modeli i filtruje do modeli zwykłego czatu tekstowego. */
+    suspend fun fetchModels(provider: AiProvider, apiKey: String): Result<ModelCatalog.Fetched> = withContext(Dispatchers.IO) {
+        if (ApiKeyCheck.clean(apiKey).isEmpty()) return@withContext Result.failure(com.bioos.domain.kitchen.AiConfigException("Wklej najpierw klucz API dla ${provider.displayName}."))
+        providers.listModels(provider, apiKey).mapCatching { ModelCatalog.parse(provider, it) }
     }
 
     suspend fun sendApprovedPayload(

@@ -31,6 +31,20 @@ object AiModelList {
     /** Wybrany model musi być na liście; w przeciwnym razie wybór jest pusty (zamiast „zgadywania” innego modelu). */
     fun normalizeSelection(selected: String, list: List<String>): String = if (selected in list) selected else ""
 
+    /**
+     * Rozdziela zapisane wcześniej nazwy na tekstowe i głosowe (live/realtime/audio). [storedVoice] == null = listy głosowej jeszcze nie ma
+     * (pierwsze uruchomienie po zmianie): modele głosowe z listy tekstowej przechodzą na głosową, nic nie ginie.
+     * Wybrany model tekstowy, który okazał się głosowy, jest czyszczony (zamiast zgadywania innego).
+     */
+    data class Split(val text: List<String>, val voice: List<String>, val selectedText: String)
+
+    fun split(text: List<String>, selectedText: String, storedVoice: List<String>?): Split {
+        val (chat, voiceFromText) = com.bioos.core.ai.VoiceModels.split(text)
+        val voice = ((storedVoice ?: emptyList()) + voiceFromText).distinct()
+        val sel = if (selectedText in chat) selectedText else ""
+        return Split(chat, voice, sel)
+    }
+
     fun encode(list: List<String>): String = list.joinToString(SEPARATOR)
 
     fun decode(raw: String?): List<String> =

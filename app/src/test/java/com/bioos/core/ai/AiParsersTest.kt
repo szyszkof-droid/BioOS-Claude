@@ -171,7 +171,7 @@ class AiParsersTest {
         val r = p.callWithGroqBackup(AiProvider.GEMINI, "model", "", "gsk_klucz", "i", "p", false)
         assertTrue(r.exceptionOrNull()!!.message!!.contains("Nie wpisano nazwy modelu"))
         val none = p.callWithGroqBackup(AiProvider.GEMINI, "model", "", "", "i", "p", false)
-        assertEquals("Brak aktywnego klucza lub limit wyczerpany.", none.exceptionOrNull()!!.message)
+        assertEquals("Brak klucza API — wpisz go w Ustawieniach.", none.exceptionOrNull()!!.message)
         assertTrue(p.callVision(AiProvider.OPENAI, "", "k", "p", "b64").isFailure)
         assertTrue(p.callGroqBackupVision("k", "p", "b64").exceptionOrNull()!!.message!!.contains("Groq"))
     }

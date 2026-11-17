@@ -189,7 +189,7 @@ class KitchenBrainTest {
         val w = World(); val brain = w.newBrain(); val id = w.newConversation()
         w.llm.fail("timeout")
         val r = brain.send(id, "100 g ryżu")
-        assertTrue(r.error!!, "Nie udało się połączyć z AI" in r.error!! && "timeout" in r.error!!)
+        assertTrue(r.error!!, "Brak połączenia" in r.error!! && "ponowić" in r.error!!); assertTrue(r.errorDetails!!, "timeout" in r.errorDetails!!)
         assertEquals(listOf(ChatRole.USER), w.repo().messages(id).map { it.role })
         assertTrue(w.draft(id).ingredients.isEmpty())
 

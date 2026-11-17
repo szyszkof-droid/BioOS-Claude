@@ -133,9 +133,16 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(e.message, color = MaterialTheme.colorScheme.onErrorContainer)
+                            var showDetails by remember(e) { mutableStateOf(false) }
+                            val errClipboard = LocalClipboardManager.current
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (e.kind == ErrorKind.CONFIG) Button(onClick = { navigate("settings") }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Przejdź do Ustawień") }
                                 if (ui.canRetry && e.kind != ErrorKind.CONFIG) Button(onClick = c::retry, modifier = Modifier.heightIn(min = 48.dp)) { Text("Ponów") }
+                                if (!e.details.isNullOrBlank()) TextButton(onClick = { showDetails = !showDetails }, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (showDetails) "Ukryj szczegóły" else "Szczegóły") }
+                            }
+                            if (showDetails && !e.details.isNullOrBlank()) {
+                                Text(e.details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                                TextButton(onClick = { errClipboard.setText(AnnotatedString(e.details)) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Kopiuj szczegóły") }
                             }
                         }
                     }

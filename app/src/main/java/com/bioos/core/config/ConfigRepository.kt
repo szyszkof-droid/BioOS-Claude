@@ -64,6 +64,14 @@ class ConfigRepository(context: Context) {
     private fun loadConfig(): UserProfileConfig {
         val providerName = prefs.getString("ai_provider", AiProvider.GROQ.name) ?: AiProvider.GROQ.name
         val provider = runCatching { AiProvider.valueOf(providerName) }.getOrDefault(AiProvider.GROQ)
+        // modele tekstowe i głosowe są rozdzielone; stare wpisy głosowe z listy tekstowej przechodzą na listę głosową
+        val splits = AiProvider.entries.associateWith { p ->
+            AiModelList.split(
+                text = AiModelList.migrate(prefs.getString(modelListKey(p), null), prefs.getString(modelKey(p), null)),
+                selectedText = prefs.getString(modelKey(p), "") ?: "",
+                storedVoice = prefs.getString(voiceListKey(p), null)?.let { AiModelList.decode(it) }
+            )
+        }
         return UserProfileConfig(
             restingBpm = prefs.getInt("resting_bpm", 64),
             baselineRmssdMs = prefs.getFloat("baseline_rmssd_ms", 42.0f),
@@ -74,11 +82,13 @@ class ConfigRepository(context: Context) {
             hrAlertBpm = prefs.getInt("hr_alert_bpm", 155),
             voicePromptsEnabled = prefs.getBoolean("voice_prompts", true),
             aiProvider = provider,
-            geminiModel = prefs.getString("gemini_model", "") ?: "",
-            groqModel = prefs.getString("groq_model", "") ?: "",
-            openAiModel = prefs.getString("openai_model", "") ?: "",
-            modelLists = AiProvider.entries.associateWith { p ->
-                AiModelList.migrate(prefs.getString(modelListKey(p), null), prefs.getString(modelKey(p), null))
+            geminiModel = splits.getValue(AiProvider.GEMINI).selectedText,
+            groqModel = splits.getValue(AiProvider.GROQ).selectedText,
+            openAiModel = splits.getValue(AiProvider.OPENAI).selectedText,
+            modelLists = splits.mapValues { it.value.text },
+            voiceModelLists = splits.mapValues { it.value.voice },
+            voiceModels = AiProvider.entries.associateWith { p ->
+                (prefs.getString(voiceKey(p), "") ?: "").let { if (it in splits.getValue(p).voice) it else "" }
             }
         )
     }
@@ -90,6 +100,8 @@ class ConfigRepository(context: Context) {
     }
 
     private fun modelListKey(p: AiProvider) = "ai_models_${p.name.lowercase()}"
+    private fun voiceListKey(p: AiProvider) = "ai_voice_models_${p.name.lowercase()}"
+    private fun voiceKey(p: AiProvider) = "ai_voice_model_${p.name.lowercase()}"
 
     /**
      * Podpowiedzi z poprzedniej wersji (dane osobowe zapisane kiedyś w ustawieniach) — TYLKO jeśli
@@ -140,7 +152,11 @@ class ConfigRepository(context: Context) {
             .putString("gemini_model", newConfig.geminiModel.trim())
             .putString("groq_model", newConfig.groqModel.trim())
             .putString("openai_model", newConfig.openAiModel.trim())
-        AiProvider.entries.forEach { p -> editor.putString(modelListKey(p), AiModelList.encode(newConfig.modelsFor(p))) }
+        AiProvider.entries.forEach { p ->
+            editor.putString(modelListKey(p), AiModelList.encode(newConfig.modelsFor(p)))
+            editor.putString(voiceListKey(p), AiModelList.encode(newConfig.voiceModelsFor(p)))
+            editor.putString(voiceKey(p), newConfig.voiceModelFor(p))
+        }
         editor.apply()
         _config.value = newConfig
     }
@@ -160,6 +176,6 @@ class ConfigRepository(context: Context) {
             AiProvider.GROQ -> "api_key_groq"
             AiProvider.OPENAI -> "api_key_openai"
         }
-        prefs.edit().putString(key, value.trim()).apply()
+        prefs.edit().putString(key, com.bioos.core.ai.ApiKeyCheck.clean(value)).apply()
     }
 }

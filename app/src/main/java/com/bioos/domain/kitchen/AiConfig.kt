@@ -11,6 +11,8 @@ object AiConfigCheck {
     fun problem(hasPrimaryKey: Boolean, hasBackupKey: Boolean, modelName: String): String? = when {
         !hasPrimaryKey && !hasBackupKey -> "Brak klucza API dostawcy AI. Wpisz go w Ustawieniach."
         hasPrimaryKey && modelName.isBlank() && !hasBackupKey -> "Nie wybrano modelu AI. Dodaj nazwę modelu w Ustawieniach (lista modeli)."
+        hasPrimaryKey && com.bioos.core.ai.VoiceModels.looksVoice(modelName) && !hasBackupKey ->
+            "Wybrany model „$modelName” działa tylko w trybie głosowym (live/realtime/audio). Czat Kuchni potrzebuje modelu tekstowego — wybierz go w Ustawieniach."
         else -> null
     }
 }

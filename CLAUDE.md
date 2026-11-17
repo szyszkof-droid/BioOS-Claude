@@ -638,6 +638,9 @@ Stary `LiveAssistant`, `SmartVoiceNote` i `BackgroundChatWake` zostają NIETKNI�
   • Błędy zawsze jawne w UI: brak klucza/modelu (CONFIG → przejście do Ustawień), brak sieci (Ponów), anulowanie, zły format odpowiedzi (reguły z kodu — z komunikatem).
   • Skaner w rozmowie: kod → `ProductRepository.lookupBarcode`; znaleziony produkt → pytanie o ilość, nieznany → „NIEZNANY” + skrót do etykiety.
   • Stan „zapisano”/„cofnij” żyje w pamięci rozmowy — po restarcie aplikacji nie da się cofnąć wcześniejszego zapisu (szkic, wiadomości i streszczenie wracają z bazy).
+  • Poprawki po teście na telefonie (błędy HTTP): modele rozdzielone na listę TEKSTOWĄ (czat, plany, analiza) i GŁOSOWĄ (live/realtime/audio, `VoiceModels.looksVoice`); zapytanie tekstowe do modelu głosowego jest odrzucane w kodzie bez sieci;
+    „Pobierz listę modeli z konta” (`ModelCatalog`, filtr do czatu tekstowego — nazw nie wpisujemy); błędy HTTP klasyfikuje `AiErrorClassifier` (400/401/403/404/429/5xx/sieć) na polskie komunikaty, surowa treść pod „Szczegóły”;
+    klucze czyszczone ze spacji/nowych linii, ostrzeżenie o prefiksie innego dostawcy (`ApiKeyCheck`, bez blokady); „Testuj połączenie” = zapytanie tekstowe + raport działa/klucz/model/limit/sieć.
   • Przycisk „Zjedz Xg” w Moich Daniach liczy przez `DishService` (bez doklejonego sodu); `OfflineMeals.createPortionLogFromSavedDish` zostaje nieużywany do polecenia „usuń”.
 - V2-4: głos na przycisk (push-to-talk): `VoiceEngine`, `AudioRecord` + VAD, odpowiedź głosem, przerwanie, tryb zapasowy STT→LLM→TTS.
 - V2-5: tryb kuchenny + „Hej Bajo” (spike silnika hasła, potem usługa microphone, powiadomienie ze Stop, auto-wyłączenie, instrukcja vivo).

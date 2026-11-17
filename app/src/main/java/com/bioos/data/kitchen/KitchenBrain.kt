@@ -1,7 +1,7 @@
 package com.bioos.data.kitchen
 
 import com.bioos.core.log.BioLog
-import com.bioos.domain.kitchen.AiConfigException
+import com.bioos.core.ai.AiErrorClassifier
 import com.bioos.domain.kitchen.ChatMessage
 import com.bioos.domain.kitchen.ChatRole
 import com.bioos.domain.kitchen.ContextWindow
@@ -59,11 +59,12 @@ data class TurnResult(
     val errorKind: ErrorKind?,
     val usedFallback: Boolean,
     val rawResponses: List<String> = emptyList(),
-    val numbersRemoved: Int = 0
+    val numbersRemoved: Int = 0,
+    val errorDetails: String? = null
 ) {
     companion object {
-        fun failure(msg: String, kind: ErrorKind = ErrorKind.OTHER, raw: List<String> = emptyList()) =
-            TurnResult("", emptyList(), emptyList(), null, msg, kind, false, raw, 0)
+        fun failure(msg: String, kind: ErrorKind = ErrorKind.OTHER, raw: List<String> = emptyList(), details: String? = null) =
+            TurnResult("", emptyList(), emptyList(), null, msg, kind, false, raw, 0, details)
     }
 }
 
@@ -157,9 +158,12 @@ class KitchenBrain(
         }
     }
 
-    private fun failureOf(e: Throwable, raw: List<String>): TurnResult =
-        if (e is AiConfigException) TurnResult.failure(e.message ?: "Brak ustawień AI.", ErrorKind.CONFIG, raw)
-        else TurnResult.failure("Nie udało się połączyć z AI: ${e.message ?: "błąd sieci"}. Twoja wiadomość jest zapisana — spróbuj ponownie.", ErrorKind.NETWORK, raw)
+    /** Błąd po polsku, bez surowego JSON-a; surowa treść w [TurnResult.errorDetails] (UI: „Szczegóły”). Błąd do naprawy w Ustawieniach = CONFIG (bez „Ponów”). */
+    private fun failureOf(e: Throwable, raw: List<String>): TurnResult {
+        val err = AiErrorClassifier.classify(e)
+        return if (err.needsSettings) TurnResult.failure(err.message, ErrorKind.CONFIG, raw, err.details)
+        else TurnResult.failure("${err.message} Twoja wiadomość jest zapisana — możesz ponowić.", ErrorKind.NETWORK, raw, err.details)
+    }
 
     private suspend fun summarize(conversationId: Long, previous: String?, older: List<ChatMessage>): KitchenSummary? {
         val raw = llm.complete(KitchenPrompts.SUMMARY_SYSTEM, KitchenPrompts.summaryPrompt(previous, older)).getOrNull()?.trim().orEmpty()

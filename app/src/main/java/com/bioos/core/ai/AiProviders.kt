@@ -26,20 +26,44 @@ class AiProviders(private val backupGroqModel: () -> String = { "" }) {
     fun callWithGroqBackup(
         provider: AiProvider, model: String, primaryKey: String, backupGroqKey: String, instructions: String, prompt: String, forceJson: Boolean
     ): Result<String> {
+        var primaryFailure: Result<String>? = null
         if (primaryKey.isNotBlank()) {
-            val res = callProviderText(provider, model, primaryKey.trim(), instructions, prompt, forceJson)
+            val res = callProviderText(provider, model, ApiKeyCheck.clean(primaryKey), instructions, prompt, forceJson)
             if (res.isSuccess) return res
+            primaryFailure = res
         }
         if (backupGroqKey.isNotBlank()) {
-            return callGroq(backupGroqModel(), backupGroqKey.trim(), instructions, prompt, forceJson)
+            val backup = callProviderText(AiProvider.GROQ, backupGroqModel(), ApiKeyCheck.clean(backupGroqKey), instructions, prompt, forceJson)
+            // główny błąd jest dla użytkownika ważniejszy niż porażka zapasu — nie maskujemy go ogólnym komunikatem
+            return if (backup.isSuccess || primaryFailure == null) backup else primaryFailure
         }
-        return Result.failure(IllegalStateException("Brak aktywnego klucza lub limit wyczerpany."))
+        return primaryFailure ?: Result.failure(IllegalStateException("Brak klucza API — wpisz go w Ustawieniach."))
     }
 
-    fun callProviderText(provider: AiProvider, model: String, apiKey: String, instructions: String, prompt: String, forceJson: Boolean): Result<String> = when (provider) {
-        AiProvider.GEMINI -> callGemini(model, apiKey, instructions, prompt, forceJson)
-        AiProvider.GROQ -> callGroq(model, apiKey, instructions, prompt, forceJson)
-        AiProvider.OPENAI -> callOpenAiResponses(model, apiKey, instructions, prompt)
+    /** Pobiera surową listę modeli z konta (GET). Wynik parsuje [ModelCatalog.parse]. */
+    fun listModels(provider: AiProvider, apiKey: String): Result<String> = runCatching {
+        val key = ApiKeyCheck.clean(apiKey)
+        val b = Request.Builder()
+        when (provider) {
+            AiProvider.GEMINI -> b.url("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000").addHeader("x-goog-api-key", key)
+            AiProvider.OPENAI -> b.url("https://api.openai.com/v1/models").addHeader("Authorization", "Bearer $key")
+            AiProvider.GROQ -> b.url("https://api.groq.com/openai/v1/models").addHeader("Authorization", "Bearer $key")
+        }
+        client.newCall(b.get().build()).execute().use { resp ->
+            val body = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) throw AiHttpException(resp.code, body)
+            body
+        }
+    }
+
+    /** Zapytanie TEKSTOWE. Modele głosowe (live/realtime/audio) są odrzucane bez wywołania sieci. */
+    fun callProviderText(provider: AiProvider, model: String, apiKey: String, instructions: String, prompt: String, forceJson: Boolean): Result<String> {
+        if (VoiceModels.looksVoice(model)) return Result.failure(AiVoiceModelException(model.trim()))
+        return when (provider) {
+            AiProvider.GEMINI -> callGemini(model, apiKey, instructions, prompt, forceJson)
+            AiProvider.GROQ -> callGroq(model, apiKey, instructions, prompt, forceJson)
+            AiProvider.OPENAI -> callOpenAiResponses(model, apiKey, instructions, prompt)
+        }
     }
 
     /** Wywołanie ze zdjęciem modelem wybranym przez użytkownika (model musi obsługiwać obraz — to jego wybór). */
@@ -61,7 +85,7 @@ class AiProviders(private val backupGroqModel: () -> String = { "" }) {
             .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
         client.newCall(req).execute().use { resp ->
             val body = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) error("HTTP ${resp.code}: $body")
+            if (!resp.isSuccessful) throw AiHttpException(resp.code, body)
             body
         }
     }

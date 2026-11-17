@@ -328,6 +328,13 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository)
     var openAiModel by remember(config) { mutableStateOf(config.openAiModel) }
     // listy modeli wpisuje użytkownik (po jednej na dostawcę); zapis razem z resztą ustawień
     var modelLists by remember(config) { mutableStateOf(AiProvider.entries.associateWith { config.modelsFor(it) }) }
+    // osobna lista modeli głosowych (Live/Realtime) — czat tekstowy z niej nie korzysta
+    var voiceLists by remember(config) { mutableStateOf(AiProvider.entries.associateWith { config.voiceModelsFor(it) }) }
+    var voiceSel by remember(config) { mutableStateOf(AiProvider.entries.associateWith { config.voiceModelFor(it) }) }
+    var fetchedModels by remember { mutableStateOf<com.bioos.core.ai.ModelCatalog.Fetched?>(null) }
+    var fetchingModels by remember { mutableStateOf(false) }
+    var fetchReport by remember { mutableStateOf<com.bioos.core.ai.TestReport?>(null) }
+    var keyNote by remember { mutableStateOf<String?>(null) }
 
     var geminiKey by remember { mutableStateOf(configRepo.getApiKey(AiProvider.GEMINI)) }
     var groqKey by remember { mutableStateOf(configRepo.getApiKey(AiProvider.GROQ)) }
@@ -375,8 +382,7 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository)
     }
 
     var testingAi by remember { mutableStateOf(false) }
-    var aiTestResult by remember { mutableStateOf("") }
-    var aiTestSuccess by remember { mutableStateOf(false) }
+    var aiReport by remember { mutableStateOf<com.bioos.core.ai.TestReport?>(null) }
 
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Ustawienia BIOGem PRO", style = MaterialTheme.typography.titleLarge)
@@ -432,7 +438,7 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository)
         Text("Silnik AI (Groq Darmowy / Gemini / OpenAI)", style = MaterialTheme.typography.titleMedium)
         Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             AiProvider.entries.forEach { p ->
-                FilterChip(selected = provider == p, onClick = { provider = p }, label = { Text(p.displayName) })
+                FilterChip(selected = provider == p, onClick = { provider = p; fetchedModels = null; fetchReport = null; aiReport = null }, label = { Text(p.displayName) })
             }
         }
 
@@ -445,6 +451,10 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository)
             providerName = provider.displayName,
             models = modelLists[provider].orEmpty(),
             selected = selectedModel,
+            onVoiceModelEntered = { name ->
+                val cur = voiceLists[provider].orEmpty()
+                if (cur.none { it.equals(name, true) }) voiceLists = voiceLists + (provider to (cur + name))
+            },
             onChange = { list, sel ->
                 modelLists = modelLists + (provider to list)
                 when (provider) {
@@ -454,14 +464,73 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository)
                 }
             }
         )
+        // Lista modeli z konta: filtr do zwykłego czatu tekstowego; nazwy pochodzą od dostawcy
+        val curKey = when (provider) { AiProvider.GEMINI -> geminiKey; AiProvider.GROQ -> groqKey; AiProvider.OPENAI -> openAiKey }
+        OutlinedButton(
+            onClick = {
+                fetchingModels = true; fetchReport = null
+                scope.launch {
+                    aiBridge.fetchModels(provider, curKey).fold(
+                        onSuccess = { fetchedModels = it },
+                        onFailure = {
+                            fetchedModels = null
+                            fetchReport = com.bioos.core.ai.ConnectionTest.fromError(com.bioos.core.ai.AiErrorClassifier.classify(it, provider))
+                        }
+                    )
+                    fetchingModels = false
+                }
+            },
+            enabled = !fetchingModels, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        ) { Text(if (fetchingModels) "Pobieram listę modeli..." else "Pobierz listę modeli z konta (${provider.displayName})") }
+        fetchReport?.let { com.bioos.ui.ai.AiReportCard(it) }
+        fetchedModels?.let { f ->
+            com.bioos.ui.ai.FetchedModelsSection(
+                f, modelLists[provider].orEmpty(), selectedModel,
+                onPick = { name ->
+                    val cur = modelLists[provider].orEmpty()
+                    modelLists = modelLists + (provider to (if (name in cur) cur else cur + name))
+                    when (provider) {
+                        AiProvider.GEMINI -> geminiModel = name
+                        AiProvider.GROQ -> groqModel = name
+                        AiProvider.OPENAI -> openAiModel = name
+                    }
+                },
+                onDismiss = { fetchedModels = null }
+            )
+        }
+        ModelListEditor(
+            providerName = provider.displayName,
+            models = voiceLists[provider].orEmpty(),
+            selected = voiceSel[provider].orEmpty(),
+            voiceList = true,
+            onChange = { list, sel ->
+                voiceLists = voiceLists + (provider to list)
+                voiceSel = voiceSel + (provider to AiModelList.normalizeSelection(sel, list))
+            }
+        )
         Text(
-            "Zapasowy klucz Groq (poniżej) używa modelu wpisanego na liście Groq.",
+            "Zapasowy klucz Groq (poniżej) używa modelu tekstowego wybranego na liście Groq.",
             style = MaterialTheme.typography.labelSmall, color = Color.Gray
         )
 
-        OutlinedTextField(value = groqKey, onValueChange = { groqKey = it }, label = { Text("Klucz Groq API (Darmowy: gsk_... — dziala tez jako Backup!)") }, visualTransformation = if (showKeys) VisualTransformation.None else PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = geminiKey, onValueChange = { geminiKey = it }, label = { Text("Klucz Google Gemini API (AIza...)") }, visualTransformation = if (showKeys) VisualTransformation.None else PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = openAiKey, onValueChange = { openAiKey = it }, label = { Text("Klucz OpenAI API (sk-...)") }, visualTransformation = if (showKeys) VisualTransformation.None else PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+        // klucze: spacje i znaki nowej linii są usuwane od razu przy wklejeniu; ostrzeżenie, gdy klucz wygląda na innego dostawcę (zapis nie jest blokowany)
+        fun cleanKey(v: String): String {
+            val c = com.bioos.core.ai.ApiKeyCheck.clean(v)
+            keyNote = if (c != v) "Usunąłem spacje/znaki nowej linii z wklejonego klucza." else null
+            return c
+        }
+        @Composable fun keyField(value: String, p: AiProvider, label: String, set: (String) -> Unit) {
+            OutlinedTextField(
+                value = value, onValueChange = { set(cleanKey(it)) }, label = { Text(label) }, singleLine = true,
+                visualTransformation = if (showKeys) VisualTransformation.None else PasswordVisualTransformation(),
+                supportingText = com.bioos.core.ai.ApiKeyCheck.warning(p, value)?.let { w -> { Text(w, color = Color(0xFFFACC15)) } },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        keyField(groqKey, AiProvider.GROQ, "Klucz Groq API (Darmowy: gsk_... — działa też jako zapas)") { groqKey = it }
+        keyField(geminiKey, AiProvider.GEMINI, "Klucz Google Gemini API (AIza...)") { geminiKey = it }
+        keyField(openAiKey, AiProvider.OPENAI, "Klucz OpenAI API (sk-...)") { openAiKey = it }
+        keyNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFFFACC15)) }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = showKeys, onCheckedChange = { showKeys = it })
@@ -482,19 +551,14 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository)
                     AiProvider.OPENAI -> openAiKey
                 }
                 scope.launch {
-                    val res = aiBridge.testConnection(provider, selModel, selKey)
-                    res.onSuccess { aiTestSuccess = true; aiTestResult = it }.onFailure { aiTestSuccess = false; aiTestResult = "Blad: ${it.message}" }
+                    aiReport = aiBridge.testConnection(provider, selModel, selKey)
                     testingAi = false
                 }
             },
-            enabled = !testingAi, modifier = Modifier.fillMaxWidth()
-        ) { Text(if (testingAi) "Sprawdzam polaczenie..." else "Testuj polaczenie i klucz AI teraz") }
+            enabled = !testingAi, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        ) { Text(if (testingAi) "Sprawdzam połączenie..." else "Testuj połączenie (zapytanie tekstowe do wybranego modelu)") }
 
-        if (aiTestResult.isNotEmpty()) {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Text(aiTestResult, color = if (aiTestSuccess) Color(0xFF4ADE80) else Color(0xFFFF6B6B), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(10.dp))
-            }
-        }
+        aiReport?.let { com.bioos.ui.ai.AiReportCard(it) }
 
         var showAiData by remember { mutableStateOf(false) }
         OutlinedButton(onClick = { showAiData = !showAiData }, modifier = Modifier.fillMaxWidth()) { Text(if (showAiData) "Ukryj: jakie dane idą do AI" else "Jakie dane idą do AI?") }
@@ -531,7 +595,9 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository)
                         geminiModel = AiModelList.normalizeSelection(geminiModel, modelLists[AiProvider.GEMINI].orEmpty()),
                         groqModel = AiModelList.normalizeSelection(groqModel, modelLists[AiProvider.GROQ].orEmpty()),
                         openAiModel = AiModelList.normalizeSelection(openAiModel, modelLists[AiProvider.OPENAI].orEmpty()),
-                        modelLists = modelLists
+                        modelLists = modelLists,
+                        voiceModelLists = voiceLists,
+                        voiceModels = AiProvider.entries.associateWith { AiModelList.normalizeSelection(voiceSel[it].orEmpty(), voiceLists[it].orEmpty()) }
                     )
                     configRepo.updateConfig(updated)
                     configRepo.saveApiKey(AiProvider.GEMINI, geminiKey)

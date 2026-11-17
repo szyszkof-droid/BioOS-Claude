@@ -1,6 +1,8 @@
 package com.bioos.data.kitchen
 
 import com.bioos.core.ai.AiBridge
+import com.bioos.core.ai.AiClassifiedException
+import com.bioos.core.ai.AiErrorClassifier
 import com.bioos.core.config.AiProvider
 import com.bioos.core.config.ConfigRepository
 import com.bioos.data.db.BioDao
@@ -90,7 +92,9 @@ class ProviderKitchenLlm(private val bridge: AiBridge, private val config: Confi
         val job = scope.async {
             bridge.completeBlocking(provider, cfg.activeModelName(), config.getApiKey(provider), config.getApiKey(AiProvider.GROQ), system, prompt, forceJson = !system.contains("STRESZCZENIE_ROZMOWY"))
         }
-        return try { job.await() } catch (e: CancellationException) { job.cancel(); throw e }
+        val res = try { job.await() } catch (e: CancellationException) { job.cancel(); throw e }
+        // błąd opisany po polsku z nazwą dostawcy i modelu (surowa treść zostaje w szczegółach)
+        return res.fold({ Result.success(it) }, { Result.failure(AiClassifiedException(AiErrorClassifier.classify(it, provider, cfg.activeModelName()))) })
     }
 }
 
