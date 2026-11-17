@@ -27,6 +27,7 @@ class DefaultKitchenToolExecutor(
 ) : KitchenToolExecutor {
 
     private var pending: PendingAction? = null
+    private var lastCommitted: SavedMealInfo? = null
 
     override fun pending(): PendingAction? = pending
     override fun cancelPending() { pending = null }
@@ -61,6 +62,14 @@ class DefaultKitchenToolExecutor(
     // ---------- pomocnicze ----------
 
     private suspend fun products(): List<ProductData> = catalog.all()
+
+    /** Produkt wskazany przez UI (id) albo szukany po nazwie; w obu przypadkach z filtrem wykluczeń. */
+    private fun resolveWith(query: String, id: Long?, all: List<ProductData>): Resolution {
+        if (id == null) return ProductResolver.resolve(query, all, exclusions())
+        val p = all.firstOrNull { it.id == id } ?: return Resolution.Unknown
+        ExclusionFilter.matchProduct(p, exclusions())?.let { return Resolution.Excluded(p.displayName, it) }
+        return Resolution.Resolved(p)
+    }
 
     private fun disp(p: ProductData) = p.displayName
 
@@ -133,7 +142,7 @@ class DefaultKitchenToolExecutor(
     private suspend fun add(call: ToolCall.AddIngredient): ToolResult {
         val all = products()
         val draft = drafts.load()
-        when (val r = ProductResolver.resolve(call.product, all, exclusions())) {
+        when (val r = resolveWith(call.product, call.productId, all)) {
             is Resolution.Excluded -> return ToolResult.Excluded(ExclusionFilter.message(r.name, r.exclusion), r.exclusion)
             is Resolution.Ambiguous -> return ToolResult.Ambiguous("„${call.product}”: pasuje kilka produktów — ${r.candidates.joinToString { disp(it) }}. Który dodać? Niczego jeszcze nie dodałem.", r.candidates)
             Resolution.Unknown -> {
@@ -216,7 +225,7 @@ class DefaultKitchenToolExecutor(
         val line = ev.lines[idx]
         if (!line.known) return ToolResult.Rejected("Składnik „${line.name}” jest nieznany (bez wartości odżywczych) — nie policzę różnicy. Najpierw dodaj go do bazy produktów.")
 
-        val newP = when (val r = ProductResolver.resolve(call.newProduct, all, exclusions())) {
+        val newP = when (val r = resolveWith(call.newProduct, call.newProductId, all)) {
             is Resolution.Resolved -> r.product
             is Resolution.Excluded -> return ToolResult.Excluded(ExclusionFilter.message(r.name, r.exclusion), r.exclusion)
             is Resolution.Ambiguous -> return ToolResult.Ambiguous("„${call.newProduct}”: pasuje kilka produktów — ${r.candidates.joinToString { disp(it) }}. Który?", r.candidates)
@@ -241,7 +250,7 @@ class DefaultKitchenToolExecutor(
     private suspend fun setPieceWeight(call: ToolCall.SetPieceWeight): ToolResult {
         ProductValidation.pieceWeightError(call.grams)?.let { return ToolResult.Rejected(it) }
         if (!call.grams.isFinite() || call.grams <= 0.0) return ToolResult.Rejected("Waga sztuki musi być większa od 0 g.")
-        return when (val r = ProductResolver.resolve(call.product, products(), exclusions())) {
+        return when (val r = resolveWith(call.product, call.productId, products())) {
             is Resolution.Resolved -> catalog.setPieceWeight(r.product.id, call.grams).fold(
                 onSuccess = { ToolResult.Ok("Zapisałem przy produkcie ${disp(it)}: 1 sztuka = ${fmt(call.grams)} g.") },
                 onFailure = { ToolResult.Rejected(it.message ?: "Nie udało się zapisać wagi sztuki.") }
@@ -295,6 +304,9 @@ class DefaultKitchenToolExecutor(
         val draft = drafts.load()
         val ev = evalNow(draft, products())
         savingProblem(ev)?.let { return ToolResult.Rejected(it) }
+        lastCommitted?.let {
+            if (it.fingerprint == draft.hashCode()) return ToolResult.Rejected("Ten posiłek jest już zapisany jako ${it.mealType.label} ✓ — zmień szkic albo cofnij zapis.")
+        }
         val calc = ev.calculation!!
         val stored = PortionCalc.storedFrom(calc, draft.name.ifBlank { "Posiłek" })
         val grams = when {
@@ -332,8 +344,29 @@ class DefaultKitchenToolExecutor(
         }
         if (!outcome.ok) return ToolResult.Rejected(outcome.message) // prośba zostaje — można spróbować jeszcze raz
         this.pending = null
-        if (current is PendingAction.SaveMeal) drafts.save(KitchenDraft()) // zjedzone: szkic nie powinien się zapisać drugi raz
+        // szkic ZOSTAJE (można zapisać go jako danie albo cofnąć zapis); podwójnemu zapisowi zapobiega odcisk szkicu
+        if (current is PendingAction.SaveMeal) lastCommitted = SavedMealInfo(current.mealType, outcome.id, draft.hashCode())
         return ToolResult.Committed(outcome.message, outcome.id)
+    }
+
+    override suspend fun savedMealState(): SavedMealState? {
+        val info = lastCommitted ?: return null
+        return SavedMealState(info, info.fingerprint == drafts.load().hashCode())
+    }
+
+    override suspend fun undoLastMeal(): ToolResult {
+        val info = lastCommitted ?: return ToolResult.Rejected("Nie ma zapisu do cofnięcia.")
+        val id = info.logId ?: return ToolResult.Rejected("Nie znam wpisu w dzienniku — nie cofam.")
+        val outcome = writer.undoMeal(id)
+        if (!outcome.ok) return ToolResult.Rejected(outcome.message)
+        lastCommitted = null
+        return ToolResult.Ok(outcome.message)
+    }
+
+    override suspend fun newDraft(): ToolResult {
+        pending = null
+        drafts.save(KitchenDraft())
+        return ToolResult.Ok("Nowy, pusty szkic.", draftChanged = true)
     }
 
     private suspend fun daySums(): ToolResult {

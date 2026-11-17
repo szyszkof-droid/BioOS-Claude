@@ -64,6 +64,9 @@ interface BioDao {
     @Update
     suspend fun updateNutritionLog(log: NutritionLogEntity)
 
+    @Query("SELECT * FROM nutrition_logs WHERE id = :id")
+    suspend fun getNutritionLog(id: Long): NutritionLogEntity?
+
     @Query("DELETE FROM nutrition_logs WHERE id = :id")
     suspend fun deleteNutritionLog(id: Long)
 

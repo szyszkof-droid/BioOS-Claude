@@ -27,6 +27,9 @@ interface DishWriter {
     suspend fun logMeal(
         name: String, ingredients: List<IngredientRef>, cookedWeightG: Double?, portions: Int?, mealType: MealType, eatenGrams: Double?
     ): WriteOutcome
+
+    /** Usuwa wpis dziennika dodany przez [logMeal] (cofnięcie ostatniego zapisu). */
+    suspend fun undoMeal(logId: Long): WriteOutcome
 }
 
 data class DaySums(val kcal: Int, val proteinG: Int, val fatG: Int, val carbsG: Int, val fiberG: Int, val meals: Int, val mealsWithIncompleteMicro: Int)
@@ -78,4 +81,16 @@ interface KitchenToolExecutor {
     fun pending(): PendingAction?
     suspend fun confirm(pending: PendingAction): ToolResult
     fun cancelPending()
+
+    /** Ostatni zapisany posiłek (do „Cofnij ostatni zapis”); [SavedMealState.matchesDraft] = szkic od zapisu się nie zmienił. */
+    suspend fun savedMealState(): SavedMealState?
+
+    /** Cofa ostatni zapis posiłku: usuwa dopiero co dodany wpis z dziennika (tylko wpis dodany przez Kuchnię Live). */
+    suspend fun undoLastMeal(): ToolResult
+
+    /** Nowy, pusty szkic (zapis w dzienniku i zapisane dania zostają). */
+    suspend fun newDraft(): ToolResult
 }
+
+data class SavedMealInfo(val mealType: MealType, val logId: Long?, val fingerprint: Int)
+data class SavedMealState(val info: SavedMealInfo, val matchesDraft: Boolean)

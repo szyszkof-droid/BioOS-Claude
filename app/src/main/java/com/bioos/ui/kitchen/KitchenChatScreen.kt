@@ -1,0 +1,364 @@
+package com.bioos.ui.kitchen
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.bioos.data.kitchen.ChatUiState
+import com.bioos.data.kitchen.ErrorKind
+import com.bioos.data.kitchen.KitchenChatController
+import com.bioos.data.kitchen.KitchenListController
+import com.bioos.data.kitchen.NoticeLevel
+import com.bioos.data.kitchen.Question
+import com.bioos.domain.dishes.MealType
+import com.bioos.domain.kitchen.ChatMessage
+import com.bioos.domain.kitchen.ChatRole
+import com.bioos.domain.kitchen.DraftEvaluation
+import com.bioos.ui.permissions.Perms
+import com.bioos.ui.permissions.rememberPermissionGate
+import com.bioos.ui.products.BarcodeScanner
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+private const val CODE_MARKER = "Co zrobiłem w szkicu:"
+
+private fun fmt(v: Double): String = if (Math.abs(v - Math.round(v)) < 0.05) Math.round(v).toString() else String.format(Locale.forLanguageTag("pl-PL"), "%.1f", v)
+
+@Composable
+fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onBack: () -> Unit, navigate: (String) -> Unit) {
+    val ui by c.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    var showWarning by remember { mutableStateOf(list.needsAiWarning()) }
+    var showInfo by remember { mutableStateOf(false) }
+    var scanning by remember { mutableStateOf(false) }
+    var input by rememberSaveable { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    val cameraGate = rememberPermissionGate(Perms.camera(), "Bez zgody na aparat nie zeskanuję kodu — możesz dodać produkt w Produktach.") { c.notify(it, NoticeLevel.ERROR) }
+
+    LaunchedEffect(Unit) { c.refresh() }
+    LaunchedEffect(ui.messages.size, ui.busy, ui.questions.size, ui.notices.size, ui.scanPrompt) {
+        val n = listState.layoutInfo.totalItemsCount
+        if (n > 0) listState.animateScrollToItem(n - 1)
+    }
+
+    if (showWarning || showInfo) {
+        AlertDialog(
+            onDismissRequest = { if (!showWarning) showInfo = false },
+            title = { Text("Co trafia do dostawcy AI") },
+            text = { Text(AI_WARNING) },
+            confirmButton = { TextButton(onClick = { if (showWarning) { list.acknowledgeAiWarning(); showWarning = false }; showInfo = false }) { Text("Rozumiem") } }
+        )
+    }
+
+    if (scanning) {
+        BackHandler { scanning = false }
+        BarcodeScanner(onCode = { code -> scanning = false; scope.launch { c.onScanned(code) } }, onClose = { scanning = false })
+        return
+    }
+
+    Column(Modifier.fillMaxSize().imePadding()) {
+        // ---------- nagłówek ----------
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Wróć do listy rozmów") }
+            Column(Modifier.weight(1f)) {
+                Text(ui.title.ifBlank { "Rozmowa" }, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                Text("Wiadomości i lista składników (bez wartości odżywczych) idą do dostawcy AI z Ustawień. Dźwięku nie ma.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            IconButton(onClick = { showInfo = true }, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.Info, contentDescription = "Co jest wysyłane do AI") }
+        }
+
+        // ---------- czat ----------
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp), state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (ui.messages.isEmpty() && !ui.busy) item { Text("Napisz, co dodajesz, np. „200 g serka wiejskiego Piątnica, 2 jajka”. Wszystko inne asystent zignoruje.", style = MaterialTheme.typography.bodyMedium) }
+            items(ui.messages, key = { it.id }) { MessageBubble(it) }
+            if (ui.busy) item {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    Text(ui.busyLabel.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    OutlinedButton(onClick = c::cancel, modifier = Modifier.heightIn(min = 48.dp)) { Text("Anuluj") }
+                }
+            }
+            ui.error?.let { e ->
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(e.message, color = MaterialTheme.colorScheme.onErrorContainer)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (e.kind == ErrorKind.CONFIG) Button(onClick = { navigate("settings") }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Przejdź do Ustawień") }
+                                if (ui.canRetry && e.kind != ErrorKind.CONFIG) Button(onClick = c::retry, modifier = Modifier.heightIn(min = 48.dp)) { Text("Ponów") }
+                            }
+                        }
+                    }
+                }
+            }
+            items(ui.notices) { n ->
+                Text(
+                    n.text, style = MaterialTheme.typography.bodySmall,
+                    color = when (n.level) {
+                        NoticeLevel.ERROR -> MaterialTheme.colorScheme.error
+                        NoticeLevel.WARN -> MaterialTheme.colorScheme.tertiary
+                        NoticeLevel.OK -> MaterialTheme.colorScheme.primary
+                        NoticeLevel.INFO -> MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+            }
+            if (ui.canRetry && ui.error == null && !ui.busy && ui.notices.any { "Anulowano" in it.text }) {
+                item { Button(onClick = c::retry, modifier = Modifier.heightIn(min = 48.dp)) { Text("Ponów ostatnią wiadomość") } }
+            }
+            items(ui.questions) { q -> QuestionCard(q, c, scope, navigate, onScan = { cameraGate { scanning = true } }) }
+            ui.scanPrompt?.let { p -> item { ScanPromptCard(p, c, scope, navigate) } }
+            item { RawResponseSection(ui, c) }
+        }
+
+        // ---------- pole wiadomości ----------
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f), enabled = !ui.busy, maxLines = 4,
+                placeholder = { Text("Napisz, co dodajesz…") }
+            )
+            IconButton(onClick = { cameraGate { scanning = true } }, enabled = !ui.busy, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.QrCodeScanner, contentDescription = "Skanuj kod kreskowy") }
+            IconButton(onClick = { val t = input.trim(); if (t.isNotEmpty()) { c.send(t); input = "" } }, enabled = !ui.busy && input.isNotBlank(), modifier = Modifier.size(48.dp)) {
+                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Wyślij")
+            }
+        }
+
+        // ---------- prośba o potwierdzenie (od modelu albo z przycisku) ----------
+        ui.confirm?.let { req ->
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(req.text, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { scope.launch { c.confirm() } }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Potwierdź zapis") }
+                        OutlinedButton(onClick = { scope.launch { c.dismissConfirm() } }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Anuluj") }
+                    }
+                }
+            }
+        }
+
+        DraftPanel(ui, c, scope)
+    }
+}
+
+private const val AI_WARNING = "Wiadomości, które tu piszesz, oraz bieżąca lista składników szkicu (nazwy i gramy, BEZ wartości odżywczych) są wysyłane " +
+    "do dostawcy AI wybranego w Ustawieniach, z Twoim kluczem API. Zasady przetwarzania zależą od dostawcy — sprawdź jego warunki. " +
+    "Dźwięk nie jest nagrywany ani wysyłany (to czat tekstowy). Liczby kcal i makro zawsze liczy aplikacja z Twojej bazy produktów, nie model. " +
+    "Do dziennika nic nie trafia bez Twojego potwierdzenia."
+
+@Composable
+private fun MessageBubble(m: ChatMessage) {
+    if (m.role == ChatRole.USER) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer), modifier = Modifier.fillMaxWidth(0.85f)) {
+                Text(m.text, Modifier.padding(10.dp), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        return
+    }
+    // odpowiedź asystenta = tekst modelu + raport z kodu (to drugie wyróżniamy, bo liczy je aplikacja)
+    val i = m.text.indexOf(CODE_MARKER)
+    val model = if (i >= 0) m.text.substring(0, i).trim() else m.text
+    val code = if (i >= 0) m.text.substring(i) else ""
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (model.isNotBlank()) Card(Modifier.fillMaxWidth(0.92f)) { Text(model, Modifier.padding(10.dp), style = MaterialTheme.typography.bodyMedium) }
+        if (code.isNotBlank()) Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(10.dp)) {
+                Text("Z aplikacji (dodano / zignorowano — liczy kod)", style = MaterialTheme.typography.labelSmall)
+                Text(code, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuestionCard(q: Question, c: KitchenChatController, scope: kotlinx.coroutines.CoroutineScope, navigate: (String) -> Unit, onScan: () -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(q.text, style = MaterialTheme.typography.bodyMedium)
+            when (q) {
+                is Question.Choose -> q.candidates.forEach { p ->
+                    Button(onClick = { scope.launch { c.choose(q, p) } }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(p.displayName) }
+                }
+                is Question.PieceWeight -> {
+                    var grams by remember(q) { mutableStateOf("") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = grams, onValueChange = { grams = it }, label = { Text("Waga 1 szt. (g)") }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f)
+                        )
+                        Button(onClick = { scope.launch { c.answerPieceWeight(q, grams) } }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Zapisz i dodaj") }
+                    }
+                }
+                is Question.Unknown -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onScan, modifier = Modifier.heightIn(min = 48.dp)) { Text("Skanuj kod") }
+                    OutlinedButton(onClick = { navigate("products") }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Produkty") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScanPromptCard(p: com.bioos.data.kitchen.ScanPrompt, c: KitchenChatController, scope: kotlinx.coroutines.CoroutineScope, navigate: (String) -> Unit) {
+    var grams by remember(p) { mutableStateOf("") }
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(p.note, style = MaterialTheme.typography.bodyMedium)
+            Text(if (p.product != null) "Ile gramów dodać do szkicu?" else "Ile gramów dodać do szkicu jako NIEZNANY składnik? (zapis dania zostanie zablokowany, dopóki nie uzupełnisz produktu)", style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(
+                value = grams, onValueChange = { grams = it }, label = { Text("Ilość (g)") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth()
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { scope.launch { c.confirmScan(grams) } }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Dodaj do szkicu") }
+                if (p.product == null) OutlinedButton(onClick = { navigate("products:new:${p.barcode}") }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Dodaj z etykiety") }
+                TextButton(onClick = c::dismissScan, modifier = Modifier.heightIn(min = 48.dp)) { Text("Anuluj") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RawResponseSection(ui: ChatUiState, c: KitchenChatController) {
+    val clipboard = LocalClipboardManager.current
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Switch(checked = ui.showRaw, onCheckedChange = c::setShowRaw)
+            Text("  Pokaż surową odpowiedź modelu", style = MaterialTheme.typography.bodySmall)
+        }
+        if (ui.showRaw) {
+            if (ui.rawResponses.isEmpty()) Text("Brak odpowiedzi do pokazania (najpierw wyślij wiadomość).", style = MaterialTheme.typography.bodySmall)
+            ui.rawResponses.forEachIndexed { i, raw ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(10.dp)) {
+                        Text("Odpowiedź modelu #${i + 1} (surowa)", style = MaterialTheme.typography.labelSmall)
+                        SelectionContainer { Text(raw, style = MaterialTheme.typography.bodySmall) }
+                        TextButton(onClick = { clipboard.setText(AnnotatedString(raw)) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Kopiuj do schowka") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx.coroutines.CoroutineScope) {
+    Card(Modifier.fillMaxWidth().padding(8.dp).heightIn(max = 340.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Szkic dania", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                TextButton(onClick = { scope.launch { c.newDraft() } }, enabled = !ui.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("Nowy szkic") }
+            }
+            val ev = ui.evaluation
+            if (ev == null || ev.lines.isEmpty()) {
+                Text("Szkic jest pusty — napisz, co dodajesz.", style = MaterialTheme.typography.bodySmall)
+            } else {
+                ev.lines.forEach { l ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("${l.index}. ${l.name} — ${fmt(l.grams)} g", style = MaterialTheme.typography.bodyMedium)
+                            if (!l.known) Text("NIEZNANY PRODUKT — bez wartości odżywczych (zeskanuj kod albo dodaj z etykiety)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                            if (l.product != null && !l.product.confirmed) Text("do potwierdzenia — dane z Open Food Facts", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                            l.excludedBy?.let { Text("wykluczony (${it.kind}: ${it.term})", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error) }
+                        }
+                        IconButton(onClick = { scope.launch { c.removeIngredient(l.index) } }, enabled = !ui.busy, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.Close, contentDescription = "Usuń składnik ${l.name}") }
+                    }
+                }
+                Totals(ev)
+            }
+
+            // ---------- zapis ----------
+            Text("Typ posiłku", style = MaterialTheme.typography.labelMedium)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MealType.entries.forEach { t -> FilterChip(selected = ui.mealType == t, onClick = { c.setMealType(t) }, label = { Text(t.label) }) }
+            }
+            OutlinedTextField(
+                value = ui.eatenGramsText, onValueChange = c::setEatenGrams, label = { Text("Zjedzone (g) — puste = całe danie") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth()
+            )
+            val savedNow = ui.saved?.takeIf { it.matchesDraft }
+            if (savedNow != null) Text("Zapisano jako ${savedNow.info.mealType.label} ✓", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
+            Button(onClick = { scope.launch { c.requestSaveMeal() } }, enabled = ui.canSaveMeal, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Zapisz do dziennika") }
+            if (ui.canUndo) OutlinedButton(onClick = { scope.launch { c.undoLastMeal() } }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Cofnij ostatni zapis") }
+            OutlinedTextField(value = ui.dishNameText, onValueChange = c::setDishName, label = { Text("Nazwa dania (do zapisania)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedButton(onClick = { scope.launch { c.requestSaveDish() } }, enabled = ui.canSaveDish, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Zapisz jako danie") }
+            if (!ui.canSaveMeal && ev != null && ev.lines.isNotEmpty() && !ev.savable) {
+                Text(
+                    when {
+                        ev.excluded.isNotEmpty() -> "Zapis zablokowany: w szkicu jest produkt z listy wykluczeń."
+                        ev.partial -> "Zapis zablokowany: są nieznane produkty (${ev.unknownNames.joinToString()})."
+                        else -> "Zapis zablokowany: ${ev.errors.joinToString(" ")}"
+                    },
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Totals(ev: DraftEvaluation) {
+    val calc = ev.calculation ?: return
+    val m = calc.totals.macros
+    val per100 = calc.per100g.macros
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            (if (ev.partial) "Razem (częściowo, bez nieznanych): " else "Razem: ") + "${fmt(m.kcal)} kcal • B ${fmt(m.proteinG)} g • T ${fmt(m.fatG)} g • W ${fmt(m.carbsG)} g",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Text("Na 100 g: ${fmt(per100.kcal)} kcal • waga ${fmt(calc.weightG)} g" + if (calc.weightApproximate) " (przybliżona)" else "", style = MaterialTheme.typography.bodySmall)
+        val fiber = calc.totals.micros.fiberG
+        Text("Błonnik: ${fmt(fiber.value)} g" + if (!fiber.complete) " (niekompletny)" else "", style = MaterialTheme.typography.bodySmall)
+        if (ev.microIncomplete) Text("Mikro niekompletne — część produktów nie ma tych wartości (brak ≠ zero).", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+        Text("Liczby wylicza aplikacja z bazy produktów.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}

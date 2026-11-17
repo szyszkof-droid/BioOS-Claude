@@ -52,6 +52,11 @@ object Kit {
     class FakeWriter(var ok: Boolean = true) : DishWriter {
         val dishes = mutableListOf<String>()
         val meals = mutableListOf<MealWrite>()
+        val undone = mutableListOf<Long>()
+        override suspend fun undoMeal(logId: Long): WriteOutcome {
+            if (ok) { undone += logId; meals.removeLastOrNull() }
+            return WriteOutcome(ok, if (ok) "Cofnąłem zapis." else "Błąd cofania.", logId)
+        }
         override suspend fun saveDish(name: String, ingredients: List<IngredientRef>, cookedWeightG: Double?, portions: Int?): WriteOutcome {
             if (ok) dishes += name
             return WriteOutcome(ok, if (ok) "Zapisano danie." else "Błąd zapisu.", if (ok) 1L else null)

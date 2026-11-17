@@ -1,6 +1,7 @@
 package com.bioos.data.kitchen
 
 import com.bioos.core.log.BioLog
+import com.bioos.domain.kitchen.AiConfigException
 import com.bioos.domain.kitchen.ChatMessage
 import com.bioos.domain.kitchen.ChatRole
 import com.bioos.domain.kitchen.ContextWindow
@@ -38,11 +39,16 @@ class KitchenSession(
     val catalog: ProductCatalog
 )
 
-data class ActionLine(val tool: String, val status: String, val message: String)
+/** Jedna wykonana akcja. [call] i [result] to wersja strukturalna (UI buduje z niej pytania i przyciski); [message] to tekst z kodu. */
+data class ActionLine(val tool: String, val status: String, val message: String, val call: ToolCall? = null, val result: ToolResult? = null)
+
+enum class ErrorKind { CONFIG, NETWORK, OTHER }
 
 /**
  * Wynik tury rozmowy. [assistantText] to to, co zapisano jako odpowiedź asystenta (tekst modelu po filtrze liczb + raport z kodu).
- * [error] != null: tura się nie udała (np. brak sieci) — wiadomość użytkownika jest zapisana, nic poza nią się nie zmieniło.
+ * [error] != null: tura się nie udała — wiadomość użytkownika jest zapisana, nic poza nią się nie zmieniło.
+ * [usedFallback]: odpowiedź AI była nieczytelna nawet po ponowieniu i użyto prostych reguł (UI MUSI to pokazać).
+ * [rawResponses]: surowe odpowiedzi modelu (do diagnozy), [numbersRemoved]: ile fragmentów z liczbami odżywczymi usunął [NumberGuard].
  */
 data class TurnResult(
     val assistantText: String,
@@ -50,10 +56,14 @@ data class TurnResult(
     val ignored: List<String>,
     val pending: PendingAction?,
     val error: String?,
-    val usedFallback: Boolean
+    val errorKind: ErrorKind?,
+    val usedFallback: Boolean,
+    val rawResponses: List<String> = emptyList(),
+    val numbersRemoved: Int = 0
 ) {
     companion object {
-        fun failure(msg: String) = TurnResult("", emptyList(), emptyList(), null, msg, false)
+        fun failure(msg: String, kind: ErrorKind = ErrorKind.OTHER, raw: List<String> = emptyList()) =
+            TurnResult("", emptyList(), emptyList(), null, msg, kind, false, raw, 0)
     }
 }
 
@@ -105,11 +115,14 @@ class KitchenBrain(
         val system = KitchenPrompts.system(exclusions())
         val prompt = KitchenPrompts.user(plan, draftLines, userText)
 
-        // 1. wywołanie, 2. jedno ponowienie przy złym JSON-ie, 3. reguły z kodu
-        val first = llm.complete(system, prompt).getOrElse { return networkFailure(it) }
+        // 1. wywołanie, 2. jedno ponowienie przy złym JSON-ie, 3. reguły z kodu (UI musi o tym poinformować)
+        val raw = mutableListOf<String>()
+        val first = llm.complete(system, prompt).getOrElse { return failureOf(it, raw) }
+        raw += first
         var parsed = KitchenReplyParser.parse(first)
         if (parsed is ReplyParse.Bad) {
-            val second = llm.complete(system, prompt + "\n\n" + KitchenPrompts.repair(first)).getOrElse { return networkFailure(it) }
+            val second = llm.complete(system, prompt + "\n\n" + KitchenPrompts.repair(first)).getOrElse { return failureOf(it, raw) }
+            raw += second
             parsed = KitchenReplyParser.parse(second)
         }
 
@@ -132,20 +145,21 @@ class KitchenBrain(
                 when (call) {
                     is ParsedCall.Invalid -> ActionLine("pominięte", "Invalid", "Pominąłem polecenie „${call.name}”: ${call.reason}.")
                     is ParsedCall.Ok -> runCatching { session.executor.execute(call.call) }.fold(
-                        onSuccess = { ActionLine(call.call::class.simpleName.orEmpty(), it::class.simpleName.orEmpty(), it.message) },
-                        onFailure = { BioLog.e("Błąd wykonania narzędzia", it); ActionLine(call.call::class.simpleName.orEmpty(), "Error", "Nie udało się wykonać polecenia (${it.message}).") }
+                        onSuccess = { ActionLine(call.call::class.simpleName.orEmpty(), it::class.simpleName.orEmpty(), it.message, call.call, it) },
+                        onFailure = { BioLog.e("Błąd wykonania narzędzia", it); ActionLine(call.call::class.simpleName.orEmpty(), "Error", "Nie udało się wykonać polecenia (${it.message}).", call.call) }
                     )
                 }
             }
             val guarded = NumberGuard.sanitize(reply.reply)
             val text = compose(guarded.text, lines, reply.ignored)
             repo.append(conversationId, ChatRole.ASSISTANT, text, details(lines, reply.ignored, usedFallback))
-            TurnResult(text, lines, reply.ignored, session.executor.pending(), null, usedFallback)
+            TurnResult(text, lines, reply.ignored, session.executor.pending(), null, null, usedFallback, raw, guarded.removedClauses)
         }
     }
 
-    private fun networkFailure(e: Throwable): TurnResult =
-        TurnResult.failure("Nie udało się połączyć z AI: ${e.message ?: "błąd sieci"}. Twoja wiadomość jest zapisana — spróbuj ponownie.")
+    private fun failureOf(e: Throwable, raw: List<String>): TurnResult =
+        if (e is AiConfigException) TurnResult.failure(e.message ?: "Brak ustawień AI.", ErrorKind.CONFIG, raw)
+        else TurnResult.failure("Nie udało się połączyć z AI: ${e.message ?: "błąd sieci"}. Twoja wiadomość jest zapisana — spróbuj ponownie.", ErrorKind.NETWORK, raw)
 
     private suspend fun summarize(conversationId: Long, previous: String?, older: List<ChatMessage>): KitchenSummary? {
         val raw = llm.complete(KitchenPrompts.SUMMARY_SYSTEM, KitchenPrompts.summaryPrompt(previous, older)).getOrNull()?.trim().orEmpty()

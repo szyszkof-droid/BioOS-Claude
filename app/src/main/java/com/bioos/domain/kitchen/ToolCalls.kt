@@ -12,12 +12,13 @@ data class Quantity(val grams: Double? = null, val pieces: Double? = null) {
 /** Polecenie od modelu (albo, później, od silnika głosowego z natywnym wywoływaniem narzędzi). */
 sealed class ToolCall {
     data class SearchProduct(val query: String) : ToolCall()
-    data class AddIngredient(val product: String, val quantity: Quantity) : ToolCall()
+    /** [productId] ustawia UI po wyborze z listy kandydatów (wtedy nazwa służy tylko do opisu); model go nie podaje. */
+    data class AddIngredient(val product: String, val quantity: Quantity, val productId: Long? = null) : ToolCall()
     data class RemoveIngredient(val target: String) : ToolCall()
     data class ChangeAmount(val target: String, val quantity: Quantity) : ToolCall()
     /** Symulacja „co jeśli”; [apply] = true dopiero po poleceniu użytkownika („zrób tak”). */
-    data class ReplaceIngredient(val target: String, val newProduct: String, val quantity: Quantity, val apply: Boolean) : ToolCall()
-    data class SetPieceWeight(val product: String, val grams: Double) : ToolCall()
+    data class ReplaceIngredient(val target: String, val newProduct: String, val quantity: Quantity, val apply: Boolean, val newProductId: Long? = null) : ToolCall()
+    data class SetPieceWeight(val product: String, val grams: Double, val productId: Long? = null) : ToolCall()
     data class SetDraft(val name: String?, val cookedWeightG: Double?, val portions: Int?) : ToolCall()
     /** Zapis dania wymaga potwierdzenia użytkownika — to polecenie tylko go o nie prosi. */
     data class SaveDish(val name: String?) : ToolCall()

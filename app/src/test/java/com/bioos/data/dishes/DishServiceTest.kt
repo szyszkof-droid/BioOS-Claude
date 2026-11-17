@@ -29,7 +29,9 @@ class DishServiceTest {
         override suspend fun getDish(id: Long) = dishes[id]
         override suspend fun insertDish(dish: SavedDishEntity): Long { val id = next++; dishes[id] = dish.copy(id = id); return id }
         override suspend fun updateDish(dish: SavedDishEntity) { dishes[dish.id] = dish }
-        override suspend fun insertLog(log: NutritionLogEntity): Long { logs += log; return logs.size.toLong() }
+        override suspend fun insertLog(log: NutritionLogEntity): Long { val id = (logs.size + 1).toLong(); logs += log.copy(id = id); return id }
+        override suspend fun getLog(id: Long) = logs.firstOrNull { it.id == id }
+        override suspend fun deleteLog(id: Long) { logs.removeAll { it.id == id } }
     }
 
     private class FakeProducts : ProductStore {
@@ -185,5 +187,19 @@ class DishServiceTest {
         assertEquals(200, log.calories); assertEquals(r.entry.description, log.mealDescription)
         assertTrue(e.service.logPortion(60, PortionSpec.Grams(401.0), null) is LogMealResult.Rejected)
         assertEquals(1, e.dishes.logs.size)
+    }
+
+    @Test fun `cofniecie zapisu usuwa wpis z silnika dan, ale nie rusza wpisow recznych ani AI`() = runBlocking {
+        val e = env()
+        val id = (e.service.saveDish(spec(*eggRice)) as SaveDishResult.Saved).id
+        val logId = (e.service.logPortion(id, PortionSpec.Grams(100.0), MealType.LUNCH) as LogMealResult.Logged).logId
+        e.dishes.logs += NutritionLogEntity(id = 500, dayKey = "d", timestampMs = 1, mealDescription = "ręcznie", calories = 300, proteinG = 1, fatG = 1, carbsG = 1, estimateSource = "USER")
+        e.dishes.logs += NutritionLogEntity(id = 501, dayKey = "d", timestampMs = 1, mealDescription = "AI", calories = 300, proteinG = 1, fatG = 1, carbsG = 1, estimateSource = "AI")
+
+        assertFalse(e.service.undoLog(500)); assertFalse(e.service.undoLog(501)); assertFalse(e.service.undoLog(9999))
+        assertEquals(3, e.dishes.logs.size)
+        assertTrue(e.service.undoLog(logId))
+        assertEquals(listOf(500L, 501L), e.dishes.logs.map { it.id })
+        assertFalse(e.service.undoLog(logId)) // drugi raz nic nie robi
     }
 }

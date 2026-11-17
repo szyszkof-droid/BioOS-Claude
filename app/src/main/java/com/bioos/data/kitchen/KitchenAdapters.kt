@@ -12,6 +12,8 @@ import com.bioos.data.products.ProductRepository
 import com.bioos.data.products.ProductStore
 import com.bioos.domain.dishes.IngredientRef
 import com.bioos.domain.dishes.MealType
+import com.bioos.domain.kitchen.AiConfigCheck
+import com.bioos.domain.kitchen.AiConfigException
 import com.bioos.domain.kitchen.DaySums
 import com.bioos.domain.kitchen.DefaultKitchenToolExecutor
 import com.bioos.domain.kitchen.DiaryReader
@@ -56,6 +58,10 @@ class ServiceDishWriter(private val service: DishService) : DishWriter {
         is LogMealResult.Logged -> WriteOutcome(true, "Zapisałem do dziennika (${mealType.label}): ${r.entry.description} — ${r.entry.kcal} kcal.", r.logId)
         is LogMealResult.Rejected -> WriteOutcome(false, r.message)
     }
+
+    override suspend fun undoMeal(logId: Long): WriteOutcome =
+        if (service.undoLog(logId)) WriteOutcome(true, "Cofnąłem zapis — wpis usunięty z dziennika.", logId)
+        else WriteOutcome(false, "Nie mogę cofnąć tego wpisu (nie ma go już w dzienniku albo nie pochodzi z Kuchni Live).")
 }
 
 class DaoDiaryReader(private val dao: BioDao, private val clock: () -> Long = System::currentTimeMillis) : DiaryReader {
@@ -78,6 +84,9 @@ class ProviderKitchenLlm(private val bridge: AiBridge, private val config: Confi
     override suspend fun complete(system: String, prompt: String): Result<String> {
         val cfg = config.config.value
         val provider = cfg.aiProvider
+        AiConfigCheck.problem(
+            hasPrimaryKey = config.getApiKey(provider).isNotBlank(), hasBackupKey = config.getApiKey(AiProvider.GROQ).isNotBlank(), modelName = cfg.activeModelName()
+        )?.let { return Result.failure(AiConfigException(it)) }
         val job = scope.async {
             bridge.completeBlocking(provider, cfg.activeModelName(), config.getApiKey(provider), config.getApiKey(AiProvider.GROQ), system, prompt, forceJson = !system.contains("STRESZCZENIE_ROZMOWY"))
         }

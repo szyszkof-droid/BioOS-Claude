@@ -3,6 +3,7 @@ package com.bioos.core.module
 import com.bioos.modules.body_eval.BodyEvalModule
 import com.bioos.modules.cardio_gps.CardioGpsModule
 import com.bioos.modules.checkin.CheckInModule
+import com.bioos.modules.kitchen.KitchenLiveModule
 import com.bioos.modules.nutrition.NutritionModule
 import com.bioos.modules.strength.StrengthModule
 import com.bioos.modules.today.TodayModule
@@ -14,6 +15,7 @@ object ModuleRegistry {
         StrengthModule(),
         CardioGpsModule(),
         NutritionModule(),
+        KitchenLiveModule(),
         BodyEvalModule(),
         CheckInModule()
     )

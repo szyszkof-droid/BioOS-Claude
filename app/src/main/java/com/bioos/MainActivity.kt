@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Kitchen
 import androidx.compose.material.icons.filled.BluetoothConnected
 import androidx.compose.material.icons.filled.BluetoothDisabled
 import androidx.compose.material.icons.automirrored.filled.BluetoothSearching
@@ -121,7 +122,22 @@ fun BioOsMainApp(app: BioOsApp) {
     LaunchedEffect(navTarget.value) {
         val id = navTarget.value ?: return@LaunchedEffect
         val idx = modules.indexOfFirst { it.id == id }
-        if (idx >= 0) selectedTab = idx else com.bioos.core.log.BioLog.e("Nie ma modułu o id „$id” (nawigacja)")
+        when {
+            idx >= 0 -> selectedTab = idx
+            id == "settings" -> selectedTab = modules.size + 1
+            id == "products" -> selectedTab = modules.size + 2
+            id.startsWith("products:new:") -> {
+                // ekran Produkty od razu w formularzu nowego produktu z kodem kreskowym (ten sam ViewModel co na ekranie Produkty)
+                var host: android.content.Context? = context
+                while (host is android.content.ContextWrapper && host !is androidx.activity.ComponentActivity) host = host.baseContext
+                (host as? androidx.activity.ComponentActivity)?.let { act ->
+                    androidx.lifecycle.ViewModelProvider(act, com.bioos.data.products.ProductsViewModel.Factory(app.productRepository))[com.bioos.data.products.ProductsViewModel::class.java]
+                        .newProduct(id.removePrefix("products:new:"))
+                }
+                selectedTab = modules.size + 2
+            }
+            else -> com.bioos.core.log.BioLog.e("Nie ma modułu o id „$id” (nawigacja)")
+        }
         navTarget.value = null
     }
 
@@ -194,19 +210,22 @@ fun BioOsMainApp(app: BioOsApp) {
             )
         },
         bottomBar = {
-            NavigationBar {
-                modules.forEachIndexed { idx, mod ->
-                    val icon = when (mod.id) {
+            val navItems = modules.map { mod ->
+                com.bioos.ui.nav.NavItem(
+                    mod.title,
+                    when (mod.id) {
                         "today" -> Icons.Default.WbSunny
                         "strength" -> Icons.Default.FitnessCenter
                         "cardio_gps" -> Icons.AutoMirrored.Filled.DirectionsRun
                         "nutrition" -> Icons.Default.Restaurant
+                        "kitchen" -> Icons.Default.Kitchen
                         "checkin" -> Icons.Default.Assessment
                         else -> Icons.Default.MonitorWeight
                     }
-                    NavigationBarItem(selected = selectedTab == idx, onClick = { selectedTab = idx }, icon = { Icon(icon, contentDescription = mod.title) }, label = { Text(mod.title) })
-                }
+                )
             }
+            // 7 zakładek: zwykły pasek, gdy zakładka ma ≥ 64 dp szerokości, inaczej pasek przewijany (pola dotykowe ≥ 48 dp)
+            com.bioos.ui.nav.BioBottomBar(navItems, selectedTab) { selectedTab = it }
         }
     ) { innerPadding ->
         Box(modifier = Modifier.padding(innerPadding)) {

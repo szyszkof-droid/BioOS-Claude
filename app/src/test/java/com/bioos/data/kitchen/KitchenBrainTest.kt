@@ -303,4 +303,32 @@ class KitchenBrainTest {
         val details = w.repo().messages(id).last { it.role == ChatRole.ASSISTANT }.detailsJson!!
         assertTrue(details, "pytanie domownika" in details && "Dodałem do szkicu" in details && "\"fallback\":false" in details)
     }
+
+    @Test fun `wynik tury niesie strukturalne wyniki akcji, surowa odpowiedz i liczbe usunietych fragmentow`() = runBlocking {
+        val w = World(); val brain = w.newBrain(); val id = w.newConversation()
+        val raw = json("To około 450 kcal.", listOf(act("dodaj_skladnik", """{"produkt":"mleko","gramy":200}""")))
+        w.llm.reply(raw)
+        val r = brain.send(id, "200 g mleka")
+        assertEquals(listOf(raw), r.rawResponses); assertEquals(1, r.numbersRemoved)
+        val line = r.actions.single()
+        assertTrue(line.result is ToolResult.Ambiguous); assertTrue(line.call is com.bioos.domain.kitchen.ToolCall.AddIngredient)
+        assertNull(r.errorKind)
+    }
+
+    @Test fun `zly format - surowe odpowiedzi z obu prob i flaga reguly z kodu`() = runBlocking {
+        val w = World(); val brain = w.newBrain(); val id = w.newConversation()
+        w.llm.reply("śmieci 1"); w.llm.reply("śmieci 2")
+        val r = brain.send(id, "100 g ryżu")
+        assertTrue(r.usedFallback); assertEquals(listOf("śmieci 1", "śmieci 2"), r.rawResponses)
+    }
+
+    @Test fun `brak klucza lub modelu to blad CONFIG, a siec to blad NETWORK`() = runBlocking {
+        val w = World(); val brain = w.newBrain(); val id = w.newConversation()
+        w.llm.custom { _, _ -> Result.failure(com.bioos.domain.kitchen.AiConfigException("Brak klucza API dostawcy AI. Wpisz go w Ustawieniach.")) }
+        val cfg = brain.send(id, "100 g ryżu")
+        assertEquals(ErrorKind.CONFIG, cfg.errorKind); assertTrue(cfg.error!!, "Ustawieniach" in cfg.error!!)
+        w.llm.fail("timeout")
+        assertEquals(ErrorKind.NETWORK, brain.retryLast(id).errorKind)
+        assertEquals(1, w.repo().messages(id).size) // jedna wiadomość użytkownika, bez dubli
+    }
 }

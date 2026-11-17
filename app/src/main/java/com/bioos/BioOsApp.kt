@@ -71,6 +71,20 @@ class BioOsApp : Application() {
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    // ---- Kuchnia Live (tekst): rozmowy w Room, mózg z narzędziami; model, klucz i dostawca z Ustawień użytkownika ----
+    val kitchenRepository: com.bioos.data.kitchen.KitchenRepository by lazy {
+        com.bioos.data.kitchen.KitchenRepository(com.bioos.data.kitchen.RoomKitchenStore(database.bioDao()))
+    }
+    val kitchenBrain: com.bioos.data.kitchen.KitchenBrain by lazy {
+        val dao = database.bioDao()
+        com.bioos.data.kitchen.KitchenWiring.create(
+            llm = com.bioos.data.kitchen.ProviderKitchenLlm(aiBridge, configRepository),
+            repo = kitchenRepository, productStore = com.bioos.data.products.RoomProductStore(dao), productRepo = productRepository,
+            dishService = dishService, dao = dao,
+            exclusions = { com.bioos.domain.kitchen.ProfileExclusions.of((profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile) }
+        )
+    }
+
     // Kroki i synchronizacja posiłków żyją w procesie aplikacji — nie potrzebują serwisu pierwszoplanowego.
     private var stepManager: StepCounterManager? = null
     private val aiBridge by lazy { AiBridge.create(configRepository) }

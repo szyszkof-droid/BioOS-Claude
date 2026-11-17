@@ -5,6 +5,7 @@ import com.bioos.domain.dishes.MealType
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -159,14 +160,14 @@ class KitchenToolExecutorTest {
         assertTrue(e.writer.meals.isEmpty())
     }
 
-    @Test fun `potwierdzenie z UI zapisuje posilek z typem i gramami, czysci szkic i prosbe`() = runBlocking {
+    @Test fun `potwierdzenie z UI zapisuje posilek z typem i gramami, szkic zostaje, prosba wygasa`() = runBlocking {
         val e = withDraft()
         val ask = e.executor.execute(ToolCall.SaveMeal(MealType.BREAKFAST, 150.0, null)) as ToolResult.NeedsConfirmation
         val done = e.executor.confirm(ask.pending)
         assertTrue(done is ToolResult.Committed)
         val w = e.writer.meals.single()
         assertEquals(MealType.BREAKFAST, w.type); assertEquals(150.0, w.eaten!!, 0.0); assertEquals("Jajka z ryżem", w.name)
-        assertEquals(KitchenDraft(), e.drafts.draft); assertNull(e.executor.pending())
+        assertEquals(2, e.drafts.draft.ingredients.size); assertNull(e.executor.pending()) // szkic NIE jest czyszczony po zapisie
         assertTrue(e.executor.confirm(ask.pending) is ToolResult.Rejected) // drugi raz tej samej prośby nie zapisze
         assertEquals(1, e.writer.meals.size)
     }
@@ -251,5 +252,93 @@ class KitchenToolExecutorTest {
         assertTrue(e.executor.execute(ToolCall.SetDraft(null, null, 0)) is ToolResult.Rejected)
         assertTrue(e.executor.execute(ToolCall.SetDraft(null, null, 51)) is ToolResult.Rejected)
         assertEquals("Omlet", e.drafts.draft.name)
+    }
+
+    // ---------- po zapisie: stan, brak podwojnego zapisu, cofniecie, nowy szkic ----------
+
+    private suspend fun saveLunch(e: Kit.Env) {
+        val ask = e.executor.execute(ToolCall.SaveMeal(MealType.LUNCH, null, null)) as ToolResult.NeedsConfirmation
+        assertTrue(e.executor.confirm(ask.pending) is ToolResult.Committed)
+    }
+
+    @Test fun `po zapisie posilek jest oznaczony jako zapisany, a drugi zapis tego samego szkicu jest odrzucony`() = runBlocking {
+        val e = withDraft()
+        assertNull(e.executor.savedMealState())
+        saveLunch(e)
+        val st = e.executor.savedMealState()!!
+        assertEquals(MealType.LUNCH, st.info.mealType); assertTrue(st.matchesDraft)
+        val again = e.executor.execute(ToolCall.SaveMeal(MealType.DINNER, null, null)) as ToolResult.Rejected
+        assertTrue(again.message, "już zapisany" in again.message)
+        assertEquals(1, e.writer.meals.size)
+    }
+
+    @Test fun `zmiana szkicu po zapisie pozwala zapisac kolejny posilek, a stary zapis da sie jeszcze cofnac`() = runBlocking {
+        val e = withDraft()
+        saveLunch(e)
+        e.executor.execute(ToolCall.ChangeAmount("jajka", grams(50.0)))
+        assertFalse(e.executor.savedMealState()!!.matchesDraft)
+        assertTrue(e.executor.execute(ToolCall.SaveMeal(MealType.SNACK, null, null)) is ToolResult.NeedsConfirmation)
+    }
+
+    @Test fun `cofniecie ostatniego zapisu usuwa wpis przez writera i odblokowuje zapis`() = runBlocking {
+        val e = withDraft()
+        saveLunch(e)
+        assertTrue(e.executor.undoLastMeal() is ToolResult.Ok)
+        assertEquals(listOf(1L), e.writer.undone); assertTrue(e.writer.meals.isEmpty())
+        assertNull(e.executor.savedMealState())
+        assertTrue(e.executor.execute(ToolCall.SaveMeal(MealType.LUNCH, null, null)) is ToolResult.NeedsConfirmation) // znów można zapisać
+        assertTrue(e.executor.undoLastMeal() is ToolResult.Rejected) // nie ma czego cofać (druga prośba nie została jeszcze potwierdzona)
+    }
+
+    @Test fun `cofniecie bez zapisu albo przy bledzie writera - odrzucone, nic nie znika`() = runBlocking {
+        val e = withDraft()
+        assertTrue(e.executor.undoLastMeal() is ToolResult.Rejected)
+        saveLunch(e)
+        e.writer.ok = false
+        assertTrue(e.executor.undoLastMeal() is ToolResult.Rejected)
+        assertNotNull(e.executor.savedMealState()) // zapis nadal uznany za istniejący
+        assertEquals(1, e.writer.meals.size)
+    }
+
+    @Test fun `nowy szkic czyści szkic i prosbe, zapis w dzienniku zostaje do cofniecia`() = runBlocking {
+        val e = withDraft()
+        saveLunch(e)
+        e.executor.execute(ToolCall.SaveDish("Jajka z ryżem")) // prośba oczekuje
+        assertTrue(e.executor.newDraft() is ToolResult.Ok)
+        assertEquals(KitchenDraft(), e.drafts.draft); assertNull(e.executor.pending())
+        assertEquals(1, e.writer.meals.size)
+        assertNotNull(e.executor.savedMealState()); assertFalse(e.executor.savedMealState()!!.matchesDraft)
+        assertTrue(e.executor.undoLastMeal() is ToolResult.Ok)
+    }
+
+    @Test fun `zapis dania po zapisie posilku nadal dziala`() = runBlocking {
+        val e = withDraft()
+        saveLunch(e)
+        val ask = e.executor.execute(ToolCall.SaveDish("Jajka z ryżem")) as ToolResult.NeedsConfirmation
+        assertTrue(e.executor.confirm(ask.pending) is ToolResult.Committed)
+        assertEquals(listOf("Jajka z ryżem"), e.writer.dishes)
+    }
+
+    // ---------- wybor z listy (id produktu z UI) ----------
+
+    @Test fun `wybor kandydata po id dodaje dokladnie ten produkt, a wykluczony i nieistniejacy nie`() = runBlocking {
+        val e = Kit.Env()
+        assertTrue(e.executor.execute(ToolCall.AddIngredient("mleko", grams(200.0), productId = 9L)) is ToolResult.Ok)
+        assertEquals(listOf(9L to 200.0), e.drafts.draft.ingredients.map { it.productId to it.grams })
+        // produkt o wskazanym id już nie istnieje: traktowany jak nieznany (trafia do szkicu jako NIEZNANY z podaną nazwą, bez wartości)
+        assertTrue(e.executor.execute(ToolCall.AddIngredient("cokolwiek", grams(10.0), productId = 999L)) is ToolResult.UnknownProduct)
+        assertEquals(listOf<Long?>(9L, null), e.drafts.draft.ingredients.map { it.productId })
+        e.exclusions = listOf(FoodExclusion("nie jem", "mleko"))
+        assertTrue(e.executor.execute(ToolCall.AddIngredient("mleko", grams(10.0), productId = 8L)) is ToolResult.Excluded)
+        assertEquals(2, e.drafts.draft.ingredients.size)
+    }
+
+    @Test fun `waga sztuki po id produktu i zamiana na wskazany produkt`() = runBlocking {
+        val e = Kit.Env()
+        assertTrue(e.executor.execute(ToolCall.SetPieceWeight("jajka", 55.0, productId = 1L)) is ToolResult.Ok)
+        assertEquals(55.0, e.catalog.products.first { it.id == 1L }.pieceWeightG!!, 0.0)
+        e.executor.execute(ToolCall.AddIngredient("jajka", grams(100.0)))
+        val r = e.executor.execute(ToolCall.ReplaceIngredient("jajka", "mleko", grams(100.0), apply = true, newProductId = 8L)) as ToolResult.Simulated
+        assertTrue(r.applied); assertEquals(8L, e.drafts.draft.ingredients.single().productId)
     }
 }

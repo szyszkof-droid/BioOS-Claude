@@ -16,6 +16,7 @@ import com.bioos.domain.dishes.PortionCalc
 import com.bioos.domain.dishes.PortionResult
 import com.bioos.domain.dishes.StoredDish
 import com.bioos.domain.nutrition.DayKeys
+import com.bioos.domain.nutrition.EstimateSource
 import kotlin.math.roundToInt
 
 /** Magazyn dań i dziennika (Room w aplikacji, atrapa w testach). */
@@ -24,6 +25,8 @@ interface DishStore {
     suspend fun insertDish(dish: SavedDishEntity): Long
     suspend fun updateDish(dish: SavedDishEntity)
     suspend fun insertLog(log: NutritionLogEntity): Long
+    suspend fun getLog(id: Long): NutritionLogEntity?
+    suspend fun deleteLog(id: Long)
 }
 
 class RoomDishStore(private val dao: BioDao) : DishStore {
@@ -31,6 +34,8 @@ class RoomDishStore(private val dao: BioDao) : DishStore {
     override suspend fun insertDish(dish: SavedDishEntity) = dao.insertSavedDish(dish)
     override suspend fun updateDish(dish: SavedDishEntity) = dao.updateSavedDish(dish)
     override suspend fun insertLog(log: NutritionLogEntity) = dao.insertNutritionLog(log)
+    override suspend fun getLog(id: Long) = dao.getNutritionLog(id)
+    override suspend fun deleteLog(id: Long) = dao.deleteNutritionLog(id)
 }
 
 /** Danie z odwołaniami do produktów (zanim wartości zostaną pobrane z bazy produktów). */
@@ -101,6 +106,17 @@ class DishService(
                 log(stored, PortionSpec.Grams(eatenGrams ?: stored.weightG.toDouble()), mealType)
             }
         }
+
+    /**
+     * Cofnięcie zapisu: usuwa wpis dziennika [logId], ale TYLKO taki, który powstał z silnika dań (źródło `DATABASE`) — nie rusza wpisów
+     * wpisanych ręcznie ani szacunków AI. Zwraca false, gdy wpisu nie ma albo nie wolno go cofnąć.
+     */
+    suspend fun undoLog(logId: Long): Boolean {
+        val log = dishes.getLog(logId) ?: return false
+        if (log.estimateSource != EstimateSource.DATABASE) return false
+        dishes.deleteLog(logId)
+        return true
+    }
 
     private suspend fun log(stored: StoredDish, portion: PortionSpec, mealType: MealType?): LogMealResult {
         val result = when (portion) {
