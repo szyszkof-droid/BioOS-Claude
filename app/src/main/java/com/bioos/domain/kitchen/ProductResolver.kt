@@ -1,0 +1,31 @@
+package com.bioos.domain.kitchen
+
+import com.bioos.domain.products.ProductData
+import com.bioos.domain.products.ProductSearch
+
+sealed class Resolution {
+    data class Resolved(val product: ProductData) : Resolution()
+    /** Kilka podobnie dobrych trafień — asystent PYTA, który produkt. */
+    data class Ambiguous(val candidates: List<ProductData>) : Resolution()
+    /** Brak w bazie — „nieznany”, bez zgadywania (podpowiedź: skan kodu albo etykieta). */
+    object Unknown : Resolution()
+    data class Excluded(val name: String, val exclusion: FoodExclusion) : Resolution()
+}
+
+/** Zamiana nazwy z rozmowy na produkt z bazy użytkownika, z filtrem wykluczeń z Profilu. */
+object ProductResolver {
+    /** Różnica ocen, od której zwycięzca jest „wyraźny” i nie pytamy. */
+    const val CLEAR_WIN_MARGIN = 0.15
+    const val MAX_CANDIDATES = 5
+
+    fun resolve(query: String, products: List<ProductData>, exclusions: List<FoodExclusion>): Resolution {
+        ExclusionFilter.matchName(query, exclusions)?.let { return Resolution.Excluded(query, it) }
+        val hits = ProductSearch.search(query, products, limit = 8)
+        if (hits.isEmpty()) return Resolution.Unknown
+        val allowed = hits.filter { ExclusionFilter.matchProduct(it.product, exclusions) == null }
+        if (allowed.isEmpty()) return Resolution.Excluded(hits.first().product.displayName, ExclusionFilter.matchProduct(hits.first().product, exclusions)!!)
+        val top = allowed.first()
+        if (allowed.size == 1 || top.score - allowed[1].score >= CLEAR_WIN_MARGIN) return Resolution.Resolved(top.product)
+        return Resolution.Ambiguous(allowed.filter { top.score - it.score < CLEAR_WIN_MARGIN }.take(MAX_CANDIDATES).map { it.product })
+    }
+}

@@ -1,0 +1,111 @@
+package com.bioos.domain.kitchen
+
+import com.bioos.domain.dishes.MealType
+import com.bioos.domain.products.PolishText
+import org.json.JSONObject
+
+/** Ilość składnika: gramy albo sztuki (sztuki przelicza kod z wagi sztuki zapisanej przy produkcie — model niczego nie przelicza). */
+data class Quantity(val grams: Double? = null, val pieces: Double? = null) {
+    val isGiven: Boolean get() = grams != null || pieces != null
+}
+
+/** Polecenie od modelu (albo, później, od silnika głosowego z natywnym wywoływaniem narzędzi). */
+sealed class ToolCall {
+    data class SearchProduct(val query: String) : ToolCall()
+    data class AddIngredient(val product: String, val quantity: Quantity) : ToolCall()
+    data class RemoveIngredient(val target: String) : ToolCall()
+    data class ChangeAmount(val target: String, val quantity: Quantity) : ToolCall()
+    /** Symulacja „co jeśli”; [apply] = true dopiero po poleceniu użytkownika („zrób tak”). */
+    data class ReplaceIngredient(val target: String, val newProduct: String, val quantity: Quantity, val apply: Boolean) : ToolCall()
+    data class SetPieceWeight(val product: String, val grams: Double) : ToolCall()
+    data class SetDraft(val name: String?, val cookedWeightG: Double?, val portions: Int?) : ToolCall()
+    /** Zapis dania wymaga potwierdzenia użytkownika — to polecenie tylko go o nie prosi. */
+    data class SaveDish(val name: String?) : ToolCall()
+    /** Zapis posiłku do dziennika wymaga potwierdzenia użytkownika — to polecenie tylko go o nie prosi. */
+    data class SaveMeal(val mealType: MealType, val eatenGrams: Double?, val eatenPortions: Double?) : ToolCall()
+    object ShowDaySums : ToolCall()
+}
+
+sealed class ParsedCall {
+    data class Ok(val call: ToolCall) : ParsedCall()
+    data class Invalid(val name: String, val reason: String) : ParsedCall()
+}
+
+/** Opis narzędzia (dla promptu; później także dla natywnego function calling). */
+data class ToolSpec(val name: String, val description: String, val params: String)
+
+object ToolSpecs {
+    val ALL: List<ToolSpec> = listOf(
+        ToolSpec("szukaj_produktu", "Szuka produktu w bazie użytkownika (bez liczb odżywczych).", "zapytanie"),
+        ToolSpec("dodaj_skladnik", "Dodaje składnik do szkicu dania. Podaj gramy ALBO sztuki.", "produkt, gramy?, sztuki?"),
+        ToolSpec("usun_skladnik", "Usuwa składnik ze szkicu (nazwa albo numer z listy).", "skladnik"),
+        ToolSpec("zmien_ilosc", "Zmienia ilość składnika w szkicu.", "skladnik, gramy?, sztuki?"),
+        ToolSpec("podmien_skladnik", "Symuluje zamianę składnika i zwraca różnicę liczoną przez aplikację; zastosuj=true tylko gdy użytkownik zdecydował.", "skladnik, nowy_produkt, gramy?, sztuki?, zastosuj?"),
+        ToolSpec("ustaw_wage_sztuki", "Zapisuje przy produkcie wagę jednej sztuki, gdy użytkownik ją podał.", "produkt, gramy"),
+        ToolSpec("ustaw_szkic", "Ustawia nazwę szkicu, wagę gotowego dania i liczbę porcji.", "nazwa?, waga_gotowego_dania_g?, porcje?"),
+        ToolSpec("zapisz_danie", "Prosi użytkownika o potwierdzenie zapisu dania (nie zapisuje samo).", "nazwa?"),
+        ToolSpec("zapisz_posilek", "Prosi użytkownika o potwierdzenie zapisu posiłku do dziennika (nie zapisuje samo).", "typ: sniadanie|obiad|kolacja|przekaska, zjedzone_gramy?, zjedzone_porcje?"),
+        ToolSpec("pokaz_sumy_dnia", "Pokazuje dzisiejsze sumy z dziennika.", "")
+    )
+}
+
+/** Zamiana nazwy narzędzia i argumentów (JSON) na [ToolCall] z walidacją; nazwy z polskimi znakami i bez są równoważne. */
+object ToolCallParser {
+    private fun norm(s: String) = PolishText.fold(s).trim().replace(' ', '_')
+
+    fun parse(rawName: String, args: JSONObject?): ParsedCall {
+        val name = norm(rawName)
+        val a = args ?: JSONObject()
+        fun str(vararg keys: String): String? = keys.firstNotNullOfOrNull { k ->
+            a.keys().asSequence().firstOrNull { norm(it) == k }?.let { key -> if (a.isNull(key)) null else a.optString(key).trim().ifEmpty { null } }
+        }
+        fun num(vararg keys: String): Double? = keys.firstNotNullOfOrNull { k ->
+            a.keys().asSequence().firstOrNull { norm(it) == k }?.let { key ->
+                if (a.isNull(key)) null else a.optString(key).replace(',', '.').trim().toDoubleOrNull()?.takeIf { it.isFinite() }
+            }
+        }
+        fun bool(k: String): Boolean = a.keys().asSequence().firstOrNull { norm(it) == k }?.let { a.optBoolean(it, false) } ?: false
+        fun qty() = Quantity(num("gramy", "gram", "g"), num("sztuki", "sztuk", "ilosc_sztuk"))
+        fun bad(reason: String) = ParsedCall.Invalid(rawName, reason)
+
+        return when (name) {
+            "szukaj_produktu" -> str("zapytanie", "produkt", "nazwa")?.let { ParsedCall.Ok(ToolCall.SearchProduct(it)) } ?: bad("brak pola „zapytanie”")
+            "dodaj_skladnik" -> {
+                val p = str("produkt", "nazwa", "skladnik") ?: return bad("brak pola „produkt”")
+                ParsedCall.Ok(ToolCall.AddIngredient(p, qty()))
+            }
+            "usun_skladnik" -> str("skladnik", "produkt", "numer")?.let { ParsedCall.Ok(ToolCall.RemoveIngredient(it)) } ?: bad("brak pola „skladnik”")
+            "zmien_ilosc" -> {
+                val t = str("skladnik", "produkt", "numer") ?: return bad("brak pola „skladnik”")
+                ParsedCall.Ok(ToolCall.ChangeAmount(t, qty()))
+            }
+            "podmien_skladnik" -> {
+                val t = str("skladnik", "stary_produkt") ?: return bad("brak pola „skladnik”")
+                val n = str("nowy_produkt", "produkt", "na") ?: return bad("brak pola „nowy_produkt”")
+                ParsedCall.Ok(ToolCall.ReplaceIngredient(t, n, qty(), bool("zastosuj")))
+            }
+            "ustaw_wage_sztuki" -> {
+                val p = str("produkt", "nazwa") ?: return bad("brak pola „produkt”")
+                val g = num("gramy", "gram", "g", "waga") ?: return bad("brak pola „gramy”")
+                ParsedCall.Ok(ToolCall.SetPieceWeight(p, g))
+            }
+            "ustaw_szkic" -> ParsedCall.Ok(ToolCall.SetDraft(str("nazwa"), num("waga_gotowego_dania_g", "waga_gotowego_dania", "waga_gotowego"), num("porcje", "porcji")?.toInt()))
+            "zapisz_danie" -> ParsedCall.Ok(ToolCall.SaveDish(str("nazwa")))
+            "zapisz_posilek" -> {
+                val raw = str("typ", "typ_posilku") ?: return bad("brak pola „typ” (sniadanie, obiad, kolacja, przekaska)")
+                val type = mealTypeOf(raw) ?: return bad("nieznany typ posiłku „$raw”")
+                ParsedCall.Ok(ToolCall.SaveMeal(type, num("zjedzone_gramy", "gramy"), num("zjedzone_porcje", "porcje")))
+            }
+            "pokaz_sumy_dnia" -> ParsedCall.Ok(ToolCall.ShowDaySums)
+            else -> bad("nieznane narzędzie")
+        }
+    }
+
+    fun mealTypeOf(raw: String): MealType? = when (norm(raw)) {
+        "sniadanie", "breakfast" -> MealType.BREAKFAST
+        "obiad", "lunch" -> MealType.LUNCH
+        "kolacja", "dinner" -> MealType.DINNER
+        "przekaska", "snack", "podwieczorek" -> MealType.SNACK
+        else -> null
+    }
+}
