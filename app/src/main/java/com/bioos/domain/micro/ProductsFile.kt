@@ -42,7 +42,7 @@ object ProductsFile {
         val o = JSONObject()
         o.put("name", p.name); p.brand?.let { o.put("brand", it) }; p.barcode?.let { o.put("barcode", it) }
         o.put("aliases", JSONArray(p.aliases)); o.put("source", p.source); o.put("confirmed", p.confirmed)
-        p.pieceWeightG?.let { o.put("pieceWeightG", it) }; o.put("pieceWeightDefault", p.pieceWeightDefault); o.put("pieceWeightAi", p.pieceWeightAi)
+        p.pieceWeightG?.let { o.put("pieceWeightG", it) }; o.put("pieceWeightDefault", p.pieceWeightDefault); o.put("pieceWeightAi", p.pieceWeightAi); if (p.portionBased) { o.put("portionBased", true); p.portionLabel?.let { o.put("portionLabel", it) } }
         o.put("nutrients", JSONObject().put("kcal", p.nutrients.kcal).put("proteinG", p.nutrients.proteinG).put("fatG", p.nutrients.fatG).put("carbsG", p.nutrients.carbsG))
         val micro = JSONObject()
         for (s in MicroProfile.slots(p)) {
@@ -103,7 +103,8 @@ object ProductsFile {
             aliases = aliases, nutrients = nutrients, source = o.optString("source").ifBlank { com.bioos.domain.products.ProductSource.OWN },
             confirmed = o.optBoolean("confirmed", true),
             pieceWeightG = if (o.has("pieceWeightG") && !o.isNull("pieceWeightG")) o.optDouble("pieceWeightG").takeIf { it.isFinite() } else null,
-            pieceWeightDefault = o.optBoolean("pieceWeightDefault", false), pieceWeightAi = o.optBoolean("pieceWeightAi", false), micro = micro
+            pieceWeightDefault = o.optBoolean("pieceWeightDefault", false), pieceWeightAi = o.optBoolean("pieceWeightAi", false), micro = micro,
+            portionBased = o.optBoolean("portionBased", false), portionLabel = o.optString("portionLabel").takeIf { it.isNotBlank() }
         )
     }
 }

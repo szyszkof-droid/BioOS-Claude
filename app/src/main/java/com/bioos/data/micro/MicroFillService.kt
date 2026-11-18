@@ -71,7 +71,7 @@ class MicroFillService(
 
     /** Produkty z brakami mikro, których jeszcze nie próbowano (to przetworzy [fillAll]). */
     suspend fun pending(): List<ProductData> =
-        store.observeAll().first().filter { MicroProfile.missing(it).isNotEmpty() && log.get(cacheKey(it)) == null }
+        store.observeAll().first().filter { !it.portionBased && MicroProfile.missing(it).isNotEmpty() && log.get(cacheKey(it)) == null }
 
     suspend fun estimateBatch(): BatchEstimate {
         val list = pending()

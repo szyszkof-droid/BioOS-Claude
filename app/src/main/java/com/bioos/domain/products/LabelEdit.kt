@@ -36,6 +36,7 @@ data class LabelEdit(
     val texts: Map<LabelField, String> = emptyMap(),
     val touched: Set<LabelField> = emptySet(),
     val name: String = "", val brand: String = "", val barcode: String = "", val pieceWeight: String = "",
+    val portionLabel: String = "", val portionLabelTouched: Boolean = false,
     val nameTouched: Boolean = false, val brandTouched: Boolean = false, val barcodeTouched: Boolean = false, val pieceTouched: Boolean = false,
     val checkedWithPackage: Boolean = false
 ) {
@@ -57,9 +58,10 @@ data class LabelEdit(
         val newName = if (nameTouched) name else (startName.ifBlank { m.name.orEmpty() })
         val newBrand = if (brandTouched) brand else m.brand.orEmpty()
         val newCode = if (barcodeTouched) barcode else (m.barcode ?: startBarcode)
+        val newPortionLabel = if (portionLabelTouched) portionLabel else m.portionLabel.orEmpty()
         val newPiece = if (pieceTouched) pieceWeight else (m.pieceG?.let { fmt(it) } ?: "")
-        val changed = t != texts || newName != name || newBrand != brand || newCode != barcode
-        return copy(texts = t, name = newName, brand = newBrand, barcode = newCode, pieceWeight = newPiece, checkedWithPackage = if (changed) false else checkedWithPackage)
+        val changed = t != texts || newName != name || newBrand != brand || newCode != barcode || newPortionLabel != portionLabel
+        return copy(texts = t, name = newName, brand = newBrand, barcode = newCode, pieceWeight = newPiece, portionLabel = newPortionLabel, checkedWithPackage = if (changed) false else checkedWithPackage)
     }
 
     fun set(f: LabelField, text: String) = copy(texts = texts + (f to text), touched = touched + f, checkedWithPackage = false)
@@ -67,6 +69,7 @@ data class LabelEdit(
     fun withName(v: String) = copy(name = v, nameTouched = true, checkedWithPackage = false)
     fun withBrand(v: String) = copy(brand = v, brandTouched = true, checkedWithPackage = false)
     fun withBarcode(v: String) = copy(barcode = v, barcodeTouched = true, checkedWithPackage = false)
+    fun withPortionLabel(v: String) = copy(portionLabel = v, portionLabelTouched = true, checkedWithPackage = false)
     fun withPiece(v: String) = copy(pieceWeight = v, pieceTouched = true, checkedWithPackage = false)
     fun withChecked(c: Boolean) = copy(checkedWithPackage = c)
 
@@ -83,10 +86,9 @@ data class LabelEdit(
     /** Budowa produktu — wymaga zaznaczenia „sprawdzone z opakowaniem”; bez niego nic nie powstaje. */
     fun build(m: MergedLabel, nowMs: Long = 0L): LabelBuild {
         if (!checkedWithPackage) return LabelBuild.Errors(listOf("Potwierdź, że liczby są sprawdzone z opakowaniem — bez tego nie zapiszę produktu."))
-        if (m.portionMode) return LabelBuild.Errors(listOf("Produkt liczony w porcjach — zapis tego trybu jest w następnym kroku."))
         val bad = badFields()
         if (bad.isNotEmpty()) return LabelBuild.Errors(bad.map { "${it.label}: „${texts[it]}” nie jest liczbą." })
         val piece = pieceWeight.takeIf { it.isNotBlank() }?.let { parse(it) ?: return LabelBuild.Errors(listOf("Waga sztuki: „$pieceWeight” nie jest liczbą.")) }
-        return LabelProductBuilder.build(name, brand, barcode, piece, values(), confidence(m), m.conflicts.keys, nowMs)
+        return LabelProductBuilder.build(name, brand, barcode, piece, values(), confidence(m), m.conflicts.keys, nowMs, portionBased = m.portionMode, portionLabel = portionLabel)
     }
 }

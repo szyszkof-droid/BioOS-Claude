@@ -303,6 +303,12 @@ object MigrationSql {
 
     /** 22 → 23: `products.pieceWeightDefault` (waga sztuki domyślna z USDA). Definicja identyczna z `23.json`. */
     /** 23 → 24: `products.pieceWeightAi` (waga sztuki z szacunku AI). Definicja identyczna z `24.json`. */
+    /** 30 → 31: produkty liczone w porcjach (suplementy). Definicja identyczna z `31.json`. */
+    val V30_TO_V31: List<String> = listOf(
+        "ALTER TABLE `products` ADD COLUMN `portionBased` INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE `products` ADD COLUMN `portionLabel` TEXT"
+    )
+
     val V29_TO_V30: List<String> = listOf(
         "ALTER TABLE `products` ADD COLUMN `cupG` REAL",
         "ALTER TABLE `products` ADD COLUMN `tbspG` REAL",

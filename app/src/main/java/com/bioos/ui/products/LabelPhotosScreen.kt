@@ -285,14 +285,23 @@ fun LabelPhotosScreen(repo: ProductRepository, configRepo: ConfigRepository, sta
                 OutlinedTextField(edit.barcode, { edit = edit.withBarcode(it) }, label = { Text("Kod kreskowy (zapisany przy produkcie)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
                 if (ui.merged.barcodeConflict.isNotEmpty()) Text("Zdjęcia mają różne kody: ${ui.merged.barcodeConflict.joinToString()} — wybierz właściwy.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 ui.merged.portionG?.let { Text("Waga porcji z etykiety: ${LabelEdit.fmt(it)} g" + (ui.merged.packageG?.let { p -> " • opakowanie: ${LabelEdit.fmt(p)} g" } ?: ""), style = MaterialTheme.typography.bodySmall) }
-                OutlinedTextField(edit.pieceWeight, { edit = edit.withPiece(it) }, label = { Text("Waga sztuki / porcji (g, opcjonalnie)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                if (ui.merged.portionMode) {
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Produkt liczony w porcjach", style = MaterialTheme.typography.titleSmall)
+                            Text("Etykieta podaje wartości tylko NA PORCJĘ i nie ma wagi porcji, więc nie przeliczam na 100 g. W dzienniku wpiszesz liczbę porcji (np. 1 saszetka).", style = MaterialTheme.typography.bodySmall)
+                            OutlinedTextField(edit.portionLabel, { edit = edit.withPortionLabel(it) }, label = { Text("Co to jest 1 porcja (np. 1 saszetka (8 tabletek))") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+                if (!ui.merged.portionMode) OutlinedTextField(edit.pieceWeight, { edit = edit.withPiece(it) }, label = { Text("Waga sztuki / porcji (g, opcjonalnie)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
 
                 for (f in LabelField.values()) {
                     val merged = ui.merged.values[f]; val conflict = ui.merged.conflicts[f]
                     if (merged == null && conflict == null && !f.required && f !in edit.touched) continue
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         OutlinedTextField(
-                            edit.texts[f].orEmpty(), { edit = edit.set(f, it) }, label = { Text("${f.label} (${f.unit} na 100 g)${if (f.required) " *" else ""}") }, singleLine = true,
+                            edit.texts[f].orEmpty(), { edit = edit.set(f, it) }, label = { Text("${f.label} (${f.unit} ${if (ui.merged.portionMode) "na porcję" else "na 100 g"})${if (f.required) " *" else ""}") }, singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth()
                         )
                         val tag = when {

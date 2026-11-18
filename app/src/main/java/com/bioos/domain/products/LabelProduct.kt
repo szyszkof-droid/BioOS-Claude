@@ -13,11 +13,16 @@ sealed class LabelBuild {
 object LabelProductBuilder {
     fun build(
         name: String, brand: String, barcode: String, pieceWeightG: Double?,
-        values: Map<LabelField, Double?>, confidence: Map<LabelField, MicroConfidence>, conflicts: Set<LabelField> = emptySet(), nowMs: Long = 0L
+        values: Map<LabelField, Double?>, confidence: Map<LabelField, MicroConfidence>, conflicts: Set<LabelField> = emptySet(), nowMs: Long = 0L,
+        portionBased: Boolean = false, portionLabel: String = ""
     ): LabelBuild {
         val issues = LabelChecks.check(values, conflicts)
         if (name.trim().length < 2) return LabelBuild.Errors(issues.errors + "Podaj nazwę produktu (min. 2 znaki).")
-        if (!issues.ok) return LabelBuild.Errors(issues.errors)
+        if (!issues.ok) {
+            val hint = if (portionBased && issues.errors.any { it.startsWith("Brak:") }) listOf("W produkcie liczonym w porcjach wpisz 0 przy polach, których etykieta nie podaje (np. białko, węglowodany) — tylko jeśli etykieta faktycznie ich nie ma.") else emptyList()
+            return LabelBuild.Errors(issues.errors + hint)
+        }
+        if (portionBased && portionLabel.isBlank()) return LabelBuild.Errors(listOf("Podaj etykietę porcji (np. „1 saszetka (8 tabletek)”) — bez niej nie wiadomo, co oznacza „1 porcja”."))
         fun v(f: LabelField) = values[f]
         val n = Nutrients100(
             kcal = v(LabelField.KCAL)!!, proteinG = v(LabelField.PROTEIN)!!, fatG = v(LabelField.FAT)!!, carbsG = v(LabelField.CARBS)!!,
@@ -36,7 +41,8 @@ object LabelProductBuilder {
         ProductValidation.pieceWeightError(pieceWeightG)?.let { return LabelBuild.Errors(listOf(it)) }
         val p = ProductData(
             name = name.trim(), brand = brand.trim().takeIf { it.isNotEmpty() }, barcode = barcode.trim().takeIf { it.isNotEmpty() },
-            nutrients = n, source = ProductSource.LABEL_PHOTO, confirmed = true, pieceWeightG = pieceWeightG, micro = micro
+            nutrients = n, source = ProductSource.LABEL_PHOTO, confirmed = true, pieceWeightG = if (portionBased) null else pieceWeightG, micro = micro,
+            portionBased = portionBased, portionLabel = if (portionBased) portionLabel.trim() else null
         )
         return LabelBuild.Ok(p, (issues.warnings + check.warnings).distinct())
     }

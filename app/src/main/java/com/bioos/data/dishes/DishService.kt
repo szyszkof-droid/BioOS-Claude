@@ -100,6 +100,33 @@ class DishService(
         return log(DishMapper.toStored(entity), portion, mealType, dishId)
     }
 
+    /**
+     * „Zjadłem 1 saszetkę” — produkt liczony w porcjach (suplement): wpis do dziennika = liczba porcji × wartości na jedną porcję (kcal, makro, mikro, flagi braków jak przy daniach).
+     * Wartości na porcję żyją w kolumnach produktu (bez wagi i bez przeliczania na 100 g); silnik dań liczy je jako „100 jednostek = 1 porcja” tylko wewnętrznie.
+     */
+    suspend fun logProductPortions(productId: Long, count: Double, mealType: MealType?): LogMealResult {
+        val p = products.get(productId) ?: return LogMealResult.Rejected("Nie ma już takiego produktu (został usunięty).")
+        if (!p.portionBased) return LogMealResult.Rejected("„${p.displayName}” jest liczony w gramach — dodaj go przez dania albo Kuchnię.")
+        if (!count.isFinite() || count <= 0.0) return LogMealResult.Rejected("Liczba porcji musi być większa od 0.")
+        if (count > MAX_PRODUCT_PORTIONS) return LogMealResult.Rejected("Za dużo porcji naraz (max ${MAX_PRODUCT_PORTIONS.toInt()}) — sprawdź liczbę.")
+        val spec = DishSpec(p.displayName, listOf(IngredientRef(p.id, p.name, UNITS_PER_PORTION * count)))
+        return when (val calc = DishCalc.compute(draftOf(spec))) {
+            is DishCalculation.Invalid -> LogMealResult.Rejected(calc.messages.joinToString(" "))
+            is DishCalculation.Unknown -> LogMealResult.Rejected("Nie znam wartości produktu „${p.displayName}”.")
+            is DishCalculation.Ok -> {
+                val stored = PortionCalc.storedFrom(calc, p.displayName)
+                val ok = PortionCalc.byGrams(stored, stored.weightG.toDouble(), mealType) as? PortionResult.Ok ?: return LogMealResult.Rejected("Nie udało się policzyć porcji.")
+                val label = p.portionLabel?.takeIf { it.isNotBlank() } ?: "porcja"
+                val entry = ok.entry.copy(description = "${p.displayName}: ${fmtCount(count)} × $label")
+                val now = clock()
+                val id = dishes.insertLog(DishMapper.toLog(entry, DayKeys.of(now), now))
+                LogMealResult.Logged(id, entry)
+            }
+        }
+    }
+
+    private fun fmtCount(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(java.util.Locale.US, v).replace('.', ',')
+
     /** Posiłek ze szkicu bez zapisywania dania („dodaj jako moje śniadanie”); [eatenGrams] null = zjedzone całe. */
     suspend fun logDraft(spec: DishSpec, mealType: MealType, eatenGrams: Double? = null): LogMealResult =
         when (val calc = DishCalc.compute(draftOf(spec))) {
@@ -138,6 +165,10 @@ class DishService(
         }
     }
 }
+
+private const val MAX_PRODUCT_PORTIONS = 20.0
+/** Wewnętrzny mnożnik: produkt porcjowy ma wartości na porcję w kolumnach „na 100”, więc 1 porcja = 100 jednostek w silniku dań. */
+private const val UNITS_PER_PORTION = 100.0
 
 /** Domain ↔ Room dla dań i wpisów dziennika. */
 object DishMapper {

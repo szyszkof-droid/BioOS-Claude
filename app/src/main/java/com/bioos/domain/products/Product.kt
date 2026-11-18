@@ -65,7 +65,11 @@ data class ProductData(
     val cupG: Double? = null,
     val tbspG: Double? = null,
     val tspG: Double? = null,
-    val densityGPerMl: Double? = null
+    val densityGPerMl: Double? = null,
+    /** true = produkt liczony w PORCJACH/sztukach (suplementy: saszetka, tabletki): [nutrients] i mikro to wartości NA JEDNĄ PORCJĘ, bez przeliczania na 100 g. */
+    val portionBased: Boolean = false,
+    /** Etykieta porcji z opakowania, np. „1 saszetka (8 tabletek)”; tylko dla [portionBased]. */
+    val portionLabel: String? = null
 ) {
     /** Szacunek AI jeszcze niepotwierdzony przez użytkownika — w UI oznaczany „!”. */
     val isUnconfirmedAiEstimate: Boolean get() = source == ProductSource.AI_ESTIMATE && !confirmed

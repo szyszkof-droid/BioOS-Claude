@@ -421,7 +421,10 @@ data class ProductEntity(
     val cupG: Double? = null,
     val tbspG: Double? = null,
     val tspG: Double? = null,
-    val densityGPerMl: Double? = null
+    val densityGPerMl: Double? = null,
+    /** v31: produkt liczony w porcjach (suplementy) — wartości w kolumnach to wartości na JEDNĄ porcję. */
+    @ColumnInfo(defaultValue = "0") val portionBased: Boolean = false,
+    val portionLabel: String? = null
 )
 
 

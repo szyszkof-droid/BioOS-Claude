@@ -27,7 +27,10 @@ data class ProductForm(
     val pieceWeight: String = "",
     val source: String = ProductSource.OWN,
     /** Mikro bez pól w formularzu (np. z OFF) zostają przy edycji bez zmian. */
-    val extraMicro: Nutrients100? = null
+    val extraMicro: Nutrients100? = null,
+    /** Produkt liczony w porcjach: wartości w formularzu są NA PORCJĘ; tryb i etykieta porcji zostają przy edycji. */
+    val portionBased: Boolean = false,
+    val portionLabel: String = ""
 ) {
     companion object {
         private fun fmt(v: Double?): String = when {
@@ -39,7 +42,7 @@ data class ProductForm(
         fun from(p: ProductData) = ProductForm(
             id = p.id, name = p.name, brand = p.brand.orEmpty(), barcode = p.barcode.orEmpty(), aliases = p.aliases.joinToString(", "),
             kcal = fmt(p.nutrients.kcal), protein = fmt(p.nutrients.proteinG), fat = fmt(p.nutrients.fatG), carbs = fmt(p.nutrients.carbsG),
-            fiber = fmt(p.nutrients.fiberG), sodiumMg = fmt(p.nutrients.sodiumMg), pieceWeight = fmt(p.pieceWeightG), source = p.source, extraMicro = p.nutrients
+            fiber = fmt(p.nutrients.fiberG), sodiumMg = fmt(p.nutrients.sodiumMg), pieceWeight = fmt(p.pieceWeightG), source = p.source, extraMicro = p.nutrients, portionBased = p.portionBased, portionLabel = p.portionLabel.orEmpty()
         )
     }
 
@@ -84,7 +87,7 @@ data class ProductForm(
             ProductData(
                 id = id, name = name, brand = brand.ifBlank { null }, barcode = barcode.ifBlank { null },
                 aliases = aliases.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() },
-                nutrients = n, source = source, pieceWeightG = piece
+                nutrients = n, source = source, pieceWeightG = piece, portionBased = portionBased, portionLabel = portionLabel.ifBlank { null }
             )
         )
     }

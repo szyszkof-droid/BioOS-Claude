@@ -26,7 +26,7 @@ object ProductMapper {
             seleniumMcg = e.seleniumMcg100, vitaminDIu = e.vitaminDIu100, omega3Mg = e.omega3Mg100
         ),
         source = e.source, confirmed = e.confirmed, pieceWeightG = e.pieceWeightG, pieceWeightDefault = e.pieceWeightDefault, pieceWeightAi = e.pieceWeightAi,
-        cupG = e.cupG, tbspG = e.tbspG, tspG = e.tspG, densityGPerMl = e.densityGPerMl
+        cupG = e.cupG, tbspG = e.tbspG, tspG = e.tspG, densityGPerMl = e.densityGPerMl, portionBased = e.portionBased, portionLabel = e.portionLabel
     )
 
     /** [createdAtMs] zostaje z istniejącego wiersza przy aktualizacji. */
@@ -38,7 +38,7 @@ object ProductMapper {
         magnesiumMg100 = p.nutrients.magnesiumMg, zincMg100 = p.nutrients.zincMg, seleniumMcg100 = p.nutrients.seleniumMcg,
         vitaminDIu100 = p.nutrients.vitaminDIu, omega3Mg100 = p.nutrients.omega3Mg,
         pieceWeightG = p.pieceWeightG, pieceWeightDefault = p.pieceWeightDefault, pieceWeightAi = p.pieceWeightAi, source = p.source, confirmed = p.confirmed, createdAtMs = createdAtMs, updatedAtMs = updatedAtMs,
-        cupG = p.cupG, tbspG = p.tbspG, tspG = p.tspG, densityGPerMl = p.densityGPerMl
+        cupG = p.cupG, tbspG = p.tbspG, tspG = p.tspG, densityGPerMl = p.densityGPerMl, portionBased = p.portionBased, portionLabel = p.portionLabel
     )
 }
 

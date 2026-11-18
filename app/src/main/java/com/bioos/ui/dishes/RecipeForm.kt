@@ -50,6 +50,7 @@ import com.bioos.domain.dishes.RecipeMeta
 import com.bioos.domain.dishes.RecipeMetaCodec
 import com.bioos.domain.products.ProductData
 import com.bioos.domain.products.ProductSearch
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** Składnik w formularzu: produkt z bazy (albo jeszcze nie wybrany) i gramy jako tekst. [note] = status dopasowania (np. „szacunek AI !”). */
@@ -120,7 +121,7 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
     var pickTarget by remember { mutableStateOf<Int?>(null) }      // indeks składnika, któremu zmieniamy produkt; null = dodajemy nowy
     var preview by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
-    val products by deps.products.observeAll().collectAsState(initial = emptyList())
+    val products by deps.products.observeAll().map { l -> l.filter { !it.portionBased } }.collectAsState(initial = emptyList())
 
     BackHandler { onDone(null) }
 

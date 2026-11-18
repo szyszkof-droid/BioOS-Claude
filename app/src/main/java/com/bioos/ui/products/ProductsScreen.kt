@@ -29,6 +29,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -65,12 +66,14 @@ private fun Context.findActivity(): ComponentActivity? {
 private const val PREVIEW_COUNT = 5
 
 /** Ekran „Produkty”: własne produkty, kod kreskowy + Open Food Facts (bufor offline), dodawanie z etykiety z potwierdzeniem liczb. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun ProductsScreen(
     repo: ProductRepository, configRepo: ConfigRepository,
     search: com.bioos.data.products.ProductSearchService? = null, starter: com.bioos.data.products.StarterImportService? = null,
     community: com.bioos.data.products.CommunityImportService? = null,
-    micro: com.bioos.data.micro.MicroFillService? = null, backup: com.bioos.data.micro.ProductsBackupService? = null
+    micro: com.bioos.data.micro.MicroFillService? = null, backup: com.bioos.data.micro.ProductsBackupService? = null,
+    dishService: com.bioos.data.dishes.DishService? = null
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
@@ -84,6 +87,9 @@ fun ProductsScreen(
     val photoRequest by LabelPhotosRequests.request.collectAsState()
     LaunchedEffect(photoRequest) { photoRequest?.let { photos = it; LabelPhotosRequests.request.value = null } }
     var toDelete by remember { mutableStateOf<ProductData?>(null) }
+    // „Zjadłem 1 saszetkę”: produkt liczony w porcjach → wpis w dzienniku (liczba porcji × wartości na porcję)
+    var logTarget by remember { mutableStateOf<ProductData?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     /** Pełna lista produktów jako osobny ekran: ekran główny nie ma zagnieżdżonego przewijania, a lista na nim jest zwinięta do kilku pozycji. */
     var showAll by remember { mutableStateOf(false) }
 
@@ -113,7 +119,7 @@ fun ProductsScreen(
                     TextButton(onClick = { showAll = false }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Wróć") }
                 }
             }
-            items(ui.shown, key = { it.id }) { p -> ProductCard(p, onEdit = { vm.edit(p) }, onDelete = { toDelete = p }, onConfirm = { vm.confirmOff(p) }) }
+            items(ui.shown, key = { it.id }) { p -> ProductCard(p, onEdit = { vm.edit(p) }, onDelete = { toDelete = p }, onConfirm = { vm.confirmOff(p) }, onLogPortions = if (p.portionBased && dishService != null) ({ logTarget = p }) else null) }
         }
     }
 
@@ -124,6 +130,39 @@ fun ProductsScreen(
             text = { Text("„${p.displayName}” zniknie z Twojej bazy produktów. Wpisy w dzienniku żywienia zostają bez zmian.") },
             confirmButton = { TextButton(onClick = { vm.delete(p); toDelete = null }) { Text("Usuń") } },
             dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Anuluj") } }
+        )
+    }
+
+    logTarget?.let { p ->
+        var count by remember(p.id) { mutableStateOf("1") }
+        var meal by remember(p.id) { mutableStateOf(com.bioos.domain.dishes.MealType.SNACK) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { logTarget = null },
+            title = { Text("Dodaj do dziennika") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${p.displayName}: 1 porcja = ${p.portionLabel ?: "porcja"}", style = MaterialTheme.typography.bodyMedium)
+                    OutlinedTextField(count, { count = it }, label = { Text("Liczba porcji") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        com.bioos.domain.dishes.MealType.entries.forEach { m -> androidx.compose.material3.FilterChip(selected = meal == m, onClick = { meal = m }, label = { Text(m.label) }) }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val n = count.trim().replace(',', '.').toDoubleOrNull()
+                    val ds = dishService
+                    if (n == null || ds == null) { vm.showMessage("Podaj liczbę porcji (np. 1)."); return@TextButton }
+                    scope.launch {
+                        vm.showMessage(when (val r = ds.logProductPortions(p.id, n, meal)) {
+                            is com.bioos.data.dishes.LogMealResult.Logged -> "Dodano do dziennika: ${r.entry.description} (${r.entry.kcal} kcal)."
+                            is com.bioos.data.dishes.LogMealResult.Rejected -> r.message
+                        })
+                    }
+                    logTarget = null
+                }) { Text("Dodaj") }
+            },
+            dismissButton = { TextButton(onClick = { logTarget = null }) { Text("Anuluj") } }
         )
     }
 
@@ -194,7 +233,7 @@ fun ProductsScreen(
             }
         }
         items(ui.shown.take(PREVIEW_COUNT), key = { it.id }) { p ->
-            ProductCard(p, onEdit = { vm.edit(p) }, onDelete = { toDelete = p }, onConfirm = { vm.confirmOff(p) })
+            ProductCard(p, onEdit = { vm.edit(p) }, onDelete = { toDelete = p }, onConfirm = { vm.confirmOff(p) }, onLogPortions = if (p.portionBased && dishService != null) ({ logTarget = p }) else null)
         }
         if (ui.shown.size > PREVIEW_COUNT) {
             item {
@@ -307,14 +346,14 @@ private fun OnlineProductCard(p: ProductData, onAdd: () -> Unit) {
 }
 
 @Composable
-private fun ProductCard(p: ProductData, onEdit: () -> Unit, onDelete: () -> Unit, onConfirm: () -> Unit) {
+private fun ProductCard(p: ProductData, onEdit: () -> Unit, onDelete: () -> Unit, onConfirm: () -> Unit, onLogPortions: (() -> Unit)? = null) {
     val n = p.nutrients
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(p.displayName, style = MaterialTheme.typography.titleMedium)
             Text(
                 "${fmt(n.kcal)} kcal • B ${fmt(n.proteinG)} g • T ${fmt(n.fatG)} g • W ${fmt(n.carbsG)} g" +
-                    (n.fiberG?.let { " • błonnik ${fmt(it)} g" } ?: "") + "  (na 100 g)" + (p.pieceWeightG?.let { " • sztuka ${fmt(it)} g" } ?: ""),
+                    (n.fiberG?.let { " • błonnik ${fmt(it)} g" } ?: "") + (if (p.portionBased) "  (na porcję: ${p.portionLabel ?: "porcja"})" else "  (na 100 g)") + (p.pieceWeightG?.let { " • sztuka ${fmt(it)} g" } ?: ""),
                 style = MaterialTheme.typography.bodyMedium
             )
             val unconfirmed = !p.confirmed
@@ -329,6 +368,7 @@ private fun ProductCard(p: ProductData, onEdit: () -> Unit, onDelete: () -> Unit
                 color = if (unconfirmed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (onLogPortions != null) Button(onClick = onLogPortions) { Text("Dodaj porcję") }
                 OutlinedButton(onClick = onEdit) { Text("Edytuj") }
                 if (unconfirmed) OutlinedButton(onClick = onConfirm) { Text("Sprawdzone") }
                 TextButton(onClick = onDelete) { Text("Usuń") }
@@ -360,6 +400,7 @@ private fun ProductEditorScreen(vm: ProductsViewModel, ed: com.bioos.data.produc
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(if (f.id == 0L) "Nowy produkt" else "Edycja produktu", style = MaterialTheme.typography.titleLarge)
+        if (f.portionBased) Text("Produkt liczony w porcjach: wartości poniżej są NA PORCJĘ (${f.portionLabel.ifBlank { "porcja" }}), nie na 100 g.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
 
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
