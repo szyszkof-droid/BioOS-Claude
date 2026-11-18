@@ -1,0 +1,74 @@
+package com.bioos.domain.voice
+
+/** Źródło rozpoznawania mowy. Nazwy modeli NIE są wpisane w kodzie — podaje je użytkownik w Ustawieniach (decyzja 24). */
+enum class SttSource(val label: String) {
+    GEMINI("Gemini (model tekstowy z dźwiękiem na wejściu)"),
+    GROQ_WHISPER("Whisper w Groq")
+}
+
+/** Nagranie gotowe do wysłania: PCM 16-bit mono, [sampleRate] Hz. */
+class AudioClip(val pcm: ByteArray, val sampleRate: Int) {
+    val durationMs: Long get() = pcm.size / 2L * 1000L / sampleRate
+}
+
+sealed interface SttResult {
+    data class Ok(val text: String) : SttResult
+    /** Brak mowy w nagraniu (cisza/szum) — nie jest błędem. */
+    data object Empty : SttResult
+    data class Failed(val kind: SttFailure, val message: String, val details: String? = null) : SttResult
+}
+
+enum class SttFailure { CONFIG, NETWORK, AUTH, LIMIT, OTHER }
+
+/** Wymienne źródło rozpoznawania mowy. [vocabulary] = polskie nazwy produktów pomagające w rozpoznaniu (nie zmieniają wyniku, tylko podpowiadają). */
+interface SpeechToText {
+    val source: SttSource
+    suspend fun transcribe(clip: AudioClip, vocabulary: List<String>): SttResult
+}
+
+/** Ustawienia głosu (Ustawienia → Głos). Pola z nazwami modeli są puste, dopóki użytkownik ich nie poda. */
+data class VoiceSettings(
+    val sttSource: SttSource = SttSource.GEMINI,
+    /** Gemini: pusty = użyj modelu tekstowego wybranego w ustawieniach AI. */
+    val geminiSttModel: String = "",
+    /** Groq Whisper: nazwa modelu rozpoznawania mowy podana przez użytkownika (pusty = jawny błąd). */
+    val groqSttModel: String = "",
+    val silenceMs: Int = VadParams.DEFAULT_SILENCE_MS,
+    /** Czytaj odpowiedzi głosem (TTS telefonu). */
+    val speakReplies: Boolean = true,
+    /** Tryb diagnostyczny: pomiar czasu od końca wypowiedzi do pierwszego dźwięku odpowiedzi. */
+    val diagnostics: Boolean = false,
+    /** Użytkownik raz potwierdził, że dźwięk idzie do dostawcy AI. */
+    val consentGiven: Boolean = false
+)
+
+/** Co jest skonfigurowane do rozpoznawania mowy (bez ujawniania kluczy). */
+data class SttAvailability(val geminiKey: Boolean, val geminiModel: Boolean, val groqKey: Boolean, val groqModel: Boolean) {
+    fun usable(s: SttSource): Boolean = when (s) {
+        SttSource.GEMINI -> geminiKey && geminiModel
+        SttSource.GROQ_WHISPER -> groqKey && groqModel
+    }
+}
+
+sealed interface SttChoice {
+    /** [fellBack] = wybrane w Ustawieniach źródło nie jest gotowe, użyto drugiego (użytkownik dostaje o tym informację). */
+    data class Ready(val source: SttSource, val fellBack: Boolean, val note: String?) : SttChoice
+    data class Unavailable(val message: String) : SttChoice
+}
+
+object SttSelection {
+    fun choose(preferred: SttSource, a: SttAvailability): SttChoice {
+        if (a.usable(preferred)) return SttChoice.Ready(preferred, false, null)
+        val other = SttSource.entries.first { it != preferred }
+        if (a.usable(other)) return SttChoice.Ready(other, true, "Źródło „${preferred.label}” nie jest skonfigurowane (${missing(preferred, a)}) — użyto „${other.label}”.")
+        return SttChoice.Unavailable(
+            "Rozpoznawanie mowy nie jest skonfigurowane. Brakuje: ${missing(preferred, a)}. " +
+                "Uzupełnij w Ustawieniach → Głos (klucz API wpisujesz w Ustawieniach AI)."
+        )
+    }
+
+    private fun missing(s: SttSource, a: SttAvailability): String = when (s) {
+        SttSource.GEMINI -> listOfNotNull("klucz Gemini".takeIf { !a.geminiKey }, "model Gemini".takeIf { !a.geminiModel }).joinToString(", ")
+        SttSource.GROQ_WHISPER -> listOfNotNull("klucz Groq".takeIf { !a.groqKey }, "nazwa modelu Whisper w Groq".takeIf { !a.groqModel }).joinToString(", ")
+    }.ifEmpty { "nic" }
+}

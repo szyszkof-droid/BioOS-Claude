@@ -144,6 +144,36 @@ class BioOsApp : Application() {
         )
     }
 
+    // ---- Kuchnia: głos na przycisk (V2-4). Mikrofon tylko po dotknięciu; rozpoznawanie mowy wymienne (Gemini / Whisper w Groq), odpowiedź głosem TTS telefonu ----
+    val voiceSettings: com.bioos.data.voice.VoiceSettingsStore by lazy { com.bioos.data.voice.VoiceSettingsStore(this) }
+    val voiceCue: com.bioos.sensors.VoiceCueHelper by lazy { com.bioos.sensors.VoiceCueHelper(this) }
+    private val sttRouter: com.bioos.domain.voice.SttRouter by lazy {
+        com.bioos.domain.voice.SttRouter(
+            settings = { voiceSettings.state.value },
+            availability = { voiceSettings.availability(configRepository) },
+            sources = mapOf(
+                com.bioos.domain.voice.SttSource.GEMINI to com.bioos.core.ai.GeminiStt({ configRepository.getApiKey(AiProvider.GEMINI) }, { voiceSettings.effectiveGeminiModel(configRepository) }),
+                com.bioos.domain.voice.SttSource.GROQ_WHISPER to com.bioos.core.ai.GroqWhisperStt({ configRepository.getApiKey(AiProvider.GROQ) }, { voiceSettings.state.value.groqSttModel })
+            ),
+            vocabulary = { runCatching { database.bioDao().recentProductNames() }.getOrDefault(emptyList()) }
+        )
+    }
+
+    /** Nowy silnik głosowy dla jednej rozmowy w Kuchni (zakres = cykl życia ekranu). Mózg = ten sam KitchenChatController (narzędzia i potwierdzenie zapisu bez zmian). */
+    fun createVoiceEngine(scope: CoroutineScope, controller: com.bioos.data.kitchen.KitchenChatController): com.bioos.domain.voice.VoiceEngine =
+        com.bioos.domain.voice.PushToTalkEngine(
+            scope = scope,
+            capture = com.bioos.data.voice.AudioRecordCapture(this),
+            speech = com.bioos.data.voice.TtsSpeechOutput(voiceCue),
+            haptics = com.bioos.data.voice.VibrationHaptics(voiceCue),
+            router = sttRouter,
+            brain = object : com.bioos.domain.voice.VoiceBrainPort {
+                override suspend fun handle(transcript: String) = controller.sendForVoice(transcript)
+            },
+            settings = { voiceSettings.state.value },
+            nowMs = { android.os.SystemClock.elapsedRealtime() }
+        )
+
     // Kroki i synchronizacja posiłków żyją w procesie aplikacji — nie potrzebują serwisu pierwszoplanowego.
     private var stepManager: StepCounterManager? = null
     private val aiBridge by lazy { AiBridge.create(configRepository) }

@@ -99,6 +99,9 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
     var viewportPx by remember { mutableIntStateOf(0) }
     val cameraGate = rememberPermissionGate(Perms.camera(), "Bez zgody na aparat nie zeskanuję kodu — możesz dodać produkt w Produktach.") { c.notify(it, NoticeLevel.ERROR) }
 
+    val voice = rememberVoiceUi(c)
+    voice.consent()
+
     LaunchedEffect(Unit) { c.refresh() }
     LaunchedEffect(ui.messages.size, ui.busy, ui.questions.size, ui.notices.size, ui.scanPrompt) {
         // po nowej wiadomości dół czatu jest widoczny (szkic leży tuż pod nim, wystarczy przewinąć)
@@ -109,7 +112,7 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
         AlertDialog(
             onDismissRequest = { if (!showWarning) showInfo = false },
             title = { Text("Co trafia do dostawcy AI") },
-            text = { Text(AI_WARNING + "\n\n" + INTERNET_INFO) },
+            text = { Text(AI_WARNING + "\n\n" + VOICE_INFO + "\n\n" + INTERNET_INFO) },
             confirmButton = { TextButton(onClick = { if (showWarning) { list.acknowledgeAiWarning(); showWarning = false }; showInfo = false }) { Text("Rozumiem") } }
         )
     }
@@ -225,11 +228,13 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
         }
 
         // ---------- pole wiadomości: przypięte do dołu ekranu (imePadding na całej kolumnie) ----------
+        VoiceIndicator(voice)
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f), enabled = !ui.busy, maxLines = 4,
-                placeholder = { Text("Napisz, co dodajesz…") }
+                placeholder = { Text("Napisz lub powiedz, co dodajesz…") }
             )
+            VoiceMicButton(voice, enabled = !ui.busy)
             IconButton(onClick = { cameraGate { scanning = true } }, enabled = !ui.busy, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.QrCodeScanner, contentDescription = "Skanuj kod kreskowy") }
             IconButton(onClick = { val t = input.trim(); if (t.isNotEmpty()) { c.send(t); input = "" } }, enabled = !ui.busy && input.isNotBlank(), modifier = Modifier.size(48.dp)) {
                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Wyślij")
@@ -237,6 +242,9 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
         }
     }
 }
+
+private const val VOICE_INFO = "Mikrofon (przycisk „Mów”) działa tylko po dotknięciu: nagranie wypowiedzi idzie do dostawcy rozpoznawania mowy z Ustawień → Głos (Gemini albo Groq), " +
+    "nie jest zapisywane w telefonie, a w rozmowie zostaje sam transkrypt."
 
 private const val INTERNET_INFO = "Przełącznik „Internet”: gdy produktu nie ma w Twoich bazach ani w polskiej bazie, asystent może poszukać go w Open Food Facts. " +
     "Wysyłana jest tylko NAZWA produktu (bez Twoich danych, kodów i dziennika). Wyniki są zapisywane jako „do potwierdzenia”."

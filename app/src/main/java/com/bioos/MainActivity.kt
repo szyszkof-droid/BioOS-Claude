@@ -564,6 +564,7 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository,
             "Zapasowy klucz Groq (poniżej) używa modelu tekstowego wybranego na liście Groq.",
             style = MaterialTheme.typography.labelSmall, color = Color.Gray
         )
+        com.bioos.ui.kitchen.VoiceSettingsCard(context.applicationContext as BioOsApp)
 
         // klucze: spacje i znaki nowej linii są usuwane od razu przy wklejeniu; ostrzeżenie, gdy klucz wygląda na innego dostawcę (zapis nie jest blokowany)
         fun cleanKey(v: String): String {

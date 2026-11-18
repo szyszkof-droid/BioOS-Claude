@@ -612,6 +612,15 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
     UI: tekst przepisu składany przez kod z oznaczeniem „Propozycja AI — sprawdź przed użyciem” + karta z przyciskami „Zapisz jako przepis” (tylko gdy wszystkie składniki rozpoznane), „Dodaj do szkicu” (SetDraft/AddIngredient z productId/AddStep, tylko do pustego szkicu), „Dopasuj do mojego celu”
     (`ProposalFit`: współczynnik porcji ×0,5…×1,5 do kcal, które zostały na dziś z `DailyTargets`, zmiana gramatur narzędziem ChangeAmount, białko pokazane względem tego, co zostało; podmiany składników jak dotąd: „podmień … na …”). Propozycja zapisuje się w wiadomości (wznowienie rozmowy przywraca przyciski).
 
+48. Głos w Kuchni, krok V2-4 (tani silnik na przycisk, domyślny): `VoiceEngine` (interfejs; V2-4b doda Live/Realtime za tym samym interfejsem i tą samą maszyną stanów) + `PushToTalkEngine`. Przechwytywanie własne (`AudioRecordCapture`, AudioRecord 16 kHz, VOICE_RECOGNITION), BEZ systemowego
+    SpeechRecognizer i bez sygnałów dźwiękowych (potwierdzenie wibracją). Mikrofon tylko po dotknięciu i przy widocznej aplikacji (ON_PAUSE kończy rozmowę), wyraźny czerwony wskaźnik „MIKROFON WŁĄCZONY”, zgoda na wysyłanie dźwięku do dostawcy przy pierwszym użyciu. Dźwięk żyje tylko w pamięci, zapisywany jest sam transkrypt.
+    VAD na telefonie (`EndpointDetector`: RMS, adaptacyjny próg względem szumu, min. mowa 150 ms, koniec po ustawialnej ciszy — domyślnie 700 ms, zakres 300–2500; limity: 7 s oczekiwania na mowę, 30 s wypowiedzi). Maszyna stanów `VoiceMachine` (IDLE → LISTENING → CAPTURING → TRANSCRIBING → THINKING → SPEAKING)
+    to czysta funkcja z testami; dotknięcie anuluje albo przerywa zależnie od fazy. Przerwania: fokus audio i połączenie, tryb połączenia, zmiana urządzeń wejściowych (słuchawki), wyciszenie przez system (inna aplikacja zajęła mikrofon), błąd odczytu → komunikat i zwolnienie zasobów.
+    Rozpoznawanie mowy za interfejsem `SpeechToText`, wybór w Ustawieniach → Głos (`SttSelection`): Gemini (zwykły model tekstowy z dźwiękiem; nazwa z ustawień głosu albo z modelu tekstowego Gemini) lub Whisper w Groq (nazwę modelu wpisuje użytkownik, brak = jawny błąd). Źródło niegotowe → drugie z jawną informacją; żadne → komunikat z listą braków.
+    Podpowiedź słownikowa = nazwy produktów użytkownika z bazy (bez wartości); wynik czyszczony (`TranscriptCleanup`: opakowanie modelu, halucynacje Whispera na ciszy). Transkrypt idzie do TEGO SAMEGO `KitchenBrain` (`KitchenChatController.sendForVoice`): narzędzia, szkic i potwierdzenie zapisu bez zmian (do dziennika tylko „Potwierdź zapis”).
+    Odpowiedź głosem: TTS telefonu (`VoiceCueHelper.speakReply`, polski głos), krótko (`SpokenReply`: bez bloku „Z aplikacji”, list i zdań z liczbami; propozycja przepisu = tylko nazwa), z możliwością przerwania. Tryb diagnostyczny mierzy czas od wykrytego końca wypowiedzi do pierwszego dźwięku (rozpoznanie / asystent / start głosu).
+    Stary kod głosowy (SmartVoiceNote, BackgroundChatWake, LiveAssistant) nietknięty.
+
 ## ANDROID 16 (SDK 36) — przegląd zmian zachowania pod nasze funkcje
 - Alarmy: bez zmian względem 14/15 (zgoda „Alarmy i przypomnienia” domyślnie cofnięta; flow z `canScheduleExactAlarms`). Receiver alarmu tylko pokazuje powiadomienie
   (nie startuje serwisu), więc ograniczenia startu FGS z tła nas nie dotyczą. NIEPEWNE: kwoty JobScheduler w 16 mogą opóźniać zapasowe zadanie WorkManager (stąd alarm jest ścieżką główną).
@@ -752,7 +761,7 @@ Stary `LiveAssistant`, `SmartVoiceNote` i `BackgroundChatWake` zostają NIETKNI�
     Baza startowa: import z publicznych plików USDA FoodData Central SR Legacy (CSV, bez klucza API) — `FdcImporter` + słownik nazw `UsdaNameMap` (tylko nazwy PL↔EN, liczby wyłącznie z pliku; reguła bez opisu w pliku jest zgłaszana).
     `ProductLookupSource` = interfejs pod przyszłe źródła (np. AI z internetem — nie zaimplementowane).
   • Przycisk „Zjedz Xg” w Moich Daniach liczy przez `DishService` (bez doklejonego sodu); `OfflineMeals.createPortionLogFromSavedDish` zostaje nieużywany do polecenia „usuń”.
-- V2-4: głos na przycisk (push-to-talk): `VoiceEngine`, `AudioRecord` + VAD, odpowiedź głosem, przerwanie, tryb zapasowy STT→LLM→TTS.
+- V2-4: ZROBIONE w części „tani silnik” (decyzja 48): `VoiceEngine` + push-to-talk (AudioRecord + VAD + Gemini / Whisper w Groq + TTS telefonu). Do zrobienia: V2-4b (Gemini Live / OpenAI Realtime) po teście na własnym głosie.
 - V2-5: tryb kuchenny + „Hej Bajo” (spike silnika hasła, potem usługa microphone, powiadomienie ze Stop, auto-wyłączenie, instrukcja vivo).
 - V2-6: przepisy i przebudowa menu (`znajdź_przepis`, „co jeśli”, `przebuduj_menu`, import przepisu z tekstu/strony/zrzutu).
 - V2-7: szlify (licznik minut/kosztu, ekran prywatności o głosie, usuwanie rozmów, kolejka offline, README, porządek w ustawieniach).

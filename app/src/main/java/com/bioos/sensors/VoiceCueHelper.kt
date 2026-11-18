@@ -64,9 +64,12 @@ class VoiceCueHelper(private val context: Context) : TextToSpeech.OnInitListener
             }
 
             tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) = Unit
+                override fun onStart(utteranceId: String?) {
+                    if (utteranceId != null && utteranceId == replyUtteranceId) replyOnStart?.invoke()
+                }
 
                 override fun onDone(utteranceId: String?) {
+                    finishReply(utteranceId)
                     // Wywolaj callback TYLKO dla najnowszej nieprzerwanej wypowiedzi!
                     if (utteranceId != null && utteranceId == activeUtteranceId) {
                         val cb = pendingAfterSpeakCallback
@@ -78,6 +81,7 @@ class VoiceCueHelper(private val context: Context) : TextToSpeech.OnInitListener
 
                 @Deprecated("Deprecated in Java")
                 override fun onError(utteranceId: String?) {
+                    finishReply(utteranceId)
                     if (utteranceId != null && utteranceId == activeUtteranceId) {
                         val cb = pendingAfterSpeakCallback
                         pendingAfterSpeakCallback = null
@@ -98,6 +102,33 @@ class VoiceCueHelper(private val context: Context) : TextToSpeech.OnInitListener
         } else {
             engineStatusNote = "Blad inicjalizacji TTS (status=$status)"
         }
+    }
+
+    // ---------- odpowiedź czytana w rozmowie głosowej (Kuchnia, V2-4): z wywołaniem przy pierwszym dźwięku i przy końcu; bez sygnałów ----------
+    @Volatile private var replyUtteranceId: String? = null
+    private var replyOnStart: (() -> Unit)? = null
+    private var replyOnDone: (() -> Unit)? = null
+
+    private fun finishReply(utteranceId: String?) {
+        if (utteranceId == null || utteranceId != replyUtteranceId) return
+        val cb = replyOnDone
+        replyUtteranceId = null; replyOnStart = null; replyOnDone = null
+        if (cb != null) mainHandler.post { cb.invoke() }
+    }
+
+    /** Czyta [message] polskim głosem. [onStart] = pierwszy dźwięk, [onDone] = koniec albo błąd (nie po [stopSpeaking]). Bez wibracji i bez ograniczenia częstotliwości. */
+    fun speakReply(message: String, onStart: () -> Unit, onDone: () -> Unit) {
+        if (!ready || message.isBlank()) { mainHandler.post { onDone() }; return }
+        val uid = "biogem_voice_${utteranceSeq.incrementAndGet()}"
+        replyUtteranceId = uid; replyOnStart = onStart; replyOnDone = onDone
+        val res = tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, uid)
+        if (res != TextToSpeech.SUCCESS) finishReply(uid)
+    }
+
+    /** Przerywa czytanie odpowiedzi bez wywoływania [onDone] (kto przerywa, sam zmienia stan). */
+    fun stopSpeaking() {
+        replyUtteranceId = null; replyOnStart = null; replyOnDone = null
+        tts?.stop()
     }
 
     fun getAvailablePolishVoices(): List<Voice> {

@@ -261,6 +261,10 @@ interface BioDao {
     @Query("SELECT * FROM products ORDER BY name COLLATE NOCASE ASC")
     fun observeProducts(): Flow<List<ProductEntity>>
 
+    /** Najnowsze nazwy produktów własnych (podpowiedź słownikowa dla rozpoznawania mowy; tylko nazwy, bez wartości). */
+    @Query("SELECT name FROM products WHERE portionBased = 0 ORDER BY id DESC LIMIT 200")
+    suspend fun recentProductNames(): List<String>
+
     @Query("SELECT * FROM products WHERE barcode = :barcode LIMIT 1")
     suspend fun getProductByBarcode(barcode: String): ProductEntity?
 

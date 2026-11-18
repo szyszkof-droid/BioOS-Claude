@@ -228,6 +228,18 @@ class KitchenChatController(
         turnJob = scope.launch { runTurn("AI przygotowuje odpowiedź…") { brain.send(conversationId, text) } }
     }
 
+    /**
+     * Wypowiedź z mikrofonu: ta sama tura co wpisana wiadomość (KitchenBrain: narzędzia, szkic, potwierdzenie zapisu bez zmian), ale z wynikiem
+     * dla silnika głosowego — krótki tekst do przeczytania. Zapis do dziennika nadal wymaga „Potwierdź zapis” na ekranie.
+     */
+    suspend fun sendForVoice(text: String): com.bioos.domain.voice.BrainReply {
+        if (_state.value.busy) return com.bioos.domain.voice.BrainReply("", "Asystent jeszcze odpowiada na poprzednią wiadomość — poczekaj chwilę.")
+        val r = runTurn("AI przygotowuje odpowiedź…") { brain.send(conversationId, text) }
+            ?: return com.bioos.domain.voice.BrainReply("", _state.value.error?.message ?: "Nie udało się przetworzyć wypowiedzi (szczegóły w czacie).")
+        if (r.error != null) return com.bioos.domain.voice.BrainReply("", r.error)
+        return com.bioos.domain.voice.BrainReply(VoiceSummary.of(r))
+    }
+
     fun retry() {
         if (_state.value.busy) return
         turnJob = scope.launch { runTurn("AI przygotowuje odpowiedź…") { brain.retryLast(conversationId) } }
@@ -235,11 +247,13 @@ class KitchenChatController(
 
     fun cancel() { turnJob?.cancel() }
 
-    private suspend fun runTurn(label: String, block: suspend () -> TurnResult) {
+    /** @return wynik tury albo null, gdy tura się nie powiodła (błąd jest już w stanie czatu). */
+    private suspend fun runTurn(label: String, block: suspend () -> TurnResult): TurnResult? {
         _state.update { it.copy(busy = true, busyLabel = label, error = null, notices = emptyList(), questions = emptyList(), lastActions = emptyList(), lastIgnored = emptyList()) }
         try {
             val r = block()
             applyTurn(r)
+            return r
         } catch (e: CancellationException) {
             withContext(NonCancellable) {
                 _state.update { it.copy(busy = false, busyLabel = null, notices = listOf(Notice("Anulowano. Twoja wiadomość jest zapisana — możesz ją ponowić.", NoticeLevel.WARN))) }
@@ -250,6 +264,7 @@ class KitchenChatController(
             _state.update { it.copy(busy = false, busyLabel = null, error = ChatError(ErrorKind.OTHER, "Nieoczekiwany błąd: ${e.message ?: e::class.simpleName}")) }
             refresh()
         }
+        return null
     }
 
     private suspend fun applyTurn(r: TurnResult) {
@@ -682,4 +697,16 @@ class KitchenListController(private val repo: KitchenRepository, private val pre
     suspend fun delete(id: Long) = repo.deleteConversation(id)
     fun needsAiWarning(): Boolean = !prefs.aiWarningAcknowledged()
     fun acknowledgeAiWarning() = prefs.acknowledgeAiWarning()
+}
+
+/** Co czytamy głosem po turze: krótko, bez szkicu i liczb (całość jest na ekranie). */
+object VoiceSummary {
+    fun of(r: TurnResult): String {
+        r.proposal?.let { return com.bioos.domain.voice.SpokenReply.forProposal(it.proposal.name) }
+        val base = com.bioos.domain.voice.SpokenReply.from(r.assistantText)
+        val tail = if (r.pending != null) " Zapis czeka na potwierdzenie na ekranie." else ""
+        val openQuestions = r.actions.any { it.result is ToolResult.Ambiguous || it.result is ToolResult.NeedPieceWeight || it.result is ToolResult.AmbiguousOnline || it.result is ToolResult.NeedProductName }
+        val ask = if (openQuestions && base.isEmpty()) "Potrzebuję Twojej decyzji — pytanie jest na ekranie." else ""
+        return (base + tail + (if (ask.isNotEmpty()) " $ask" else "")).trim().ifEmpty { if (r.actions.isNotEmpty()) "Gotowe, szkic jest na ekranie." else "" }
+    }
 }
