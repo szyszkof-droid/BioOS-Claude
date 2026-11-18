@@ -51,6 +51,7 @@ object KitchenPrompts {
         appendLine("9. Twoja odpowiedź z tej fazy zostanie zastąpiona odpowiedzią po wykonaniu narzędzi, gdy jakieś narzędzie zostanie użyte — nie opisuj wyniku z góry. Gdy narzędzi nie ma (np. pytanie bez zmian), odpowiedz krótko w polu reply.")
         appendLine("10. ${com.bioos.domain.micro.PlanningPriorities.TEXT}")
         appendLine("11. Rozmowa o przepisie: zmiana liczby porcji = narzędzie skaluj_porcje (gramatury przelicza aplikacja); kroki zmieniasz narzędziami ustaw_krok, dodaj_krok, usun_krok. Wszystko to PROPOZYCJE pokazane użytkownikowi jako różnica względem oryginału — nie twierdź, że zapisałeś przepis; zapis robi użytkownik przyciskami w aplikacji.")
+        appendLine("12. Gdy użytkownik PROSI O PRZEPIS albo pomysł na danie (bez podawania składników), nie układaj szkicu: zwróć {\"reply\":\"\",\"actions\":[],\"ignored\":[],\"intent\":\"przepis\"} — aplikacja przygotuje wtedy pełny przepis osobnym zapytaniem. Gdy użytkownik podaje składniki z ilościami, buduj szkic jak zwykle (bez pola intent).")
         if (exclusions.isNotEmpty()) {
             appendLine()
             appendLine("WYKLUCZENIA użytkownika (nie proponuj tych produktów; aplikacja i tak je blokuje): " + exclusions.joinToString("; ") { "${it.kind}: ${it.term}" } + ".")

@@ -24,6 +24,12 @@ import com.bioos.domain.kitchen.AddSummary
 import com.bioos.domain.kitchen.BrandMerge
 import com.bioos.domain.kitchen.FinalReply
 import com.bioos.domain.kitchen.ToolResult
+import com.bioos.domain.kitchen.ProposalParse
+import com.bioos.domain.kitchen.RecipeIntent
+import com.bioos.domain.kitchen.RecipeProposal
+import com.bioos.domain.kitchen.RecipeProposalChecks
+import com.bioos.domain.kitchen.RecipeProposalParser
+import com.bioos.domain.kitchen.RecipeProposalPrompts
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -63,7 +69,9 @@ data class TurnResult(
     val usedFallback: Boolean,
     val rawResponses: List<String> = emptyList(),
     val numbersRemoved: Int = 0,
-    val errorDetails: String? = null
+    val errorDetails: String? = null,
+    /** Propozycja przepisu (tryb „zaproponuj przepis”): składniki dopasowane do bazy i policzone przez kod; null = zwykła tura. */
+    val proposal: ProposalView? = null
 ) {
     companion object {
         fun failure(msg: String, kind: ErrorKind = ErrorKind.OTHER, raw: List<String> = emptyList(), details: String? = null) =
@@ -80,7 +88,9 @@ class KitchenBrain(
     private val llm: KitchenLlm,
     private val repo: KitchenRepository,
     private val sessionFactory: (Long) -> KitchenSession,
-    private val exclusions: () -> List<FoodExclusion>
+    private val exclusions: () -> List<FoodExclusion>,
+    /** Dopasowanie składników propozycji i liczenie wartości (null = tryb propozycji pokazuje sam tekst, bez dopasowania). */
+    private val tools: ProposalTools? = null
 ) {
     private val sessions = mutableMapOf<Long, KitchenSession>()
 
@@ -103,7 +113,68 @@ class KitchenBrain(
         return turn(conversationId, all.dropLast(1), last.text)
     }
 
+    /** Czy ta rozmowa jest powiązana z przepisem (wtedy prośby dotyczą TEGO przepisu i nie przełączamy trybu na słowa kluczowe). */
+    private suspend fun linkedToRecipe(conversationId: Long): Boolean = repo.conversation(conversationId)?.recipeId != null
+
+    /**
+     * Tryb „zaproponuj przepis”: osobny prompt twórczy (pełny przepis z ilościami i wskazówkami, bez „krótko”), wynik JSON. Składniki dopasowuje drabina produktów,
+     * miary na gramy liczy kod (te same przeliczniki co wklejony przepis), wartości odżywcze liczy [com.bioos.domain.dishes.DishCalc]; model nie podaje żadnych liczb odżywczych.
+     * Wykluczenia z Profilu: propozycja z wykluczonym składnikiem jest ponawiana raz z zakazem, a gdy to nie pomoże — odrzucana.
+     */
+    private suspend fun recipeTurn(conversationId: Long, history: List<ChatMessage>, userText: String): TurnResult {
+        val plan = ContextWindow.plan(history, repo.summary(conversationId))
+        val system = RecipeProposalPrompts.system(exclusions())
+        val raw = mutableListOf<String>()
+        var extra: String? = null
+        var proposal: RecipeProposal? = null
+        var excludedLeft: List<String> = emptyList()
+        for (attempt in 0 until 3) {
+            val prompt = RecipeProposalPrompts.user(plan, userText, extra)
+            val text = llm.complete(system, prompt).getOrElse { return failureOf(it, raw) }
+            raw += text
+            when (val parsed = RecipeProposalParser.parse(text)) {
+                is ProposalParse.Bad -> { extra = RecipeProposalPrompts.repair(text); continue }
+                is ProposalParse.Ok -> {
+                    val bad = RecipeProposalChecks.excluded(parsed.proposal, exclusions())
+                    if (bad.isEmpty()) { proposal = parsed.proposal; break }
+                    excludedLeft = bad; extra = RecipeProposalPrompts.excludedNote(bad)
+                }
+            }
+        }
+        if (proposal == null) {
+            val msg = if (excludedLeft.isNotEmpty()) "Nie udało się przygotować tego przepisu: model za każdym razem użył produktów z Twoich wykluczeń (${excludedLeft.joinToString()}). Spróbuj opisać prośbę inaczej albo podaj składniki, których chcesz użyć."
+            else "Nie udało się odczytać przepisu od AI (zły format odpowiedzi po ponowieniu). Spróbuj jeszcze raz."
+            return withContext(NonCancellable) { repo.append(conversationId, ChatRole.ASSISTANT, msg); TurnResult(msg, emptyList(), emptyList(), null, null, null, false, raw) }
+        }
+        return withContext(NonCancellable) {
+            val (clean, removed) = RecipeProposalChecks.sanitize(proposal)
+            val view = buildView(clean, removed)
+            val text = view.text()
+            val details = JSONObject().put("recipe", RecipeProposalParser.toJson(clean)).toString()
+            repo.append(conversationId, ChatRole.ASSISTANT, text, details)
+            TurnResult(text, emptyList(), emptyList(), session(conversationId).executor.pending(), null, null, false, raw, removed, null, view)
+        }
+    }
+
+    /** Dopasowanie składników propozycji do bazy i policzenie wartości (kod). Bez [tools] — widok bez dopasowania. */
+    suspend fun buildView(p: RecipeProposal, numbersRemoved: Int = 0): ProposalView {
+        val t = tools ?: return ProposalView(p, emptyList(), null, numbersRemoved)
+        val draft = runCatching { t.draft(RecipeProposalChecks.toParsed(p)) }.getOrNull() ?: return ProposalView(p, emptyList(), null, numbersRemoved)
+        val totals = runCatching { t.totals(draft.lines, p.servings) }.getOrNull()
+        return ProposalView(p, draft.lines, totals, numbersRemoved)
+    }
+
+    /** Ile zostało na dziś do celu (kcal, białko) — do „Dopasuj do mojego celu”; null = brak profilu. */
+    suspend fun remainingToday(): RemainingToday? = tools?.remainingToday()
+
+    /** Wiadomość asystenta z zapisaną propozycją (po wznowieniu rozmowy przyciski wracają). */
+    fun proposalOf(m: ChatMessage): RecipeProposal? = m.detailsJson?.let { d ->
+        runCatching { JSONObject(d).optJSONObject("recipe") }.getOrNull()?.let { (RecipeProposalParser.parse(it.toString()) as? ProposalParse.Ok)?.proposal }
+    }
+
     private suspend fun turn(conversationId: Long, history: List<ChatMessage>, userText: String): TurnResult {
+        // prośba o przepis (słowa kluczowe) → osobny tryb twórczy; lista składników z ilościami zostaje w trybie budowania szkicu
+        if (RecipeIntent.detect(userText) && !linkedToRecipe(conversationId)) return recipeTurn(conversationId, history, userText)
         val session = session(conversationId)
         var plan = ContextWindow.plan(history, repo.summary(conversationId))
 
@@ -130,6 +201,9 @@ class KitchenBrain(
             raw += second
             parsed = KitchenReplyParser.parse(second)
         }
+
+        // model sam rozpoznał prośbę o przepis (pole intent) — przełączamy na tryb propozycji
+        if (parsed is ReplyParse.Ok && parsed.reply.wantsRecipe && parsed.reply.calls.isEmpty() && !linkedToRecipe(conversationId)) return recipeTurn(conversationId, history, userText)
 
         val usedFallback = parsed !is ReplyParse.Ok
         val reply: ModelReply = when (parsed) {

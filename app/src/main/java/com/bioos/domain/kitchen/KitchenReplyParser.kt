@@ -4,7 +4,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Odpowiedź modelu po walidacji schematu: tekst, polecenia (część może być nieprawidłowa) i lista zignorowanych zdań. */
-data class ModelReply(val reply: String, val calls: List<ParsedCall>, val ignored: List<String>)
+data class ModelReply(val reply: String, val calls: List<ParsedCall>, val ignored: List<String>, val intent: String? = null) {
+    /** Model sam rozpoznał prośbę o przepis (pole „intent”: „przepis”). */
+    val wantsRecipe: Boolean get() = intent?.trim()?.lowercase() in setOf("przepis", "recipe")
+}
 
 sealed class ReplyParse {
     data class Ok(val reply: ModelReply) : ReplyParse()
@@ -40,7 +43,8 @@ object KitchenReplyParser {
             root.optJSONArray("ignored")?.let { a -> for (i in 0 until a.length()) a.optString(i).trim().takeIf { it.isNotEmpty() }?.let { add(it) } }
         }
         val reply = if (root.isNull("reply")) "" else root.optString("reply").trim()
-        if (reply.isEmpty() && calls.isEmpty() && ignored.isEmpty()) return ReplyParse.Bad("pusta odpowiedź")
-        return ReplyParse.Ok(ModelReply(reply, calls, ignored))
+        val intent = if (root.has("intent") && !root.isNull("intent")) root.optString("intent").trim().takeIf { it.isNotEmpty() } else null
+        if (reply.isEmpty() && calls.isEmpty() && ignored.isEmpty() && intent == null) return ReplyParse.Bad("pusta odpowiedź")
+        return ReplyParse.Ok(ModelReply(reply, calls, ignored, intent))
     }
 }

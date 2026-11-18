@@ -122,7 +122,11 @@ data class ChatUiState(
     val checkedSources: List<String> = emptyList(),
     /** Rozmowa jest powiązana z przepisem; [recipeDiff] = różnica szkicu względem oryginału (null = brak zmian do pokazania albo rozmowa zwykła). */
     val recipeLinked: Boolean = false,
-    val recipeDiff: com.bioos.domain.dishes.RecipeDiff? = null
+    val recipeDiff: com.bioos.domain.dishes.RecipeDiff? = null,
+    /** Ostatnia propozycja przepisu (tryb „zaproponuj przepis”) z dopasowanymi składnikami; przyciski: zapisz, dodaj do szkicu, dopasuj do celu. */
+    val proposal: ProposalView? = null,
+    /** Wynik „Dopasuj do mojego celu” (tekst z liczbami z kodu). */
+    val proposalFit: String? = null
 ) {
     /** Wąski pasek podsumowania szkicu nad polem wpisywania (null = szkic pusty). */
     val summaryBar: SummaryBar? get() = evaluation?.takeIf { it.lines.isNotEmpty() }?.let { ev ->
@@ -176,7 +180,16 @@ class KitchenChatController(
         }
     }
 
-    fun start() { scope.launch { refresh() } }
+    fun start() {
+        scope.launch {
+            refresh()
+            // wznowienie rozmowy: ostatnia propozycja przepisu wraca z przyciskami (składniki dopasowywane od nowa)
+            if (_state.value.proposal == null) {
+                val p = _state.value.messages.lastOrNull { it.role == com.bioos.domain.kitchen.ChatRole.ASSISTANT && it.detailsJson != null }?.let { brain.proposalOf(it) }
+                if (p != null) _state.update { it.copy(proposal = brain.buildView(p)) }
+            }
+        }
+    }
 
     /** Do testów: czeka na zakończenie bieżącej tury. */
     suspend fun join() { turnJob?.join() }
@@ -246,6 +259,7 @@ class KitchenChatController(
         }
         _state.update {
             it.copy(
+                proposal = r.proposal ?: it.proposal, proposalFit = if (r.proposal != null) null else it.proposalFit,
                 busy = false, busyLabel = null,
                 error = r.error?.let { m -> ChatError(r.errorKind ?: ErrorKind.OTHER, m, r.errorDetails) },
                 notices = notes, lastActions = r.actions, lastIgnored = r.ignored, rawResponses = r.rawResponses,
@@ -533,6 +547,61 @@ class KitchenChatController(
             is com.bioos.data.dishes.SaveDishResult.Unknown -> "Nie znam produktów: ${r.ingredients.joinToString()} — dodaj je do bazy."
             is com.bioos.data.dishes.SaveDishResult.Rejected -> r.messages.joinToString(" ")
         }
+    }
+
+    // ---------- propozycja przepisu (tryb „zaproponuj przepis”) ----------
+
+    /** „Dodaj do szkicu”: nazwa i porcje (SetDraft), składniki z dopasowanymi produktami (AddIngredient z productId) i kroki (AddStep) — istniejącymi narzędziami; tylko do pustego szkicu. */
+    suspend fun addProposalToDraft(): Boolean {
+        val view = _state.value.proposal ?: return false
+        if (_state.value.draft.ingredients.isNotEmpty()) { notice("Szkic ma już składniki — najpierw użyj „Nowy szkic”, żeby nie pomieszać dań.", NoticeLevel.WARN); return false }
+        if (view.lines.isEmpty()) { notice("Składniki propozycji nie zostały dopasowane do bazy — dodaj je ręcznie albo napisz je w wiadomości.", NoticeLevel.WARN); return false }
+        runCall(ToolCall.SetDraft(view.proposal.name, null, view.proposal.servings))
+        for (l in view.lines) {
+            val grams = l.grams
+            if (grams == null) { notice("„${l.parsedName}”: brak ilości — pominięto, dodaj go w szkicu ręcznie.", NoticeLevel.WARN); continue }
+            runCall(ToolCall.AddIngredient(l.product?.name ?: l.parsedName, Quantity(grams = grams), l.product?.id))
+        }
+        view.proposal.steps.forEach { runCall(ToolCall.AddStep(it, null)) }
+        refresh()
+        notice("Propozycja dodana do szkicu (to propozycja AI — sprawdź składniki z „!”).", NoticeLevel.INFO)
+        return true
+    }
+
+    /** „Zapisz jako przepis”: tylko po kliknięciu; wymaga, by wszystkie składniki miały produkt i gramy. @return null przy sukcesie albo komunikat błędu. */
+    suspend fun saveProposalAsRecipe(): String? {
+        val saver = recipeSaver ?: return "Zapis przepisu jest niedostępny."
+        val view = _state.value.proposal ?: return "Brak propozycji do zapisania."
+        if (!view.allReady) return "Nie wszystkie składniki mają produkt z bazy i gramy: ${view.unresolved.joinToString { it.parsedName }.ifEmpty { "brak dopasowania" }}. Dodaj propozycję do szkicu i uzupełnij je, potem zapisz."
+        val p = view.proposal
+        val spec = com.bioos.data.dishes.DishSpec(
+            p.name.trim(), view.lines.mapNotNull { it.ref() }, null, p.servings,
+            com.bioos.domain.dishes.RecipeMeta(p.steps, p.minutes, p.tips.joinToString("\n"), emptyList(), com.bioos.domain.dishes.DishOrigin.CHAT)
+        )
+        return when (val r = saver(spec)) {
+            is com.bioos.data.dishes.SaveDishResult.Saved -> { notice("Zapisano przepis „${p.name.trim()}” (Produkty → Moje przepisy).", NoticeLevel.INFO); null }
+            is com.bioos.data.dishes.SaveDishResult.Unknown -> "Nie znam produktów: ${r.ingredients.joinToString()} — dodaj je do bazy."
+            is com.bioos.data.dishes.SaveDishResult.Rejected -> r.messages.joinToString(" ")
+        }
+    }
+
+    /**
+     * „Dopasuj do mojego celu”: porcja ma się zmieścić w kaloriach, które zostały na dziś (współczynnik ×0,5…×1,5), białko pokazane względem tego, co zostało.
+     * Zmiana idzie istniejącym narzędziem zmiany ilości, a liczby przed/po liczy kod ([ProposalFit]). Podmiany składników: „podmień … na …” (symulacja różnicy jak dotąd).
+     */
+    suspend fun fitProposalToGoal() {
+        val view = _state.value.proposal ?: return
+        if (_state.value.draft.ingredients.isEmpty() && !addProposalToDraft()) return
+        refresh()
+        val ev = _state.value.evaluation
+        val calc = ev?.calculation
+        val per = calc?.perPortion?.macros ?: calc?.totals?.macros
+        if (ev == null || per == null || ev.partial) { notice("Nie mogę dopasować: w szkicu są składniki bez danych w bazie (${ev?.unknownNames?.joinToString().orEmpty()}). Uzupełnij je i spróbuj ponownie.", NoticeLevel.WARN); return }
+        val rem = brain.remainingToday() ?: run { notice("Brak profilu albo celu dnia — nie wiem, ile zostało na dziś.", NoticeLevel.WARN); return }
+        val fit = com.bioos.domain.kitchen.ProposalFit.compute(per.kcal, per.proteinG, rem.kcal, rem.proteinG) ?: return
+        if (fit.changed) for (l in ev.lines) if (l.known) runCall(ToolCall.ChangeAmount(l.index.toString(), Quantity(grams = com.bioos.domain.kitchen.ProposalFit.scaled(l.grams, fit.factor))))
+        refresh()
+        _state.update { it.copy(proposalFit = fit.message) }
     }
 
     // ---------- praca nad przepisem: zapis dopiero po potwierdzeniu ----------

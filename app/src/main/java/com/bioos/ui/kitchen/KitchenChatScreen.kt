@@ -146,6 +146,7 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
                 Column(Modifier.fillMaxWidth().heightIn(min = chatMin).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (ui.messages.isEmpty() && !ui.busy) Text("Napisz, co dodajesz, np. „200 g serka wiejskiego Piątnica, 2 jajka”. Wszystko inne asystent zignoruje.", style = MaterialTheme.typography.bodyMedium)
                     ui.messages.forEach { m -> key(m.id) { MessageBubble(m) } }
+                    ui.proposal?.let { ProposalCard(ui, c, scope) }
                     if (ui.busy) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)

@@ -134,7 +134,13 @@ class BioOsApp : Application() {
             repo = kitchenRepository, productStore = com.bioos.data.products.RoomProductStore(dao), productRepo = productRepository,
             dishService = dishService, dao = dao, online = productSearch, community = communityImport.store0,
             microFill = microFill, microScope = appScope,
-            exclusions = { com.bioos.domain.kitchen.ProfileExclusions.of((profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile) }
+            exclusions = { com.bioos.domain.kitchen.ProfileExclusions.of((profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile) },
+            // tryb „zaproponuj przepis”: dopasowanie składników tą samą drabiną co wklejony przepis, wartości liczy DishCalc, cel dnia z DailyTargets (jedno źródło prawdy)
+            proposalTools = com.bioos.data.kitchen.DefaultProposalTools(recipeImport, dishService, com.bioos.data.kitchen.DaoDiaryReader(dao)) {
+                (profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile?.let { p ->
+                    com.bioos.domain.nutrition.DailyTargets.forToday(p, calorieTargets.decision.value, eventBus.steps.value.stepsToday, configRepository.config.value.calorieAdjustmentKcal).let { it.kcal to it.proteinG }
+                }
+            }
         )
     }
 

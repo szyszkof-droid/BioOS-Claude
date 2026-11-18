@@ -220,7 +220,8 @@ object KitchenWiring {
         llm: KitchenLlm, repo: KitchenRepository, productStore: ProductStore, productRepo: ProductRepository,
         dishService: DishService, dao: BioDao, exclusions: () -> List<FoodExclusion>, online: ProductSearchService? = null,
         community: com.bioos.domain.products.CommunityStore? = null,
-        microFill: com.bioos.data.micro.MicroFillService? = null, microScope: CoroutineScope? = null
+        microFill: com.bioos.data.micro.MicroFillService? = null, microScope: CoroutineScope? = null,
+        proposalTools: ProposalTools? = null
     ): KitchenBrain {
         val catalog = RoomProductCatalog(productStore, productRepo, online, community, estimator = llm, microFill = microFill, microScope = microScope)
         val writer = ServiceDishWriter(dishService)
@@ -228,6 +229,6 @@ object KitchenWiring {
         return KitchenBrain(llm, repo, { id ->
             val drafts = RepoDraftStore(repo, id)
             KitchenSession(id, DefaultKitchenToolExecutor(catalog, drafts, writer, diary, exclusions), drafts, catalog)
-        }, exclusions)
+        }, exclusions, proposalTools)
     }
 }
