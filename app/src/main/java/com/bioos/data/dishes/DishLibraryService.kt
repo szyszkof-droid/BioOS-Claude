@@ -14,6 +14,11 @@ import com.bioos.domain.dishes.RecipeMetaCodec
 import com.bioos.domain.dishes.RecipeParse
 import com.bioos.domain.dishes.RecipeParser
 import com.bioos.domain.dishes.RecipeText
+import com.bioos.domain.dishes.CupSystem
+import com.bioos.domain.dishes.RecipeLang
+import com.bioos.domain.dishes.RecipeLanguage
+import com.bioos.domain.products.AutoPick
+import com.bioos.domain.products.Pick
 import com.bioos.domain.dishes.QuantityResolver
 import com.bioos.domain.dishes.RecipePrompts
 import com.bioos.domain.kitchen.DraftStore
@@ -137,6 +142,9 @@ sealed class RecipeImportResult {
     data class Failed(val message: String) : RecipeImportResult()
 }
 
+/** Opcje importu: rozmiar kubka dla przepisów angielskojęzycznych (domyślnie amerykański 237 ml). */
+data class ImportOptions(val cup: CupSystem = CupSystem.US)
+
 fun interface IngredientMatcher { suspend fun match(p: ParsedIngredient): MatchedLine }
 
 /** Pamięciowy szkic do jednorazowego dopasowania (bez zapisu do bazy rozmów). */
@@ -158,10 +166,12 @@ class ExecutorIngredientMatcher(private val newExecutor: () -> Pair<KitchenToolE
         val noAmount = p.grams == null && p.pieces == null && !hasMeasure
         // brak ilości albo miara domowa/ml: produkt rozpoznajemy tak samo (placeholder 100 g służy tylko do dopasowania; gramy liczy kod z danych produktu)
         val qty = if (noAmount || hasMeasure) Quantity(grams = 100.0) else Quantity(grams = p.grams, pieces = p.pieces)
-        val r = executor.execute(ToolCall.AddIngredient(p.name, qty))
+        // angielska nazwa z oryginału: najpierw wprost do nazw USDA (jednoznaczne trafienie), dopiero potem polska nazwa tą samą drabiną co zawsze
+        val direct = p.originalName?.let { en -> (AutoPick.best(en, products().filter { it.source == ProductSource.USDA }) as? Pick.One)?.product }
+        val r = executor.execute(ToolCall.AddIngredient(direct?.name ?: p.name, qty, direct?.id))
         val line = drafts.load().ingredients.firstOrNull { it.productId != null }
         val product = line?.productId?.let { id -> products().firstOrNull { it.id == id } }
-        val resolved = if (hasMeasure && product != null) QuantityResolver.grams(q, product) else null
+        val resolved = if (hasMeasure && product != null) QuantityResolver.grams(q, product, p.cup) else null
         val grams = when { noAmount -> null; hasMeasure -> resolved?.grams; else -> line?.grams }
         val opt = p.optional
         return when {
@@ -188,19 +198,22 @@ class ExecutorIngredientMatcher(private val newExecutor: () -> Pair<KitchenToolE
  * AI nie podaje żadnych wartości odżywczych; niczego nie zapisujemy bez potwierdzenia użytkownika (zapis robi [DishService.saveDish] po kliknięciu).
  */
 class RecipeImportService(private val llm: KitchenLlm?, private val matcher: IngredientMatcher) {
-    suspend fun structure(text: String): RecipeImportResult {
+    suspend fun structure(text: String, options: ImportOptions = ImportOptions()): RecipeImportResult {
         if (text.trim().length < 20) return RecipeImportResult.Failed("Wklej cały tekst przepisu (składniki i kroki).")
         val model = llm ?: return RecipeImportResult.Failed("Brak skonfigurowanego AI — ustaw dostawcę i model w Ustawieniach.")
         // przypisy i linki markdown wycięte (model dostaje czysty tekst); pierwszy URL = źródło; „na ok. 8-10 sztuk” → porcje = dolna wartość (liczy kod)
         val cleaned = RecipeText.clean(text)
+        val lang = RecipeLanguage.detect(cleaned.text)
+        val foreign = lang != RecipeLang.PL
+        val system = if (foreign) RecipePrompts.SYSTEM_FOREIGN else RecipePrompts.SYSTEM
         var reason = "nieznany błąd"
         repeat(2) { attempt ->
-            val raw = model.complete(RecipePrompts.SYSTEM, RecipePrompts.user(cleaned.text)).getOrElse {
+            val raw = model.complete(system, RecipePrompts.user(cleaned.text)).getOrElse {
                 return RecipeImportResult.Failed("Połączenie z AI nie powiodło się (${it.message ?: "błąd"}). Spróbuj ponownie.")
             }
-            when (val p = RecipeParser.parse(raw)) {
+            when (val p = RecipeParser.parse(raw, options.cup, foreign)) {
                 is RecipeParse.Ok -> {
-                    val recipe = p.recipe.copy(portions = RecipeText.portionsFrom(cleaned.text) ?: p.recipe.portions, source = cleaned.sourceUrl)
+                    val recipe = p.recipe.copy(portions = RecipeText.portionsFrom(cleaned.text) ?: p.recipe.portions, source = cleaned.sourceUrl, language = lang, originalText = if (foreign) cleaned.text else null)
                     return RecipeImportResult.Draft(RecipeDraft(recipe, recipe.ingredients.map { matcher.match(it) }))
                 }
                 is RecipeParse.Bad -> reason = p.reason

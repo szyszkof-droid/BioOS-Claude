@@ -12,7 +12,11 @@ data class ParsedIngredient(
     /** Ilość odczytana kodem z [text] (miary, ml, szczypta, zakresy); pusta, gdy tekstu nie podano. */
     val qty: LineQuantity = LineQuantity(),
     /** „opcjonalnie” w tekście: domyślnie poza sumami, użytkownik może włączyć. */
-    val optional: Boolean = false
+    val optional: Boolean = false,
+    /** Nazwa składnika w języku oryginału (np. angielska) — do dopasowania wprost do nazw USDA. */
+    val originalName: String? = null,
+    /** Rozmiar kubka dla przepisów angielskojęzycznych (wybór użytkownika). */
+    val cup: CupSystem = CupSystem.US
 )
 
 data class ParsedRecipe(
@@ -23,7 +27,15 @@ data class ParsedRecipe(
     val steps: List<String>,
     val tags: List<String>,
     /** Pierwszy adres URL z wklejonego tekstu (źródło przepisu). */
-    val source: String? = null
+    val source: String? = null,
+    /** Język wklejonego tekstu; dla innego niż polski tytuł, kroki i nazwy składników zostały przetłumaczone przez AI. */
+    val language: RecipeLang = RecipeLang.PL,
+    /** Oryginalny (oczyszczony) tekst do podglądu „pokaż oryginał”; tylko dla tekstów obcojęzycznych. */
+    val originalText: String? = null,
+    /** Kroki w oryginale (z odpowiedzi modelu) — do kontroli liczb po tłumaczeniu. */
+    val originalSteps: List<String> = emptyList(),
+    /** Niezgodności do poprawy (np. liczby z kroków po tłumaczeniu). */
+    val warnings: List<String> = emptyList()
 )
 
 sealed class RecipeParse {
@@ -46,6 +58,12 @@ object RecipePrompts {
         "2) NIGDY nie podawaj kalorii, białka, tłuszczu, węglowodanów ani mikroelementów. 3) Kroki: krótkie, po polsku, w kolejności z tekstu (3–20 kroków). " +
         "4) Pomiń komentarze, reklamy i rozmowy poboczne. 5) Tagi: 1–4 zwykłe słowa (np. „obiad”, „szybkie”), tylko jeśli wynikają z tekstu."
 
+    /** Dla tekstu w innym języku: te same zasady + tłumaczenie na polski. Ilości, jednostki i liczby model NIE przelicza ani nie zmienia — robi to kod. */
+    const val SYSTEM_FOREIGN = SYSTEM + " " +
+        "TEKST JEST W INNYM JĘZYKU NIŻ POLSKI. Przetłumacz na polski: nazwę przepisu, kroki i nazwy składników. Dodatkowo zwróć w każdym składniku pole \"nazwa_oryg\" (nazwa składnika w oryginale, bez ilości) " +
+        "oraz na najwyższym poziomie pole \"kroki_oryg\" (kroki w oryginale, w tej samej liczbie i kolejności co „kroki”). Pole „tekst” składnika = linia w ORYGINALE (nie tłumacz jej). " +
+        "WAŻNE: wszystkie liczby, ułamki, temperatury (np. 350°F), jednostki angielskie (oz, lb, cup, tbsp, tsp, inch, °F) w krokach przepisz BEZ ZMIAN i BEZ PRZELICZANIA — przeliczy je aplikacja. Nie dodawaj ani nie pomijaj liczb."
+
     fun user(text: String): String = "Tekst przepisu:\n" + text.trim().take(MAX_TEXT)
 }
 
@@ -53,7 +71,7 @@ object RecipeParser {
     const val MAX_GRAMS = 5000.0
     const val MAX_PIECES = 100.0
 
-    fun parse(raw: String): RecipeParse {
+    fun parse(raw: String, cup: CupSystem = CupSystem.US, foreign: Boolean = false): RecipeParse {
         val a = raw.indexOf('{'); val b = raw.lastIndexOf('}')
         if (a < 0 || b <= a) return RecipeParse.Bad("odpowiedź nie jest JSON-em")
         val o = runCatching { JSONObject(raw.substring(a, b + 1)) }.getOrNull() ?: return RecipeParse.Bad("odpowiedź nie jest poprawnym JSON-em")
@@ -73,14 +91,23 @@ object RecipeParser {
             if (code.grams != null) { grams = code.grams.takeIf { it <= MAX_GRAMS }; pieces = null }
             else if (code.needsProduct) { grams = null; pieces = null }
             else if (code.pieces != null && grams == null && pieces == null) pieces = code.pieces.takeIf { it <= MAX_PIECES }
-            ingredients += ParsedIngredient(n, grams, pieces, text, code, optional = code.optional || j.optBoolean("opcjonalny", false))
+            ingredients += ParsedIngredient(n, grams, pieces, text, code, optional = code.optional || j.optBoolean("opcjonalny", false), originalName = j.optString("nazwa_oryg").trim().takeIf { it.isNotEmpty() }?.take(80), cup = cup)
         }
         if (ingredients.isEmpty()) return RecipeParse.Bad("brak składników")
         val stepsArr = o.optJSONArray("kroki")
         val steps = (0 until (stepsArr?.length() ?: 0)).map { stepsArr!!.optString(it).trim() }.filter { it.isNotEmpty() }.take(RecipeMetaCodec.MAX_STEPS)
+        // tekst obcojęzyczny: strażnik liczb (oryginał vs tłumaczenie) PRZED przeliczeniem jednostek, potem °F→°C, cale→cm, oz/lb→g, cup→ml w krokach
+        val origArr = o.optJSONArray("kroki_oryg")
+        val originalSteps = (0 until (origArr?.length() ?: 0)).map { origArr!!.optString(it).trim() }.filter { it.isNotEmpty() }
+        var warnings = emptyList<String>()
+        var finalSteps = steps
+        if (foreign) {
+            warnings = if (originalSteps.isEmpty() && steps.isNotEmpty()) listOf("Brak oryginału kroków — liczb po tłumaczeniu nie sprawdzono, sprawdź je ręcznie.") else TranslationGuard.check(originalSteps, steps)
+            finalSteps = steps.map { StepUnits.convert(it, cup) }
+        }
         val tagsArr = o.optJSONArray("tagi")
         val tags = RecipeMetaCodec.parseTags((0 until (tagsArr?.length() ?: 0)).joinToString(",") { tagsArr!!.optString(it) })
         fun intOrNull(key: String, range: IntRange): Int? = if (o.has(key) && !o.isNull(key)) o.optDouble(key, Double.NaN).takeIf { it.isFinite() }?.toInt()?.takeIf { it in range } else null
-        return RecipeParse.Ok(ParsedRecipe(name, intOrNull("porcje", 1..50), intOrNull("czas_min", 1..1440), ingredients, steps, tags))
+        return RecipeParse.Ok(ParsedRecipe(name, intOrNull("porcje", 1..50), intOrNull("czas_min", 1..1440), ingredients, finalSteps, tags, originalSteps = originalSteps, warnings = warnings))
     }
 }

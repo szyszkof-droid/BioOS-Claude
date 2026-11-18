@@ -76,7 +76,10 @@ data class RecipeFormState(
     val recipeMode: Boolean = false,
     val banner: String? = null,
     /** Źródło przepisu (pierwszy link z wklejonego tekstu); zapisywane w notatkach jako „Źródło: …”. */
-    val source: String = ""
+    val source: String = "",
+    /** Oryginalny tekst (przepis obcojęzyczny) do podglądu i niezgodności po tłumaczeniu do poprawy. */
+    val original: String = "",
+    val warnings: List<String> = emptyList()
 ) {
     companion object {
         fun empty(recipeMode: Boolean) = RecipeFormState(null, recipeMode = recipeMode)
@@ -98,7 +101,7 @@ data class RecipeFormState(
                     optional = l.optional, included = !l.optional
                 )
             },
-            source = d.recipe.source.orEmpty(),
+            source = d.recipe.source.orEmpty(), original = d.recipe.originalText.orEmpty(), warnings = d.recipe.warnings,
             banner = "Szkic z wklejonego tekstu — sprawdź składniki i gramatury. Niczego jeszcze nie zapisano."
         )
 
@@ -181,6 +184,18 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Text(if (st.editId == null) (if (st.recipeMode) "Nowy przepis" else "Nowe danie") else "Edycja: ${initial.name}", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp)) }
         st.banner?.let { b -> item { Text(b, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) } }
+        if (st.warnings.isNotEmpty()) item {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                st.warnings.forEach { w -> Text("! $w", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+            }
+        }
+        if (st.original.isNotBlank()) item {
+            var show by remember { mutableStateOf(false) }
+            Column {
+                TextButton(onClick = { show = !show }, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (show) "Ukryj oryginał" else "Pokaż oryginał") }
+                if (show) Card(Modifier.fillMaxWidth()) { Text(st.original, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(10.dp)) }
+            }
+        }
         item { OutlinedTextField(st.name, { st = st.copy(name = it) }, label = { Text("Nazwa") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

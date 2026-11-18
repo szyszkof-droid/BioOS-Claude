@@ -10,7 +10,7 @@ object RecipeQtyParams {
     const val ML_TSP = 5.0         // łyżeczka = 5 ml
     const val PINCH_G = 0.5        // „szczypta”
     const val TO_TASTE_G = 1.0     // „do smaku”
-    const val US_CUP_ML = 236.588  // szklanka USDA (cup) — do przeliczenia na polską szklankę
+    const val US_CUP_ML = UnitConv.CUP_US_ML  // szklanka USDA (cup) — do przeliczenia na polską szklankę
 }
 
 /** Tekst przepisu po oczyszczeniu: bez przypisów i linków markdown; pierwszy adres URL osobno jako źródło. */
@@ -54,9 +54,9 @@ object RecipeText {
     }
 }
 
-enum class HouseUnit { GLASS, TBSP, TSP }
+enum class HouseUnit { GLASS, TBSP, TSP, CUP }
 
-/** Ilość odczytana KODEM z linii składnika. [grams] = gramy wprost (w środku zakresu); [ml] = mililitry wprost; [house] × [houseCount] = miara domowa. */
+/** Ilość odczytana KODEM z linii składnika. [grams] = gramy wprost (w środku zakresu; uncje i funty już przeliczone); [ml] = mililitry wprost; [house] × [houseCount] = miara domowa. */
 data class LineQuantity(
     val grams: Double? = null,
     val ml: Double? = null,
@@ -74,55 +74,80 @@ data class LineQuantity(
     val needsProduct: Boolean get() = grams == null && (ml != null || house != null || smallAmount)
 }
 
+/** Odczyt ilości z linii składnika po polsku i po angielsku (g/kg/oz/lb, ml/l/fl oz, cup/tbsp/tsp, stick, puszka z wagą, ułamki, zakresy, pinch/dash/to taste). */
 object QuantityParser {
-    private const val N = """\d+(?:[.,]\d+)?"""
-    private val GRAMS = Regex("""(?<![a-z0-9])($N)(?:\s*[-–—]\s*($N))?\s*(kg|dag|g|gram\w*|dkg)(?![a-z0-9])""")
-    private val ML = Regex("""(?<![a-z0-9])($N)(?:\s*[-–—]\s*($N))?\s*(ml|l|litr\w*|mililitr\w*)(?![a-z0-9])""")
-    private val HOUSE = Regex("""(?<![a-z0-9])(?:($N)(?:\s*[-–—]\s*($N))?|(\d)\s*/\s*(\d)|pol|polowa|polowe)?\s*(szklank\w*|lyzeczk\w*|lyzk\w*|lyzek)(?![a-z0-9])""")
-    private val LEADING = Regex("""^\s*[-•*]?\s*(?:ok\.?\s*|okolo\s+)?($N)(?:\s*[-–—]\s*($N))?\s+\S""")
-    private val OPTIONAL = Regex("""(?<![a-z])(opcjonalnie|opcjonalny|opcjonalna|opcjonalne|ewentualnie)(?![a-z])""")
+    private const val FR = "½¼¾⅓⅔⅛"
+    private const val N = """(?:\d+\s+\d+/\d+|\d+/\d+|\d+(?:[.,]\d+)?[$FR]?|[$FR])"""
+    private const val SEP = """(?:\s*[-–—]\s*|\s+(?:to|do)\s+)"""
+    private const val RANGE = """($N)(?:$SEP($N))?"""
+    private val GRAMS = Regex("""(?<![a-z0-9])$RANGE\s*\(?\s*(?<!fl\s)(kg|dag|dkg|g|gram\w*|ounces?|oz|lbs?|pounds?)(?![a-z0-9])""")
+    private val ML = Regex("""(?<![a-z0-9])$RANGE\s*\(?\s*(ml|l|litr\w*|mililitr\w*|fl\.?\s*oz|fluid ounces?)(?![a-z0-9])""")
+    private val CAN = Regex("""(?<![a-z0-9])(?:($N)(?![\d.,/])\s*)?\(?\s*(?<![\d.,])($N)[-\s]*(oz|ounces?|g|grams?|ml)\s*\)?\s*(?:can|cans|tin|tins|jar|jars|package|packages|pkg|bottle|bottles)(?![a-z])""")
+    private val STICK = Regex("""(?<![a-z0-9])(?:($N)\s*)?sticks?(?![a-z])""")
+    private val HOUSE = Regex("""(?<![a-z0-9])(?:$RANGE|pol|polowa|polowe|half|an?)?\s*(szklank\w*|lyzeczk\w*|lyzk\w*|lyzek|cups?|tablespoons?|tbsps?|tbs|tbl|teaspoons?|tsps?)(?![a-z])""")
+    private val LEADING = Regex("""^\s*[-•*]?\s*(?:ok\.?\s*|okolo\s+|about\s+|approx\.?\s*|approximately\s+)?$RANGE\s+\S""")
+    private val OPTIONAL = Regex("""(?<![a-z])(opcjonalnie|opcjonalny|opcjonalna|opcjonalne|ewentualnie|optional|optionally)(?![a-z])""")
 
-    private fun num(s: String) = s.replace(',', '.').toDouble()
+    private fun num(s: String): Double = StepNumbers.value(s) ?: 0.0
+    private fun mid(a: String, b: String): Double = if (b.isNotEmpty()) (num(a) + num(b)) / 2 else num(a)
+
+    private fun massG(unit: String): Double = when {
+        unit == "kg" -> 1000.0
+        unit == "dag" || unit == "dkg" -> 10.0
+        unit.startsWith("oz") || unit.startsWith("ounce") -> UnitConv.OZ_G
+        unit.startsWith("lb") || unit.startsWith("pound") -> UnitConv.LB_G
+        else -> 1.0
+    }
 
     fun parse(line: String): LineQuantity {
-        val f = PolishText.fold(line).replace('½', ' ').trim()
+        val f = PolishText.fold(line).trim()
         val optional = OPTIONAL.containsMatchIn(f)
-        // (a) gramy / mililitry wprost mają pierwszeństwo przed miarami domowymi i sztukami
-        GRAMS.find(f)?.let { m ->
-            val a = num(m.groupValues[1]); val b = m.groupValues[2].takeIf { it.isNotEmpty() }?.let(::num)
-            val unit = m.groupValues[3]
-            val k = when { unit == "kg" -> 1000.0; unit == "dag" || unit == "dkg" -> 10.0; else -> 1.0 }
-            return LineQuantity(grams = (if (b != null) (a + b) / 2 else a) * k, range = b != null, optional = optional)
+        // puszka/słoik z wagą: „1 (14 oz) can”, „2 14-oz cans” → liczba × waga
+        CAN.find(f)?.let { m ->
+            val count = m.groupValues[1].takeIf { it.isNotEmpty() }?.let(::num) ?: 1.0
+            val w = num(m.groupValues[2]); val u = m.groupValues[3]
+            return if (u == "ml") LineQuantity(ml = count * w, optional = optional) else LineQuantity(grams = count * w * massG(u), optional = optional)
         }
-        ML.find(f)?.let { m ->
-            val a = num(m.groupValues[1]); val b = m.groupValues[2].takeIf { it.isNotEmpty() }?.let(::num)
-            val k = if (m.groupValues[3].startsWith("l")) 1000.0 else 1.0
-            return LineQuantity(ml = (if (b != null) (a + b) / 2 else a) * k, range = b != null, optional = optional)
+        // (a) gramy wprost (g/kg/dag, uncje, funty); miara metryczna wygrywa z imperialną, gdy podano obie („4 oz (113 g)”)
+        val gm = GRAMS.findAll(f).toList()
+        (gm.firstOrNull { it.groupValues[3] in setOf("g", "kg", "dag", "dkg") || it.groupValues[3].startsWith("gram") } ?: gm.firstOrNull())?.let { m ->
+            val v = mid(m.groupValues[1], m.groupValues[2]) * massG(m.groupValues[3])
+            return LineQuantity(grams = v, range = m.groupValues[2].isNotEmpty(), optional = optional)
+        }
+        val mm = ML.findAll(f).toList()
+        (mm.firstOrNull { !it.groupValues[3].startsWith("fl") && !it.groupValues[3].startsWith("fluid") } ?: mm.firstOrNull())?.let { m ->
+            val u = m.groupValues[3]
+            val k = when { u.startsWith("fl") || u.startsWith("fluid") -> UnitConv.FL_OZ_ML; u.startsWith("l") -> 1000.0; else -> 1.0 }
+            return LineQuantity(ml = mid(m.groupValues[1], m.groupValues[2]) * k, range = m.groupValues[2].isNotEmpty(), optional = optional)
+        }
+        // „stick” masła = 4 oz
+        STICK.find(f)?.let { m ->
+            val count = m.groupValues[1].takeIf { it.isNotEmpty() }?.let(::num) ?: 1.0
+            return LineQuantity(grams = count * UnitConv.STICK_BUTTER_OZ * UnitConv.OZ_G, optional = optional)
         }
         HOUSE.find(f)?.let { m ->
-            val unit = m.groupValues[5]
-            val u = when { unit.startsWith("lyzeczk") -> HouseUnit.TSP; unit.startsWith("szklank") -> HouseUnit.GLASS; else -> HouseUnit.TBSP }
-            val lead = m.value.trim()
-            val count: Double; var range = false
-            when {
-                m.groupValues[1].isNotEmpty() -> {
-                    val a = num(m.groupValues[1]); val b = m.groupValues[2].takeIf { it.isNotEmpty() }?.let(::num)
-                    count = if (b != null) (a + b) / 2 else a; range = b != null
-                }
-                m.groupValues[3].isNotEmpty() && m.groupValues[4].isNotEmpty() -> count = m.groupValues[3].toDouble() / m.groupValues[4].toDouble().coerceAtLeast(1.0)
-                lead.startsWith("pol") -> count = 0.5
-                else -> count = 1.0
+            val unit = m.groupValues[3]
+            val u = when {
+                unit.startsWith("lyzeczk") || unit.startsWith("tea") || unit.startsWith("tsp") -> HouseUnit.TSP
+                unit.startsWith("szklank") -> HouseUnit.GLASS
+                unit.startsWith("cup") -> HouseUnit.CUP
+                else -> HouseUnit.TBSP
             }
-            if (count > 0.0) return LineQuantity(house = u, houseCount = count, range = range, optional = optional)
+            val lead = m.value.trim()
+            val count = when {
+                m.groupValues[1].isNotEmpty() -> mid(m.groupValues[1], m.groupValues[2])
+                lead.startsWith("pol") || lead.startsWith("half") -> 0.5
+                else -> 1.0
+            }
+            if (count > 0.0) return LineQuantity(house = u, houseCount = count, range = m.groupValues[2].isNotEmpty(), optional = optional)
         }
-        // szczypta / do smaku: mała umowna ilość (tylko gdy nie ma żadnej innej)
-        val pinch = f.contains("szczypt") || f.contains("odrobin")
-        val taste = f.contains("do smaku")
+        // pinch / dash / to taste / szczypta / do smaku: mała umowna ilość (tylko gdy nie ma żadnej innej)
+        val pinch = f.contains("szczypt") || f.contains("odrobin") || Regex("""(?<![a-z])(pinch|dash|dashes|sprinkle|splash)(?![a-z])""").containsMatchIn(f)
+        val taste = f.contains("do smaku") || f.contains("to taste")
         if (pinch || taste) return LineQuantity(smallAmount = true, toTaste = taste && !pinch, optional = optional)
-        // sztuki: liczba na początku linii („2 duże jajka”); zakres → środek
+        // sztuki: liczba na początku linii („2 duże jajka”, „1 1/2 onions”); zakres → środek
         LEADING.find(f)?.let { m ->
-            val a = num(m.groupValues[1]); val b = m.groupValues[2].takeIf { it.isNotEmpty() }?.let(::num)
-            return LineQuantity(pieces = if (b != null) (a + b) / 2 else a, range = b != null, optional = optional)
+            return LineQuantity(pieces = mid(m.groupValues[1], m.groupValues[2]), range = m.groupValues[2].isNotEmpty(), optional = optional)
         }
         return LineQuantity(optional = optional)
     }
@@ -134,7 +159,7 @@ data class ResolvedAmount(val grams: Double, val note: String, val warn: Boolean
 object QuantityResolver {
     private fun fmt(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(java.util.Locale.US, v)
 
-    fun grams(q: LineQuantity, p: ProductData): ResolvedAmount? {
+    fun grams(q: LineQuantity, p: ProductData, cup: CupSystem = CupSystem.US): ResolvedAmount? {
         q.grams?.let { g -> return ResolvedAmount(g, if (q.range) "zakres w tekście — przyjęto środek" else "z tekstu", q.range) }
         if (q.smallAmount) {
             val g = if (q.toTaste) RecipeQtyParams.TO_TASTE_G else RecipeQtyParams.PINCH_G
@@ -143,15 +168,16 @@ object QuantityResolver {
         q.ml?.let { ml -> return fromMl(ml, p, q.range, "${fmt(ml)} ml") }
         val h = q.house ?: return null
         val n = q.houseCount ?: 1.0
-        val label = when (h) { HouseUnit.GLASS -> "szklanka"; HouseUnit.TBSP -> "łyżka"; HouseUnit.TSP -> "łyżeczka" }
-        // miara z pliku porcji USDA (gramy na 1 jednostkę); szklanka: USDA „cup” (236,588 ml) przeskalowana do 250 ml
+        val label = when (h) { HouseUnit.GLASS -> "szklanka"; HouseUnit.TBSP -> "łyżka"; HouseUnit.TSP -> "łyżeczka"; HouseUnit.CUP -> "kubek (${fmt(cup.ml)} ml)" }
+        // miara z pliku porcji USDA (gramy na 1 jednostkę); szklanka/kubek: USDA „cup” (236,588 ml) przeskalowana do wybranej objętości
         val perUnit = when (h) {
             HouseUnit.TBSP -> p.tbspG
             HouseUnit.TSP -> p.tspG
             HouseUnit.GLASS -> p.cupG?.let { it * RecipeQtyParams.ML_GLASS / RecipeQtyParams.US_CUP_ML }
+            HouseUnit.CUP -> p.cupG?.let { it * cup.ml / UnitConv.CUP_US_ML }
         }
         if (perUnit != null) return ResolvedAmount(perUnit * n, "${fmt(n)} × $label (waga z danych USDA)" + if (q.range) ", zakres — przyjęto środek" else "", q.range)
-        val mlEach = when (h) { HouseUnit.GLASS -> RecipeQtyParams.ML_GLASS; HouseUnit.TBSP -> RecipeQtyParams.ML_TBSP; HouseUnit.TSP -> RecipeQtyParams.ML_TSP }
+        val mlEach = when (h) { HouseUnit.GLASS -> RecipeQtyParams.ML_GLASS; HouseUnit.TBSP -> RecipeQtyParams.ML_TBSP; HouseUnit.TSP -> RecipeQtyParams.ML_TSP; HouseUnit.CUP -> cup.ml }
         return fromMl(mlEach * n, p, q.range, "${fmt(n)} × $label")
     }
 

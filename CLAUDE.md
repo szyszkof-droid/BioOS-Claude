@@ -584,6 +584,11 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
     „szczypta”/„do smaku” = 0,5/1 g z „!” (`RecipeQtyParams`); „opcjonalnie” = przełącznik, domyślnie poza sumami; porcje z „na ok. 8-10 sztuk” = dolna wartość. Model niczego nie przelicza.
     (5) Ekran wklejania: przyciski przypięte u dołu, pole tekstu z własnym przewijaniem i `imePadding`, licznik znaków (limit do AI 8000).
 
+43. Przepisy obcojęzyczne (wklejony tekst; import z linku nadal NIE istnieje — link w tekście daje tylko „Źródło” i podpowiedź kubka): `RecipeLanguage.detect` (kod) → dla języka innego niż polski AI tłumaczy tytuł, kroki i nazwy składników
+    (UI mówi, że tekst idzie do dostawcy AI; oryginał pod „Pokaż oryginał”). Ilości i jednostki liczy KOD: `UnitConv` (jedno miejsce ze stałymi: oz, lb, fl oz, kubek 236,588/250 ml, stick = 4 oz, °F→°C do 5 °C, cal 2,54 cm),
+    `QuantityParser` (ułamki, zakresy, stick, puszka z wagą, pinch/dash/to taste, optional), kubek na gramy z wagi porcji USDA produktu (brak danych → 1 g/ml z „!”), wybór kubka US/metryczny (domena .au/.uk/.nz → podpowiedź metrycznego).
+    Kroki: `TranslationGuard` (każda liczba z kroku oryginału musi być w tłumaczeniu; niezgodność = ostrzeżenie „do poprawy”) PRZED `StepUnits.convert` (°F→°C, inch→cm, oz/lb→g, cup/fl oz→ml). Nazwy angielskie najpierw wprost do USDA (tylko jednoznaczne trafienie), potem polska nazwa tą samą drabiną.
+
 ## ANDROID 16 (SDK 36) — przegląd zmian zachowania pod nasze funkcje
 - Alarmy: bez zmian względem 14/15 (zgoda „Alarmy i przypomnienia” domyślnie cofnięta; flow z `canScheduleExactAlarms`). Receiver alarmu tylko pokazuje powiadomienie
   (nie startuje serwisu), więc ograniczenia startu FGS z tła nas nie dotyczą. NIEPEWNE: kwoty JobScheduler w 16 mogą opóźniać zapasowe zadanie WorkManager (stąd alarm jest ścieżką główną).

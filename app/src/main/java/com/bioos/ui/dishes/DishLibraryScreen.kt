@@ -50,6 +50,11 @@ import com.bioos.data.dishes.RecipeImportResult
 import com.bioos.data.dishes.RecipeImportService
 import com.bioos.data.products.ProductRepository
 import com.bioos.domain.dishes.RecipePrompts
+import com.bioos.domain.dishes.CupSystem
+import com.bioos.domain.dishes.RecipeLang
+import com.bioos.domain.dishes.RecipeLanguage
+import com.bioos.domain.dishes.RecipeText
+import com.bioos.data.dishes.ImportOptions
 import com.bioos.domain.dishes.DishCard
 import com.bioos.domain.dishes.DishFilter
 import com.bioos.domain.dishes.DishLibrary
@@ -302,6 +307,12 @@ private fun PasteRecipeScreen(deps: DishUiDeps, onDraft: (RecipeFormState) -> Un
     var error by remember { mutableStateOf<String?>(null) }
     // układ: nagłówek u góry, pole tekstu zajmuje resztę (ograniczona wysokość, własne przewijanie), przyciski przypięte u dołu — zawsze osiągalne, także z klawiaturą i bardzo długim tekstem
     val tooLong = text.length > RecipePrompts.MAX_TEXT
+    // język tekstu: obcy → tłumaczenie przez AI (tekst idzie do dostawcy AI); kubek amerykański 237 ml albo metryczny 250 ml (podpowiedź z domeny .au/.uk/.nz w linku)
+    val cleaned = remember(text) { if (text.length < 20) null else RecipeText.clean(text) }
+    val lang = remember(cleaned) { cleaned?.let { RecipeLanguage.detect(it.text) } ?: RecipeLang.PL }
+    val cupHint = remember(cleaned) { CupSystem.suggestFor(cleaned?.sourceUrl) }
+    var cup by remember { mutableStateOf(CupSystem.US) }
+    LaunchedEffect(cupHint) { cupHint?.let { cup = it } }
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Wklej tekst przepisu", style = MaterialTheme.typography.titleLarge)
         if (text.isEmpty()) Text(
@@ -317,6 +328,19 @@ private fun PasteRecipeScreen(deps: DishUiDeps, onDraft: (RecipeFormState) -> Un
             "${text.length} znaków" + if (tooLong) " — do AI pójdzie tylko pierwsze ${RecipePrompts.MAX_TEXT}; skróć tekst (np. bez komentarzy), żeby nie stracić kroków." else "",
             style = MaterialTheme.typography.labelSmall, color = if (tooLong) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
         )
+        if (lang != RecipeLang.PL) Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    "Tekst nie jest po polsku (${if (lang == RecipeLang.EN) "angielski" else "inny język"}). Po kliknięciu „Uporządkuj” tytuł, kroki i nazwy składników zostaną przetłumaczone przez AI — tekst idzie do dostawcy AI. " +
+                        "Ilości i jednostki (oz, lb, cups, łyżki, °F, cale) przeliczy aplikacja, nie AI. Oryginał zobaczysz w szkicu („Pokaż oryginał”).",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CupSystem.values().forEach { c -> FilterChip(selected = cup == c, onClick = { cup = c }, label = { Text(c.label) }) }
+                }
+                if (cupHint != null) Text("Adres źródła sugeruje ${cupHint.label} — ustawiono automatycznie, możesz zmienić.", style = MaterialTheme.typography.labelSmall)
+            }
+        }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, maxLines = 4) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Button(
@@ -324,7 +348,7 @@ private fun PasteRecipeScreen(deps: DishUiDeps, onDraft: (RecipeFormState) -> Un
                 onClick = {
                     busy = true; error = null
                     scope.launch {
-                        when (val r = deps.importService.structure(text)) {
+                        when (val r = deps.importService.structure(text, ImportOptions(cup))) {
                             is RecipeImportResult.Draft -> onDraft(RecipeFormState.fromImport(r.draft))
                             is RecipeImportResult.Failed -> error = r.message
                         }
