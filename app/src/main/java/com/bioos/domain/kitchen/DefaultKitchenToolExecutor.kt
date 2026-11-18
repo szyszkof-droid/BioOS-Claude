@@ -4,7 +4,6 @@ import com.bioos.domain.dishes.DishCalculation
 import com.bioos.domain.dishes.DishSimulator
 import com.bioos.domain.dishes.Ingredient
 import com.bioos.domain.dishes.IngredientRef
-import com.bioos.domain.dishes.MealType
 import com.bioos.domain.dishes.PortionCalc
 import com.bioos.domain.dishes.PortionResult
 import com.bioos.domain.products.AutoPick

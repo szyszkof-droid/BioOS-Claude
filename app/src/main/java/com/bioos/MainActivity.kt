@@ -1,10 +1,6 @@
 package com.bioos
 
-import android.Manifest
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
-import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -36,7 +32,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import com.bioos.core.ai.AiBridge
 import com.bioos.core.ai.AiPayloadBuilder
 import com.bioos.core.bus.BioEventBus

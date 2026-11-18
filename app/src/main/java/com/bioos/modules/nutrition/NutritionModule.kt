@@ -283,14 +283,6 @@ class NutritionModule : BioModule {
         val eatenProt = todayLogs.sumOf { it.proteinG }
         val eatenFat = todayLogs.sumOf { it.fatG }
         val eatenCarbs = todayLogs.sumOf { it.carbsG }
-        val eatenFiber = todayLogs.sumOf { it.fiberG }
-        val eatenPot = todayLogs.sumOf { it.potassiumMg }
-        val eatenMag = todayLogs.sumOf { it.magnesiumMg }
-        val eatenSod = todayLogs.sumOf { it.sodiumMg }
-        val eatenZinc = todayLogs.sumOf { it.zincMg.toDouble() }.toFloat()
-        val eatenSel = todayLogs.sumOf { it.seleniumMcg }
-        val eatenVitD = todayLogs.sumOf { it.vitaminDIu }
-        val eatenOm3 = todayLogs.sumOf { it.omega3Mg }
 
         val remKcal = (targetKcal - eatenKcal).coerceAtLeast(0)
         val remProt = (targetProt - eatenProt).coerceAtLeast(0)
@@ -684,7 +676,7 @@ class NutritionModule : BioModule {
                                 OutlinedTextField(
                                     value = weightInput, onValueChange = { weightInput = it; weightStatus = null },
                                     label = { Text("Waga (kg)") }, singleLine = true,
-                                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                     modifier = Modifier.weight(1f)
                                 )
                                 Button(onClick = {
