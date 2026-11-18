@@ -775,14 +775,14 @@ class NutritionModule : BioModule {
                                                 OutlinedButton(onClick = {
                                                     scope.launch {
                                                         dao.insertNutritionLog(
-                                                            NutritionLogEntity(
+                                                            com.bioos.core.ai.AiMicroFields.flag(NutritionLogEntity(
                                                                 dayKey = todayKey, timestampMs = System.currentTimeMillis(),
                                                                 mealDescription = "${dm.slot}: ${dm.title} (${dm.ingredients})",
                                                                 calories = dm.calories, proteinG = dm.proteinG, fatG = dm.fatG, carbsG = dm.carbsG,
-                                                                fiberG = 6, potassiumMg = dm.potassiumMg, magnesiumMg = dm.magnesiumMg, sodiumMg = 350,
-                                                                zincMg = dm.zincMg, seleniumMcg = dm.seleniumMcg, vitaminDIu = 40, omega3Mg = 150, needsAiSync = false,
+                                                                fiberG = 0, potassiumMg = dm.potassiumMg, magnesiumMg = dm.magnesiumMg, sodiumMg = 0,
+                                                                zincMg = dm.zincMg, seleniumMcg = dm.seleniumMcg, vitaminDIu = 0, omega3Mg = 0, needsAiSync = false,
                                                                 estimateSource = menu.estimateSource, estimateConfirmed = false
-                                                            )
+                                                            ), dm.missingMicro + setOf(com.bioos.domain.micro.Micro.FIBER, com.bioos.domain.micro.Micro.SODIUM, com.bioos.domain.micro.Micro.VITAMIN_D, com.bioos.domain.micro.Micro.OMEGA3))
                                                         )
                                                         statusMessage = "Dodano z menu: ${dm.title} (${dm.calories} kcal)"
                                                     }

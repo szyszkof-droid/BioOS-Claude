@@ -12,7 +12,9 @@ data class GeneratedDayMeal(
     val potassiumMg: Int,
     val magnesiumMg: Int,
     val zincMg: Float,
-    val seleniumMcg: Int
+    val seleniumMcg: Int,
+    /** Mikro, których AI nie podało (0 w polu = brak danych, nie zero). Offline z katalogu: pusty zbiór. */
+    val missingMicro: Set<com.bioos.domain.micro.Micro> = emptySet()
 )
 
 data class GeneratedFullDayMenu(

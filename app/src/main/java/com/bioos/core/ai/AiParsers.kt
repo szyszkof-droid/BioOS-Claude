@@ -47,7 +47,7 @@ object AiParsers {
         val cal = extractNum(j, "calories", extractNum(j, "kcal", -1.0)).roundToInt()
         if (cal < 0) return null
 
-        NutritionLogEntity(
+        AiMicroFields.flag(NutritionLogEntity(
             dayKey = dayKey, timestampMs = nowMs, mealDescription = title,
             calories = cal,
             proteinG = extractNum(j, "proteinG").roundToInt(),
@@ -63,7 +63,7 @@ object AiParsers {
             omega3Mg = extractNum(j, "omega3Mg").roundToInt(),
             needsAiSync = false,
             estimateSource = EstimateSource.AI, estimateConfirmed = false
-        )
+        ), AiMicroFields.missing(j))
     }.getOrNull()
 
     /** Tablica „meals” z całodziennej rozmowy → lista wpisów. null = błąd; pusta lista jest poprawnym wynikiem. */
@@ -74,7 +74,7 @@ object AiParsers {
         for (i in 0 until arr.length()) {
             val m = arr.getJSONObject(i)
             out.add(
-                NutritionLogEntity(
+                AiMicroFields.flag(NutritionLogEntity(
                     dayKey = dayKey,
                     timestampMs = nowMs + i,
                     mealDescription = m.optString("mealName", "Posiłek z czatu #${i + 1}"),
@@ -82,17 +82,17 @@ object AiParsers {
                     proteinG = extractNum(m, "proteinG", 25.0).roundToInt(),
                     fatG = extractNum(m, "fatG", 12.0).roundToInt(),
                     carbsG = extractNum(m, "carbsG", 40.0).roundToInt(),
-                    fiberG = extractNum(m, "fiberG", 4.0).roundToInt(),
-                    potassiumMg = extractNum(m, "potassiumMg", 500.0).roundToInt(),
-                    magnesiumMg = extractNum(m, "magnesiumMg", 60.0).roundToInt(),
-                    sodiumMg = extractNum(m, "sodiumMg", 250.0).roundToInt(),
-                    zincMg = extractNum(m, "zincMg", 2.0).toFloat(),
-                    seleniumMcg = extractNum(m, "seleniumMcg", 15.0).roundToInt(),
-                    vitaminDIu = extractNum(m, "vitaminDIu", 10.0).roundToInt(),
-                    omega3Mg = extractNum(m, "omega3Mg", 50.0).roundToInt(),
+                    fiberG = extractNum(m, "fiberG", 0.0).roundToInt(),
+                    potassiumMg = extractNum(m, "potassiumMg", 0.0).roundToInt(),
+                    magnesiumMg = extractNum(m, "magnesiumMg", 0.0).roundToInt(),
+                    sodiumMg = extractNum(m, "sodiumMg", 0.0).roundToInt(),
+                    zincMg = extractNum(m, "zincMg", 0.0).toFloat(),
+                    seleniumMcg = extractNum(m, "seleniumMcg", 0.0).roundToInt(),
+                    vitaminDIu = extractNum(m, "vitaminDIu", 0.0).roundToInt(),
+                    omega3Mg = extractNum(m, "omega3Mg", 0.0).roundToInt(),
                     needsAiSync = false,
                     estimateSource = EstimateSource.AI, estimateConfirmed = false
-                )
+                ), AiMicroFields.missing(m))
             )
         }
         out
@@ -112,14 +112,14 @@ object AiParsers {
             proteinG = extractNum(j, "proteinG", 25.0).roundToInt(),
             fatG = extractNum(j, "fatG", 12.0).roundToInt(),
             carbsG = extractNum(j, "carbsG", 40.0).roundToInt(),
-            fiberG = extractNum(j, "fiberG", 4.0).roundToInt(),
-            potassiumMg = extractNum(j, "potassiumMg", 500.0).roundToInt(),
-            magnesiumMg = extractNum(j, "magnesiumMg", 60.0).roundToInt(),
-            sodiumMg = extractNum(j, "sodiumMg", 250.0).roundToInt(),
-            zincMg = extractNum(j, "zincMg", 2.0).toFloat(),
-            seleniumMcg = extractNum(j, "seleniumMcg", 18.0).roundToInt(),
-            vitaminDIu = extractNum(j, "vitaminDIu", 20.0).roundToInt(),
-            omega3Mg = extractNum(j, "omega3Mg", 80.0).roundToInt()
+            fiberG = extractNum(j, "fiberG", 0.0).roundToInt(),
+            potassiumMg = extractNum(j, "potassiumMg", 0.0).roundToInt(),
+            magnesiumMg = extractNum(j, "magnesiumMg", 0.0).roundToInt(),
+            sodiumMg = extractNum(j, "sodiumMg", 0.0).roundToInt(),
+            zincMg = extractNum(j, "zincMg", 0.0).toFloat(),
+            seleniumMcg = extractNum(j, "seleniumMcg", 0.0).roundToInt(),
+            vitaminDIu = extractNum(j, "vitaminDIu", 0.0).roundToInt(),
+            omega3Mg = extractNum(j, "omega3Mg", 0.0).roundToInt()
         )
     }.getOrNull()
 
@@ -153,7 +153,8 @@ object AiParsers {
                     potassiumMg = extractNum(m, "potassiumMg", 0.0).roundToInt(),
                     magnesiumMg = extractNum(m, "magnesiumMg", 0.0).roundToInt(),
                     zincMg = extractNum(m, "zincMg", 0.0).toFloat(),
-                    seleniumMcg = extractNum(m, "seleniumMcg", 0.0).roundToInt()
+                    seleniumMcg = extractNum(m, "seleniumMcg", 0.0).roundToInt(),
+                    missingMicro = AiMicroFields.missing(m)
                 )
             )
         }
@@ -166,7 +167,7 @@ object AiParsers {
         val j = extractJsonObject(raw)
         val aiGrams = extractNum(j, "totalWeightGrams", 400.0).roundToInt().coerceAtLeast(50)
         val finalGrams = explicitTotalGrams?.takeIf { it > 0 } ?: aiGrams
-        SavedDishEntity(
+        AiMicroFields.flag(SavedDishEntity(
             dishName = dishName.trim().ifEmpty { "Moje Danie" },
             ingredientsSummary = j.optString("cleanIngredients", ingredientsText.trim()),
             totalWeightGrams = finalGrams,
@@ -174,13 +175,13 @@ object AiParsers {
             totalProteinG = extractNum(j, "proteinG", 30.0).roundToInt(),
             totalFatG = extractNum(j, "fatG", 15.0).roundToInt(),
             totalCarbsG = extractNum(j, "carbsG", 50.0).roundToInt(),
-            totalFiberG = extractNum(j, "fiberG", 5.0).roundToInt(),
-            totalPotassiumMg = extractNum(j, "potassiumMg", 600.0).roundToInt(),
-            totalMagnesiumMg = extractNum(j, "magnesiumMg", 80.0).roundToInt(),
-            totalZincMg = extractNum(j, "zincMg", 2.5).toFloat(),
-            totalSeleniumMcg = extractNum(j, "seleniumMcg", 20.0).roundToInt(),
+            totalFiberG = extractNum(j, "fiberG", 0.0).roundToInt(),
+            totalPotassiumMg = extractNum(j, "potassiumMg", 0.0).roundToInt(),
+            totalMagnesiumMg = extractNum(j, "magnesiumMg", 0.0).roundToInt(),
+            totalZincMg = extractNum(j, "zincMg", 0.0).toFloat(),
+            totalSeleniumMcg = extractNum(j, "seleniumMcg", 0.0).roundToInt(),
             estimateSource = EstimateSource.AI, estimateConfirmed = false
-        )
+        ), AiMicroFields.missing(j))
     }.getOrNull()
 
     /** Tekst z odpowiedzi OpenAI Responses (output[].content[].output_text), z awaryjnym polem output_text. */

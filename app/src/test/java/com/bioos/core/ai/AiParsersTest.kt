@@ -92,7 +92,7 @@ class AiParsersTest {
         val r = AiParsers.parseKitchenExtraction(raw, "surowy")!!
         assertEquals("Naleśniki", r.suggestedDishName); assertEquals("mąka 100 g, mleko 200 ml", r.cleanedIngredients)
         assertEquals(30, r.totalWeightGrams); assertEquals(640, r.calories); assertEquals(22, r.proteinG)
-        assertEquals(18, r.seleniumMcg) // domyślne selen dla sesji kuchennej
+        assertEquals(0, r.seleniumMcg) // brak mikro w odpowiedzi = brak danych (0 bez zmyślonej wartości domyślnej)
     }
 
     @Test fun `sesja kuchenna - brak nazw uzywa zapasowych, uszkodzony JSON to null`() {
