@@ -445,6 +445,7 @@ private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("${l.index}. ${l.product?.displayName ?: l.name} — ${fmt(l.grams)} g", style = MaterialTheme.typography.bodyMedium)
+                            if (l.product != null) Text(com.bioos.domain.micro.MicroProfile.summary(l.product), style = MaterialTheme.typography.labelSmall, color = if (com.bioos.domain.micro.MicroProfile.aiCount(l.product) > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                             if (l.product?.pieceWeightAi == true) {
                                 var fix by remember(l.product.id) { mutableStateOf(false) }
                                 var gramsText by remember(l.product.id) { mutableStateOf("") }

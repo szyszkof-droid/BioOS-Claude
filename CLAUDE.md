@@ -543,6 +543,17 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
     Literówki tylko w słowach ≥ 4 znaki (fałszywe trafienie „Społem” → „Sól kuchenna”). Waga sztuki: ręczna → domyślna USDA → szacunek AI (osobne zapytanie, zakres 0,5–2000 g, zapis ze znacznikiem „!”, „Potwierdź/Popraw wagę”) → dopiero pytanie.
     Czcionka: aplikacja nie osadza własnej (FontFamily.Default = systemowa); próbka „Zażółć gęślą jaźń” w Ustawieniach → O aplikacji.
 
+34. Mikroelementy produktów na stałe (Room v25: `product_micro` = wartość [tylko poza kolumnami produktu] + źródło + pewność, `micro_fill_log` = cache prób i licznik zapytań AI na dobę; `domain/micro`, `data/micro`).
+    Śledzone: 15 składników (`Micro`: błonnik, Na, K, Mg, Zn, Se, wit. D, omega-3 — kolumny produktu; Fe, Ca, P, B12, C, E, foliany — tabela). Adnotacja „mikro: X/15 (Y szacunków AI !)” (liczba 15, nie 12: tyle jest na liście).
+    Drabina dla każdego brakującego składnika (`MicroFillService`): OFF (kod kreskowy + zgoda na internet) → USDA z najbliższej kategorii (`UsdaCategory`, kontrola kcal; „z kategorii”) → szacunek AI (jedno zapytanie na produkt,
+    tylko nazwa i marka, JSON z pewnością i uzasadnieniem, walidacja `MicroAiValidator`: zakres na 100 g, zero z AI odrzucane, niska pewność nie jest zapisywana, wartość sprzeczna z kategorią USDA ×3 odrzucana) → NULL (nigdy 0).
+    Jakość źródeł: MANUAL > OFF > USDA > USDA_CATEGORY > AI_ESTIMATE; nie nadpisujemy równej ani wyższej (`MicroMerge`). Ręczna zmiana wartości w edytorze = MANUAL. Uruchamianie: automatycznie w tle po dodaniu produktu do szkicu
+    (`ProductCatalog.requestMicroFill`) oraz przycisk „Uzupełnij mikro moich produktów” (szacunek liczby zapytań i tokenów — bez cennika, limit dzienny `MicroFillParams.dailyAiLimit`, anulowanie). Produkt próbowany raz (klucz: nazwa+marka);
+    błąd połączenia i limit dzienny nie zamykają produktu. Sumy dnia/dań nadal liczą tylko 8 dawnych mikro (nowe 7 są w produkcie, w sumach — do osobnego kroku); „niekompletne” bez zmian.
+    Import bazy startowej USDA zapisuje także Fe, Ca, P, B12, C, E, foliany (po aktualizacji aplikacji trzeba ponowić „Importuj bazę startową”).
+    Eksport/import „Baza produktów” (`ProductsFile`, schemat pliku v1, `ProductsBackupService`): JSON z wersją schematu, licencjami (OFF: ODbL/DbCL, USDA: domena publiczna), źródłem i pewnością każdego mikro;
+    opcjonalnie szyfrowany hasłem (PBKDF2-HMAC-SHA256 120 tys. iteracji + AES-256-GCM; hasła nie da się odzyskać). Import jest addytywny: nowe produkty dodaje, w istniejących uzupełnia tylko braki i lepsze źródła.
+
 ## ANDROID 16 (SDK 36) — przegląd zmian zachowania pod nasze funkcje
 - Alarmy: bez zmian względem 14/15 (zgoda „Alarmy i przypomnienia” domyślnie cofnięta; flow z `canScheduleExactAlarms`). Receiver alarmu tylko pokazuje powiadomienie
   (nie startuje serwisu), więc ograniczenia startu FGS z tła nas nie dotyczą. NIEPEWNE: kwoty JobScheduler w 16 mogą opóźniać zapasowe zadanie WorkManager (stąd alarm jest ścieżką główną).

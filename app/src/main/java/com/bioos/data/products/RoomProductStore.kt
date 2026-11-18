@@ -2,6 +2,12 @@ package com.bioos.data.products
 
 import com.bioos.data.db.BioDao
 import com.bioos.data.db.ProductEntity
+import com.bioos.data.db.ProductMicroEntity
+import com.bioos.domain.micro.Micro
+import com.bioos.domain.micro.MicroConfidence
+import com.bioos.domain.micro.MicroEntry
+import com.bioos.domain.micro.MicroSource
+import kotlinx.coroutines.flow.combine
 import com.bioos.domain.products.Nutrients100
 import com.bioos.domain.products.ProductData
 import kotlinx.coroutines.flow.Flow
@@ -34,14 +40,47 @@ object ProductMapper {
     )
 }
 
+/** Wiersze `product_micro` ↔ mapa pochodzenia w [ProductData.micro]. Nieznane/uszkodzone wiersze są pomijane (nie psują odczytu produktu). */
+object MicroRowMapper {
+    fun toMap(rows: List<ProductMicroEntity>): Map<Micro, MicroEntry> = buildMap {
+        for (r in rows) {
+            val m = Micro.byKey(r.nutrient) ?: continue
+            val src = MicroSource.values().firstOrNull { it.name == r.source } ?: continue
+            val conf = MicroConfidence.values().firstOrNull { it.name == r.confidence } ?: continue
+            put(m, MicroEntry(r.value, src, conf, r.updatedAtMs))
+        }
+    }
+
+    fun toRows(productId: Long, micro: Map<Micro, MicroEntry>): List<ProductMicroEntity> =
+        micro.map { (m, e) -> ProductMicroEntity(productId, m.key, e.value.takeUnless { m.legacy }, e.source.name, e.confidence.name, e.updatedAtMs) }
+}
+
 class RoomProductStore(private val dao: BioDao) : ProductStore {
-    override fun observeAll(): Flow<List<ProductData>> = dao.observeProducts().map { list -> list.map(ProductMapper::toData) }
-    override suspend fun byBarcode(code: String) = dao.getProductByBarcode(code)?.let(ProductMapper::toData)
-    override suspend fun get(id: Long) = dao.getProduct(id)?.let(ProductMapper::toData)
-    override suspend fun insert(product: ProductData, nowMs: Long) = dao.insertProduct(ProductMapper.toEntity(product.copy(id = 0L), nowMs, nowMs))
+    override fun observeAll(): Flow<List<ProductData>> =
+        combine(dao.observeProducts(), dao.observeProductMicro()) { list, rows ->
+            val byProduct = rows.groupBy { it.productId }
+            list.map { e -> ProductMapper.toData(e).let { d -> byProduct[e.id]?.let { r -> d.copy(micro = MicroRowMapper.toMap(r)) } ?: d } }
+        }
+    override suspend fun byBarcode(code: String) = dao.getProductByBarcode(code)?.let { withMicro(ProductMapper.toData(it)) }
+    override suspend fun get(id: Long) = dao.getProduct(id)?.let { withMicro(ProductMapper.toData(it)) }
+    override suspend fun insert(product: ProductData, nowMs: Long): Long {
+        val id = dao.insertProduct(ProductMapper.toEntity(product.copy(id = 0L), nowMs, nowMs))
+        if (product.micro.isNotEmpty()) dao.upsertProductMicro(MicroRowMapper.toRows(id, product.micro))
+        return id
+    }
     override suspend fun update(product: ProductData, nowMs: Long) {
         val created = dao.getProduct(product.id)?.createdAtMs ?: nowMs
         dao.updateProduct(ProductMapper.toEntity(product, created, nowMs))
+        if (product.micro.isNotEmpty()) dao.upsertProductMicro(MicroRowMapper.toRows(product.id, product.micro))
     }
     override suspend fun delete(id: Long) = dao.deleteProduct(id)
+
+    private suspend fun withMicro(d: ProductData): ProductData = dao.getProductMicro(d.id).takeIf { it.isNotEmpty() }?.let { d.copy(micro = MicroRowMapper.toMap(it)) } ?: d
+}
+
+/** Cache prób uzupełniania mikro i licznik zapytań AI na dobę (tabela `micro_fill_log`). */
+class RoomMicroLogStore(private val dao: BioDao) : com.bioos.data.micro.MicroLogStore {
+    override suspend fun get(key: String) = dao.getMicroLog(key)?.let { com.bioos.data.micro.MicroFillLogEntry(it.productKey, it.attemptedAtMs, it.aiAsked) }
+    override suspend fun put(entry: com.bioos.data.micro.MicroFillLogEntry) = dao.putMicroLog(com.bioos.data.db.MicroFillLogEntity(entry.key, entry.attemptedAtMs, entry.aiAsked))
+    override suspend fun aiQueriesSince(sinceMs: Long) = dao.countMicroAiSince(sinceMs)
 }

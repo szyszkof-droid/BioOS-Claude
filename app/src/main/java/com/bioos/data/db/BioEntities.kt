@@ -454,3 +454,33 @@ data class KitchenDraftEntity(
     val portions: Int?,
     val updatedAtMs: Long
 )
+
+/**
+ * v25: pochodzenie mikroelementów produktu. Dla mikro spoza kolumn produktu ([com.bioos.domain.micro.Micro.legacy] = false) tu leży też WARTOŚĆ;
+ * dla pozostałych wiersz niesie tylko źródło i pewność (wartość w kolumnie produktu, [value] = NULL).
+ */
+@Entity(
+    tableName = "product_micro",
+    primaryKeys = ["productId", "nutrient"],
+    foreignKeys = [ForeignKey(entity = ProductEntity::class, parentColumns = ["id"], childColumns = ["productId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("productId")]
+)
+data class ProductMicroEntity(
+    val productId: Long,
+    val nutrient: String,
+    val value: Double?,
+    /** MANUAL / OFF / USDA / USDA_CATEGORY / AI_ESTIMATE. */
+    val source: String,
+    /** LOW / MEDIUM / HIGH. */
+    val confidence: String,
+    val updatedAtMs: Long
+)
+
+/** v25: cache „już próbowano uzupełnić mikro tego produktu” (klucz = znormalizowana nazwa + marka) i licznik zapytań AI na dobę. */
+@Entity(tableName = "micro_fill_log")
+data class MicroFillLogEntity(
+    @PrimaryKey val productKey: String,
+    val attemptedAtMs: Long,
+    val aiAsked: Boolean
+)
+

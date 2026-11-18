@@ -53,7 +53,13 @@ data class ProductsUiState(
     /** Pierwsze użycie: pytamy, czy wolno szukać w internecie (wysyłana jest tylko nazwa). */
     val askOnline: Boolean = false,
     /** Trafienia z polskiej bazy społeczności (po imporcie) dla bieżącego zapytania; pokazywane obok wyników lokalnych. */
-    val communityHits: List<ProductData> = emptyList()
+    val communityHits: List<ProductData> = emptyList(),
+    /** Okno „Uzupełnij mikro”: szacunek kosztu i limit dzienny przed startem; null = zamknięte. */
+    val microEstimate: com.bioos.data.micro.BatchEstimate? = null,
+    /** Trwa uzupełnianie (przetworzone / razem); null = nie trwa. */
+    val microProgress: Pair<Int, Int>? = null,
+    /** Import zaszyfrowanego pliku czeka na hasło. */
+    val askImportPassword: Boolean = false
 )
 
 /** Cała logika ekranu produktów poza Composable. Każdy zapis kończy się widocznym komunikatem. */
@@ -61,8 +67,15 @@ class ProductsViewModel(
     private val repo: ProductRepository,
     private val search: ProductSearchService? = null,
     private val starter: StarterImportService? = null,
-    private val community: CommunityImportService? = null
+    private val community: CommunityImportService? = null,
+    private val micro: com.bioos.data.micro.MicroFillService? = null,
+    private val backup: com.bioos.data.micro.ProductsBackupService? = null
 ) : ViewModel() {
+    val microAvailable: Boolean get() = micro != null
+    val backupAvailable: Boolean get() = backup != null
+    private var microJob: Job? = null
+    private var pendingImport: ByteArray? = null
+
     val communityService: CommunityImportService? get() = community
 
     private val _state = MutableStateFlow(ProductsUiState())
@@ -253,6 +266,81 @@ class ProductsViewModel(
     fun stopScan() = _state.update { it.copy(scanning = false) }
     fun showMessage(m: String) = _state.update { it.copy(message = m) }
 
+    // ---------- uzupełnianie mikroelementów (OFF → USDA z kategorii → szacunek AI) ----------
+    fun openMicroDialog() {
+        val svc = micro ?: return
+        viewModelScope.launch {
+            val e = runCatching { svc.estimateBatch() }.getOrNull()
+            _state.update { it.copy(microEstimate = e, message = if (e == null) "Nie udało się policzyć, ile produktów wymaga uzupełnienia." else it.message) }
+        }
+    }
+    fun closeMicroDialog() = _state.update { it.copy(microEstimate = null) }
+
+    fun startMicroFill() {
+        val svc = micro ?: return
+        if (microJob?.isActive == true) return
+        _state.update { it.copy(microEstimate = null, microProgress = 0 to 0) }
+        microJob = viewModelScope.launch {
+            val result = runCatching {
+                svc.fillAll(onProgress = { d, t -> _state.update { it.copy(microProgress = d to t) } }, shouldContinue = { microJob?.isActive == true })
+            }
+            val msg = result.fold({ r ->
+                buildString {
+                    append("Uzupełniono ${r.filled} wartości mikro w ${r.processed} z ${r.total} produktów")
+                    if (r.byAi > 0) append(" (w tym ${r.byAi} szacunków AI — oznaczone „!”)")
+                    append(".")
+                    if (r.limitReached) append(" Osiągnięto dzienny limit zapytań AI — reszta jutro.")
+                    if (r.cancelled) append(" Przerwano na Twoją prośbę.")
+                }
+            }, { if (it is kotlinx.coroutines.CancellationException) "Przerwano uzupełnianie mikro." else "Uzupełnianie mikro nie powiodło się: ${it.message ?: "błąd"}." })
+            _state.update { it.copy(microProgress = null, message = msg) }
+        }
+    }
+    fun cancelMicroFill() { microJob?.cancel() }
+
+    // ---------- eksport / import „Baza produktów” ----------
+    fun exportProducts(password: String?, write: suspend (ByteArray) -> Result<Unit>) {
+        val svc = backup ?: return
+        _state.update { it.copy(busy = "Eksportuję bazę produktów…", message = null) }
+        viewModelScope.launch {
+            val msg = runCatching {
+                val bytes = svc.export(password?.takeIf { it.isNotEmpty() }?.toCharArray())
+                write(bytes).fold(
+                    { "Zapisano bazę produktów (${bytes.size / 1024} KB)" + if (!password.isNullOrEmpty()) ", zaszyfrowaną za pomocą hasła. Hasła nie da się odzyskać." else "." },
+                    { "Nie udało się zapisać pliku: ${it.message ?: "błąd"}." }
+                )
+            }.getOrElse { "Eksport nie powiódł się: ${it.message ?: "błąd"}." }
+            _state.update { it.copy(busy = null, message = msg) }
+        }
+    }
+
+    fun importProducts(read: suspend () -> Result<ByteArray>, password: String?) {
+        val svc = backup ?: return
+        _state.update { it.copy(busy = "Importuję bazę produktów…", message = null, askImportPassword = false) }
+        viewModelScope.launch {
+            val bytes = pendingImport ?: read().getOrElse { e ->
+                _state.update { it.copy(busy = null, message = "Nie udało się odczytać pliku: ${e.message ?: "błąd"}.") }; return@launch
+            }
+            val report = runCatching { svc.import(bytes, password?.takeIf { it.isNotEmpty() }?.toCharArray()) }
+                .getOrElse { com.bioos.data.micro.ImportReport.Failed("Import nie powiódł się: ${it.message ?: "błąd"}.") }
+            when (report) {
+                com.bioos.data.micro.ImportReport.NeedsPassword -> { pendingImport = bytes; _state.update { it.copy(busy = null, askImportPassword = true) } }
+                is com.bioos.data.micro.ImportReport.Failed -> {
+                    val wrongPassword = report.message.startsWith("Błędne hasło")
+                    pendingImport = if (wrongPassword) bytes else null
+                    _state.update { it.copy(busy = null, askImportPassword = wrongPassword, message = report.message) }
+                }
+                is com.bioos.data.micro.ImportReport.Done -> {
+                    pendingImport = null
+                    val m = "Import: dodano ${report.added} produktów, uzupełniono ${report.merged} istniejących (${report.microFilled} wartości mikro), bez zmian ${report.unchanged}" +
+                        (if (report.skipped > 0) ", odrzucono ${report.skipped} niepoprawnych." else ".")
+                    _state.update { it.copy(busy = null, message = m) }
+                }
+            }
+        }
+    }
+    fun cancelImportPassword() { pendingImport = null; _state.update { it.copy(askImportPassword = false) } }
+
     /** Kod ze skanera (już zweryfikowany filtrem): zamyka skaner i szuka przez [ProductRepository] — lokalnie, potem Open Food Facts. */
     fun onScanned(code: String) {
         if (!_state.value.scanning) return // ignoruj spóźnione odczyty po zamknięciu
@@ -280,9 +368,11 @@ class ProductsViewModel(
         private val repo: ProductRepository,
         private val search: ProductSearchService? = null,
         private val starter: StarterImportService? = null,
-        private val community: CommunityImportService? = null
+        private val community: CommunityImportService? = null,
+        private val micro: com.bioos.data.micro.MicroFillService? = null,
+        private val backup: com.bioos.data.micro.ProductsBackupService? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T = ProductsViewModel(repo, search, starter, community) as T
+        override fun <T : ViewModel> create(modelClass: Class<T>): T = ProductsViewModel(repo, search, starter, community, micro, backup) as T
     }
 }

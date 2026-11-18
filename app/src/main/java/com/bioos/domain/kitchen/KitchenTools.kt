@@ -12,6 +12,9 @@ interface ProductCatalog {
     suspend fun all(): List<ProductData>
     suspend fun setPieceWeight(id: Long, grams: Double): Result<ProductData>
 
+    /** Po dodaniu produktu do szkicu: uzupełnij brakujące mikro w TLE (nie blokuje czatu; bez powtórzeń dla tego samego produktu). Domyślnie nic. */
+    fun requestMicroFill(productId: Long) {}
+
     /** Przełącznik „Szukaj brakujących produktów w internecie”: null = nie zdecydowano (pytamy użytkownika), false = wyłączony. */
     fun onlineEnabled(): Boolean? = false
     fun setOnlineEnabled(value: Boolean) {}

@@ -131,7 +131,7 @@ fun BioOsMainApp(app: BioOsApp) {
                 var host: android.content.Context? = context
                 while (host is android.content.ContextWrapper && host !is androidx.activity.ComponentActivity) host = host.baseContext
                 (host as? androidx.activity.ComponentActivity)?.let { act ->
-                    androidx.lifecycle.ViewModelProvider(act, com.bioos.data.products.ProductsViewModel.Factory(app.productRepository, app.productSearch, app.starterImport, app.communityImport))[com.bioos.data.products.ProductsViewModel::class.java]
+                    androidx.lifecycle.ViewModelProvider(act, com.bioos.data.products.ProductsViewModel.Factory(app.productRepository, app.productSearch, app.starterImport, app.communityImport, app.microFill, app.productsBackup))[com.bioos.data.products.ProductsViewModel::class.java]
                         .editById(id.removePrefix("products:edit:").toLongOrNull() ?: 0L)
                 }
                 selectedTab = modules.size + 2

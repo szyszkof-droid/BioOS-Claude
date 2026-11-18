@@ -93,7 +93,8 @@ class ProductRepository(
             confirmed = true
         )
         val now = clock()
-        val id = if (clean.id == 0L) store.insert(clean, now) else { store.update(clean, now); clean.id }
+        val withMicro = com.bioos.domain.micro.MicroMerge.afterManualEdit(existing, clean, now)
+        val id = if (withMicro.id == 0L) store.insert(withMicro, now) else { store.update(withMicro, now); withMicro.id }
         return SaveResult.Saved(id, check.warnings)
     }
 

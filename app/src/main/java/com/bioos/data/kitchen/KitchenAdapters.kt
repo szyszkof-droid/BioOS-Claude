@@ -39,6 +39,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /** Szkic w bazie (jedno źródło prawdy dla rozmowy — przeżywa restart). */
 class RepoDraftStore(private val repo: KitchenRepository, private val conversationId: Long) : DraftStore {
@@ -50,8 +51,16 @@ class RoomProductCatalog(
     private val store: ProductStore, private val products: ProductRepository, private val online: ProductSearchService? = null,
     private val community: com.bioos.domain.products.CommunityStore? = null,
     /** Model z Ustawień do szacunku AI (osobne zapytanie strukturalne); null = krok pominięty. */
-    private val estimator: KitchenLlm? = null
+    private val estimator: KitchenLlm? = null,
+    /** Uzupełnianie mikro w tle po dodaniu produktu do szkicu (null = wyłączone). */
+    private val microFill: com.bioos.data.micro.MicroFillService? = null,
+    private val microScope: kotlinx.coroutines.CoroutineScope? = null
 ) : ProductCatalog {
+    override fun requestMicroFill(productId: Long) {
+        val svc = microFill ?: return; val scope = microScope ?: return
+        scope.launch { runCatching { svc.fill(productId) } } // wynik widać przy produkcie (mikro: X/15); błędy nie przerywają czatu
+    }
+
     override fun onlineEnabledFlow(): kotlinx.coroutines.flow.Flow<Boolean?> = online?.enabled ?: kotlinx.coroutines.flow.flowOf(false)
 
     override suspend fun isKnownBrand(text: String): Boolean {
@@ -193,9 +202,10 @@ object KitchenWiring {
     fun create(
         llm: KitchenLlm, repo: KitchenRepository, productStore: ProductStore, productRepo: ProductRepository,
         dishService: DishService, dao: BioDao, exclusions: () -> List<FoodExclusion>, online: ProductSearchService? = null,
-        community: com.bioos.domain.products.CommunityStore? = null
+        community: com.bioos.domain.products.CommunityStore? = null,
+        microFill: com.bioos.data.micro.MicroFillService? = null, microScope: CoroutineScope? = null
     ): KitchenBrain {
-        val catalog = RoomProductCatalog(productStore, productRepo, online, community, estimator = llm)
+        val catalog = RoomProductCatalog(productStore, productRepo, online, community, estimator = llm, microFill = microFill, microScope = microScope)
         val writer = ServiceDishWriter(dishService)
         val diary = DaoDiaryReader(dao)
         return KitchenBrain(llm, repo, { id ->

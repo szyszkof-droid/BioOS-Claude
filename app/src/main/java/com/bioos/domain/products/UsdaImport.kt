@@ -129,7 +129,13 @@ object FdcImporter {
     private const val KCAL = "1008"; private const val KJ = "1062"; private const val PROTEIN = "1003"; private const val FAT = "1004"
     private const val CARBS = "1005"; private const val FIBER = "1079"; private const val SODIUM = "1093"; private const val POTASSIUM = "1092"
     private const val MAGNESIUM = "1090"; private const val ZINC = "1095"; private const val SELENIUM = "1103"; private const val VITD_IU = "1110"
-    private val wanted = setOf(KCAL, KJ, PROTEIN, FAT, CARBS, FIBER, SODIUM, POTASSIUM, MAGNESIUM, ZINC, SELENIUM, VITD_IU)
+    // mikro spoza kolumn produktu (trafiają do `product_micro` jako źródło USDA): wapń, żelazo, fosfor, wit. C, wit. E (alfa-tokoferol), foliany (suma), B12
+    private val EXTRA = mapOf(
+        "1087" to com.bioos.domain.micro.Micro.CALCIUM, "1089" to com.bioos.domain.micro.Micro.IRON, "1091" to com.bioos.domain.micro.Micro.PHOSPHORUS,
+        "1162" to com.bioos.domain.micro.Micro.VITAMIN_C, "1109" to com.bioos.domain.micro.Micro.VITAMIN_E, "1177" to com.bioos.domain.micro.Micro.FOLATE,
+        "1178" to com.bioos.domain.micro.Micro.VITAMIN_B12
+    )
+    private val wanted = setOf(KCAL, KJ, PROTEIN, FAT, CARBS, FIBER, SODIUM, POTASSIUM, MAGNESIUM, ZINC, SELENIUM, VITD_IU) + EXTRA.keys
 
     fun build(foodLines: Sequence<String>, nutrientLines: Sequence<String>, rules: List<UsdaRule> = UsdaNameMap.rules, portionLines: Sequence<String> = emptySequence()): FdcResult {
         val byDescription = rules.associateBy { it.description }
@@ -194,7 +200,11 @@ object FdcImporter {
             if (!ProductValidation.check(rule.name, n).ok) { incomplete += rule; continue }
             val pieceG = pieces[id]
             if (rule.piece != null && pieceG == null && portionLines.iterator().hasNext()) piecesMissing += rule
+            val extras = EXTRA.mapNotNull { (nid, m) ->
+                v[nid]?.takeIf { it >= 0.0 && it <= m.maxPer100g }?.let { m to com.bioos.domain.micro.MicroEntry(it, com.bioos.domain.micro.MicroSource.USDA, com.bioos.domain.micro.MicroConfidence.HIGH) }
+            }.toMap()
             products += ProductData(
+                micro = extras,
                 name = rule.name, brand = null, barcode = null,
                 aliases = (rule.aliases + rule.description).distinct(), nutrients = n, source = ProductSource.USDA, confirmed = true,
                 pieceWeightG = pieceG, pieceWeightDefault = pieceG != null

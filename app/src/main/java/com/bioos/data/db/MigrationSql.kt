@@ -261,6 +261,13 @@ object MigrationSql {
     )
 
     /** 21 → 22 (dziennik cyklu): nowa tabela `cycle_period`; istniejące dane nietknięte. Definicja identyczna z `22.json`. */
+    /** 24 → 25: pochodzenie mikroelementów produktu (`product_micro`) i cache prób uzupełniania (`micro_fill_log`). Definicje identyczne z `25.json`. */
+    val V24_TO_V25: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `product_micro` (`productId` INTEGER NOT NULL, `nutrient` TEXT NOT NULL, `value` REAL, `source` TEXT NOT NULL, `confidence` TEXT NOT NULL, `updatedAtMs` INTEGER NOT NULL, PRIMARY KEY(`productId`, `nutrient`), FOREIGN KEY(`productId`) REFERENCES `products`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "CREATE INDEX IF NOT EXISTS `index_product_micro_productId` ON `product_micro` (`productId`)",
+        "CREATE TABLE IF NOT EXISTS `micro_fill_log` (`productKey` TEXT NOT NULL, `attemptedAtMs` INTEGER NOT NULL, `aiAsked` INTEGER NOT NULL, PRIMARY KEY(`productKey`))"
+    )
+
     /** 22 → 23: `products.pieceWeightDefault` (waga sztuki domyślna z USDA). Definicja identyczna z `23.json`. */
     /** 23 → 24: `products.pieceWeightAi` (waga sztuki z szacunku AI). Definicja identyczna z `24.json`. */
     val V23_TO_V24: List<String> = listOf(

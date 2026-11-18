@@ -267,6 +267,28 @@ interface BioDao {
     @Query("DELETE FROM products WHERE id = :id")
     suspend fun deleteProduct(id: Long)
 
+    // ---------- mikroelementy produktów (v25) ----------
+    @Query("SELECT * FROM product_micro")
+    fun observeProductMicro(): Flow<List<ProductMicroEntity>>
+
+    @Query("SELECT * FROM product_micro WHERE productId = :productId")
+    suspend fun getProductMicro(productId: Long): List<ProductMicroEntity>
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun upsertProductMicro(rows: List<ProductMicroEntity>)
+
+    @Query("DELETE FROM product_micro WHERE productId = :productId AND nutrient = :nutrient")
+    suspend fun deleteProductMicro(productId: Long, nutrient: String)
+
+    @Query("SELECT * FROM micro_fill_log WHERE productKey = :key")
+    suspend fun getMicroLog(key: String): MicroFillLogEntity?
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun putMicroLog(row: MicroFillLogEntity)
+
+    @Query("SELECT COUNT(*) FROM micro_fill_log WHERE aiAsked = 1 AND attemptedAtMs >= :sinceMs")
+    suspend fun countMicroAiSince(sinceMs: Long): Int
+
     // ---------- Kuchnia Live (V2-3) ----------
     @Insert
     suspend fun insertKitchenConversation(c: KitchenConversationEntity): Long

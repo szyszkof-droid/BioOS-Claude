@@ -243,6 +243,7 @@ class DefaultKitchenToolExecutor(
             msg = "Dodano do szkicu: ${disp(p)} ${fmt(grams)} g."
         }
         drafts.save(draft.copy(ingredients = list))
+        if (p.id != 0L) catalog.requestMicroFill(p.id)
         return ToolResult.Ok(msg + originNote(origin) + pieceNote + extraWarn(p), draftChanged = true, origin = origin)
     }
 

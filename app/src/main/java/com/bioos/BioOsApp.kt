@@ -74,6 +74,19 @@ class BioOsApp : Application() {
         private set
     lateinit var productSearch: com.bioos.data.products.ProductSearchService
         private set
+    /** Uzupełnianie mikroelementów produktów (OFF → USDA z kategorii → szacunek AI); lazy, bo potrzebuje klucza/modelu z Ustawień dopiero przy użyciu. */
+    val microFill: com.bioos.data.micro.MicroFillService by lazy {
+        val aiLlm = com.bioos.data.kitchen.ProviderKitchenLlm(aiBridge, configRepository)
+        val offClient = com.bioos.data.products.OffClient()
+        com.bioos.data.micro.MicroFillService(
+            store = com.bioos.data.products.RoomProductStore(database.bioDao()), log = com.bioos.data.products.RoomMicroLogStore(database.bioDao()),
+            off = com.bioos.data.micro.OffJsonSource { offClient.fetch(it) }, llm = com.bioos.data.micro.MicroLlm { s, p -> aiLlm.complete(s, p) },
+            onlineAllowed = { productSearch.enabled.value == true }
+        )
+    }
+    val productsBackup: com.bioos.data.micro.ProductsBackupService by lazy {
+        com.bioos.data.micro.ProductsBackupService(com.bioos.data.products.RoomProductStore(database.bioDao()), com.bioos.data.db.BIO_DB_VERSION)
+    }
     lateinit var starterImport: com.bioos.data.products.StarterImportService
         private set
 
@@ -89,6 +102,7 @@ class BioOsApp : Application() {
             llm = com.bioos.data.kitchen.ProviderKitchenLlm(aiBridge, configRepository),
             repo = kitchenRepository, productStore = com.bioos.data.products.RoomProductStore(dao), productRepo = productRepository,
             dishService = dishService, dao = dao, online = productSearch, community = communityImport.store0,
+            microFill = microFill, microScope = appScope,
             exclusions = { com.bioos.domain.kitchen.ProfileExclusions.of((profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile) }
         )
     }

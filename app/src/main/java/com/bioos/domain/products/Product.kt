@@ -55,7 +55,9 @@ data class ProductData(
     /** true = waga sztuki to domyślna wartość z USDA (nie wpisana przez użytkownika); użytkownik może ją zmienić. */
     val pieceWeightDefault: Boolean = false,
     /** true = waga sztuki to szacunek AI („ok. X g/szt (szacunek AI) !”) — do poprawy albo potwierdzenia jednym stuknięciem. */
-    val pieceWeightAi: Boolean = false
+    val pieceWeightAi: Boolean = false,
+    /** Pochodzenie i wartości mikroelementów spoza kolumn produktu ([com.bioos.domain.micro.Micro.legacy] = false) oraz pochodzenie pozostałych. Pusta mapa = brak informacji (źródło wnioskujemy z [source]). */
+    val micro: Map<com.bioos.domain.micro.Micro, com.bioos.domain.micro.MicroEntry> = emptyMap()
 ) {
     /** Szacunek AI jeszcze niepotwierdzony przez użytkownika — w UI oznaczany „!”. */
     val isUnconfirmedAiEstimate: Boolean get() = source == ProductSource.AI_ESTIMATE && !confirmed

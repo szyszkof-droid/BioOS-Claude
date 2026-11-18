@@ -65,12 +65,13 @@ private fun Context.findActivity(): ComponentActivity? {
 fun ProductsScreen(
     repo: ProductRepository, configRepo: ConfigRepository,
     search: com.bioos.data.products.ProductSearchService? = null, starter: com.bioos.data.products.StarterImportService? = null,
-    community: com.bioos.data.products.CommunityImportService? = null
+    community: com.bioos.data.products.CommunityImportService? = null,
+    micro: com.bioos.data.micro.MicroFillService? = null, backup: com.bioos.data.micro.ProductsBackupService? = null
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
     val vm = remember(activity) {
-        ViewModelProvider(checkNotNull(activity) { "Produkty wymagają ComponentActivity" }, ProductsViewModel.Factory(repo, search, starter, community))[ProductsViewModel::class.java]
+        ViewModelProvider(checkNotNull(activity) { "Produkty wymagają ComponentActivity" }, ProductsViewModel.Factory(repo, search, starter, community, micro, backup))[ProductsViewModel::class.java]
     }
     val ui by vm.state.collectAsState()
     val ed = ui.editor
@@ -194,6 +195,8 @@ fun ProductsScreen(
 
         if (community != null) item { CommunitySection(community) }
 
+        if (vm.microAvailable || vm.backupAvailable) item { MicroAndBackupSection(vm, ui) }
+
         if (vm.starterAvailable) {
             item {
                 OutlinedButton(onClick = vm::importStarter, enabled = ui.busy == null, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
@@ -267,6 +270,11 @@ private fun ProductCard(p: ProductData, onEdit: () -> Unit, onDelete: () -> Unit
                 style = MaterialTheme.typography.bodyMedium
             )
             val unconfirmed = !p.confirmed
+            val microAi = com.bioos.domain.micro.MicroProfile.aiCount(p)
+            Text(
+                com.bioos.domain.micro.MicroProfile.summary(p) + if (com.bioos.domain.micro.MicroProfile.known(p) < com.bioos.domain.micro.Micro.ALL.size) " • w sumach dnia: niekompletne" else "",
+                style = MaterialTheme.typography.labelSmall, color = if (microAi > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Text(
                 "Źródło: ${ProductSource.label(p.source)}" + (p.barcode?.let { " • kod $it" } ?: "") + if (unconfirmed) " • DO POTWIERDZENIA" else "",
                 style = MaterialTheme.typography.bodySmall,
