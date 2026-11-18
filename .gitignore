@@ -13,3 +13,6 @@ local.properties
 # Wyniki skryptów tools/ (duże pliki — nie commitujemy)
 tools/out/
 *.tsv.gz
+
+# Książka z normami (plik źródłowy trzymany lokalnie, nie w repozytorium)
+docs/normy-zywienia.pdf

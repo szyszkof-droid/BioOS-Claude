@@ -44,7 +44,7 @@ class MicroNormTable(val source: String, val norms: List<MicroNorm>) {
 }
 
 /**
- * Normy żywienia dla populacji Polski — dorośli (19+ lat). Źródło: plik docs/normy-zywienia.pdf w repozytorium projektu (książka, patrz [SOURCE]).
+ * Normy żywienia dla populacji Polski — dorośli (19+ lat). Źródło: książka [SOURCE] (lokalny plik docs/normy-zywienia.pdf, nie jest w repozytorium).
  * Wartości przepisane z tabel źródła (numery stron wg numeracji książki); w ciąży i przy karmieniu piersią norm NIE zawieramy (aplikacja do nich nie służy).
  * Brak normy w źródle: omega-3 (źródło podaje DHA+EPA 250 mg/dobę oraz ALA 0,5% energii — to nie jest norma na sumę omega-3 w mg), więc nie podajemy % normy.
  */
@@ -65,7 +65,7 @@ object PolishNorms {
 
     val TABLE: MicroNormTable by lazy {
         out.clear()
-        both(Micro.FIBER, NormKind.AI, "Tabela 5, s. 164", listOf(25.0, 25.0, 25.0, 20.0, 20.0), "66+ lat: 20 g z zastrzeżeniem w źródle (poziom zależny od wskazań lekarskich i dietetycznych)")
+        both(Micro.FIBER, NormKind.AI, "Tabela 5, s. 164", listOf(25.0, 25.0, 25.0, 20.0, 20.0), "66+ lat: 20 g (przypis 1 w tabeli; zweryfikowane na obrazie strony 164) z zastrzeżeniem w źródle (poziom zależny od wskazań lekarskich i dietetycznych)")
         both(Micro.SODIUM, NormKind.AI, "Tabela 1, s. 338", same(1500.0))
         both(Micro.POTASSIUM, NormKind.AI, "Tabela 1, s. 338", same(3500.0))
         add(Micro.MAGNESIUM, Sex.MALE, NormKind.RDA, "Tabela 1, s. 277", listOf(400.0, 420.0, 420.0, 420.0, 420.0))
