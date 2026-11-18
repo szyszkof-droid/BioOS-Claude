@@ -14,7 +14,7 @@ data class PhotoReading(val photo: Int, val origin: ReadOrigin, val reading: Lab
 data class Candidate(val value: Double, val origin: ReadOrigin, val photo: Int, val converted: Boolean)
 
 /** Wartość pola po scaleniu. [confidence]: HIGH = zgodne odczyty z ≥ 2 zdjęć, MEDIUM = jeden odczyt lokalny, LOW = AI / przeliczone z porcji / kolumny niepewne. */
-data class MergedValue(val value: Double, val origin: ReadOrigin, val photo: Int, val converted: Boolean, val confidence: MicroConfidence, val agreedPhotos: Int)
+data class MergedValue(val value: Double, val origin: ReadOrigin, val photo: Int, val converted: Boolean, val confidence: MicroConfidence, val agreedPhotos: Int, val byOrder: Boolean = false)
 
 data class MergedLabel(
     val values: Map<LabelField, MergedValue>,
@@ -23,7 +23,14 @@ data class MergedLabel(
     val portionG: Double?, val packageG: Double?, val pieceG: Double?, val portionsPerPack: Double?,
     val barcode: String?, val barcodeConflict: List<String>,
     val name: String?, val brand: String?,
-    val warnings: List<String>
+    val warnings: List<String>,
+    /** Produkt liczony w porcjach/sztukach: tabela ma tylko wartości NA PORCJĘ i nie podano wagi porcji — [values] to wartości na porcję, bez przeliczania na 100 g. */
+    val portionMode: Boolean = false,
+    val portionLabel: String? = null,
+    /** Pary „nazwa → wartość” z podglądu i pozycje nieśledzone (zwinięty blok „pominięte”). */
+    val pairs: List<PairedRow> = emptyList(),
+    val skipped: List<SkippedRow> = emptyList(),
+    val pairProblems: List<String> = emptyList()
 ) {
     val missingRequired: List<LabelField> get() = LabelField.REQUIRED.filter { it !in values }
     fun originOf(f: LabelField): ReadOrigin? = values[f]?.origin
@@ -47,7 +54,18 @@ object LabelMerge {
         if (portions.size > 1) warnings += "Zdjęcia podają różne wagi porcji (${portions.joinToString { fmt(it) + " g" }}) — użyto ${fmt(portions.first())} g, sprawdź."
 
         val values = LinkedHashMap<LabelField, MergedValue>(); val conflicts = LinkedHashMap<LabelField, List<Candidate>>()
-        for (f in LabelField.values()) {
+        val allPairs = ordered.flatMap { it.reading.pairs }
+        val orderFields = allPairs.filter { it.byOrder }.mapNotNull { it.field }.toSet()
+        // tylko wartości na porcję i brak wagi porcji → produkt liczony w porcjach (suplementy): zostają wartości na porcję, bez przeliczania na 100 g
+        val portionMode = ordered.none { it.reading.per100.isNotEmpty() } && portionG == null && ordered.any { it.reading.perPortion.isNotEmpty() }
+        if (portionMode) {
+            for (f in LabelField.values()) {
+                val cands = ordered.mapNotNull { r -> r.reading.perPortion[f]?.let { Candidate(it, r.origin, r.photo, false) to r.reading.columnsAssumed } }
+                val local = cands.filter { it.first.origin == ReadOrigin.LOCAL }
+                val pool = local.ifEmpty { cands }
+                if (pool.isNotEmpty()) resolve(f, pool.map { it.first }, assumed = pool.any { it.second }, values, conflicts)
+            }
+        } else for (f in LabelField.values()) {
             val explicit = ordered.mapNotNull { r -> r.reading.per100[f]?.let { Candidate(it, r.origin, r.photo, false) to r.reading.columnsAssumed } }
             // odczyt AI uzupełnia tylko to, czego lokalnie nie ustalono
             val hasLocal = explicit.any { it.first.origin == ReadOrigin.LOCAL }
@@ -61,11 +79,15 @@ object LabelMerge {
             if (converted.isNotEmpty()) resolve(f, converted, assumed = true, values, conflicts)
             else if (ordered.any { f in it.reading.perPortion }) warnings += "${f.label}: jest tylko wartość na porcję, a nie ma wagi porcji — nie przeliczam na 100 g."
         }
+        for (f in orderFields) values[f]?.let { values[f] = it.copy(byOrder = true) }
         val codes = ordered.mapNotNull { it.barcode }.distinct()
+        val plabel = ordered.firstNotNullOfOrNull { it.reading.portionLabel }
+        val skipped = ordered.flatMap { it.reading.skipped }.distinctBy { it.name.lowercase() }
+        val problems = ordered.flatMap { it.reading.pairProblems }.distinct()
         val name = ordered.firstNotNullOfOrNull { it.reading.name?.takeIf { n -> n.isNotBlank() } }
         val brand = ordered.firstNotNullOfOrNull { it.reading.brand?.takeIf { n -> n.isNotBlank() } }
         ordered.flatMap { it.reading.warnings }.distinct().forEach { warnings += it }
-        return MergedLabel(values, conflicts, portionG, packageG, pieceG, perPack, codes.firstOrNull(), if (codes.size > 1) codes else emptyList(), name, brand, warnings)
+        return MergedLabel(values, conflicts, portionG, packageG, pieceG, perPack, codes.firstOrNull(), if (codes.size > 1) codes else emptyList(), name, brand, warnings, portionMode, plabel, allPairs.distinctBy { it.section to it.name.lowercase() }, skipped, problems)
     }
 
     private fun resolve(f: LabelField, cands: List<Candidate>, assumed: Boolean, values: MutableMap<LabelField, MergedValue>, conflicts: MutableMap<LabelField, List<Candidate>>) {

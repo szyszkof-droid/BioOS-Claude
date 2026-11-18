@@ -133,6 +133,19 @@ object AiPrompts {
             "kcal, proteinG, fatG, saturatedFatG (w tym nasycone), carbsG, sugarsG (w tym cukry), fiberG (blonnik), sodiumMg (sod w mg; jesli jest tylko sol w gramach, wpisz null), " +
             "portionG (waga JEDNEJ PORCJI w gramach, tylko jesli jest wydrukowana), packageG (zawartosc netto opakowania w gramach, tylko jesli jest wydrukowana) — liczby lub null."
 
+    /**
+     * Jedno zapytanie ze WSZYSTKIMI zdjęciami sesji: tabela (np. suplementu) może być owinięta wokół opakowania i rozdzielona między zdjęcia —
+     * nazwy na jednych, wartości na innych. Model TYLKO przepisuje to, co wydrukowano; nie przelicza, nie zgaduje, nie podaje wartości z wiedzy.
+     */
+    val labelMultiPhotoPrompt: String =
+        "Dostajesz KILKA zdjec tego samego opakowania, w kolejnosci ich zrobienia. Tabela wartosci odzywczych moze byc rozdzielona miedzy zdjecia (nazwy skladnikow na jednym, wartosci na innym). " +
+            "Przepisz WYLACZNIE to, co jest wydrukowane. NIE uzywaj wiedzy o produkcie, nie szacuj, nie przeliczaj jednostek i nie zmieniaj liczb; procenty NRV/RWS podaj tylko w polu nrv (aplikacja je ignoruje). " +
+            "Podziel tabele na SEKCJE wg naglowkow (np. 'AF Tablet Complex (4 tablets)'); bez naglowkow — jedna sekcja. W kazdej sekcji podaj LISTE NAZW w kolejnosci wydruku i LISTE WARTOSCI w kolejnosci wydruku " +
+            "(osobno — aplikacja sama sprawdzi, czy ich liczba sie zgadza, i sparuje po kolejnosci). Jesli sam jestes pewny par, mozesz dodatkowo podac 'wiersze'. Czego nie da sie sparowac lub odczytac, wpisz do 'niesparowane' — NIE zgaduj. " +
+            "Zwroc pojedynczy obiekt JSON: {\"nazwa\":..., \"marka\":..., \"podstawa\":\"porcja\"|\"100g\"|null, \"porcja\":\"opis porcji dokladnie jak na etykiecie, np. 1 saszetka (8 tabletek)\"|null, \"porcja_g\":waga porcji w gramach tylko jesli wydrukowana|null, " +
+            "\"sekcje\":[{\"naglowek\":...|null, \"nazwy\":[...], \"wartosci\":[{\"ilosc\":liczba|null, \"jednostka\":\"mg\"|\"µg\"|\"g\"|\"kcal\"|\"kJ\"|\"IU\", \"nrv\":liczba|null, \"pewnosc\":\"wysoka\"|\"srednia\"|\"niska\"}], " +
+            "\"wiersze\":[{\"nazwa\":..., \"ilosc\":..., \"jednostka\":..., \"nrv\":..., \"pewnosc\":...}]}], \"niesparowane\":[opisy wierszy, ktorych nie da sie sparowac]}."
+
     fun mealPhotoPrompt(portionHint: String): String =
         "1. Rozpoznaj ze zdjecia DOKLADNA nazwe produktu, marke i typ (np. 'Piwo jasne Super Bock', 'Jogurt Skyr', 'Obiad'). " +
             "2. Jesli na zdjeciu widac tabele wartosci odzywczych, uzyj danych z tabeli. Jesli na zdjeciu widac TYLKO PRZOD OPAKOWANIA / LOGO MARKI (bez tabeli kcal) lub talerz z jedzeniem, UZYJ SWOJEJ WIEDZY O TYM PRODUKCIE/MARCE (np. piwo Super Bock / lager ma ok. 44 kcal w 100 ml, czyli ~110 kcal w 250 ml!). " +

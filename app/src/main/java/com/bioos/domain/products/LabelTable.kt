@@ -62,9 +62,16 @@ data class LabelReading(
     val columnsAssumed: Boolean = false,
     val name: String? = null,
     val brand: String? = null,
-    val warnings: List<String> = emptyList()
+    val warnings: List<String> = emptyList(),
+    /** Etykieta porcji z tekstu, np. „1 saszetka (8 tabletek)” — produkty liczone w porcjach/sztukach (suplementy). */
+    val portionLabel: String? = null,
+    /** Pary „nazwa → wartość” dopasowane po kolejności (podgląd) i pozycje, których nie śledzimy (zwinięty blok „pominięte”). */
+    val pairs: List<PairedRow> = emptyList(),
+    val skipped: List<SkippedRow> = emptyList(),
+    /** Komunikaty o sekcjach, których nie dało się sparować (niezgodna liczba nazw i wartości). */
+    val pairProblems: List<String> = emptyList()
 ) {
-    val isEmpty: Boolean get() = per100.isEmpty() && perPortion.isEmpty() && portionG == null && packageG == null && pieceG == null
+    val isEmpty: Boolean get() = per100.isEmpty() && perPortion.isEmpty() && portionG == null && packageG == null && pieceG == null && pairs.isEmpty()
     val hasCore: Boolean get() = LabelField.REQUIRED.all { it in per100 || it in perPortion }
 }
 
@@ -80,6 +87,13 @@ object LabelTable {
     private val VALUE = Regex("""([<>≤]?)\s*$NUM\s*(kcal|kj|mg|mcg|ug|iu|g|ml|%)?""")
     private val HEADER_100 = Regex("""(?:na|w|per|/)?\s*100\s*(?:g|ml)\b""")
     private val HEADER_PORTION_A = Regex("""(?:na|w|per)\s+(?:1\s+)?(?:porcj\w*|portion\w*|serving\w*)(?:\s*\(?\s*$NUM\s*(g|ml))?""")
+    private val HEADER_PORTION_C = Regex("""(?:serving size|wielkosc porcji|rozmiar porcji|zalecana porcja dzienna)""")
+    private val SUPPLEMENT_UNITS = Regex("""tablet|capsule|saszet|sachet|kaps|softgel|tabletk|drazet""")
+    private val PORTION_LABEL = Regex("""(?i)(?:serving size|wielko[sś][cć] porcji|rozmiar porcji|porcja|w 1 porcji|na 1 porcj[eę])\s*[:=\-]?\s*(\d+(?:[.,]\d+)?\s*(?:saszetk\w*|sachets?|tabletk\w*|tablets?|kapsu[lł]k\w*|capsules?|softgels?|dra[zż]etk\w*|miark\w*|scoops?)(?:\s*\(([^)]{1,30})\))?)""")
+    private val PORTION_LABEL_BARE = Regex("""(?i)\b(\d+(?:[.,]\d+)?\s*(?:saszetk\w*|sachets?)(?:\s*\(([^)]{1,30})\))?)""")
+    private val SKIP_NOISE = Regex("""netto|porcj|serving|opakowan|100 ?g|100 ?ml|kcal|kj\b|wartosc|nutrition|amount|zawarto|sztuk|waga|masa|gramatura""")
+    private val SKIP_LINE = Regex("""^([a-z][a-z .()/-]{2,40}?)\s+([<>]?\d[\d.,]*\s*(?:mg|mcg|ug|g|iu))\b""")
+    private val PERCENT_TAIL = Regex("""\s*\d+[.,]?\d*\s*%.*$""")
     private val HEADER_PORTION_B = Regex("""(?:porcj\w*|portion\w*|serving\w*)\s*\(\s*$NUM\s*(g|ml)\s*\)""")
     private val PORTION_G = Regex("""(?:porcj\w*|portion\w*|serving\w*)[^0-9\n]{0,18}$NUM\s*(g|ml)""")
     private val PACKAGE_G = Regex("""(?:zawartosc netto|masa netto|waga netto|netto|net weight|net wt|zawartosc opakowania)[^0-9\n]{0,14}$NUM\s*(kg|g|ml|l)\b""")
@@ -88,15 +102,18 @@ object LabelTable {
 
     private data class Row(val field: LabelField?, val salt: Boolean, val keywordEnd: Int)
 
+    /** Pole dla nazwy pozycji (po normalizacji tekstu); null = nie śledzimy. Sól zwraca [LabelField.SODIUM] (przeliczana z soli). */
+    fun fieldFor(foldedName: String): LabelField? = rowOf(foldedName)?.let { it.field ?: if (it.salt) LabelField.SODIUM else null }
+
     private fun rowOf(line: String): Row? {
         // kolejność ma znaczenie: „nasycone” przed „tłuszcz”, „cukry” przed „węglowodany” itd.
         val table = listOf(
             Regex("""^\W*(?:w tym\s*)?(?:kwasy tluszczowe\s*)?nasycon\w*|^\W*(?:w tym\s*)?(?:saturat\w*)|^\W*w tym kwasy tluszczowe nasycone""") to LabelField.SATURATED,
             Regex("""^\W*(?:w tym\s*)?cukr\w*|^\W*(?:of which\s*)?sugars?""") to LabelField.SUGARS,
-            Regex("""^\W*(?:wartosc energetyczna|energia|energy|kalori\w*)""") to LabelField.KCAL,
-            Regex("""^\W*tluszcz\w*|^\W*fat\b""") to LabelField.FAT,
-            Regex("""^\W*weglowodan\w*|^\W*carbohydrate\w*""") to LabelField.CARBS,
-            Regex("""^\W*blonnik\w*|^\W*fib(?:re|er)\b""") to LabelField.FIBER,
+            Regex("""^\W*(?:wartosc energetyczna|energia|energy|calories|kalori\w*)""") to LabelField.KCAL,
+            Regex("""^\W*tluszcz\w*|^\W*(?:total\s+)?fat\b""") to LabelField.FAT,
+            Regex("""^\W*weglowodan\w*|^\W*(?:total\s+)?carbohydrate\w*""") to LabelField.CARBS,
+            Regex("""^\W*blonnik\w*|^\W*(?:dietary\s+)?fib(?:re|er)\b""") to LabelField.FIBER,
             Regex("""^\W*bialk\w*|^\W*protein\w*""") to LabelField.PROTEIN,
             Regex("""^\W*sod\w*|^\W*sodium""") to LabelField.SODIUM,
             Regex("""^\W*potas\w*|^\W*potassium""") to LabelField.POTASSIUM,
@@ -106,7 +123,7 @@ object LabelTable {
             Regex("""^\W*(?:witamina|vitamin)\s*d\d?\b""") to LabelField.VITAMIN_D,
             Regex("""^\W*(?:witamina|vitamin)\s*b\s*12\b|^\W*kobalamin\w*""") to LabelField.VITAMIN_B12,
             Regex("""^\W*(?:witamina|vitamin)\s*c\b|^\W*kwas askorbinowy""") to LabelField.VITAMIN_C,
-            Regex("""^\W*(?:witamina|vitamin)\s*e\b""") to LabelField.VITAMIN_E,
+            Regex("""^\W*(?:witamina|vitamin)\s*e\b|^\W*tokoferol\w*|^\W*tocopherol\w*""") to LabelField.VITAMIN_E,
             Regex("""^\W*(?:kwas foliowy|foliany|folate|folic acid)""") to LabelField.FOLATE,
             Regex("""^\W*(?:zelazo|iron)\b""") to LabelField.IRON,
             Regex("""^\W*(?:wapn|calcium)\b""") to LabelField.CALCIUM,
@@ -144,8 +161,13 @@ object LabelTable {
     fun parse(raw: String): LabelReading {
         // µ / μ → u (unikamy zależności od znaków specjalnych); reszta jak w całym kodzie: małe litery bez ogonków
         val t = PolishText.fold(raw.replace('µ', 'u').replace('μ', 'u')).replace(' ', ' ')
+        val rawLines = raw.replace('\u00A0', ' ').lines()
+        val foldedLines = t.lines()
+        // nazwy i wartości w osobnych blokach (albo na osobnych zdjęciach): dopasowanie po kolejności, tylko przy zgodnej liczbie pozycji w sekcji
+        val order = if (rawLines.size == foldedLines.size) LabelSections.pairByOrder(foldedLines, rawLines) else OrderPairing(emptyList(), emptySet(), emptyList())
+        val pairLines = order.pairs.map { PolishText.fold((it.name + " " + it.value).replace('µ', 'u').replace('μ', 'u')) }
         // „Tłuszcz 12 g w tym kwasy nasycone 3 g” w jednej linii → dwa wiersze
-        val lines = t.lines().flatMap { it.split(Regex("""(?=\bw tym\b)""")) }.map { it.trim() }.filter { it.isNotEmpty() }
+        val lines = (foldedLines.filterIndexed { i, _ -> i !in order.consumed } + pairLines).flatMap { it.split(Regex("""(?=\bw tym\b)""")) }.map { it.trim() }.filter { it.isNotEmpty() }
         val warnings = ArrayList<String>()
 
         // kolumny: kolejność znaczników w wierszach nagłówka (bez słów kluczowych wierszy tabeli)
@@ -161,6 +183,10 @@ object LabelTable {
             }
             marks.sortedBy { it.first }.forEach { (_, c) -> if (seen.lastOrNull() != c && c !in seen) seen += c }
         }
+        if (seen.isEmpty() && HEADER_PORTION_C.containsMatchIn(t)) seen += LabelColumn.PER_PORTION
+        // suplementy (tabletki, saszetki) bez nagłówka „na 100 g”: wartości są na porcję
+        var portionAssumed = false
+        if (seen.isEmpty() && SUPPLEMENT_UNITS.containsMatchIn(t) && !HEADER_100.containsMatchIn(t)) { seen += LabelColumn.PER_PORTION; portionAssumed = true }
         val columns = seen.take(2)
         val assumed = columns.isEmpty()
         val cols = if (assumed) listOf(LabelColumn.PER_100) else columns
@@ -168,11 +194,10 @@ object LabelTable {
         val per100 = LinkedHashMap<LabelField, Double>(); val perPortion = LinkedHashMap<LabelField, Double>()
         fun put(col: LabelColumn, f: LabelField, v: Double) { (if (col == LabelColumn.PER_100) per100 else perPortion).putIfAbsent(f, v) }
         val saltValues = LinkedHashMap<LabelColumn, Double>()
-        val pendingRows = ArrayList<Row>()           // wiersze bez liczb w tej samej linii (OCR rozdzielił nazwy i wartości)
 
         fun fill(row: Row, rest: String) {
             val toks = tokens(rest)
-            if (toks.isEmpty()) { pendingRows += row; return }
+            if (toks.isEmpty()) return
             if (row.field == LabelField.KCAL) {
                 val kcal = toks.filter { it.unit == "kcal" }; val kj = toks.filter { it.unit == "kj" }
                 cols.forEachIndexed { i, c ->
@@ -192,24 +217,29 @@ object LabelTable {
             }
         }
 
-        val valueOnly = ArrayList<String>()
+        val skipped = ArrayList<SkippedRow>()
+        val pairLineSet = pairLines.toSet()
+        val rawOf = foldedLines.zip(rawLines).toMap()
         for (line in lines) {
             val row = rowOf(line)
             if (row != null) {
                 // dla „witamina b12” liczby w nazwie nie liczą się jako wartość: bierzemy tekst po słowie kluczowym
                 fill(row, line.substring(row.keywordEnd.coerceAtMost(line.length)))
-            } else if (Regex("""^[<>≤\s\d.,/%()]*(?:(?:kcal|kj|mg|ug|mcg|iu|g)\b[\s/<>≤\d.,%()]*)+$""").containsMatchIn(line) && tokens(line).isNotEmpty()) {
-                valueOnly += line
+            } else if (line !in pairLineSet && !SKIP_NOISE.containsMatchIn(line)) {
+                SKIP_LINE.find(line)?.let { m ->
+                    val shown = rawOf[line]?.let { r -> Regex("""^(.{2,45}?)\s+[<>]?\d""").find(r)?.groupValues?.get(1) } ?: m.groupValues[1]
+                    skipped += SkippedRow(shown.trim(), PERCENT_TAIL.replace(m.groupValues[2], "").trim())
+                }
             }
         }
-        // wartości w osobnym bloku niż nazwy: parujemy kolejnością, tylko gdy liczby wierszy się zgadzają
-        if (pendingRows.isNotEmpty() && per100.size + perPortion.size < 2) {
-            val usableLines = valueOnly.filter { tokens(it).isNotEmpty() }
-            if (usableLines.size == pendingRows.size) {
-                pendingRows.zip(usableLines).forEach { (row, l) -> fill(row, l) }
-                warnings += "Nazwy i wartości w tabeli były w osobnych blokach — sparowano kolejnością; sprawdź każdy wiersz."
-            }
+        val pairs = order.pairs.map { p ->
+            val f = fieldFor(PolishText.fold(p.name))
+            if (f == null) skipped += SkippedRow(p.name, PERCENT_TAIL.replace(p.value, "").trim())
+            p.copy(field = f)
         }
+        if ((LabelField.FOLATE in per100 || LabelField.FOLATE in perPortion) && Regex("""kwas foliowy|folic acid""").containsMatchIn(t) && !t.contains("dfe")) warnings += "Foliany: etykieta podaje kwas foliowy, a normy są w równoważniku folianów (DFE) — wartość może być zaniżona."
+        if (pairs.isNotEmpty()) warnings += "Nazwy i wartości w tabeli były w osobnych blokach — sparowano kolejnością; sprawdź każdy wiersz."
+        order.problems.forEach { warnings += it }
         // sól → sód (tylko gdy sodu nie podano wprost)
         for ((c, salt) in saltValues) {
             val map = if (c == LabelColumn.PER_100) per100 else perPortion
@@ -220,9 +250,11 @@ object LabelTable {
         val packageG = PACKAGE_G.find(t)?.let { m -> number(m, 1)?.let { v -> when (m.groupValues[2]) { "kg", "l" -> v * 1000.0; else -> v } } }
         val perPack = PER_PACK.find(t)?.let { m -> number(m, 1) ?: number(m, 2) }
         val pieceG = PIECE_G.find(t)?.let { number(it, 1) }
+        val plabel = PORTION_LABEL.find(raw)?.groupValues?.get(1)?.trim()?.replace(Regex("""\s+"""), " ") ?: PORTION_LABEL_BARE.find(raw)?.groupValues?.get(1)?.trim()?.replace(Regex("""\s+"""), " ")
+        if (portionAssumed && perPortion.isNotEmpty()) warnings += "Brak nagłówka kolumn, ale to tabletki/saszetki — przyjęto, że wartości są na porcję. Sprawdź."
         if (assumed && (per100.isNotEmpty())) warnings += "Nie znaleziono nagłówka kolumn („na 100 g” / „na porcję”) — przyjęto, że liczby są na 100 g. Sprawdź."
         if (cols.contains(LabelColumn.PER_PORTION) && !cols.contains(LabelColumn.PER_100)) warnings += "W tabeli są tylko wartości na porcję — przeliczenie na 100 g wymaga wagi porcji."
-        return LabelReading(per100, perPortion, portionG, packageG, perPack, pieceG, columns, assumed && per100.isNotEmpty(), null, null, warnings.distinct())
+        return LabelReading(per100, perPortion, portionG, packageG, perPack, pieceG, columns, assumed && per100.isNotEmpty(), null, null, warnings.distinct(), plabel, pairs, skipped.distinctBy { it.name.lowercase() }, order.problems)
     }
 
     /** Zgadnięcie nazwy produktu z wysokości liter (przód opakowania): najwyższa linia bez cyfr i bez słów tabeli. Tylko propozycja — użytkownik potwierdza. */

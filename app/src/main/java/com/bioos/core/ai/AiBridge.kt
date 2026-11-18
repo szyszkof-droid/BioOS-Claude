@@ -407,6 +407,30 @@ class AiBridge(private val providers: AiProviders = AiProviders()) {
         )
     }
 
+    /**
+     * WSZYSTKIE zdjęcia sesji w JEDNYM zapytaniu (tabela rozdzielona między zdjęcia). Wynik = surowe sekcje (nazwy, wartości); parowanie i kontrolę liczby pozycji robi kod.
+     * Zdjęcia trafiają do dostawcy wybranego w Ustawieniach wyłącznie po kliknięciu użytkownika.
+     */
+    suspend fun readLabelRowsFromPhotos(
+        bitmaps: List<Bitmap>, provider: AiProvider, model: String, apiKey: String, backupGroqKey: String = ""
+    ): Result<com.bioos.domain.products.LabelRowsResult> = withContext(Dispatchers.IO) {
+        val key = apiKey.trim(); val backup = backupGroqKey.trim()
+        if (key.isEmpty() && backup.isEmpty()) return@withContext Result.failure(IllegalStateException("Brak klucza API w Ustawieniach."))
+        if (model.isBlank()) return@withContext Result.failure(IllegalStateException("Brak wybranego modelu AI w Ustawieniach (musi obsługiwać obraz)."))
+        if (bitmaps.isEmpty()) return@withContext Result.failure(IllegalStateException("Brak zdjęć do wysłania."))
+        val images = bitmaps.map { bmp ->
+            val baos = ByteArrayOutputStream()
+            scaleBitmap(bmp, 1600).compress(Bitmap.CompressFormat.JPEG, 88, baos)
+            Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+        }
+        val primary = if (key.isNotEmpty()) providers.callVisionMulti(provider, model, key, AiPrompts.labelMultiPhotoPrompt, images) else Result.failure(IllegalStateException("Brak klucza"))
+        val res = if (primary.isSuccess) primary else if (backup.isNotEmpty()) providers.callGroqBackupVisionMulti(backup, AiPrompts.labelMultiPhotoPrompt, images) else primary
+        res.fold(
+            onSuccess = { raw -> com.bioos.domain.products.LabelRowsJson.parse(raw)?.let { Result.success(it) } ?: Result.failure(IllegalStateException("Nie udało się odczytać tabeli ze zdjęć — zrób zdjęcia bliżej i z nakładaniem albo wpisz liczby ręcznie.")) },
+            onFailure = { Result.failure(it) }
+        )
+    }
+
     private fun scaleBitmap(src: Bitmap, maxDim: Int): Bitmap {
         if (src.width <= maxDim && src.height <= maxDim) return src
         val ratio = src.width.toFloat() / src.height.toFloat()

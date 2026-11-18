@@ -83,6 +83,7 @@ data class LabelEdit(
     /** Budowa produktu — wymaga zaznaczenia „sprawdzone z opakowaniem”; bez niego nic nie powstaje. */
     fun build(m: MergedLabel, nowMs: Long = 0L): LabelBuild {
         if (!checkedWithPackage) return LabelBuild.Errors(listOf("Potwierdź, że liczby są sprawdzone z opakowaniem — bez tego nie zapiszę produktu."))
+        if (m.portionMode) return LabelBuild.Errors(listOf("Produkt liczony w porcjach — zapis tego trybu jest w następnym kroku."))
         val bad = badFields()
         if (bad.isNotEmpty()) return LabelBuild.Errors(bad.map { "${it.label}: „${texts[it]}” nie jest liczbą." })
         val piece = pieceWeight.takeIf { it.isNotBlank() }?.let { parse(it) ?: return LabelBuild.Errors(listOf("Waga sztuki: „$pieceWeight” nie jest liczbą.")) }

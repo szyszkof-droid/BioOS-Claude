@@ -132,6 +132,10 @@ fun LabelPhotosScreen(repo: ProductRepository, configRepo: ConfigRepository, sta
                 val b = bitmaps.get(id) ?: return@LabelAiReader Result.failure(IllegalStateException("Zdjęcie nie jest już w pamięci."))
                 val cfg = configRepo.config.value
                 bridge.readLabelFromPhoto(b, cfg.aiProvider, cfg.activeModelName(), configRepo.getApiKey(cfg.aiProvider), configRepo.getApiKey(AiProvider.GROQ))
+            },
+            aiAllReader = com.bioos.data.products.LabelMultiAiReader { ids ->
+                val cfg = configRepo.config.value
+                bridge.readLabelRowsFromPhotos(ids.mapNotNull { bitmaps.get(it) }, cfg.aiProvider, cfg.activeModelName(), configRepo.getApiKey(cfg.aiProvider), configRepo.getApiKey(AiProvider.GROQ))
             }
         )
     }
@@ -141,6 +145,8 @@ fun LabelPhotosScreen(repo: ProductRepository, configRepo: ConfigRepository, sta
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var askAi by remember { mutableStateOf(false) }
+    var askAiAll by remember { mutableStateOf(false) }
+    var showSkipped by remember { mutableStateOf(false) }
     val photoFile = remember { File(context.cacheDir, "label_session_photo.jpg") }
 
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { bitmaps.clear(); runCatching { photoFile.delete() }; runCatching { recognizer.close() }; runCatching { barcodeClient.close() } } }
@@ -186,6 +192,10 @@ fun LabelPhotosScreen(repo: ProductRepository, configRepo: ConfigRepository, sta
                     "Odczyt idzie najpierw lokalnie na telefonie (bez internetu). Do AI zdjęcia trafiają tylko po Twoim kliknięciu i tylko te, których nie udało się odczytać. " +
                     "Zdjęcia nie są zapisywane — po zamknięciu ekranu znikają.",
                 style = MaterialTheme.typography.bodySmall
+            )
+            Text(
+                "Tabela owinięta wokół opakowania: zrób kilka zdjęć z nakładaniem, tak aby na każdym były nagłówki sekcji.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary
             )
             // miniatury
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -237,6 +247,19 @@ fun LabelPhotosScreen(repo: ProductRepository, configRepo: ConfigRepository, sta
                         Button(onClick = { askAi = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Wyślij te zdjęcia do AI") }
                     }
                 }
+                if (ui.aiAllSuggested && !ui.busy) Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Lokalnie nie udało się złożyć kompletnych wierszy tabeli (nazwy i wartości mogą być na różnych zdjęciach). Mogę wysłać WSZYSTKIE ${ui.photos.size} zdjęcia w jednym zapytaniu do dostawcy AI — odczyta nazwy i wartości po kolejności i sekcjach, a aplikacja sprawdzi, czy liczby się zgadzają. Niczego nie zgadujemy.", style = MaterialTheme.typography.bodySmall)
+                        Button(onClick = { askAiAll = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Wyślij wszystkie zdjęcia do AI") }
+                    }
+                }
+                if (askAiAll) androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { askAiAll = false },
+                    title = { Text("Wysłać wszystkie zdjęcia do AI?") },
+                    text = { Text("Wszystkie ${ui.photos.size} zdjęcia (całe obrazy) zostaną wysłane w jednym zapytaniu do dostawcy AI wybranego w Ustawieniach. Zdjęcia nie są zapisywane na telefonie.") },
+                    confirmButton = { TextButton(onClick = { askAiAll = false; scope.launch { session.runAiAll() } }) { Text("Wyślij") } },
+                    dismissButton = { TextButton(onClick = { askAiAll = false }) { Text("Anuluj") } }
+                )
                 if (askAi) androidx.compose.material3.AlertDialog(
                     onDismissRequest = { askAi = false },
                     title = { Text("Wysłać zdjęcia do AI?") },
@@ -247,6 +270,15 @@ fun LabelPhotosScreen(repo: ProductRepository, configRepo: ConfigRepository, sta
             }
 
             if (ui.photos.isNotEmpty()) {
+                if (ui.merged.pairs.isNotEmpty()) Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Pary nazwa → wartość", style = MaterialTheme.typography.titleSmall)
+                        ui.merged.pairs.forEach { p ->
+                            Text("${p.name} → ${p.value}" + (if (p.byOrder) " • dopasowano po kolejności" else "") + (if (p.field == null) " • nie śledzimy" else ""), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+                ui.merged.pairProblems.forEach { Text("! $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                 Text("Sprawdź i popraw", style = MaterialTheme.typography.titleMedium)
                 OutlinedTextField(edit.name, { edit = edit.withName(it) }, label = { Text("Nazwa produktu") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(edit.brand, { edit = edit.withBrand(it) }, label = { Text("Marka") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -266,7 +298,7 @@ fun LabelPhotosScreen(repo: ProductRepository, configRepo: ConfigRepository, sta
                         val tag = when {
                             f in edit.touched -> "poprawione ręcznie"
                             merged == null -> null
-                            else -> (if (merged.origin == ReadOrigin.AI) "AI ze zdjęcia !" else "OCR") + (if (merged.converted) " • przeliczone z porcji ${ui.merged.portionG?.let { LabelEdit.fmt(it) + " g" }} !" else "") +
+                            else -> (if (merged.origin == ReadOrigin.AI) "AI ze zdjęcia !" else "OCR") + (if (merged.byOrder) " • dopasowano po kolejności !" else "") + (if (merged.converted) " • przeliczone z porcji ${ui.merged.portionG?.let { LabelEdit.fmt(it) + " g" }} !" else "") +
                                 " • pewność: ${merged.confidence.label}" + (if (merged.agreedPhotos >= 2) " (zgodne zdjęcia: ${merged.agreedPhotos})" else "") + " • zdjęcie ${merged.photo}"
                         }
                         tag?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = if (merged?.origin == ReadOrigin.AI || merged?.converted == true) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -282,6 +314,13 @@ fun LabelPhotosScreen(repo: ProductRepository, configRepo: ConfigRepository, sta
                 (issues.errors + edit.badFields().map { "${it.label}: wpisz liczbę." }).distinct().forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                 issues.warnings.forEach { Text("⚠ $it", style = MaterialTheme.typography.bodySmall) }
                 ui.merged.warnings.forEach { Text("⚠ $it", style = MaterialTheme.typography.bodySmall) }
+                if (ui.merged.skipped.isNotEmpty()) {
+                    TextButton(onClick = { showSkipped = !showSkipped }, modifier = Modifier.heightIn(min = 48.dp)) { Text("${if (showSkipped) "▼" else "▶"} pominięte (nie śledzimy): ${ui.merged.skipped.size}") }
+                    if (showSkipped) Column {
+                        ui.merged.skipped.forEach { Text("${it.name}: ${it.value}", style = MaterialTheme.typography.bodySmall) }
+                        Text("Te pozycje nie są zapisywane.", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
                 Text("Pola z „%RWS” pomijam. Cukry i tłuszcze nasycone służą tylko do kontroli — produkt przechowuje energię, makro, błonnik, sód i mikroelementy.", style = MaterialTheme.typography.labelSmall)
             }
         }

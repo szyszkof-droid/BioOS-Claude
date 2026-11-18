@@ -67,13 +67,17 @@ class AiProviders(private val backupGroqModel: () -> String = { "" }) {
     }
 
     /** Wywołanie ze zdjęciem modelem wybranym przez użytkownika (model musi obsługiwać obraz — to jego wybór). */
-    fun callVision(provider: AiProvider, model: String, apiKey: String, prompt: String, base64Jpeg: String): Result<String> = when (provider) {
-        AiProvider.GEMINI -> callGeminiVision(model, apiKey, prompt, base64Jpeg)
-        AiProvider.GROQ -> callGroqVision(model, apiKey, prompt, base64Jpeg)
-        AiProvider.OPENAI -> callOpenAiVision(model, apiKey, prompt, base64Jpeg)
+    fun callVision(provider: AiProvider, model: String, apiKey: String, prompt: String, base64Jpeg: String): Result<String> = callVisionMulti(provider, model, apiKey, prompt, listOf(base64Jpeg))
+
+    /** Jedno zapytanie z WIELOMA zdjęciami (kolejność = kolejność zdjęć w sesji). */
+    fun callVisionMulti(provider: AiProvider, model: String, apiKey: String, prompt: String, base64Jpegs: List<String>): Result<String> = when (provider) {
+        AiProvider.GEMINI -> callGeminiVision(model, apiKey, prompt, base64Jpegs)
+        AiProvider.GROQ -> callGroqVision(model, apiKey, prompt, base64Jpegs)
+        AiProvider.OPENAI -> callOpenAiVision(model, apiKey, prompt, base64Jpegs)
     }
 
-    fun callGroqBackupVision(apiKey: String, prompt: String, base64Jpeg: String): Result<String> = callGroqVision(backupGroqModel(), apiKey, prompt, base64Jpeg)
+    fun callGroqBackupVision(apiKey: String, prompt: String, base64Jpeg: String): Result<String> = callGroqVision(backupGroqModel(), apiKey, prompt, listOf(base64Jpeg))
+    fun callGroqBackupVisionMulti(apiKey: String, prompt: String, base64Jpegs: List<String>): Result<String> = callGroqVision(backupGroqModel(), apiKey, prompt, base64Jpegs)
 
     private fun requireModel(model: String, provider: String): String? = model.trim().ifBlank { null }
 
@@ -105,11 +109,10 @@ class AiProviders(private val backupGroqModel: () -> String = { "" }) {
         return executePost("https://api.groq.com/openai/v1/chat/completions", "Authorization", "Bearer $apiKey", payload).map { AiParsers.extractChatCompletionText(it) }
     }
 
-    private fun callGroqVision(model: String, apiKey: String, prompt: String, base64Jpeg: String): Result<String> {
+    private fun callGroqVision(model: String, apiKey: String, prompt: String, base64Jpegs: List<String>): Result<String> {
         val m = requireModel(model, "Groq") ?: return missingModel("Groq")
-        val contentArr = JSONArray()
-            .put(JSONObject().put("type", "text").put("text", prompt))
-            .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$base64Jpeg")))
+        val contentArr = JSONArray().put(JSONObject().put("type", "text").put("text", prompt))
+        base64Jpegs.forEach { b -> contentArr.put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$b"))) }
         val msgs = JSONArray().put(JSONObject().put("role", "user").put("content", contentArr))
         val payload = JSONObject()
             .put("model", m)
@@ -130,10 +133,10 @@ class AiProviders(private val backupGroqModel: () -> String = { "" }) {
         return executePost("https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent", "x-goog-api-key", apiKey, payload).map { AiParsers.extractGeminiText(it) }
     }
 
-    private fun callGeminiVision(model: String, apiKey: String, prompt: String, base64Jpeg: String): Result<String> {
+    private fun callGeminiVision(model: String, apiKey: String, prompt: String, base64Jpegs: List<String>): Result<String> {
         val m = requireModel(model, "Gemini") ?: return missingModel("Google Gemini")
         val parts = JSONArray().put(JSONObject().put("text", prompt))
-            .put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", base64Jpeg)))
+        base64Jpegs.forEach { b -> parts.put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", b))) }
         val payload = JSONObject()
             .put("contents", JSONArray().put(JSONObject().put("parts", parts)))
             .put("generationConfig", JSONObject().put("responseMimeType", "application/json"))
@@ -146,10 +149,10 @@ class AiProviders(private val backupGroqModel: () -> String = { "" }) {
         return executePost("https://api.openai.com/v1/responses", "Authorization", "Bearer $apiKey", payload).map { AiParsers.extractOpenAiText(it) }
     }
 
-    private fun callOpenAiVision(model: String, apiKey: String, prompt: String, base64Jpeg: String): Result<String> {
+    private fun callOpenAiVision(model: String, apiKey: String, prompt: String, base64Jpegs: List<String>): Result<String> {
         val m = requireModel(model, "OpenAI") ?: return missingModel("OpenAI")
         val contentArr = JSONArray().put(JSONObject().put("type", "input_text").put("text", prompt))
-            .put(JSONObject().put("type", "input_image").put("image_url", "data:image/jpeg;base64,$base64Jpeg"))
+        base64Jpegs.forEach { b -> contentArr.put(JSONObject().put("type", "input_image").put("image_url", "data:image/jpeg;base64,$b")) }
         val payload = JSONObject().put("model", m).put("input", JSONArray().put(JSONObject().put("role", "user").put("content", contentArr))).put("store", false)
         return executePost("https://api.openai.com/v1/responses", "Authorization", "Bearer $apiKey", payload).map { AiParsers.extractOpenAiText(it) }
     }

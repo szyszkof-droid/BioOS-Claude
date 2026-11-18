@@ -50,7 +50,7 @@ class LabelMergeTest {
         assertEquals(10.0, withG.values[LabelField.PROTEIN]!!.value, 1e-9); assertTrue(withG.values[LabelField.PROTEIN]!!.converted)
         assertEquals(MicroConfidence.LOW, withG.values[LabelField.PROTEIN]!!.confidence); assertEquals(118.0 * 100 / 30, withG.values[LabelField.KCAL]!!.value, 1e-9)
         val without = LabelMerge.merge(listOf(photo(1, r(portion = mapOf(LabelField.PROTEIN to 3.0)))))
-        assertNull(without.values[LabelField.PROTEIN]); assertTrue(without.warnings.any { it.contains("wagi porcji") })
+        assertTrue(without.portionMode); assertEquals(3.0, without.values[LabelField.PROTEIN]!!.value, 0.0); assertFalse(without.values[LabelField.PROTEIN]!!.converted)   // bez wagi porcji: tryb porcji, bez przeliczania na 100 g
         // waga porcji z innego zdjęcia wystarcza
         val split = LabelMerge.merge(listOf(photo(1, r(portion = mapOf(LabelField.FAT to 6.0))), photo(2, r(portionG = 50.0))))
         assertEquals(12.0, split.values[LabelField.FAT]!!.value, 1e-9)
