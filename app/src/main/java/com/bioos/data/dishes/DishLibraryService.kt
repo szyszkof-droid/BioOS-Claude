@@ -133,7 +133,7 @@ data class MatchedLine(
 }
 
 /** Szkic importu do poprawki przez użytkownika; nic nie jest zapisane. */
-data class RecipeDraft(val recipe: ParsedRecipe, val lines: List<MatchedLine>) {
+data class RecipeDraft(val recipe: ParsedRecipe, val lines: List<MatchedLine>, val via: String = "") {
     val problems: List<String> get() = lines.filter { !it.ready && !it.optional }.map { "${it.parsedName}: ${it.status.label}${it.note?.let { n -> " — $n" } ?: ""}" }
 }
 
@@ -198,7 +198,10 @@ class ExecutorIngredientMatcher(private val newExecutor: () -> Pair<KitchenToolE
  * AI nie podaje żadnych wartości odżywczych; niczego nie zapisujemy bez potwierdzenia użytkownika (zapis robi [DishService.saveDish] po kliknięciu).
  */
 class RecipeImportService(private val llm: KitchenLlm?, private val matcher: IngredientMatcher) {
-    suspend fun structure(text: String, options: ImportOptions = ImportOptions()): RecipeImportResult {
+    /** Składniki ze strukturalnego źródła (np. JSON-LD) przez to samo dopasowanie do bazy co wklejony tekst; nic nie jest zapisywane. */
+    suspend fun draftFrom(recipe: ParsedRecipe, via: String): RecipeDraft = RecipeDraft(recipe, recipe.ingredients.map { matcher.match(it) }, via)
+
+    suspend fun structure(text: String, options: ImportOptions = ImportOptions(), sourceUrl: String? = null, via: String = ""): RecipeImportResult {
         if (text.trim().length < 20) return RecipeImportResult.Failed("Wklej cały tekst przepisu (składniki i kroki).")
         val model = llm ?: return RecipeImportResult.Failed("Brak skonfigurowanego AI — ustaw dostawcę i model w Ustawieniach.")
         // przypisy i linki markdown wycięte (model dostaje czysty tekst); pierwszy URL = źródło; „na ok. 8-10 sztuk” → porcje = dolna wartość (liczy kod)
@@ -213,8 +216,8 @@ class RecipeImportService(private val llm: KitchenLlm?, private val matcher: Ing
             }
             when (val p = RecipeParser.parse(raw, options.cup, foreign)) {
                 is RecipeParse.Ok -> {
-                    val recipe = p.recipe.copy(portions = RecipeText.portionsFrom(cleaned.text) ?: p.recipe.portions, source = cleaned.sourceUrl, language = lang, originalText = if (foreign) cleaned.text else null)
-                    return RecipeImportResult.Draft(RecipeDraft(recipe, recipe.ingredients.map { matcher.match(it) }))
+                    val recipe = p.recipe.copy(portions = RecipeText.portionsFrom(cleaned.text) ?: p.recipe.portions, source = sourceUrl ?: cleaned.sourceUrl, language = lang, originalText = if (foreign) cleaned.text else null)
+                    return RecipeImportResult.Draft(RecipeDraft(recipe, recipe.ingredients.map { matcher.match(it) }, via))
                 }
                 is RecipeParse.Bad -> reason = p.reason
             }

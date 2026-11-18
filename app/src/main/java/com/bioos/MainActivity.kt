@@ -66,9 +66,23 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        acceptShare(intent, application as BioOsApp)
+    }
+
+    /** „Udostępnij” (ACTION_SEND text/plain): zapamiętujemy tekst/adres; ekran „Moje przepisy → Wklej link” go odbiera. Nic nie jest pobierane automatycznie. */
+    private fun acceptShare(intent: android.content.Intent?, app: BioOsApp) {
+        if (intent?.action != android.content.Intent.ACTION_SEND || intent.type?.startsWith("text/") != true) return
+        intent.getStringExtra(android.content.Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }?.let { app.sharedRecipeText.value = it.take(4000) }
+        intent.action = null
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val app = application as BioOsApp
+        acceptShare(intent, app)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 BioOsRootApp(app)
@@ -115,6 +129,9 @@ fun BioOsMainApp(app: BioOsApp) {
     val hr by app.eventBus.heartRate.collectAsState()
     val steps by app.eventBus.steps.collectAsState()
     var selectedTab by remember { mutableIntStateOf(0) }
+    // udostępniony link/tekst z innej aplikacji: przechodzimy do Produkty → Moje przepisy → Wklej link
+    val shared by app.sharedRecipeText.collectAsState()
+    LaunchedEffect(shared) { if (shared != null) selectedTab = modules.size + 2 }
     LaunchedEffect(navTarget.value) {
         val id = navTarget.value ?: return@LaunchedEffect
         val idx = modules.indexOfFirst { it.id == id }
@@ -235,7 +252,7 @@ fun BioOsMainApp(app: BioOsApp) {
                 selectedTab == modules.size -> AiCoachScreen(app.database.bioDao(), app.configRepository, app.profileRepository, app.calorieTargets, app.bodyRepository, app.eventBus, app.readinessRepository)
                 selectedTab == modules.size + 2 -> com.bioos.ui.products.ProductsHubScreen(
                     products = { com.bioos.ui.products.ProductsScreen(app.productRepository, app.configRepository, app.productSearch, app.starterImport, app.communityImport, app.microFill, app.productsBackup) },
-                    deps = com.bioos.ui.dishes.DishUiDeps(app.dishLibrary, app.dishService, app.productRepository, app.recipeImport, app.recipeKitchen) { convId -> app.kitchenOpenRequest.value = convId; navTarget.value = "kitchen" }
+                    deps = com.bioos.ui.dishes.DishUiDeps(app.dishLibrary, app.dishService, app.productRepository, app.recipeImport, app.recipeKitchen, app.recipeLink, app.sharedRecipeText) { convId -> app.kitchenOpenRequest.value = convId; navTarget.value = "kitchen" }
                 )
                 else -> SettingsScreen(app.configRepository, app.profileRepository, app.productSearch)
             }

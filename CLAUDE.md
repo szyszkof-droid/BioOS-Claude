@@ -589,6 +589,11 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
     `QuantityParser` (ułamki, zakresy, stick, puszka z wagą, pinch/dash/to taste, optional), kubek na gramy z wagi porcji USDA produktu (brak danych → 1 g/ml z „!”), wybór kubka US/metryczny (domena .au/.uk/.nz → podpowiedź metrycznego).
     Kroki: `TranslationGuard` (każda liczba z kroku oryginału musi być w tłumaczeniu; niezgodność = ostrzeżenie „do poprawy”) PRZED `StepUnits.convert` (°F→°C, inch→cm, oz/lb→g, cup/fl oz→ml). Nazwy angielskie najpierw wprost do USDA (tylko jednoznaczne trafienie), potem polska nazwa tą samą drabiną.
 
+44. Import przepisu z linku (Moje przepisy → „Wklej link”; udostępnienie ACTION_SEND text/plain z innych aplikacji otwiera ten ekran, `launchMode=singleTask`): pobranie TYLKO po kliknięciu (`HttpPageFetcher`: https, także po przekierowaniach — https→http odrzucane, limity 10/15/25 s i ok. 2 MB,
+    identyfikujący User-Agent, jedna strona). Najpierw JSON-LD schema.org Recipe w kodzie (`JsonLdRecipe`: obiekt/@graph/tablica, HowToStep/HowToSection/tekst, ISO 8601, yield) — linie składników przez ten sam `QuantityParser` co wklejony tekst, bez AI;
+    brak JSON-LD albo język obcy → `NeedsAi`: tekst strony idzie do dostawcy AI DOPIERO po potwierdzeniu. Instagram/TikTok/Facebook/X/Threads i strony logowania: komunikat „wklej opis lub tekst przepisu albo zrzut ekranu” (zrzuty — jeszcze nie ma), bez obchodzenia logowania.
+    Wynik = podgląd do poprawy, adres zostaje jako „Źródło” z przyciskiem otwarcia; zapis tylko po „Zapisz”.
+
 ## ANDROID 16 (SDK 36) — przegląd zmian zachowania pod nasze funkcje
 - Alarmy: bez zmian względem 14/15 (zgoda „Alarmy i przypomnienia” domyślnie cofnięta; flow z `canScheduleExactAlarms`). Receiver alarmu tylko pokazuje powiadomienie
   (nie startuje serwisu), więc ograniczenia startu FGS z tła nas nie dotyczą. NIEPEWNE: kwoty JobScheduler w 16 mogą opóźniać zapasowe zadanie WorkManager (stąd alarm jest ścieżką główną).

@@ -102,7 +102,7 @@ data class RecipeFormState(
                 )
             },
             source = d.recipe.source.orEmpty(), original = d.recipe.originalText.orEmpty(), warnings = d.recipe.warnings,
-            banner = "Szkic z wklejonego tekstu — sprawdź składniki i gramatury. Niczego jeszcze nie zapisano."
+            banner = (if (d.via.isNotEmpty()) d.via + " " else "") + "Szkic do poprawki — sprawdź składniki i gramatury. Niczego jeszcze nie zapisano."
         )
 
         private fun fmt(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(java.util.Locale.US, v)
@@ -205,6 +205,7 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
         }
         item { OutlinedTextField(st.tags, { st = st.copy(tags = it) }, label = { Text("Tagi (po przecinku)") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
         if (st.source.isNotBlank() || st.origin == DishOrigin.PASTE) item { OutlinedTextField(st.source, { st = st.copy(source = it) }, label = { Text("Źródło (link)") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
+        if (st.source.startsWith("https://")) item { val ctx = androidx.compose.ui.platform.LocalContext.current; TextButton(onClick = { runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(st.source.trim())).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Otwórz źródło w przeglądarce") } }
 
         item { Text("Składniki", style = MaterialTheme.typography.titleMedium) }
         if (!st.ingredientsEditable) item { Text("To starsze danie z szacunków AI — składników nie da się edytować, ale możesz zmienić opis.", style = MaterialTheme.typography.bodySmall) }

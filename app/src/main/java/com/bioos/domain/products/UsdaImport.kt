@@ -112,7 +112,7 @@ object UsdaNameMap {
         r("Wheat flour, white, all-purpose, enriched, bleached", "Mąka pszenna", "mąka"),
         r("Sugars, granulated", "Cukier", "cukier biały"),
         r("Honey", "Miód", "miód pszczeli"),
-        r("Salt, table", "Sól kuchenna", "sól"),
+        r("Salt, table", "Sól kuchenna", "sól", "soli"),
         p("Bread, whole-wheat, commercially prepared", "Chleb pełnoziarnisty", "slice", "chleb razowy", "chleb graham"),
         p("Bread, rye", "Chleb żytni", "slice, regular", "chleb"),
         // owoce i warzywa

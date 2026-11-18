@@ -102,6 +102,10 @@ class BioOsApp : Application() {
             )
         )
     }
+    /** Import przepisu z linku (pobieranie na polecenie, JSON-LD w kodzie, AI tylko po potwierdzeniu). */
+    val recipeLink: com.bioos.data.dishes.RecipeLinkService by lazy { com.bioos.data.dishes.RecipeLinkService(com.bioos.data.dishes.HttpPageFetcher(), recipeImport) }
+    /** Tekst udostępniony z innej aplikacji (ACTION_SEND) — czeka na otwarcie ekranu „Wklej link”, który go odbiera. */
+    val sharedRecipeText = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     /** „Otwórz w Kuchni”: rozmowy powiązane z przepisem, różnica względem oryginału, zapis po potwierdzeniu. */
     val recipeKitchen: com.bioos.data.dishes.RecipeKitchenService by lazy {
         com.bioos.data.dishes.RecipeKitchenService(kitchenRepository, dishLibraryStore, dishService, dishLibrary)

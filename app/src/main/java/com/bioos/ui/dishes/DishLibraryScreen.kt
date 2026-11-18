@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -65,7 +66,8 @@ import kotlinx.coroutines.launch
 /** Usługi potrzebne zakładkom „Moje dania” i „Moje przepisy”. */
 class DishUiDeps(
     val library: DishLibraryService, val dishService: DishService, val products: ProductRepository, val importService: RecipeImportService,
-    val recipeKitchen: com.bioos.data.dishes.RecipeKitchenService, val openKitchen: (Long) -> Unit
+    val recipeKitchen: com.bioos.data.dishes.RecipeKitchenService,
+    val linkImport: com.bioos.data.dishes.RecipeLinkService, val shared: kotlinx.coroutines.flow.MutableStateFlow<String?>, val openKitchen: (Long) -> Unit
 )
 
 enum class LibraryMode(val title: String, val recipesOnly: Boolean) { DISHES("Moje dania", false), RECIPES("Moje przepisy", true) }
@@ -74,6 +76,8 @@ private sealed class Nav {
     object List : Nav()
     data class Form(val state: RecipeFormState) : Nav()
     object Paste : Nav()
+    /** Import z linku; [initial] = adres/tekst z udostępnienia lub schowka. */
+    data class Link(val initial: String) : Nav()
     /** Tryb gotowania: pełny ekran kroków. */
     data class Cook(val recipe: com.bioos.domain.dishes.RecipeSnapshot) : Nav()
 }
@@ -107,10 +111,18 @@ fun DishLibraryScreen(mode: LibraryMode, deps: DishUiDeps) {
         else kitchenChoice = c to convs
     } }
 
+    // udostępnienie z innej aplikacji (ACTION_SEND) otwiera import z linku w zakładce „Moje przepisy”; pobieranie dopiero po kliknięciu
+    val shared by deps.shared.collectAsState()
+    LaunchedEffect(shared, mode) {
+        val s = shared
+        if (s != null && mode.recipesOnly) { nav = Nav.Link(s); deps.shared.value = null }
+    }
+
     BackHandler(enabled = nav !is Nav.List) { nav = Nav.List }
 
     when (val n = nav) {
         is Nav.Form -> { RecipeFormScreen(n.state, deps, onDone = { msg -> if (msg != null) message = msg; nav = Nav.List }); return }
+        is Nav.Link -> { LinkRecipeScreen(deps, n.initial, onDraft = { nav = Nav.Form(it) }, onBack = { nav = Nav.List }); return }
         Nav.Paste -> { PasteRecipeScreen(deps, onDraft = { nav = Nav.Form(it) }, onBack = { nav = Nav.List }); return }
         is Nav.Cook -> { com.bioos.ui.cooking.CookingModeScreen(n.recipe, onClose = { nav = Nav.List }); return }
         Nav.List -> {}
@@ -165,6 +177,7 @@ fun DishLibraryScreen(mode: LibraryMode, deps: DishUiDeps) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { nav = Nav.Form(RecipeFormState.empty(mode.recipesOnly)) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (mode.recipesOnly) "Dodaj przepis ręcznie" else "Nowe danie") }
                 if (mode.recipesOnly) OutlinedButton(onClick = { nav = Nav.Paste }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Wklej tekst przepisu") }
+                if (mode.recipesOnly) OutlinedButton(onClick = { nav = Nav.Link("") }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Wklej link") }
             }
         }
         item {
@@ -356,6 +369,60 @@ private fun PasteRecipeScreen(deps: DishUiDeps, onDraft: (RecipeFormState) -> Un
                     }
                 }
             ) { Text(if (busy) "Porządkuję…" else "Uporządkuj") }
+            OutlinedButton(onClick = onBack, modifier = Modifier.heightIn(min = 48.dp)) { Text("Wstecz") }
+        }
+    }
+}
+
+/** Import przepisu z linku: pole adresu, pobranie TYLKO po kliknięciu, podgląd do poprawy; tekst strony do AI wyłącznie po potwierdzeniu. */
+@Composable
+private fun LinkRecipeScreen(deps: DishUiDeps, initial: String, onDraft: (RecipeFormState) -> Unit, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var input by remember { mutableStateOf(initial) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var needsAi by remember { mutableStateOf<com.bioos.data.dishes.LinkImportResult.NeedsAi?>(null) }
+    var cup by remember { mutableStateOf(CupSystem.US) }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    LaunchedEffect(input) { CupSystem.suggestFor(com.bioos.domain.dishes.LinkPolicy.firstUrl(input))?.let { cup = it } }
+    fun handle(r: com.bioos.data.dishes.LinkImportResult) {
+        when (r) {
+            is com.bioos.data.dishes.LinkImportResult.Draft -> onDraft(RecipeFormState.fromImport(r.draft))
+            is com.bioos.data.dishes.LinkImportResult.NeedsAi -> needsAi = r
+            is com.bioos.data.dishes.LinkImportResult.Failed -> error = r.message
+        }
+    }
+    Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Import przepisu z linku", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "Pobieram jedną stronę, tylko po kliknięciu (https, do ok. 2 MB). Jeśli strona ma dane przepisu (schema.org), układam je w kodzie — nic nie idzie do AI. " +
+                "W przeciwnym razie zapytam, czy wysłać tekst strony do dostawcy AI. Instagram, TikTok i Facebook wymagają logowania — tam wklej opis albo tekst przepisu.",
+            style = MaterialTheme.typography.bodySmall
+        )
+        OutlinedTextField(input, { input = it; error = null; needsAi = null }, label = { Text("Adres strony (https://…)") }, modifier = Modifier.fillMaxWidth(), minLines = 1, maxLines = 4)
+        TextButton(onClick = { clipboard.getText()?.text?.let { input = it; error = null; needsAi = null } }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Wklej ze schowka") }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            CupSystem.values().forEach { c -> FilterChip(selected = cup == c, onClick = { cup = c }, label = { Text(c.label) }) }
+        }
+        needsAi?.let { n ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(n.reason, style = MaterialTheme.typography.bodySmall)
+                    Text("Wysyłany tekst: ${n.text.length} znaków (do AI pójdzie najwyżej ${RecipePrompts.MAX_TEXT}).", style = MaterialTheme.typography.labelSmall)
+                    Button(enabled = !busy, modifier = Modifier.heightIn(min = 48.dp), onClick = {
+                        busy = true; error = null
+                        scope.launch { handle(deps.linkImport.confirmAi(n, ImportOptions(cup))); busy = false; if (error == null) needsAi = null }
+                    }) { Text(if (busy) "Porządkuję…" else "Wyślij tekst do AI") }
+                }
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, maxLines = 6) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Button(enabled = !busy && input.isNotBlank(), modifier = Modifier.heightIn(min = 48.dp).weight(1f), onClick = {
+                busy = true; error = null; needsAi = null
+                scope.launch { handle(deps.linkImport.fetchAndParse(input, ImportOptions(cup))); busy = false }
+            }) { Text(if (busy) "Pobieram…" else "Pobierz przepis") }
             OutlinedButton(onClick = onBack, modifier = Modifier.heightIn(min = 48.dp)) { Text("Wstecz") }
         }
     }

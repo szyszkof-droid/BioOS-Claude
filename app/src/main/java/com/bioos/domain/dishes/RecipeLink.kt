@@ -1,0 +1,224 @@
+package com.bioos.domain.dishes
+
+import com.bioos.domain.products.PolishText
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.InputStream
+
+/** Limity pobierania strony z przepisem (tylko na polecenie użytkownika, jedna strona, bez crawlowania). */
+object PageLimits {
+    const val MAX_BYTES = 2_000_000          // ok. 2 MB
+    const val CONNECT_TIMEOUT_S = 10L
+    const val READ_TIMEOUT_S = 15L
+    const val CALL_TIMEOUT_S = 25L
+    /** Do AI idzie najwyżej tyle znaków tekstu strony (reszta jest ucinana już w [RecipePrompts]). */
+    const val MAX_PAGE_TEXT = 20_000
+}
+
+sealed class LinkCheck {
+    data class Ok(val url: String) : LinkCheck()
+    data class Rejected(val message: String) : LinkCheck()
+}
+
+/** Adres z udostępnienia/wklejenia + reguły: tylko https, bez serwisów wymagających logowania (bez prób obchodzenia). */
+object LinkPolicy {
+    private val URL = Regex("""https?://[^\s<>"')\]]+""", RegexOption.IGNORE_CASE)
+    private val SOCIAL = listOf("instagram.com", "tiktok.com", "facebook.com", "fb.com", "fb.watch", "fb.me", "threads.net", "x.com", "twitter.com")
+    private val LOGIN_WORDS = listOf("login", "signin", "sign-in", "sign_in", "logowanie", "zaloguj", "accounts.google", "/auth/", "/oauth")
+
+    const val SOCIAL_MESSAGE = "Ten serwis wymaga logowania, więc nie pobiorę z niego przepisu. Wklej opis lub tekst przepisu albo zrzut ekranu (obsługa zrzutów — wkrótce)."
+    const val LOGIN_MESSAGE = "Ta strona wymaga logowania (albo blokuje pobieranie) — nie próbuję tego obchodzić. Wklej tekst przepisu albo zrzut ekranu (obsługa zrzutów — wkrótce)."
+
+    /** Pierwszy adres URL w tekście (z udostępnienia często „Zobacz przepis: https://… ”). Końcowa interpunkcja jest odcinana. */
+    fun firstUrl(text: String): String? = URL.find(text)?.value?.trimEnd('.', ',', ';', ':', '!', '?')
+
+    fun host(url: String): String? = Regex("""^https?://([^/:?#]+)""", RegexOption.IGNORE_CASE).find(url)?.groupValues?.get(1)?.lowercase()
+
+    fun isSocial(url: String): Boolean = host(url)?.let { h -> SOCIAL.any { h == it || h.endsWith(".$it") } } == true
+
+    fun check(input: String): LinkCheck {
+        val url = firstUrl(input.trim()) ?: return LinkCheck.Rejected("Nie widzę w tym tekście adresu strony. Wklej adres zaczynający się od https://")
+        if (url.startsWith("http://", ignoreCase = true)) return LinkCheck.Rejected("Pobieram tylko strony z szyfrowaniem (https://). Ten adres zaczyna się od http:// — otwórz stronę w przeglądarce i wklej tekst przepisu.")
+        if (isSocial(url)) return LinkCheck.Rejected(SOCIAL_MESSAGE)
+        return LinkCheck.Ok(url)
+    }
+
+    /** Czy adres po przekierowaniach wygląda na stronę logowania. */
+    fun looksLikeLogin(finalUrl: String): Boolean = finalUrl.lowercase().let { u -> isSocial(u) || LOGIN_WORDS.any { it in u } }
+}
+
+/** Bezpieczne czytanie odpowiedzi z limitem rozmiaru (czysta funkcja — testowalna bez sieci). null = przekroczono limit. */
+object BoundedRead {
+    fun read(stream: InputStream, max: Int = PageLimits.MAX_BYTES): ByteArray? {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val n = stream.read(buf)
+            if (n < 0) break
+            total += n
+            if (total > max) return null
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
+    }
+
+    /** Kodowanie: z nagłówka, a gdy brak — z <meta charset>; domyślnie UTF-8. */
+    fun decode(bytes: ByteArray, headerCharset: String?): String {
+        val cs = headerCharset?.let { runCatching { charset(it) }.getOrNull() }
+            ?: Regex("""(?i)<meta[^>]+charset\s*=\s*["']?([\w-]+)""").find(String(bytes, 0, minOf(bytes.size, 4096), Charsets.ISO_8859_1))?.groupValues?.get(1)?.let { runCatching { charset(it) }.getOrNull() }
+            ?: Charsets.UTF_8
+        return String(bytes, cs)
+    }
+}
+
+sealed class FetchResult {
+    data class Ok(val html: String, val finalUrl: String) : FetchResult()
+    data class Failed(val message: String) : FetchResult()
+}
+
+/** Dane przepisu ze znaczników schema.org (JSON-LD). */
+data class StructuredRecipe(
+    val name: String,
+    val ingredients: List<String>,
+    val steps: List<String>,
+    val portions: Int?,
+    val minutes: Int?
+)
+
+object HtmlText {
+    private val ENTITY = Regex("""&(#x?[0-9a-fA-F]+|[a-zA-Z]+);""")
+    private val NAMED = mapOf("amp" to "&", "lt" to "<", "gt" to ">", "quot" to "\"", "apos" to "'", "nbsp" to " ", "ndash" to "–", "mdash" to "—", "frac12" to "½", "frac14" to "¼", "frac34" to "¾",
+        "deg" to "°", "hellip" to "…", "rsquo" to "’", "lsquo" to "‘", "ldquo" to "“", "rdquo" to "”", "times" to "×")
+
+    fun decode(s: String): String = ENTITY.replace(s) { m ->
+        val e = m.groupValues[1]
+        when {
+            e.startsWith("#x") || e.startsWith("#X") -> e.drop(2).toIntOrNull(16)?.let { String(Character.toChars(it)) } ?: m.value
+            e.startsWith("#") -> e.drop(1).toIntOrNull()?.let { String(Character.toChars(it)) } ?: m.value
+            else -> NAMED[e.lowercase()] ?: m.value
+        }
+    }
+
+    /** Tekst z fragmentu HTML (bez znaczników, z zakodowanymi znakami), spacje zwinięte. */
+    fun plain(s: String): String = decode(s.replace(Regex("(?i)<br\\s*/?>|</p>|</li>|</div>"), "\n").replace(Regex("<[^>]+>"), ""))
+        .lines().joinToString("\n") { it.replace(Regex("\\s+"), " ").trim() }.lines().filter { it.isNotEmpty() }.joinToString("\n")
+}
+
+object IsoDuration {
+    private val RE = Regex("""^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$""", RegexOption.IGNORE_CASE)
+    /** „PT1H30M” → 90, „P0DT45M” → 45, „PT90M” → 90; nieczytelne albo 0 → null. */
+    fun minutes(s: String?): Int? {
+        val m = RE.find(s?.trim().orEmpty()) ?: return null
+        val d = m.groupValues[1].toIntOrNull() ?: 0; val h = m.groupValues[2].toIntOrNull() ?: 0; val mi = m.groupValues[3].toIntOrNull() ?: 0
+        val sec = m.groupValues[4].toDoubleOrNull() ?: 0.0
+        val total = d * 1440 + h * 60 + mi + if (sec >= 30) 1 else 0
+        return total.takeIf { it in 1..1440 * 3 }
+    }
+}
+
+object YieldParser {
+    private val NUM = Regex("""(\d{1,3})(?:\s*[-–—]\s*(\d{1,3}))?""")
+    /** „4”, „4 servings”, „8-10 sztuk”, „Makes 12 pancakes” → liczba (przy zakresie dolna wartość), 1..50; inaczej null. */
+    fun portions(raw: String?): Int? {
+        val m = NUM.find(raw.orEmpty()) ?: return null
+        val lo = m.groupValues[1].toIntOrNull() ?: return null
+        val hi = m.groupValues[2].toIntOrNull()
+        return (if (hi != null) minOf(lo, hi) else lo).takeIf { it in 1..50 }
+    }
+}
+
+object JsonLdRecipe {
+    private val SCRIPT = Regex("""(?is)<script[^>]*type\s*=\s*["']?application/ld\+json["']?[^>]*>(.*?)</script>""")
+
+    /** Pierwszy przepis ze znaczników JSON-LD strony (pojedynczy obiekt, tablica, @graph, zagnieżdżenia) albo null. */
+    fun find(html: String): StructuredRecipe? {
+        for (m in SCRIPT.findAll(html)) {
+            val raw = m.groupValues[1].trim().removePrefix("<![CDATA[").removeSuffix("]]>").trim()
+            val root: Any = runCatching { JSONObject(raw) }.getOrNull() ?: runCatching { JSONArray(raw) }.getOrNull() ?: continue
+            findRecipe(root, 0)?.let { toStructured(it)?.let { r -> return r } }
+        }
+        return null
+    }
+
+    private fun isRecipe(o: JSONObject): Boolean {
+        val t = o.opt("@type")
+        val types = when (t) { is String -> listOf(t); is JSONArray -> (0 until t.length()).map { t.optString(it) }; else -> emptyList() }
+        return types.any { it == "Recipe" || it.endsWith("/Recipe") }
+    }
+
+    private fun findRecipe(node: Any?, depth: Int): JSONObject? {
+        if (depth > 5) return null
+        when (node) {
+            is JSONArray -> for (i in 0 until node.length()) findRecipe(node.opt(i), depth + 1)?.let { return it }
+            is JSONObject -> {
+                if (isRecipe(node)) return node
+                for (key in listOf("@graph", "mainEntity", "mainEntityOfPage", "itemListElement", "hasPart")) findRecipe(node.opt(key), depth + 1)?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private fun str(v: Any?): String? = when (v) {
+        is String -> HtmlText.plain(v).takeIf { it.isNotBlank() }
+        is JSONArray -> (0 until v.length()).firstNotNullOfOrNull { str(v.opt(it)) }
+        is JSONObject -> str(v.opt("text") ?: v.opt("name"))
+        is Number -> v.toString()
+        else -> null
+    }
+
+    private fun instructions(v: Any?, out: MutableList<String>, depth: Int = 0) {
+        if (depth > 4) return
+        when (v) {
+            is String -> HtmlText.plain(v).lines().map { it.trim().trimStart('-', '•', '*').trim() }.filter { it.isNotEmpty() }.forEach { out += it.replace(Regex("^\\d+[.)]\\s*"), "") }
+            is JSONArray -> for (i in 0 until v.length()) instructions(v.opt(i), out, depth + 1)
+            is JSONObject -> {
+                val items = v.opt("itemListElement")
+                if (items != null) instructions(items, out, depth + 1)       // HowToSection / ItemList
+                else (v.opt("text") ?: v.opt("name"))?.let { instructions(it, out, depth + 1) }   // HowToStep / HowToDirection
+            }
+        }
+    }
+
+    private fun toStructured(o: JSONObject): StructuredRecipe? {
+        val name = str(o.opt("name"))?.take(80) ?: return null
+        val ing = ArrayList<String>()
+        when (val v = o.opt("recipeIngredient") ?: o.opt("ingredients")) {
+            is JSONArray -> for (i in 0 until v.length()) str(v.opt(i))?.let { ing += it.replace(Regex("\\s+"), " ") }
+            is String -> v.lines().map { HtmlText.plain(it) }.filter { it.isNotBlank() }.forEach { ing += it }
+        }
+        if (ing.isEmpty()) return null
+        val steps = ArrayList<String>(); instructions(o.opt("recipeInstructions"), steps)
+        val prep = IsoDuration.minutes(o.optString("prepTime")); val cook = IsoDuration.minutes(o.optString("cookTime")); val total = IsoDuration.minutes(o.optString("totalTime"))
+        val minutes = total ?: if (prep != null || cook != null) (prep ?: 0) + (cook ?: 0) else null
+        return StructuredRecipe(name, ing.take(80), steps.take(RecipeMetaCodec.MAX_STEPS), YieldParser.portions(str(o.opt("recipeYield"))), minutes?.takeIf { it in 1..1440 })
+    }
+}
+
+/** Awaryjnie, gdy strona nie ma JSON-LD: główny tekst strony (artykuł/main/body) bez skryptów, menu i stopek. */
+object PageText {
+    private val DROP = Regex("""(?is)<(script|style|noscript|svg|nav|header|footer|aside|form|iframe)[^>]*>.*?</\1>|<!--.*?-->""")
+    private val MAIN = listOf(Regex("""(?is)<article[^>]*>(.*?)</article>"""), Regex("""(?is)<main[^>]*>(.*?)</main>"""), Regex("""(?is)<body[^>]*>(.*?)</body>"""))
+
+    fun extract(html: String): String {
+        val cleaned = DROP.replace(html, " ")
+        val body = MAIN.firstNotNullOfOrNull { re -> re.find(cleaned)?.groupValues?.get(1)?.takeIf { it.length > 200 } } ?: cleaned
+        return HtmlText.plain(body).take(PageLimits.MAX_PAGE_TEXT)
+    }
+}
+
+/** Nazwa składnika z linii przepisu („1 1/2 cups all-purpose flour, sifted” → „all-purpose flour”) — do dopasowania do bazy; ilość czyta [QuantityParser] z całej linii. */
+object IngredientLine {
+    private val UNITS = setOf("g", "kg", "dag", "dkg", "ml", "l", "szklanka", "szklanki", "szklanek", "lyzka", "lyzki", "lyzek", "lyzeczka", "lyzeczki", "lyzeczek", "szczypta", "szczypte", "pol", "opakowanie",
+        "garsc", "garsci", "plaster", "plasterki", "zabek", "zabki", "cup", "cups", "tbsp", "tbs", "tablespoon", "tablespoons", "tsp", "teaspoon", "teaspoons", "oz", "ounce", "ounces", "lb", "lbs", "pound", "pounds",
+        "stick", "sticks", "can", "cans", "pinch", "dash", "large", "medium", "small", "of", "a", "an", "about", "ok", "okolo", "optional", "optionally", "opcjonalnie", "fl", "duze", "duzy", "duza", "srednie", "sredni", "mala", "male", "maly", "pkg", "package", "packages", "to", "do", "or", "lub")
+    private val NUMBERISH = Regex("""^[\d/.,½¼¾⅓⅔⅛-]+$""")
+
+    fun nameOf(line: String): String {
+        var s = HtmlText.plain(line).replace(Regex("""\([^)]*\)"""), " ").substringBefore(',').trim()
+        val tokens = s.split(Regex("\\s+")).filter { it.isNotEmpty() }.toMutableList()
+        while (tokens.size > 1 && (NUMBERISH.matches(tokens.first()) || PolishText.fold(tokens.first()).trim('.', ':', '-') in UNITS)) tokens.removeAt(0)
+        s = tokens.joinToString(" ").trim(' ', '.', ':', '-')
+        return s.ifBlank { line.trim() }.take(80)
+    }
+}

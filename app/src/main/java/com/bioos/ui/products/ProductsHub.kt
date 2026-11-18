@@ -6,6 +6,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -19,6 +20,9 @@ import com.bioos.ui.dishes.LibraryMode
 @Composable
 fun ProductsHubScreen(products: @Composable () -> Unit, deps: DishUiDeps) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    // udostępniony link z innej aplikacji → zakładka „Moje przepisy”
+    val shared by deps.shared.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(shared) { if (shared != null) tab = 2 }
     Column(Modifier.fillMaxSize()) {
         TabRow(selectedTabIndex = tab) {
             listOf("Produkty", LibraryMode.DISHES.title, LibraryMode.RECIPES.title).forEachIndexed { i, t ->

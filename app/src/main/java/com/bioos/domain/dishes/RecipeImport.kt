@@ -68,6 +68,14 @@ object RecipePrompts {
 }
 
 object RecipeParser {
+    /** Składnik z linii tekstu (np. z JSON-LD): ilość czyta kod z całej linii (gramy/ml/miary/uncje/kubki/zakresy/szczypta), nazwa służy do dopasowania do bazy. */
+    fun ingredientOf(name: String, line: String, cup: CupSystem = CupSystem.US, originalName: String? = null): ParsedIngredient {
+        val code = QuantityParser.parse(line)
+        val grams = code.grams?.takeIf { it <= 5000.0 }
+        val pieces = if (code.grams == null && !code.needsProduct) code.pieces?.takeIf { it <= 100.0 } else null
+        return ParsedIngredient(name, grams, pieces, line, code, optional = code.optional, originalName = originalName, cup = cup)
+    }
+
     const val MAX_GRAMS = 5000.0
     const val MAX_PIECES = 100.0
 
