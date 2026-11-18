@@ -41,7 +41,8 @@ data class KitchenExtractionResult(
     val seleniumMcg: Int,
     val vitaminDIu: Int,
     val omega3Mg: Int,
-    /** AI albo OFFLINE (szacunek z katalogu, gdy AI zawiodło). */
+    /** Mikro, których AI nie podało (0 w polu = brak danych). */
+    val missingMicro: Set<com.bioos.domain.micro.Micro> = emptySet(),
     val estimateSource: String = com.bioos.domain.nutrition.EstimateSource.AI
 )
 

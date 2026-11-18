@@ -44,19 +44,19 @@ class AiParsersTest {
     }
 
     @Test fun `posilek - brak tytulu bierze tekst uzytkownika, a bez niego Posilek`() {
-        assertEquals("jabłko", AiParsers.parseNutritionJsonOrNull("d", "  jabłko ", """{"calories":95}""")!!.mealDescription)
-        assertEquals("Posilek", AiParsers.parseNutritionJsonOrNull("d", "", """{"calories":95}""")!!.mealDescription)
+        assertEquals("jabłko", AiParsers.parseNutritionJsonOrNull("d", "  jabłko ", """{"calories":95,"proteinG":0,"fatG":0,"carbsG":23}""")!!.mealDescription)
+        assertEquals("Posilek", AiParsers.parseNutritionJsonOrNull("d", "", """{"calories":95,"proteinG":0,"fatG":0,"carbsG":23}""")!!.mealDescription)
     }
 
-    @Test fun `posilek - alias kcal, kcal jako tekst, brakujace makro to zero`() {
-        val e = AiParsers.parseNutritionJsonOrNull("d", "x", """{"kcal":"ok. 210"}""")!!
-        assertEquals(210, e.calories); assertEquals(0, e.proteinG); assertEquals(0, e.carbsG)
+    @Test fun `posilek - alias kcal i kcal jako tekst`() {
+        val e = AiParsers.parseNutritionJsonOrNull("d", "x", """{"kcal":"ok. 210","proteinG":10,"fatG":5,"carbsG":30}""")!!
+        assertEquals(210, e.calories); assertEquals(10, e.proteinG); assertEquals(30, e.carbsG)
     }
 
-    @Test fun `posilek - kalorie ujemne lub brak pola calories i kcal to null, zero jest dozwolone (zdjecie bez wartosci)`() {
-        assertNull(AiParsers.parseNutritionJsonOrNull("d", "x", """{"calories": -5}"""))
-        assertNull(AiParsers.parseNutritionJsonOrNull("d", "x", """{"proteinG": 10}"""))
-        assertEquals(0, AiParsers.parseNutritionJsonOrNull("d", "x", """{"mealName":"Woda","calories":0}""")!!.calories)
+    @Test fun `posilek - kalorie ujemne lub brak pola calories i kcal to null, zero podane przez model jest dozwolone`() {
+        assertNull(AiParsers.parseNutritionJsonOrNull("d", "x", """{"calories": -5,"proteinG":1,"fatG":1,"carbsG":1}"""))
+        assertNull(AiParsers.parseNutritionJsonOrNull("d", "x", """{"proteinG": 10,"fatG":1,"carbsG":1}"""))
+        assertEquals(0, AiParsers.parseNutritionJsonOrNull("d", "x", """{"mealName":"Woda","calories":0,"proteinG":0,"fatG":0,"carbsG":0}""")!!.calories)
     }
 
     @Test fun `posilek - smieci, pusty tekst i uszkodzony JSON to null`() {
@@ -66,17 +66,17 @@ class AiParsersTest {
     }
 
     @Test fun `posilek - JSON otoczony tekstem i zagniezdzony obiekt`() {
-        val raw = "Wynik: {\"mealName\":\"Kanapka\",\"calories\":310,\"proteinG\":14} koniec"
+        val raw = "Wynik: {\"mealName\":\"Kanapka\",\"calories\":310,\"proteinG\":14,\"fatG\":9,\"carbsG\":30} koniec"
         assertEquals(310, AiParsers.parseNutritionJsonOrNull("d", "x", raw)!!.calories)
     }
 
     // ---------- posiłki z całego dnia ----------
-    @Test fun `tablica posilkow - kolejne znaczniki czasu, wartosci domyslne dla brakujacych pol`() {
-        val raw = """{"meals":[{"mealName":"Śniadanie","calories":500,"proteinG":30},{"calories":700}]}"""
+    @Test fun `tablica posilkow - kolejne znaczniki czasu, nazwa zapasowa, niepelne pozycje pominiete`() {
+        val raw = """{"meals":[{"mealName":"Śniadanie","calories":500,"proteinG":30,"fatG":12,"carbsG":50},{"calories":700,"proteinG":40,"fatG":20,"carbsG":80},{"mealName":"Niepełne","calories":100}]}"""
         val l = AiParsers.parseMealsArray("d", raw, nowMs = 1000)!!
         assertEquals(2, l.size)
         assertEquals(1000, l[0].timestampMs); assertEquals(1001, l[1].timestampMs)
-        assertEquals("Śniadanie", l[0].mealDescription); assertEquals(30, l[0].proteinG); assertEquals(12, l[0].fatG) // domyślne tłuszcze
+        assertEquals("Śniadanie", l[0].mealDescription); assertEquals(30, l[0].proteinG); assertEquals(12, l[0].fatG)
         assertEquals("Posiłek z czatu #2", l[1].mealDescription); assertEquals(700, l[1].calories)
     }
 
@@ -88,7 +88,7 @@ class AiParsersTest {
 
     // ---------- sesja kuchenna ----------
     @Test fun `sesja kuchenna - wynik z modelu, minimalna waga 30 g`() {
-        val raw = """{"suggestedDishName":"Naleśniki","cleanedIngredients":"mąka 100 g, mleko 200 ml","totalWeightGrams":5,"calories":640,"proteinG":22}"""
+        val raw = """{"suggestedDishName":"Naleśniki","cleanedIngredients":"mąka 100 g, mleko 200 ml","totalWeightGrams":5,"calories":640,"proteinG":22,"fatG":20,"carbsG":80}"""
         val r = AiParsers.parseKitchenExtraction(raw, "surowy")!!
         assertEquals("Naleśniki", r.suggestedDishName); assertEquals("mąka 100 g, mleko 200 ml", r.cleanedIngredients)
         assertEquals(30, r.totalWeightGrams); assertEquals(640, r.calories); assertEquals(22, r.proteinG)
@@ -96,9 +96,9 @@ class AiParsersTest {
     }
 
     @Test fun `sesja kuchenna - brak nazw uzywa zapasowych, uszkodzony JSON to null`() {
-        val r = AiParsers.parseKitchenExtraction("""{"mealName":"jajko","calories":80}""", "surowy zapis")!!
-        assertEquals("Danie z kuchni", r.suggestedDishName); assertEquals("jajko", r.cleanedIngredients); assertEquals(350, r.totalWeightGrams)
-        assertEquals("surowy zapis", AiParsers.parseKitchenExtraction("""{"calories":80}""", "surowy zapis")!!.cleanedIngredients)
+        val r = AiParsers.parseKitchenExtraction("""{"mealName":"jajko","calories":80,"proteinG":6,"fatG":5,"carbsG":1,"totalWeightGrams":60}""", "surowy zapis")!!
+        assertEquals("Danie z kuchni", r.suggestedDishName); assertEquals("jajko", r.cleanedIngredients); assertEquals(60, r.totalWeightGrams)
+        assertEquals("surowy zapis", AiParsers.parseKitchenExtraction("""{"calories":80,"proteinG":6,"fatG":5,"carbsG":1,"totalWeightGrams":60}""", "surowy zapis")!!.cleanedIngredients)
         assertNull(AiParsers.parseKitchenExtraction("brak json", "x"))
     }
 
@@ -114,8 +114,8 @@ class AiParsersTest {
     }
 
     // ---------- jadłospis ----------
-    @Test fun `jadlospis - posilki z domyslnymi wartosciami i lista zakupow`() {
-        val raw = """{"shoppingList":"jajka, ryż","meals":[{"slot":"Śniadanie","title":"Jajecznica","ingredients":"3 jajka","calories":520,"proteinG":30},{"title":"Obiad"}]}"""
+    @Test fun `jadlospis - nazwa zapasowa slotu i lista zakupow, pozycje bez makro pominiete`() {
+        val raw = """{"shoppingList":"jajka, ryż","meals":[{"slot":"Śniadanie","title":"Jajecznica","ingredients":"3 jajka","calories":520,"proteinG":30,"fatG":30,"carbsG":4},{"title":"Obiad","calories":600,"proteinG":35,"fatG":18,"carbsG":65},{"title":"Pusta"}]}"""
         val m = AiParsers.parseFullDayMenu(raw, isVegetarian = true)!!
         assertTrue(m.isVegetarian); assertEquals("jajka, ryż", m.shoppingList); assertEquals(2, m.meals.size)
         assertEquals(520, m.meals[0].calories); assertEquals("Posilek 2", m.meals[1].slot); assertEquals(600, m.meals[1].calories)
@@ -129,7 +129,7 @@ class AiParsersTest {
 
     // ---------- własne danie ----------
     @Test fun `danie - waga podana przez uzytkownika ma pierwszenstwo, zerowa jest ignorowana`() {
-        val raw = """{"cleanIngredients":"kurczak 300 g, ryż 100 g","totalWeightGrams":420,"calories":800,"proteinG":70}"""
+        val raw = """{"cleanIngredients":"kurczak 300 g, ryż 100 g","totalWeightGrams":420,"calories":800,"proteinG":70,"fatG":20,"carbsG":60}"""
         val d = AiParsers.parseSavedDish(raw, " Kurczak z ryżem ", "tekst", explicitTotalGrams = 500)!!
         assertEquals("Kurczak z ryżem", d.dishName); assertEquals(500, d.totalWeightGrams); assertEquals(800, d.totalCalories)
         assertEquals(420, AiParsers.parseSavedDish(raw, "x", "tekst", explicitTotalGrams = 0)!!.totalWeightGrams)
@@ -137,7 +137,7 @@ class AiParsersTest {
     }
 
     @Test fun `danie - pusta nazwa to Moje Danie, brak skladnikow bierze tekst uzytkownika, zly JSON to null`() {
-        val d = AiParsers.parseSavedDish("""{"calories":300}""", "  ", " jajka, ser ", null)!!
+        val d = AiParsers.parseSavedDish("""{"calories":300,"proteinG":20,"fatG":10,"carbsG":30,"totalWeightGrams":400}""", "  ", " jajka, ser ", null)!!
         assertEquals("Moje Danie", d.dishName); assertEquals("jajka, ser", d.ingredientsSummary); assertEquals(400, d.totalWeightGrams)
         assertNull(AiParsers.parseSavedDish("nic", "x", "y", null))
     }
@@ -185,13 +185,13 @@ class AiParsersTest {
 
     // ---------- oznaczanie szacunków ----------
     @Test fun `wszystko co zwraca model jest szacunkiem AI do potwierdzenia`() {
-        val e = AiParsers.parseNutritionJsonOrNull("d", "x", """{"calories":300}""")!!
+        val e = AiParsers.parseNutritionJsonOrNull("d", "x", """{"calories":300,"proteinG":20,"fatG":10,"carbsG":30}""")!!
         assertEquals("AI", e.estimateSource); assertFalse(e.estimateConfirmed)
-        val day = AiParsers.parseMealsArray("d", """{"meals":[{"calories":300}]}""")!!.single()
+        val day = AiParsers.parseMealsArray("d", """{"meals":[{"calories":300,"proteinG":20,"fatG":10,"carbsG":30}]}""")!!.single()
         assertEquals("AI", day.estimateSource); assertFalse(day.estimateConfirmed)
-        val dish = AiParsers.parseSavedDish("""{"calories":300}""", "x", "y", null)!!
+        val dish = AiParsers.parseSavedDish("""{"calories":300,"proteinG":20,"fatG":10,"carbsG":30,"totalWeightGrams":400}""", "x", "y", null)!!
         assertEquals("AI", dish.estimateSource); assertFalse(dish.estimateConfirmed)
-        assertEquals("AI", AiParsers.parseKitchenExtraction("""{"calories":300}""", "x")!!.estimateSource)
-        assertEquals("AI", AiParsers.parseFullDayMenu("""{"meals":[{"title":"a"}]}""", false)!!.estimateSource)
+        assertEquals("AI", AiParsers.parseKitchenExtraction("""{"calories":300,"proteinG":20,"fatG":10,"carbsG":30,"totalWeightGrams":300}""", "x")!!.estimateSource)
+        assertEquals("AI", AiParsers.parseFullDayMenu("""{"meals":[{"title":"a","calories":300,"proteinG":20,"fatG":10,"carbsG":30}]}""", false)!!.estimateSource)
     }
 }

@@ -80,7 +80,7 @@ fun PersistentBgChatTestCard(
                         val allMeals = aiBridge.extractAllDayMealsFromChatHistory(todayKey, latestHistory, cfg.aiProvider, cfg.activeModelName(), apiKey, groqBackup)
                         allMeals.forEach { dao.insertNutritionLog(it) }
                         val totalKcal = allMeals.sumOf { it.calories }
-                        val msg = "Zapisano z czatu ${allMeals.size} posiłki z całego dnia. Łącznie $totalKcal kilokalorii."
+                        val msg = if (allMeals.isEmpty()) com.bioos.core.ai.AiMessages.INCOMPLETE else "Zapisano z czatu ${allMeals.size} posiłki z całego dnia. Łącznie $totalKcal kilokalorii."
                         updateAndSaveHistory(latestHistory + PersistentChatMessage("user", userSpeech) + PersistentChatMessage("assistant", msg))
                         onStatusMessage(msg)
                         bgManagerRef.speakAiReplyAndKeepWindowOpen(msg)
@@ -268,7 +268,7 @@ fun PersistentBgChatTestCard(
                                 val apiKey = configRepo.getApiKey(config.aiProvider)
                                 val groqBackup = configRepo.getApiKey(AiProvider.GROQ)
                                 val recentUserText = chatHistory.filter { it.role == "user" }.takeLast(3).joinToString(", ") { it.content }
-                                val res = aiBridge.extractCookingSessionWithAi(recentUserText, config.aiProvider, config.activeModelName(), apiKey, groqBackup)
+                                val res = aiBridge.extractCookingSessionWithAi(recentUserText, config.aiProvider, config.activeModelName(), apiKey, groqBackup) ?: run { busyAction = false; onStatusMessage(com.bioos.core.ai.AiMessages.INCOMPLETE); return@launch }
                                 dao.insertNutritionLog(
                                     NutritionLogEntity(
                                         dayKey = todayKey,
@@ -307,7 +307,7 @@ fun PersistentBgChatTestCard(
                                 val apiKey = configRepo.getApiKey(config.aiProvider)
                                 val groqBackup = configRepo.getApiKey(AiProvider.GROQ)
                                 val allChatText = chatHistory.joinToString("\n") { it.content }
-                                val res = aiBridge.extractCookingSessionWithAi(allChatText, config.aiProvider, config.activeModelName(), apiKey, groqBackup)
+                                val res = aiBridge.extractCookingSessionWithAi(allChatText, config.aiProvider, config.activeModelName(), apiKey, groqBackup) ?: run { busyAction = false; onStatusMessage(com.bioos.core.ai.AiMessages.INCOMPLETE); return@launch }
                                 dao.insertSavedDish(
                                     SavedDishEntity(
                                         dishName = res.suggestedDishName,
@@ -353,7 +353,7 @@ fun PersistentBgChatTestCard(
                             dayMeals.forEach { dao.insertNutritionLog(it) }
                             val sumKcal = dayMeals.sumOf { it.calories }
                             busyAction = false
-                            onStatusMessage("Dodano z czatu wszystkie posiłki z całego dnia (${dayMeals.size} poz., razem $sumKcal kcal)!")
+                            onStatusMessage(if (dayMeals.isEmpty()) com.bioos.core.ai.AiMessages.INCOMPLETE else "Dodano z czatu wszystkie posiłki z całego dnia (${dayMeals.size} poz., razem $sumKcal kcal)!")
                         }
                     },
                     enabled = !busyAction,

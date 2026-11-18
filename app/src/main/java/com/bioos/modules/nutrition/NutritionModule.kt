@@ -196,6 +196,11 @@ class NutritionModule : BioModule {
                                 apiKey = apiKey,
                                 backupGroqKey = groqBackup
                             )
+                            if (res == null) {
+                                loadingMeal = false
+                                statusMessage = com.bioos.core.ai.AiMessages.INCOMPLETE
+                                voiceCue.speakCue(com.bioos.core.ai.AiMessages.INCOMPLETE, enabled = true, minIntervalMs = 200L)
+                            } else {
                             extractedKitchenResult = res
                             extractedDishName = res.suggestedDishName
                             extractedIngredients = res.cleanedIngredients
@@ -204,6 +209,7 @@ class NutritionModule : BioModule {
                             val summarySpeech = "Wyłuskano: ${res.cleanedIngredients}. Razem ${res.calories} kilokalorii. Wybierz na ekranie czy dodać jako zjedzony posiłek czy zapisać jako danie."
                             statusMessage = summarySpeech
                             voiceCue.speakCue(summarySpeech, enabled = true, minIntervalMs = 200L)
+                            }
                         }
                     }
                 }
@@ -335,6 +341,7 @@ class NutritionModule : BioModule {
                                         val dish = aiBridge.createSavedDishWithAiOrFallback(
                                             newDishName, newDishIngredients, newDishWeightG.toIntOrNull(), dao, config.aiProvider, config.activeModelName(), apiKey, groqBackup
                                         )
+                                        if (dish == null) { loadingMeal = false; statusMessage = com.bioos.core.ai.AiMessages.INCOMPLETE; return@launch }
                                         newDishName = ""; newDishIngredients = ""; newDishWeightG = ""; loadingMeal = false
                                         statusMessage = "Zapisano danie: ${dish.dishName} (calosc ${dish.totalWeightGrams}g = ${dish.totalCalories} kcal)"
                                     }
@@ -748,6 +755,7 @@ class NutritionModule : BioModule {
                                         generatedMenu = aiBridge.generateFullDayMenuWithAi(
                                             targetKcal, targetProt, targetCarbs, targetFat, isVegeMode, config.aiProvider, config.activeModelName(), apiKey, groqBackup
                                         )
+                                        if (generatedMenu == null) statusMessage = com.bioos.core.ai.AiMessages.NO_MENU
                                         loadingFullMenu = false
                                     }
                                 },
@@ -798,6 +806,7 @@ class NutritionModule : BioModule {
                                                             val apiKey = configRepo.getApiKey(config.aiProvider)
                                                             val groqBackup = configRepo.getApiKey(AiProvider.GROQ)
                                                             val recalc = aiBridge.analyzeMealTextWithAiOrFallback(todayKey, "${dm.slot} — $editingMenuText", config.aiProvider, config.activeModelName(), apiKey, groqBackup)
+                                                            if (recalc == null) { loadingMeal = false; statusMessage = com.bioos.core.ai.AiMessages.INCOMPLETE; return@launch }
                                                             dao.insertNutritionLog(recalc)
                                                             val updatedMeals = menu.meals.toMutableList()
                                                             updatedMeals[idx] = GeneratedDayMeal(dm.slot, editingMenuText.substringBefore(":").trim().ifEmpty { dm.title }, editingMenuText.substringAfter(":", editingMenuText).trim(), recalc.calories, recalc.proteinG, recalc.fatG, recalc.carbsG, recalc.potassiumMg, recalc.magnesiumMg, recalc.zincMg, recalc.seleniumMcg)
@@ -886,6 +895,7 @@ class NutritionModule : BioModule {
                                 val apiKey = configRepo.getApiKey(config.aiProvider)
                                 val groqBackup = configRepo.getApiKey(AiProvider.GROQ)
                                 val entry = aiBridge.analyzeMealTextWithAiOrFallback(todayKey, mealInput, config.aiProvider, config.activeModelName(), apiKey, groqBackup)
+                                if (entry == null) { loadingMeal = false; statusMessage = com.bioos.core.ai.AiMessages.INCOMPLETE; return@launch }
                                 dao.insertNutritionLog(entry)
                                 mealInput = ""
                                 statusMessage = "Dodano: ${entry.mealDescription} (${entry.calories} kcal)"
@@ -922,7 +932,7 @@ class NutritionModule : BioModule {
                                 mealSuggestion = aiBridge.suggestSmartMealWithAi(
                                     remKcal, remProt, remCarbs, remFat,
                                     todayLogs.map { it.mealDescription }, config.aiProvider, config.activeModelName(), apiKey, groqBackup
-                                )
+                                ) ?: com.bioos.core.ai.AiMessages.NO_AI_SUGGESTION
                                 loadingSuggestion = false
                             }
                         },
@@ -1009,6 +1019,7 @@ class NutritionModule : BioModule {
                                                     val apiKey = configRepo.getApiKey(config.aiProvider)
                                                     val groqBackup = configRepo.getApiKey(AiProvider.GROQ)
                                                     val recalc = aiBridge.analyzeMealTextWithAiOrFallback(item.dayKey, editingLogText, config.aiProvider, config.activeModelName(), apiKey, groqBackup)
+                                                    if (recalc == null) { loadingMeal = false; statusMessage = com.bioos.core.ai.AiMessages.INCOMPLETE; return@launch }
                                                     dao.updateNutritionLog(recalc.copy(id = item.id, dayKey = item.dayKey, timestampMs = item.timestampMs))
                                                     editingLogId = null; loadingMeal = false
                                                 }

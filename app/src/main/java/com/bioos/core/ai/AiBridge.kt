@@ -49,7 +49,7 @@ class AiBridge(private val providers: AiProviders = AiProviders()) {
         return@withContext res.getOrElse { "Przepraszam, wystąpił chwilowy błąd połączenia z AI." }
     }
 
-    /** Wyciąga z całego wątku czatu WSZYSTKIE posiłki z dnia (lista wpisów do hurtowego zapisu). */
+    /** Wyciąga z całego wątku czatu WSZYSTKIE posiłki z dnia (lista wpisów do hurtowego zapisu). Zwraca tylko wpisy z kompletnymi kcal i makro; pusta lista = nic pewnego (brak AI albo niepełne odpowiedzi). */
     suspend fun extractAllDayMealsFromChatHistory(
         dayKey: String,
         chatHistory: List<com.bioos.sensors.PersistentChatMessage>,
@@ -64,7 +64,7 @@ class AiBridge(private val providers: AiProviders = AiProviders()) {
         val res = providers.callWithGroqBackup(provider, model, apiKey, backupGroqKey, AiPrompts.allDayMealsSystem, AiPrompts.allDayMealsPrompt(userTranscript), forceJson = true)
         val list = res.getOrNull()?.let { AiParsers.parseMealsArray(dayKey, it) }
         if (!list.isNullOrEmpty()) return@withContext list
-        return@withContext listOf(OfflineMeals.parseMealOfflineFallback(dayKey, userTranscript))
+        return@withContext emptyList()      // bez AI albo bez kompletnych kcal/makro nic nie wpisujemy — użytkownik dostaje komunikat w UI
     }
 
     /** Analiza całego zapisu rozmowy z kuchni po słowach „to wszystko” (wycina rozmowy poboczne, usuwa powtórzenia, szacuje makro i wagę). */
@@ -74,29 +74,11 @@ class AiBridge(private val providers: AiProviders = AiProviders()) {
         model: String,
         apiKey: String,
         backupGroqKey: String
-    ): KitchenExtractionResult = withContext(Dispatchers.IO) {
+    ): KitchenExtractionResult? = withContext(Dispatchers.IO) {
         val res = providers.callWithGroqBackup(provider, model, apiKey, backupGroqKey, AiPrompts.cookingSessionSystem, AiPrompts.cookingSessionPrompt(rawTranscript), forceJson = true)
         res.getOrNull()?.let { AiParsers.parseKitchenExtraction(it, rawTranscript) }?.let { return@withContext it }
 
-        val (fallbackLog, estGrams) = OfflineMeals.parseMealAndWeightOffline("kitchen", rawTranscript)
-        return@withContext KitchenExtractionResult(
-            suggestedDishName = "Danie z kuchni",
-            cleanedIngredients = fallbackLog.mealDescription,
-            totalWeightGrams = estGrams,
-            calories = fallbackLog.calories,
-            proteinG = fallbackLog.proteinG,
-            fatG = fallbackLog.fatG,
-            carbsG = fallbackLog.carbsG,
-            fiberG = fallbackLog.fiberG,
-            potassiumMg = fallbackLog.potassiumMg,
-            magnesiumMg = fallbackLog.magnesiumMg,
-            sodiumMg = fallbackLog.sodiumMg,
-            zincMg = fallbackLog.zincMg,
-            seleniumMcg = fallbackLog.seleniumMcg,
-            vitaminDIu = fallbackLog.vitaminDIu,
-            omega3Mg = fallbackLog.omega3Mg,
-            estimateSource = EstimateSource.OFFLINE
-        )
+        return@withContext null      // brak AI albo niepełne kcal/makro/waga: żadnych liczb z pamięci
     }
 
     /** Wklejony przepis → kroki do czytania na głos (krok 1 = wszystkie składniki naraz). Bez AI: podział offline. */
@@ -215,7 +197,8 @@ class AiBridge(private val providers: AiProviders = AiProviders()) {
                     }
                     "SAVE_POT_AS_DISH" -> {
                         val dName = j.optString("dishName", "Moje Danie").ifBlank { "Moje Danie" }
-                        val totG = AiParsers.extractNum(j, "totalWeightGrams", 500.0).roundToInt().coerceAtLeast(50)
+                        if (!AiParsers.has(j, "totalWeightGrams")) error("Brak wagi dania")
+                        val totG = AiParsers.extractNum(j, "totalWeightGrams", 0.0).roundToInt().coerceAtLeast(50)
                         val parsed = AiParsers.parseNutritionJsonOrNull(dayKey, dName, raw) ?: error("Brak pol")
                         dao.insertSavedDish(
                             SavedDishEntity(
@@ -277,11 +260,9 @@ class AiBridge(private val providers: AiProviders = AiProviders()) {
             if (outcome != null) return@withContext outcome
         }
 
-        // Tryb awaryjny offline dla sesji kuchennej
-        val fallbackLog = OfflineMeals.parseMealOfflineFallback(dayKey, userSpeech)
-        dao.insertNutritionLog(fallbackLog)
+        // Bez AI albo bez kompletnej odpowiedzi nie zgadujemy kalorii: nic nie dodajemy, użytkownik dodaje posiłek w Kuchni (czat) albo z Moich dań i przepisów
         return@withContext KitchenTurnOutcome(
-            "Dodano: ${fallbackLog.mealDescription}, ${fallbackLog.calories} kilokalorii.",
+            "Nie udało się ustalić kalorii i makro (brak połączenia z AI albo niepełna odpowiedź). Nic nie dodano. Użyj Kuchni (czat) albo Moich dań i przepisów.",
             currentPotIngredients,
             currentRecipeSteps,
             currentStepIdx
@@ -297,7 +278,7 @@ class AiBridge(private val providers: AiProviders = AiProviders()) {
         model: String,
         apiKey: String,
         backupGroqKey: String
-    ): SavedDishEntity = withContext(Dispatchers.IO) {
+    ): SavedDishEntity? = withContext(Dispatchers.IO) {
         val res = providers.callWithGroqBackup(provider, model, apiKey, backupGroqKey, AiPrompts.savedDishSystem, AiPrompts.savedDishPrompt(dishName, ingredientsText), forceJson = true)
         val parsedDish = res.getOrNull()?.let { AiParsers.parseSavedDish(it, dishName, ingredientsText, explicitTotalGrams) }
         if (parsedDish != null) {
@@ -305,61 +286,41 @@ class AiBridge(private val providers: AiProviders = AiProviders()) {
             return@withContext parsedDish.copy(id = id)
         }
 
-        val (fallbackLog, estGrams) = OfflineMeals.parseMealAndWeightOffline("dish", ingredientsText)
-        val finalGrams = explicitTotalGrams?.takeIf { it > 0 } ?: estGrams
-        val fallbackDish = SavedDishEntity(
-            dishName = dishName.trim().ifEmpty { "Moje Danie" },
-            ingredientsSummary = fallbackLog.mealDescription,
-            totalWeightGrams = finalGrams,
-            totalCalories = fallbackLog.calories,
-            totalProteinG = fallbackLog.proteinG,
-            totalFatG = fallbackLog.fatG,
-            totalCarbsG = fallbackLog.carbsG,
-            totalFiberG = fallbackLog.fiberG,
-            totalPotassiumMg = fallbackLog.potassiumMg,
-            totalMagnesiumMg = fallbackLog.magnesiumMg,
-            totalZincMg = fallbackLog.zincMg,
-            totalSeleniumMcg = fallbackLog.seleniumMcg,
-            estimateSource = EstimateSource.OFFLINE, estimateConfirmed = false
-        )
-        val id = dao.insertSavedDish(fallbackDish)
-        return@withContext fallbackDish.copy(id = id)
+        return@withContext null      // bez AI albo bez kompletnych kcal/makro/wagi dania nie zapisujemy wymyślonych sum
     }
 
     suspend fun suggestSmartMealWithAi(
         remKcal: Int, remProt: Int, remCarbs: Int, remFat: Int,
         eatenTodayList: List<String>,
         provider: AiProvider, model: String, apiKey: String, backupGroqKey: String
-    ): String = withContext(Dispatchers.IO) {
+    ): String? = withContext(Dispatchers.IO) {
         val prompt = AiPrompts.smartMealPrompt(
             eatenTodayList.joinToString(", ").ifBlank { "nic" }, remKcal, remProt, remCarbs, remFat
         )
         val res = providers.callWithGroqBackup(provider, model, apiKey, backupGroqKey, AiPrompts.SMART_MEAL_SYSTEM, prompt, forceJson = false)
-        return@withContext res.getOrElse {
-            OfflineMeals.suggestPolishStoreMealOffline(remKcal, remProt, remCarbs)
-        }
+        return@withContext res.getOrNull()      // null = brak połączenia z AI; UI pokazuje komunikat i podpowiedź z Moich dań (liczoną w kodzie)
     }
 
     suspend fun generateFullDayMenuWithAi(
         targetKcal: Int, targetProt: Int, targetCarbs: Int, targetFat: Int,
         isVegetarian: Boolean,
         provider: AiProvider, model: String, apiKey: String, backupGroqKey: String
-    ): GeneratedFullDayMenu = withContext(Dispatchers.IO) {
+    ): GeneratedFullDayMenu? = withContext(Dispatchers.IO) {
         val modeLabel = AiPrompts.fullDayMenuModeLabel(isVegetarian)
         val res = providers.callWithGroqBackup(
             provider, model, apiKey, backupGroqKey, AiPrompts.fullDayMenuSystem(modeLabel),
             AiPrompts.fullDayMenuPrompt(modeLabel, targetKcal, targetProt, targetCarbs, targetFat), forceJson = true
         )
-        val raw = res.getOrNull() ?: return@withContext OfflineMeals.buildOfflineFullDayMenu(targetKcal, isVegetarian)
-        return@withContext AiParsers.parseFullDayMenu(raw, isVegetarian) ?: OfflineMeals.buildOfflineFullDayMenu(targetKcal, isVegetarian)
+        val raw = res.getOrNull() ?: return@withContext null
+        return@withContext AiParsers.parseFullDayMenu(raw, isVegetarian)      // pozycje bez kcal/makro są pomijane; brak kompletnych = null
     }
 
     suspend fun analyzeMealTextWithAiOrFallback(
         dayKey: String, mealText: String, provider: AiProvider, model: String, apiKey: String, backupGroqKey: String = ""
-    ): NutritionLogEntity = withContext(Dispatchers.IO) {
+    ): NutritionLogEntity? = withContext(Dispatchers.IO) {
         val res = providers.callWithGroqBackup(provider, model, apiKey, backupGroqKey, AiPrompts.mealTextSystem, AiPrompts.mealTextPrompt(mealText), forceJson = true)
-        val raw = res.getOrNull() ?: return@withContext OfflineMeals.parseMealOfflineFallback(dayKey, mealText)
-        return@withContext AiParsers.parseNutritionJsonOrNull(dayKey, mealText, raw) ?: OfflineMeals.parseMealOfflineFallback(dayKey, mealText)
+        val raw = res.getOrNull() ?: return@withContext null
+        return@withContext AiParsers.parseNutritionJsonOrNull(dayKey, mealText, raw)      // null = brak AI albo niepełne kcal/makro
     }
 
     suspend fun recalculateExistingMealWithAi(
@@ -393,8 +354,7 @@ class AiBridge(private val providers: AiProviders = AiProviders()) {
         val portionHint = hintText.trim()
 
         if (cleanKey.isEmpty() && cleanBackup.isEmpty()) {
-            if (portionHint.isNotEmpty()) return@withContext Result.success(OfflineMeals.parseMealOfflineFallback(dayKey, portionHint))
-            return@withContext Result.failure(IllegalStateException("Brak klucza API w Opcjach."))
+            return@withContext Result.failure(IllegalStateException("Brak klucza API w Opcjach — bez AI nie ustalę kalorii ze zdjęcia."))
         }
 
         val scaled = scaleBitmap(bitmap, 1024)
@@ -417,17 +377,12 @@ class AiBridge(private val providers: AiProviders = AiProviders()) {
                     Result.success(parsed)
                 } else if (parsed != null && parsed.calories == 0 && parsed.mealDescription.isNotBlank()) {
                     val recalc = analyzeMealTextWithAiOrFallback(dayKey, parsed.mealDescription, provider, model, cleanKey, cleanBackup)
-                    Result.success(recalc)
-                } else if (portionHint.isNotEmpty()) {
-                    Result.success(OfflineMeals.parseMealOfflineFallback(dayKey, portionHint))
+                    if (recalc != null) Result.success(recalc) else Result.failure(IllegalStateException("Nie udało się ustalić kalorii i makro ze zdjęcia (niepełna odpowiedź AI)."))
                 } else {
                     Result.failure(IllegalStateException("Nierozpoznany JSON ze zdjecia: ${raw.take(70)}"))
                 }
             },
-            onFailure = { err ->
-                if (portionHint.isNotEmpty()) Result.success(OfflineMeals.parseMealOfflineFallback(dayKey, portionHint))
-                else Result.failure(err)
-            }
+            onFailure = { err -> Result.failure(err) }
         )
     }
 
