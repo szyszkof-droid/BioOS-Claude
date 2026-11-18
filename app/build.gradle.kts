@@ -79,6 +79,8 @@ dependencies {
 
     // Skaner kodów kreskowych (V2-1): ML Kit w wersji WBUDOWANEJ (model w aplikacji, działa offline, bez Usług Google Play) + CameraX
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
+    // OCR etykiet: ML Kit Text Recognition, wersja łacińska WBUDOWANA (offline, bez Usług Google Play)
+    implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("androidx.camera:camera-core:1.4.2")
     implementation("androidx.camera:camera-camera2:1.4.2")
     implementation("androidx.camera:camera-lifecycle:1.4.2")

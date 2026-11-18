@@ -29,6 +29,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,12 +79,21 @@ fun ProductsScreen(
     }
     val ui by vm.state.collectAsState()
     val ed = ui.editor
+    // sesja „Dodaj ze zdjęć”: z ekranu Produkty albo z czatu Kuchni (LabelPhotosRequests)
+    var photos by remember { mutableStateOf<LabelStart?>(null) }
+    val photoRequest by LabelPhotosRequests.request.collectAsState()
+    LaunchedEffect(photoRequest) { photoRequest?.let { photos = it; LabelPhotosRequests.request.value = null } }
     var toDelete by remember { mutableStateOf<ProductData?>(null) }
     /** Pełna lista produktów jako osobny ekran: ekran główny nie ma zagnieżdżonego przewijania, a lista na nim jest zwinięta do kilku pozycji. */
     var showAll by remember { mutableStateOf(false) }
 
     BackHandler(enabled = ed != null || ui.scanning || showAll) { if (ui.scanning) vm.stopScan() else if (ed != null) vm.closeEditor() else showAll = false }
     val cameraGate = rememberPermissionGate(Perms.camera(), "Bez zgody na aparat nie zeskanuję kodu — możesz go wpisać ręcznie.") { vm.showMessage(it) }
+
+    photos?.let { start ->
+        LabelPhotosScreen(repo, configRepo, start) { msg -> photos = null; vm.dismissLabelOffer(); msg?.let(vm::showMessage) }
+        return
+    }
 
     if (ui.scanning) {
         BarcodeScanner(onCode = vm::onScanned, onClose = vm::stopScan)
@@ -151,6 +161,20 @@ fun ProductsScreen(
             }
         }
         ui.busy?.let { b -> item { Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.padding(end = 8.dp)); Text(b) } } }
+        ui.labelOffer?.let { code ->
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Nie ma tego produktu w bazach (kod $code).", style = MaterialTheme.typography.bodyMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { photos = LabelStart(barcode = code) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Zrób zdjęcia etykiety") }
+                            OutlinedButton(onClick = { vm.dismissLabelOffer(); vm.newProduct(code) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Wpisz ręcznie") }
+                        }
+                    }
+                }
+            }
+        }
+        item { OutlinedButton(onClick = { photos = LabelStart() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Dodaj ze zdjęć") } }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(

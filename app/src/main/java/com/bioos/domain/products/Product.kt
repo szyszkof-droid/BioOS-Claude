@@ -8,6 +8,8 @@ object ProductSource {
     const val OFF = "OFF"
     /** Z etykiety (podyktowane/wklejone albo ze zdjęcia) — po obowiązkowym potwierdzeniu liczb. */
     const val LABEL = "LABEL"
+    /** Ze zdjęć etykiety (OCR na telefonie i/lub AI) po obowiązkowym potwierdzeniu liczb z opakowaniem; pewność per pole w tabeli mikro. */
+    const val LABEL_PHOTO = "LABEL_PHOTO"
     /** Baza startowa: USDA FoodData Central (dane referencyjne pobrane z publicznego pliku USDA). */
     const val USDA = "USDA"
     /** Szacunek AI dla produktu spoza baz (osobne, walidowane zapytanie): zawsze „do potwierdzenia”, oznaczany „!” jako możliwy błąd. */
@@ -17,6 +19,7 @@ object ProductSource {
         OWN -> "własny"
         OFF -> "Open Food Facts"
         LABEL -> "z etykiety"
+        LABEL_PHOTO -> "ze zdjęć etykiety (sprawdzone z opakowaniem)"
         USDA -> "USDA FoodData Central"
         AI_ESTIMATE -> "szacunek AI !"
         else -> "nieznane źródło"

@@ -59,7 +59,9 @@ data class ProductsUiState(
     /** Trwa uzupełnianie (przetworzone / razem); null = nie trwa. */
     val microProgress: Pair<Int, Int>? = null,
     /** Import zaszyfrowanego pliku czeka na hasło. */
-    val askImportPassword: Boolean = false
+    val askImportPassword: Boolean = false,
+    /** Kod kreskowy, którego nie ma w żadnej bazie (albo ma niekompletne dane): proponujemy „Zrób zdjęcia etykiety”. */
+    val labelOffer: String? = null
 )
 
 /** Cała logika ekranu produktów poza Composable. Każdy zapis kończy się widocznym komunikatem. */
@@ -264,6 +266,7 @@ class ProductsViewModel(
 
     fun startScan() = _state.update { it.copy(scanning = true, message = null) }
     fun stopScan() = _state.update { it.copy(scanning = false) }
+    fun dismissLabelOffer() = _state.update { it.copy(labelOffer = null) }
     fun showMessage(m: String) = _state.update { it.copy(message = m) }
 
     // ---------- uzupełnianie mikroelementów (OFF → USDA z kategorii → szacunek AI) ----------
@@ -357,8 +360,8 @@ class ProductsViewModel(
             when (val r = repo.lookupBarcode(code)) {
                 is LookupResult.Local -> { msg = "Masz już ten produkt: ${r.product.displayName}."; _state.update { it.copy(query = r.product.name, shown = filter(r.product.name, it.all)) } }
                 is LookupResult.Fetched -> { msg = "Znaleziono w Open Food Facts: ${r.product.displayName}. Dane społeczności — sprawdź z opakowaniem i potwierdź."; _state.update { it.copy(query = r.product.name, shown = filter(r.product.name, it.all)) } }
-                is LookupResult.NotFound -> { msg = "Tego kodu nie ma w Open Food Facts. Dodaj produkt z etykiety."; newProduct(r.barcode) }
-                is LookupResult.Incomplete -> { msg = "„${r.name}” jest w Open Food Facts bez kompletnych wartości odżywczych. Wpisz je z etykiety."; newProduct(r.barcode) }
+                is LookupResult.NotFound -> { msg = "Tego kodu nie ma w Twojej bazie, polskiej bazie ani w Open Food Facts. Zrób zdjęcia etykiety — kod zapiszę przy produkcie."; _state.update { it.copy(labelOffer = r.barcode) } }
+                is LookupResult.Incomplete -> { msg = "„${r.name}” jest w Open Food Facts bez kompletnych wartości odżywczych. Zrób zdjęcia etykiety — kod zapiszę przy produkcie."; _state.update { it.copy(labelOffer = r.barcode) } }
                 is LookupResult.Failed -> msg = r.message
             }
             _state.update { it.copy(busy = null, message = msg) }

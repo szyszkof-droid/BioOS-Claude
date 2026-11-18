@@ -46,6 +46,8 @@ enum class Micro(val key: String, val label: String, val unit: String, val maxPe
 /** Źródło wartości mikroelementu; [rank] = jakość (wyższa nie jest nadpisywana niższą): MANUAL > OFF > USDA > USDA_CATEGORY > AI_ESTIMATE. */
 enum class MicroSource(val rank: Int, val label: String) {
     MANUAL(5, "wpisane ręcznie"),
+    /** Odczytane ze zdjęć etykiety i potwierdzone przez użytkownika z opakowaniem. */
+    LABEL_PHOTO(5, "ze zdjęć etykiety"),
     OFF(4, "Open Food Facts"),
     /** Wartość z wpisu USDA tego samego produktu (produkt bazy startowej). */
     USDA(3, "USDA"),

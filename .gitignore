@@ -16,3 +16,7 @@ tools/out/
 
 # Książka z normami (plik źródłowy trzymany lokalnie, nie w repozytorium)
 docs/normy-zywienia.pdf
+
+# Ewaluacja etykiet: zdjecia i raporty zostaja lokalnie
+tools/label-eval/photos/
+tools/label-eval/out/

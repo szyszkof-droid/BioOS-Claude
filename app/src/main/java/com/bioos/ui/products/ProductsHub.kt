@@ -20,6 +20,9 @@ import com.bioos.ui.dishes.LibraryMode
 @Composable
 fun ProductsHubScreen(products: @Composable () -> Unit, deps: DishUiDeps) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    // prośba o sesję zdjęć etykiety (np. z czatu Kuchni) → zakładka „Produkty”
+    val photoReq by LabelPhotosRequests.request.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(photoReq) { if (photoReq != null) tab = 0 }
     // udostępniony link z innej aplikacji → zakładka „Moje przepisy”
     val shared by deps.shared.collectAsState()
     androidx.compose.runtime.LaunchedEffect(shared) { if (shared != null) tab = 2 }

@@ -594,6 +594,12 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
     brak JSON-LD albo język obcy → `NeedsAi`: tekst strony idzie do dostawcy AI DOPIERO po potwierdzeniu. Instagram/TikTok/Facebook/X/Threads i strony logowania: komunikat „wklej opis lub tekst przepisu albo zrzut ekranu” (zrzuty — jeszcze nie ma), bez obchodzenia logowania.
     Wynik = podgląd do poprawy, adres zostaje jako „Źródło” z przyciskiem otwarcia; zapis tylko po „Zapisz”.
 
+45. Dodawanie produktu ze zdjęć etykiety i z kodu (Produkty → „Dodaj ze zdjęć”, akcja „Ze zdjęć” przy nieznanym produkcie w Kuchni, propozycja po nieznanym kodzie): do 6 zdjęć w sesji (miniatury, usuwanie, aparat albo galeria), zdjęcia tylko w pamięci i kasowane po zamknięciu.
+    Kod z zdjęcia/skanera: własna baza → baza PL (`CommunityStore.byCode`) → Open Food Facts. Odczyt dwuwarstwowy: (a) lokalnie ML Kit Text Recognition (łaciński, WBUDOWANY, offline; biblioteka natywna wyrównana do 16 KB) → `OcrRows` (wiersze z pozycji) → `LabelTable`
+    (kolumny na 100 g / na porcję, kJ→kcal, sól→sód, cukry, nasycone, błonnik, witaminy i minerały mg/µg, witamina D µg→IU, %RWS pomijane, waga porcji/opakowania/sztuki); (b) AI ze zdjęcia TYLKO po kliknięciu i tylko dla zdjęć niekompletnych lub nieczytelnych, uzupełnia wyłącznie braki (nigdy nie nadpisuje odczytu lokalnego). UI pokazuje, co poszło lokalnie, a co do AI.
+    `LabelMerge`: pola z różnych zdjęć się uzupełniają, zgodne odczyty = wysoka pewność, sprzeczne = wybór; na porcję → na 100 g tylko z jawną wagą porcji („!”, pewność niska). `LabelChecks` (parametry w `LabelParams`): kcal vs 4B+4W+9T (15%, min. 20 kcal), zakresy, nasycone ≤ tłuszcz, cukry ≤ węglowodany.
+    Zapis tylko przez `LabelEdit.build` po „Liczby sprawdzone z opakowaniem” → `ProductRepository.save`; źródło `LABEL_PHOTO`, pewność per pole w `product_micro`. Cukry i nasycone służą tylko kontroli (produkt ich nie przechowuje — brak kolumn). Ewaluacja na własnych zdjęciach: `tools/label-eval` (zdjęcia poza repozytorium).
+
 ## ANDROID 16 (SDK 36) — przegląd zmian zachowania pod nasze funkcje
 - Alarmy: bez zmian względem 14/15 (zgoda „Alarmy i przypomnienia” domyślnie cofnięta; flow z `canScheduleExactAlarms`). Receiver alarmu tylko pokazuje powiadomienie
   (nie startuje serwisu), więc ograniczenia startu FGS z tła nas nie dotyczą. NIEPEWNE: kwoty JobScheduler w 16 mogą opóźniać zapasowe zadanie WorkManager (stąd alarm jest ścieżką główną).

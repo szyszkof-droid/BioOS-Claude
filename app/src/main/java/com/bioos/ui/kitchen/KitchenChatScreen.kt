@@ -339,6 +339,7 @@ private fun MissingCard(
                     Text("${l.index}. ${l.name} — ${fmt(l.grams)} g", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                         TextButton(onClick = { onScanLine(l) }, enabled = !ui.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("Skanuj") }
+                        TextButton(onClick = { navigate("products:photos:${l.name}") }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Ze zdjęć") }
                         TextButton(onClick = { navigate("products:newname:${l.name}") }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Dodaj ręcznie") }
                         TextButton(onClick = { scope.launch { c.removeIngredient(l.index) } }, enabled = !ui.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("Pomiń") }
                     }

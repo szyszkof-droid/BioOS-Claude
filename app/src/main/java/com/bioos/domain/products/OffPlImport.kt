@@ -77,6 +77,8 @@ interface CommunityStore {
     suspend fun importedAtMs(): Long?
     /** Kandydaci z indeksu dla zapytania (odmiany, początki słów); ostateczne dopasowanie robi [CommunitySearch]. */
     suspend fun candidates(queryTerms: List<String>, limit: Int): List<CommunityProduct>
+    /** Produkt z polskiej bazy po kodzie kreskowym (null = brak albo baza niezaimportowana). */
+    suspend fun byCode(code: String): CommunityProduct? = null
     suspend fun replaceAll(products: Sequence<CommunityProduct>, nowMs: Long, onProgress: (Int) -> Unit = {})
 }
 

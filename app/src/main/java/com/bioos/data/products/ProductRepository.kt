@@ -56,6 +56,8 @@ sealed class AdoptResult {
 class ProductRepository(
     private val store: ProductStore,
     private val off: OffSource,
+    /** Polska baza społeczności (po imporcie): kolejność przy kodzie kreskowym = własna baza → baza PL → Open Food Facts. */
+    private val community: com.bioos.domain.products.CommunityStore? = null,
     private val clock: () -> Long = System::currentTimeMillis
 ) {
     fun observeAll(): Flow<List<ProductData>> = store.observeAll()
@@ -152,6 +154,13 @@ class ProductRepository(
         Ean.error(raw)?.let { return LookupResult.Failed(it) }
         val code = Ean.clean(raw)
         store.byBarcode(code)?.let { return LookupResult.Local(it) }
+        runCatching { community?.byCode(code) }.getOrNull()?.let { cp ->
+            val p = cp.toProductData()
+            if (ProductValidation.check(p.name, p.nutrients).ok) {
+                val id = store.insert(p, clock())
+                return LookupResult.Fetched(p.copy(id = id))
+            }
+        }
 
         val body = off.fetch(code).getOrElse {
             return LookupResult.Failed("Brak połączenia z Open Food Facts (${it.message ?: "błąd sieci"}). Tego kodu nie ma jeszcze w pamięci telefonu — spróbuj z internetem albo wpisz produkt z etykiety.")

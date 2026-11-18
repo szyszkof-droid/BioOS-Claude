@@ -148,6 +148,11 @@ fun BioOsMainApp(app: BioOsApp) {
                 }
                 selectedTab = modules.size + 2
             }
+            id.startsWith("products:photos:") -> {
+                // szybka akcja z czatu Kuchni przy nieznanym produkcie: sesja zdjęć etykiety z wpisaną nazwą
+                com.bioos.ui.products.LabelPhotosRequests.request.value = com.bioos.ui.products.LabelStart(name = id.removePrefix("products:photos:"))
+                selectedTab = modules.size + 2
+            }
             id.startsWith("products:newname:") -> {
                 // ekran Produkty od razu w formularzu nowego produktu z wpisaną nazwą (z karty „Brakujące produkty”)
                 var host: android.content.Context? = context

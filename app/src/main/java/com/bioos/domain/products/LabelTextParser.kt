@@ -13,7 +13,12 @@ data class LabelParse(
     val carbsG: Double? = null,
     val fiberG: Double? = null,
     val sodiumMg: Double? = null,
-    val warnings: List<String> = emptyList()
+    val warnings: List<String> = emptyList(),
+    /** Rozszerzenia (odczyt AI ze zdjęcia): nasycone, cukry, waga porcji i opakowania — null = nie odczytano. */
+    val saturatedFatG: Double? = null,
+    val sugarsG: Double? = null,
+    val portionG: Double? = null,
+    val packageG: Double? = null
 ) {
     val missingRequired: List<String>
         get() = buildList {

@@ -130,7 +130,8 @@ object AiPrompts {
             "z kolumny NA 100 g (albo na 100 ml). NIE uzywaj swojej wiedzy o produkcie ani o marce, nie szacuj, nie przeliczaj z porcji. " +
             "Jesli liczby nie widac wyraznie albo jej nie ma w tabeli, wpisz null. Energie podaj w kcal (nie kJ). " +
             "Zwroc pojedynczy obiekt JSON z polami: name (nazwa produktu z opakowania albo null), brand (marka albo null), " +
-            "kcal, proteinG, fatG, carbsG, fiberG (blonnik), sodiumMg (sod w mg; jesli jest tylko sol w gramach, wpisz null) — liczby lub null."
+            "kcal, proteinG, fatG, saturatedFatG (w tym nasycone), carbsG, sugarsG (w tym cukry), fiberG (blonnik), sodiumMg (sod w mg; jesli jest tylko sol w gramach, wpisz null), " +
+            "portionG (waga JEDNEJ PORCJI w gramach, tylko jesli jest wydrukowana), packageG (zawartosc netto opakowania w gramach, tylko jesli jest wydrukowana) — liczby lub null."
 
     fun mealPhotoPrompt(portionHint: String): String =
         "1. Rozpoznaj ze zdjecia DOKLADNA nazwe produktu, marke i typ (np. 'Piwo jasne Super Bock', 'Jogurt Skyr', 'Obiad'). " +

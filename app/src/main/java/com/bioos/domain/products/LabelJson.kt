@@ -22,10 +22,20 @@ object LabelJson {
         val parse = LabelParse(
             kcal = num("kcal"), proteinG = num("proteinG"), fatG = num("fatG"), carbsG = num("carbsG"),
             fiberG = num("fiberG"), sodiumMg = num("sodiumMg"),
-            warnings = listOf("Liczby odczytał model ze zdjęcia — porównaj każdą z opakowaniem, zanim zapiszesz.")
+            warnings = listOf("Liczby odczytał model ze zdjęcia — porównaj każdą z opakowaniem, zanim zapiszesz."),
+            saturatedFatG = num("saturatedFatG"), sugarsG = num("sugarsG"), portionG = num("portionG"), packageG = num("packageG")
         )
         val anyNumber = listOf(parse.kcal, parse.proteinG, parse.fatG, parse.carbsG, parse.fiberG, parse.sodiumMg).any { it != null }
         if (!anyNumber && text("name") == null) return null
         return LabelPhotoResult(text("name"), text("brand"), parse)
     }
+}
+
+/** Odczyt AI jako [LabelReading] (kolumna „na 100 g”, bo o to prosimy model); używany tylko dla pól, których nie ustalił OCR na telefonie. */
+fun LabelPhotoResult.toReading(): LabelReading {
+    val m = LinkedHashMap<LabelField, Double>()
+    parse.kcal?.let { m[LabelField.KCAL] = it }; parse.proteinG?.let { m[LabelField.PROTEIN] = it }; parse.fatG?.let { m[LabelField.FAT] = it }
+    parse.carbsG?.let { m[LabelField.CARBS] = it }; parse.fiberG?.let { m[LabelField.FIBER] = it }; parse.sodiumMg?.let { m[LabelField.SODIUM] = it }
+    parse.saturatedFatG?.let { m[LabelField.SATURATED] = it }; parse.sugarsG?.let { m[LabelField.SUGARS] = it }
+    return LabelReading(per100 = m, portionG = parse.portionG, packageG = parse.packageG, name = name, brand = brand, warnings = parse.warnings)
 }

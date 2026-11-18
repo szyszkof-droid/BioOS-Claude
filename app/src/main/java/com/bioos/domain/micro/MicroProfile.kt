@@ -20,6 +20,7 @@ object MicroProfile {
             ProductSource.OFF -> MicroSource.OFF to MicroConfidence.HIGH
             ProductSource.USDA -> MicroSource.USDA to MicroConfidence.HIGH
             ProductSource.AI_ESTIMATE -> MicroSource.AI_ESTIMATE to MicroConfidence.MEDIUM
+            ProductSource.LABEL_PHOTO -> MicroSource.LABEL_PHOTO to MicroConfidence.MEDIUM
             else -> MicroSource.MANUAL to MicroConfidence.HIGH
         }
         return MicroSlot(m, value, src, conf)
