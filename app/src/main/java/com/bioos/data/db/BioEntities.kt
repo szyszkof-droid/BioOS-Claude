@@ -100,7 +100,13 @@ data class NutritionLogEntity(
     /** Typ posiłku (`MealType.id`: BREAKFAST/LUNCH/DINNER/SNACK); NULL = wpis bez typu (starsze wpisy, szybkie dodanie). */
     val mealType: String? = null,
     /** true: część wartości mikro/błonnika to brak danych (zapisane 0 ≠ zero). Dotyczy wpisów z silnika dań. */
-    @ColumnInfo(defaultValue = "0") val microIncomplete: Boolean = false
+    @ColumnInfo(defaultValue = "0") val microIncomplete: Boolean = false,
+    /** v26: dodatkowe mikro (Fe, Ca, P, B12, C, E, foliany) jako „klucz=wartość;…”; brak klucza = brak danych. */
+    @ColumnInfo(defaultValue = "''") val microExtra: String = "",
+    /** v26: klucze mikro (z 15) bez pełnych danych; dla starszych wpisów domyślnie 7 dodatkowych (nie mają tych sum). */
+    @ColumnInfo(defaultValue = "'zelazo,wapn,fosfor,b12,wit_c,wit_e,foliany'") val microMissing: String = "zelazo,wapn,fosfor,b12,wit_c,wit_e,foliany",
+    /** v26: klucze mikro, w których sumie są szacunki AI. */
+    @ColumnInfo(defaultValue = "''") val microAi: String = ""
 )
 
 @Entity(tableName = "saved_dishes")
@@ -130,7 +136,10 @@ data class SavedDishEntity(
     @ColumnInfo(defaultValue = "0") val totalVitaminDIu: Int = 0,
     @ColumnInfo(defaultValue = "0") val totalOmega3Mg: Int = 0,
     /** true: część wartości mikro/błonnika to brak danych (zapisane 0 ≠ zero). */
-    @ColumnInfo(defaultValue = "0") val microIncomplete: Boolean = false
+    @ColumnInfo(defaultValue = "0") val microIncomplete: Boolean = false,
+    @ColumnInfo(defaultValue = "''") val microExtra: String = "",
+    @ColumnInfo(defaultValue = "'zelazo,wapn,fosfor,b12,wit_c,wit_e,foliany'") val microMissing: String = "zelazo,wapn,fosfor,b12,wit_c,wit_e,foliany",
+    @ColumnInfo(defaultValue = "''") val microAi: String = ""
 )
 
 @Entity(tableName = "body_metrics", indices = [Index("timestampMs")])

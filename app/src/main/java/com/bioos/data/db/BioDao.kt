@@ -73,6 +73,9 @@ interface BioDao {
     @Query("SELECT * FROM nutrition_logs WHERE dayKey = :dayKey ORDER BY timestampMs DESC")
     fun observeNutritionForDay(dayKey: String): Flow<List<NutritionLogEntity>>
 
+    @Query("SELECT * FROM nutrition_logs WHERE dayKey >= :fromDayKey AND dayKey <= :toDayKey ORDER BY timestampMs ASC")
+    suspend fun getNutritionBetween(fromDayKey: String, toDayKey: String): List<NutritionLogEntity>
+
     @Query("SELECT * FROM nutrition_logs WHERE dayKey = :dayKey ORDER BY timestampMs ASC")
     suspend fun getNutritionForDay(dayKey: String): List<NutritionLogEntity>
 

@@ -261,6 +261,16 @@ object MigrationSql {
     )
 
     /** 21 → 22 (dziennik cyklu): nowa tabela `cycle_period`; istniejące dane nietknięte. Definicja identyczna z `22.json`. */
+    /** 25 → 26: sumy 7 dodatkowych mikro w dzienniku i daniach (wartości, lista „brak danych”, lista szacunków AI). Stare wpisy: dodatkowe 7 = brak danych. */
+    val V25_TO_V26: List<String> = listOf(
+        "ALTER TABLE `nutrition_logs` ADD COLUMN `microExtra` TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE `nutrition_logs` ADD COLUMN `microMissing` TEXT NOT NULL DEFAULT 'zelazo,wapn,fosfor,b12,wit_c,wit_e,foliany'",
+        "ALTER TABLE `nutrition_logs` ADD COLUMN `microAi` TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE `saved_dishes` ADD COLUMN `microExtra` TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE `saved_dishes` ADD COLUMN `microMissing` TEXT NOT NULL DEFAULT 'zelazo,wapn,fosfor,b12,wit_c,wit_e,foliany'",
+        "ALTER TABLE `saved_dishes` ADD COLUMN `microAi` TEXT NOT NULL DEFAULT ''"
+    )
+
     /** 24 → 25: pochodzenie mikroelementów produktu (`product_micro`) i cache prób uzupełniania (`micro_fill_log`). Definicje identyczne z `25.json`. */
     val V24_TO_V25: List<String> = listOf(
         "CREATE TABLE IF NOT EXISTS `product_micro` (`productId` INTEGER NOT NULL, `nutrient` TEXT NOT NULL, `value` REAL, `source` TEXT NOT NULL, `confidence` TEXT NOT NULL, `updatedAtMs` INTEGER NOT NULL, PRIMARY KEY(`productId`, `nutrient`), FOREIGN KEY(`productId`) REFERENCES `products`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",

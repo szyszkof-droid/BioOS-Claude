@@ -1,5 +1,7 @@
 package com.bioos.domain.dishes
 
+import com.bioos.domain.micro.Micro
+
 /** Liczenie dania ze składników w gramach. Czysta funkcja — bez Androida, bez bazy; niczego nie zgaduje. */
 object DishCalc {
 
@@ -17,20 +19,22 @@ object DishCalc {
         if (unknown.isNotEmpty()) return DishCalculation.Unknown(unknown)
 
         var kcal = 0.0; var protein = 0.0; var fat = 0.0; var carbs = 0.0
-        val acc = MicroAccumulator()
+        val sums = com.bioos.domain.micro.Micro.ALL.associateWith { Sum() }
         for (i in draft.ingredients) {
             val n = i.nutrients!!
             val f = i.grams / 100.0
             kcal += n.kcal * f; protein += n.proteinG * f; fat += n.fatG * f; carbs += n.carbsG * f
-            acc.fiber.add(n.fiberG, f); acc.sodium.add(n.sodiumMg, f); acc.potassium.add(n.potassiumMg, f)
-            acc.magnesium.add(n.magnesiumMg, f); acc.zinc.add(n.zincMg, f); acc.selenium.add(n.seleniumMcg, f)
-            acc.vitD.add(n.vitaminDIu, f); acc.omega3.add(n.omega3Mg, f)
+            val product = i.asProduct()!!
+            for (m in com.bioos.domain.micro.Micro.ALL) {
+                val slot = com.bioos.domain.micro.MicroProfile.slot(product, m)
+                sums.getValue(m).add(slot.value, f, ai = slot.source == com.bioos.domain.micro.MicroSource.AI_ESTIMATE)
+            }
         }
         val raw = draft.ingredients.sumOf { it.grams }
         val cooked = draft.cookedWeightG
         return DishCalculation.Ok(
             draft = draft,
-            totals = DishTotals(Macros(kcal, protein, fat, carbs), acc.toMicros()),
+            totals = DishTotals(Macros(kcal, protein, fat, carbs), toMicros(sums)),
             rawWeightG = raw,
             weightG = cooked ?: raw,
             weightApproximate = cooked == null || draft.cookedWeightEstimated,
@@ -41,13 +45,14 @@ object DishCalc {
     private class Sum {
         var value = 0.0
         var complete = true
-        fun add(per100: Double?, factor: Double) { if (per100 == null) complete = false else value += per100 * factor }
-        fun get() = NutrientSum(value, complete)
+        var ai = false
+        fun add(per100: Double?, factor: Double, ai: Boolean = false) { if (per100 == null) complete = false else { value += per100 * factor; if (ai) this.ai = true } }
+        fun get() = NutrientSum(value, complete, ai)
     }
 
-    private class MicroAccumulator {
-        val fiber = Sum(); val sodium = Sum(); val potassium = Sum(); val magnesium = Sum()
-        val zinc = Sum(); val selenium = Sum(); val vitD = Sum(); val omega3 = Sum()
-        fun toMicros() = Micros(fiber.get(), sodium.get(), potassium.get(), magnesium.get(), zinc.get(), selenium.get(), vitD.get(), omega3.get())
+    private fun toMicros(s: Map<com.bioos.domain.micro.Micro, Sum>): Micros {
+        fun g(m: Micro) = s.getValue(m).get()
+        return Micros(g(Micro.FIBER), g(Micro.SODIUM), g(Micro.POTASSIUM), g(Micro.MAGNESIUM), g(Micro.ZINC), g(Micro.SELENIUM), g(Micro.VITAMIN_D), g(Micro.OMEGA3),
+            Micro.ALL.filter { !it.legacy }.associateWith { g(it) })
     }
 }

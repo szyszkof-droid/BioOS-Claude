@@ -728,9 +728,11 @@ class NutritionModule : BioModule {
                             Text("Kalorie: $eatenKcal / $targetKcal kcal (Brakuje: $remKcal kcal)")
                             Text("Bialko: $eatenProt/${targetProt}g (-${remProt}g) | Wegle: $eatenCarbs/${targetCarbs}g (-${remCarbs}g) | Tluszcze: $eatenFat/${targetFat}g (-${remFat}g)")
                             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                            Text("Potas: $eatenPot / 3500 mg (-$remPot) | Magnez: $eatenMag / 420 mg (-$remMag)")
-                            Text("Cynk: ${"%.1f".format(Locale.US, eatenZinc)} / 15 mg (-${"%.1f".format(Locale.US, remZinc)}) | Selen: $eatenSel / 55 ug (-$remSel)")
-                            Text("Wit. D3: $eatenVitD / 2000 IU | Omega-3: $eatenOm3 / 1000 mg | Sod: $eatenSod mg | Blonnik: ${eatenFiber}g")
+                            val lowFlags = com.bioos.ui.nutrition.rememberLowMicroFlags(dao, todayKey, profile.sex, profile.ageYears, todayLogs.size)
+                            val microRows = remember(todayLogs, lowFlags, profile.sex, profile.ageYears) {
+                                com.bioos.domain.micro.MicroReport.today(todayLogs.map(com.bioos.data.micro.LogMicroMapper::toLogged), com.bioos.domain.nutrition.MicroNorms.DEFAULT, profile.sex, profile.ageYears, lowFlags)
+                            }
+                            com.bioos.ui.nutrition.MicroTodayList(microRows, todayLogs.isNotEmpty(), profile.sex)
                         }
                     }
                 }

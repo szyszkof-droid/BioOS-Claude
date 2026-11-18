@@ -41,10 +41,11 @@ class CheckInModule : BioModule {
     private lateinit var body: BodyRepository
     private lateinit var training: TrainingService
     private lateinit var readiness: com.bioos.data.readiness.ReadinessRepository
+    private lateinit var dao: com.bioos.data.db.BioDao
 
     override fun bind(deps: ModuleDeps) {
         checkIn = deps.checkIn; profileRepo = deps.profileRepo; body = deps.bodyRepository; training = deps.trainingService
-        readiness = deps.readiness
+        readiness = deps.readiness; dao = deps.dao
     }
 
     private fun kindColor(k: VerdictKind) = when (k) {
@@ -90,6 +91,11 @@ class CheckInModule : BioModule {
             }
 
             item { ReminderSection() }
+
+            item {
+                val low = com.bioos.ui.nutrition.rememberLowMicroFlags(dao, com.bioos.domain.nutrition.DayKeys.of(System.currentTimeMillis()), profile.sex, profile.ageYears, history.size)
+                com.bioos.ui.nutrition.LowMicroCard(low, profile.sex)
+            }
 
             // ---------- wykresy ----------
             item {

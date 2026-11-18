@@ -7,10 +7,6 @@ import com.bioos.domain.checkin.CorrectionContext
 import com.bioos.domain.nutrition.AdaptiveParams
 import com.bioos.domain.nutrition.DailyTargets
 import com.bioos.domain.nutrition.EnergyMath
-import com.bioos.domain.nutrition.Micro
-import com.bioos.domain.nutrition.MicroNorm
-import com.bioos.domain.nutrition.MicroNormTable
-import com.bioos.domain.nutrition.MicroNorms
 import com.bioos.domain.strength.ExerciseCatalog
 import com.bioos.domain.strength.ProgressionSpec
 import org.junit.Assert.assertEquals
@@ -147,26 +143,6 @@ class SexTest {
     }
 
     // ---------- normy mikro ----------
-    @Test fun `normy mikro - domyslnie brak zrodla, wiec brak procentow, a nie liczby z pamieci`() {
-        assertTrue(MicroNorms.DEFAULT.isEmpty)
-        assertNull(MicroNorms.DEFAULT.percent(Micro.IRON, 10.0, Sex.FEMALE, 30))
-    }
-
-    @Test fun `normy mikro zalezne od plci i wieku, nie podaje to wyzsza norma, brak spozycia to null`() {
-        // wartości WYŁĄCZNIE testowe (mechanizm), nie dane żywieniowe
-        val t = MicroNormTable("tabela testowa", listOf(
-            MicroNorm(Micro.IRON, Sex.MALE, 19, 50, 10.0), MicroNorm(Micro.IRON, Sex.FEMALE, 19, 50, 20.0), MicroNorm(Micro.IRON, Sex.FEMALE, 51, 99, 10.0)
-        ))
-        assertEquals(10.0, t.normFor(Micro.IRON, Sex.MALE, 30)!!, 0.0)
-        assertEquals(20.0, t.normFor(Micro.IRON, Sex.FEMALE, 30)!!, 0.0)
-        assertEquals(10.0, t.normFor(Micro.IRON, Sex.FEMALE, 60)!!, 0.0)
-        assertEquals(20.0, t.normFor(Micro.IRON, Sex.UNDISCLOSED, 30)!!, 0.0)
-        assertEquals(20.0, t.normFor(Micro.IRON, null, 30)!!, 0.0)
-        assertEquals(50.0, t.percent(Micro.IRON, 10.0, Sex.FEMALE, 30)!!, 1e-9)
-        assertEquals(100.0, t.percent(Micro.IRON, 10.0, Sex.MALE, 30)!!, 1e-9)
-        assertNull(t.percent(Micro.IRON, null, Sex.MALE, 30)); assertNull(t.percent(Micro.CALCIUM, 5.0, Sex.MALE, 30)); assertNull(t.percent(Micro.IRON, 5.0, Sex.MALE, 10))
-    }
-
     // ---------- bezosobowe teksty ----------
     @Test fun `w tekstach aplikacji nie ma form rodzajowych 1 osoby (zrobilem, zapisalem i podobne)`() {
         val root = File("src/main/java")

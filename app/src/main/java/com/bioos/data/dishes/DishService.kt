@@ -70,7 +70,7 @@ class DishService(
     /** Zamiana odwołań na składniki z wartościami z bazy produktów; produkt usunięty lub nieznany = składnik „nieznany”. */
     suspend fun resolve(refs: List<IngredientRef>): List<Ingredient> = refs.map { r ->
         val p = r.productId?.let { products.get(it) }
-        Ingredient(r.productId, p?.name ?: r.name, r.grams, p?.nutrients, p?.confirmed ?: true)
+        Ingredient(r.productId, p?.name ?: r.name, r.grams, p?.nutrients, p?.confirmed ?: true, p?.micro.orEmpty(), p?.source)
     }
 
     private suspend fun draftOf(spec: DishSpec) = DishDraft(spec.name, resolve(spec.ingredients), spec.cookedWeightG, portions = spec.portions)
@@ -146,7 +146,8 @@ object DishMapper {
             estimateSource = s.estimateSource, estimateConfirmed = s.estimateConfirmed,
             ingredientsJson = IngredientsJson.encode(c.draft.ingredients.map { it.ref() }),
             cookedWeightGrams = spec.cookedWeightG?.roundToInt(), portions = spec.portions,
-            totalSodiumMg = s.sodiumMg, totalVitaminDIu = s.vitaminDIu, totalOmega3Mg = s.omega3Mg, microIncomplete = s.microIncomplete
+            totalSodiumMg = s.sodiumMg, totalVitaminDIu = s.vitaminDIu, totalOmega3Mg = s.omega3Mg, microIncomplete = s.microIncomplete,
+            microExtra = com.bioos.domain.micro.MicroCodec.encodeValues(s.extra), microMissing = com.bioos.domain.micro.MicroCodec.encodeSet(s.missing), microAi = com.bioos.domain.micro.MicroCodec.encodeSet(s.ai)
         )
     }
 
@@ -158,7 +159,8 @@ object DishMapper {
         sodiumMg = e.totalSodiumMg, vitaminDIu = e.totalVitaminDIu, omega3Mg = e.totalOmega3Mg,
         portions = e.portions, microIncomplete = e.microIncomplete,
         weightApproximate = e.ingredientsJson != null && e.cookedWeightGrams == null,
-        estimateSource = e.estimateSource, estimateConfirmed = e.estimateConfirmed
+        estimateSource = e.estimateSource, estimateConfirmed = e.estimateConfirmed,
+        extra = com.bioos.domain.micro.MicroCodec.decodeValues(e.microExtra), missing = com.bioos.domain.micro.MicroCodec.decodeSet(e.microMissing), ai = com.bioos.domain.micro.MicroCodec.decodeSet(e.microAi)
     )
 
     fun toLog(m: MealEntry, dayKey: String, nowMs: Long) = NutritionLogEntity(
@@ -167,7 +169,8 @@ object DishMapper {
         potassiumMg = m.potassiumMg, magnesiumMg = m.magnesiumMg, sodiumMg = m.sodiumMg, zincMg = m.zincMg,
         seleniumMcg = m.seleniumMcg, vitaminDIu = m.vitaminDIu, omega3Mg = m.omega3Mg,
         needsAiSync = false, estimateSource = m.estimateSource, estimateConfirmed = m.estimateConfirmed,
-        mealType = m.mealType?.id, microIncomplete = m.microIncomplete
+        mealType = m.mealType?.id, microIncomplete = m.microIncomplete,
+        microExtra = com.bioos.domain.micro.MicroCodec.encodeValues(m.extra), microMissing = com.bioos.domain.micro.MicroCodec.encodeSet(m.missing), microAi = com.bioos.domain.micro.MicroCodec.encodeSet(m.ai)
     )
 
     private fun fmt(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(java.util.Locale.US, v)

@@ -163,6 +163,12 @@ class BioOsApp : Application() {
             com.bioos.data.products.SharedOnlineSearchPrefs(this)
         )
         starterImport = com.bioos.data.products.StarterImportService(com.bioos.data.products.RoomProductStore(database.bioDao()), com.bioos.data.products.UsdaDownloader(cacheDir))
+        // po aktualizacji: jeśli baza startowa USDA była zaimportowana, odśwież ją w tle (nowe mikro); brak sieci = ponowienie przy następnym starcie
+        appScope.launch {
+            runCatching {
+                com.bioos.data.products.StarterRefresh(com.bioos.data.products.RoomProductStore(database.bioDao()), starterImport, com.bioos.data.products.PrefsRefreshFlag(this@BioOsApp)).refreshIfNeeded()
+            }
+        }
         dishService = com.bioos.data.dishes.DishService(com.bioos.data.dishes.RoomDishStore(database.bioDao()), com.bioos.data.products.RoomProductStore(database.bioDao()))
         heartRateSource = PolarH9Manager(this, appScope)
         heartRateHub = HeartRateHub(heartRateSource, eventBus, appScope)

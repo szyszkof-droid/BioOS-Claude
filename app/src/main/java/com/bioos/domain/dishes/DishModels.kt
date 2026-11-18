@@ -1,6 +1,8 @@
 package com.bioos.domain.dishes
 
+import com.bioos.domain.micro.Micro
 import com.bioos.domain.products.Nutrients100
+import com.bioos.domain.products.ProductData
 
 /** Typ posiłku zapisywany w dzienniku (`nutrition_logs.mealType`). */
 enum class MealType(val id: String, val label: String) {
@@ -26,9 +28,15 @@ data class Ingredient(
     val name: String,
     val grams: Double,
     val nutrients: Nutrients100?,
-    val productConfirmed: Boolean = true
+    val productConfirmed: Boolean = true,
+    /** Pochodzenie i wartości mikro spoza kolumn produktu (Fe, Ca, P, B12, C, E, foliany) oraz źródło produktu — do sum z oznaczeniem „niekompletne” i „!”. */
+    val micro: Map<com.bioos.domain.micro.Micro, com.bioos.domain.micro.MicroEntry> = emptyMap(),
+    val productSource: String? = null
 ) {
     fun ref() = IngredientRef(productId, name, grams)
+
+    /** Widok składnika jako produkt (tylko do odczytu slotów mikro). */
+    fun asProduct(): ProductData? = nutrients?.let { ProductData(name = name, nutrients = it, source = productSource ?: com.bioos.domain.products.ProductSource.OWN, micro = micro) }
 }
 
 /**
@@ -48,8 +56,8 @@ data class DishDraft(
  * Suma wartości odżywczej. [complete] = false, gdy choć jeden składnik nie ma tej wartości (NULL ≠ 0):
  * [value] to wtedy tylko suma ze składników, które dane mają, i NIE wolno jej pokazywać jako pełnej.
  */
-data class NutrientSum(val value: Double, val complete: Boolean) {
-    fun scaled(f: Double) = NutrientSum(value * f, complete)
+data class NutrientSum(val value: Double, val complete: Boolean, val ai: Boolean = false) {
+    fun scaled(f: Double) = NutrientSum(value * f, complete, ai)
 }
 
 data class Macros(val kcal: Double, val proteinG: Double, val fatG: Double, val carbsG: Double) {
@@ -66,8 +74,20 @@ data class Micros(
     val zincMg: NutrientSum,
     val seleniumMcg: NutrientSum,
     val vitaminDIu: NutrientSum,
-    val omega3Mg: NutrientSum
+    val omega3Mg: NutrientSum,
+    /** Siedem dodatkowych mikro (Fe, Ca, P, B12, C, E, foliany); puste, gdy sumy pochodzą ze starszych danych. */
+    val extra: Map<com.bioos.domain.micro.Micro, NutrientSum> = emptyMap()
 ) {
+    /** Wszystkie 15 sum po składnikach. */
+    fun byMicro(): Map<com.bioos.domain.micro.Micro, NutrientSum> {
+        return mapOf(Micro.FIBER to fiberG, Micro.SODIUM to sodiumMg, Micro.POTASSIUM to potassiumMg, Micro.MAGNESIUM to magnesiumMg, Micro.ZINC to zincMg,
+            Micro.SELENIUM to seleniumMcg, Micro.VITAMIN_D to vitaminDIu, Micro.OMEGA3 to omega3Mg) + extra
+    }
+    /** Składniki bez pełnych danych (spośród wszystkich 15). */
+    fun missingKeys(): Set<com.bioos.domain.micro.Micro> = byMicro().filterValues { !it.complete }.keys
+    /** Składniki, w których sumie są szacunki AI. */
+    fun aiKeys(): Set<com.bioos.domain.micro.Micro> = byMicro().filterValues { it.ai }.keys
+
     fun all(): List<NutrientSum> = listOf(fiberG, sodiumMg, potassiumMg, magnesiumMg, zincMg, seleniumMcg, vitaminDIu, omega3Mg)
 
     /** true, gdy którakolwiek wartość jest niekompletna. */
@@ -75,7 +95,7 @@ data class Micros(
 
     fun scaled(f: Double) = Micros(
         fiberG.scaled(f), sodiumMg.scaled(f), potassiumMg.scaled(f), magnesiumMg.scaled(f),
-        zincMg.scaled(f), seleniumMcg.scaled(f), vitaminDIu.scaled(f), omega3Mg.scaled(f)
+        zincMg.scaled(f), seleniumMcg.scaled(f), vitaminDIu.scaled(f), omega3Mg.scaled(f), extra.mapValues { it.value.scaled(f) }
     )
 }
 

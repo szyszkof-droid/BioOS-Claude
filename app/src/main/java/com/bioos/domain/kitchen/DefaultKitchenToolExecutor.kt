@@ -403,7 +403,7 @@ class DefaultKitchenToolExecutor(
         if (problem != null) return problem
         val calc = ev.calculation ?: return ToolResult.Rejected("Szkic nie ma jeszcze składników z wartościami — nie ma czego porównać.")
         val knownIdx = ev.lines.take(idx).count { it.known }
-        val sim = DishSimulator.replace(calc, knownIdx, Ingredient(newP.id, newP.name, g!!, newP.nutrients, newP.confirmed))
+        val sim = DishSimulator.replace(calc, knownIdx, Ingredient(newP.id, newP.name, g!!, newP.nutrients, newP.confirmed, newP.micro, newP.source))
         val diff = sim.diff ?: return ToolResult.Rejected((sim.modified as? DishCalculation.Invalid)?.messages?.joinToString(" ") ?: "Nie da się policzyć tej zamiany.")
         val after = (sim.modified as DishCalculation.Ok).totals.macros
         val partialNote = if (ev.partial) " (bez nieznanych składników: ${ev.unknownNames.joinToString()})" else ""

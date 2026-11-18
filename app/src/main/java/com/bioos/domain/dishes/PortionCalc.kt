@@ -19,7 +19,13 @@ data class StoredDish(
     val microIncomplete: Boolean,
     val weightApproximate: Boolean,
     val estimateSource: String,
-    val estimateConfirmed: Boolean
+    val estimateConfirmed: Boolean,
+    /** Siedem dodatkowych mikro (Fe, Ca, P, B12, C, E, foliany) — całe danie; brak klucza = brak danych. */
+    val extra: Map<com.bioos.domain.micro.Micro, Double> = emptyMap(),
+    /** Składniki (z 15) bez pełnych danych w produktach. Dla starszych dań: dodatkowe 7 = brak danych. */
+    val missing: Set<com.bioos.domain.micro.Micro> = com.bioos.domain.micro.MicroCodec.decodeSet(com.bioos.domain.micro.MicroCodec.DEFAULT_MISSING),
+    /** Składniki, w których sumie są szacunki AI. */
+    val ai: Set<com.bioos.domain.micro.Micro> = emptySet()
 )
 
 /** Wpis do dziennika (domain); do `nutrition_logs` mapuje go warstwa danych. */
@@ -33,7 +39,10 @@ data class MealEntry(
     val sodiumMg: Int, val vitaminDIu: Int, val omega3Mg: Int,
     val microIncomplete: Boolean,
     val estimateSource: String,
-    val estimateConfirmed: Boolean
+    val estimateConfirmed: Boolean,
+    val extra: Map<com.bioos.domain.micro.Micro, Double> = emptyMap(),
+    val missing: Set<com.bioos.domain.micro.Micro> = com.bioos.domain.micro.MicroCodec.decodeSet(com.bioos.domain.micro.MicroCodec.DEFAULT_MISSING),
+    val ai: Set<com.bioos.domain.micro.Micro> = emptySet()
 )
 
 sealed class PortionResult {
@@ -55,7 +64,8 @@ object PortionCalc {
             zincMg = (u.zincMg.value * 100).roundToInt() / 100f, seleniumMcg = u.seleniumMcg.value.roundToInt(),
             sodiumMg = u.sodiumMg.value.roundToInt(), vitaminDIu = u.vitaminDIu.value.roundToInt(), omega3Mg = u.omega3Mg.value.roundToInt(),
             portions = c.draft.portions, microIncomplete = u.incomplete, weightApproximate = c.weightApproximate,
-            estimateSource = EstimateSource.DATABASE, estimateConfirmed = c.allProductsConfirmed
+            estimateSource = EstimateSource.DATABASE, estimateConfirmed = c.allProductsConfirmed,
+            extra = u.extra.mapValues { it.value.value }, missing = u.missingKeys(), ai = u.aiKeys()
         )
     }
 
@@ -87,7 +97,8 @@ object PortionCalc {
         potassiumMg = (d.potassiumMg * r).roundToInt(), magnesiumMg = (d.magnesiumMg * r).roundToInt(),
         zincMg = ((d.zincMg * r * 100).roundToInt() / 100.0).toFloat(), seleniumMcg = (d.seleniumMcg * r).roundToInt(),
         sodiumMg = (d.sodiumMg * r).roundToInt(), vitaminDIu = (d.vitaminDIu * r).roundToInt(), omega3Mg = (d.omega3Mg * r).roundToInt(),
-        microIncomplete = d.microIncomplete, estimateSource = d.estimateSource, estimateConfirmed = d.estimateConfirmed
+        microIncomplete = d.microIncomplete, estimateSource = d.estimateSource, estimateConfirmed = d.estimateConfirmed,
+        extra = d.extra.mapValues { it.value * r }, missing = d.missing, ai = d.ai
     )
 
     private fun fmt(v: Double): String = if (v == Math.floor(v)) v.toLong().toString() else String.format(PL, "%.1f", v)

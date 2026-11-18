@@ -142,6 +142,17 @@ Pyta Cię tylko wtedy, gdy nic nie znajdzie, wynik jest niespójny albo naprawd�
 - Brakujące produkty w rozmowie są na jednej karcie: Szukaj w internecie / Skanuj / Dodaj ręcznie / Pomiń.
 - **Baza startowa**: na ekranie Produkty „Importuj bazę startową (USDA)” pobiera publiczny plik USDA FoodData Central (ok. 6 MB) i dodaje ~70 podstawowych produktów z polskimi nazwami; liczby pochodzą z pliku USDA.
 
+## Mikroelementy i normy (Dieta, Check-in)
+- Śledzimy 15 składników: błonnik, sód, potas, magnez, cynk, selen, witamina D, omega-3, żelazo, wapń, fosfor, B12, C, E i foliany. Wartości pochodzą z produktów (źródło i pewność każdej wartości; ręczne > Open Food Facts > USDA > USDA z kategorii > szacunek AI).
+- Dieta → „Mikroelementy dziś”: suma dnia z jednego źródła (dziennik), % normy, „niekompletne” (któryś produkt nie ma tej wartości — suma i procent to dolna granica; brak danych nigdy nie jest liczony jako zero) i „!” (w sumie są szacunki AI lub katalogu offline).
+- „Nisko od 3 dni”: średni % normy z 3 ostatnich PEŁNYCH dni poniżej 70% w każdym z nich (brak wpisów z któregoś dnia = brak flagi). Pokazuje też Check-in. To informacja o diecie, nie diagnoza.
+- **Źródło norm:** *Normy żywienia dla populacji Polski i ich zastosowanie*, red. M. Jarosz, E. Rychlik, K. Stoś, J. Charzewska, NIZP-PZH, Warszawa 2020 (plik `docs/normy-zywienia.pdf`). Wartości RDA (zalecane spożycie) albo AI (wystarczające spożycie) dla dorosłych 19+ lat, osobno dla kobiet i mężczyzn:
+  błonnik — tab. 5, s. 164; witamina D — tab. 2, s. 180; witamina E — tab. 3, s. 184; witamina C — tab. 5, s. 196; foliany — tab. 12, s. 229; B12 — tab. 13, s. 235;
+  wapń, fosfor, magnez, żelazo — tab. 1, s. 277; cynk, selen — tab. 2, s. 289; sód i potas — tab. 1, s. 338 (numeracja stron książki). Witamina D: źródło podaje µg, aplikacja liczy w IU (1 µg = 40 IU).
+- Omega-3: źródło nie podaje normy na sumę omega-3 w mg (jest 250 mg DHA+EPA i ALA 0,5% energii), więc % normy nie jest pokazywany. Normy dla ciąży i karmienia piersią pominięto (aplikacja do nich nie służy); poniżej 19 lat brak norm.
+- Płeć „nie podaję”: przyjmujemy NIŻSZĄ z norm dla kobiet i mężczyzn (jeśli się różnią) — UI to opisuje.
+- Po aktualizacji aplikacja sama odświeża bazę startową USDA (jeśli była zaimportowana; wymaga internetu, w razie braku ponawia przy następnym starcie), żeby produkty dostały nowe mikro.
+
 ## Przypomnienia
 
 Niedziela 08:00: „Czas na pomiary — 3 minuty” (Check-in → przełącznik). Na telefonach vivo wykonaj kroki z karty „Instrukcja vivo”

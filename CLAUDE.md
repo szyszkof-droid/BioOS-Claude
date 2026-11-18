@@ -554,6 +554,11 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
     Eksport/import „Baza produktów” (`ProductsFile`, schemat pliku v1, `ProductsBackupService`): JSON z wersją schematu, licencjami (OFF: ODbL/DbCL, USDA: domena publiczna), źródłem i pewnością każdego mikro;
     opcjonalnie szyfrowany hasłem (PBKDF2-HMAC-SHA256 120 tys. iteracji + AES-256-GCM; hasła nie da się odzyskać). Import jest addytywny: nowe produkty dodaje, w istniejących uzupełnia tylko braki i lepsze źródła.
 
+35. Sumy mikro (Room v26: `nutrition_logs` i `saved_dishes` dostają `microExtra` [7 dodatkowych wartości], `microMissing` [klucze bez pełnych danych], `microAi` [klucze z szacunkiem AI]; stare wpisy: dodatkowe 7 = brak danych). Jedno źródło prawdy dla sum dnia = dziennik
+    (`LogMicroMapper` → `DayMicros`/`MicroReport`). Normy: `PolishNorms` (`domain/nutrition/MicroNorms.kt`) — liczby WYŁĄCZNIE z docs/normy-zywienia.pdf (Normy żywienia dla populacji Polski, NIZP-PZH 2020; tabele i strony przy każdej normie), dorośli 19+, RDA a gdy brak AI;
+    „nie podaję” = NIŻSZA z norm obu płci (zmiana względem wcześniejszego „wyższa”); omega-3 bez normy (źródło nie podaje sumy w mg); ciąża/karmienie pominięte. Flaga „nisko od 3 dni”: każdy z 3 ostatnich pełnych dni < 70% normy (`LowIntakeParams`).
+    `StarterRefresh`: po aktualizacji ponowny import bazy startowej USDA, jeśli była zaimportowana (idempotentny, znacznik wersji w SharedPreferences, brak sieci = ponowienie przy następnym starcie).
+
 ## ANDROID 16 (SDK 36) — przegląd zmian zachowania pod nasze funkcje
 - Alarmy: bez zmian względem 14/15 (zgoda „Alarmy i przypomnienia” domyślnie cofnięta; flow z `canScheduleExactAlarms`). Receiver alarmu tylko pokazuje powiadomienie
   (nie startuje serwisu), więc ograniczenia startu FGS z tła nas nie dotyczą. NIEPEWNE: kwoty JobScheduler w 16 mogą opóźniać zapasowe zadanie WorkManager (stąd alarm jest ścieżką główną).

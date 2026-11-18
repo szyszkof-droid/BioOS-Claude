@@ -37,7 +37,7 @@ object DraftEvaluator {
             val p = ref.productId?.let { catalog[it] }
             DraftLine(i + 1, p?.name ?: ref.name, ref.grams, p, p?.let { ExclusionFilter.matchProduct(it, exclusions) } ?: ExclusionFilter.matchName(ref.name, exclusions))
         }
-        val known = lines.filter { it.known }.map { Ingredient(it.product!!.id, it.product.name, it.grams, it.product.nutrients, it.product.confirmed) }
+        val known = lines.filter { it.known }.map { Ingredient(it.product!!.id, it.product.name, it.grams, it.product.nutrients, it.product.confirmed, it.product.micro, it.product.source) }
         if (known.isEmpty()) return DraftEvaluation(lines, null, emptyList())
         val calc = DishCalc.compute(DishDraft(draft.name, known, if (known.size == lines.size) draft.cookedWeightG else null, portions = draft.portions))
         return when (calc) {
