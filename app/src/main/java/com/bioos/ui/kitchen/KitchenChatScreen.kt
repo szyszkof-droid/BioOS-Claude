@@ -482,6 +482,9 @@ private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx
                 Totals(ev)
             }
 
+            // ---------- przepis: kroki obok składników i różnica względem oryginału ----------
+            RecipeWorkPanel(ui, c, scope)
+
             // ---------- zapis ----------
             Text("Typ posiłku", style = MaterialTheme.typography.labelMedium)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

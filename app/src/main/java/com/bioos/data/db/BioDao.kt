@@ -98,6 +98,9 @@ interface BioDao {
     @Query("SELECT * FROM saved_dishes WHERE id = :id")
     suspend fun getSavedDish(id: Long): SavedDishEntity?
 
+    @Query("UPDATE saved_dishes SET lastOpenedAtMs = :ms WHERE id = :id")
+    suspend fun markSavedDishOpened(id: Long, ms: Long)
+
     @Query("UPDATE saved_dishes SET lastUsedAtMs = :ms WHERE id = :id")
     suspend fun markSavedDishUsed(id: Long, ms: Long)
 

@@ -76,6 +76,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".reminder.CookingTimerReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".reminder.CycleReminderReceiver"
             android:exported="false" />
 

@@ -46,7 +46,7 @@ object DishCards {
     fun of(e: SavedDishEntity) = DishCard(
         id = e.id, name = e.dishName, ingredientsSummary = e.ingredientsSummary, weightG = e.totalWeightGrams, kcal = e.totalCalories, proteinG = e.totalProteinG,
         portions = e.portions, prepMinutes = e.prepMinutes, steps = RecipeMetaCodec.decodeSteps(e.steps), notes = e.notes, tags = RecipeMetaCodec.decodeTags(e.tags),
-        origin = e.origin, favorite = e.favorite, lastUsedAtMs = e.lastUsedAtMs, hasIngredients = e.ingredientsJson != null, estimateConfirmed = e.estimateConfirmed
+        origin = e.origin, favorite = e.favorite, lastUsedAtMs = e.lastUsedAtMs, hasIngredients = e.ingredientsJson != null, estimateConfirmed = e.estimateConfirmed, lastOpenedAtMs = e.lastOpenedAtMs
     )
 }
 
@@ -72,6 +72,8 @@ class DishLibraryService(private val store: DishLibraryStore) {
         val newId = store.insert(e.copy(id = 0L, dishName = name, favorite = false, lastUsedAtMs = null))
         return LibraryResult.Ok("Utworzono kopię: $name.", newId)
     }
+
+    suspend fun markOpened(id: Long, nowMs: Long) { store.get(id)?.let { store.update(it.copy(lastOpenedAtMs = nowMs)) } }
 
     suspend fun delete(id: Long): LibraryResult {
         if (store.get(id) == null) return LibraryResult.Rejected("Nie ma już takiego dania.")

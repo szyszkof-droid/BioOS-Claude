@@ -50,6 +50,7 @@ object KitchenPrompts {
         appendLine("8. Gdy użytkownik poda wagę jednej sztuki („jedno jajko to 55 g”), zapisz ją narzędziem ustaw_wage_sztuki.")
         appendLine("9. Twoja odpowiedź z tej fazy zostanie zastąpiona odpowiedzią po wykonaniu narzędzi, gdy jakieś narzędzie zostanie użyte — nie opisuj wyniku z góry. Gdy narzędzi nie ma (np. pytanie bez zmian), odpowiedz krótko w polu reply.")
         appendLine("10. ${com.bioos.domain.micro.PlanningPriorities.TEXT}")
+        appendLine("11. Rozmowa o przepisie: zmiana liczby porcji = narzędzie skaluj_porcje (gramatury przelicza aplikacja); kroki zmieniasz narzędziami ustaw_krok, dodaj_krok, usun_krok. Wszystko to PROPOZYCJE pokazane użytkownikowi jako różnica względem oryginału — nie twierdź, że zapisałeś przepis; zapis robi użytkownik przyciskami w aplikacji.")
         if (exclusions.isNotEmpty()) {
             appendLine()
             appendLine("WYKLUCZENIA użytkownika (nie proponuj tych produktów; aplikacja i tak je blokuje): " + exclusions.joinToString("; ") { "${it.kind}: ${it.term}" } + ".")
@@ -67,7 +68,7 @@ object KitchenPrompts {
         append("""Odpowiedź: {"reply":"Dodaję serek i jajka do szkicu.","actions":[{"tool":"dodaj_skladnik","args":{"produkt":"serek wiejski Piątnica","gramy":200}},{"tool":"dodaj_skladnik","args":{"produkt":"jajka","sztuki":2}}],"ignored":["Umyłeś już łazienkę?"]}""")
     }
 
-    fun user(plan: ContextPlan, draftLines: List<String>, newMessage: String): String = buildString {
+    fun user(plan: ContextPlan, draftLines: List<String>, newMessage: String, stepLines: List<String> = emptyList(), recipeName: String? = null): String = buildString {
         plan.summaryText?.let { appendLine("Streszczenie wcześniejszej części rozmowy: $it"); appendLine() }
         if (plan.recent.isNotEmpty()) {
             appendLine("Ostatnie wiadomości:")
@@ -76,6 +77,11 @@ object KitchenPrompts {
         }
         appendLine("Aktualny szkic dania (bez wartości odżywczych):")
         if (draftLines.isEmpty()) appendLine("(pusty)") else draftLines.forEach { appendLine(it) }
+        if (stepLines.isNotEmpty()) {
+            appendLine()
+            appendLine("Kroki przepisu${recipeName?.let { " „$it”" } ?: ""} (zmiany to propozycje; oryginał zmienia dopiero zapis potwierdzony przez użytkownika w aplikacji):")
+            stepLines.forEach { appendLine(it) }
+        }
         appendLine()
         append("Nowa wiadomość użytkownika: $newMessage")
     }

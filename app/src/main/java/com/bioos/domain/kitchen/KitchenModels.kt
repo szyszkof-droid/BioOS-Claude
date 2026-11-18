@@ -6,7 +6,8 @@ enum class ChatRole { USER, ASSISTANT }
 
 enum class ConversationStatus { ACTIVE, ARCHIVED }
 
-data class Conversation(val id: Long, val title: String, val createdAtMs: Long, val updatedAtMs: Long, val status: ConversationStatus)
+/** [recipeId] != null = rozmowa powiązana z przepisem (zapisanym daniem z krokami) — „Otwórz w Kuchni”. */
+data class Conversation(val id: Long, val title: String, val createdAtMs: Long, val updatedAtMs: Long, val status: ConversationStatus, val recipeId: Long? = null)
 
 /** Wiadomość rozmowy — tylko tekst (transkrypt). [detailsJson]: wynik akcji (co dodano do szkicu, co zignorowano), pokazywany po wznowieniu. */
 data class ChatMessage(val id: Long, val conversationId: Long, val role: ChatRole, val text: String, val timestampMs: Long, val detailsJson: String? = null)
@@ -19,7 +20,9 @@ data class KitchenDraft(
     val name: String = "",
     val ingredients: List<IngredientRef> = emptyList(),
     val cookedWeightG: Double? = null,
-    val portions: Int? = null
+    val portions: Int? = null,
+    /** Kroki przepisu (rozmowa o przepisie); puste dla zwykłego szkicu dania. */
+    val steps: List<String> = emptyList()
 )
 
 /** Tytuł rozmowy tworzony automatycznie z pierwszej wiadomości użytkownika. */

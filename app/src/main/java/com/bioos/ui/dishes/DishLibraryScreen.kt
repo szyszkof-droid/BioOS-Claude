@@ -57,7 +57,8 @@ import kotlinx.coroutines.launch
 
 /** Usługi potrzebne zakładkom „Moje dania” i „Moje przepisy”. */
 class DishUiDeps(
-    val library: DishLibraryService, val dishService: DishService, val products: ProductRepository, val importService: RecipeImportService
+    val library: DishLibraryService, val dishService: DishService, val products: ProductRepository, val importService: RecipeImportService,
+    val recipeKitchen: com.bioos.data.dishes.RecipeKitchenService, val openKitchen: (Long) -> Unit
 )
 
 enum class LibraryMode(val title: String, val recipesOnly: Boolean) { DISHES("Moje dania", false), RECIPES("Moje przepisy", true) }
@@ -66,6 +67,8 @@ private sealed class Nav {
     object List : Nav()
     data class Form(val state: RecipeFormState) : Nav()
     object Paste : Nav()
+    /** Tryb gotowania: pełny ekran kroków. */
+    data class Cook(val recipe: com.bioos.domain.dishes.RecipeSnapshot) : Nav()
 }
 
 private const val PREVIEW_RECENT = 3
@@ -85,12 +88,24 @@ fun DishLibraryScreen(mode: LibraryMode, deps: DishUiDeps) {
     var sort by remember { mutableStateOf(DishSort.RECENT) }
     var toDelete by remember { mutableStateOf<DishCard?>(null) }
     var toLog by remember { mutableStateOf<DishCard?>(null) }
+    var kitchenChoice by remember { mutableStateOf<Pair<DishCard, List<com.bioos.domain.kitchen.Conversation>>?>(null) }
+    val onCook: (DishCard) -> Unit = { c -> scope.launch {
+        val snap = deps.recipeKitchen.snapshot(c.id)
+        if (snap == null || snap.steps.isEmpty()) message = "Ten przepis nie ma kroków albo składników z bazy — nie otworzę trybu gotowania."
+        else { deps.library.markOpened(c.id, System.currentTimeMillis()); nav = Nav.Cook(snap) }
+    } }
+    val onKitchen: (DishCard) -> Unit = { c -> scope.launch {
+        val convs = deps.recipeKitchen.conversationsFor(c.id)
+        if (convs.isEmpty()) { deps.recipeKitchen.open(c.id)?.let { deps.openKitchen(it) } ?: run { message = "Tego przepisu nie da się otworzyć w Kuchni (brak składników z bazy)." } }
+        else kitchenChoice = c to convs
+    } }
 
     BackHandler(enabled = nav !is Nav.List) { nav = Nav.List }
 
     when (val n = nav) {
         is Nav.Form -> { RecipeFormScreen(n.state, deps, onDone = { msg -> if (msg != null) message = msg; nav = Nav.List }); return }
         Nav.Paste -> { PasteRecipeScreen(deps, onDraft = { nav = Nav.Form(it) }, onBack = { nav = Nav.List }); return }
+        is Nav.Cook -> { com.bioos.ui.cooking.CookingModeScreen(n.recipe, onClose = { nav = Nav.List }); return }
         Nav.List -> {}
     }
 
@@ -102,12 +117,30 @@ fun DishLibraryScreen(mode: LibraryMode, deps: DishUiDeps) {
             dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Anuluj") } }
         )
     }
+    kitchenChoice?.let { (c, convs) ->
+        AlertDialog(
+            onDismissRequest = { kitchenChoice = null }, title = { Text("Otwórz w Kuchni: ${c.name}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Rozmowy o tym przepisie (${convs.size}):", style = MaterialTheme.typography.bodySmall)
+                    convs.take(5).forEachIndexed { i, conv ->
+                        TextButton(onClick = { kitchenChoice = null; deps.openKitchen(conv.id) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            Text((if (i == 0) "Wznów ostatnią • " else "") + java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.forLanguageTag("pl-PL")).format(java.util.Date(conv.updatedAtMs)), modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { kitchenChoice = null; scope.launch { deps.recipeKitchen.open(c.id, forceNew = true)?.let { deps.openKitchen(it) } } }) { Text("Nowa rozmowa") } },
+            dismissButton = { TextButton(onClick = { kitchenChoice = null }) { Text("Anuluj") } }
+        )
+    }
     toLog?.let { c -> AddPortionDialog(c, onDismiss = { toLog = null }) { spec, meal -> scope.launch { message = describe(deps.dishService.logPortion(c.id, spec, meal)) }; toLog = null } }
 
     val base = remember(cards, mode) { if (mode.recipesOnly) cards.filter { it.isRecipe } else cards }
     val filter = DishFilter(query, favoritesOnly, maxMinutes, minProtein)
     val shown = remember(base, filter, sort) { DishLibrary.apply(base, filter, sort) }
     val recent = remember(base) { DishLibrary.recent(base, PREVIEW_RECENT) }
+    val opened = remember(base) { DishLibrary.recentlyOpened(base, PREVIEW_RECENT) }
     val filtering = query.isNotBlank() || favoritesOnly || maxMinutes != null || minProtein != null
 
     LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -142,9 +175,13 @@ fun DishLibraryScreen(mode: LibraryMode, deps: DishUiDeps) {
                 DishSort.entries.forEach { s -> FilterChip(selected = sort == s, onClick = { sort = s }, label = { Text(s.label) }, modifier = Modifier.heightIn(min = 48.dp)) }
             }
         }
+        if (!filtering && mode.recipesOnly && opened.isNotEmpty()) {
+            item { Text("Ostatnio otwierane", style = MaterialTheme.typography.titleSmall) }
+            items(opened, key = { "o-${it.id}" }) { c -> DishCardView(c, deps, onLog = { toLog = c }, onEdit = { nav = Nav.Form(RecipeFormState.from(c)) }, onDelete = { toDelete = c }, onMessage = { message = it }, names = cards.map { it.name }, onCook = onCook, onKitchen = onKitchen) }
+        }
         if (!filtering && recent.isNotEmpty()) {
             item { Text("Ostatnio użyte", style = MaterialTheme.typography.titleSmall) }
-            items(recent, key = { "r-${it.id}" }) { c -> DishCardView(c, deps, onLog = { toLog = c }, onEdit = { nav = Nav.Form(RecipeFormState.from(c)) }, onDelete = { toDelete = c }, onMessage = { message = it }, names = cards.map { it.name }) }
+            items(recent, key = { "r-${it.id}" }) { c -> DishCardView(c, deps, onLog = { toLog = c }, onEdit = { nav = Nav.Form(RecipeFormState.from(c)) }, onDelete = { toDelete = c }, onMessage = { message = it }, names = cards.map { it.name }, onCook = onCook, onKitchen = onKitchen) }
             item { Text("Wszystkie (${shown.size})", style = MaterialTheme.typography.titleSmall) }
         }
         if (shown.isEmpty()) {
@@ -156,7 +193,7 @@ fun DishLibraryScreen(mode: LibraryMode, deps: DishUiDeps) {
                 )
             }
         }
-        items(shown, key = { it.id }) { c -> DishCardView(c, deps, onLog = { toLog = c }, onEdit = { nav = Nav.Form(RecipeFormState.from(c)) }, onDelete = { toDelete = c }, onMessage = { message = it }, names = cards.map { it.name }) }
+        items(shown, key = { it.id }) { c -> DishCardView(c, deps, onLog = { toLog = c }, onEdit = { nav = Nav.Form(RecipeFormState.from(c)) }, onDelete = { toDelete = c }, onMessage = { message = it }, names = cards.map { it.name }, onCook = onCook, onKitchen = onKitchen) }
         item { Spacer8() }
     }
 }
@@ -170,7 +207,7 @@ private fun describe(r: LogMealResult): String = when (r) {
 }
 
 @Composable
-private fun DishCardView(c: DishCard, deps: DishUiDeps, onLog: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit, onMessage: (String) -> Unit, names: List<String>) {
+private fun DishCardView(c: DishCard, deps: DishUiDeps, onLog: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit, onMessage: (String) -> Unit, names: List<String>, onCook: (DishCard) -> Unit, onKitchen: (DishCard) -> Unit) {
     val scope = rememberCoroutineScope()
     var expanded by remember(c.id) { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth()) {
@@ -204,7 +241,9 @@ private fun DishCardView(c: DishCard, deps: DishUiDeps, onLog: () -> Unit, onEdi
             }
             @OptIn(ExperimentalLayoutApi::class)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Button(onClick = onLog, modifier = Modifier.heightIn(min = 48.dp)) { Text("Dodaj porcję") }
+                if (c.isRecipe && c.hasIngredients) Button(onClick = { onCook(c) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Gotuj") }
+                if (c.isRecipe && c.hasIngredients) OutlinedButton(onClick = { onKitchen(c) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Otwórz w Kuchni") }
+                OutlinedButton(onClick = onLog, modifier = Modifier.heightIn(min = 48.dp)) { Text("Dodaj porcję") }
                 OutlinedButton(onClick = onEdit, modifier = Modifier.heightIn(min = 48.dp)) { Text("Edytuj") }
                 OutlinedButton(onClick = { scope.launch { onMessage((deps.library.duplicate(c.id, names) as? LibraryResult.Ok)?.message ?: "Nie udało się zduplikować.") } }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Duplikuj") }
                 TextButton(onClick = onDelete, modifier = Modifier.heightIn(min = 48.dp)) { Text("Usuń") }

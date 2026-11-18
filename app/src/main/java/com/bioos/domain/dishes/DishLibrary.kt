@@ -54,7 +54,9 @@ data class DishCard(
     val lastUsedAtMs: Long?,
     /** Danie ma składniki z bazy produktów (można edytować składniki); starsze dania z szacunków AI mają tylko sumy. */
     val hasIngredients: Boolean,
-    val estimateConfirmed: Boolean
+    val estimateConfirmed: Boolean,
+    /** Ostatnie otwarcie w Kuchni lub w trybie gotowania. */
+    val lastOpenedAtMs: Long? = null
 ) {
     val isRecipe: Boolean get() = steps.isNotEmpty()
     val proteinPerPortionG: Double get() = proteinG.toDouble() / (portions?.takeIf { it > 0 } ?: 1)
@@ -99,6 +101,9 @@ object DishLibrary {
     }
 
     fun apply(cards: List<DishCard>, f: DishFilter, sort: DishSort): List<DishCard> = sort(filter(cards, f), sort)
+
+    /** „Ostatnio otwierane” (w Kuchni lub w trybie gotowania), od najnowszego. */
+    fun recentlyOpened(cards: List<DishCard>, n: Int = 3): List<DishCard> = cards.filter { it.lastOpenedAtMs != null }.sortedByDescending { it.lastOpenedAtMs }.take(n)
 
     /** „Ostatnio użyte”: do [n] dań faktycznie użytych (dodanych do dziennika), od najnowszego. */
     fun recent(cards: List<DishCard>, n: Int = 3): List<DishCard> = cards.filter { it.lastUsedAtMs != null }.sortedByDescending { it.lastUsedAtMs }.take(n)

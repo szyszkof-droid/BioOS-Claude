@@ -160,6 +160,11 @@ Pyta Cię tylko wtedy, gdy nic nie znajdzie, wynik jest niespójny albo naprawd�
 - Dania i przepisy ze składnikami z bazy są w eksporcie i imporcie „Bazy produktów” (import nie nadpisuje dań o tej samej nazwie).
 - Dieta → „Mikroelementy dziś”: zwinięta lista z podsumowaniem i chipami wyróżnionych składników (domyślnie: kobieta — żelazo, wapń, foliany, wit. D; mężczyzna — cynk, magnez, potas, wit. D; zmiana w Ustawieniach). To ogólne zalecenia dla osób trenujących, nie wynik norm; nie wpływają na obliczenia ani plany.
 
+### Przepis w Kuchni i tryb gotowania
+- Na karcie przepisu (Produkty → Moje przepisy): **Gotuj** (tryb gotowania) i **Otwórz w Kuchni** (rozmowa powiązana z przepisem; gdy już są rozmowy o tym przepisie, wybierasz „Wznów ostatnią”, starszą albo „Nowa rozmowa”). Lista przepisów ma sekcję „Ostatnio otwierane”.
+- W rozmowie widzisz składniki z gramaturami i kroki. Prośby o zmianę (porcje, podmiana, dodanie/usunięcie składnika, edycja kroku) są tylko **propozycjami**: pokazuję różnicę względem oryginału (składniki: stare vs nowe z różnicą kcal i makro liczoną przez aplikację; kroki: było → jest). Dopiero „Zapisz zmiany” (po dodatkowym potwierdzeniu) nadpisuje oryginał; „Zapisz jako nowy przepis (wariant)” zostawia oryginał bez zmian; „Odrzuć” cofa szkic.
+- Tryb gotowania: duży tekst jednego kroku, Wstecz / Powtórz / Dalej, ekran nie wygasa, zmiana liczby porcji w locie (tylko widok), minutniki (podpowiedź z tekstu kroku, np. „15 minut”, albo 1/5/10/15 min) z powiadomieniem na ekranie blokady o neutralnej treści. Do działania w tle wymagana jest zgoda na powiadomienia; vivo może opóźniać alarmy, jeśli BioOS ma ograniczoną baterię (patrz instrukcja w Check-in).
+
 ## Przypomnienia
 
 Niedziela 08:00: „Czas na pomiary — 3 minuty” (Check-in → przełącznik). Na telefonach vivo wykonaj kroki z karty „Instrukcja vivo”

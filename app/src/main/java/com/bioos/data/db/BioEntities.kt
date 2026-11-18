@@ -150,7 +150,9 @@ data class SavedDishEntity(
     @ColumnInfo(defaultValue = "'MANUAL'") val origin: String = "MANUAL",
     @ColumnInfo(defaultValue = "0") val favorite: Boolean = false,
     /** v28: kiedy ostatnio dodano porcję do dziennika; NULL = nigdy. */
-    val lastUsedAtMs: Long? = null
+    val lastUsedAtMs: Long? = null,
+    /** v29: kiedy ostatnio otwarto przepis w Kuchni albo w trybie gotowania. */
+    val lastOpenedAtMs: Long? = null
 )
 
 @Entity(tableName = "body_metrics", indices = [Index("timestampMs")])
@@ -429,7 +431,9 @@ data class KitchenConversationEntity(
     val createdAtMs: Long,
     val updatedAtMs: Long,
     /** ACTIVE / ARCHIVED. */
-    val status: String
+    val status: String,
+    /** v29: powiązanie z przepisem (`saved_dishes.id`); NULL = zwykła rozmowa. Bez klucza obcego: usunięcie przepisu nie kasuje rozmów. */
+    val recipeId: Long? = null
 )
 
 @Entity(
@@ -472,7 +476,9 @@ data class KitchenDraftEntity(
     val ingredientsJson: String,
     val cookedWeightG: Double?,
     val portions: Int?,
-    val updatedAtMs: Long
+    val updatedAtMs: Long,
+    /** v29: kroki przepisu (jedna linia = jeden krok). */
+    @ColumnInfo(defaultValue = "''") val steps: String = ""
 )
 
 /**

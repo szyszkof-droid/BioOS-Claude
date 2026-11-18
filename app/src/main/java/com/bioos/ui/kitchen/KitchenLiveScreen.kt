@@ -82,6 +82,10 @@ fun KitchenLiveScreen(app: BioOsApp, navigate: (String) -> Unit) {
     var openId by rememberSaveable { mutableStateOf<Long?>(null) }
     val list = remember { KitchenListController(app.kitchenRepository, SharedKitchenPrefs(app)) }
     BackHandler(enabled = openId != null) { openId = null }
+    // „Otwórz w Kuchni” z listy przepisów: otwiera rozmowę powiązaną z przepisem
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        app.kitchenOpenRequest.collect { req -> if (req != null) { openId = req; app.kitchenOpenRequest.value = null } }
+    }
 
     val id = openId
     if (id == null) {
@@ -95,7 +99,7 @@ fun KitchenLiveScreen(app: BioOsApp, navigate: (String) -> Unit) {
                         id, app.kitchenBrain, app.kitchenRepository,
                         { ProfileExclusions.of((app.profileRepository.state.value as? ProfileState.Ready)?.profile) },
                         { app.productRepository.lookupBarcode(it) }, scope,
-                        { spec -> app.dishService.saveDish(spec) }
+                        { spec -> app.dishService.saveDish(spec) }, app.recipeKitchen
                     )
                 }
             )["kitchen_$id", KitchenChatViewModel::class.java]

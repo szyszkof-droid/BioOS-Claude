@@ -14,6 +14,7 @@ import com.bioos.domain.kitchen.ConversationTitle
 import com.bioos.domain.kitchen.KitchenDraft
 import com.bioos.domain.kitchen.KitchenSummary
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 /** Magazyn rozmów (Room w aplikacji, atrapa w testach). Usunięcie rozmowy kasuje kaskadowo jej wiadomości, streszczenie i szkic. */
@@ -35,14 +36,14 @@ interface KitchenStore {
 }
 
 class RoomKitchenStore(private val dao: BioDao) : KitchenStore {
-    private fun KitchenConversationEntity.toDomain() = Conversation(id, title, createdAtMs, updatedAtMs, runCatching { ConversationStatus.valueOf(status) }.getOrDefault(ConversationStatus.ACTIVE))
+    private fun KitchenConversationEntity.toDomain() = Conversation(id, title, createdAtMs, updatedAtMs, runCatching { ConversationStatus.valueOf(status) }.getOrDefault(ConversationStatus.ACTIVE), recipeId)
     private fun KitchenMessageEntity.toDomain() = ChatMessage(id, conversationId, runCatching { ChatRole.valueOf(role) }.getOrDefault(ChatRole.USER), text, timestampMs, detailsJson)
 
     override fun observeConversations() = dao.observeKitchenConversations().map { l -> l.map { it.toDomain() } }
     override fun observeMessages(conversationId: Long) = dao.observeKitchenMessages(conversationId).map { l -> l.map { it.toDomain() } }
     override suspend fun conversation(id: Long) = dao.getKitchenConversation(id)?.toDomain()
-    override suspend fun insertConversation(c: Conversation) = dao.insertKitchenConversation(KitchenConversationEntity(0, c.title, c.createdAtMs, c.updatedAtMs, c.status.name))
-    override suspend fun updateConversation(c: Conversation) = dao.updateKitchenConversation(KitchenConversationEntity(c.id, c.title, c.createdAtMs, c.updatedAtMs, c.status.name))
+    override suspend fun insertConversation(c: Conversation) = dao.insertKitchenConversation(KitchenConversationEntity(0, c.title, c.createdAtMs, c.updatedAtMs, c.status.name, c.recipeId))
+    override suspend fun updateConversation(c: Conversation) = dao.updateKitchenConversation(KitchenConversationEntity(c.id, c.title, c.createdAtMs, c.updatedAtMs, c.status.name, c.recipeId))
     override suspend fun deleteConversation(id: Long) = dao.deleteKitchenConversation(id)
     override suspend fun messages(conversationId: Long) = dao.getKitchenMessages(conversationId).map { it.toDomain() }
     override suspend fun insertMessage(m: ChatMessage) = dao.insertKitchenMessage(KitchenMessageEntity(0, m.conversationId, m.role.name, m.text, m.timestampMs, m.detailsJson))
@@ -51,10 +52,10 @@ class RoomKitchenStore(private val dao: BioDao) : KitchenStore {
     override suspend fun saveSummary(conversationId: Long, s: KitchenSummary, nowMs: Long) = dao.upsertKitchenSummary(KitchenSummaryEntity(conversationId, s.text, s.coversUpToMessageId, nowMs))
     override suspend fun deleteSummary(conversationId: Long) = dao.deleteKitchenSummary(conversationId)
     override suspend fun draft(conversationId: Long): KitchenDraft? = dao.getKitchenDraft(conversationId)?.let {
-        KitchenDraft(it.name, IngredientsJson.decode(it.ingredientsJson).orEmpty(), it.cookedWeightG, it.portions)
+        KitchenDraft(it.name, IngredientsJson.decode(it.ingredientsJson).orEmpty(), it.cookedWeightG, it.portions, com.bioos.domain.dishes.RecipeMetaCodec.decodeSteps(it.steps))
     }
     override suspend fun saveDraft(conversationId: Long, d: KitchenDraft, nowMs: Long) =
-        dao.upsertKitchenDraft(KitchenDraftEntity(conversationId, d.name, IngredientsJson.encode(d.ingredients), d.cookedWeightG, d.portions, nowMs))
+        dao.upsertKitchenDraft(KitchenDraftEntity(conversationId, d.name, IngredientsJson.encode(d.ingredients), d.cookedWeightG, d.portions, nowMs, com.bioos.domain.dishes.RecipeMetaCodec.encodeSteps(d.steps)))
 }
 
 /**
@@ -70,6 +71,16 @@ class KitchenRepository(private val store: KitchenStore, private val clock: () -
         return store.insertConversation(Conversation(0, ConversationTitle.DEFAULT, now, now, ConversationStatus.ACTIVE))
     }
 
+    /** Rozmowa powiązana z przepisem: tytuł „Przepis: …” zostaje (pierwsza wiadomość go nie zmienia). */
+    suspend fun newRecipeConversation(recipeId: Long, recipeName: String): Long {
+        val now = clock()
+        return store.insertConversation(Conversation(0, "Przepis: ${recipeName.trim().take(60)}", now, now, ConversationStatus.ACTIVE, recipeId))
+    }
+
+    /** Rozmowy o danym przepisie, od najnowszej aktywności. */
+    suspend fun conversationsForRecipe(recipeId: Long): List<Conversation> =
+        store.observeConversations().first().filter { it.recipeId == recipeId }.sortedByDescending { it.updatedAtMs }
+
     /** Dopisuje wiadomość. Pierwsza wiadomość użytkownika nadaje rozmowie tytuł automatycznie. */
     suspend fun append(conversationId: Long, role: ChatRole, text: String, detailsJson: String? = null): Long? {
         val conv = store.conversation(conversationId) ?: return null
@@ -81,6 +92,7 @@ class KitchenRepository(private val store: KitchenStore, private val clock: () -
     }
 
     suspend fun conversation(id: Long) = store.conversation(id)
+    suspend fun updateConversation(c: Conversation) = store.updateConversation(c)
     suspend fun messages(conversationId: Long) = store.messages(conversationId)
     suspend fun summary(conversationId: Long) = store.summary(conversationId)
     suspend fun saveSummary(conversationId: Long, s: KitchenSummary) = store.saveSummary(conversationId, s, clock())

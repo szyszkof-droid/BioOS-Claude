@@ -102,6 +102,12 @@ class BioOsApp : Application() {
             )
         )
     }
+    /** „Otwórz w Kuchni”: rozmowy powiązane z przepisem, różnica względem oryginału, zapis po potwierdzeniu. */
+    val recipeKitchen: com.bioos.data.dishes.RecipeKitchenService by lazy {
+        com.bioos.data.dishes.RecipeKitchenService(kitchenRepository, dishLibraryStore, dishService, dishLibrary)
+    }
+    /** Prośba z listy przepisów o otwarcie rozmowy w Kuchni (id rozmowy); ekran Kuchni ją konsumuje. */
+    val kitchenOpenRequest = kotlinx.coroutines.flow.MutableStateFlow<Long?>(null)
     val productsBackup: com.bioos.data.micro.ProductsBackupService by lazy {
         com.bioos.data.micro.ProductsBackupService(
             com.bioos.data.products.RoomProductStore(database.bioDao()), com.bioos.data.db.BIO_DB_VERSION,

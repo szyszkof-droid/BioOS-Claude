@@ -261,6 +261,13 @@ object MigrationSql {
     )
 
     /** 21 → 22 (dziennik cyklu): nowa tabela `cycle_period`; istniejące dane nietknięte. Definicja identyczna z `22.json`. */
+    /** 28 → 29: powiązanie rozmowa–przepis, kroki w szkicu rozmowy, ostatnie otwarcie przepisu. Definicje identyczne z `29.json`. */
+    val V28_TO_V29: List<String> = listOf(
+        "ALTER TABLE `kitchen_conversation` ADD COLUMN `recipeId` INTEGER",
+        "ALTER TABLE `kitchen_draft` ADD COLUMN `steps` TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE `saved_dishes` ADD COLUMN `lastOpenedAtMs` INTEGER"
+    )
+
     /** 27 → 28: przepisy = dania z opcjonalnymi krokami, czasem, notatkami, tagami, pochodzeniem, ulubionymi i „ostatnio użyte” (ta sama tabela `saved_dishes`). Definicje identyczne z `28.json`. */
     val V27_TO_V28: List<String> = listOf(
         "ALTER TABLE `saved_dishes` ADD COLUMN `steps` TEXT NOT NULL DEFAULT ''",

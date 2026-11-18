@@ -55,6 +55,10 @@ class DefaultKitchenToolExecutor(
             is ToolCall.ReplaceIngredient -> replace(call)
             is ToolCall.SetPieceWeight -> setPieceWeight(call)
             is ToolCall.SetDraft -> setDraft(call)
+            is ToolCall.ScalePortions -> scalePortions(call)
+            is ToolCall.EditStep -> editStep(call)
+            is ToolCall.AddStep -> addStep(call)
+            is ToolCall.RemoveStep -> removeStep(call)
             is ToolCall.SaveDish -> requestSaveDish(call)
             is ToolCall.SaveMeal -> requestSaveMeal(call)
             ToolCall.ShowDaySums -> daySums()
@@ -434,6 +438,45 @@ class DefaultKitchenToolExecutor(
         call.portions?.let { if (it < 1 || it > MAX_PORTIONS) return ToolResult.Rejected("Liczba porcji: od 1 do $MAX_PORTIONS.") }
         drafts.save(draft.copy(name = call.name?.trim()?.ifEmpty { null } ?: draft.name, cookedWeightG = call.cookedWeightG ?: draft.cookedWeightG, portions = call.portions ?: draft.portions))
         return ToolResult.Ok("Szkic zaktualizowany.", draftChanged = true)
+    }
+
+    // ---------- przepis w rozmowie: kroki i skalowanie porcji (propozycje względem oryginału) ----------
+
+    private suspend fun scalePortions(call: ToolCall.ScalePortions): ToolResult {
+        val draft = drafts.load()
+        val scaled = com.bioos.domain.dishes.RecipeScaling.scale(com.bioos.domain.dishes.RecipeSnapshot(draft.name, draft.portions, draft.ingredients, draft.steps, draft.cookedWeightG), call.portions)
+            ?: return ToolResult.Rejected(if (draft.portions == null) "Szkic nie ma liczby porcji — ustaw ją najpierw (ustaw_szkic), wtedy przeliczę gramatury." else "Liczba porcji: od 1 do ${com.bioos.domain.dishes.RecipeScaling.MAX_PORTIONS}.")
+        drafts.save(draft.copy(portions = scaled.portions, ingredients = scaled.ingredients, cookedWeightG = scaled.cookedWeightG))
+        return ToolResult.Ok("Porcje: ${draft.portions} → ${call.portions}; gramatury przeliczone proporcjonalnie (to propozycja — oryginał zmieni dopiero zapis).", draftChanged = true)
+    }
+
+    private fun stepProblem(draft: KitchenDraft, n: Int): String? =
+        if (draft.steps.isEmpty()) "Szkic nie ma kroków." else if (n !in 1..draft.steps.size) "Nie ma kroku $n (jest ${draft.steps.size})." else null
+
+    private suspend fun editStep(call: ToolCall.EditStep): ToolResult {
+        val draft = drafts.load()
+        stepProblem(draft, call.number)?.let { return ToolResult.Rejected(it) }
+        val text = call.text.trim().replace('\n', ' ')
+        if (text.isEmpty()) return ToolResult.Rejected("Treść kroku jest pusta.")
+        drafts.save(draft.copy(steps = draft.steps.toMutableList().also { it[call.number - 1] = text }))
+        return ToolResult.Ok("Krok ${call.number} zmieniony (propozycja).", draftChanged = true)
+    }
+
+    private suspend fun addStep(call: ToolCall.AddStep): ToolResult {
+        val draft = drafts.load()
+        val text = call.text.trim().replace('\n', ' ')
+        if (text.isEmpty()) return ToolResult.Rejected("Treść kroku jest pusta.")
+        if (draft.steps.size >= com.bioos.domain.dishes.RecipeMetaCodec.MAX_STEPS) return ToolResult.Rejected("Przepis ma już maksymalną liczbę kroków.")
+        val at = call.afterNumber?.let { if (it !in 0..draft.steps.size) return ToolResult.Rejected("Nie ma kroku $it (jest ${draft.steps.size}).") else it } ?: draft.steps.size
+        drafts.save(draft.copy(steps = draft.steps.toMutableList().also { it.add(at, text) }))
+        return ToolResult.Ok("Dodano krok ${at + 1} (propozycja).", draftChanged = true)
+    }
+
+    private suspend fun removeStep(call: ToolCall.RemoveStep): ToolResult {
+        val draft = drafts.load()
+        stepProblem(draft, call.number)?.let { return ToolResult.Rejected(it) }
+        drafts.save(draft.copy(steps = draft.steps.toMutableList().also { it.removeAt(call.number - 1) }))
+        return ToolResult.Ok("Usunięto krok ${call.number} (propozycja).", draftChanged = true)
     }
 
     // ---------- zapis: tylko prośba o potwierdzenie ----------

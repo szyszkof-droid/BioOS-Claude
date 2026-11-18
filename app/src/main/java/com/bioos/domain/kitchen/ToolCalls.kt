@@ -20,6 +20,12 @@ sealed class ToolCall {
     data class ReplaceIngredient(val target: String, val newProduct: String, val quantity: Quantity, val apply: Boolean, val newProductId: Long? = null) : ToolCall()
     data class SetPieceWeight(val product: String, val grams: Double, val productId: Long? = null) : ToolCall()
     data class SetDraft(val name: String?, val cookedWeightG: Double?, val portions: Int?) : ToolCall()
+    /** Zmiana liczby porcji z PRZELICZENIEM gramatur (rozmowa o przepisie). */
+    data class ScalePortions(val portions: Int) : ToolCall()
+    /** Kroki przepisu (numery od 1). To propozycje: oryginał zmienia dopiero zapis potwierdzony przez użytkownika. */
+    data class EditStep(val number: Int, val text: String) : ToolCall()
+    data class AddStep(val text: String, val afterNumber: Int?) : ToolCall()
+    data class RemoveStep(val number: Int) : ToolCall()
     /** Zapis dania wymaga potwierdzenia użytkownika — to polecenie tylko go o nie prosi. */
     data class SaveDish(val name: String?) : ToolCall()
     /** Zapis posiłku do dziennika wymaga potwierdzenia użytkownika — to polecenie tylko go o nie prosi. */
@@ -50,6 +56,10 @@ object ToolSpecs {
         ToolSpec("podmien_skladnik", "Symuluje zamianę składnika i zwraca różnicę liczoną przez aplikację; zastosuj=true tylko gdy użytkownik zdecydował.", "skladnik, nowy_produkt, gramy?, sztuki?, zastosuj?"),
         ToolSpec("ustaw_wage_sztuki", "Zapisuje przy produkcie wagę jednej sztuki, gdy użytkownik ją podał.", "produkt, gramy"),
         ToolSpec("ustaw_szkic", "Ustawia nazwę szkicu, wagę gotowego dania i liczbę porcji.", "nazwa?, waga_gotowego_dania_g?, porcje?"),
+        ToolSpec("skaluj_porcje", "Zmienia liczbę porcji i proporcjonalnie przelicza gramatury składników (nie podawaj wartości odżywczych — policzy aplikacja).", "porcje"),
+        ToolSpec("ustaw_krok", "Zmienia treść kroku przepisu (numer od 1). To propozycja — użytkownik zatwierdza zapis w aplikacji.", "numer, tekst"),
+        ToolSpec("dodaj_krok", "Dodaje krok przepisu na końcu albo po wskazanym numerze.", "tekst, po_kroku?"),
+        ToolSpec("usun_krok", "Usuwa krok przepisu (numer od 1).", "numer"),
         ToolSpec("zapisz_danie", "Prosi użytkownika o potwierdzenie zapisu dania (nie zapisuje samo).", "nazwa?"),
         ToolSpec("zapisz_posilek", "Prosi użytkownika o potwierdzenie zapisu posiłku do dziennika (nie zapisuje samo).", "typ: sniadanie|obiad|kolacja|przekaska, zjedzone_gramy?, zjedzone_porcje?"),
         ToolSpec("pokaz_sumy_dnia", "Pokazuje dzisiejsze sumy z dziennika.", "")
@@ -97,6 +107,13 @@ object ToolCallParser {
                 ParsedCall.Ok(ToolCall.SetPieceWeight(p, g))
             }
             "ustaw_szkic" -> ParsedCall.Ok(ToolCall.SetDraft(str("nazwa"), num("waga_gotowego_dania_g", "waga_gotowego_dania", "waga_gotowego"), num("porcje", "porcji")?.toInt()))
+            "skaluj_porcje" -> (num("porcje", "porcji")?.toInt())?.let { ParsedCall.Ok(ToolCall.ScalePortions(it)) } ?: bad("brak pola „porcje”")
+            "ustaw_krok" -> {
+                val n = num("numer", "krok")?.toInt() ?: return bad("brak pola „numer”")
+                ParsedCall.Ok(ToolCall.EditStep(n, str("tekst", "tresc") ?: return bad("brak pola „tekst”")))
+            }
+            "dodaj_krok" -> ParsedCall.Ok(ToolCall.AddStep(str("tekst", "tresc") ?: return bad("brak pola „tekst”"), num("po_kroku", "po", "numer")?.toInt()))
+            "usun_krok" -> (num("numer", "krok")?.toInt())?.let { ParsedCall.Ok(ToolCall.RemoveStep(it)) } ?: bad("brak pola „numer”")
             "zapisz_danie" -> ParsedCall.Ok(ToolCall.SaveDish(str("nazwa")))
             "zapisz_posilek" -> {
                 val raw = str("typ", "typ_posilku") ?: return bad("brak pola „typ” (sniadanie, obiad, kolacja, przekaska)")

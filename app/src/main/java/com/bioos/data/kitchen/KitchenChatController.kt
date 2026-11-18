@@ -119,7 +119,10 @@ data class ChatUiState(
     /** Pierwsze użycie: pytamy o zgodę (wysyłana jest tylko nazwa produktu). */
     val askOnline: Boolean = false,
     /** Co sprawdzono przy ostatnim nieudanym szukaniu (np. „Twoje produkty i bazę startową”, „bazę PL”, „internet”) — pokazywane PRZED akcjami (skan, ręcznie, pomiń). */
-    val checkedSources: List<String> = emptyList()
+    val checkedSources: List<String> = emptyList(),
+    /** Rozmowa jest powiązana z przepisem; [recipeDiff] = różnica szkicu względem oryginału (null = brak zmian do pokazania albo rozmowa zwykła). */
+    val recipeLinked: Boolean = false,
+    val recipeDiff: com.bioos.domain.dishes.RecipeDiff? = null
 ) {
     /** Wąski pasek podsumowania szkicu nad polem wpisywania (null = szkic pusty). */
     val summaryBar: SummaryBar? get() = evaluation?.takeIf { it.lines.isNotEmpty() }?.let { ev ->
@@ -148,7 +151,9 @@ class KitchenChatController(
     private val barcodes: BarcodeLookup,
     private val scope: CoroutineScope,
     /** Zapis szkicu jako przepis (z krokami) — wołany WYŁĄCZNIE po kliknięciu „Zapisz” w oknie „Zapisz jako przepis”. Null = funkcja niedostępna. */
-    private val recipeSaver: (suspend (com.bioos.data.dishes.DishSpec) -> com.bioos.data.dishes.SaveDishResult)? = null
+    private val recipeSaver: (suspend (com.bioos.data.dishes.DishSpec) -> com.bioos.data.dishes.SaveDishResult)? = null,
+    /** Praca nad przepisem: różnica względem oryginału i zapis po potwierdzeniu (null = rozmowy nie są powiązane z przepisami). */
+    private val recipeKitchen: com.bioos.data.dishes.RecipeKitchenService? = null
 ) {
     val canSaveRecipe: Boolean get() = recipeSaver != null
     private val session get() = brain.session(conversationId)
@@ -185,8 +190,11 @@ class KitchenChatController(
         val catalog = session.catalog.all().associateBy { it.id }
         val ev = DraftEvaluator.evaluate(draft, catalog, exclusions())
         val pending = session.executor.pending()
+        val linked = recipeKitchen != null && repo.conversation(conversationId)?.recipeId != null
+        val diff = if (linked) recipeKitchen?.diff(conversationId)?.takeUnless { it.isEmpty } else null
         _state.update { s ->
             s.copy(
+                recipeLinked = linked, recipeDiff = diff,
                 title = title, messages = messages, draft = draft, evaluation = ev, saved = session.executor.savedMealState(),
                 onlineEnabled = session.catalog.onlineEnabled(),
                 confirm = pending?.let { p -> s.confirm?.takeIf { it.pending == p } ?: ConfirmRequest(p, p.description) },
@@ -525,6 +533,30 @@ class KitchenChatController(
             is com.bioos.data.dishes.SaveDishResult.Unknown -> "Nie znam produktów: ${r.ingredients.joinToString()} — dodaj je do bazy."
             is com.bioos.data.dishes.SaveDishResult.Rejected -> r.messages.joinToString(" ")
         }
+    }
+
+    // ---------- praca nad przepisem: zapis dopiero po potwierdzeniu ----------
+
+    /** „Zapisz zmiany”: nadpisuje oryginał. Wołane WYŁĄCZNIE z przycisku (po potwierdzeniu). */
+    suspend fun saveRecipeChanges() = recipeResult(recipeKitchen?.saveChanges(conversationId), "Zapisano zmiany w przepisie.")
+
+    /** „Zapisz jako nowy przepis (wariant)”: oryginał zostaje bez zmian. */
+    suspend fun saveRecipeVariant(name: String? = null) = recipeResult(recipeKitchen?.saveVariant(conversationId, name), "Zapisano jako nowy przepis (wariant); oryginał bez zmian.")
+
+    /** „Odrzuć”: szkic wraca do oryginału. */
+    suspend fun discardRecipeChanges() {
+        if (recipeKitchen?.discard(conversationId) == true) notice("Odrzucono zmiany — szkic wrócił do oryginału.", NoticeLevel.INFO) else notice("Nie udało się odrzucić zmian.", NoticeLevel.ERROR)
+        refresh()
+    }
+
+    private suspend fun recipeResult(r: com.bioos.data.dishes.SaveDishResult?, ok: String) {
+        when (r) {
+            is com.bioos.data.dishes.SaveDishResult.Saved -> notice(ok, NoticeLevel.INFO)
+            is com.bioos.data.dishes.SaveDishResult.Unknown -> notice("Nie znam produktów: ${r.ingredients.joinToString()} — nic nie zapisano.", NoticeLevel.ERROR)
+            is com.bioos.data.dishes.SaveDishResult.Rejected -> notice(r.messages.joinToString(" "), NoticeLevel.ERROR)
+            null -> notice("Zapis przepisu jest niedostępny.", NoticeLevel.ERROR)
+        }
+        refresh()
     }
 
     suspend fun requestSaveDish() = requestSave(ToolCall.SaveDish(_state.value.dishNameText.ifBlank { null }))
