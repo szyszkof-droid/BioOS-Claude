@@ -20,3 +20,6 @@ docs/normy-zywienia.pdf
 # Ewaluacja etykiet: zdjecia i raporty zostaja lokalnie
 tools/label-eval/photos/
 tools/label-eval/out/
+
+# Zdjecia wklejane do czatu w trakcie sesji (nie do repozytorium)
+tools/image-*.jpg
