@@ -929,7 +929,7 @@ class NutritionModule : BioModule {
                                 mealSuggestion = aiBridge.suggestSmartMealWithAi(
                                     remKcal, remProt, remCarbs, remFat,
                                     todayLogs.map { it.mealDescription }, config.aiProvider, config.activeModelName(), apiKey, groqBackup
-                                ) ?: com.bioos.core.ai.AiMessages.NO_AI_SUGGESTION
+                                ) ?: (com.bioos.core.ai.AiMessages.NO_AI_SUGGESTION + "\n\n" + com.bioos.domain.dishes.DishSuggester.message(savedDishes.map(com.bioos.data.dishes.DishCards::of), remKcal, remProt, com.bioos.domain.kitchen.ProfileExclusions.of(profile)))
                                 loadingSuggestion = false
                             }
                         },
