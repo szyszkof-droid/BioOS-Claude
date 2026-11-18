@@ -27,6 +27,8 @@ interface DishStore {
     suspend fun insertLog(log: NutritionLogEntity): Long
     suspend fun getLog(id: Long): NutritionLogEntity?
     suspend fun deleteLog(id: Long)
+    /** Oznacza danie jako „ostatnio użyte” (po dodaniu porcji do dziennika). Domyślnie nic — atrapy testowe mogą pominąć. */
+    suspend fun markUsed(id: Long, nowMs: Long) {}
 }
 
 class RoomDishStore(private val dao: BioDao) : DishStore {
@@ -36,10 +38,11 @@ class RoomDishStore(private val dao: BioDao) : DishStore {
     override suspend fun insertLog(log: NutritionLogEntity) = dao.insertNutritionLog(log)
     override suspend fun getLog(id: Long) = dao.getNutritionLog(id)
     override suspend fun deleteLog(id: Long) = dao.deleteNutritionLog(id)
+    override suspend fun markUsed(id: Long, nowMs: Long) = dao.markSavedDishUsed(id, nowMs)
 }
 
 /** Danie z odwołaniami do produktów (zanim wartości zostaną pobrane z bazy produktów). */
-data class DishSpec(val name: String, val ingredients: List<IngredientRef>, val cookedWeightG: Double? = null, val portions: Int? = null)
+data class DishSpec(val name: String, val ingredients: List<IngredientRef>, val cookedWeightG: Double? = null, val portions: Int? = null, val meta: com.bioos.domain.dishes.RecipeMeta = com.bioos.domain.dishes.RecipeMeta())
 
 sealed class PortionSpec {
     data class Grams(val grams: Double) : PortionSpec()
@@ -83,7 +86,8 @@ class DishService(
             is DishCalculation.Invalid -> SaveDishResult.Rejected(calc.messages)
             is DishCalculation.Unknown -> SaveDishResult.Unknown(calc.ingredients)
             is DishCalculation.Ok -> {
-                val entity = DishMapper.toEntity(calc, spec, id = existing?.id ?: 0L)
+                // zmiana istniejącego dania zachowuje ulubione i „ostatnio użyte”; sumy zawsze z DishCalc (jedna logika sum)
+                val entity = DishMapper.toEntity(calc, spec, id = existing?.id ?: 0L).copy(favorite = existing?.favorite ?: false, lastUsedAtMs = existing?.lastUsedAtMs)
                 val id = if (existing == null) dishes.insertDish(entity) else { dishes.updateDish(entity); existing.id }
                 SaveDishResult.Saved(id, calc)
             }
@@ -93,7 +97,7 @@ class DishService(
     /** „Zjadłem 150 g dania X” albo „2 z 4 porcji” — proporcjonalnie do zapisanych sum, do dziennika z typem posiłku. */
     suspend fun logPortion(dishId: Long, portion: PortionSpec, mealType: MealType?): LogMealResult {
         val entity = dishes.getDish(dishId) ?: return LogMealResult.Rejected("Nie ma już takiego dania (zostało usunięte).")
-        return log(DishMapper.toStored(entity), portion, mealType)
+        return log(DishMapper.toStored(entity), portion, mealType, dishId)
     }
 
     /** Posiłek ze szkicu bez zapisywania dania („dodaj jako moje śniadanie”); [eatenGrams] null = zjedzone całe. */
@@ -118,7 +122,7 @@ class DishService(
         return true
     }
 
-    private suspend fun log(stored: StoredDish, portion: PortionSpec, mealType: MealType?): LogMealResult {
+    private suspend fun log(stored: StoredDish, portion: PortionSpec, mealType: MealType?, dishId: Long? = null): LogMealResult {
         val result = when (portion) {
             is PortionSpec.Grams -> PortionCalc.byGrams(stored, portion.grams, mealType)
             is PortionSpec.Portions -> PortionCalc.byPortions(stored, portion.count, mealType)
@@ -128,6 +132,7 @@ class DishService(
             is PortionResult.Ok -> {
                 val now = clock()
                 val id = dishes.insertLog(DishMapper.toLog(result.entry, DayKeys.of(now), now))
+                dishId?.let { dishes.markUsed(it, now) }
                 LogMealResult.Logged(id, result.entry)
             }
         }
@@ -146,6 +151,8 @@ object DishMapper {
             estimateSource = s.estimateSource, estimateConfirmed = s.estimateConfirmed,
             ingredientsJson = IngredientsJson.encode(c.draft.ingredients.map { it.ref() }),
             cookedWeightGrams = spec.cookedWeightG?.roundToInt(), portions = spec.portions,
+            steps = com.bioos.domain.dishes.RecipeMetaCodec.encodeSteps(spec.meta.steps), prepMinutes = spec.meta.prepMinutes, notes = spec.meta.notes.trim(),
+            tags = com.bioos.domain.dishes.RecipeMetaCodec.encodeTags(spec.meta.tags), origin = spec.meta.origin,
             totalSodiumMg = s.sodiumMg, totalVitaminDIu = s.vitaminDIu, totalOmega3Mg = s.omega3Mg, microIncomplete = s.microIncomplete,
             microExtra = com.bioos.domain.micro.MicroCodec.encodeValues(s.extra), microMissing = com.bioos.domain.micro.MicroCodec.encodeSet(s.missing), microAi = com.bioos.domain.micro.MicroCodec.encodeSet(s.ai)
         )

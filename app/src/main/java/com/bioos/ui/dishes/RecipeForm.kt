@@ -1,0 +1,243 @@
+package com.bioos.ui.dishes
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.bioos.data.dishes.DishSpec
+import com.bioos.data.dishes.LineStatus
+import com.bioos.data.dishes.LibraryResult
+import com.bioos.data.dishes.RecipeDraft
+import com.bioos.data.dishes.SaveDishResult
+import com.bioos.domain.dishes.DishCalc
+import com.bioos.domain.dishes.DishCalculation
+import com.bioos.domain.dishes.DishCard
+import com.bioos.domain.dishes.DishDraft
+import com.bioos.domain.dishes.DishOrigin
+import com.bioos.domain.dishes.IngredientRef
+import com.bioos.domain.dishes.RecipeMeta
+import com.bioos.domain.dishes.RecipeMetaCodec
+import com.bioos.domain.products.ProductData
+import com.bioos.domain.products.ProductSearch
+import kotlinx.coroutines.launch
+
+/** Składnik w formularzu: produkt z bazy (albo jeszcze nie wybrany) i gramy jako tekst. [note] = status dopasowania (np. „szacunek AI !”). */
+data class FormLine(val productId: Long?, val label: String, val grams: String, val note: String? = null, val warn: Boolean = false, val candidates: List<ProductData> = emptyList())
+
+/** Stan formularza dania/przepisu — ten sam dla dodawania ręcznego, edycji i szkicu z wklejonego tekstu albo z czatu. */
+data class RecipeFormState(
+    val editId: Long?,
+    val name: String = "",
+    val portions: String = "",
+    val minutes: String = "",
+    val tags: String = "",
+    val notes: String = "",
+    val steps: String = "",
+    val lines: List<FormLine> = emptyList(),
+    val origin: String = DishOrigin.MANUAL,
+    /** false = starsze danie bez składników z bazy: edytujemy tylko opis (sumy zostają). */
+    val ingredientsEditable: Boolean = true,
+    /** Składniki istniejącego dania trzeba jeszcze wczytać. */
+    val needsLoad: Boolean = false,
+    val cookedWeightG: Double? = null,
+    val recipeMode: Boolean = false,
+    val banner: String? = null
+) {
+    companion object {
+        fun empty(recipeMode: Boolean) = RecipeFormState(null, recipeMode = recipeMode)
+
+        fun from(c: DishCard) = RecipeFormState(
+            editId = c.id, name = c.name, portions = c.portions?.toString().orEmpty(), minutes = c.prepMinutes?.toString().orEmpty(), tags = c.tags.joinToString(", "),
+            notes = c.notes, steps = c.steps.joinToString("\n"), origin = c.origin, ingredientsEditable = c.hasIngredients, needsLoad = c.hasIngredients, recipeMode = c.isRecipe
+        )
+
+        fun fromImport(d: RecipeDraft) = RecipeFormState(
+            editId = null, name = d.recipe.name, portions = d.recipe.portions?.toString().orEmpty(), minutes = d.recipe.prepMinutes?.toString().orEmpty(),
+            tags = d.recipe.tags.joinToString(", "), steps = d.recipe.steps.joinToString("\n"), origin = DishOrigin.PASTE, recipeMode = true,
+            lines = d.lines.map { l ->
+                FormLine(
+                    l.product?.id, l.product?.displayName ?: l.parsedName, l.grams?.let { fmt(it) }.orEmpty(),
+                    note = if (l.status == LineStatus.MATCHED) null else listOfNotNull(l.status.label, l.note).joinToString(" — "),
+                    warn = l.status != LineStatus.MATCHED, candidates = l.candidates
+                )
+            },
+            banner = "Szkic z wklejonego tekstu — sprawdź składniki i gramatury. Niczego jeszcze nie zapisano."
+        )
+
+        private fun fmt(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(java.util.Locale.US, v)
+    }
+}
+
+/** Formularz dania/przepisu: nazwa, składniki z wyszukiwarką produktów i gramaturą, kroki, porcje, czas, tagi, notatki. Zapis tylko po kliknięciu „Zapisz”; sumy liczy DishCalc. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String?) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var st by remember { mutableStateOf(initial) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var query by remember { mutableStateOf("") }
+    var pickTarget by remember { mutableStateOf<Int?>(null) }      // indeks składnika, któremu zmieniamy produkt; null = dodajemy nowy
+    var preview by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    val products by deps.products.observeAll().collectAsState(initial = emptyList())
+
+    BackHandler { onDone(null) }
+
+    LaunchedEffect(initial.editId) {
+        if (initial.needsLoad && initial.editId != null) {
+            val data = deps.library.editData(initial.editId)
+            if (data == null) st = st.copy(needsLoad = false, ingredientsEditable = false)
+            else st = st.copy(
+                needsLoad = false, cookedWeightG = data.second,
+                lines = data.first.map { r -> FormLine(r.productId, r.productId?.let { deps.products.get(it)?.displayName } ?: r.name, if (r.grams == Math.floor(r.grams)) r.grams.toLong().toString() else r.grams.toString()) }
+            )
+        }
+    }
+
+    fun refs(): List<IngredientRef> = st.lines.mapNotNull { l -> val g = l.grams.trim().replace(',', '.').toDoubleOrNull(); if (l.productId != null && g != null && g > 0.0) IngredientRef(l.productId, l.label, g) else null }
+    LaunchedEffect(st.lines) {
+        val r = refs()
+        preview = if (r.isEmpty()) null else when (val c = DishCalc.compute(DishDraft(st.name, deps.dishService.resolve(r), st.cookedWeightG, portions = st.portions.trim().toIntOrNull()?.takeIf { it > 0 }))) {
+            is DishCalculation.Ok -> {
+                val m = c.totals.macros
+                "Razem: ${"%.0f".format(m.kcal)} kcal • B ${"%.0f".format(m.proteinG)} g • T ${"%.0f".format(m.fatG)} g • W ${"%.0f".format(m.carbsG)} g" +
+                    (c.perPortion?.let { p -> " — na porcję: ${"%.0f".format(p.macros.kcal)} kcal, B ${"%.0f".format(p.macros.proteinG)} g" } ?: "") +
+                    if (c.totals.micros.incomplete) " (mikro: niekompletne)" else ""
+            }
+            is DishCalculation.Unknown -> "Brak wartości dla: ${c.ingredients.joinToString()}."
+            is DishCalculation.Invalid -> null
+        }
+    }
+
+    fun save() {
+        error = null
+        val name = st.name.trim()
+        if (name.length < 2) { error = "Podaj nazwę (min. 2 znaki)."; return }
+        val portions = st.portions.trim().takeIf { it.isNotEmpty() }?.let { it.toIntOrNull()?.takeIf { p -> p in 1..50 } ?: run { error = "Porcje: liczba od 1 do 50."; return } }
+        val minutes = st.minutes.trim().takeIf { it.isNotEmpty() }?.let { it.toIntOrNull()?.takeIf { m -> m in 1..1440 } ?: run { error = "Czas: minuty od 1 do 1440."; return } }
+        val steps = RecipeMetaCodec.decodeSteps(st.steps)
+        if (st.recipeMode && steps.isEmpty()) { error = "Przepis musi mieć co najmniej jeden krok."; return }
+        val meta = RecipeMeta(steps, minutes, st.notes, RecipeMetaCodec.parseTags(st.tags), st.origin)
+        saving = true
+        scope.launch {
+            if (!st.ingredientsEditable && st.editId != null) {
+                when (val r = deps.library.updateDescription(st.editId!!, name, portions, meta)) {
+                    is LibraryResult.Ok -> onDone("Zapisano: $name.")
+                    is LibraryResult.Rejected -> error = r.message
+                }
+            } else {
+                val bad = st.lines.filter { l -> l.productId == null || l.grams.trim().replace(',', '.').toDoubleOrNull()?.let { it > 0.0 } != true }
+                if (st.lines.isEmpty()) error = "Dodaj co najmniej jeden składnik."
+                else if (bad.isNotEmpty()) error = "Uzupełnij produkt i gramy dla: ${bad.joinToString { it.label }}."
+                else when (val r = deps.dishService.saveDish(DishSpec(name, refs(), st.cookedWeightG, portions, meta), st.editId)) {
+                    is SaveDishResult.Saved -> onDone("Zapisano: $name.")
+                    is SaveDishResult.Unknown -> error = "Brak wartości odżywczych dla: ${r.ingredients.joinToString()}."
+                    is SaveDishResult.Rejected -> error = r.messages.joinToString(" ")
+                }
+            }
+            saving = false
+        }
+    }
+
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item { Text(if (st.editId == null) (if (st.recipeMode) "Nowy przepis" else "Nowe danie") else "Edycja: ${initial.name}", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp)) }
+        st.banner?.let { b -> item { Text(b, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) } }
+        item { OutlinedTextField(st.name, { st = st.copy(name = it) }, label = { Text("Nazwa") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(st.portions, { st = st.copy(portions = it) }, label = { Text("Porcje") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                OutlinedTextField(st.minutes, { st = st.copy(minutes = it) }, label = { Text("Czas (min)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+            }
+        }
+        item { OutlinedTextField(st.tags, { st = st.copy(tags = it) }, label = { Text("Tagi (po przecinku)") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
+
+        item { Text("Składniki", style = MaterialTheme.typography.titleMedium) }
+        if (!st.ingredientsEditable) item { Text("To starsze danie z szacunków AI — składników nie da się edytować, ale możesz zmienić opis.", style = MaterialTheme.typography.bodySmall) }
+        if (st.needsLoad) item { Text("Wczytuję składniki…", style = MaterialTheme.typography.bodySmall) }
+        if (st.ingredientsEditable) {
+            itemsIndexed(st.lines) { i, l ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(l.label, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                        l.note?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = if (l.warn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
+                        if (l.candidates.isNotEmpty() && l.productId == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            l.candidates.take(6).forEach { cand ->
+                                AssistChip(onClick = { scope.launch {
+                                    val saved: ProductData? = if (cand.id != 0L) cand else when (val r = deps.products.adoptOnline(cand)) {
+                                        is com.bioos.data.products.AdoptResult.Added -> r.product; is com.bioos.data.products.AdoptResult.Existing -> r.product; is com.bioos.data.products.AdoptResult.Rejected -> null
+                                    }
+                                    if (saved == null) error = "Nie udało się zapisać produktu „${cand.name}” — dane są niespójne."
+                                    else st = st.copy(lines = st.lines.mapIndexed { k, x -> if (k == i) x.copy(productId = saved.id, label = saved.displayName, note = if (saved.confirmed) null else "do potwierdzenia !", warn = !saved.confirmed, candidates = emptyList()) else x })
+                                } }, label = { Text(cand.displayName) })
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(l.grams, { v -> st = st.copy(lines = st.lines.mapIndexed { k, x -> if (k == i) x.copy(grams = v) else x }) }, label = { Text("Gramy") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+                            TextButton(onClick = { pickTarget = i; query = "" }, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (l.productId == null) "Wybierz produkt" else "Zmień produkt") }
+                            TextButton(onClick = { st = st.copy(lines = st.lines.filterIndexed { k, _ -> k != i }) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Usuń") }
+                        }
+                    }
+                }
+            }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    OutlinedTextField(query, { query = it }, label = { Text(if (pickTarget == null) "Dodaj składnik: szukaj produktu" else "Zmień produkt: szukaj") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    if (query.trim().length >= 2) {
+                        val hits = ProductSearch.search(query, products, 6)
+                        if (hits.isEmpty()) Text("Nie znaleziono w Twoich produktach — dodaj produkt w zakładce Produkty.", style = MaterialTheme.typography.bodySmall)
+                        hits.forEach { h ->
+                            TextButton(onClick = {
+                                val p = h.product
+                                st = if (pickTarget == null) st.copy(lines = st.lines + FormLine(p.id, p.displayName, ""))
+                                else st.copy(lines = st.lines.mapIndexed { k, x -> if (k == pickTarget) x.copy(productId = p.id, label = p.displayName, note = null, warn = false, candidates = emptyList()) else x })
+                                query = ""; pickTarget = null
+                            }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("${h.product.displayName} • ${"%.0f".format(h.product.nutrients.kcal)} kcal/100 g", modifier = Modifier.fillMaxWidth()) }
+                        }
+                    }
+                }
+            }
+            preview?.let { p -> item { Text(p, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary) } }
+        }
+
+        item { OutlinedTextField(st.steps, { st = st.copy(steps = it) }, label = { Text(if (st.recipeMode) "Kroki (jeden na linię) — wymagane" else "Kroki (opcjonalnie, jeden na linię)") }, minLines = 4, modifier = Modifier.fillMaxWidth()) }
+        item { OutlinedTextField(st.notes, { st = st.copy(notes = it) }, label = { Text("Notatki") }, minLines = 2, modifier = Modifier.fillMaxWidth()) }
+        error?.let { e -> item { Text(e, color = MaterialTheme.colorScheme.error) } }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { save() }, enabled = !saving && !st.needsLoad, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (saving) "Zapisuję…" else "Zapisz") }
+                OutlinedButton(onClick = { onDone(null) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Anuluj") }
+            }
+        }
+        item { androidx.compose.foundation.layout.Spacer(Modifier.padding(8.dp)) }
+    }
+}

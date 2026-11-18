@@ -94,7 +94,8 @@ fun KitchenLiveScreen(app: BioOsApp, navigate: (String) -> Unit) {
                     KitchenChatController(
                         id, app.kitchenBrain, app.kitchenRepository,
                         { ProfileExclusions.of((app.profileRepository.state.value as? ProfileState.Ready)?.profile) },
-                        { app.productRepository.lookupBarcode(it) }, scope
+                        { app.productRepository.lookupBarcode(it) }, scope,
+                        { spec -> app.dishService.saveDish(spec) }
                     )
                 }
             )["kitchen_$id", KitchenChatViewModel::class.java]

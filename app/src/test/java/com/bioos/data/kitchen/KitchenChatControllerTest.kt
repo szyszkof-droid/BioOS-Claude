@@ -339,4 +339,24 @@ class KitchenChatControllerTest {
         list.delete(a)
         assertTrue(f.repo().messages(a).isEmpty()); assertEquals(listOf("y"), f.repo().messages(b).map { it.text })
     }
+
+    // ---------- „Zapisz jako przepis” ze szkicu ----------
+    @Test fun `zapisz jako przepis - skladniki ze szkicu, kroki wymagane, zapis dopiero po kliknieciu`() = runBlocking {
+        val f = Fixture(); val id = f.conversation()
+        var saved: com.bioos.data.dishes.DishSpec? = null
+        val c = KitchenChatController(id, f.brain(), f.repo(), { f.exclusions }, { f.lookup(it) }, f.scope, { spec -> saved = spec; com.bioos.data.dishes.SaveDishResult.Rejected(listOf("atrapa")) })
+        f.llm.reply(json("Dodaję.", listOf(act("dodaj_skladnik", """{"produkt":"ryż","gramy":100}"""))))
+        f.llm.reply("Ryż w szkicu.")
+        c.send("100 g ryżu"); c.join()
+        assertNull(saved)                                                                   // samo układanie szkicu niczego nie zapisuje
+        assertTrue(c.saveAsRecipe("Ryż", "", "", "")!!.contains("co najmniej jeden krok"))
+        assertTrue(c.saveAsRecipe("Ryż", "Ugotuj.", "0", "")!!.contains("Czas"))
+        assertTrue(c.saveAsRecipe("Ryż", "Ugotuj.", "", "99")!!.contains("Porcje"))
+        assertNull(saved)
+        assertEquals("atrapa", c.saveAsRecipe("Ryż", "Ugotuj ryż.\nPodaj.", "15", "2"))   // odrzucenie zapisu wraca jako komunikat
+        val spec = saved!!
+        assertEquals("Ryż", spec.name); assertEquals(1, spec.ingredients.size); assertEquals(2, spec.meta.steps.size)
+        assertEquals(15, spec.meta.prepMinutes); assertEquals(2, spec.portions); assertEquals(com.bioos.domain.dishes.DishOrigin.CHAT, spec.meta.origin)
+        assertFalse(KitchenChatController(id, f.brain(), f.repo(), { f.exclusions }, { f.lookup(it) }, f.scope).canSaveRecipe)
+    }
 }

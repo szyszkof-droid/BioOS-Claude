@@ -60,6 +60,9 @@ private fun Context.findActivity(): ComponentActivity? {
     return null
 }
 
+/** Ile produktów pokazuje zwinięta lista na ekranie głównym; reszta w „Pokaż wszystkie”. */
+private const val PREVIEW_COUNT = 5
+
 /** Ekran „Produkty”: własne produkty, kod kreskowy + Open Food Facts (bufor offline), dodawanie z etykiety z potwierdzeniem liczb. */
 @Composable
 fun ProductsScreen(
@@ -76,8 +79,10 @@ fun ProductsScreen(
     val ui by vm.state.collectAsState()
     val ed = ui.editor
     var toDelete by remember { mutableStateOf<ProductData?>(null) }
+    /** Pełna lista produktów jako osobny ekran: ekran główny nie ma zagnieżdżonego przewijania, a lista na nim jest zwinięta do kilku pozycji. */
+    var showAll by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = ed != null || ui.scanning) { if (ui.scanning) vm.stopScan() else vm.closeEditor() }
+    BackHandler(enabled = ed != null || ui.scanning || showAll) { if (ui.scanning) vm.stopScan() else if (ed != null) vm.closeEditor() else showAll = false }
     val cameraGate = rememberPermissionGate(Perms.camera(), "Bez zgody na aparat nie zeskanuję kodu — możesz go wpisać ręcznie.") { vm.showMessage(it) }
 
     if (ui.scanning) {
@@ -88,6 +93,18 @@ fun ProductsScreen(
     if (ed != null) {
         ProductEditorScreen(vm, ed, configRepo)
         return
+    }
+
+    if (showAll) {
+        LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Wszystkie produkty (${ui.shown.size})", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { showAll = false }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Wróć") }
+                }
+            }
+            items(ui.shown, key = { it.id }) { p -> ProductCard(p, onEdit = { vm.edit(p) }, onDelete = { toDelete = p }, onConfirm = { vm.confirmOff(p) }) }
+        }
     }
 
     toDelete?.let { p ->
@@ -101,6 +118,8 @@ fun ProductsScreen(
     }
 
     if (ui.askOnline) OnlineSearchConsentDialog(onYes = { vm.answerOnline(true) }, onNo = { vm.answerOnline(false) }, onDismiss = vm::dismissAskOnline)
+
+    if (showAll) return
 
     LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Text("Produkty", style = MaterialTheme.typography.titleLarge) }
@@ -150,8 +169,13 @@ fun ProductsScreen(
                 )
             }
         }
-        items(ui.shown, key = { it.id }) { p ->
+        items(ui.shown.take(PREVIEW_COUNT), key = { it.id }) { p ->
             ProductCard(p, onEdit = { vm.edit(p) }, onDelete = { toDelete = p }, onConfirm = { vm.confirmOff(p) })
+        }
+        if (ui.shown.size > PREVIEW_COUNT) {
+            item {
+                OutlinedButton(onClick = { showAll = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Pokaż wszystkie (${ui.shown.size})") }
+            }
         }
 
         // ---------- „Z bazy społeczności (PL)”: lokalna baza po imporcie (działa offline) ----------

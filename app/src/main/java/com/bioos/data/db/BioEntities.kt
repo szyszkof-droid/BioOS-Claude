@@ -139,7 +139,18 @@ data class SavedDishEntity(
     @ColumnInfo(defaultValue = "0") val microIncomplete: Boolean = false,
     @ColumnInfo(defaultValue = "''") val microExtra: String = "",
     @ColumnInfo(defaultValue = "'zelazo,wapn,fosfor,b12,wit_c,wit_e,foliany'") val microMissing: String = "zelazo,wapn,fosfor,b12,wit_c,wit_e,foliany",
-    @ColumnInfo(defaultValue = "''") val microAi: String = ""
+    @ColumnInfo(defaultValue = "''") val microAi: String = "",
+    /** v28: kroki przepisu (jedna linia = jeden krok); puste = zwykłe danie, niepuste = „przepis”. */
+    @ColumnInfo(defaultValue = "''") val steps: String = "",
+    val prepMinutes: Int? = null,
+    @ColumnInfo(defaultValue = "''") val notes: String = "",
+    /** v28: tagi małymi literami po przecinku. */
+    @ColumnInfo(defaultValue = "''") val tags: String = "",
+    /** v28: MANUAL / CHAT / PASTE (`DishOrigin`). */
+    @ColumnInfo(defaultValue = "'MANUAL'") val origin: String = "MANUAL",
+    @ColumnInfo(defaultValue = "0") val favorite: Boolean = false,
+    /** v28: kiedy ostatnio dodano porcję do dziennika; NULL = nigdy. */
+    val lastUsedAtMs: Long? = null
 )
 
 @Entity(tableName = "body_metrics", indices = [Index("timestampMs")])

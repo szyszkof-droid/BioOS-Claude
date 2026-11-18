@@ -86,8 +86,27 @@ class BioOsApp : Application() {
     }
     /** Własna lista wyróżnionych mikro (Ustawienia); tylko informacja, nie wpływa na obliczenia. */
     val microHighlight: com.bioos.data.micro.SharedHighlightPrefs by lazy { com.bioos.data.micro.SharedHighlightPrefs(this) }
+    private val dishLibraryStore: com.bioos.data.dishes.DishLibraryStore by lazy { com.bioos.data.dishes.RoomDishLibraryStore(database.bioDao()) }
+    /** Lista „Moje dania / Moje przepisy”: ulubione, duplikowanie, usuwanie (ta sama tabela `saved_dishes`). */
+    val dishLibrary: com.bioos.data.dishes.DishLibraryService by lazy { com.bioos.data.dishes.DishLibraryService(dishLibraryStore) }
+    /** Wklejony tekst przepisu: AI porządkuje, składniki dopasowuje ta sama drabina co czat. Nic nie jest zapisywane bez potwierdzenia. */
+    val recipeImport: com.bioos.data.dishes.RecipeImportService by lazy {
+        val llm = com.bioos.data.kitchen.ProviderKitchenLlm(aiBridge, configRepository)
+        val dao = database.bioDao()
+        com.bioos.data.dishes.RecipeImportService(
+            llm,
+            com.bioos.data.kitchen.RecipeWiring.matcher(
+                llm, com.bioos.data.products.RoomProductStore(dao), productRepository, dishService, dao,
+                { com.bioos.domain.kitchen.ProfileExclusions.of((profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile) },
+                productSearch, communityImport.store0, microFill, appScope
+            )
+        )
+    }
     val productsBackup: com.bioos.data.micro.ProductsBackupService by lazy {
-        com.bioos.data.micro.ProductsBackupService(com.bioos.data.products.RoomProductStore(database.bioDao()), com.bioos.data.db.BIO_DB_VERSION)
+        com.bioos.data.micro.ProductsBackupService(
+            com.bioos.data.products.RoomProductStore(database.bioDao()), com.bioos.data.db.BIO_DB_VERSION,
+            dishes = com.bioos.data.dishes.DishTransferService(dishLibraryStore, dishService, com.bioos.data.products.RoomProductStore(database.bioDao()))
+        )
     }
     lateinit var starterImport: com.bioos.data.products.StarterImportService
         private set

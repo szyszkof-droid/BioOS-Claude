@@ -197,6 +197,20 @@ class ProviderKitchenLlm(private val bridge: AiBridge, private val config: Confi
     }
 }
 
+/** Dopasowanie składników wklejonego przepisu tą samą drabiną co czat (osobny, jednorazowy szkic w pamięci — bez rozmowy w bazie). */
+object RecipeWiring {
+    fun matcher(
+        estimator: KitchenLlm, productStore: ProductStore, productRepo: ProductRepository, dishService: DishService, dao: BioDao, exclusions: () -> List<FoodExclusion>,
+        online: ProductSearchService?, community: com.bioos.domain.products.CommunityStore?, microFill: com.bioos.data.micro.MicroFillService?, microScope: CoroutineScope?
+    ): com.bioos.data.dishes.ExecutorIngredientMatcher {
+        val catalog = RoomProductCatalog(productStore, productRepo, online, community, estimator = estimator, microFill = microFill, microScope = microScope)
+        return com.bioos.data.dishes.ExecutorIngredientMatcher(
+            { val d = com.bioos.data.dishes.MemoryDraftStore(); DefaultKitchenToolExecutor(catalog, d, ServiceDishWriter(dishService), DaoDiaryReader(dao), exclusions) to d },
+            { catalog.all() }
+        )
+    }
+}
+
 /** Składa mózg Kuchni Live z elementów aplikacji. Wykluczenia z Profilu są odczytywane przy każdej turze (zmiana w Profilu działa od razu). */
 object KitchenWiring {
     fun create(

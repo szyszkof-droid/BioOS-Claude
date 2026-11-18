@@ -497,6 +497,11 @@ private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx
             if (ui.canUndo) OutlinedButton(onClick = { scope.launch { c.undoLastMeal() } }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Cofnij ostatni zapis") }
             OutlinedTextField(value = ui.dishNameText, onValueChange = c::setDishName, label = { Text("Nazwa dania (do zapisania)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedButton(onClick = { scope.launch { c.requestSaveDish() } }, enabled = ui.canSaveDish, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Zapisz jako danie") }
+            if (c.canSaveRecipe) {
+                var recipeDialog by remember { mutableStateOf(false) }
+                OutlinedButton(onClick = { recipeDialog = true }, enabled = ui.canSaveDish, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Zapisz jako przepis") }
+                if (recipeDialog) SaveRecipeDialog(ui.dishNameText, c, scope) { recipeDialog = false }
+            }
             if (!ui.canSaveMeal && ev != null && ev.lines.isNotEmpty() && !ev.savable) {
                 Text(
                     when {

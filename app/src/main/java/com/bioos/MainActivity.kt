@@ -233,7 +233,10 @@ fun BioOsMainApp(app: BioOsApp) {
             when {
                 selectedTab < modules.size -> modules[selectedTab].RenderScreen()
                 selectedTab == modules.size -> AiCoachScreen(app.database.bioDao(), app.configRepository, app.profileRepository, app.calorieTargets, app.bodyRepository, app.eventBus, app.readinessRepository)
-                selectedTab == modules.size + 2 -> com.bioos.ui.products.ProductsScreen(app.productRepository, app.configRepository, app.productSearch, app.starterImport, app.communityImport)
+                selectedTab == modules.size + 2 -> com.bioos.ui.products.ProductsHubScreen(
+                    products = { com.bioos.ui.products.ProductsScreen(app.productRepository, app.configRepository, app.productSearch, app.starterImport, app.communityImport, app.microFill, app.productsBackup) },
+                    deps = com.bioos.ui.dishes.DishUiDeps(app.dishLibrary, app.dishService, app.productRepository, app.recipeImport)
+                )
                 else -> SettingsScreen(app.configRepository, app.profileRepository, app.productSearch)
             }
         }

@@ -333,7 +333,8 @@ class ProductsViewModel(
                 is com.bioos.data.micro.ImportReport.Done -> {
                     pendingImport = null
                     val m = "Import: dodano ${report.added} produktów, uzupełniono ${report.merged} istniejących (${report.microFilled} wartości mikro), bez zmian ${report.unchanged}" +
-                        (if (report.skipped > 0) ", odrzucono ${report.skipped} niepoprawnych." else ".")
+                        (if (report.skipped > 0) ", odrzucono ${report.skipped} niepoprawnych" else "") +
+                        ". Dania i przepisy: dodano ${report.dishesAdded}" + (if (report.dishesSkipped > 0) ", pominięto ${report.dishesSkipped} (już istnieją albo brakuje składnika)." else ".")
                     _state.update { it.copy(busy = null, message = m) }
                 }
             }

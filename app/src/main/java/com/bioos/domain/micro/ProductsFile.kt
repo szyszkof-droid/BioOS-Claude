@@ -24,9 +24,9 @@ object ProductsLicenses {
 object ProductsFile {
     const val FORMAT = "BioOS-products"
     /** Wersja schematu PLIKU (nie bazy): zwiększana przy zmianie układu JSON; nowszy plik niż znana wersja jest odrzucany z komunikatem. */
-    const val SCHEMA_VERSION = 1
+    const val SCHEMA_VERSION = 2
 
-    fun encode(products: List<ProductData>, dbVersion: Int, exportedAtMs: Long): String {
+    fun encode(products: List<ProductData>, dbVersion: Int, exportedAtMs: Long, dishes: List<com.bioos.domain.dishes.DishExport> = emptyList()): String {
         val root = JSONObject()
         root.put("format", FORMAT).put("schemaVersion", SCHEMA_VERSION).put("dbVersion", dbVersion).put("exportedAtMs", exportedAtMs)
         root.put("licenses", JSONArray().apply {
@@ -34,6 +34,7 @@ object ProductsFile {
         })
         root.put("note", "Wartości odżywcze na 100 g. Dla każdego mikroelementu zapisane jest źródło i pewność; puste = brak danych (nie zero).")
         root.put("products", JSONArray().apply { products.forEach { put(encodeProduct(it)) } })
+        root.put("dishes", JSONArray().apply { dishes.forEach { put(com.bioos.domain.dishes.DishExportJson.encode(it)) } })
         return root.toString()
     }
 
@@ -53,7 +54,7 @@ object ProductsFile {
     }
 
     sealed class Decoded {
-        data class Ok(val products: List<ProductData>, val skippedInvalid: Int) : Decoded()
+        data class Ok(val products: List<ProductData>, val skippedInvalid: Int, val dishes: List<com.bioos.domain.dishes.DishExport> = emptyList(), val skippedDishes: Int = 0) : Decoded()
         data class Error(val message: String) : Decoded()
     }
 
@@ -69,7 +70,14 @@ object ProductsFile {
             val p = arr.optJSONObject(i)?.let(::decodeProduct)
             if (p == null) skipped++ else out += p
         }
-        return Decoded.Ok(out, skipped)
+        // dania i przepisy (schemat 2; plik schematu 1 ich nie ma)
+        val dishArr = root.optJSONArray("dishes")
+        val dishes = ArrayList<com.bioos.domain.dishes.DishExport>(); var skippedDishes = 0
+        if (dishArr != null) for (i in 0 until dishArr.length()) {
+            val d = dishArr.optJSONObject(i)?.let(com.bioos.domain.dishes.DishExportJson::decode)
+            if (d == null) skippedDishes++ else dishes += d
+        }
+        return Decoded.Ok(out, skipped, dishes, skippedDishes)
     }
 
     private fun decodeProduct(o: JSONObject): ProductData? {

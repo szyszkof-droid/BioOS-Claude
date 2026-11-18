@@ -146,8 +146,11 @@ class KitchenChatController(
     private val repo: KitchenRepository,
     private val exclusions: () -> List<FoodExclusion>,
     private val barcodes: BarcodeLookup,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    /** Zapis szkicu jako przepis (z krokami) — wołany WYŁĄCZNIE po kliknięciu „Zapisz” w oknie „Zapisz jako przepis”. Null = funkcja niedostępna. */
+    private val recipeSaver: (suspend (com.bioos.data.dishes.DishSpec) -> com.bioos.data.dishes.SaveDishResult)? = null
 ) {
+    val canSaveRecipe: Boolean get() = recipeSaver != null
     private val session get() = brain.session(conversationId)
     private val _state = MutableStateFlow(ChatUiState(conversationId))
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
@@ -502,6 +505,26 @@ class KitchenChatController(
             notice("Zjedzona ilość musi być liczbą gramów (albo zostaw puste = całe).", NoticeLevel.ERROR); return
         }
         requestSave(ToolCall.SaveMeal(s.mealType, grams, null))
+    }
+
+    /**
+     * „Zapisz jako przepis”: składniki ze szkicu (sumy liczy DishCalc w [com.bioos.data.dishes.DishService]) + kroki podane przez użytkownika. Zapis tylko po jego kliknięciu w oknie.
+     * @return null przy sukcesie albo komunikat błędu do pokazania w oknie.
+     */
+    suspend fun saveAsRecipe(name: String, stepsText: String, minutesText: String, portionsText: String): String? {
+        val saver = recipeSaver ?: return "Zapis przepisu jest niedostępny."
+        val draft = session.drafts.load()
+        if (draft.ingredients.isEmpty()) return "Szkic nie ma składników."
+        val steps = com.bioos.domain.dishes.RecipeMetaCodec.decodeSteps(stepsText)
+        if (steps.isEmpty()) return "Przepis musi mieć co najmniej jeden krok (jeden na linię)."
+        val minutes = minutesText.trim().takeIf { it.isNotEmpty() }?.let { it.toIntOrNull()?.takeIf { m -> m in 1..1440 } ?: return "Czas: minuty od 1 do 1440." }
+        val portions = portionsText.trim().takeIf { it.isNotEmpty() }?.let { it.toIntOrNull()?.takeIf { p -> p in 1..50 } ?: return "Porcje: liczba od 1 do 50." } ?: draft.portions
+        val spec = com.bioos.data.dishes.DishSpec(name.trim(), draft.ingredients, draft.cookedWeightG, portions, com.bioos.domain.dishes.RecipeMeta(steps, minutes, "", emptyList(), com.bioos.domain.dishes.DishOrigin.CHAT))
+        return when (val r = saver(spec)) {
+            is com.bioos.data.dishes.SaveDishResult.Saved -> { notice("Zapisano przepis „${name.trim()}” (Produkty → Moje przepisy).", NoticeLevel.INFO); null }
+            is com.bioos.data.dishes.SaveDishResult.Unknown -> "Nie znam produktów: ${r.ingredients.joinToString()} — dodaj je do bazy."
+            is com.bioos.data.dishes.SaveDishResult.Rejected -> r.messages.joinToString(" ")
+        }
     }
 
     suspend fun requestSaveDish() = requestSave(ToolCall.SaveDish(_state.value.dishNameText.ifBlank { null }))

@@ -153,6 +153,13 @@ Pyta Cię tylko wtedy, gdy nic nie znajdzie, wynik jest niespójny albo naprawd�
 - Normy są osobne dla kobiet i mężczyzn; bez wyboru płci (profil do uzupełnienia) % normy nie jest pokazywany.
 - Po aktualizacji aplikacja sama odświeża bazę startową USDA (jeśli była zaimportowana; wymaga internetu, w razie braku ponawia przy następnym starcie), żeby produkty dostały nowe mikro.
 
+## Moje dania i Moje przepisy (zakładki w Produktach)
+- Produkty | Moje dania | Moje przepisy. Danie i przepis to to samo: przepis to danie z krokami (czas, porcje, notatki, tagi, ulubione). Wartości odżywcze zawsze liczy aplikacja ze składników z bazy produktów.
+- Lista: szukaj (nazwa, tag, składnik), ulubione (gwiazdka), „Ostatnio użyte”, filtry „do 15/30/45 min” i „B ≥ 20/30/40 g na porcję”, sortowanie. Akcje: Dodaj porcję (do dziennika: porcje albo gramy, typ posiłku), Edytuj, Duplikuj, Usuń.
+- Nowy przepis: (1) ręcznie — nazwa, składniki z wyszukiwarką produktów i gramaturą, kroki, porcje, czas, tagi; (2) w czacie Kuchni przycisk „Zapisz jako przepis” (dopisujesz kroki); (3) „Wklej tekst przepisu” — AI porządkuje tekst w składniki, kroki i czas (do AI idzie wklejony tekst), a składniki dopasowuje baza produktów; pozycje z szacunków AI lub z internetu są oznaczone „!”, brak ilości trzeba uzupełnić. Dostajesz szkic do poprawki — nic nie jest zapisane bez „Zapisz”. Linki i zrzuty ekranu dojdą później.
+- Dania i przepisy ze składnikami z bazy są w eksporcie i imporcie „Bazy produktów” (import nie nadpisuje dań o tej samej nazwie).
+- Dieta → „Mikroelementy dziś”: zwinięta lista z podsumowaniem i chipami wyróżnionych składników (domyślnie: kobieta — żelazo, wapń, foliany, wit. D; mężczyzna — cynk, magnez, potas, wit. D; zmiana w Ustawieniach). To ogólne zalecenia dla osób trenujących, nie wynik norm; nie wpływają na obliczenia ani plany.
+
 ## Przypomnienia
 
 Niedziela 08:00: „Czas na pomiary — 3 minuty” (Check-in → przełącznik). Na telefonach vivo wykonaj kroki z karty „Instrukcja vivo”

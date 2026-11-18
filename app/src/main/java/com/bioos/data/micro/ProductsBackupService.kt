@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.first
 
 sealed class ImportReport {
     /** [added] nowe produkty, [merged] istniejące produkty, którym uzupełniono mikro, [unchanged] bez zmian (lepsze dane już były), [skipped] odrzucone jako niepoprawne. */
-    data class Done(val added: Int, val merged: Int, val unchanged: Int, val skipped: Int, val microFilled: Int) : ImportReport()
+    data class Done(val added: Int, val merged: Int, val unchanged: Int, val skipped: Int, val microFilled: Int, val dishesAdded: Int = 0, val dishesSkipped: Int = 0) : ImportReport()
     object NeedsPassword : ImportReport()
     data class Failed(val message: String) : ImportReport()
 }
@@ -21,10 +21,17 @@ sealed class ImportReport {
  * w produktach istniejących (ten sam kod kreskowy albo ta sama nazwa i marka) uzupełniamy tylko brakujące mikro albo wartości o ściśle wyższej jakości źródła
  * ([MicroMerge]) — liczby odżywcze, nazwy i wagi sztuk istniejących produktów zostają bez zmian.
  */
-class ProductsBackupService(private val store: ProductStore, private val dbVersion: Int, private val clock: () -> Long = System::currentTimeMillis) {
+/** Dania i przepisy w eksporcie/imporcie „Bazy produktów”. Import dań następuje PO produktach (składniki wskazują produkty kodem albo nazwą i marką). */
+interface DishTransfer {
+    suspend fun export(): List<com.bioos.domain.dishes.DishExport>
+    /** @return (dodane, pominięte: istniejące o tej nazwie albo ze składnikiem, którego nie ma w bazie) */
+    suspend fun import(dishes: List<com.bioos.domain.dishes.DishExport>): Pair<Int, Int>
+}
+
+class ProductsBackupService(private val store: ProductStore, private val dbVersion: Int, private val clock: () -> Long = System::currentTimeMillis, private val dishes: DishTransfer? = null) {
 
     suspend fun export(password: CharArray? = null): ByteArray {
-        val json = ProductsFile.encode(store.observeAll().first(), dbVersion, clock())
+        val json = ProductsFile.encode(store.observeAll().first(), dbVersion, clock(), dishes?.export().orEmpty())
         val bytes = json.toByteArray(Charsets.UTF_8)
         return if (password != null && password.isNotEmpty()) ProductsCrypto.encrypt(bytes, password) else bytes
     }
@@ -58,6 +65,7 @@ class ProductsBackupService(private val store: ProductStore, private val dbVersi
             microFilled += Micro.ALL.count { MicroProfile.slot(match, it) != MicroProfile.slot(updated, it) }
             merged++
         }
-        return ImportReport.Done(added, merged, unchanged, decoded.skippedInvalid, microFilled)
+        val (dishesAdded, dishesSkipped) = dishes?.import(decoded.dishes) ?: (0 to decoded.dishes.size)
+        return ImportReport.Done(added, merged, unchanged, decoded.skippedInvalid, microFilled, dishesAdded, dishesSkipped + decoded.skippedDishes)
     }
 }

@@ -79,7 +79,7 @@ fun MicroAndBackupSection(vm: ProductsViewModel, ui: ProductsUiState) {
             OutlinedButton(onClick = { exportPassword = ""; exportDialog = true }, enabled = ui.busy == null, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Eksportuj bazę produktów") }
             OutlinedButton(onClick = { openDoc.launch(arrayOf("*/*")) }, enabled = ui.busy == null, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Importuj bazę produktów") }
             Text(
-                "Plik zawiera produkty (własne, z internetu, uzupełnione), wartości, źródło i pewność każdego mikroelementu oraz licencje danych " +
+                "Plik zawiera produkty (własne, z internetu, uzupełnione), Twoje dania i przepisy, wartości, źródło i pewność każdego mikroelementu oraz licencje danych " +
                     "(Open Food Facts: ODbL, USDA FoodData Central: domena publiczna). Import tylko dodaje i uzupełnia — istniejących danych lepszej jakości nie nadpisuje.",
                 style = MaterialTheme.typography.labelSmall
             )

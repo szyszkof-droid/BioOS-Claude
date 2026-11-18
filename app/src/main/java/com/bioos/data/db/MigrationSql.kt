@@ -261,6 +261,17 @@ object MigrationSql {
     )
 
     /** 21 → 22 (dziennik cyklu): nowa tabela `cycle_period`; istniejące dane nietknięte. Definicja identyczna z `22.json`. */
+    /** 27 → 28: przepisy = dania z opcjonalnymi krokami, czasem, notatkami, tagami, pochodzeniem, ulubionymi i „ostatnio użyte” (ta sama tabela `saved_dishes`). Definicje identyczne z `28.json`. */
+    val V27_TO_V28: List<String> = listOf(
+        "ALTER TABLE `saved_dishes` ADD COLUMN `steps` TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE `saved_dishes` ADD COLUMN `prepMinutes` INTEGER",
+        "ALTER TABLE `saved_dishes` ADD COLUMN `notes` TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE `saved_dishes` ADD COLUMN `tags` TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE `saved_dishes` ADD COLUMN `origin` TEXT NOT NULL DEFAULT 'MANUAL'",
+        "ALTER TABLE `saved_dishes` ADD COLUMN `favorite` INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE `saved_dishes` ADD COLUMN `lastUsedAtMs` INTEGER"
+    )
+
     /** 26 → 27: usunięto opcję „nie podaję” z płci — takie profile wracają do „nie wybrano” (NULL) i aplikacja wymusza wybór. Schemat bez zmian (identyczny z `27.json`). */
     val V26_TO_V27: List<String> = listOf(
         "UPDATE `user_profile` SET `sex` = NULL WHERE `sex` = 'UNDISCLOSED'"
