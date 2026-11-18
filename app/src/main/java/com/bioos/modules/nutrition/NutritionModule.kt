@@ -720,7 +720,10 @@ class NutritionModule : BioModule {
                             val microRows = remember(todayLogs, lowFlags, profile.sex, profile.ageYears) {
                                 com.bioos.domain.micro.MicroReport.today(todayLogs.map(com.bioos.data.micro.LogMicroMapper::toLogged), com.bioos.domain.nutrition.MicroNorms.DEFAULT, profile.sex, profile.ageYears, lowFlags)
                             }
-                            com.bioos.ui.nutrition.MicroTodayList(microRows, todayLogs.isNotEmpty(), profile.sex)
+                            val highlightPrefs = (LocalContext.current.applicationContext as com.bioos.BioOsApp).microHighlight
+                            val highlightVersion by highlightPrefs.version.collectAsState()
+                            val highlighted = remember(profile.sex, highlightVersion) { com.bioos.domain.micro.HighlightedMicros.resolve(profile.sex, profile.sex?.let { highlightPrefs.get(it) }) }
+                            com.bioos.ui.nutrition.MicroTodayList(microRows, todayLogs.isNotEmpty(), profile.sex, highlighted)
                         }
                     }
                 }

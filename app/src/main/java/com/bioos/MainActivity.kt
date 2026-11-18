@@ -435,6 +435,11 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository,
             }
         }
 
+        if (profile.sex != null) {
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            com.bioos.ui.nutrition.MicroHighlightSettings((context.applicationContext as BioOsApp).microHighlight, profile.sex!!)
+        }
+
         if (com.bioos.domain.cycle.CycleAvailability.availableFor(profile.sex)) {
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
             com.bioos.ui.cycle.CycleSection((context.applicationContext as BioOsApp).cycleRepository)

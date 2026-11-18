@@ -3,6 +3,23 @@ package com.bioos.ui.nutrition
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
+import com.bioos.domain.micro.HighlightedMicros
+import com.bioos.domain.micro.MicroChip
+import com.bioos.domain.micro.MicroSummary
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Card
@@ -51,28 +68,51 @@ fun rememberLowMicroFlags(dao: BioDao, todayKey: String, sex: Sex?, ageYears: In
     return state
 }
 
-private fun lowText(f: LowFlag) =
+internal fun lowText(f: LowFlag) =
     "Nisko od ${f.days} dni: średnio ${"%.0f".format(Locale.forLanguageTag("pl-PL"), f.averagePercent)}% normy" + (if (f.uncertain) " (dane niekompletne — może być więcej)" else "") + if (f.ai) " !" else ""
 
-/** Czytelna lista mikro na dziś (Dieta): wartość, % normy, „niekompletne”, „!” i flaga niskiego spożycia. */
+/** Mikroelementy dziś: domyślnie zwinięte — jeden wiersz podsumowania i chipy z % normy dla WYRÓŻNIONYCH składników; po rozwinięciu pełna lista (wyróżnione pogrubione, „ważne dla Ciebie”). Tylko informacja. */
 @Composable
-fun MicroTodayList(rows: List<MicroRow>, hasEntries: Boolean, sex: Sex?) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text("Mikroelementy dziś", style = MaterialTheme.typography.titleSmall)
-        if (!hasEntries) Text("Brak wpisów — nic do zsumowania.", style = MaterialTheme.typography.bodySmall)
-        rows.forEach { r ->
-            val color = if (r.low != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-            Text(microLine(r), style = MaterialTheme.typography.bodySmall, color = color)
-            r.low?.let { Text(lowText(it), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error) }
+fun MicroTodayList(rows: List<MicroRow>, hasEntries: Boolean, sex: Sex?, highlighted: Set<Micro> = emptySet()) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val summary = MicroSummary.build(rows, highlighted)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { expanded = !expanded },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Mikroelementy dziś", style = MaterialTheme.typography.titleSmall)
+                Text(if (hasEntries) summary.text else "brak wpisów", style = MaterialTheme.typography.bodySmall, color = if (summary.aiCount > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = if (expanded) "Zwiń" else "Rozwiń")
         }
-        Text(
-            "Norma: ${PolishNorms.SOURCE_SHORT}, dorośli — RDA/AI wg tabel źródła. „niekompletne” = któryś produkt nie ma tej wartości (suma i % to dolna granica), " +
-                "„!” = w sumie są szacunki AI.",
-            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        MicroNorms.DEFAULT.sexNote(sex)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (hasEntries && summary.chips.isNotEmpty()) {
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                summary.chips.forEach { c -> AssistChip(onClick = { expanded = true }, label = { Text(chipText(c), fontWeight = FontWeight.Bold) }) }
+            }
+        }
+        if (expanded) {
+            rows.forEach { r ->
+                val important = r.micro in highlighted
+                val color = if (r.low != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                Text(microLine(r), style = MaterialTheme.typography.bodySmall, color = color, fontWeight = if (important) FontWeight.Bold else FontWeight.Normal)
+                if (important) Text("ważne dla Ciebie", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                r.low?.let { Text(lowText(it), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error) }
+            }
+            Text(
+                "Norma: ${PolishNorms.SOURCE_SHORT}, dorośli — RDA/AI wg tabel źródła. „niekompletne” = któryś produkt nie ma tej wartości (suma i % to dolna granica), " +
+                    "„!” = w sumie są szacunki AI. ${HighlightedMicros.DISCLAIMER}",
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            MicroNorms.DEFAULT.sexNote(sex)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
     }
 }
+
+private fun chipText(c: MicroChip): String =
+    c.micro.label + " " + (c.percent?.let { "%.0f%%".format(Locale.forLanguageTag("pl-PL"), it) } ?: "—") + (if (c.incomplete) " (niekompl.)" else "") + if (c.ai) " !" else ""
 
 /** Karta do Check-inu: tylko składniki z flagą „nisko od 3 dni”. */
 @Composable

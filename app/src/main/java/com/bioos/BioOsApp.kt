@@ -84,6 +84,8 @@ class BioOsApp : Application() {
             onlineAllowed = { productSearch.enabled.value == true }
         )
     }
+    /** Własna lista wyróżnionych mikro (Ustawienia); tylko informacja, nie wpływa na obliczenia. */
+    val microHighlight: com.bioos.data.micro.SharedHighlightPrefs by lazy { com.bioos.data.micro.SharedHighlightPrefs(this) }
     val productsBackup: com.bioos.data.micro.ProductsBackupService by lazy {
         com.bioos.data.micro.ProductsBackupService(com.bioos.data.products.RoomProductStore(database.bioDao()), com.bioos.data.db.BIO_DB_VERSION)
     }
