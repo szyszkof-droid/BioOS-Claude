@@ -1,8 +1,6 @@
 package com.bioos
 
 import android.Manifest
-import android.content.ComponentName
-import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -24,7 +22,6 @@ import androidx.compose.material.icons.filled.BluetoothConnected
 import androidx.compose.material.icons.filled.BluetoothDisabled
 import androidx.compose.material.icons.automirrored.filled.BluetoothSearching
 import androidx.compose.material.icons.filled.FitnessCenter
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MonitorWeight
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Restaurant
@@ -199,20 +196,6 @@ fun BioOsMainApp(app: BioOsApp) {
                     Text("BIOGem PRO • H9: $hrLabel • ${if (steps.approximate) "~" else ""}${steps.stepsToday} kr.", style = MaterialTheme.typography.titleSmall)
                 },
                 actions = {
-                    IconButton(
-                        onClick = {
-                            runCatching {
-                                context.startActivity(Intent(Intent.ACTION_ASSIST).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK })
-                            }.onFailure {
-                                val bardIntent = Intent().apply {
-                                    component = ComponentName("com.google.android.apps.bard", "com.google.android.apps.bard.shellapp.BardEntryPointActivity")
-                                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                                }
-                                runCatching { context.startActivity(bardIntent) }
-                            }
-                        }
-                    ) { Icon(Icons.Default.Mic, contentDescription = "Gemini Voice") }
-
                     IconButton(
                         onClick = {
                             if (hr.status == SensorStatus.DISCONNECTED || hr.status == SensorStatus.ERROR) {
