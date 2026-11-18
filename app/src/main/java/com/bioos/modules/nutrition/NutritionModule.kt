@@ -412,16 +412,12 @@ class NutritionModule : BioModule {
                             val avgProt = last7Days.sumOf { (_, logs) -> logs.sumOf { it.proteinG } } / daysCount
                             val avgCarbs = last7Days.sumOf { (_, logs) -> logs.sumOf { it.carbsG } } / daysCount
                             val avgFat = last7Days.sumOf { (_, logs) -> logs.sumOf { it.fatG } } / daysCount
-                            val avgPot = last7Days.sumOf { (_, logs) -> logs.sumOf { it.potassiumMg } } / daysCount
-                            val avgMag = last7Days.sumOf { (_, logs) -> logs.sumOf { it.magnesiumMg } } / daysCount
-                            val avgZinc = last7Days.sumOf { (_, logs) -> logs.sumOf { it.zincMg.toDouble() } } / daysCount
-                            val avgSel = last7Days.sumOf { (_, logs) -> logs.sumOf { it.seleniumMcg } } / daysCount
                             val kcalDiff = avgKcal - targetKcal
 
                             Text("Bilans Tygodniowy (Srednia z ostatnich ${last7Days.size} dni vs Cel):", style = MaterialTheme.typography.titleSmall)
                             Text("Sr. Kalorie: $avgKcal / $targetKcal kcal (Bilans: ${if (kcalDiff >= 0) "+$kcalDiff" else "$kcalDiff"} kcal/dzien)", color = if (kcalDiff in -250..250) Color(0xFF4ADE80) else Color(0xFFFACC15))
                             Text("Sr. Makro: Bialko $avgProt/${targetProt}g | Wegle $avgCarbs/${targetCarbs}g | Tluszcze $avgFat/${targetFat}g")
-                            Text("Sr. Mikro: Potas $avgPot/3500mg | Magnez $avgMag/420mg | Cynk ${"%.1f".format(Locale.US, avgZinc)}/15mg | Selen $avgSel/55ug")
+                            Text("Mikro: patrz „Mikroelementy dziś” (normy ze źródła, z oznaczeniem braków danych).", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
@@ -597,7 +593,7 @@ class NutritionModule : BioModule {
                                         )
                                         EstimateHint()
                                         Text(
-                                            "Mikro: Potas ${res.potassiumMg}mg | Magnez ${res.magnesiumMg}mg | Cynk ${"%.1f".format(Locale.US, res.zincMg)}mg | Selen ${res.seleniumMcg}µg | Wit.D ${res.vitaminDIu}IU | Omega-3 ${res.omega3Mg}mg",
+                                            com.bioos.ui.nutrition.kitchenResultMicroLine(res),
                                             style = MaterialTheme.typography.bodySmall
                                         )
 
@@ -606,7 +602,7 @@ class NutritionModule : BioModule {
                                                 onClick = {
                                                     scope.launch {
                                                         dao.insertNutritionLog(
-                                                            NutritionLogEntity(
+                                                            com.bioos.core.ai.AiMicroFields.flag(NutritionLogEntity(
                                                                 dayKey = todayKey,
                                                                 timestampMs = System.currentTimeMillis(),
                                                                 mealDescription = "$extractedDishName ($extractedIngredients)",
@@ -624,7 +620,7 @@ class NutritionModule : BioModule {
                                                                 omega3Mg = res.omega3Mg,
                                                                 needsAiSync = false,
                                                                 estimateSource = res.estimateSource, estimateConfirmed = false
-                                                            )
+                                                            ), res.missingMicro)
                                                         )
                                                         extractedKitchenResult = null
                                                         statusMessage = "Dodano jako zjedzony posiłek: $extractedDishName (${res.calories} kcal)"
@@ -638,7 +634,7 @@ class NutritionModule : BioModule {
                                                     scope.launch {
                                                         val totG = extractedWeightG.toIntOrNull()?.coerceAtLeast(30) ?: res.totalWeightGrams
                                                         dao.insertSavedDish(
-                                                            SavedDishEntity(
+                                                            com.bioos.core.ai.AiMicroFields.flag(SavedDishEntity(
                                                                 dishName = extractedDishName.ifBlank { "Danie z kuchni" },
                                                                 ingredientsSummary = extractedIngredients,
                                                                 totalWeightGrams = totG,
@@ -651,8 +647,9 @@ class NutritionModule : BioModule {
                                                                 totalMagnesiumMg = res.magnesiumMg,
                                                                 totalZincMg = res.zincMg,
                                                                 totalSeleniumMcg = res.seleniumMcg,
+                                                                totalSodiumMg = res.sodiumMg, totalVitaminDIu = res.vitaminDIu, totalOmega3Mg = res.omega3Mg,
                                                                 estimateSource = res.estimateSource, estimateConfirmed = false
-                                                            )
+                                                            ), res.missingMicro)
                                                         )
                                                         extractedKitchenResult = null
                                                         statusMessage = "Zapisano w Moich Daniach: $extractedDishName (całość ${totG}g = ${res.calories} kcal)"
@@ -774,7 +771,7 @@ class NutritionModule : BioModule {
                                                     Text("${dm.slot}: ${dm.title}", style = MaterialTheme.typography.titleSmall, color = Color(0xFF4ADE80))
                                                     Text(dm.ingredients, style = MaterialTheme.typography.bodySmall)
                                                     Text("Propozycja AI — wartości orientacyjne (szacunek do potwierdzenia po dodaniu).", style = MaterialTheme.typography.labelSmall, color = Color(0xFFFACC15))
-                                                    Text("${dm.calories} kcal | B:${dm.proteinG}g W:${dm.carbsG}g T:${dm.fatG}g | K:${dm.potassiumMg}mg Mg:${dm.magnesiumMg}mg Zn:${"%.1f".format(Locale.US, dm.zincMg)}mg", style = MaterialTheme.typography.labelSmall, color = Color(0xFF60A5FA))
+                                                    Text("${dm.calories} kcal | B:${dm.proteinG}g W:${dm.carbsG}g T:${dm.fatG}g | ${com.bioos.ui.nutrition.menuMicroLine(dm)}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF60A5FA))
                                                 }
                                                 IconButton(onClick = {
                                                     if (isEditingThis) editingMenuIdx = null
@@ -984,7 +981,7 @@ class NutritionModule : BioModule {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(item.mealDescription, style = MaterialTheme.typography.bodyMedium)
-                                        Text("${item.calories} kcal | B:${item.proteinG}g W:${item.carbsG}g T:${item.fatG}g | K:${item.potassiumMg}mg Mg:${item.magnesiumMg}mg Zn:${"%.1f".format(Locale.US, item.zincMg)}mg Se:${item.seleniumMcg}ug", style = MaterialTheme.typography.bodySmall)
+                                        Text("${item.calories} kcal | B:${item.proteinG}g W:${item.carbsG}g T:${item.fatG}g | ${com.bioos.ui.nutrition.entryMicroLine(item)}", style = MaterialTheme.typography.bodySmall)
                                         EstimateStatus(
                                             source = item.estimateSource, confirmed = item.estimateConfirmed,
                                             kcal = item.calories, proteinG = item.proteinG, fatG = item.fatG, carbsG = item.carbsG,

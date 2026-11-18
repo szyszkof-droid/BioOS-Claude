@@ -586,7 +586,7 @@ class DefaultKitchenToolExecutor(
         val micro = if (s.mealsWithIncompleteMicro > 0) " W ${s.mealsWithIncompleteMicro} posiłkach mikro jest niekompletne." else ""
         return ToolResult.DaySumsResult(
             if (s.meals == 0) "Dziś nic jeszcze nie ma w dzienniku." else
-                "Dziś w dzienniku (${s.meals} wpisów): ${s.kcal} kcal, B ${s.proteinG} g, T ${s.fatG} g, W ${s.carbsG} g, błonnik ${s.fiberG} g.$micro$ai", s
+                "Dziś w dzienniku (${s.meals} wpisów): ${s.kcal} kcal, B ${s.proteinG} g, T ${s.fatG} g, W ${s.carbsG} g, błonnik ${s.fiberG} g${if (s.fiberIncomplete) " (niekompletne: brak danych w części wpisów)" else ""}.$micro$ai", s
         )
     }
 }

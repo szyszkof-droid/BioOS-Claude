@@ -38,6 +38,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import com.bioos.data.micro.LogMicroMapper
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -170,7 +171,8 @@ class DaoDiaryReader(private val dao: BioDao, private val clock: () -> Long = Sy
         return DaySums(
             kcal = logs.sumOf { it.calories }, proteinG = logs.sumOf { it.proteinG }, fatG = logs.sumOf { it.fatG }, carbsG = logs.sumOf { it.carbsG },
             fiberG = logs.sumOf { it.fiberG }, meals = logs.size, mealsWithIncompleteMicro = logs.count { it.microIncomplete },
-            unconfirmedMeals = logs.count { !it.estimateConfirmed }
+            unconfirmedMeals = logs.count { !it.estimateConfirmed },
+            fiberIncomplete = logs.any { LogMicroMapper.toLogged(it).isMissing(com.bioos.domain.micro.Micro.FIBER) }
         )
     }
 }

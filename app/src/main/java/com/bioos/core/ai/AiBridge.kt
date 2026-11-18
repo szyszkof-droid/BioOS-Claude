@@ -200,23 +200,7 @@ class AiBridge(private val providers: AiProviders = AiProviders()) {
                         if (!AiParsers.has(j, "totalWeightGrams")) error("Brak wagi dania")
                         val totG = AiParsers.extractNum(j, "totalWeightGrams", 0.0).roundToInt().coerceAtLeast(50)
                         val parsed = AiParsers.parseNutritionJsonOrNull(dayKey, dName, raw) ?: error("Brak pol")
-                        dao.insertSavedDish(
-                            SavedDishEntity(
-                                dishName = dName,
-                                ingredientsSummary = parsed.mealDescription,
-                                totalWeightGrams = totG,
-                                totalCalories = parsed.calories,
-                                totalProteinG = parsed.proteinG,
-                                totalFatG = parsed.fatG,
-                                totalCarbsG = parsed.carbsG,
-                                totalFiberG = parsed.fiberG,
-                                totalPotassiumMg = parsed.potassiumMg,
-                                totalMagnesiumMg = parsed.magnesiumMg,
-                                totalZincMg = parsed.zincMg,
-                                totalSeleniumMcg = parsed.seleniumMcg,
-                                estimateSource = EstimateSource.AI, estimateConfirmed = false
-                            )
-                        )
+                        dao.insertSavedDish(AiMicroFields.savedDishFrom(parsed, dName, totG))
                         KitchenTurnOutcome(
                             spoken.ifBlank { "Zapisano danie $dName. Całość waży $totG gramów i ma ${parsed.calories} kilokalorii." },
                             emptyList(),

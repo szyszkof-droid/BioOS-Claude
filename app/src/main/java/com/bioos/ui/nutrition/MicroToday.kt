@@ -138,3 +138,24 @@ fun MicroHintLine(dao: BioDao, todayKey: String, profile: com.bioos.domain.profi
     val hint = com.bioos.domain.micro.MicroHints.pick(low, com.bioos.domain.kitchen.ProfileExclusions.of(profile))
     if (hint != null) Text(hint.text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
+
+/** Mikro w jednej linii wpisu/posiłku: „brak danych”, gdy wartość nie jest znana (zapisane 0 NIE jest wartością). */
+fun entryMicroLine(e: com.bioos.data.db.NutritionLogEntity): String {
+    val l = com.bioos.data.micro.LogMicroMapper.toLogged(e)
+    fun v(m: Micro, value: String) = if (l.isMissing(m)) "brak danych" else value
+    return "K:${v(Micro.POTASSIUM, "${e.potassiumMg}mg")} Mg:${v(Micro.MAGNESIUM, "${e.magnesiumMg}mg")} " +
+        "Zn:${v(Micro.ZINC, "%.1fmg".format(Locale.US, e.zincMg))} Se:${v(Micro.SELENIUM, "${e.seleniumMcg}ug")}"
+}
+
+/** Mikro pozycji jadłospisu z AI: to, czego AI nie podało, jest „brak danych”. */
+fun menuMicroLine(dm: com.bioos.core.ai.GeneratedDayMeal): String {
+    fun v(m: Micro, value: String) = if (m in dm.missingMicro) "brak danych" else value
+    return "K:${v(Micro.POTASSIUM, "${dm.potassiumMg}mg")} Mg:${v(Micro.MAGNESIUM, "${dm.magnesiumMg}mg")} Zn:${v(Micro.ZINC, "%.1fmg".format(Locale.US, dm.zincMg))}"
+}
+
+/** Mikro z wyniku sesji kuchennej (AI): braki oznaczone. */
+fun kitchenResultMicroLine(r: com.bioos.core.ai.KitchenExtractionResult): String {
+    fun v(m: Micro, value: String) = if (m in r.missingMicro) "brak danych" else value
+    return "Mikro: Potas ${v(Micro.POTASSIUM, "${r.potassiumMg}mg")} | Magnez ${v(Micro.MAGNESIUM, "${r.magnesiumMg}mg")} | Cynk ${v(Micro.ZINC, "%.1fmg".format(Locale.US, r.zincMg))} | " +
+        "Selen ${v(Micro.SELENIUM, "${r.seleniumMcg}µg")} | Wit.D ${v(Micro.VITAMIN_D, "${r.vitaminDIu}IU")} | Omega-3 ${v(Micro.OMEGA3, "${r.omega3Mg}mg")}"
+}

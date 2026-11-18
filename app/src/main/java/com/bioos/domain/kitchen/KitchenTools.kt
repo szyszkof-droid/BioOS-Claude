@@ -94,7 +94,7 @@ interface DishWriter {
     suspend fun undoMeal(logId: Long): WriteOutcome
 }
 
-data class DaySums(val kcal: Int, val proteinG: Int, val fatG: Int, val carbsG: Int, val fiberG: Int, val meals: Int, val mealsWithIncompleteMicro: Int, val unconfirmedMeals: Int = 0)
+data class DaySums(val kcal: Int, val proteinG: Int, val fatG: Int, val carbsG: Int, val fiberG: Int, val meals: Int, val mealsWithIncompleteMicro: Int, val unconfirmedMeals: Int = 0, val fiberIncomplete: Boolean = false)
 
 interface DiaryReader {
     suspend fun today(): DaySums

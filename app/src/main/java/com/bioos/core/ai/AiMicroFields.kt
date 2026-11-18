@@ -32,4 +32,14 @@ object AiMicroFields {
 
     fun flag(e: SavedDishEntity, missing: Set<Micro>): SavedDishEntity =
         if (missing.isEmpty()) e else e.copy(microIncomplete = true, microMissing = missingColumn(MicroCodec.decodeSet(e.microMissing) + missing))
+
+    /** Danie zapisane z odpowiedzi AI (asystent głosowy): wszystkie dawne mikro i flagi „brak danych” przenoszone 1:1 z rozpoznanego wpisu. */
+    fun savedDishFrom(parsed: NutritionLogEntity, dishName: String, totalWeightGrams: Int): SavedDishEntity = SavedDishEntity(
+        dishName = dishName, ingredientsSummary = parsed.mealDescription, totalWeightGrams = totalWeightGrams,
+        totalCalories = parsed.calories, totalProteinG = parsed.proteinG, totalFatG = parsed.fatG, totalCarbsG = parsed.carbsG,
+        totalFiberG = parsed.fiberG, totalPotassiumMg = parsed.potassiumMg, totalMagnesiumMg = parsed.magnesiumMg, totalZincMg = parsed.zincMg,
+        totalSeleniumMcg = parsed.seleniumMcg, totalSodiumMg = parsed.sodiumMg, totalVitaminDIu = parsed.vitaminDIu, totalOmega3Mg = parsed.omega3Mg,
+        microIncomplete = parsed.microIncomplete, microMissing = parsed.microMissing,
+        estimateSource = com.bioos.domain.nutrition.EstimateSource.AI, estimateConfirmed = false
+    )
 }

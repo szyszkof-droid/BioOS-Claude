@@ -270,7 +270,7 @@ fun PersistentBgChatTestCard(
                                 val recentUserText = chatHistory.filter { it.role == "user" }.takeLast(3).joinToString(", ") { it.content }
                                 val res = aiBridge.extractCookingSessionWithAi(recentUserText, config.aiProvider, config.activeModelName(), apiKey, groqBackup) ?: run { busyAction = false; onStatusMessage(com.bioos.core.ai.AiMessages.INCOMPLETE); return@launch }
                                 dao.insertNutritionLog(
-                                    NutritionLogEntity(
+                                    com.bioos.core.ai.AiMicroFields.flag(NutritionLogEntity(
                                         dayKey = todayKey,
                                         timestampMs = System.currentTimeMillis(),
                                         mealDescription = "${res.suggestedDishName} (${res.cleanedIngredients})",
@@ -288,7 +288,7 @@ fun PersistentBgChatTestCard(
                                         omega3Mg = res.omega3Mg,
                                         needsAiSync = false,
                                         estimateSource = res.estimateSource, estimateConfirmed = false
-                                    )
+                                    ), res.missingMicro)
                                 )
                                 busyAction = false
                                 onStatusMessage("Dodano z czatu jako posiłek: ${res.suggestedDishName} (${res.calories} kcal)")
@@ -309,7 +309,7 @@ fun PersistentBgChatTestCard(
                                 val allChatText = chatHistory.joinToString("\n") { it.content }
                                 val res = aiBridge.extractCookingSessionWithAi(allChatText, config.aiProvider, config.activeModelName(), apiKey, groqBackup) ?: run { busyAction = false; onStatusMessage(com.bioos.core.ai.AiMessages.INCOMPLETE); return@launch }
                                 dao.insertSavedDish(
-                                    SavedDishEntity(
+                                    com.bioos.core.ai.AiMicroFields.flag(SavedDishEntity(
                                         dishName = res.suggestedDishName,
                                         ingredientsSummary = res.cleanedIngredients,
                                         totalWeightGrams = res.totalWeightGrams,
@@ -322,8 +322,9 @@ fun PersistentBgChatTestCard(
                                         totalMagnesiumMg = res.magnesiumMg,
                                         totalZincMg = res.zincMg,
                                         totalSeleniumMcg = res.seleniumMcg,
+                                        totalSodiumMg = res.sodiumMg, totalVitaminDIu = res.vitaminDIu, totalOmega3Mg = res.omega3Mg,
                                         estimateSource = res.estimateSource, estimateConfirmed = false
-                                    )
+                                    ), res.missingMicro)
                                 )
                                 busyAction = false
                                 onStatusMessage("Zapisano z czatu w Moich Daniach: ${res.suggestedDishName} (${res.totalWeightGrams}g = ${res.calories} kcal)")
