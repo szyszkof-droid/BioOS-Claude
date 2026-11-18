@@ -154,3 +154,14 @@ Przygotowanie: Wymieszaj składniki na gładkie ciasto. Smaż na patelni po 2-3 
         assertNotNull(by["cukier"])
     }
 }
+
+class LongPasteTest {
+    @Test fun `bardzo dlugi tekst - czyszczenie dziala, do AI idzie nie wiecej niz limit`() {
+        val long = buildString { repeat(600) { append("Krok $it: wymieszaj [[${it}](https://example.pl/$it)] składniki i smaż 2-3 minuty.\n") } }
+        assertTrue(long.length > RecipePrompts.MAX_TEXT)
+        val c = RecipeText.clean(long)
+        assertEquals("https://example.pl/0", c.sourceUrl)
+        assertFalse(c.text.contains("http"))
+        assertTrue(RecipePrompts.user(c.text).length <= RecipePrompts.MAX_TEXT + 40)
+    }
+}

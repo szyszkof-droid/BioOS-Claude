@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -48,6 +49,7 @@ import com.bioos.data.dishes.PortionSpec
 import com.bioos.data.dishes.RecipeImportResult
 import com.bioos.data.dishes.RecipeImportService
 import com.bioos.data.products.ProductRepository
+import com.bioos.domain.dishes.RecipePrompts
 import com.bioos.domain.dishes.DishCard
 import com.bioos.domain.dishes.DishFilter
 import com.bioos.domain.dishes.DishLibrary
@@ -298,18 +300,27 @@ private fun PasteRecipeScreen(deps: DishUiDeps, onDraft: (RecipeFormState) -> Un
     var text by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    // układ: nagłówek u góry, pole tekstu zajmuje resztę (ograniczona wysokość, własne przewijanie), przyciski przypięte u dołu — zawsze osiągalne, także z klawiaturą i bardzo długim tekstem
+    val tooLong = text.length > RecipePrompts.MAX_TEXT
+    Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Wklej tekst przepisu", style = MaterialTheme.typography.titleLarge)
-        Text(
-            "AI uporządkuje tekst w składniki z gramaturami, kroki i czas (do AI idzie wklejony tekst). Składniki dopasuję do bazy produktów — te z szacunków AI albo z internetu będą oznaczone „!”. " +
-                "Dostaniesz szkic do poprawki; niczego nie zapisuję bez Twojego potwierdzenia. Linki i zrzuty ekranu — później.",
+        if (text.isEmpty()) Text(
+            "AI uporządkuje tekst w składniki z gramaturami, kroki i czas (do AI idzie wklejony tekst bez linków). Ilości (gramy, ml, łyżki, szklanki) przelicza aplikacja z danych produktów; składniki z szacunków AI albo z internetu będą oznaczone „!”. " +
+                "Dostaniesz szkic do poprawki; niczego nie zapisuję bez Twojego potwierdzenia. Zrzuty ekranu — później.",
             style = MaterialTheme.typography.bodySmall
         )
-        OutlinedTextField(value = text, onValueChange = { text = it; error = null }, label = { Text("Tekst przepisu") }, modifier = Modifier.fillMaxWidth().heightIn(min = 200.dp), minLines = 8)
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(
+            value = text, onValueChange = { text = it; error = null }, label = { Text("Tekst przepisu") },
+            modifier = Modifier.fillMaxWidth().weight(1f).heightIn(min = 120.dp)
+        )
+        Text(
+            "${text.length} znaków" + if (tooLong) " — do AI pójdzie tylko pierwsze ${RecipePrompts.MAX_TEXT}; skróć tekst (np. bez komentarzy), żeby nie stracić kroków." else "",
+            style = MaterialTheme.typography.labelSmall, color = if (tooLong) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, maxLines = 4) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Button(
-                enabled = !busy, modifier = Modifier.heightIn(min = 48.dp),
+                enabled = !busy, modifier = Modifier.heightIn(min = 48.dp).weight(1f),
                 onClick = {
                     busy = true; error = null
                     scope.launch {
