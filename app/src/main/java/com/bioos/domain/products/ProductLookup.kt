@@ -33,8 +33,7 @@ object ProductLadder {
         val q = if (qualified) Qualifiers.parse(query) else Qualifiers.Query(null, emptySet())
         for (tier in localTiers) {
             var hits = ProductSearch.search(query, byTier[tier].orEmpty(), limit).filter { q.isEmpty || Qualifiers.satisfies(q, it.product) }
-            // zapytanie bez stanu („jajko”): surowy/bez stanu wygrywa z wersjami przetworzonymi (smażone, ugotowane…), jeśli taki jest w trafieniach
-            if (q.state == null && hits.any { Qualifiers.stateOf(it.product).let { st -> st == null || st == CookState.RAW } }) hits = hits.filter { Qualifiers.stateOf(it.product).let { st -> st == null || st == CookState.RAW } }
+            hits = Qualifiers.typical(query, hits) { it.product }
             if (hits.isNotEmpty()) return LadderHits(tier, hits)
         }
         return null

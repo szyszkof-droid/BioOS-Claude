@@ -56,4 +56,28 @@ object Qualifiers {
         if (q.fatPercents.isNotEmpty() && fatsOf(p).none { it in q.fatPercents }) return false
         return true
     }
+
+    private val EGG_PARTS = setOf("bialko", "zoltko")
+
+    /**
+     * Typowość: (a) „jajko/jajka” = całe jajko — białko i żółtko tylko gdy wpisane; (b) samo „woda” = zwykła woda (bez marki), nie woda marki;
+     * (c) zapytanie bez stanu: surowe/bez stanu przed przetworzonymi (smażone, ugotowane…). Zawęża listę tylko wtedy, gdy zostaje co najmniej jeden element.
+     */
+    fun <T> typical(query: String, items: List<T>, product: (T) -> ProductData): List<T> {
+        var list = items
+        val q = PolishText.tokens(query)
+        if (q.none { it in EGG_PARTS }) {
+            val whole = list.filter { x -> val t = PolishText.tokens(product(x).name); !(t.any { it.startsWith("jaj") } && t.any { it in EGG_PARTS }) }
+            if (whole.isNotEmpty()) list = whole
+        }
+        if (q.size == 1 && (q[0] == "woda" || q[0] == "wody")) {
+            val plain = list.filter { x -> val p = product(x); p.brand.isNullOrBlank() && PolishText.tokens(p.name).firstOrNull() == "woda" }
+            if (plain.isNotEmpty()) list = plain
+        }
+        if (parse(query).state == null) {
+            val raw = list.filter { x -> stateOf(product(x)).let { it == null || it == CookState.RAW } }
+            if (raw.isNotEmpty()) list = raw
+        }
+        return list
+    }
 }
