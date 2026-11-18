@@ -159,6 +159,24 @@ data class FdcResult(val products: List<ProductData>, val unmatched: List<UsdaRu
  * Identyfikatory składników USDA (numery z `nutrient.csv`): 1008 kcal, 1062 kJ, 1003 białko, 1004 tłuszcz, 1005 węglowodany, 1079 błonnik,
  * 1093 sód, 1092 potas, 1090 magnez, 1095 cynk, 1103 selen, 1110 witamina D (IU). Omega-3 nie jest importowane (w pliku jest rozbite na kwasy).
  */
+/** Miary domowe jednego produktu z pliku porcji USDA (gramy na 1 jednostkę). Objętości jednostek to definicje (1 cup = 236,588 ml itd.), nie dane odżywcze. */
+internal class Household {
+    var cup: Double? = null; var tbsp: Double? = null; var tsp: Double? = null; private var flOz: Double? = null; private var liter: Double? = null
+    fun offer(modifier: String, gramsPerUnit: Double) {
+        val m = modifier.lowercase()
+        when {
+            m == "cup" -> cup = cup ?: gramsPerUnit
+            m == "tbsp" || m == "tablespoon" -> tbsp = tbsp ?: gramsPerUnit
+            m == "tsp" || m == "teaspoon" -> tsp = tsp ?: gramsPerUnit
+            m == "fl oz" -> flOz = flOz ?: gramsPerUnit
+            m == "liter" -> liter = liter ?: gramsPerUnit
+        }
+    }
+    /** g/ml z pierwszej dostępnej miary (szklanka, łyżka, łyżeczka, fl oz, litr); null gdy plik nie ma żadnej. */
+    fun density(): Double? = cup?.let { it / ML_CUP } ?: tbsp?.let { it / ML_TBSP } ?: tsp?.let { it / ML_TSP } ?: flOz?.let { it / ML_FLOZ } ?: liter?.let { it / 1000.0 }
+    companion object { const val ML_CUP = 236.588; const val ML_TBSP = 14.7868; const val ML_TSP = 4.92892; const val ML_FLOZ = 29.5735 }
+}
+
 object FdcImporter {
     private const val KCAL = "1008"; private const val KJ = "1062"; private const val PROTEIN = "1003"; private const val FAT = "1004"
     private const val CARBS = "1005"; private const val FIBER = "1079"; private const val SODIUM = "1093"; private const val POTASSIUM = "1092"
@@ -203,6 +221,7 @@ object FdcImporter {
         }
         // 3. food_portion.csv (opcjonalny): domyślna waga jednej sztuki (gram_weight / amount) dla reguł z [UsdaRule.piece]
         val pieces = HashMap<String, Double>()
+        val household = HashMap<String, Household>()
         var ph: List<String>? = null
         for (line in portionLines) {
             if (line.isBlank()) continue
@@ -212,6 +231,8 @@ object FdcImporter {
             if (idI < 0 || mI < 0 || aI < 0 || gI < 0) throw IllegalArgumentException("food_portion.csv nie ma kolumn fdc_id/modifier/amount/gram_weight.")
             val id = f.getOrNull(idI) ?: continue
             val rule = idToRule[id] ?: continue
+            // miary domowe (szklanka, łyżka, łyżeczka) i gęstość — z TEGO SAMEGO pliku porcji, gramy na 1 jednostkę; brak w pliku = NULL
+            f.getOrNull(aI)?.toDoubleOrNull()?.takeIf { it > 0 }?.let { amt -> f.getOrNull(gI)?.toDoubleOrNull()?.takeIf { it > 0 }?.let { gr -> household.getOrPut(id) { Household() }.offer(f.getOrNull(mI)?.trim().orEmpty(), gr / amt) } }
             val piece = rule.piece ?: continue
             if (id in pieces) continue
             if (f.getOrNull(mI)?.trim()?.startsWith(piece, ignoreCase = true) != true) continue
@@ -241,7 +262,8 @@ object FdcImporter {
                 micro = extras,
                 name = rule.name, brand = null, barcode = null,
                 aliases = (rule.aliases + rule.description).distinct(), nutrients = n, source = ProductSource.USDA, confirmed = true,
-                pieceWeightG = pieceG, pieceWeightDefault = pieceG != null
+                pieceWeightG = pieceG, pieceWeightDefault = pieceG != null,
+                cupG = household[id]?.cup, tbspG = household[id]?.tbsp, tspG = household[id]?.tsp, densityGPerMl = household[id]?.density()
             )
         }
         val found = idToRule.values.toSet()

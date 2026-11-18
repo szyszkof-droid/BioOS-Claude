@@ -57,7 +57,12 @@ data class ProductData(
     /** true = waga sztuki to szacunek AI („ok. X g/szt (szacunek AI) !”) — do poprawy albo potwierdzenia jednym stuknięciem. */
     val pieceWeightAi: Boolean = false,
     /** Pochodzenie i wartości mikroelementów spoza kolumn produktu ([com.bioos.domain.micro.Micro.legacy] = false) oraz pochodzenie pozostałych. Pusta mapa = brak informacji (źródło wnioskujemy z [source]). */
-    val micro: Map<com.bioos.domain.micro.Micro, com.bioos.domain.micro.MicroEntry> = emptyMap()
+    val micro: Map<com.bioos.domain.micro.Micro, com.bioos.domain.micro.MicroEntry> = emptyMap(),
+    /** Miary domowe z pliku porcji USDA (gramy na 1 szklankę / łyżkę / łyżeczkę) i gęstość (g/ml) — NULL = brak danych (nie zgadujemy). Używane tylko do przeliczania ilości z przepisów. */
+    val cupG: Double? = null,
+    val tbspG: Double? = null,
+    val tspG: Double? = null,
+    val densityGPerMl: Double? = null
 ) {
     /** Szacunek AI jeszcze niepotwierdzony przez użytkownika — w UI oznaczany „!”. */
     val isUnconfirmedAiEstimate: Boolean get() = source == ProductSource.AI_ESTIMATE && !confirmed

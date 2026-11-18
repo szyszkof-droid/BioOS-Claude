@@ -13,6 +13,8 @@ import com.bioos.domain.dishes.RecipeMeta
 import com.bioos.domain.dishes.RecipeMetaCodec
 import com.bioos.domain.dishes.RecipeParse
 import com.bioos.domain.dishes.RecipeParser
+import com.bioos.domain.dishes.RecipeText
+import com.bioos.domain.dishes.QuantityResolver
 import com.bioos.domain.dishes.RecipePrompts
 import com.bioos.domain.kitchen.DraftStore
 import com.bioos.domain.kitchen.KitchenDraft
@@ -106,7 +108,7 @@ class DishLibraryService(private val store: DishLibraryStore) {
 // ---------------- wklejony tekst przepisu ----------------
 
 enum class LineStatus(val label: String) {
-    MATCHED("z bazy"), AI_ESTIMATE("szacunek AI !"), UNCONFIRMED("do potwierdzenia !"), UNKNOWN("nie znaleziono"), AMBIGUOUS("kilka pasujących"), EXCLUDED("wykluczony w profilu"), NO_AMOUNT("brak ilości")
+    MATCHED("z bazy"), AI_ESTIMATE("szacunek AI !"), UNCONFIRMED("do potwierdzenia !"), UNKNOWN("nie znaleziono"), AMBIGUOUS("kilka pasujących"), EXCLUDED("wykluczony w profilu"), NO_AMOUNT("brak ilości"), APPROX("przybliżone !")
 }
 
 /** Składnik po dopasowaniu do bazy produktów. [grams] = null → użytkownik musi uzupełnić; [candidates] = do wyboru przy niejednoznaczności. */
@@ -116,7 +118,9 @@ data class MatchedLine(
     val product: ProductData?,
     val status: LineStatus,
     val note: String? = null,
-    val candidates: List<ProductData> = emptyList()
+    val candidates: List<ProductData> = emptyList(),
+    /** „opcjonalnie” w przepisie: domyślnie poza sumami (przełącznik w formularzu). */
+    val optional: Boolean = false
 ) {
     /** Linia gotowa do zapisu: ma produkt z bazy i gramy. */
     val ready: Boolean get() = product != null && grams != null && grams > 0.0 && status != LineStatus.EXCLUDED
@@ -125,7 +129,7 @@ data class MatchedLine(
 
 /** Szkic importu do poprawki przez użytkownika; nic nie jest zapisane. */
 data class RecipeDraft(val recipe: ParsedRecipe, val lines: List<MatchedLine>) {
-    val problems: List<String> get() = lines.filter { !it.ready }.map { "${it.parsedName}: ${it.status.label}${it.note?.let { n -> " — $n" } ?: ""}" }
+    val problems: List<String> get() = lines.filter { !it.ready && !it.optional }.map { "${it.parsedName}: ${it.status.label}${it.note?.let { n -> " — $n" } ?: ""}" }
 }
 
 sealed class RecipeImportResult {
@@ -149,23 +153,32 @@ class MemoryDraftStore : DraftStore {
 class ExecutorIngredientMatcher(private val newExecutor: () -> Pair<KitchenToolExecutor, DraftStore>, private val products: suspend () -> List<ProductData>) : IngredientMatcher {
     override suspend fun match(p: ParsedIngredient): MatchedLine {
         val (executor, drafts) = newExecutor()
-        val noAmount = p.grams == null && p.pieces == null
-        // brak ilości: produkt rozpoznajemy tak samo (placeholder 100 g służy tylko do dopasowania, ilość zostaje pusta do uzupełnienia)
-        val qty = if (noAmount) Quantity(grams = 100.0) else Quantity(grams = p.grams, pieces = p.pieces)
+        val q = p.qty
+        val hasMeasure = p.grams == null && p.pieces == null && q.needsProduct
+        val noAmount = p.grams == null && p.pieces == null && !hasMeasure
+        // brak ilości albo miara domowa/ml: produkt rozpoznajemy tak samo (placeholder 100 g służy tylko do dopasowania; gramy liczy kod z danych produktu)
+        val qty = if (noAmount || hasMeasure) Quantity(grams = 100.0) else Quantity(grams = p.grams, pieces = p.pieces)
         val r = executor.execute(ToolCall.AddIngredient(p.name, qty))
         val line = drafts.load().ingredients.firstOrNull { it.productId != null }
         val product = line?.productId?.let { id -> products().firstOrNull { it.id == id } }
-        val grams = if (noAmount) null else line?.grams
+        val resolved = if (hasMeasure && product != null) QuantityResolver.grams(q, product) else null
+        val grams = when { noAmount -> null; hasMeasure -> resolved?.grams; else -> line?.grams }
+        val opt = p.optional
         return when {
             product != null -> {
                 val st = when { product.source == ProductSource.AI_ESTIMATE -> LineStatus.AI_ESTIMATE; !product.confirmed -> LineStatus.UNCONFIRMED; else -> LineStatus.MATCHED }
-                MatchedLine(p.name, grams, product, if (noAmount) LineStatus.NO_AMOUNT else st, if (noAmount) "brak ilości w tekście — uzupełnij gramy (produkt: ${product.displayName})" else null)
+                when {
+                    noAmount -> MatchedLine(p.name, null, product, LineStatus.NO_AMOUNT, "brak ilości w tekście — uzupełnij gramy (produkt: ${product.displayName})", optional = opt)
+                    resolved != null && resolved.warn -> MatchedLine(p.name, grams, product, if (st == LineStatus.MATCHED) LineStatus.APPROX else st, resolved.note, optional = opt)
+                    resolved != null -> MatchedLine(p.name, grams, product, st, resolved.note, optional = opt)
+                    else -> MatchedLine(p.name, grams, product, st, null, optional = opt)
+                }
             }
-            r is ToolResult.NeedPieceWeight -> MatchedLine(p.name, null, r.product, LineStatus.NO_AMOUNT, "podano sztuki, a nie znam wagi sztuki — wpisz gramy")
-            r is ToolResult.Ambiguous -> MatchedLine(p.name, p.grams, null, LineStatus.AMBIGUOUS, null, r.candidates)
-            r is ToolResult.AmbiguousOnline -> MatchedLine(p.name, p.grams, null, LineStatus.AMBIGUOUS, "z internetu, do potwierdzenia", r.candidates)
-            r is ToolResult.Excluded -> MatchedLine(p.name, p.grams, null, LineStatus.EXCLUDED, "wykluczenie: ${r.exclusion.term}")
-            else -> MatchedLine(p.name, p.grams, null, LineStatus.UNKNOWN, null)
+            r is ToolResult.NeedPieceWeight -> MatchedLine(p.name, null, r.product, LineStatus.NO_AMOUNT, "podano sztuki, a nie znam wagi sztuki — wpisz gramy", optional = opt)
+            r is ToolResult.Ambiguous -> MatchedLine(p.name, p.grams, null, LineStatus.AMBIGUOUS, null, r.candidates, opt)
+            r is ToolResult.AmbiguousOnline -> MatchedLine(p.name, p.grams, null, LineStatus.AMBIGUOUS, "z internetu, do potwierdzenia", r.candidates, opt)
+            r is ToolResult.Excluded -> MatchedLine(p.name, p.grams, null, LineStatus.EXCLUDED, "wykluczenie: ${r.exclusion.term}", optional = opt)
+            else -> MatchedLine(p.name, p.grams, null, LineStatus.UNKNOWN, null, optional = opt)
         }
     }
 }
@@ -178,13 +191,18 @@ class RecipeImportService(private val llm: KitchenLlm?, private val matcher: Ing
     suspend fun structure(text: String): RecipeImportResult {
         if (text.trim().length < 20) return RecipeImportResult.Failed("Wklej cały tekst przepisu (składniki i kroki).")
         val model = llm ?: return RecipeImportResult.Failed("Brak skonfigurowanego AI — ustaw dostawcę i model w Ustawieniach.")
+        // przypisy i linki markdown wycięte (model dostaje czysty tekst); pierwszy URL = źródło; „na ok. 8-10 sztuk” → porcje = dolna wartość (liczy kod)
+        val cleaned = RecipeText.clean(text)
         var reason = "nieznany błąd"
         repeat(2) { attempt ->
-            val raw = model.complete(RecipePrompts.SYSTEM, RecipePrompts.user(text)).getOrElse {
+            val raw = model.complete(RecipePrompts.SYSTEM, RecipePrompts.user(cleaned.text)).getOrElse {
                 return RecipeImportResult.Failed("Połączenie z AI nie powiodło się (${it.message ?: "błąd"}). Spróbuj ponownie.")
             }
             when (val p = RecipeParser.parse(raw)) {
-                is RecipeParse.Ok -> return RecipeImportResult.Draft(RecipeDraft(p.recipe, p.recipe.ingredients.map { matcher.match(it) }))
+                is RecipeParse.Ok -> {
+                    val recipe = p.recipe.copy(portions = RecipeText.portionsFrom(cleaned.text) ?: p.recipe.portions, source = cleaned.sourceUrl)
+                    return RecipeImportResult.Draft(RecipeDraft(recipe, recipe.ingredients.map { matcher.match(it) }))
+                }
                 is RecipeParse.Bad -> reason = p.reason
             }
         }
@@ -194,6 +212,6 @@ class RecipeImportService(private val llm: KitchenLlm?, private val matcher: Ing
     companion object {
         /** Spec do zapisu ze szkicu po poprawkach użytkownika: tylko gotowe składniki; reszta blokuje zapis (komunikat z listy [RecipeDraft.problems]). */
         fun specOf(name: String, portions: Int?, meta: RecipeMeta, lines: List<MatchedLine>): DishSpec =
-            DishSpec(name.trim(), lines.mapNotNull { it.ref() }, null, portions, meta.copy(origin = DishOrigin.PASTE))
+            DishSpec(name.trim(), lines.filter { !it.optional }.mapNotNull { it.ref() }, null, portions, meta.copy(origin = DishOrigin.PASTE))
     }
 }

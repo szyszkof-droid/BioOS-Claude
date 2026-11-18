@@ -118,3 +118,21 @@ class UsdaImportTest {
         assertEquals(0, r.unmatched.size)
     }
 }
+
+class UsdaHouseholdTest {
+    private fun res(name: String) = UsdaImportTest::class.java.getResourceAsStream("/fdc/$name")!!.bufferedReader(Charsets.UTF_8).lineSequence()
+
+    @Test fun `miary domowe i gestosc pochodza z pliku porcji, brak w pliku = null`() {
+        val r = FdcImporter.build(res("food.csv"), res("food_nutrient.csv"), portionLines = res("food_portion.csv"))
+        val withDensity = r.products.filter { it.densityGPerMl != null }
+        org.junit.Assert.assertTrue("brak produktów z gęstością", withDensity.size >= 5)
+        for (p in r.products) {
+            p.cupG?.let { org.junit.Assert.assertEquals(p.name, it / Household.ML_CUP, p.densityGPerMl!!, 1e-9) }
+            p.densityGPerMl?.let { org.junit.Assert.assertTrue("${p.name}: gęstość $it", it in 0.05..3.0) }
+        }
+        // woda: gęstość z litra/fl oz w pliku, ~1 g/ml
+        org.junit.Assert.assertEquals(1.0, r.products.first { it.name == "Woda" }.densityGPerMl!!, 0.05)
+        // produkt bez żadnej miary w pliku nie dostaje wymyślonej
+        org.junit.Assert.assertTrue(r.products.any { it.densityGPerMl == null })
+    }
+}

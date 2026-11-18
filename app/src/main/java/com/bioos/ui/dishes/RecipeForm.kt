@@ -19,6 +19,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,7 +53,9 @@ import com.bioos.domain.products.ProductSearch
 import kotlinx.coroutines.launch
 
 /** Składnik w formularzu: produkt z bazy (albo jeszcze nie wybrany) i gramy jako tekst. [note] = status dopasowania (np. „szacunek AI !”). */
-data class FormLine(val productId: Long?, val label: String, val grams: String, val note: String? = null, val warn: Boolean = false, val candidates: List<ProductData> = emptyList())
+data class FormLine(val productId: Long?, val label: String, val grams: String, val note: String? = null, val warn: Boolean = false, val candidates: List<ProductData> = emptyList(),
+    /** „opcjonalnie” w przepisie: [included] = false → poza sumami i zapisem (przełącznik). */
+    val optional: Boolean = false, val included: Boolean = true)
 
 /** Stan formularza dania/przepisu — ten sam dla dodawania ręcznego, edycji i szkicu z wklejonego tekstu albo z czatu. */
 data class RecipeFormState(
@@ -71,14 +74,17 @@ data class RecipeFormState(
     val needsLoad: Boolean = false,
     val cookedWeightG: Double? = null,
     val recipeMode: Boolean = false,
-    val banner: String? = null
+    val banner: String? = null,
+    /** Źródło przepisu (pierwszy link z wklejonego tekstu); zapisywane w notatkach jako „Źródło: …”. */
+    val source: String = ""
 ) {
     companion object {
         fun empty(recipeMode: Boolean) = RecipeFormState(null, recipeMode = recipeMode)
 
         fun from(c: DishCard) = RecipeFormState(
             editId = c.id, name = c.name, portions = c.portions?.toString().orEmpty(), minutes = c.prepMinutes?.toString().orEmpty(), tags = c.tags.joinToString(", "),
-            notes = c.notes, steps = c.steps.joinToString("\n"), origin = c.origin, ingredientsEditable = c.hasIngredients, needsLoad = c.hasIngredients, recipeMode = c.isRecipe
+            notes = c.notes.lines().filterNot { it.startsWith("Źródło: ") }.joinToString("\n"), source = c.notes.lines().firstOrNull { it.startsWith("Źródło: ") }?.removePrefix("Źródło: ").orEmpty(),
+            steps = c.steps.joinToString("\n"), origin = c.origin, ingredientsEditable = c.hasIngredients, needsLoad = c.hasIngredients, recipeMode = c.isRecipe
         )
 
         fun fromImport(d: RecipeDraft) = RecipeFormState(
@@ -88,9 +94,11 @@ data class RecipeFormState(
                 FormLine(
                     l.product?.id, l.product?.displayName ?: l.parsedName, l.grams?.let { fmt(it) }.orEmpty(),
                     note = if (l.status == LineStatus.MATCHED) null else listOfNotNull(l.status.label, l.note).joinToString(" — "),
-                    warn = l.status != LineStatus.MATCHED, candidates = l.candidates
+                    warn = l.status != LineStatus.MATCHED, candidates = l.candidates,
+                    optional = l.optional, included = !l.optional
                 )
             },
+            source = d.recipe.source.orEmpty(),
             banner = "Szkic z wklejonego tekstu — sprawdź składniki i gramatury. Niczego jeszcze nie zapisano."
         )
 
@@ -124,7 +132,7 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
         }
     }
 
-    fun refs(): List<IngredientRef> = st.lines.mapNotNull { l -> val g = l.grams.trim().replace(',', '.').toDoubleOrNull(); if (l.productId != null && g != null && g > 0.0) IngredientRef(l.productId, l.label, g) else null }
+    fun refs(): List<IngredientRef> = st.lines.filter { it.included }.mapNotNull { l -> val g = l.grams.trim().replace(',', '.').toDoubleOrNull(); if (l.productId != null && g != null && g > 0.0) IngredientRef(l.productId, l.label, g) else null }
     LaunchedEffect(st.lines) {
         val r = refs()
         preview = if (r.isEmpty()) null else when (val c = DishCalc.compute(DishDraft(st.name, deps.dishService.resolve(r), st.cookedWeightG, portions = st.portions.trim().toIntOrNull()?.takeIf { it > 0 }))) {
@@ -147,7 +155,8 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
         val minutes = st.minutes.trim().takeIf { it.isNotEmpty() }?.let { it.toIntOrNull()?.takeIf { m -> m in 1..1440 } ?: run { error = "Czas: minuty od 1 do 1440."; return } }
         val steps = RecipeMetaCodec.decodeSteps(st.steps)
         if (st.recipeMode && steps.isEmpty()) { error = "Przepis musi mieć co najmniej jeden krok."; return }
-        val meta = RecipeMeta(steps, minutes, st.notes, RecipeMetaCodec.parseTags(st.tags), st.origin)
+        val notesOut = (if (st.source.isNotBlank()) "Źródło: ${st.source.trim()}" + (if (st.notes.isNotBlank()) "\n" else "") else "") + st.notes
+        val meta = RecipeMeta(steps, minutes, notesOut, RecipeMetaCodec.parseTags(st.tags), st.origin)
         saving = true
         scope.launch {
             if (!st.ingredientsEditable && st.editId != null) {
@@ -156,7 +165,7 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
                     is LibraryResult.Rejected -> error = r.message
                 }
             } else {
-                val bad = st.lines.filter { l -> l.productId == null || l.grams.trim().replace(',', '.').toDoubleOrNull()?.let { it > 0.0 } != true }
+                val bad = st.lines.filter { it.included }.filter { l -> l.productId == null || l.grams.trim().replace(',', '.').toDoubleOrNull()?.let { it > 0.0 } != true }
                 if (st.lines.isEmpty()) error = "Dodaj co najmniej jeden składnik."
                 else if (bad.isNotEmpty()) error = "Uzupełnij produkt i gramy dla: ${bad.joinToString { it.label }}."
                 else when (val r = deps.dishService.saveDish(DishSpec(name, refs(), st.cookedWeightG, portions, meta), st.editId)) {
@@ -180,6 +189,7 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
             }
         }
         item { OutlinedTextField(st.tags, { st = st.copy(tags = it) }, label = { Text("Tagi (po przecinku)") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
+        if (st.source.isNotBlank() || st.origin == DishOrigin.PASTE) item { OutlinedTextField(st.source, { st = st.copy(source = it) }, label = { Text("Źródło (link)") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
 
         item { Text("Składniki", style = MaterialTheme.typography.titleMedium) }
         if (!st.ingredientsEditable) item { Text("To starsze danie z szacunków AI — składników nie da się edytować, ale możesz zmienić opis.", style = MaterialTheme.typography.bodySmall) }
@@ -190,6 +200,10 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(l.label, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
                         l.note?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = if (l.warn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
+                        if (l.optional) Row(verticalAlignment = Alignment.CenterVertically) {
+                            Switch(l.included, { v -> st = st.copy(lines = st.lines.mapIndexed { k, x -> if (k == i) x.copy(included = v) else x }) })
+                            Text("  opcjonalny — ${if (l.included) "wliczony do sum" else "poza sumami"}", style = MaterialTheme.typography.labelMedium)
+                        }
                         if (l.candidates.isNotEmpty() && l.productId == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             l.candidates.take(6).forEach { cand ->
                                 AssistChip(onClick = { scope.launch {

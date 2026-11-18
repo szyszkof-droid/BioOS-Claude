@@ -416,7 +416,12 @@ data class ProductEntity(
     /** v23: 1 = waga sztuki jest domyślna (z USDA), nie wpisana przez użytkownika. */
     @ColumnInfo(defaultValue = "0") val pieceWeightDefault: Boolean = false,
     /** v24: 1 = waga sztuki to szacunek AI. */
-    @ColumnInfo(defaultValue = "0") val pieceWeightAi: Boolean = false
+    @ColumnInfo(defaultValue = "0") val pieceWeightAi: Boolean = false,
+    /** v30: miary domowe z pliku porcji USDA (g na 1 szklankę / łyżkę / łyżeczkę) i gęstość g/ml; NULL = brak danych. */
+    val cupG: Double? = null,
+    val tbspG: Double? = null,
+    val tspG: Double? = null,
+    val densityGPerMl: Double? = null
 )
 
 

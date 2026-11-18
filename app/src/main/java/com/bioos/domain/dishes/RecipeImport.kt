@@ -3,7 +3,17 @@ package com.bioos.domain.dishes
 import org.json.JSONObject
 
 /** Składnik odczytany z wklejonego tekstu przepisu. Gramatura albo sztuki; null = w tekście nie podano (NIE zgadujemy). */
-data class ParsedIngredient(val name: String, val grams: Double?, val pieces: Double?)
+data class ParsedIngredient(
+    val name: String,
+    val grams: Double?,
+    val pieces: Double?,
+    /** Linia składnika dosłownie z tekstu — z niej KOD odczytuje ilość (gramy/ml/miary domowe); model tylko przepisuje. */
+    val text: String? = null,
+    /** Ilość odczytana kodem z [text] (miary, ml, szczypta, zakresy); pusta, gdy tekstu nie podano. */
+    val qty: LineQuantity = LineQuantity(),
+    /** „opcjonalnie” w tekście: domyślnie poza sumami, użytkownik może włączyć. */
+    val optional: Boolean = false
+)
 
 data class ParsedRecipe(
     val name: String,
@@ -11,7 +21,9 @@ data class ParsedRecipe(
     val prepMinutes: Int?,
     val ingredients: List<ParsedIngredient>,
     val steps: List<String>,
-    val tags: List<String>
+    val tags: List<String>,
+    /** Pierwszy adres URL z wklejonego tekstu (źródło przepisu). */
+    val source: String? = null
 )
 
 sealed class RecipeParse {
@@ -27,8 +39,9 @@ object RecipePrompts {
     const val MAX_TEXT = 8000
 
     const val SYSTEM = "Jesteś asystentem, który porządkuje wklejony tekst przepisu kulinarnego w strukturę. Zwracasz WYŁĄCZNIE jeden obiekt JSON, bez żadnego innego tekstu. " +
-        "Format: {\"nazwa\":\"...\",\"porcje\":liczba lub null,\"czas_min\":liczba lub null,\"skladniki\":[{\"nazwa\":\"...\",\"gramy\":liczba lub null,\"sztuki\":liczba lub null}],\"kroki\":[\"...\"],\"tagi\":[\"...\"]}. " +
+        "Format: {\"nazwa\":\"...\",\"porcje\":liczba lub null,\"czas_min\":liczba lub null,\"skladniki\":[{\"nazwa\":\"...\",\"tekst\":\"cała linia składnika dokładnie jak w tekście\",\"opcjonalny\":true lub false,\"gramy\":liczba lub null,\"sztuki\":liczba lub null}],\"kroki\":[\"...\"],\"tagi\":[\"...\"]}. " +
         "ZASADY: 1) Ilości przepisuj dokładnie z tekstu. Gdy podano gramy lub mililitry z wagą — wpisz gramy; gdy podano sztuki („2 jajka”) — wpisz sztuki (NIE przeliczaj na gramy). " +
+        "Pole „tekst” = cała linia składnika dokładnie tak, jak w przepisie (z ilością i jednostką) — ilości przelicza aplikacja, nie Ty; mililitry, łyżki i szklanki zostaw w „tekst” i NIE przeliczaj na gramy. „opcjonalny”=true tylko gdy w linii jest „opcjonalnie”. " +
         "Gdy ilości nie ma w tekście (np. „szczypta soli”, „do smaku”) — gramy i sztuki ustaw na null; NIE zgaduj gramatur. " +
         "2) NIGDY nie podawaj kalorii, białka, tłuszczu, węglowodanów ani mikroelementów. 3) Kroki: krótkie, po polsku, w kolejności z tekstu (3–20 kroków). " +
         "4) Pomiń komentarze, reklamy i rozmowy poboczne. 5) Tagi: 1–4 zwykłe słowa (np. „obiad”, „szybkie”), tylko jeśli wynikają z tekstu."
@@ -53,7 +66,14 @@ object RecipeParser {
             val n = j.optString("nazwa").trim().take(80)
             if (n.isEmpty()) continue
             fun num(key: String, max: Double): Double? = if (j.has(key) && !j.isNull(key)) j.optDouble(key, Double.NaN).takeIf { it.isFinite() && it > 0.0 && it <= max } else null
-            ingredients += ParsedIngredient(n, num("gramy", MAX_GRAMS), num("sztuki", MAX_PIECES))
+            val text = j.optString("tekst").trim().takeIf { it.isNotEmpty() }
+            val code = text?.let { QuantityParser.parse(it) } ?: LineQuantity()
+            // ilość: gramy/ml/miary z tekstu (kod) mają pierwszeństwo przed polami modelu; model jest zapasem, gdy kod niczego nie znalazł
+            var grams = num("gramy", MAX_GRAMS); var pieces = num("sztuki", MAX_PIECES)
+            if (code.grams != null) { grams = code.grams.takeIf { it <= MAX_GRAMS }; pieces = null }
+            else if (code.needsProduct) { grams = null; pieces = null }
+            else if (code.pieces != null && grams == null && pieces == null) pieces = code.pieces.takeIf { it <= MAX_PIECES }
+            ingredients += ParsedIngredient(n, grams, pieces, text, code, optional = code.optional || j.optBoolean("opcjonalny", false))
         }
         if (ingredients.isEmpty()) return RecipeParse.Bad("brak składników")
         val stepsArr = o.optJSONArray("kroki")
