@@ -559,6 +559,12 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
     „nie podaję” = NIŻSZA z norm obu płci (zmiana względem wcześniejszego „wyższa”); omega-3 bez normy (źródło nie podaje sumy w mg); ciąża/karmienie pominięte. Flaga „nisko od 3 dni”: każdy z 3 ostatnich pełnych dni < 70% normy (`LowIntakeParams`).
     `StarterRefresh`: po aktualizacji ponowny import bazy startowej USDA, jeśli była zaimportowana (idempotentny, znacznik wersji w SharedPreferences, brak sieci = ponowienie przy następnym starcie).
 
+36. HIERARCHIA PRIORYTETÓW dla jadłospisów, posiłków i sugestii (AI i kod; tekst w `PlanningPriorities`, pilnuje go test migawkowy `PromptPrioritiesTest`): 1) cel kalorii (`AdaptiveCalories`), 2) białko, potem tłuszcz i węglowodany w zakresach,
+    3) wykluczenia, preferencje i prostota (3–6 składników, do 30 min, polskie sklepy), 4) błonnik i woda, 5) mikro TYLKO jako miękka podpowiedź — nigdy cel ani warunek. Mikroelementy są dodatkiem, nigdy ograniczeniem.
+    Zasady: (a) prompty (propozycja posiłku, jadłospis dnia, Trener AI, Kuchnia) nie zawierają poleceń typu „pokryj normy mikro”/„uzupełnij niedobory” i niosą zakaz optymalizacji mikro; payload do AI i lista „co idzie do AI” nie zawierają sum mikro;
+    (b) mikro mogą dać NAJWYŻEJ jedną krótką podpowiedź (`MicroHints`, liczoną w KODZIE, model jej nie widzi): tylko dla składnika „nisko od 3 dni” (bez flag „niepewne”), nazwa składnika + 1–2 zwykłe produkty z krótkiej listy, bez produktów z wykluczeń,
+    dopisywana pod wynikiem, bez zmiany kalorii, makro i reszty posiłku; (c) żadnych suplementów poza opcjonalną kreatyną; (d) bez wątróbki, podrobów i egzotyki ze względu na mikro. Generatory offline nie przyjmują wartości mikro (test `OfflineMenuIndependenceTest`).
+
 ## ANDROID 16 (SDK 36) — przegląd zmian zachowania pod nasze funkcje
 - Alarmy: bez zmian względem 14/15 (zgoda „Alarmy i przypomnienia” domyślnie cofnięta; flow z `canScheduleExactAlarms`). Receiver alarmu tylko pokazuje powiadomienie
   (nie startuje serwisu), więc ograniczenia startu FGS z tła nas nie dotyczą. NIEPEWNE: kwoty JobScheduler w 16 mogą opóźniać zapasowe zadanie WorkManager (stąd alarm jest ścieżką główną).

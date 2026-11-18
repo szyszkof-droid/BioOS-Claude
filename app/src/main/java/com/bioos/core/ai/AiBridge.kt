@@ -328,16 +328,15 @@ class AiBridge(private val providers: AiProviders = AiProviders()) {
 
     suspend fun suggestSmartMealWithAi(
         remKcal: Int, remProt: Int, remCarbs: Int, remFat: Int,
-        remPotMg: Int, remMagMg: Int, remZincMg: Float, remSelMcg: Int,
         eatenTodayList: List<String>,
         provider: AiProvider, model: String, apiKey: String, backupGroqKey: String
     ): String = withContext(Dispatchers.IO) {
         val prompt = AiPrompts.smartMealPrompt(
-            eatenTodayList.joinToString(", ").ifBlank { "nic" }, remKcal, remProt, remCarbs, remFat, remPotMg, remMagMg, remZincMg, remSelMcg
+            eatenTodayList.joinToString(", ").ifBlank { "nic" }, remKcal, remProt, remCarbs, remFat
         )
         val res = providers.callWithGroqBackup(provider, model, apiKey, backupGroqKey, AiPrompts.SMART_MEAL_SYSTEM, prompt, forceJson = false)
         return@withContext res.getOrElse {
-            OfflineMeals.suggestPolishStoreMealOffline(remKcal, remProt, remCarbs, remPotMg, remMagMg, remZincMg, remSelMcg)
+            OfflineMeals.suggestPolishStoreMealOffline(remKcal, remProt, remCarbs)
         }
     }
 

@@ -72,9 +72,6 @@ object AiPayloadBuilder {
             root.put("nutritionToday", JSONObject().apply {
                 put("eatenKcal", todayMeals.sumOf { it.calories }); put("eatenProteinG", todayMeals.sumOf { it.proteinG })
                 put("eatenCarbsG", todayMeals.sumOf { it.carbsG }); put("eatenFatG", todayMeals.sumOf { it.fatG })
-                put("eatenPotassiumMg", todayMeals.sumOf { it.potassiumMg }); put("eatenMagnesiumMg", todayMeals.sumOf { it.magnesiumMg })
-                put("eatenZincMg", (todayMeals.sumOf { it.zincMg.toDouble() } * 10.0).roundToInt() / 10.0)
-                put("eatenSeleniumMcg", todayMeals.sumOf { it.seleniumMcg })
             })
 
             val sessionsArray = JSONArray()

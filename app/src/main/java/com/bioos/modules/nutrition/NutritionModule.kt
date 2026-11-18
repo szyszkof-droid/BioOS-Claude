@@ -296,10 +296,6 @@ class NutritionModule : BioModule {
         val remProt = (targetProt - eatenProt).coerceAtLeast(0)
         val remCarbs = (targetCarbs - eatenCarbs).coerceAtLeast(0)
         val remFat = (targetFat - eatenFat).coerceAtLeast(0)
-        val remPot = (3500 - eatenPot).coerceAtLeast(0)
-        val remMag = (420 - eatenMag).coerceAtLeast(0)
-        val remZinc = (15f - eatenZinc).coerceAtLeast(0f)
-        val remSel = (55 - eatenSel).coerceAtLeast(0)
 
         val groupedByDay = remember(allHistoryLogs) {
             allHistoryLogs.groupBy { it.dayKey }.toList().sortedByDescending { it.first }
@@ -763,6 +759,8 @@ class NutritionModule : BioModule {
                                 enabled = !loadingFullMenu, modifier = Modifier.fillMaxWidth()
                             ) { Text(if (loadingFullMenu) "AI uklada pelne menu na caly dzien..." else "Wygeneruj menu na caly dzien (${if (isVegeMode) "Wege" else "Miesny"})") }
 
+                            if (generatedMenu != null) com.bioos.ui.nutrition.MicroHintLine(dao, todayKey, profile, todayLogs.size)
+
                             generatedMenu?.let { menu ->
                                 menu.meals.forEachIndexed { idx, dm ->
                                     val isEditingThis = editingMenuIdx == idx
@@ -927,7 +925,7 @@ class NutritionModule : BioModule {
                                 val apiKey = configRepo.getApiKey(config.aiProvider)
                                 val groqBackup = configRepo.getApiKey(AiProvider.GROQ)
                                 mealSuggestion = aiBridge.suggestSmartMealWithAi(
-                                    remKcal, remProt, remCarbs, remFat, remPot, remMag, remZinc, remSel,
+                                    remKcal, remProt, remCarbs, remFat,
                                     todayLogs.map { it.mealDescription }, config.aiProvider, config.activeModelName(), apiKey, groqBackup
                                 )
                                 loadingSuggestion = false
@@ -941,6 +939,7 @@ class NutritionModule : BioModule {
                             Text(mealSuggestion, modifier = Modifier.padding(10.dp), style = MaterialTheme.typography.bodySmall)
                         }
                     }
+                    com.bioos.ui.nutrition.MicroHintLine(dao, todayKey, profile, todayLogs.size)
 
                     if (statusMessage.isNotEmpty()) {
                         Spacer(Modifier.height(4.dp))

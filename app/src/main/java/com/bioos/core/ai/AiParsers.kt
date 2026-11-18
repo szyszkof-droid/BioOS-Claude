@@ -150,10 +150,10 @@ object AiParsers {
                     proteinG = extractNum(m, "proteinG", 35.0).roundToInt(),
                     fatG = extractNum(m, "fatG", 18.0).roundToInt(),
                     carbsG = extractNum(m, "carbsG", 65.0).roundToInt(),
-                    potassiumMg = extractNum(m, "potassiumMg", 800.0).roundToInt(),
-                    magnesiumMg = extractNum(m, "magnesiumMg", 100.0).roundToInt(),
-                    zincMg = extractNum(m, "zincMg", 3.5).toFloat(),
-                    seleniumMcg = extractNum(m, "seleniumMcg", 20.0).roundToInt()
+                    potassiumMg = extractNum(m, "potassiumMg", 0.0).roundToInt(),
+                    magnesiumMg = extractNum(m, "magnesiumMg", 0.0).roundToInt(),
+                    zincMg = extractNum(m, "zincMg", 0.0).toFloat(),
+                    seleniumMcg = extractNum(m, "seleniumMcg", 0.0).roundToInt()
                 )
             )
         }

@@ -90,3 +90,11 @@ fun LowMicroCard(low: Map<Micro, LowFlag>, sex: Sex?) {
         }
     }
 }
+
+/** Jedna miękka podpowiedź mikro pod propozycją posiłku/jadłospisu (liczona w kodzie; model jej nie widzi). Tylko gdy składnik jest „nisko od 3 dni” i nie łamie wykluczeń. */
+@Composable
+fun MicroHintLine(dao: BioDao, todayKey: String, profile: com.bioos.domain.profile.UserProfile, refreshKey: Any?) {
+    val low = rememberLowMicroFlags(dao, todayKey, profile.sex, profile.ageYears, refreshKey)
+    val hint = com.bioos.domain.micro.MicroHints.pick(low, com.bioos.domain.kitchen.ProfileExclusions.of(profile))
+    if (hint != null) Text(hint.text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}

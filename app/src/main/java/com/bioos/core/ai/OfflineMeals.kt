@@ -191,27 +191,30 @@ object OfflineMeals {
         return entry to totalEstimatedGrams.coerceAtLeast(100)
     }
 
-    fun suggestPolishStoreMealOffline(
-        remKcal: Int, remProt: Int, remCarbs: Int, remPotMg: Int, remMagMg: Int, remZincMg: Float, remSeleniumMcg: Int
-    ): String {
-        return when {
-            remZincMg >= 5f || remProt >= 35 ->
-                "OPCJA 1 (Obiad wytrawny — Cynk, Selen, Potas i Bialko):\n" +
+    /**
+     * Propozycja offline WYŁĄCZNIE z kalorii i makro (białko decyduje o wariancie). Mikroelementy nie są tu ani celem, ani warunkiem —
+     * funkcja nie przyjmuje żadnych wartości mikro. Opcjonalną miękką podpowiedź ([hint], z [com.bioos.domain.micro.MicroHints]) dopisujemy na końcu, bez zmiany reszty.
+     */
+    fun suggestPolishStoreMealOffline(remKcal: Int, remProt: Int, remCarbs: Int, hint: com.bioos.domain.micro.MicroHint? = null): String {
+        val base = when {
+            remProt >= 35 ->
+                "OPCJA 1 (Obiad wytrawny — Bialko):\n" +
                     "• 180g chudej wolowiny lub piersi z indyka/kurczaka (usmazone na 5g oliwy)\n" +
                     "• 250g pieczonych lub gotowanych ziemniakow + 150g brokulow / ogorka kiszonego\n" +
-                    "-> ~540 kcal | 44g B | 48g W | 14g T | ~1450mg Potasu | ~6.5mg Cynku | ~35ug Selenu.\n\n" +
-                    "OPCJA 2 (Posilek na slodko — Magnez, Bialko i Selen):\n" +
+                    "-> ~540 kcal | 44g B | 48g W | 14g T.\n\n" +
+                    "OPCJA 2 (Posilek na slodko — Bialko):\n" +
                     "• 150g skyru naturalnego + 100g twarogu + 70g platkow owsianych\n" +
-                    "• 1 banan + 20g pestek dyni + 2 orzechy brazylijskie + lyzeczka kakao\n" +
-                    "-> ~640 kcal | 44g B | 78g W | 16g T | ~1150mg Potasu | ~260mg Magnezu | ~65ug Selenu."
+                    "• 1 banan + lyzeczka kakao\n" +
+                    "-> ~640 kcal | 44g B | 78g W | 16g T."
             else ->
                 "OPCJA 1 (Szybka kolacja — Jajka i Pieczywo Zytnie):\n" +
                     "• Jajecznica z 3 jajek na masle ze szczypiorkiem + 2 kromki chleba zytniego razowego + 200g pomidorow\n" +
-                    "-> ~460 kcal | 26g B | 38g W | 21g T | ~680mg Potasu | ~3.2mg Cynku | ~55ug Selenu.\n\n" +
+                    "-> ~460 kcal | 26g B | 38g W | 21g T.\n\n" +
                     "OPCJA 2 (Szybki serek wiejski z dodatkami):\n" +
-                    "• 200g serka wiejskiego + 1 kromka chleba zytniego + 20g pestek dyni + pomidor\n" +
-                    "-> ~410 kcal | 30g B | 24g W | 20g T | ~550mg Potasu | ~160mg Magnezu | ~3.5mg Cynku."
+                    "• 200g serka wiejskiego + 1 kromka chleba zytniego + pomidor\n" +
+                    "-> ~410 kcal | 30g B | 24g W | 20g T."
         }
+        return if (hint == null) base else base + "\n\n" + hint.text
     }
 
     fun buildOfflineFullDayMenu(targetKcal: Int, isVegetarian: Boolean): GeneratedFullDayMenu {

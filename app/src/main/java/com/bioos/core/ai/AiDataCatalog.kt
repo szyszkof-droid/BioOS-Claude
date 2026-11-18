@@ -19,7 +19,7 @@ object AiDataCatalog {
         "bodyMeasurements" to listOf("date", "obwody w cm (średnie z 2 odczytów) dla zmierzonych miejsc — ostatnie 5 pomiarów"),
         "recentWeights" to listOf("date", "weightKg — ostatnie 7 wpisów"),
         "morningReadiness" to listOf("date", "rmssdMs", "restingBpm", "sleepHours", "readiness1to10 — ostatnie 7 dni"),
-        "nutritionToday" to listOf("sumy dzisiaj: kcal, białko, węglowodany, tłuszcze, potas, magnez, cynk, selen"),
+        "nutritionToday" to listOf("sumy dzisiaj: kcal, białko, węglowodany, tłuszcze (mikroelementy nie są wysyłane)"),
         "recentSessions" to listOf(
             "sessionId", "type", "startedAt",
             "trening siłowy: exercise, weightKg, reps, rir, restSec, peakBpm, hrr60DropBpm",
@@ -58,7 +58,7 @@ object AiDataCatalog {
             listOf(
                 "Wklejony przepis.",
                 "Jadłospis: cel kcal i makro, tryb wegetariański/mięsny.",
-                "Propozycja posiłku: lista tego, co dziś zjedzono (opisy), oraz braki do celu (kcal, makro, potas, magnez, cynk, selen)."
+                "Propozycja posiłku: lista tego, co dziś zjedzono (opisy), oraz braki do celu (kcal, makro; bez mikroelementów)."
             )
         ),
         AiDataFeature(

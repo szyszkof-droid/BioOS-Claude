@@ -49,6 +49,7 @@ object KitchenPrompts {
         appendLine("7. „Co jeśli X zamiast Y” = narzędzie podmien_skladnik (zastosuj tylko, gdy użytkownik zdecydował). Różnicę liczy aplikacja.")
         appendLine("8. Gdy użytkownik poda wagę jednej sztuki („jedno jajko to 55 g”), zapisz ją narzędziem ustaw_wage_sztuki.")
         appendLine("9. Twoja odpowiedź z tej fazy zostanie zastąpiona odpowiedzią po wykonaniu narzędzi, gdy jakieś narzędzie zostanie użyte — nie opisuj wyniku z góry. Gdy narzędzi nie ma (np. pytanie bez zmian), odpowiedz krótko w polu reply.")
+        appendLine("10. ${com.bioos.domain.micro.PlanningPriorities.TEXT}")
         if (exclusions.isNotEmpty()) {
             appendLine()
             appendLine("WYKLUCZENIA użytkownika (nie proponuj tych produktów; aplikacja i tak je blokuje): " + exclusions.joinToString("; ") { "${it.kind}: ${it.term}" } + ".")

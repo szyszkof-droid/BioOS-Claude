@@ -63,7 +63,8 @@ object AiPrompts {
         "Priorytety: 1. Zdrowie ukladu krazenia (RHR, R-R, Strefa 2, HRR60), " +
         "2. Ochrona stawow kolanowych (zakaz glebokich przysiadow ze sztanga, hack-przysiadow i wykrokow; preferuj RDL, Hip Thrust, uginanie nog lezac), " +
         "3. Czysta masa miesniowa bez zalewania tluszczem (waga vs pas, klatka, biceps), " +
-        "4. Praktyczna dieta z kontrola potasu, magnezu, cynku i selenu. Podawaj konkretne liczby."
+        "4. Praktyczna dieta: kalorie i bialko zgodnie z celem; mikroelementy NIE sa celem. " +
+        "${com.bioos.domain.micro.PlanningPriorities.TEXT}"
 
     fun approvedPayloadPrompt(approvedJsonPreview: String, userQuestion: String) =
         "ZATWIERDZONE DANE (JSON):\n$approvedJsonPreview\n\nZADANIE:\n$userQuestion"
@@ -94,13 +95,12 @@ object AiPrompts {
     // ---------- propozycja posiłku ----------
     const val SMART_MEAL_SYSTEM = "Jestes polskim szefem kuchni i dietetykiem sportowym. " +
         "Uloz 2 proste, normalne, smaczne kulinarnie propozycje posilkow (Opcja 1: na slono/cieplo, Opcja 2: szybka przekaska/kolacja) z ogolnodostepnych w Polsce produktow. " +
-        "NIGDY nie lacz dziwnych skladnikow (np. nie mieszaj miesa z platkami owsianymi!). Podaj dokladne gramatury i podsumowanie kcal, B, W, T oraz potasu, magnezu, cynku i selenu."
+        "NIGDY nie lacz dziwnych skladnikow (np. nie mieszaj miesa z platkami owsianymi!). Podaj dokladne gramatury oraz orientacyjne kcal, B, W, T (liczby tylko ogolne, aplikacja je przeliczy). " +
+        "Posilki maja miec 3-6 skladnikow i mniej niz 30 minut przygotowania. ${com.bioos.domain.micro.PlanningPriorities.TEXT}"
 
-    fun smartMealPrompt(
-        eatenToday: String, remKcal: Int, remProt: Int, remCarbs: Int, remFat: Int, remPotMg: Int, remMagMg: Int, remZincMg: Float, remSelMcg: Int
-    ) = "Dzisiaj zjedzono juz: $eatenToday.\n" +
-        "Brakuje dzisiaj do celu: ok. $remKcal kcal, ${remProt}g bialka, ${remCarbs}g weglowodanow, ${remFat}g tluszczu, ${remPotMg}mg potasu, ${remMagMg}mg magnezu, ${"%.1f".format(Locale.US, remZincMg)}mg cynku, ${remSelMcg}ug selenu.\n" +
-        "Zaproponuj 2 smaczne posilki uzupelniajace te braki."
+    fun smartMealPrompt(eatenToday: String, remKcal: Int, remProt: Int, remCarbs: Int, remFat: Int) = "Dzisiaj zjedzono juz: $eatenToday.\n" +
+        "Do celu zostalo dzisiaj: ok. $remKcal kcal, ${remProt}g bialka, ${remCarbs}g weglowodanow, ${remFat}g tluszczu.\n" +
+        "Zaproponuj 2 smaczne, proste posilki, ktore mieszcza sie w tych kcal i makro."
 
     // ---------- jadłospis na cały dzień ----------
     fun fullDayMenuModeLabel(isVegetarian: Boolean) =
@@ -108,9 +108,9 @@ object AiPrompts {
 
     fun fullDayMenuSystem(modeLabel: String): String =
         "Jestes polskim dietetykiem sportowym. Wygeneruj kompletny jadlospis na caly dzien (4 posilki: Sniadanie, Obiad, Posilek potreningowy, Kolacja) w trybie: $modeLabel. " +
-            "Posilki musza byc normalne, smaczne kulinarnie (nie mieszaj miesa z owsianka!), proste do zrobienia w 10-15 minut i bogate w potas, magnez, cynk oraz selen (bez podawania norm w mg/ug - normy zalezne od plci i wieku liczy aplikacja). " +
+            "Posilki musza byc normalne, smaczne kulinarnie (nie mieszaj miesa z owsianka!), proste do zrobienia w 10-15 minut, z 3-6 skladnikow z polskich sklepow. ${com.bioos.domain.micro.PlanningPriorities.TEXT} " +
             "Zwroc WYLACZNIE czysty obiekt JSON z polami: " +
-            "'shoppingList' (string z krotka lista zakupow na caly dzien) oraz 'meals' (tablica 4 obiektow, kazdy ma pola: slot, title, ingredients, calories, proteinG, fatG, carbsG, potassiumMg, magnesiumMg, zincMg, seleniumMcg)."
+            "'shoppingList' (string z krotka lista zakupow na caly dzien) oraz 'meals' (tablica 4 obiektow, kazdy ma pola: slot, title, ingredients, calories, proteinG, fatG, carbsG)."
 
     fun fullDayMenuPrompt(modeLabel: String, targetKcal: Int, targetProt: Int, targetCarbs: Int, targetFat: Int) =
         "Uloz jadlospis na caly dzien ($modeLabel) o sumie ok. $targetKcal kcal, ${targetProt}g bialka, ${targetCarbs}g weglowodanow i ${targetFat}g tluszczu. Zwroc JSON."
