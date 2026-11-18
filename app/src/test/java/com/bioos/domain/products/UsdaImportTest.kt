@@ -87,11 +87,11 @@ class UsdaImportTest {
     @Test fun `waga sztuki z pliku porcji - jajko, banan, zabek czosnku, oznaczona jako domyslna`() {
         val r = FdcImporter.build(res("food.csv"), res("food_nutrient.csv"), portionLines = res("food_portion.csv"))
         fun p(prefix: String) = r.products.first { it.name.startsWith(prefix) }
-        assertEquals(50.0, p("Jajko kurze").pieceWeightG!!, 0.0)          // „large” = 50 g w pliku USDA
+        assertEquals(50.0, p("Jajko kurze, całe, surowe").pieceWeightG!!, 0.0)          // „large” = 50 g w pliku USDA
         assertEquals(33.0, p("Białko jaja").pieceWeightG!!, 0.0)
         assertEquals(118.0, p("Banan").pieceWeightG!!, 0.0)                // „medium (7" to 7-7/8" long)”
         assertEquals(3.0, p("Czosnek").pieceWeightG!!, 0.0)                // „clove”
-        assertTrue(p("Jajko kurze").pieceWeightDefault)
+        assertTrue(p("Jajko kurze, całe, surowe").pieceWeightDefault)
         assertNull("mąka nie jest liczona w sztukach", p("Mąka").pieceWeightG)
         assertFalse(p("Mąka").pieceWeightDefault)
     }

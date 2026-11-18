@@ -56,7 +56,7 @@ class StarterImportTest {
     @Test fun `jajko nie wymaga pytania o wage - domyslna waga sztuki z USDA, reczna waga uzytkownika zostaje po aktualizacji`() = runBlocking {
         val store = FakeStore(); val svc = StarterImportService(store, fixture)
         svc.import()
-        val egg = store.rows.values.first { it.name.startsWith("Jajko kurze") }
+        val egg = store.rows.values.first { it.name.startsWith("Jajko kurze, całe, surowe") }
         assertEquals(50.0, egg.pieceWeightG!!, 0.0); assertTrue(egg.pieceWeightDefault)
         store.update(egg.copy(pieceWeightG = 58.0, pieceWeightDefault = false), 0)     // użytkownik ustawił własną
         val banana = store.rows.values.first { it.name.startsWith("Banan") }

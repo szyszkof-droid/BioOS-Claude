@@ -19,7 +19,11 @@ object AutoPick {
      */
     fun best(query: String, candidates: List<ProductData>): Pick {
         if (candidates.isEmpty()) return Pick.None
-        val hits = ProductSearch.search(query, candidates, limit = candidates.size)
+        // kwalifikatory zapytania (stan, tłuszcz %): kandydat bez pasującego wariantu nie jest „najlepszy” — wynik None pozwala drabinie iść do następnego źródła
+        val qual = Qualifiers.parse(query)
+        // zapytanie BEZ stanu („jajko”, „ryż”): wersje przetworzone (smażone, ugotowane…) przegrywają z surową/bez stanu, jeśli taka jest wśród kandydatów
+        val pool = if (qual.state == null && candidates.any { Qualifiers.stateOf(it).let { st -> st == null || st == CookState.RAW } }) candidates.filter { Qualifiers.stateOf(it).let { st -> st == null || st == CookState.RAW } } else candidates
+        val hits = ProductSearch.search(query, pool, limit = pool.size).filter { qual.isEmpty || Qualifiers.satisfies(qual, it.product) }
         if (hits.isEmpty()) return Pick.None
         val top = hits.first()
         // remis rozstrzyga kolejność źródła (np. produkty z Polski i najczęściej skanowane są pierwsze)
