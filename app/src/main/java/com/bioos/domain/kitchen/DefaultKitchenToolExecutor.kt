@@ -9,7 +9,11 @@ import com.bioos.domain.dishes.PortionResult
 import com.bioos.domain.products.AutoPick
 import com.bioos.domain.products.BrandMatch
 import com.bioos.domain.products.Pick
+import com.bioos.domain.products.ProductLadder
 import com.bioos.domain.products.PolishText
+import com.bioos.domain.products.Qualifiers
+import com.bioos.domain.products.CookState
+
 import com.bioos.domain.products.ProductData
 import com.bioos.domain.products.ProductSearch
 import com.bioos.domain.products.ProductValidation
@@ -202,6 +206,15 @@ class DefaultKitchenToolExecutor(
                         "„${call.product}”: pasuje kilka różnych produktów. Wybierz właściwy — zapiszę go jako DO POTWIERDZENIA. Nic jeszcze nie zostało dodane.", l.candidates, l.attribution
                     )
                     is Ladder.Nothing -> { webNote = l.note; checkedNote = l.checked }
+                }
+                // kwalifikator (stan: ugotowane/smażone…, tłuszcz %) niespełniony w KAŻDYM źródle: dopiero teraz pytamy o wersję zbliżoną (wartości przybliżone), nic nie jest dodane
+                Qualifiers.parse(call.product).takeIf { !it.isEmpty }?.let { qual ->
+                    val near = ProductLadder.searchLocal(call.product, all.filter { ExclusionFilter.matchProduct(it, exclusions()) == null }, limit = 3, qualified = false)?.hits?.map { it.product }.orEmpty()
+                    if (near.isNotEmpty()) {
+                        val what = when (qual.state) { CookState.COOKED -> "ugotowanej"; CookState.HARD_BOILED -> "na twardo"; CookState.FRIED -> "smażonej"; CookState.BAKED -> "pieczonej"; CookState.GRILLED -> "grillowanej"; CookState.RAW -> "surowej"; null -> "o takim składzie" }
+                        val have = Qualifiers.stateOf(near.first())?.let { "surowej" } ?: "zbliżonej"
+                        return ToolResult.Ambiguous("Nie mam wersji $what „${call.product}” (sprawdzono: ${checkedNote.joinToString()}). Użyć wersji $have — ${disp(near.first())} (wartości przybliżone)? Nic jeszcze nie zostało dodane.", near)
+                    }
                 }
                 // nic nie znaleziono (albo szacunek odrzucony): składnik zostaje „nieznany” — karta z akcjami pojawia się tylko w tym przypadku
                 val q = call.quantity
