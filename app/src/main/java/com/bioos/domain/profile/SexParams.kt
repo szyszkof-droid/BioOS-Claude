@@ -1,13 +1,12 @@
 package com.bioos.domain.profile
 
 /**
- * Płeć użytkownika (do wzorów BMR, tętna maksymalnego i progów). [UNDISCLOSED] = „nie podaję”.
- * W profilu `null` znaczy „jeszcze nie wybrano” (profile sprzed tej funkcji) — NIE ma płci domyślnej; aplikacja wymusza wybór.
+ * Płeć użytkownika do obliczeń (BMR, tętno maksymalne, progi, normy żywienia): kobieta albo mężczyzna.
+ * W profilu `null` znaczy „jeszcze nie wybrano” (profile sprzed tej funkcji) — NIE ma płci domyślnej; aplikacja wymusza wybór (ekran „Uzupełnij profil”).
  */
 enum class Sex(val label: String) {
     FEMALE("Kobieta"),
-    MALE("Mężczyzna"),
-    UNDISCLOSED("Nie podaję")
+    MALE("Mężczyzna")
 }
 
 /** Wybór wielkości skoku ciężaru w profilu: AUTO = domyślnie wg płci i doświadczenia (edytowalne). */
@@ -22,18 +21,17 @@ enum class SmallStepsChoice(val label: String) {
  *
  * Źródła wzorów:
  *  - BMR: Mifflin-St Jeor 1990: 10·m + 6,25·h − 5·wiek + s, gdzie s = +5 (mężczyźni), −161 (kobiety).
- *    „Nie podaję” i brak wyboru: średnia obu stałych (−78) — wynik leży między wzorami (różnica ok. 83 kcal).
+ *    Brak wyboru (do czasu uzupełnienia profilu): ostrożnie — stała dla kobiet (niższy szacunek zapotrzebowania) i wyższa z granic kcal; z informacją w UI.
  *  - HRmax kobiet: Gulati i in. 2010 (Circulation): 206 − 0,88·wiek. Pozostali: Tanaka 2001: 208 − 0,7·wiek. Użytkownik może wpisać własne HRmax.
  */
 object SexParams {
     const val MIFFLIN_MALE = 5.0
     const val MIFFLIN_FEMALE = -161.0
-    const val MIFFLIN_UNKNOWN = (MIFFLIN_MALE + MIFFLIN_FEMALE) / 2.0
 
+    /** Brak wyboru płci: ostrożnie niższy szacunek (stała dla kobiet), żeby nie zawyżać zapotrzebowania; wybór płci w profilu to zmienia. */
     fun mifflinConstant(sex: Sex?): Double = when (sex) {
         Sex.MALE -> MIFFLIN_MALE
-        Sex.FEMALE -> MIFFLIN_FEMALE
-        Sex.UNDISCLOSED, null -> MIFFLIN_UNKNOWN
+        Sex.FEMALE, null -> MIFFLIN_FEMALE
     }
 
     const val GULATI_INTERCEPT = 206.0
@@ -47,17 +45,16 @@ object SexParams {
     }
 
     /**
-     * Dolna granica dziennego celu kcal (zatwierdzona przez użytkownika): kobieta 1400, mężczyzna 1800, „nie podaję” i brak wyboru 1600.
+     * Dolna granica dziennego celu kcal (zatwierdzona przez użytkownika): kobieta 1400, mężczyzna 1800 (brak wyboru: wyższa z nich, ostrożnie).
      * Adaptacyjny cel, Tygodniowa Korekta i cel dnia nie schodzą poniżej; dodatkowo NIGDY poniżej BMR — patrz [effectiveFloor].
      */
     const val KCAL_FLOOR_MALE = 1800
     const val KCAL_FLOOR_FEMALE = 1400
-    const val KCAL_FLOOR_UNDISCLOSED = 1600
 
     fun kcalFloor(sex: Sex?): Int = when (sex) {
         Sex.MALE -> KCAL_FLOOR_MALE
         Sex.FEMALE -> KCAL_FLOOR_FEMALE
-        Sex.UNDISCLOSED, null -> KCAL_FLOOR_UNDISCLOSED
+        null -> KCAL_FLOOR_MALE
     }
 
     /** Faktyczna dolna granica celu: wyższa z granicy dla płci i BMR (cel nigdy nie jest niższy od podstawowej przemiany materii). */
@@ -75,9 +72,6 @@ object SexParams {
     fun smallStepsEnabled(p: UserProfile): Boolean = p.smallStepsOverride ?: smallStepsDefault(p.sex, p.experience)
 
     /** Informacja pokazywana przy celu kalorii, gdy wzór nie zna płci (null gdy płeć podana). */
-    fun sexNote(sex: Sex?): String? = when (sex) {
-        Sex.MALE, Sex.FEMALE -> null
-        Sex.UNDISCLOSED -> "Płeć: „nie podaję” — do wzoru BMR użyto średniej wzorów dla kobiet i mężczyzn, więc cel kalorii jest przybliżony."
-        null -> "Brakuje wyboru płci — cele kalorii liczone ostrożnie ze średniej wzorów dla kobiet i mężczyzn. Uzupełnij profil."
-    }
+    fun sexNote(sex: Sex?): String? = if (sex != null) null
+    else "Brakuje wyboru płci — cele kalorii liczone ostrożnie (niższy szacunek zapotrzebowania, wyższa dolna granica). Uzupełnij profil."
 }

@@ -141,7 +141,7 @@ class CheckInService(
                     activeExtraSets = training.adjustments.value.associate { it.group to it.extraSets },
                     cycle = cycle?.let { cy ->
                         val periods = cy.periods()
-                        com.bioos.domain.cycle.CycleSignals.build(cy.assess(periods, today), periods.map { it.startDayKey }, profileRepo.weights.value, today, cy.settings.value)
+                        com.bioos.domain.cycle.CycleSignals.build(cy.assess(periods, today), periods.map { it.startDayKey }, profileRepo.weights.value, today, cy.effectiveSettings())
                     }
                 )
                 val report = WeeklyCorrection.decide(signals, ctx)

@@ -513,12 +513,12 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
 28. Kroki dziś (`domain/steps/StepsTracker`): różnica odczytu czujnika względem zapisanej bazy — niezależnie od życia procesu, bez serwisu. Zmiana dnia bez działania aplikacji
     o północy i restart telefonu → podział proporcjonalny do czasu, wynik oznaczony „~”.
 
-29. Płeć (Room v21, `user_profile.sex`, NULL = nie wybrano — brak wartości domyślnej): Sex = KOBIETA/MĘŻCZYZNA/NIE PODAJĘ. Wzory i progi zależne od płci TYLKO w `domain/profile/SexParams`
+29. Płeć (Room v21, `user_profile.sex`, NULL = nie wybrano — brak wartości domyślnej): Sex = KOBIETA/MĘŻCZYZNA (od Room v27 bez trzeciej opcji: „nie podaję” → NULL, aplikacja wymusza wybór). Wzory i progi zależne od płci TYLKO w `domain/profile/SexParams`
     (BMR: +5 / −161 / −78; HRmax: Gulati dla kobiet, Tanaka dla pozostałych; dolna granica kcal per płeć; małe skoki ciężaru). Profil bez płci lub bez „Rozumiem” (zastrzeżenie: ciąża/karmienie piersią)
-    pokazuje ekran „Uzupełnij profil”. Dolna granica kcal: OBECNIE 1800 dla wszystkich (bez zmian); propozycja osobnych wartości (K 1400 / M 1800 / nie podaję 1600) czeka na potwierdzenie użytkownika.
+    pokazuje ekran „Uzupełnij profil”. Dolna granica kcal: OBECNIE 1800 dla wszystkich (bez zmian); osobne wartości K 1400 / M 1800 — patrz decyzja 30 i 37.
     Normy mikro zależne od płci: mechanizm gotowy, tabela pusta do czasu dostarczenia źródła (nie wpisujemy norm z pamięci). Teksty UI bezosobowe („Zapisano”, nie „Zapisałem”) — pilnuje tego test.
 
-30. Dolna granica kcal (zatwierdzona): kobieta 1400, mężczyzna 1800, „nie podaję”/brak wyboru 1600; cel NIGDY poniżej BMR (`SexParams.effectiveFloor`, także w trybie wzoru). Normy mikro (% zalecanego spożycia): pomijamy, zostaje szkielet `MicroNormTable` do importu ze źródła.
+30. Dolna granica kcal (zatwierdzona): kobieta 1400, mężczyzna 1800 (brak wyboru: wyższa z nich — decyzja 37); cel NIGDY poniżej BMR (`SexParams.effectiveFloor`, także w trybie wzoru). Normy mikro (% zalecanego spożycia): pomijamy, zostaje szkielet `MicroNormTable` do importu ze źródła.
 31. Cykl (Room v22, `cycle_period`, domena `domain/cycle`): opcjonalny dziennik informacyjny, nie zmienia planu ani kalorii. Statusy: regularny (21–35 dni, rozstęp ≤ 7), nieregularny, za mało danych (<4 początki), przerwa (> 60 dni od ostatniego początku, sztywno), prognozy wyłączone ręcznie.
     Przerwa + deficyt = wstrzymanie obniżania kalorii (najwyższy priorytet; `CycleAdjust`, `AdaptiveCalories.Input.holdLowering`). Waga z różnych faz = „niepewna” (parametr: czekaj tydzień / trend 4 tyg. / wyłączone). Przypomnienie (opcja, 9:00, 1–3 dni przed,
     tylko przy prognozie, neutralne powiadomienie). Dane cyklu poza AI/logami/raportami (test `CyclePrivacyTest`); do kopii JSON trafiają, o ile włączony przełącznik (domyślnie tak).
@@ -556,7 +556,7 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
 
 35. Sumy mikro (Room v26: `nutrition_logs` i `saved_dishes` dostają `microExtra` [7 dodatkowych wartości], `microMissing` [klucze bez pełnych danych], `microAi` [klucze z szacunkiem AI]; stare wpisy: dodatkowe 7 = brak danych). Jedno źródło prawdy dla sum dnia = dziennik
     (`LogMicroMapper` → `DayMicros`/`MicroReport`). Normy: `PolishNorms` (`domain/nutrition/MicroNorms.kt`) — liczby WYŁĄCZNIE z docs/normy-zywienia.pdf (Normy żywienia dla populacji Polski, NIZP-PZH 2020; tabele i strony przy każdej normie), dorośli 19+, RDA a gdy brak AI;
-    „nie podaję” = NIŻSZA z norm obu płci (zmiana względem wcześniejszego „wyższa”); omega-3 bez normy (źródło nie podaje sumy w mg); ciąża/karmienie pominięte. Flaga „nisko od 3 dni”: każdy z 3 ostatnich pełnych dni < 70% normy (`LowIntakeParams`).
+    normy osobno dla K i M, bez wyboru płci brak normy (decyzja 37); omega-3 bez normy (źródło nie podaje sumy w mg); ciąża/karmienie pominięte. Flaga „nisko od 3 dni”: każdy z 3 ostatnich pełnych dni < 70% normy (`LowIntakeParams`).
     `StarterRefresh`: po aktualizacji ponowny import bazy startowej USDA, jeśli była zaimportowana (idempotentny, znacznik wersji w SharedPreferences, brak sieci = ponowienie przy następnym starcie).
 
 36. HIERARCHIA PRIORYTETÓW dla jadłospisów, posiłków i sugestii (AI i kod; tekst w `PlanningPriorities`, pilnuje go test migawkowy `PromptPrioritiesTest`): 1) cel kalorii (`AdaptiveCalories`), 2) białko, potem tłuszcz i węglowodany w zakresach,
@@ -564,6 +564,8 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
     Zasady: (a) prompty (propozycja posiłku, jadłospis dnia, Trener AI, Kuchnia) nie zawierają poleceń typu „pokryj normy mikro”/„uzupełnij niedobory” i niosą zakaz optymalizacji mikro; payload do AI i lista „co idzie do AI” nie zawierają sum mikro;
     (b) mikro mogą dać NAJWYŻEJ jedną krótką podpowiedź (`MicroHints`, liczoną w KODZIE, model jej nie widzi): tylko dla składnika „nisko od 3 dni” (bez flag „niepewne”), nazwa składnika + 1–2 zwykłe produkty z krótkiej listy, bez produktów z wykluczeń,
     dopisywana pod wynikiem, bez zmiany kalorii, makro i reszty posiłku; (c) żadnych suplementów poza opcjonalną kreatyną; (d) bez wątróbki, podrobów i egzotyki ze względu na mikro. Generatory offline nie przyjmują wartości mikro (test `OfflineMenuIndependenceTest`).
+
+37. Płeć: tylko KOBIETA i MĘŻCZYZNA (Room v27: `UPDATE user_profile SET sex = NULL WHERE sex = 'UNDISCLOSED'`, kopia JSON jak dotąd; test migracji). Usunięto: średnią stałych BMR (−78), granicę 1600 i regułę „niższa z norm obu płci”. Brak wyboru (NULL, do czasu ekranu „Uzupełnij profil”): ostrożnie — BMR ze stałą dla kobiet (niższy szacunek), dolna granica kcal wyższa z dwóch (1800), HRmax Tanaka, normy mikro niepokazywane; zawsze z informacją w UI. Etykieta wyboru: „Płeć do obliczeń (BMR, tętno maksymalne, normy żywienia)”. Śledzenie cyklu (`CycleAvailability`): tylko dla kobiety; dla mężczyzny i bez wyboru ukryte, a zapisane ustawienia są nieaktywne (`CycleRepository.effectiveSettings`). Test `TwoSexesTest` pilnuje braku odwołań do trzeciej opcji w kodzie.
 
 ## ANDROID 16 (SDK 36) — przegląd zmian zachowania pod nasze funkcje
 - Alarmy: bez zmian względem 14/15 (zgoda „Alarmy i przypomnienia” domyślnie cofnięta; flow z `canScheduleExactAlarms`). Receiver alarmu tylko pokazuje powiadomienie

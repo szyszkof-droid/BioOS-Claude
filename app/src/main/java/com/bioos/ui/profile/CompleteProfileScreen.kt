@@ -44,10 +44,10 @@ fun CompleteProfileScreen(profile: UserProfile, repo: ProfileRepository) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Uzupełnij profil", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Do poprawnych wyliczeń potrzebna jest płeć: wpływa na wzór podstawowej przemiany materii i tętno maksymalne. " +
-                "Do czasu wyboru cele kalorii są liczone ostrożnie ze średniej wzorów. „Nie podaję” też jest poprawnym wyborem (wynik jest wtedy przybliżony)."
+            "Do poprawnych wyliczeń potrzebna jest płeć do obliczeń (BMR, tętno maksymalne, normy żywienia). " +
+                "Do czasu wyboru cele kalorii są liczone ostrożnie, z informacją."
         )
-        Text("Płeć", style = MaterialTheme.typography.titleMedium)
+        Text("Płeć do obliczeń (BMR, tętno maksymalne, normy żywienia)", style = MaterialTheme.typography.titleMedium)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Sex.entries.forEach { s -> FilterChip(selected = sex == s, onClick = { sexName = s.name }, label = { Text(s.label) }, modifier = Modifier.heightIn(min = 48.dp)) }
         }

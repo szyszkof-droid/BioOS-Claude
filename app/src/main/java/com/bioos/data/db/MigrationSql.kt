@@ -261,6 +261,11 @@ object MigrationSql {
     )
 
     /** 21 → 22 (dziennik cyklu): nowa tabela `cycle_period`; istniejące dane nietknięte. Definicja identyczna z `22.json`. */
+    /** 26 → 27: usunięto opcję „nie podaję” z płci — takie profile wracają do „nie wybrano” (NULL) i aplikacja wymusza wybór. Schemat bez zmian (identyczny z `27.json`). */
+    val V26_TO_V27: List<String> = listOf(
+        "UPDATE `user_profile` SET `sex` = NULL WHERE `sex` = 'UNDISCLOSED'"
+    )
+
     /** 25 → 26: sumy 7 dodatkowych mikro w dzienniku i daniach (wartości, lista „brak danych”, lista szacunków AI). Stare wpisy: dodatkowe 7 = brak danych. */
     val V25_TO_V26: List<String> = listOf(
         "ALTER TABLE `nutrition_logs` ADD COLUMN `microExtra` TEXT NOT NULL DEFAULT ''",

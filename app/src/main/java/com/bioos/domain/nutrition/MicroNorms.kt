@@ -15,18 +15,14 @@ data class MicroNorm(val micro: Micro, val sex: Sex, val ageFrom: Int, val ageTo
 /**
  * Tabela norm ze JAWNYM źródłem ([source]). Liczby pochodzą wyłącznie z pliku źródłowego (patrz [PolishNorms]) — brak normy = brak procentu (null), nigdy zgadywanie.
  *
- * Dla „Nie podaję” (i braku wyboru) używamy NIŻSZEJ z norm dla obu płci (procent wychodzi wyższy — informacja o niskim spożyciu pojawia się tylko, gdy jest niskie
- * nawet względem niższej normy); UI opisuje to wprost ([sexNote]).
+ * Normy są osobne dla kobiet i mężczyzn. Bez wyboru płci (profil do uzupełnienia) normy nie są podawane — procent pojawia się po wyborze ([sexNote]).
  */
 class MicroNormTable(val source: String, val norms: List<MicroNorm>) {
     val isEmpty: Boolean get() = norms.isEmpty()
 
     fun entryFor(micro: Micro, sex: Sex?, ageYears: Int): MicroNorm? {
-        val matching = norms.filter { it.micro == micro && ageYears in it.ageFrom..it.ageTo }
-        return when (sex) {
-            Sex.MALE, Sex.FEMALE -> matching.firstOrNull { it.sex == sex }
-            Sex.UNDISCLOSED, null -> matching.minByOrNull { it.amount }
-        }
+        if (sex == null) return null
+        return norms.firstOrNull { it.micro == micro && it.sex == sex && ageYears in it.ageFrom..it.ageTo }
     }
 
     fun normFor(micro: Micro, sex: Sex?, ageYears: Int): Double? = entryFor(micro, sex, ageYears)?.amount
@@ -38,9 +34,8 @@ class MicroNormTable(val source: String, val norms: List<MicroNorm>) {
         return intake / norm * 100.0
     }
 
-    /** Opis wyboru normy przy braku płci — do pokazania w UI. */
-    fun sexNote(sex: Sex?): String? =
-        if (sex == null || sex == Sex.UNDISCLOSED) "Płeć „nie podaję”: przyjęto NIŻSZĄ z norm dla kobiet i mężczyzn (jeśli się różnią)." else null
+    /** Informacja, gdy brak wyboru płci (null przy wybranej płci). */
+    fun sexNote(sex: Sex?): String? = if (sex == null) "Wybierz płeć w profilu, żeby zobaczyć % normy." else null
 }
 
 /**

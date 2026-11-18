@@ -48,17 +48,17 @@ Progi: HRV 90/80/70% normy, sen 7/6/5 h, gotowość 7/5/3. To **podpowiedź** �
 Bez danych porannych aplikacja pokazuje plan bez zmian i mówi, że danych brakuje.
 
 ## Płeć, bezpieczeństwo i wzory
-- **Płeć w profilu** (kobieta / mężczyzna / nie podaję) nie ma wartości domyślnej. Wpływa na: BMR (Mifflin-St Jeor: stała +5 dla mężczyzn, −161 dla kobiet, −78 = średnia dla „nie podaję” i braku wyboru — wynik jest wtedy przybliżony),
-  tętno maksymalne (kobiety: Gulati 206 − 0,88 × wiek; pozostali: Tanaka 208 − 0,7 × wiek; własne HRmax ma pierwszeństwo), dolną granicę kalorii i domyślną wielkość skoku ciężaru.
-  Wszystkie te progi są w jednym pliku: `domain/profile/SexParams.kt`.
-- **Profile sprzed tej funkcji** pokazują ekran „Uzupełnij profil” (wybór płci + „Rozumiem”). Do czasu wyboru cele kalorii są liczone ostrożnie ze średniej wzorów i opisane jako przybliżone.
+- **Płeć w profilu** (kobieta / mężczyzna; „Płeć do obliczeń: BMR, tętno maksymalne, normy żywienia”) nie ma wartości domyślnej. Wpływa na: BMR (Mifflin-St Jeor: stała +5 dla mężczyzn, −161 dla kobiet),
+  tętno maksymalne (kobiety: Gulati 206 − 0,88 × wiek; mężczyźni: Tanaka 208 − 0,7 × wiek; własne HRmax ma pierwszeństwo), dolną granicę kalorii (kobieta 1400, mężczyzna 1800; cel nigdy nie jest niższy od BMR),
+  domyślną wielkość skoku ciężaru oraz normy żywienia. Wszystkie te progi są w jednym pliku: `domain/profile/SexParams.kt`.
+- **Profile sprzed tej funkcji** pokazują ekran „Uzupełnij profil” (wybór płci + „Rozumiem”). Do czasu wyboru cele kalorii są liczone ostrożnie (niższy szacunek zapotrzebowania, wyższa dolna granica) i opisane jako przybliżone; stary wybór „nie podaję” został zamieniony na brak wyboru.
 - **Bezpieczeństwo:** aplikacja nie jest przeznaczona dla osób w ciąży ani karmiących piersią — wtedy cele kalorii, makro i trening wymagają porady lekarza lub dietetyka. W onboardingu i w profilu jest to zastrzeżenie z polem „Rozumiem”.
 - **Małe skoki ciężaru** (1,25 kg zamiast 2,5 kg) dla ćwiczeń z hantlami i izolowanych: domyślnie włączone dla kobiet i osób zaawansowanych, do zmiany w profilu.
-- **Normy mikroelementów zależne od płci i wieku:** mechanizm jest gotowy (`MicroNormTable`), ale tabela jest PUSTA — normy muszą pochodzić z dokumentu źródłowego (np. polskie Normy żywienia albo DRI), a nie z pamięci. Do czasu załadowania źródła aplikacja nie pokazuje % norm.
+- **Normy mikroelementów zależne od płci i wieku** pochodzą z książki „Normy żywienia dla populacji Polski” (patrz sekcja „Mikroelementy i normy”); bez wyboru płci nie są pokazywane.
 - Waga zmienia się z powodów niezwiązanych z tkanką (woda, jelita, sól, sen, stres), dlatego każda zmiana opiera się na trendzie z co najmniej 2 tygodni (opis jest też w raporcie Check-inu).
 
 ## Cykl (opcjonalny dziennik)
-- Dostępny w Ustawieniach (nie dla płci „mężczyzna”), domyślnie wyłączony. Zapisujesz początki (i końce) miesiączki; aplikacja liczy odstępy i pokazuje status:
+- Dostępny w Ustawieniach tylko dla płci „kobieta” (dla mężczyzny i do czasu wyboru płci ukryty i nieaktywny), domyślnie wyłączony. Zapisujesz początki (i końce) miesiączki; aplikacja liczy odstępy i pokazuje status:
   *za mało danych* (<4 początki), *regularny* (≥3 odstępy, wszystkie 21–35 dni, rozstęp ≤ 7 dni → prognoza z przedziałem ±2 dni), *nieregularny*, *przerwa*, *prognozy wyłączone ręcznie* (jedna opcja, bez podawania powodu).
 - **Cykl jest wyłącznie informacyjny**: nie zmienia automatycznie planu treningowego ani kalorii. Wpływa tylko na: adnotację o możliwych wahaniach wagi (wykres wagi i Check-in, gdy jest prognoza); ostrożność Tygodniowej Korekty
   (gdy porównywane tygodnie wagi wypadają w różnych fazach, sygnał wagi jest „niepewny”: zmiana OBNIŻAJĄCA kalorie (mniejsza nadwyżka, większy deficyt) czeka tydzień albo wymaga zgodnego trendu z 4 tygodni — do wyboru, można wyłączyć; podwyższenie kalorii nie czeka);
@@ -150,7 +150,7 @@ Pyta Cię tylko wtedy, gdy nic nie znajdzie, wynik jest niespójny albo naprawd�
   błonnik — tab. 5, s. 164; witamina D — tab. 2, s. 180; witamina E — tab. 3, s. 184; witamina C — tab. 5, s. 196; foliany — tab. 12, s. 229; B12 — tab. 13, s. 235;
   wapń, fosfor, magnez, żelazo — tab. 1, s. 277; cynk, selen — tab. 2, s. 289; sód i potas — tab. 1, s. 338 (numeracja stron książki). Witamina D: źródło podaje µg, aplikacja liczy w IU (1 µg = 40 IU).
 - Omega-3: źródło nie podaje normy na sumę omega-3 w mg (jest 250 mg DHA+EPA i ALA 0,5% energii), więc % normy nie jest pokazywany. Normy dla ciąży i karmienia piersią pominięto (aplikacja do nich nie służy); poniżej 19 lat brak norm.
-- Płeć „nie podaję”: przyjmujemy NIŻSZĄ z norm dla kobiet i mężczyzn (jeśli się różnią) — UI to opisuje.
+- Normy są osobne dla kobiet i mężczyzn; bez wyboru płci (profil do uzupełnienia) % normy nie jest pokazywany.
 - Po aktualizacji aplikacja sama odświeża bazę startową USDA (jeśli była zaimportowana; wymaga internetu, w razie braku ponawia przy następnym starcie), żeby produkty dostały nowe mikro.
 
 ## Przypomnienia

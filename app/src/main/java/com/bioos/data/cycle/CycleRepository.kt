@@ -84,18 +84,23 @@ class CycleRepository(
     private val store: CycleStore,
     private val prefs: CyclePrefs,
     private val clock: () -> Long = System::currentTimeMillis,
-    private val onChanged: () -> Unit = {}
+    private val onChanged: () -> Unit = {},
+    /** Czy śledzenie cyklu jest dostępne dla bieżącej płci z profilu ([com.bioos.domain.cycle.CycleAvailability]); gdy nie — ustawienia są traktowane jak wyłączone. */
+    private val available: () -> Boolean = { true }
 ) {
     val settings: StateFlow<CycleSettings> get() = prefs.settings
+
+    /** Ustawienia faktycznie stosowane w obliczeniach i przypomnieniach: bez dostępności (mężczyzna / brak płci) śledzenie jest wyłączone. */
+    fun effectiveSettings(): CycleSettings = prefs.settings.value.let { if (available()) it else it.copy(enabled = false) }
     fun observePeriods(): Flow<List<CyclePeriod>> = store.observe()
 
     suspend fun periods(): List<CyclePeriod> = store.all()
 
     suspend fun assessment(todayKey: String = DayKeys.of(clock())): CycleAssessment =
-        CycleEngine.assess(store.all().map { it.startDayKey }, todayKey, prefs.settings.value)
+        CycleEngine.assess(store.all().map { it.startDayKey }, todayKey, effectiveSettings())
 
     fun assess(periods: List<CyclePeriod>, todayKey: String = DayKeys.of(clock())): CycleAssessment =
-        CycleEngine.assess(periods.map { it.startDayKey }, todayKey, prefs.settings.value)
+        CycleEngine.assess(periods.map { it.startDayKey }, todayKey, effectiveSettings())
 
     fun updateSettings(change: (CycleSettings) -> CycleSettings) {
         prefs.update { s -> change(s).let { it.copy(reminderDaysBefore = it.reminderDaysBefore.coerceIn(CycleParams.DAYS_BEFORE_RANGE)) } }

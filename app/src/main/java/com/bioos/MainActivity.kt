@@ -440,7 +440,7 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository,
             }
         }
 
-        if (profile.sex != com.bioos.domain.profile.Sex.MALE) {
+        if (com.bioos.domain.cycle.CycleAvailability.availableFor(profile.sex)) {
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
             com.bioos.ui.cycle.CycleSection((context.applicationContext as BioOsApp).cycleRepository)
         }

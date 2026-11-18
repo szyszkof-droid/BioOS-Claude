@@ -51,7 +51,7 @@ object CycleReminder {
     private suspend fun reschedule(app: BioOsApp) {
         val repo = app.cycleRepository
         val now = System.currentTimeMillis()
-        val at = CycleReminderPlanner.nextFireMs(repo.assessment(), repo.settings.value, now)
+        val at = CycleReminderPlanner.nextFireMs(repo.assessment(), repo.effectiveSettings(), now)
         cancel(app)
         if (at != null) schedule(app, at)
     }
@@ -89,7 +89,7 @@ object CycleReminder {
         val today = DayKeys.of(System.currentTimeMillis())
         val a = repo.assessment(today)
         val p = prefs(app)
-        val d = CycleReminderPlanner.decide(a, repo.settings.value, p.getString(K_LAST_FOR, null), today, CheckInReminder.notificationsAllowed(app))
+        val d = CycleReminderPlanner.decide(a, repo.effectiveSettings(), p.getString(K_LAST_FOR, null), today, CheckInReminder.notificationsAllowed(app))
         if (d == CycleReminderPlanner.FireDecision.POST && post(app)) p.edit().putString(K_LAST_FOR, a.forecast!!.expectedStartDayKey).apply()
         reschedule(app)
     }

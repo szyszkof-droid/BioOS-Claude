@@ -143,7 +143,8 @@ class BioOsApp : Application() {
         ).also { it.refreshStatus() }
         cycleRepository = com.bioos.data.cycle.CycleRepository(
             com.bioos.data.cycle.RoomCycleStore(database.bioDao()), com.bioos.data.cycle.SharedCyclePrefs(this),
-            onChanged = { com.bioos.reminder.CycleReminder.rescheduleAsync(this) }
+            onChanged = { com.bioos.reminder.CycleReminder.rescheduleAsync(this) },
+            available = { com.bioos.domain.cycle.CycleAvailability.availableFor((profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile?.sex) }
         )
         configRepository = ConfigRepository(this)
         profileRepository = ProfileRepository(RoomProfileDataSource(database), appScope)

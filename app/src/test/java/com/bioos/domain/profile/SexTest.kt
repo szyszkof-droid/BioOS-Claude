@@ -20,13 +20,11 @@ import java.io.File
 class SexTest {
 
     // ---------- BMR ----------
-    @Test fun `Mifflin - mezczyzna +5, kobieta -161, nie podaje i brak wyboru to srednia`() {
+    @Test fun `Mifflin - mezczyzna +5, kobieta -161, brak wyboru ostroznie jak kobieta (bez sredniej)`() {
         // 10·78 + 6,25·180 − 5·32 = 1745
         assertEquals(1750, EnergyMath.mifflinBmrKcal(78f, 180, 32, Sex.MALE))
         assertEquals(1584, EnergyMath.mifflinBmrKcal(78f, 180, 32, Sex.FEMALE))
-        assertEquals(1667, EnergyMath.mifflinBmrKcal(78f, 180, 32, Sex.UNDISCLOSED))
-        assertEquals(EnergyMath.mifflinBmrKcal(78f, 180, 32, Sex.UNDISCLOSED), EnergyMath.mifflinBmrKcal(78f, 180, 32, null))
-        assertEquals(-78.0, SexParams.MIFFLIN_UNKNOWN, 0.0)
+        assertEquals(EnergyMath.mifflinBmrKcal(78f, 180, 32, Sex.FEMALE), EnergyMath.mifflinBmrKcal(78f, 180, 32, null))
     }
 
     @Test fun `DailyTargets uzywa plci profilu - BMR kobiety nizszy o 166 kcal, cel o ok 224 kcal`() {
@@ -41,7 +39,6 @@ class SexTest {
     @Test fun `HRmax - kobiety Gulati, pozostali Tanaka, wlasne HRmax ma pierwszenstwo`() {
         assertEquals(178, HeartRateZones.estimatedMaxHr(32, Sex.FEMALE))   // 206 − 0,88·32 = 177,84
         assertEquals(186, HeartRateZones.estimatedMaxHr(32, Sex.MALE))     // 208 − 0,7·32 = 185,6
-        assertEquals(186, HeartRateZones.estimatedMaxHr(32, Sex.UNDISCLOSED))
         assertEquals(186, HeartRateZones.estimatedMaxHr(32, null))
         assertEquals(186, HeartRateZones.estimatedMaxHr(32)) // zgodność wsteczna
         val female = HeartRateZones.zone2Karvonen(32, 64, sex = Sex.FEMALE)
@@ -51,9 +48,9 @@ class SexTest {
     }
 
     // ---------- dolne granice kcal ----------
-    @Test fun `dolna granica to osobny parametr dla kazdej plci - K 1400, M 1800, nie podaje i brak 1600`() {
+    @Test fun `dolna granica to osobny parametr dla kazdej plci - K 1400, M 1800, brak wyboru wyzsza z nich`() {
         assertEquals(1400, SexParams.kcalFloor(Sex.FEMALE)); assertEquals(1800, SexParams.kcalFloor(Sex.MALE))
-        assertEquals(1600, SexParams.kcalFloor(Sex.UNDISCLOSED)); assertEquals(1600, SexParams.kcalFloor(null))
+        assertEquals(1800, SexParams.kcalFloor(null))
         assertEquals(1400, AdaptiveParams().floorFor(Sex.FEMALE))
         assertEquals(2000, AdaptiveParams(floorKcal = 2000).floorFor(Sex.FEMALE)) // jawne nadpisanie
         assertEquals(SexParams.kcalFloor(null), CorrectionContext(com.bioos.domain.profile.Goal.CUT, -300).kcalFloor)
@@ -88,16 +85,18 @@ class SexTest {
         assertNull("pusty formularz nie ma domyślnej płci", ProfileDraft().sex)
     }
 
-    @Test fun `plec Nie podaje jest poprawnym wyborem`() {
-        val p = ProfileDraft.fromProfile(validProfile()).copy(sex = Sex.UNDISCLOSED, safetyAck = true).build().profile
-        assertEquals(Sex.UNDISCLOSED, p!!.sex)
+    @Test fun `plec ma tylko dwie wartosci i wybor jest wymuszony`() {
+        assertEquals(listOf(Sex.FEMALE, Sex.MALE), Sex.entries.toList())
+        assertEquals(listOf("Kobieta", "Mężczyzna"), Sex.entries.map { it.label })
+        val none = ProfileDraft.fromProfile(validProfile()).copy(sex = null, safetyAck = true).build()
+        assertNull(none.profile); assertTrue(none.errors.any { it.field == ProfileField.SEX })
+        assertEquals(Sex.MALE, ProfileDraft.fromProfile(validProfile()).copy(sex = Sex.MALE, safetyAck = true).build().profile!!.sex)
     }
 
     @Test fun `profil bez plci lub zastrzezenia wymaga uzupelnienia`() {
         assertTrue(validProfile().copy(sex = null).needsCompletion)
         assertTrue(validProfile().copy(safetyAcknowledged = false).needsCompletion)
         assertFalse(validProfile().copy(sex = Sex.FEMALE, safetyAcknowledged = true).needsCompletion)
-        assertFalse(validProfile().copy(sex = Sex.UNDISCLOSED, safetyAcknowledged = true).needsCompletion)
     }
 
     @Test fun `mapper - plec, male skoki i zastrzezenie przechodza przez baze, nieznana plec = brak wyboru`() {
@@ -109,13 +108,13 @@ class SexTest {
         val d = ProfileMapper.toDomain(legacy, emptyList())!!
         assertNull(d.sex); assertFalse(d.safetyAcknowledged); assertTrue(d.needsCompletion)
         assertNull(ProfileMapper.toDomain(e.copy(sex = "XYZ"), emptyList())!!.sex)
+        assertNull(ProfileMapper.toDomain(e.copy(sex = "UNDISCLOSED"), emptyList())!!.sex) // stary zapis w bazie czyta się jak brak wyboru
     }
 
     // ---------- komunikat o braku płci ----------
     @Test fun `notka o plci - tylko gdy plec nieznana`() {
         assertNull(SexParams.sexNote(Sex.MALE)); assertNull(SexParams.sexNote(Sex.FEMALE))
         assertTrue(SexParams.sexNote(null)!!.contains("Brakuje wyboru płci"))
-        assertTrue(SexParams.sexNote(Sex.UNDISCLOSED)!!.contains("przybliżony"))
     }
 
     // ---------- małe skoki ----------

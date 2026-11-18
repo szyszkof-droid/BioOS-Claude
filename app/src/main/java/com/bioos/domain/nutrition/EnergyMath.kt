@@ -12,7 +12,7 @@ data class MacroTargets(val proteinG: Int, val fatG: Int, val carbsG: Int)
 /** Czyste funkcje (bez Androida) do obliczeń energetycznych. Liczy KOD, nie LLM. */
 object EnergyMath {
 
-    /** Mifflin-St Jeor ze stałą zależną od płci ([SexParams.mifflinConstant]: +5 / −161; brak wyboru lub „nie podaję” = średnia). */
+    /** Mifflin-St Jeor ze stałą zależną od płci ([SexParams.mifflinConstant]: +5 / −161; brak wyboru = stała dla kobiet, ostrożnie). */
     fun mifflinBmrKcal(weightKg: Float, heightCm: Int, ageYears: Int, sex: Sex?): Int =
         (10.0 * weightKg + 6.25 * heightCm - 5.0 * ageYears + SexParams.mifflinConstant(sex)).roundToInt()
 

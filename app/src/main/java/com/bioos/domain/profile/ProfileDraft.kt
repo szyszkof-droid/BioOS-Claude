@@ -65,7 +65,7 @@ data class ProfileDraft(
         val hrMaxV: Int? = if (hrMax.isBlank()) null
         else hrMax.trim().toIntOrNull().also { if (it == null) req(ProfileField.HR_MAX, "HRmax: podaj liczbę albo zostaw puste.") }
 
-        val sexV = sex.also { if (it == null) req(ProfileField.SEX, "Wybierz płeć (albo „Nie podaję”) — od tego zależy wzór na kalorie i tętno maksymalne.") }
+        val sexV = sex.also { if (it == null) req(ProfileField.SEX, "Wybierz płeć — od tego zależy wzór na kalorie, tętno maksymalne i normy żywienia.") }
         if (!safetyAck) req(ProfileField.SAFETY_ACK, "Zaznacz „Rozumiem”: aplikacja nie jest przeznaczona dla ciąży ani karmienia piersią.")
 
         if (errors.isNotEmpty()) return Result(null, errors)

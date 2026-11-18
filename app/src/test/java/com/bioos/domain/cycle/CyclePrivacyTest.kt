@@ -31,7 +31,7 @@ class CyclePrivacyTest {
 
     @Test fun `tylko dozwolone pliki importuja modul cyklu`() {
         val allowed = setOf(
-            "CycleEngine.kt", "CycleReminderPlanner.kt", "CycleSignals.kt", "CycleAdjust.kt", "CycleRepository.kt", "CycleReminder.kt", "CycleSection.kt",
+            "CycleEngine.kt", "CycleAvailability.kt", "CycleReminderPlanner.kt", "CycleSignals.kt", "CycleAdjust.kt", "CycleRepository.kt", "CycleReminder.kt", "CycleSection.kt",
             "CorrectionModels.kt", "WeeklyCorrection.kt", "CheckInService.kt", "BioOsApp.kt", "MainActivity.kt", "BodyEvalModule.kt", "CheckInModule.kt",
             "BioEntities.kt", "BioDao.kt", "BioDatabase.kt", "Migrations.kt", "MigrationSql.kt", "DbBackup.kt", "CalorieTargetService.kt", "AdaptiveCalories.kt", "CheckInReminder.kt"
         )

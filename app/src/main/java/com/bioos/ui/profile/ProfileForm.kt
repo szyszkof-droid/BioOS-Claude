@@ -65,12 +65,11 @@ fun ProfileForm(
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Podstawowe dane", style = MaterialTheme.typography.titleMedium)
-        Text("Płeć", style = MaterialTheme.typography.labelLarge)
+        Text("Płeć do obliczeń (BMR, tętno maksymalne, normy żywienia)", style = MaterialTheme.typography.labelLarge)
         ChipRow(Sex.entries, draft.sex, { it.label }) { onChange(draft.copy(sex = it)) }
         FieldError(ProfileField.SEX)
         Text(
-            "Płeć wpływa na wzór podstawowej przemiany materii (Mifflin-St Jeor) i na tętno maksymalne (kobiety: wzór Gulati). " +
-                "„Nie podaję” = średnia wzorów, wynik jest wtedy przybliżony.",
+            "Płeć wpływa na wzór podstawowej przemiany materii (Mifflin-St Jeor), tętno maksymalne (kobiety: wzór Gulati) i normy żywienia.",
             style = MaterialTheme.typography.bodySmall
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

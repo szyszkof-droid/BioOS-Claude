@@ -68,17 +68,14 @@ class PolishNormsTest {
         assertEquals(NormKind.AI, t.entryFor(Micro.POTASSIUM, Sex.MALE, 30)!!.kind); assertEquals(NormKind.RDA, t.entryFor(Micro.IRON, Sex.MALE, 30)!!.kind)
     }
 
-    // ---------- „nie podaję” ----------
+    // ---------- dwie płcie ----------
 
-    @Test fun `nie podaje - nizsza z norm dla obu plci, a gdy sa rowne ta sama`() {
-        assertEquals(10.0, t.normFor(Micro.IRON, Sex.UNDISCLOSED, 30)!!, 0.0)    // M 10, K 18
-        assertEquals(310.0, t.normFor(Micro.MAGNESIUM, null, 30)!!, 0.0)         // brak wyboru = jak „nie podaję”
-        assertEquals(1500.0, t.normFor(Micro.SODIUM, Sex.UNDISCLOSED, 30)!!, 0.0)
-        assertNotNull(t.sexNote(Sex.UNDISCLOSED)); assertNotNull(t.sexNote(null)); assertNull(t.sexNote(Sex.MALE))
-        assertTrue(t.sexNote(null)!!.contains("NIŻSZĄ"))
-        // mechanizm na tabeli testowej
-        val small = MicroNormTable("test", listOf(MicroNorm(Micro.IRON, Sex.MALE, 19, 50, 10.0), MicroNorm(Micro.IRON, Sex.FEMALE, 19, 50, 20.0)))
-        assertEquals(10.0, small.normFor(Micro.IRON, Sex.UNDISCLOSED, 30)!!, 0.0)
+    @Test fun `normy tylko dla kobiety i mezczyzny - bez wyboru plci brak normy, a nie zgadniete wartosci`() {
+        assertEquals(10.0, t.normFor(Micro.IRON, Sex.MALE, 30)!!, 0.0); assertEquals(18.0, t.normFor(Micro.IRON, Sex.FEMALE, 30)!!, 0.0)
+        assertEquals(400.0, t.normFor(Micro.MAGNESIUM, Sex.MALE, 30)!!, 0.0); assertEquals(310.0, t.normFor(Micro.MAGNESIUM, Sex.FEMALE, 30)!!, 0.0)
+        assertNull(t.normFor(Micro.IRON, null, 30)); assertNull(t.percent(Micro.IRON, 5.0, null, 30))
+        assertNotNull(t.sexNote(null)); assertNull(t.sexNote(Sex.MALE)); assertNull(t.sexNote(Sex.FEMALE))
+        assertTrue(t.norms.map { it.sex }.toSet() == setOf(Sex.MALE, Sex.FEMALE))
     }
 
     // ---------- % normy z brakami ----------
@@ -124,9 +121,8 @@ class PolishNormsTest {
         val f = flags.getValue(Micro.MAGNESIUM)
         assertTrue(f.uncertain); assertTrue(f.ai)
         assertFalse(flags.containsKey(Micro.OMEGA3))
-        // nie podaję → niższa norma (310 zamiast 400): 300/310 = 96% → bez flagi, a przy normie męskiej 400 byłaby 75% (też bez); 200 → 64% flaga
-        assertTrue(MicroReport.lowFlags(listOf(day(200.0), day(200.0), day(200.0)), t, Sex.UNDISCLOSED, 30).containsKey(Micro.MAGNESIUM))
-        assertFalse(MicroReport.lowFlags(listOf(day(230.0), day(230.0), day(230.0)), t, Sex.UNDISCLOSED, 30).containsKey(Micro.MAGNESIUM))   // 230/310 = 74% niższej normy → brak flagi (przy normie męskiej 400 byłoby 57%)
+        // bez wyboru płci nie ma normy, więc nie ma flag
+        assertTrue(MicroReport.lowFlags(listOf(day(200.0), day(200.0), day(200.0)), t, null, 30).isEmpty())
     }
 
     // ---------- odświeżenie bazy startowej USDA ----------
