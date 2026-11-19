@@ -176,6 +176,9 @@ Braki i problemy (do naprawy w kolejności priorytetu):
 
 Zasady pracy: każda zmiana schematu Room = migracja + test; po każdym kroku build + `./gradlew test` + commit.
 
+**UWAGA — wersje narzędzi budowania (nie zmieniać bez zatwierdzenia użytkownika):** AGP 8.7.3 działa z Gradle do 9.5.x (obecnie wrapper: `gradle-9.5.0`, zweryfikowany świeżym `assembleDebug test --rerun-tasks`). NIE aktualizować Gradle (wrapper) ani AGP przez propozycje Android Studio („Upgrade Gradle/AGP”, Gradle 9.6.x)
+bez wyraźnej zgody — Studio potrafi samo podnieść wersje i zepsuć budowę. Podniesienie AGP (decyzja 27) robimy osobnym, zatwierdzonym krokiem razem z Gradle i pełnym przebiegiem testów. Do budowania z linii poleceń używany jest JDK z Android Studio (obecnie 25); lint AGP 8.7.3 na JDK 25 nie działa (`IllegalArgumentException: 25.0.4`).
+
 ### Zasady raportowania i commitów (obowiązują w każdym kroku)
 1. „Testy zielone” raportujemy WYŁĄCZNIE po świeżym przebiegu: `./gradlew test --rerun-tasks` (nie z cache Gradle ani z pojedynczej klasy).
    W raporcie podajemy użytą komendę i liczby: uruchomione / zaliczone / nieudane (np. „589 / 589 / 0”).
