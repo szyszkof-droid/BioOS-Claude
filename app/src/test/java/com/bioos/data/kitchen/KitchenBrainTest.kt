@@ -191,7 +191,7 @@ class KitchenBrainTest {
     @Test fun `blad sieci - wiadomosc zapisana, brak odpowiedzi asystenta i zmian, ponowienie dziala`() = runBlocking {
         val w = World(); val brain = w.newBrain(); val id = w.newConversation()
         w.llm.fail("timeout")
-        val r = brain.send(id, "100 g ryżu")
+        val r = brain.send(id, "dodaj coś ciepłego")
         assertTrue(r.error!!, "Brak połączenia" in r.error!! && "ponowić" in r.error!!); assertTrue(r.errorDetails!!, "timeout" in r.errorDetails!!)
         assertEquals(listOf(ChatRole.USER), w.repo().messages(id).map { it.role })
         assertTrue(w.draft(id).ingredients.isEmpty())
@@ -328,7 +328,7 @@ class KitchenBrainTest {
     @Test fun `brak klucza lub modelu to blad CONFIG, a siec to blad NETWORK`() = runBlocking {
         val w = World(); val brain = w.newBrain(); val id = w.newConversation()
         w.llm.custom { _, _ -> Result.failure(com.bioos.domain.kitchen.AiConfigException("Brak klucza API dostawcy AI. Wpisz go w Ustawieniach.")) }
-        val cfg = brain.send(id, "100 g ryżu")
+        val cfg = brain.send(id, "dodaj coś ciepłego")
         assertEquals(ErrorKind.CONFIG, cfg.errorKind); assertTrue(cfg.error!!, "Ustawieniach" in cfg.error!!)
         w.llm.fail("timeout")
         assertEquals(ErrorKind.NETWORK, brain.retryLast(id).errorKind)

@@ -2,6 +2,8 @@ package com.bioos.data.kitchen
 
 import com.bioos.core.log.BioLog
 import com.bioos.core.ai.AiErrorClassifier
+import com.bioos.core.ai.AiErrorKind
+import com.bioos.domain.kitchen.FallbackPlan
 import com.bioos.domain.kitchen.ChatMessage
 import com.bioos.domain.kitchen.ChatRole
 import com.bioos.domain.kitchen.ContextWindow
@@ -71,7 +73,9 @@ data class TurnResult(
     val numbersRemoved: Int = 0,
     val errorDetails: String? = null,
     /** Propozycja przepisu (tryb „zaproponuj przepis”): składniki dopasowane do bazy i policzone przez kod; null = zwykła tura. */
-    val proposal: ProposalView? = null
+    val proposal: ProposalView? = null,
+    /** Tryb offline: brak sieci, więc listę składników z ilościami rozpoznały proste reguły z kodu (bez AI) względem lokalnych baz. UI pokazuje baner. */
+    val offline: Boolean = false
 ) {
     companion object {
         fun failure(msg: String, kind: ErrorKind = ErrorKind.OTHER, raw: List<String> = emptyList(), details: String? = null) =
@@ -193,7 +197,12 @@ class KitchenBrain(
 
         // 1. wywołanie, 2. jedno ponowienie przy złym JSON-ie, 3. reguły z kodu (UI musi o tym poinformować)
         val raw = mutableListOf<String>()
-        val first = llm.complete(system, prompt).getOrElse { return failureOf(it, raw) }
+        val first = llm.complete(system, prompt).getOrElse { e ->
+            // brak sieci: prosta lista składników z ilościami jest rozpoznawana regułami z kodu (bez AI); inaczej zwykły błąd z „Ponów”
+            val plan = if (AiErrorClassifier.classify(e).kind == AiErrorKind.NETWORK) RuleFallback.parse(userText) else null
+            if (plan != null && plan.calls.isNotEmpty()) return runOffline(conversationId, session, plan, raw)
+            return failureOf(e, raw)
+        }
         raw += first
         var parsed = KitchenReplyParser.parse(first)
         if (parsed is ReplyParse.Bad) {
@@ -249,6 +258,25 @@ class KitchenBrain(
             repo.append(conversationId, ChatRole.ASSISTANT, text, details(lines, reply.ignored, usedFallback))
             TurnResult(text, lines, reply.ignored, session.executor.pending(), null, null, usedFallback, raw, guarded.removedClauses)
         }
+    }
+
+    /**
+     * Tryb offline („tryb offline: proste reguły”): bez wywołania AI. [RuleFallback] rozpoznaje WYŁĄCZNIE listę składników z ilościami, a składniki dopasowuje ta sama drabina co zawsze
+     * względem lokalnych baz (własne, USDA, baza PL); brak produktu = składnik nieznany (nic nie jest wymyślane). Pomijane fragmenty są wymienione jako „Zignorowane”.
+     */
+    private suspend fun runOffline(conversationId: Long, session: KitchenSession, plan: FallbackPlan, raw: List<String>): TurnResult = withContext(NonCancellable) {
+        val lines = BrandMerge.merge(plan.calls.map { ParsedCall.Ok(it as ToolCall) }, session.catalog).map { call ->
+            when (call) {
+                is ParsedCall.Invalid -> ActionLine("pominięte", "Invalid", "Pominięto polecenie „${call.name}”: ${call.reason}.")
+                is ParsedCall.Ok -> runCatching { session.executor.execute(call.call) }.fold(
+                    onSuccess = { ActionLine(call.call::class.simpleName.orEmpty(), it::class.simpleName.orEmpty(), it.message, call.call, it) },
+                    onFailure = { BioLog.e("Błąd wykonania narzędzia (tryb offline)", it); ActionLine(call.call::class.simpleName.orEmpty(), "Error", "Nie udało się wykonać polecenia (${it.message}).", call.call) }
+                )
+            }
+        }
+        val text = compose(OFFLINE_NOTICE, lines, plan.ignored)
+        repo.append(conversationId, ChatRole.ASSISTANT, text, details(lines, plan.ignored, true))
+        TurnResult(text, lines, plan.ignored, session.executor.pending(), null, null, true, raw, 0, null, null, offline = true)
     }
 
     /** Błąd po polsku, bez surowego JSON-a; surowa treść w [TurnResult.errorDetails] (UI: „Szczegóły”). Błąd do naprawy w Ustawieniach = CONFIG (bez „Ponów”). */
@@ -311,3 +339,6 @@ class KitchenBrain(
         fun grams(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(java.util.Locale.US, v)
     }
 }
+
+/** Baner trybu offline (komunikat kodu, nie model). */
+const val OFFLINE_NOTICE = "Tryb offline: proste reguły — brak połączenia z AI, więc rozpoznawana jest tylko lista składników z ilościami (np. „200 g serka, 2 jajka”) względem Twoich baz (własne, USDA, polska baza). Sprawdź szkic."

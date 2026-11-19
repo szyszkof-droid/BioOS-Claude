@@ -143,7 +143,7 @@ class KitchenChatControllerTest {
     @Test fun `brak sieci - blad NETWORK, ponow dziala i czysci blad`() = runBlocking {
         val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
         f.llm.fail("timeout")
-        c.send("100 g ryżu"); c.join()
+        c.send("dodaj coś ciepłego"); c.join()
         assertEquals(ErrorKind.NETWORK, c.state.value.error!!.kind); assertTrue(c.state.value.canRetry)
         f.llm.reply(json("Dodaję.", listOf(act("dodaj_skladnik", """{"produkt":"ryż","gramy":100}"""))))
         c.retry(); c.join()

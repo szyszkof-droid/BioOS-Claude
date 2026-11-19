@@ -128,7 +128,9 @@ data class ChatUiState(
     /** Ostatnia propozycja przepisu (tryb „zaproponuj przepis”) z dopasowanymi składnikami; przyciski: zapisz, dodaj do szkicu, dopasuj do celu. */
     val proposal: ProposalView? = null,
     /** Wynik „Dopasuj do mojego celu” (tekst z liczbami z kodu). */
-    val proposalFit: String? = null
+    val proposalFit: String? = null,
+    /** Ostatnia tura poszła trybem offline (proste reguły z kodu, bez AI) — baner. */
+    val offline: Boolean = false
 ) {
     /** Wąski pasek podsumowania szkicu nad polem wpisywania (null = szkic pusty). */
     val summaryBar: SummaryBar? get() = evaluation?.takeIf { it.lines.isNotEmpty() }?.let { ev ->
@@ -292,7 +294,7 @@ class KitchenChatController(
         }
         _state.update {
             it.copy(
-                proposal = r.proposal ?: it.proposal, proposalFit = if (r.proposal != null) null else it.proposalFit,
+                proposal = r.proposal ?: it.proposal, proposalFit = if (r.proposal != null) null else it.proposalFit, offline = r.offline,
                 busy = false, busyLabel = null,
                 error = r.error?.let { m -> ChatError(r.errorKind ?: ErrorKind.OTHER, m, r.errorDetails) },
                 notices = notes, lastActions = r.actions, lastIgnored = r.ignored, rawResponses = r.rawResponses,
