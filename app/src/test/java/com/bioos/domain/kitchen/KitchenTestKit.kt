@@ -33,7 +33,7 @@ object Kit {
         product(11, "Masło orzechowe", n = Nutrients100(590.0, 25.0, 50.0, 15.0))
     )
 
-    class FakeCatalog(val products: MutableList<ProductData> = catalogProducts()) : ProductCatalog {
+    open class FakeCatalog(val products: MutableList<ProductData> = catalogProducts()) : ProductCatalog {
         override suspend fun all() = products.toList()
         override suspend fun setPieceWeight(id: Long, grams: Double): Result<ProductData> {
             val i = products.indexOfFirst { it.id == id }

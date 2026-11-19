@@ -1,5 +1,6 @@
 package com.bioos.domain.kitchen
 
+import com.bioos.domain.dishes.GenericVariants
 import com.bioos.domain.dishes.DishCalculation
 import com.bioos.domain.dishes.DishSimulator
 import com.bioos.domain.dishes.Ingredient
@@ -24,6 +25,8 @@ import kotlin.math.abs
  * Wykonawca narzędzi „Kuchni Live” dla jednej rozmowy. Wszystkie liczby (gramy ze sztuk, sumy, różnice, wartości porcji) liczy kod z bazy
  * produktów; wykluczenia z Profilu są sprawdzane przy każdej zmianie szkicu i jeszcze raz przy zapisie.
  */
+private const val COMMON_WORD_MIN_PRODUCTS = 3
+
 class DefaultKitchenToolExecutor(
     private val catalog: ProductCatalog,
     private val drafts: DraftStore,
@@ -205,7 +208,7 @@ class DefaultKitchenToolExecutor(
     private suspend fun addOne(call: ToolCall.AddIngredient): ToolResult {
         webNote = ""; pieceNote = ""
         // sama marka (np. „piątnica”) to nie składnik: pytamy o produkt tej marki zamiast szukać marki w bazach
-        if (call.productId == null && catalog.isKnownBrand(call.product)) {
+        if (call.productId == null && catalog.isKnownBrand(call.product) && !isCommonProductWord(call.product)) {
             val brand = call.product.trim().replaceFirstChar { it.uppercase() }
             val suggestions = catalog.searchCommunity(call.product).map { it.name }.distinctBy { PolishText.fold(it) }.take(4)
             return ToolResult.NeedProductName("Który produkt marki $brand? Np. ${if (suggestions.isEmpty()) "serek wiejski, skyr, jogurt" else suggestions.joinToString(", ")}.", brand, call.quantity, suggestions)
@@ -318,6 +321,21 @@ class DefaultKitchenToolExecutor(
         return (AutoPick.best(call.product, branded) as? Pick.One)?.let { catalog.adopt(it.product) }
     }
 
+    /**
+     * Słowo, które jest też zwykłą nazwą produktu („twaróg” bywa wpisany jako „marka” w bazie społeczności) NIE jest samą marką: inaczej „250 g twarogu”
+     * kończyło się pytaniem „Który produkt marki Twaróg?” i składnik przepisu ginął. Prawdziwa marka („Piątnica”) nie występuje w nazwach wielu produktów.
+     */
+    private suspend fun isCommonProductWord(text: String): Boolean {
+        val t = PolishText.tokens(text)
+        if (t.isEmpty()) return false
+        val pool = products() + catalog.searchCommunity(text)
+        val named = pool.count { p ->
+            val n = PolishText.tokens(p.name) + p.aliases.flatMap { PolishText.tokens(it) }
+            t.all { w -> n.any { k -> k == w || ProductSearch.tokenScore(w, k) >= 0.9 } }
+        }
+        return named >= COMMON_WORD_MIN_PRODUCTS
+    }
+
     private fun originNote(o: AddOrigin) = when (o) {
         AddOrigin.LOCAL -> ""
         AddOrigin.COMMUNITY -> " Znaleziono w polskiej bazie społeczności (Open Food Facts) — DO POTWIERDZENIA z opakowaniem."
@@ -338,10 +356,21 @@ class DefaultKitchenToolExecutor(
     /** Wynik wyboru: jeden produkt (zapisany w bazie jako „do potwierdzenia”), kilka niejednoznacznych albo nic. */
     private suspend fun pickFrom(name: String, list: List<ProductData>, origin: AddOrigin, attribution: String): Ladder? =
         when (val pick = AutoPick.best(name, usable(list), medianOfSameName)) {
-            is Pick.One -> catalog.adopt(pick.product)?.let { Ladder.One(it, origin) }
+            is Pick.One -> adoptOrNeighbour(pick.product, usable(list), origin)
             is Pick.Ambiguous -> Ladder.Choose(pick.candidates, attribution)
             Pick.None -> null
         }
+
+    /** Zapis wybranego produktu; gdy dane są niespójne (walidacja odrzuca zapis), w imporcie przepisu bierzemy najbliższy kaloryczne wariant o tej samej nazwie zamiast gubić składnik. */
+    private suspend fun adoptOrNeighbour(first: ProductData, pool: List<ProductData>, origin: AddOrigin): Ladder? {
+        catalog.adopt(first)?.let { return Ladder.One(it, origin) }
+        if (!medianOfSameName) return null
+        val key = GenericVariants.key(first.name)
+        for (p in pool.filter { it !== first && GenericVariants.key(it.name) == key }.sortedBy { kotlin.math.abs(it.nutrients.kcal - first.nutrients.kcal) }) {
+            catalog.adopt(p)?.let { return Ladder.One(it, origin) }
+        }
+        return null
+    }
 
     private suspend fun ladder(name: String): Ladder {
         var note = ""
