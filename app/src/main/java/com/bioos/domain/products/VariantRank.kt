@@ -69,7 +69,8 @@ object VariantRank {
      */
     fun otherVariants(current: ProductData, found: List<ProductData>, limit: Int = 8): List<ProductData> {
         // wariant = rodzaj produktu (nazwa + marka); wpisy o tej samej nazwie i marce (różne kody) to jedna pozycja listy
-        fun id(p: ProductData) = PolishText.tokens(p.name + " " + p.brand.orEmpty()).joinToString(" ")
+        // pełna nazwa (z liczbami: „Mleko 2%” ≠ „Mleko 3,2%”) i marka — różnią się tylko RÓŻNE warianty, a wpisy o tej samej nazwie i marce to jedna pozycja
+        fun id(p: ProductData) = PolishText.fold(p.name).replace(Regex("\\s+"), " ").trim() + "|" + PolishText.fold(p.brand.orEmpty()).trim()
         val core = coreNameTokens(current)
         val q = PolishText.tokens(coreQuery(current))
         val brand = PolishText.tokens(current.brand.orEmpty())

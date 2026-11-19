@@ -109,7 +109,7 @@ class OnlineMissingTest {
         env.catalog.webResults["cottage"] = web(item("Cottage Alfa", "Hochland"), item("Cottage Beta", "Mlekovita"))
         val q = addTo(env, "cottage")
         assertTrue(q.toString(), q is ToolResult.AmbiguousOnline && q.candidates.size == 2)
-        assertTrue(env.drafts.draft.ingredients.isEmpty())
+        assertTrue(env.drafts.draft.ingredients.all { it.productId == null })   // co najwyżej linia „do wyboru”, bez produktu
         val env2 = Kit.Env(); env2.catalog.online = true
         env2.catalog.webResults["cottage mlekovita"] = web(item("Cottage Alfa", "Hochland"), item("Cottage Beta", "Mlekovita"))
         addTo(env2, "cottage mlekovita")

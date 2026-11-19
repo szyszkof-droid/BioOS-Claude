@@ -28,7 +28,9 @@ class KitchenToolExecutorTest {
         val e = Kit.Env()
         val r = e.executor.execute(ToolCall.AddIngredient("mleko", grams(200.0))) as ToolResult.Ambiguous
         assertEquals(setOf(8L, 9L), r.candidates.map { it.id }.toSet())
-        assertTrue(e.drafts.draft.ingredients.isEmpty())
+        // składnik z gramami czeka w szkicu jako „do wyboru” (nieznany, z nazwą z wypowiedzi); nic nie ma produktu
+        assertEquals(1, e.drafts.draft.ingredients.size); assertEquals(null, e.drafts.draft.ingredients.single().productId); assertEquals(200.0, e.drafts.draft.ingredients.single().grams, 0.0)
+        assertTrue(r.message.contains("2 opcji") && r.message.contains("do wyboru"))
     }
 
     @Test fun `nieznany produkt z gramatura - w szkicu jako NIEZNANY, z podpowiedzia skanu, bez wartosci`() = runBlocking {

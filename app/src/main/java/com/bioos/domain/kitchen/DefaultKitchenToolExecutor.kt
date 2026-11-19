@@ -196,15 +196,19 @@ class DefaultKitchenToolExecutor(
             is Resolution.Excluded -> return ToolResult.Excluded(ExclusionFilter.message(r.name, r.exclusion), r.exclusion)
             is Resolution.Ambiguous -> {
                 brandedFromCommunity(call, r.candidates)?.let { return addResolved(it, call, draft, AddOrigin.COMMUNITY) }
-                return ToolResult.Ambiguous("„${call.product}”: pasuje kilka produktów — ${r.candidates.joinToString { disp(it) }}. Który dodać? Nic jeszcze nie zostało dodane.", r.candidates)
+                val parked = parkUnresolved(draft, call)
+                return ToolResult.Ambiguous("„${call.product}”: pasuje kilka produktów (${r.candidates.size} opcji) — ${r.candidates.joinToString { disp(it) }}. Który dodać?" + if (parked) " Składnik czeka w szkicu jako „do wyboru”." else " Nic jeszcze nie zostało dodane.", r.candidates)
             }
             Resolution.Unknown -> {
                 // drabina bez pytań: (własne, baza startowa, zapisane z internetu — sprawdził resolver) → baza społeczności PL → internet → szacunek AI → ręcznie
                 when (val l = ladder(call.product)) {
                     is Ladder.One -> return addResolved(l.product, call, draft, l.origin)
-                    is Ladder.Choose -> return ToolResult.AmbiguousOnline(
-                        "„${call.product}”: pasuje kilka różnych produktów. Wybierz właściwy — zapiszę go jako DO POTWIERDZENIA. Nic jeszcze nie zostało dodane.", l.candidates, l.attribution
-                    )
+                    is Ladder.Choose -> {
+                        val parked = parkUnresolved(draft, call)
+                        return ToolResult.AmbiguousOnline(
+                            "„${call.product}”: pasuje kilka różnych produktów (${l.candidates.size} opcji). Wybierz właściwy — zapiszę go jako DO POTWIERDZENIA." + if (parked) " Składnik czeka w szkicu jako „do wyboru”." else " Nic jeszcze nie zostało dodane.", l.candidates, l.attribution
+                        )
+                    }
                     is Ladder.Nothing -> { webNote = l.note; checkedNote = l.checked }
                 }
                 // kwalifikator (stan: ugotowane/smażone…, tłuszcz %) niespełniony w KAŻDYM źródle: dopiero teraz pytamy o wersję zbliżoną (wartości przybliżone), nic nie jest dodane
@@ -232,6 +236,17 @@ class DefaultKitchenToolExecutor(
                 return addResolved(r.product, call, draft, AddOrigin.LOCAL)
             }
         }
+    }
+
+    /**
+     * Nierozstrzygnięty składnik (kilka pasujących produktów) z podaną ilością w gramach czeka w szkicu jako nieznany z nazwą z wypowiedzi — widać go w szkicu jako „do wyboru”,
+     * a wybór kandydata przypisuje produkt do tej linii (bez duplikatu). Bez ilości w gramach (np. sztuki) nic nie jest zapisywane, pytanie zostaje w czacie. @return czy linia została zapisana.
+     */
+    private suspend fun parkUnresolved(draft: KitchenDraft, call: ToolCall.AddIngredient): Boolean {
+        val g = call.quantity.grams?.takeIf { it.isFinite() && it > 0.0 && it <= MAX_GRAMS } ?: return false
+        if (draft.ingredients.any { it.productId == null && matchesName(it.name, call.product) && matchesName(call.product, it.name) }) return true
+        drafts.save(draft.copy(ingredients = draft.ingredients + IngredientRef(null, call.product.trim(), g)))
+        return true
     }
 
     private var webNote = ""

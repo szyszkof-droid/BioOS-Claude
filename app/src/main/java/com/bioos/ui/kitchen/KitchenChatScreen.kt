@@ -280,6 +280,10 @@ private fun MessageBubble(m: ChatMessage) {
     }
 }
 
+/** Kandydat na karcie wyboru: nazwa, marka, kcal/100 g i źródło (własny, baza startowa, baza PL, internet). */
+private fun candidateLabel(p: com.bioos.domain.products.ProductData): String =
+    "${p.displayName} — ${fmt(p.nutrients.kcal)} kcal/100 g • ${com.bioos.domain.products.ProductSource.label(p.source)}"
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QuestionCard(q: Question, c: KitchenChatController, scope: kotlinx.coroutines.CoroutineScope, navigate: (String) -> Unit, onScan: () -> Unit) {
@@ -288,13 +292,13 @@ private fun QuestionCard(q: Question, c: KitchenChatController, scope: kotlinx.c
             Text(q.text, style = MaterialTheme.typography.bodyMedium)
             when (q) {
                 is Question.Choose -> q.candidates.forEach { p ->
-                    Button(onClick = { scope.launch { c.choose(q, p) } }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(p.displayName) }
+                    Button(onClick = { scope.launch { c.choose(q, p) } }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(candidateLabel(p)) }
                 }
                 is Question.ChooseOnline -> {
                     q.candidates.forEach { p ->
                         val n = p.nutrients
                         Button(onClick = { scope.launch { c.chooseOnline(q, p) } }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                            Text("${p.displayName} — ${fmt(n.kcal)} kcal/100 g")
+                            Text(candidateLabel(p))
                         }
                     }
                     Text(q.attribution, style = MaterialTheme.typography.labelSmall)
@@ -469,12 +473,16 @@ private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx
                             }
                             if (l.product != null) TextButton(onClick = { scope.launch { if (ui.variants?.lineIndex == l.index) c.closeVariants() else c.openVariants(l.index) } }, enabled = !ui.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (ui.variants?.lineIndex == l.index) "Zamknij warianty" else "Inny wariant") }
                             ui.variants?.takeIf { it.lineIndex == l.index }?.let { v ->
-                                if (v.items.isEmpty()) Text("Brak innych wariantów tego produktu.", style = MaterialTheme.typography.labelSmall)
+                                if (v.items.isEmpty()) Text("Brak innych wariantów tego produktu (sprawdzono: ${v.checked.joinToString()}).", style = MaterialTheme.typography.labelSmall)
                                 v.items.forEach { it2 ->
-                                    OutlinedButton(onClick = { scope.launch { c.swapVariant(it2) } }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("${it2.displayName} — ${fmt(it2.nutrients.kcal)} kcal/100 g") }
+                                    OutlinedButton(onClick = { scope.launch { c.swapVariant(it2) } }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(candidateLabel(it2)) }
                                 }
                             }
-                            if (!l.known) Text("NIEZNANY PRODUKT — bez wartości odżywczych (zeskanuj kod albo dodaj z etykiety)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                            if (!l.known) {
+                                val options = ui.choiceCount(l.name)
+                                if (options != null) Text("do wyboru ($options opcji) — wybierz produkt na karcie w czacie", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                else Text("NIEZNANY PRODUKT — bez wartości odżywczych (zeskanuj kod albo dodaj z etykiety)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                            }
                             if (l.product != null && l.product.isUnconfirmedAiEstimate) {
                                 Text("! szacunek AI — możliwy błąd (wartości na 100 g oszacowane przez AI, nie z bazy)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                                 Row {

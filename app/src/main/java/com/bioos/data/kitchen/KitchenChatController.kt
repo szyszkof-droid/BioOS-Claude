@@ -85,7 +85,7 @@ data class SummaryBar(val ingredients: Int, val kcal: Int?, val partial: Boolean
     }
 }
 
-data class VariantsPanel(val lineIndex: Int, val lineName: String, val items: List<ProductData>)
+data class VariantsPanel(val lineIndex: Int, val lineName: String, val items: List<ProductData>, val checked: List<String> = emptyList())
 
 data class ChatUiState(
     val conversationId: Long,
@@ -134,7 +134,16 @@ data class ChatUiState(
     }
 
     /** Nieznane składniki szkicu — karta „Brakujące produkty” (jedna zamiast osobnych komunikatów). */
-    val missing: List<com.bioos.domain.kitchen.DraftLine> get() = evaluation?.lines?.filter { !it.known }.orEmpty()
+    /** Liczba opcji, gdy składnik o tej nazwie czeka na wybór (kilka pasujących produktów); null = nie czeka. */
+    fun choiceCount(lineName: String): Int? = questions.firstNotNullOfOrNull { q ->
+        when (q) {
+            is Question.Choose -> if ((q.call as? ToolCall.AddIngredient)?.product.equals(lineName, ignoreCase = true)) q.candidates.size else null
+            is Question.ChooseOnline -> if (q.name.equals(lineName, ignoreCase = true) || (q.call as? ToolCall.AddIngredient)?.product.equals(lineName, ignoreCase = true)) q.candidates.size else null
+            else -> null
+        }
+    }
+    /** Nieznane składniki bez trwającego wyboru (te z wyborem mają własną kartę z kandydatami). */
+    val missing: List<com.bioos.domain.kitchen.DraftLine> get() = evaluation?.lines?.filter { !it.known && choiceCount(it.name) == null }.orEmpty()
     /** Produkty ze szkicu czekające na „Potwierdzone z opakowaniem”. */
     val unconfirmed: List<com.bioos.domain.kitchen.DraftLine> get() = evaluation?.lines?.filter { it.product != null && !it.product.confirmed }.orEmpty()
     /** Przycisk „Zapisz do dziennika”: szkic kompletny i jeszcze niezapisany; nic nie czeka na potwierdzenie. */
@@ -324,7 +333,8 @@ class KitchenChatController(
     suspend fun choose(q: Question.Choose, product: ProductData) {
         _state.update { it.copy(questions = it.questions - q) }
         val call = when (val c = q.call) {
-            is ToolCall.AddIngredient -> c.copy(product = product.name, productId = product.id)
+            // nazwa z wypowiedzi zostaje: dzięki niej wybór trafia do linii „do wyboru” czekającej w szkicu (bez duplikatu)
+            is ToolCall.AddIngredient -> c.copy(productId = product.id)
             is ToolCall.ReplaceIngredient -> c.copy(newProduct = product.name, newProductId = product.id)
             else -> return
         }
@@ -359,7 +369,7 @@ class KitchenChatController(
         if (adopted == null) { notice("Nie udało się zapisać „${product.name}” — dane z internetu są niespójne.", NoticeLevel.ERROR); refresh(); return }
         val call = when {
             q.lineIndex != null -> ToolCall.AssignProduct(q.lineIndex, adopted.id, q.name)
-            q.call is ToolCall.AddIngredient -> q.call.copy(product = adopted.name, productId = adopted.id)
+            q.call is ToolCall.AddIngredient -> q.call.copy(productId = adopted.id)
             else -> return
         }
         runCall(call)
@@ -458,8 +468,21 @@ class KitchenChatController(
         val local = com.bioos.domain.products.ProductSearch.search(family, session.catalog.all(), limit = 60).map { it.product }
         val community = session.catalog.searchCommunity(withBrand) + session.catalog.searchCommunity(family)
         val found = local + community
-        val others = com.bioos.domain.products.VariantRank.otherVariants(p, found.filter { ExclusionFilter.matchProduct(it, exclusions()) == null })
-        _state.update { it.copy(variants = VariantsPanel(lineIndex, line.name, others)) }
+        var others = com.bioos.domain.products.VariantRank.otherVariants(p, found.filter { ExclusionFilter.matchProduct(it, exclusions()) == null })
+        val checked = mutableListOf("Twoje produkty i baza startowa", "baza PL")
+        // internet (Open Food Facts po nazwie) — tylko przy włączonym przełączniku; wyniki trafiają do listy jako „do potwierdzenia” (zapis dopiero po wyborze)
+        if (others.isEmpty() && session.catalog.onlineEnabled() == true) {
+            checked += "internet"
+            (session.catalog.searchOnline(family) as? com.bioos.domain.kitchen.OnlineLookup.Hits)?.let { f ->
+                others = com.bioos.domain.products.VariantRank.otherVariants(p, f.products.filter { ExclusionFilter.matchProduct(it, exclusions()) == null })
+            }
+        }
+        // kandydaci z nierozstrzygniętego wyboru dla tej samej rodziny produktu też są wariantami — lista nie może być pusta, gdy są kandydaci
+        if (others.isEmpty()) {
+            val pending = _state.value.questions.flatMap { q -> when (q) { is Question.Choose -> q.candidates; is Question.ChooseOnline -> q.candidates; else -> emptyList() } }
+            others = pending.filter { it.id != p.id }.distinctBy { it.id to it.name }
+        }
+        _state.update { it.copy(variants = VariantsPanel(lineIndex, line.name, others, checked = checked)) }
     }
 
     fun closeVariants() = _state.update { it.copy(variants = null) }
