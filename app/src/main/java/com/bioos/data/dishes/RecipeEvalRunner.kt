@@ -23,9 +23,9 @@ class RecipeEvalRunner(private val context: Context, private val bridge: AiBridg
     private class Counting(val inner: KitchenLlm) : KitchenLlm {
         var charsIn = 0; var charsOut = 0
         override suspend fun complete(system: String, prompt: String): Result<String> = inner.complete(system, prompt)
-        override suspend fun completeFor(task: LlmTask, system: String, prompt: String, jsonSchema: String?): Result<String> {
+        override suspend fun completeFor(task: LlmTask, system: String, prompt: String, jsonSchema: String?, large: Boolean): Result<String> {
             charsIn += system.length + prompt.length
-            return inner.completeFor(task, system, prompt, jsonSchema).also { r -> r.getOrNull()?.let { charsOut += it.length } }
+            return inner.completeFor(task, system, prompt, jsonSchema, large).also { r -> r.getOrNull()?.let { charsOut += it.length } }
         }
     }
 

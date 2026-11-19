@@ -156,3 +156,6 @@ object ConnectionTest {
         return TestReport(false, label, "$label: ${e.message}", e.details)
     }
 }
+
+/** Odpowiedź modelu ucięta przez limit długości ([reason] np. MAX_TOKENS / length) — [partial] to to, co zdążył zwrócić. Nie akceptujemy jej po cichu. */
+class AiTruncatedException(val partial: String, val reason: String) : Exception("Odpowiedź ucięta ($reason) po ${partial.length} znakach")

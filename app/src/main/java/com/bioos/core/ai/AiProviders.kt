@@ -1,5 +1,6 @@
 package com.bioos.core.ai
 
+import com.bioos.core.log.BioLog
 import com.bioos.core.config.AiProvider
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -63,9 +64,14 @@ class AiProviders(private val backupGroqModel: () -> String = { "" }) {
     fun callProviderText(provider: AiProvider, model: String, apiKey: String, instructions: String, prompt: String, forceJson: Boolean, options: TextOptions? = null): Result<String> {
         if (VoiceModels.looksVoice(model)) return Result.failure(AiVoiceModelException(model.trim()))
         if (options != null && !options.isEmpty) {
-            val first = callProviderTextOnce(provider, model, apiKey, instructions, prompt, forceJson, options)
-            val failure = first.exceptionOrNull()
-            if (failure == null || !(failure is AiHttpException && failure.code == 400)) return first
+            // 1) pełne opcje; 2) bez schematu i budżetu myślenia (zostaje temperatura i limit odpowiedzi); 3) zwykłe żądanie — przejście dalej tylko po HTTP 400 (model nie zna parametru)
+            val variants = listOf(options, options.copy(jsonSchema = null, thinkingBudget = null)).distinct()
+            for ((i, v) in variants.withIndex()) {
+                val r = callProviderTextOnce(provider, model, apiKey, instructions, prompt, forceJson, v)
+                val failure = r.exceptionOrNull()
+                if (failure == null || !(failure is AiHttpException && failure.code == 400)) return r
+                BioLog.i("AI/${provider.name.lowercase()} model=$model: HTTP 400 przy opcjach #${i + 1} (schemat=${v.jsonSchema != null}, myslenie=${v.thinkingBudget}) — probuje prostszych")
+            }
         }
         return callProviderTextOnce(provider, model, apiKey, instructions, prompt, forceJson, null)
     }
@@ -113,11 +119,18 @@ class AiProviders(private val backupGroqModel: () -> String = { "" }) {
             .put("model", m)
             .put("messages", msgs)
             .put("temperature", o?.temperature ?: 0.1)
+        o?.maxOutputTokens?.let { payload.put("max_tokens", it) }
         if (forceJson) {
             payload.put("response_format", if (o?.jsonSchema != null) JSONObject().put("type", "json_schema").put("json_schema", JSONObject().put("name", "wynik").put("schema", JSONObject(o.jsonSchema)))
                 else JSONObject().put("type", "json_object"))
         }
-        return executePost("https://api.groq.com/openai/v1/chat/completions", "Authorization", "Bearer $apiKey", payload).map { AiParsers.extractChatCompletionText(it) }
+        return executePost("https://api.groq.com/openai/v1/chat/completions", "Authorization", "Bearer $apiKey", payload).mapCatching { body ->
+            val text = AiParsers.extractChatCompletionText(body)
+            val finish = AiParsers.chatFinishReason(body)
+            BioLog.i("AI/groq model=$m finish=$finish dlugosc=${text.length} limit=${o?.maxOutputTokens} temp=${o?.temperature ?: 0.1} schemat=${o?.jsonSchema != null}")
+            if (o != null && finish == "length") throw AiTruncatedException(text, "length")
+            text
+        }
     }
 
     private fun callGroqVision(model: String, apiKey: String, prompt: String, base64Jpegs: List<String>): Result<String> {
@@ -142,10 +155,18 @@ class AiProviders(private val backupGroqModel: () -> String = { "" }) {
                 if (forceJson) g.put("responseMimeType", "application/json")
                 o?.temperature?.let { g.put("temperature", it) }
                 if (forceJson) o?.jsonSchema?.let { g.put("responseJsonSchema", JSONObject(it)) }
+                o?.maxOutputTokens?.let { g.put("maxOutputTokens", it) }
+                o?.thinkingBudget?.let { g.put("thinkingConfig", JSONObject().put("thinkingBudget", it)) }
                 put("generationConfig", g)
             }
         }
-        return executePost("https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent", "x-goog-api-key", apiKey, payload).map { AiParsers.extractGeminiText(it) }
+        return executePost("https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent", "x-goog-api-key", apiKey, payload).mapCatching { body ->
+            val r = AiParsers.parseGeminiReply(body)
+            BioLog.i("AI/gemini model=$m finish=${r.finishReason} tokeny(wejscie/wyjscie/myslenie/razem)=${r.promptTokens}/${r.outputTokens}/${r.thoughtsTokens}/${r.totalTokens} " +
+                "limit=${o?.maxOutputTokens} myslenie_budzet=${o?.thinkingBudget} temp=${o?.temperature} schemat=${o?.jsonSchema != null} dlugosc=${r.text.length}")
+            if (o != null && r.truncated) throw AiTruncatedException(r.text, r.finishReason ?: "MAX_TOKENS")
+            r.text
+        }
     }
 
     private fun callGeminiVision(model: String, apiKey: String, prompt: String, base64Jpegs: List<String>): Result<String> {
@@ -162,8 +183,15 @@ class AiProviders(private val backupGroqModel: () -> String = { "" }) {
         val m = requireModel(model, "OpenAI") ?: return missingModel("OpenAI")
         val payload = JSONObject().put("model", m).put("instructions", instructions).put("input", prompt).put("store", false)
         o?.temperature?.let { payload.put("temperature", it) }
+        o?.maxOutputTokens?.let { payload.put("max_output_tokens", it) }
         o?.jsonSchema?.let { payload.put("text", JSONObject().put("format", JSONObject().put("type", "json_schema").put("name", "wynik").put("schema", JSONObject(it)).put("strict", false))) }
-        return executePost("https://api.openai.com/v1/responses", "Authorization", "Bearer $apiKey", payload).map { AiParsers.extractOpenAiText(it) }
+        return executePost("https://api.openai.com/v1/responses", "Authorization", "Bearer $apiKey", payload).mapCatching { body ->
+            val text = AiParsers.extractOpenAiText(body)
+            val incomplete = AiParsers.openAiIncompleteReason(body)
+            BioLog.i("AI/openai model=$m niepelna=$incomplete dlugosc=${text.length} limit=${o?.maxOutputTokens} temp=${o?.temperature} schemat=${o?.jsonSchema != null}")
+            if (o != null && incomplete != null) throw AiTruncatedException(text, incomplete)
+            text
+        }
     }
 
     private fun callOpenAiVision(model: String, apiKey: String, prompt: String, base64Jpegs: List<String>): Result<String> {
@@ -176,6 +204,12 @@ class AiProviders(private val backupGroqModel: () -> String = { "" }) {
 }
 
 /** Opcjonalne parametry zapytania tekstowego: niska temperatura i schemat JSON odpowiedzi (tryb strukturalny, jeśli dostawca go obsługuje). */
-data class TextOptions(val temperature: Double? = null, val jsonSchema: String? = null) {
-    val isEmpty: Boolean get() = temperature == null && jsonSchema == null
+data class TextOptions(
+    val temperature: Double? = null, val jsonSchema: String? = null,
+    /** Limit długości odpowiedzi (tokeny; u Gemini obejmuje też „myślenie”). */
+    val maxOutputTokens: Int? = null,
+    /** Budżet „myślenia” modelu (Gemini: thinkingBudget; 0 = bez myślenia). null = domyślny modelu. */
+    val thinkingBudget: Int? = null
+) {
+    val isEmpty: Boolean get() = temperature == null && jsonSchema == null && maxOutputTokens == null && thinkingBudget == null
 }

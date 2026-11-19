@@ -51,11 +51,9 @@ import com.bioos.data.dishes.RecipeImportResult
 import com.bioos.data.dishes.RecipeImportService
 import com.bioos.data.products.ProductRepository
 import com.bioos.domain.dishes.RecipePrompts
-import com.bioos.domain.dishes.CupSystem
 import com.bioos.domain.dishes.RecipeLang
 import com.bioos.domain.dishes.RecipeLanguage
 import com.bioos.domain.dishes.RecipeText
-import com.bioos.data.dishes.ImportOptions
 import com.bioos.domain.dishes.DishCard
 import com.bioos.domain.dishes.DishFilter
 import com.bioos.domain.dishes.DishLibrary
@@ -337,12 +335,9 @@ private fun PasteRecipeScreen(deps: DishUiDeps, onDraft: (RecipeFormState) -> Un
     var error by remember { mutableStateOf<String?>(null) }
     // układ: nagłówek u góry, pole tekstu zajmuje resztę (ograniczona wysokość, własne przewijanie), przyciski przypięte u dołu — zawsze osiągalne, także z klawiaturą i bardzo długim tekstem
     val tooLong = text.length > RecipePrompts.MAX_TEXT
-    // język tekstu: obcy → tłumaczenie przez AI (tekst idzie do dostawcy AI); kubek amerykański 237 ml albo metryczny 250 ml (podpowiedź z domeny .au/.uk/.nz w linku)
+    // język tekstu: obcy → tłumaczenie przez AI (tekst idzie do dostawcy AI)
     val cleaned = remember(text) { if (text.length < 20) null else RecipeText.clean(text) }
     val lang = remember(cleaned) { cleaned?.let { RecipeLanguage.detect(it.text) } ?: RecipeLang.PL }
-    val cupHint = remember(cleaned) { CupSystem.suggestFor(cleaned?.sourceUrl) }
-    var cup by remember { mutableStateOf(CupSystem.US) }
-    LaunchedEffect(cupHint) { cupHint?.let { cup = it } }
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Wklej tekst przepisu", style = MaterialTheme.typography.titleLarge)
         if (text.isEmpty()) Text(
@@ -365,10 +360,6 @@ private fun PasteRecipeScreen(deps: DishUiDeps, onDraft: (RecipeFormState) -> Un
                         "Ilości i jednostki (oz, lb, cups, łyżki, °F, cale) przeliczy aplikacja, nie AI. Oryginał zobaczysz w szkicu („Pokaż oryginał”).",
                     style = MaterialTheme.typography.bodySmall
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CupSystem.values().forEach { c -> FilterChip(selected = cup == c, onClick = { cup = c }, label = { Text(c.label) }) }
-                }
-                if (cupHint != null) Text("Adres źródła sugeruje ${cupHint.label} — ustawiono automatycznie, możesz zmienić.", style = MaterialTheme.typography.labelSmall)
             }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, maxLines = 4) }
@@ -378,7 +369,7 @@ private fun PasteRecipeScreen(deps: DishUiDeps, onDraft: (RecipeFormState) -> Un
                 onClick = {
                     busy = true; error = null
                     scope.launch {
-                        when (val r = deps.importService.structure(text, ImportOptions(cup))) {
+                        when (val r = deps.importService.structure(text)) {
                             is RecipeImportResult.Draft -> onDraft(RecipeFormState.fromImport(r.draft))
                             is RecipeImportResult.Failed -> error = r.message
                         }
@@ -399,9 +390,7 @@ private fun LinkRecipeScreen(deps: DishUiDeps, initial: String, onDraft: (Recipe
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var needsAi by remember { mutableStateOf<com.bioos.data.dishes.LinkImportResult.NeedsAi?>(null) }
-    var cup by remember { mutableStateOf(CupSystem.US) }
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-    LaunchedEffect(input) { CupSystem.suggestFor(com.bioos.domain.dishes.LinkPolicy.firstUrl(input))?.let { cup = it } }
     fun handle(r: com.bioos.data.dishes.LinkImportResult) {
         when (r) {
             is com.bioos.data.dishes.LinkImportResult.Draft -> onDraft(RecipeFormState.fromImport(r.draft))
@@ -418,9 +407,6 @@ private fun LinkRecipeScreen(deps: DishUiDeps, initial: String, onDraft: (Recipe
         )
         OutlinedTextField(input, { input = it; error = null; needsAi = null }, label = { Text("Adres strony (https://…)") }, modifier = Modifier.fillMaxWidth(), minLines = 1, maxLines = 4)
         TextButton(onClick = { clipboard.getText()?.text?.let { input = it; error = null; needsAi = null } }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Wklej ze schowka") }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            CupSystem.values().forEach { c -> FilterChip(selected = cup == c, onClick = { cup = c }, label = { Text(c.label) }) }
-        }
         needsAi?.let { n ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -428,7 +414,7 @@ private fun LinkRecipeScreen(deps: DishUiDeps, initial: String, onDraft: (Recipe
                     Text("Wysyłany tekst: ${n.text.length} znaków (do AI pójdzie najwyżej ${RecipePrompts.MAX_TEXT}).", style = MaterialTheme.typography.labelSmall)
                     Button(enabled = !busy, modifier = Modifier.heightIn(min = 48.dp), onClick = {
                         busy = true; error = null
-                        scope.launch { handle(deps.linkImport.confirmAi(n, ImportOptions(cup))); busy = false; if (error == null) needsAi = null }
+                        scope.launch { handle(deps.linkImport.confirmAi(n)); busy = false; if (error == null) needsAi = null }
                     }) { Text(if (busy) "Porządkuję…" else "Wyślij tekst do AI") }
                 }
             }
@@ -438,7 +424,7 @@ private fun LinkRecipeScreen(deps: DishUiDeps, initial: String, onDraft: (Recipe
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Button(enabled = !busy && input.isNotBlank(), modifier = Modifier.heightIn(min = 48.dp).weight(1f), onClick = {
                 busy = true; error = null; needsAi = null
-                scope.launch { handle(deps.linkImport.fetchAndParse(input, ImportOptions(cup))); busy = false }
+                scope.launch { handle(deps.linkImport.fetchAndParse(input)); busy = false }
             }) { Text(if (busy) "Pobieram…" else "Pobierz przepis") }
             OutlinedButton(onClick = onBack, modifier = Modifier.heightIn(min = 48.dp)) { Text("Wstecz") }
         }

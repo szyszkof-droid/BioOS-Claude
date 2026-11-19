@@ -15,8 +15,6 @@ data class ParsedIngredient(
     val optional: Boolean = false,
     /** Nazwa składnika w języku oryginału (np. angielska) — do dopasowania wprost do nazw USDA. */
     val originalName: String? = null,
-    /** Rozmiar kubka dla przepisów angielskojęzycznych (wybór użytkownika). */
-    val cup: CupSystem = CupSystem.US,
     /** Alternatywy z nazwy („olej lub roztopione masło” → name = „olej”, alternatives = [„roztopione masło”]); każda dopasowywana osobno, nigdy w jeden produkt. */
     val alternatives: List<String> = emptyList(),
     /** Linia tekstu źródłowego, z której pochodzi składnik (pokazywana przy składniku); null = jeszcze nie sprawdzono pokrycia. */
@@ -82,28 +80,28 @@ object RecipePrompts {
 
 object RecipeParser {
     /** Składnik z linii tekstu (np. z JSON-LD): ilość czyta kod z całej linii (gramy/ml/miary/uncje/kubki/zakresy/szczypta), nazwa służy do dopasowania do bazy. */
-    fun ingredientOf(name: String, line: String, cup: CupSystem = CupSystem.US, originalName: String? = null): ParsedIngredient {
+    fun ingredientOf(name: String, line: String, originalName: String? = null): ParsedIngredient {
         val code = QuantityParser.parse(line)
         val grams = code.grams?.takeIf { it <= 5000.0 }
         val pieces = if (code.grams == null && !code.needsProduct) code.pieces?.takeIf { it <= 100.0 } else null
-        return Alternatives.apply(ParsedIngredient(name, grams, pieces, line, code, optional = code.optional, originalName = originalName, cup = cup))
+        return Alternatives.apply(ParsedIngredient(name, grams, pieces, line, code, optional = code.optional, originalName = originalName))
     }
 
     /**
      * Linia składnika → jedna albo dwie pozycje: „8-10 łyżek … +2-3 łyżki do podsypania” daje składnik główny i osobną, opcjonalną pozycję „do podsypania”.
      * Nazwa dla dodatkowej pozycji jest ta sama co głównej; [nameOf] dostaje tylko część główną.
      */
-    fun ingredientsOf(line: String, cup: CupSystem = CupSystem.US, nameFor: (String) -> String = IngredientLine::nameOf): List<ParsedIngredient> {
-        val split = ExtraQuantity.split(line) ?: return listOf(ingredientOf(nameFor(line), line, cup).copy(sourceFragment = line))
-        val main = ingredientOf(nameFor(split.main), split.main, cup).copy(sourceFragment = line)
-        val extra = ingredientOf(nameFor(split.main), split.extra, cup).copy(optional = true, role = split.role, sourceFragment = line)
+    fun ingredientsOf(line: String, nameFor: (String) -> String = IngredientLine::nameOf): List<ParsedIngredient> {
+        val split = ExtraQuantity.split(line) ?: return listOf(ingredientOf(nameFor(line), line).copy(sourceFragment = line))
+        val main = ingredientOf(nameFor(split.main), split.main).copy(sourceFragment = line)
+        val extra = ingredientOf(nameFor(split.main), split.extra).copy(optional = true, role = split.role, sourceFragment = line)
         return listOf(main, extra)
     }
 
     const val MAX_GRAMS = 5000.0
     const val MAX_PIECES = 100.0
 
-    fun parse(raw: String, cup: CupSystem = CupSystem.US, foreign: Boolean = false): RecipeParse {
+    fun parse(raw: String, foreign: Boolean = false): RecipeParse {
         val a = raw.indexOf('{'); val b = raw.lastIndexOf('}')
         if (a < 0 || b <= a) return RecipeParse.Bad("odpowiedź nie jest JSON-em")
         val o = runCatching { JSONObject(raw.substring(a, b + 1)) }.getOrNull() ?: return RecipeParse.Bad("odpowiedź nie jest poprawnym JSON-em")
@@ -127,8 +125,8 @@ object RecipeParser {
             else if (code.needsProduct) { grams = null; pieces = null }
             else if (code.pieces != null && grams == null && pieces == null) pieces = code.pieces.takeIf { it <= MAX_PIECES }
             val orig = j.optString("nazwa_oryg").trim().takeIf { it.isNotEmpty() }?.take(80)
-            ingredients += Alternatives.apply(ParsedIngredient(n, grams, pieces, text, code, optional = code.optional || j.optBoolean("opcjonalny", false), originalName = orig, cup = cup))
-            if (split != null) ingredients += ingredientOf(n, split.extra, cup, orig).copy(optional = true, role = split.role, sourceFragment = null)
+            ingredients += Alternatives.apply(ParsedIngredient(n, grams, pieces, text, code, optional = code.optional || j.optBoolean("opcjonalny", false), originalName = orig))
+            if (split != null) ingredients += ingredientOf(n, split.extra, orig).copy(optional = true, role = split.role, sourceFragment = null)
         }
         if (ingredients.isEmpty()) return RecipeParse.Bad("brak składników")
         val stepsArr = o.optJSONArray("kroki")
@@ -140,7 +138,7 @@ object RecipeParser {
         var finalSteps = steps
         if (foreign) {
             warnings = if (originalSteps.isEmpty() && steps.isNotEmpty()) listOf("Brak oryginału kroków — liczb po tłumaczeniu nie sprawdzono, sprawdź je ręcznie.") else TranslationGuard.check(originalSteps, steps)
-            finalSteps = steps.map { StepUnits.convert(it, cup) }
+            finalSteps = steps.map { StepUnits.convert(it) }
         }
         val tagsArr = o.optJSONArray("tagi")
         val tags = RecipeMetaCodec.parseTags((0 until (tagsArr?.length() ?: 0)).joinToString(",") { tagsArr!!.optString(it) })

@@ -90,17 +90,17 @@ class RecipeLinkService(private val fetcher: PageFetcher, private val importServ
         const val MIN_PAGE_TEXT = 300
     }
 
-    suspend fun fetchAndParse(input: String, options: ImportOptions = ImportOptions()): LinkImportResult {
+    suspend fun fetchAndParse(input: String): LinkImportResult {
         val url = when (val c = LinkPolicy.check(input)) { is LinkCheck.Ok -> c.url; is LinkCheck.Rejected -> return LinkImportResult.Failed(c.message) }
         val page = when (val f = fetcher.fetch(url)) { is FetchResult.Ok -> f; is FetchResult.Failed -> return LinkImportResult.Failed(f.message) }
         val sr = JsonLdRecipe.find(page.html)
-        if (sr != null) return fromStructured(sr, url, options)
+        if (sr != null) return fromStructured(sr, url)
         val text = PageText.extract(page.html)
         if (text.length < MIN_PAGE_TEXT) return LinkImportResult.Failed(NO_RECIPE)
         return LinkImportResult.NeedsAi(text, url, "Strona nie ma danych przepisu (schema.org). Mogę wysłać jej tekst do dostawcy AI, żeby uporządkował składniki i kroki.")
     }
 
-    private suspend fun fromStructured(sr: StructuredRecipe, url: String, options: ImportOptions): LinkImportResult {
+    private suspend fun fromStructured(sr: StructuredRecipe, url: String): LinkImportResult {
         val joined = sr.name + "\n" + sr.ingredients.joinToString("\n") + "\n" + sr.steps.joinToString("\n")
         if (RecipeLanguage.detect(joined) != RecipeLang.PL) {
             // przepis obcojęzyczny: tłumaczenie robi AI tym samym potokiem co wklejony tekst (z kontrolą liczb i przeliczaniem jednostek w kodzie) — po potwierdzeniu
@@ -111,14 +111,14 @@ class RecipeLinkService(private val fetcher: PageFetcher, private val importServ
             }
             return LinkImportResult.NeedsAi(text, url, "Przepis jest w innym języku. Mogę wysłać jego tekst do dostawcy AI, żeby przetłumaczył tytuł, kroki i nazwy składników (ilości i jednostki przeliczy aplikacja).")
         }
-        val ingredients = sr.ingredients.flatMap { RecipeParser.ingredientsOf(it, options.cup) }
+        val ingredients = sr.ingredients.flatMap { RecipeParser.ingredientsOf(it) }
         val recipe = ParsedRecipe(sr.name, sr.portions, sr.minutes, ingredients, sr.steps, emptyList(), source = url)
         return LinkImportResult.Draft(importService.draftFrom(recipe, VIA_JSONLD))
     }
 
     /** Po potwierdzeniu użytkownika: tekst idzie do AI (porządkowanie i ewentualne tłumaczenie), źródło = adres strony. */
-    suspend fun confirmAi(needs: LinkImportResult.NeedsAi, options: ImportOptions = ImportOptions()): LinkImportResult =
-        when (val r = importService.structure(needs.text, options, sourceUrl = needs.url, via = VIA_AI)) {
+    suspend fun confirmAi(needs: LinkImportResult.NeedsAi): LinkImportResult =
+        when (val r = importService.structure(needs.text, sourceUrl = needs.url, via = VIA_AI)) {
             is RecipeImportResult.Draft -> LinkImportResult.Draft(r.draft)
             is RecipeImportResult.Failed -> LinkImportResult.Failed(r.message)
         }

@@ -15,8 +15,9 @@ import com.bioos.domain.dishes.RecipeParse
 import com.bioos.domain.dishes.RecipeParser
 import com.bioos.domain.dishes.RecipeText
 import com.bioos.domain.dishes.GenericVariants
+import com.bioos.core.log.BioLog
+import com.bioos.domain.dishes.RecipeCompleteness
 import com.bioos.domain.dishes.SourceCoverage
-import com.bioos.domain.dishes.CupSystem
 import com.bioos.domain.dishes.RecipeLang
 import com.bioos.domain.dishes.RecipeLanguage
 import com.bioos.domain.products.AutoPick
@@ -156,8 +157,6 @@ sealed class RecipeImportResult {
     data class Failed(val message: String) : RecipeImportResult()
 }
 
-/** Opcje importu: rozmiar kubka dla przepisów angielskojęzycznych (domyślnie amerykański 237 ml). */
-data class ImportOptions(val cup: CupSystem = CupSystem.US)
 
 fun interface IngredientMatcher { suspend fun match(p: ParsedIngredient): MatchedLine }
 
@@ -222,7 +221,7 @@ class ExecutorIngredientMatcher(
                 }
             }
         }
-        val resolved = if (hasMeasure && product != null) QuantityResolver.grams(q, product!!, p.cup) else null
+        val resolved = if (hasMeasure && product != null) QuantityResolver.grams(q, product!!) else null
         val grams = when { noAmount -> null; hasMeasure -> resolved?.grams; else -> line?.grams ?: p.grams }
         val opt = p.optional
         val prod = product
@@ -253,7 +252,7 @@ class RecipeImportService(private val llm: KitchenLlm?, private val matcher: Ing
     /** Składniki ze strukturalnego źródła (np. JSON-LD) przez to samo dopasowanie do bazy co wklejony tekst; nic nie jest zapisywane. */
     suspend fun draftFrom(recipe: ParsedRecipe, via: String): RecipeDraft = RecipeDraft(recipe, recipe.ingredients.map { matcher.match(it) }, via)
 
-    suspend fun structure(text: String, options: ImportOptions = ImportOptions(), sourceUrl: String? = null, via: String = ""): RecipeImportResult {
+    suspend fun structure(text: String, sourceUrl: String? = null, via: String = ""): RecipeImportResult {
         if (text.trim().length < 20) return RecipeImportResult.Failed("Wklej cały tekst przepisu (składniki i kroki).")
         val model = llm ?: return RecipeImportResult.Failed("Brak skonfigurowanego AI — ustaw dostawcę i model w Ustawieniach.")
         // przypisy i linki markdown wycięte (model dostaje czysty tekst); pierwszy URL = źródło; „na ok. 8-10 sztuk” → porcje = dolna wartość (liczy kod)
@@ -262,28 +261,53 @@ class RecipeImportService(private val llm: KitchenLlm?, private val matcher: Ing
         val foreign = lang != RecipeLang.PL
         val system = if (foreign) RecipePrompts.SYSTEM_FOREIGN else RecipePrompts.SYSTEM
         var reason = "nieznany błąd"
-        repeat(2) { attempt ->
-            val raw = model.completeFor(com.bioos.data.kitchen.LlmTask.RECIPE, system, RecipePrompts.user(cleaned.text), RecipePrompts.SCHEMA).getOrElse {
+        var large = false
+        var best: Pair<ParsedRecipe, SourceCoverage.Result>? = null
+        var bestReport: RecipeCompleteness.Report? = null
+        // do 3 prób: zwykła, potem (po ucięciu / niepełnej odpowiedzi) z większym limitem i wyłączonym „myśleniem”; niepełnej odpowiedzi nie przyjmujemy po cichu
+        for (attempt in 1..MAX_ATTEMPTS) {
+            val res = model.completeFor(com.bioos.data.kitchen.LlmTask.RECIPE, system, RecipePrompts.user(cleaned.text), RecipePrompts.SCHEMA, large)
+            val failure = res.exceptionOrNull()
+            if (failure is com.bioos.core.ai.AiTruncatedException) {
+                reason = "odpowiedź modelu została ucięta (${failure.reason})"; large = true
+                BioLog.i("Import przepisu: proba $attempt ucieta (${failure.reason}, ${failure.partial.length} znakow) - ponawiam z wiekszym limitem")
+                continue
+            }
+            val raw = res.getOrElse {
                 return RecipeImportResult.Failed("Połączenie z AI nie powiodło się (${it.message ?: "błąd"}). Spróbuj ponownie.")
             }
-            when (val p = RecipeParser.parse(raw, options.cup, foreign)) {
+            when (val p = RecipeParser.parse(raw, foreign)) {
                 is RecipeParse.Ok -> {
                     // pokrycie w tekście (kod, niezależnie od modelu): składnik bez fragmentu w źródle jest odrzucany i pokazany użytkownikowi
                     val cov = SourceCoverage.check(cleaned.text, p.recipe.ingredients, checkNames = !foreign)
-                    if (cov.kept.isEmpty()) { reason = "żaden składnik zwrócony przez model nie występuje w tekście"; return@repeat }
+                    val report = RecipeCompleteness.check(cleaned.text, cov.kept.count { it.role == null }, p.recipe.steps.size)
+                    BioLog.i(
+                        "Import przepisu: proba $attempt: model zwrocil ${p.recipe.ingredients.size} skladnikow, zaakceptowano ${cov.kept.size}, odrzucono ${cov.rejected.size} " +
+                            "[${cov.rejected.joinToString("; ") { it.reason }}]; krokow ${p.recipe.steps.size}; w tekscie widac ok. ${report.ingredientsExpected} skladnikow i ${report.stepsExpected} krokow; niepelna=${report.incomplete}"
+                    )
+                    if (cov.kept.isEmpty()) { reason = "żaden składnik zwrócony przez model nie występuje w tekście"; large = true; continue }
                     val recipe = p.recipe.copy(
                         ingredients = cov.kept, portions = RecipeText.portionsFrom(cleaned.text) ?: p.recipe.portions, source = sourceUrl ?: cleaned.sourceUrl,
                         language = lang, originalText = if (foreign) cleaned.text else null
                     )
-                    return RecipeImportResult.Draft(RecipeDraft(recipe, recipe.ingredients.map { matcher.match(it) }, via, cov.rejected))
+                    val score = cov.kept.size + recipe.steps.size
+                    if (best == null || score > best.first.ingredients.size + best.first.steps.size) { best = recipe to cov; bestReport = report }
+                    if (!report.incomplete) break
+                    reason = "odpowiedź niepełna"; large = true
                 }
-                is RecipeParse.Bad -> reason = p.reason
+                is RecipeParse.Bad -> { reason = p.reason; large = true }
             }
         }
-        return RecipeImportResult.Failed("Nie udało się uporządkować tekstu ($reason). Spróbuj wkleić tylko składniki i kroki.")
+        val chosen = best ?: return RecipeImportResult.Failed("Nie udało się uporządkować tekstu ($reason). Spróbuj ponownie, wybierz inny „Model do przepisów” albo wklej tylko składniki i kroki.")
+        val (recipe, cov) = chosen
+        val warnings = (bestReport?.warnings().orEmpty() + recipe.warnings).distinct()
+        val finalRecipe = recipe.copy(warnings = warnings)
+        return RecipeImportResult.Draft(RecipeDraft(finalRecipe, finalRecipe.ingredients.map { matcher.match(it) }, via, cov.rejected))
     }
 
     companion object {
+        const val MAX_ATTEMPTS = 3
+
         /** Spec do zapisu ze szkicu po poprawkach użytkownika: tylko gotowe składniki; reszta blokuje zapis (komunikat z listy [RecipeDraft.problems]). */
         fun specOf(name: String, portions: Int?, meta: RecipeMeta, lines: List<MatchedLine>): DishSpec =
             DishSpec(name.trim(), lines.filter { !it.optional }.mapNotNull { it.ref() }, null, portions, meta.copy(origin = DishOrigin.PASTE))

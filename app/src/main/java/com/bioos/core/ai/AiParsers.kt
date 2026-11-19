@@ -226,6 +226,37 @@ object AiParsers {
         JSONObject(body).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
 
     /** Tekst z odpowiedzi Gemini generateContent. */
+    /** Odpowiedź Gemini: tekst (bez części „myślenia”), powód zakończenia i zużycie tokenów (wejście / wyjście / myślenie / razem). */
+    data class GeminiReply(
+        val text: String, val finishReason: String?, val promptTokens: Int?, val outputTokens: Int?, val thoughtsTokens: Int?, val totalTokens: Int?
+    ) {
+        val truncated: Boolean get() = finishReason == "MAX_TOKENS"
+    }
+
+    fun parseGeminiReply(body: String): GeminiReply {
+        val o = JSONObject(body)
+        val cand = o.getJSONArray("candidates").getJSONObject(0)
+        val parts = cand.optJSONObject("content")?.optJSONArray("parts")
+        val text = buildString {
+            for (i in 0 until (parts?.length() ?: 0)) {
+                val p = parts!!.getJSONObject(i)
+                if (!p.optBoolean("thought", false)) append(p.optString("text"))
+            }
+        }
+        val u = o.optJSONObject("usageMetadata")
+        fun n(k: String) = if (u != null && u.has(k)) u.optInt(k) else null
+        return GeminiReply(text, cand.optString("finishReason").takeIf { it.isNotEmpty() }, n("promptTokenCount"), n("candidatesTokenCount"), n("thoughtsTokenCount"), n("totalTokenCount"))
+    }
+
+    /** Powód zakończenia odpowiedzi czatu (Groq / zgodne z OpenAI): „length” = ucięta limitem. */
+    fun chatFinishReason(body: String): String? = runCatching { JSONObject(body).getJSONArray("choices").getJSONObject(0).optString("finish_reason").takeIf { it.isNotEmpty() } }.getOrNull()
+
+    /** OpenAI Responses: „incomplete” (np. max_output_tokens) = odpowiedź niepełna. */
+    fun openAiIncompleteReason(body: String): String? = runCatching {
+        val o = JSONObject(body)
+        if (o.optString("status") == "incomplete") o.optJSONObject("incomplete_details")?.optString("reason")?.ifEmpty { "incomplete" } ?: "incomplete" else null
+    }.getOrNull()
+
     fun extractGeminiText(body: String): String =
         JSONObject(body).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
 }

@@ -1,7 +1,6 @@
 package com.bioos.domain.dishes
 
 import com.bioos.data.dishes.ExecutorIngredientMatcher
-import com.bioos.data.dishes.ImportOptions
 import com.bioos.data.dishes.RecipeImportResult
 import com.bioos.data.dishes.RecipeImportService
 import com.bioos.data.kitchen.KitchenLlm
@@ -47,14 +46,8 @@ Instructions:
     // ---------- przeliczniki w jednym miejscu ----------
     @Test fun `stale przeliczniki`() {
         assertEquals(28.3495, UnitConv.OZ_G, 0.0); assertEquals(453.592, UnitConv.LB_G, 0.0); assertEquals(29.5735, UnitConv.FL_OZ_ML, 0.0)
-        assertEquals(237.0, CupSystem.US.ml, 0.6); assertEquals(250.0, CupSystem.METRIC.ml, 0.0)
+        assertEquals(242.0, UnitConv.CUP_ML, 0.0); assertEquals(236.588, UnitConv.CUP_USDA_ML, 0.0)
         assertEquals(175, UnitConv.fToCRounded(350.0)); assertEquals(0.0, UnitConv.fToC(32.0), 1e-9); assertEquals(100.0, UnitConv.fToC(212.0), 1e-9)
-    }
-
-    @Test fun `podpowiedz kubka z domeny - au uk nz metryczny, inne bez podpowiedzi`() {
-        assertEquals(CupSystem.METRIC, CupSystem.suggestFor("https://www.taste.com.au/recipes/x"))
-        assertEquals(CupSystem.METRIC, CupSystem.suggestFor("https://www.bbcgoodfood.co.uk/r"))
-        assertNull(CupSystem.suggestFor("https://www.allrecipes.com/r")); assertNull(CupSystem.suggestFor(null))
     }
 
     // ---------- odczyt ilości z linii angielskich ----------
@@ -94,15 +87,15 @@ Instructions:
         assertEquals(1.5, QuantityParser.parse("1 1/2 onions").pieces!!, 0.0)
     }
 
-    @Test fun `kubek na gramy wg wagi porcji USDA i wybor systemu, brak danych to wykrzyknik`() {
+    @Test fun `kubek to stale 242 ml - wagi USDA skalowane proporcjonalnie, szklanka zostaje 250 ml, brak danych to wykrzyknik`() {
         fun prod(cup: Double?, d: Double?) = ProductData(1, "Mąka", null, null, emptyList(), Nutrients100(1.0, 1.0, 1.0, 1.0), "USDA", true, cupG = cup, densityGPerMl = d)
         val q = QuantityParser.parse("1 1/2 cups flour")
-        val us = QuantityResolver.grams(q, prod(125.0, 125.0 / 236.588), CupSystem.US)!!
-        assertEquals(125.0 * 1.5, us.grams, 1e-9); assertFalse(us.warn)
-        val metric = QuantityResolver.grams(q, prod(125.0, 125.0 / 236.588), CupSystem.METRIC)!!
-        assertEquals(125.0 * 1.5 * 250.0 / 236.588, metric.grams, 1e-9)
-        val none = QuantityResolver.grams(q, prod(null, null), CupSystem.US)!!
-        assertEquals(1.5 * CupSystem.US.ml, none.grams, 1e-9); assertTrue(none.warn); assertTrue(none.note.contains("!"))
+        val withData = QuantityResolver.grams(q, prod(125.0, 125.0 / 236.588))!!
+        assertEquals(125.0 * 1.5 * 242.0 / 236.588, withData.grams, 1e-9); assertFalse(withData.warn)
+        val glass = QuantityResolver.grams(QuantityParser.parse("1 szklanka mąki"), prod(125.0, 125.0 / 236.588))!!
+        assertEquals(125.0 * 250.0 / 236.588, glass.grams, 1e-9)                                  // polska szklanka = 250 ml
+        val none = QuantityResolver.grams(q, prod(null, null))!!
+        assertEquals(1.5 * 242.0, none.grams, 1e-9); assertTrue(none.warn); assertTrue(none.note.contains("!"))
     }
 
     // ---------- jednostki w krokach ----------
@@ -113,8 +106,7 @@ Instructions:
         assertTrue(StepUnits.convert("Natłuść formę 9-inch.").contains("23 cm"))
         assertTrue(StepUnits.convert("Dodaj 8 oz sera.").contains("225 g"))
         assertTrue(StepUnits.convert("Dodaj 2 lbs banana.").contains("905 g"))
-        assertTrue(StepUnits.convert("Odlej 1/2 cup wody.", CupSystem.US).contains("120 ml"))
-        assertTrue(StepUnits.convert("Odlej 1/2 cup wody.", CupSystem.METRIC).contains("125 ml"))
+        assertTrue(StepUnits.convert("Odlej 1/2 cup wody.").contains("120 ml"))
         assertEquals("Piecz 55 minut.", StepUnits.convert("Piecz 55 minut."))                     // minuty zostają
     }
 
@@ -158,14 +150,14 @@ Instructions:
     @Test fun `import angielskiego przepisu - tlumaczenie, przeliczone ilosci i kroki, oryginal do podgladu`() = runBlocking {
         val seen = mutableListOf<String>()
         val steps = listOf("Rozgrzej piekarnik do 350°F (175°C) i natłuść formę 9-inch.", "Wymieszaj mąkę i cukier przez 5 minut. Piecz 55 do 60 minut w 350°F.")
-        val d = (service(reply(steps, origSteps), seen).structure(eng, ImportOptions(CupSystem.US)) as RecipeImportResult.Draft).draft
+        val d = (service(reply(steps, origSteps), seen).structure(eng) as RecipeImportResult.Draft).draft
         assertTrue(seen.single().contains("INNYM JĘZYKU")); assertEquals(RecipeLang.EN, d.recipe.language)
         assertTrue(d.recipe.originalText!!.contains("Preheat the oven"))
         assertTrue(d.recipe.warnings.toString(), d.recipe.warnings.isEmpty())
         assertEquals("Rozgrzej piekarnik do 175°C i natłuść formę 23 cm.", d.recipe.steps[0])
         assertEquals("Wymieszaj mąkę i cukier przez 5 minut. Piecz 55 do 60 minut w 175°C.", d.recipe.steps[1])
         val by = d.lines.associateBy { it.parsedName }
-        assertEquals(1.5 * 125.0, by.getValue("mąka pszenna").grams!!, 1e-9)                    // 1 1/2 cup × waga porcji USDA
+        assertEquals(1.5 * 125.0 * 242.0 / 236.588, by.getValue("mąka pszenna").grams!!, 1e-9)   // 1 1/2 cup × waga porcji USDA (cup 236,588 ml) przeskalowana do stałego 242 ml
         val butter = d.lines.filter { it.parsedName == "masło" }.map { it.grams!! }
         assertEquals(listOf(113.0, 4 * UnitConv.OZ_G), butter)                                  // ½ cup (113 g) → gramy z nawiasu; 1 stick = 4 oz
         assertEquals("Mąka pszenna", by.getValue("mąka pszenna").product!!.name)
@@ -178,10 +170,7 @@ Instructions:
         assertEquals(1, d.recipe.warnings.size); assertTrue(d.recipe.warnings[0].contains("Krok 1")); assertTrue(d.recipe.warnings[0].contains("350"))
     }
 
-    @Test fun `metryczny kubek zmienia gramy, polski tekst nie jest tlumaczony`() = runBlocking {
-        val steps = listOf("Rozgrzej do 350°F (175°C) i 9-inch.", "Mix 5 minut, 55 do 60 minut, 350°F.")
-        val d = (service(reply(steps, origSteps)).structure(eng, ImportOptions(CupSystem.METRIC)) as RecipeImportResult.Draft).draft
-        assertEquals(1.5 * 125.0 * 250.0 / 236.588, d.lines.first { it.parsedName == "mąka pszenna" }.grams!!, 1e-9)
+    @Test fun `polski tekst nie jest tlumaczony`() = runBlocking {
         val seen = mutableListOf<String>()
         val pl = "{\"nazwa\":\"Jajka\",\"porcje\":2,\"skladniki\":[{\"nazwa\":\"jajka\",\"tekst\":\"2 jajka\"}],\"kroki\":[\"Usmaż.\"],\"tagi\":[]}"
         val r = service(pl, seen).structure("Składniki: 2 jajka. Usmaż jajka na patelni przez 3 minuty i podawaj z chlebem oraz solą.") as RecipeImportResult.Draft

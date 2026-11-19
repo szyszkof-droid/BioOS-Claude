@@ -45,7 +45,7 @@ fun interface KitchenLlm {
      * Zadanie specjalne: [LlmTask.RECIPE] (import przepisu, tłumaczenie, propozycja przepisu) używa osobnego „Modelu do przepisów” (Ustawienia; domyślnie ten sam co czat),
      * niskiej temperatury i trybu strukturalnego ([jsonSchema]), jeśli dostawca go obsługuje. Domyślnie = zwykłe [complete] (atrapy w testach).
      */
-    suspend fun completeFor(task: LlmTask, system: String, prompt: String, jsonSchema: String? = null): Result<String> = complete(system, prompt)
+    suspend fun completeFor(task: LlmTask, system: String, prompt: String, jsonSchema: String? = null, large: Boolean = false): Result<String> = complete(system, prompt)
 }
 
 enum class LlmTask { CHAT, RECIPE }

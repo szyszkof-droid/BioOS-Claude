@@ -1,5 +1,6 @@
 package com.bioos.data.kitchen
 
+import com.bioos.core.log.BioLog
 import com.bioos.core.ai.AiBridge
 import com.bioos.core.ai.AiClassifiedException
 import com.bioos.core.ai.AiErrorClassifier
@@ -187,26 +188,41 @@ class ProviderKitchenLlm(private val bridge: AiBridge, private val config: Confi
 
     override suspend fun complete(system: String, prompt: String): Result<String> = run(LlmTask.CHAT, system, prompt, null)
 
-    /** Przepisy: "Model do przepisow" z Ustawien (domyslnie model czatu), niska temperatura i schemat JSON, jesli dostawca go obsluguje (zapas: zwykle zadanie JSON). */
-    override suspend fun completeFor(task: LlmTask, system: String, prompt: String, jsonSchema: String?): Result<String> = run(task, system, prompt, jsonSchema)
+    /**
+     * Przepisy: „Model do przepisów” z Ustawień (domyślnie model czatu), niska temperatura i schemat JSON, jeśli dostawca go obsługuje (zapas: zwykłe żądanie JSON).
+     * [large] = ponowienie po ucięciu/niepełnej odpowiedzi: większy limit odpowiedzi i wyłączony budżet „myślenia” (jeśli model na to pozwala).
+     * Surowa odpowiedź i powód zakończenia trafiają do logcat (tag BioOS) — to treść przepisu, bez danych osobowych.
+     */
+    override suspend fun completeFor(task: LlmTask, system: String, prompt: String, jsonSchema: String?, large: Boolean): Result<String> = run(task, system, prompt, jsonSchema, large)
 
-    private suspend fun run(task: LlmTask, system: String, prompt: String, jsonSchema: String?): Result<String> {
+    private suspend fun run(task: LlmTask, system: String, prompt: String, jsonSchema: String?, large: Boolean = false): Result<String> {
         val cfg = config.config.value
         val provider = cfg.aiProvider
         val model = if (task == LlmTask.RECIPE) (recipeModelOverride?.takeIf { it.isNotBlank() } ?: cfg.recipeModelFor(provider)) else cfg.activeModelName()
         AiConfigCheck.problem(
             hasPrimaryKey = config.getApiKey(provider).isNotBlank(), hasBackupKey = config.getApiKey(AiProvider.GROQ).isNotBlank(), modelName = model
         )?.let { return Result.failure(AiConfigException(it)) }
-        val options = if (task == LlmTask.RECIPE) com.bioos.core.ai.TextOptions(temperature = RECIPE_TEMPERATURE, jsonSchema = jsonSchema) else null
+        val options = if (task == LlmTask.RECIPE) com.bioos.core.ai.TextOptions(
+            temperature = RECIPE_TEMPERATURE, jsonSchema = jsonSchema,
+            maxOutputTokens = if (large) RECIPE_MAX_TOKENS_LARGE else RECIPE_MAX_TOKENS, thinkingBudget = if (large) 0 else null
+        ) else null
+        if (task == LlmTask.RECIPE) BioLog.i("AI/przepis start: dostawca=${provider.name} model=$model duzy_limit=$large wejscie_znakow=${system.length + prompt.length}")
         val job = scope.async {
             bridge.completeBlocking(provider, model, config.getApiKey(provider), config.getApiKey(AiProvider.GROQ), system, prompt, forceJson = !(system.contains("STRESZCZENIE_ROZMOWY") || system.contains("ODPOWIEDZ_KONCOWA")), options = options)
         }
         val res = try { job.await() } catch (e: CancellationException) { job.cancel(); throw e }
-        // blad opisany po polsku z nazwa dostawcy i modelu (surowa tresc zostaje w szczegolach)
+        if (task == LlmTask.RECIPE) {
+            val partial = res.getOrNull() ?: (res.exceptionOrNull() as? com.bioos.core.ai.AiTruncatedException)?.partial
+            if (partial != null) partial.chunked(3000).take(4).forEachIndexed { i, c -> BioLog.i("AI/przepis odpowiedz[${i + 1}]: $c") }
+            res.exceptionOrNull()?.let { BioLog.i("AI/przepis blad: ${it::class.simpleName}: ${it.message?.take(200)}") }
+        }
+        // ucięcie limitem NIE jest zwykłym błędem: przepuszczamy je bez zmian, żeby import mógł ponowić z większym limitem
+        res.exceptionOrNull()?.let { if (it is com.bioos.core.ai.AiTruncatedException) return Result.failure(it) }
+        // błąd opisany po polsku z nazwą dostawcy i modelu (surowa treść zostaje w szczegółach)
         return res.fold({ Result.success(it) }, { Result.failure(AiClassifiedException(AiErrorClassifier.classify(it, provider, model))) })
     }
 
-    companion object { const val RECIPE_TEMPERATURE = 0.1 }
+    companion object { const val RECIPE_TEMPERATURE = 0.1; const val RECIPE_MAX_TOKENS = 16384; const val RECIPE_MAX_TOKENS_LARGE = 32768 }
 }
 
 /** Dopasowanie składników wklejonego przepisu tą samą drabiną co czat (osobny, jednorazowy szkic w pamięci — bez rozmowy w bazie). */

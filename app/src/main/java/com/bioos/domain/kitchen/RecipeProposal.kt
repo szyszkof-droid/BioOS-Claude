@@ -139,11 +139,11 @@ object RecipeProposalChecks {
     }
 
     /** Propozycja jako przepis do tego samego dopasowania i przeliczania miar co wklejony tekst ([RecipeParser.ingredientOf]). */
-    fun toParsed(p: RecipeProposal, cup: com.bioos.domain.dishes.CupSystem = com.bioos.domain.dishes.CupSystem.METRIC): ParsedRecipe =
-        ParsedRecipe(p.name, p.servings, p.minutes, p.ingredients.map { ing -> toParsedIngredient(ing, cup) }, p.steps, emptyList())
+    fun toParsed(p: RecipeProposal): ParsedRecipe =
+        ParsedRecipe(p.name, p.servings, p.minutes, p.ingredients.map { ing -> toParsedIngredient(ing) }, p.steps, emptyList())
 
-    fun toParsedIngredient(ing: ProposalIngredient, cup: com.bioos.domain.dishes.CupSystem = com.bioos.domain.dishes.CupSystem.METRIC): ParsedIngredient =
-        RecipeParser.ingredientOf(ing.name, ing.line(), cup)
+    fun toParsedIngredient(ing: ProposalIngredient): ParsedIngredient =
+        RecipeParser.ingredientOf(ing.name, ing.line())
 }
 
 /** Dopasowanie propozycji do tego, co zostało na dziś (liczy KOD): współczynnik wielkości porcji i opis różnicy. */

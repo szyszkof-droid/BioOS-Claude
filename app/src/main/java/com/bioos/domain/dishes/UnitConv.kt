@@ -8,8 +8,8 @@ object UnitConv {
     const val OZ_G = 28.3495            // uncja (avoirdupois)
     const val LB_G = 453.592            // funt
     const val FL_OZ_ML = 29.5735        // fl oz (USA)
-    const val CUP_US_ML = 236.588       // kubek amerykański (≈237 ml)
-    const val CUP_METRIC_ML = 250.0     // kubek metryczny (AU/UK/NZ)
+    const val CUP_ML = 242.0            // 1 cup = 242 ml (stała decyzja; bez wyboru kubka US/metrycznego)
+    const val CUP_USDA_ML = 236.588     // objętość „cup” w danych USDA (wagi z pliku porcji są do niej odniesione)
     const val TBSP_ML = 14.7868         // łyżka stołowa (USA)
     const val TSP_ML = 4.92892          // łyżeczka (USA)
     const val STICK_BUTTER_OZ = 4.0     // „stick” masła = 4 oz (½ kubka)
@@ -19,20 +19,6 @@ object UnitConv {
 
     fun fToC(f: Double): Double = (f - 32.0) * 5.0 / 9.0
     fun fToCRounded(f: Double): Int = (fToC(f) / TEMP_ROUND_C).roundToInt() * TEMP_ROUND_C
-}
-
-/** Rozmiar kubka w przepisach angielskojęzycznych; domyślnie amerykański, z podpowiedzią dla domen .au/.uk. */
-enum class CupSystem(val ml: Double, val label: String) {
-    US(UnitConv.CUP_US_ML, "kubek amerykański (237 ml)"),
-    METRIC(UnitConv.CUP_METRIC_ML, "kubek metryczny (250 ml)");
-
-    companion object {
-        /** Podpowiedź z adresu źródła: .au / .uk / .nz → metryczny; brak adresu albo inna domena → null (zostaje wybór użytkownika, domyślnie US). */
-        fun suggestFor(url: String?): CupSystem? {
-            val host = url?.let { Regex("""^https?://([^/:?#]+)""", RegexOption.IGNORE_CASE).find(it)?.groupValues?.get(1)?.lowercase() } ?: return null
-            return if (host.endsWith(".au") || host.endsWith(".uk") || host.endsWith(".nz")) METRIC else null
-        }
-    }
 }
 
 enum class RecipeLang { PL, EN, OTHER }
@@ -113,7 +99,7 @@ object StepUnits {
     private fun fmtNum(v: Double): String = if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(Locale.US, v).replace('.', ',')
     private fun round(v: Double, step: Int): Long = (v / step).roundToInt().toLong() * step
 
-    fun convert(step: String, cup: CupSystem = CupSystem.US): String {
+    fun convert(step: String): String {
         var s = step
         // „350°F (175°C)” → zostaje podana wartość °C; samo „350°F” → przeliczone
         s = F_WITH_C.replace(s) { m -> "${fmtNum(StepNumbers.value(m.groupValues[2]) ?: 0.0)}°C" }
@@ -124,7 +110,7 @@ object StepUnits {
         }
         s = INCH.replace(s) { m -> val v = StepNumbers.value(m.groupValues[1]) ?: return@replace m.value; "${fmtNum(Math.round(v * UnitConv.INCH_CM * 2) / 2.0)} cm" }
         s = FLOZ.replace(s) { m -> val v = StepNumbers.value(m.groupValues[1]) ?: return@replace m.value; "${round(v * UnitConv.FL_OZ_ML, 5)} ml" }
-        s = CUP.replace(s) { m -> val v = StepNumbers.value(m.groupValues[1]) ?: return@replace m.value; "${round(v * cup.ml, 5)} ml" }
+        s = CUP.replace(s) { m -> val v = StepNumbers.value(m.groupValues[1]) ?: return@replace m.value; "${round(v * UnitConv.CUP_ML, 5)} ml" }
         s = POUND.replace(s) { m -> val v = StepNumbers.value(m.groupValues[1]) ?: return@replace m.value; "${round(v * UnitConv.LB_G, 5)} g" }
         s = OUNCE.replace(s) { m -> val v = StepNumbers.value(m.groupValues[1]) ?: return@replace m.value; "${round(v * UnitConv.OZ_G, 5)} g" }
         return s

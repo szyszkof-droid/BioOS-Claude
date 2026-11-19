@@ -10,7 +10,7 @@ object RecipeQtyParams {
     const val ML_TSP = 5.0         // łyżeczka = 5 ml
     const val PINCH_G = 0.5        // „szczypta”
     const val TO_TASTE_G = 1.0     // „do smaku”
-    const val US_CUP_ML = UnitConv.CUP_US_ML  // szklanka USDA (cup) — do przeliczenia na polską szklankę
+    const val US_CUP_ML = UnitConv.CUP_USDA_ML  // „cup” USDA — do przeliczenia na szklankę i kubek
 }
 
 /** Tekst przepisu po oczyszczeniu: bez przypisów i linków markdown; pierwszy adres URL osobno jako źródło. */
@@ -159,7 +159,7 @@ data class ResolvedAmount(val grams: Double, val note: String, val warn: Boolean
 object QuantityResolver {
     private fun fmt(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(java.util.Locale.US, v)
 
-    fun grams(q: LineQuantity, p: ProductData, cup: CupSystem = CupSystem.US): ResolvedAmount? {
+    fun grams(q: LineQuantity, p: ProductData): ResolvedAmount? {
         q.grams?.let { g -> return ResolvedAmount(g, if (q.range) "zakres w tekście — przyjęto środek" else "z tekstu", q.range) }
         if (q.smallAmount) {
             val g = if (q.toTaste) RecipeQtyParams.TO_TASTE_G else RecipeQtyParams.PINCH_G
@@ -168,16 +168,16 @@ object QuantityResolver {
         q.ml?.let { ml -> return fromMl(ml, p, q.range, "${fmt(ml)} ml") }
         val h = q.house ?: return null
         val n = q.houseCount ?: 1.0
-        val label = when (h) { HouseUnit.GLASS -> "szklanka"; HouseUnit.TBSP -> "łyżka"; HouseUnit.TSP -> "łyżeczka"; HouseUnit.CUP -> "kubek (${fmt(cup.ml)} ml)" }
+        val label = when (h) { HouseUnit.GLASS -> "szklanka"; HouseUnit.TBSP -> "łyżka"; HouseUnit.TSP -> "łyżeczka"; HouseUnit.CUP -> "kubek (${fmt(UnitConv.CUP_ML)} ml)" }
         // miara z pliku porcji USDA (gramy na 1 jednostkę); szklanka/kubek: USDA „cup” (236,588 ml) przeskalowana do wybranej objętości
         val perUnit = when (h) {
             HouseUnit.TBSP -> p.tbspG
             HouseUnit.TSP -> p.tspG
             HouseUnit.GLASS -> p.cupG?.let { it * RecipeQtyParams.ML_GLASS / RecipeQtyParams.US_CUP_ML }
-            HouseUnit.CUP -> p.cupG?.let { it * cup.ml / UnitConv.CUP_US_ML }
+            HouseUnit.CUP -> p.cupG?.let { it * UnitConv.CUP_ML / UnitConv.CUP_USDA_ML }
         }
         if (perUnit != null) return ResolvedAmount(perUnit * n, "${fmt(n)} × $label (waga z danych USDA)" + if (q.range) ", zakres — przyjęto środek" else "", q.range)
-        val mlEach = when (h) { HouseUnit.GLASS -> RecipeQtyParams.ML_GLASS; HouseUnit.TBSP -> RecipeQtyParams.ML_TBSP; HouseUnit.TSP -> RecipeQtyParams.ML_TSP; HouseUnit.CUP -> cup.ml }
+        val mlEach = when (h) { HouseUnit.GLASS -> RecipeQtyParams.ML_GLASS; HouseUnit.TBSP -> RecipeQtyParams.ML_TBSP; HouseUnit.TSP -> RecipeQtyParams.ML_TSP; HouseUnit.CUP -> UnitConv.CUP_ML }
         return fromMl(mlEach * n, p, q.range, "${fmt(n)} × $label")
     }
 
