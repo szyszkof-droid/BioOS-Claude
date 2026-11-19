@@ -368,7 +368,7 @@ private fun ProductCard(p: ProductData, onEdit: () -> Unit, onDelete: () -> Unit
                 color = if (unconfirmed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
             )
             com.bioos.domain.products.UsdaSourceInfo.text(p)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.bioos.ui.common.ButtonRow {
                 if (onLogPortions != null) Button(onClick = onLogPortions) { Text("Dodaj porcję") }
                 OutlinedButton(onClick = onEdit) { Text("Edytuj") }
                 if (unconfirmed) OutlinedButton(onClick = onConfirm) { Text("Sprawdzone") }

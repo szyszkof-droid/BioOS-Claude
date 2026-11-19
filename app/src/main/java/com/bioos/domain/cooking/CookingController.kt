@@ -32,9 +32,10 @@ object TimerHints {
 
     /** Czas słowami, bez cyfry: „pół godziny”, „kwadrans”, „godzinę”. */
     private fun words(step: String): Double? = when {
-        Regex("(?iU)\\bpół godziny\\b").containsMatchIn(step) -> 30.0
-        Regex("(?iU)\\bkwadrans\\b").containsMatchIn(step) -> 15.0
-        Regex("(?iU)\\bgodzin[ęa]\\b").containsMatchIn(step) -> 60.0
+        // bez \b: w JDK 19+ \b jest ASCII-owe, a na Androidzie (ICU) Unicode — granicę słowa wyznaczamy jawnie przez \p{L}
+        Regex("(?i)(?<!\\p{L})pół godziny(?!\\p{L})").containsMatchIn(step) -> 30.0
+        Regex("(?i)(?<!\\p{L})kwadrans(?!\\p{L})").containsMatchIn(step) -> 15.0
+        Regex("(?i)(?<!\\p{L})godzin[ęa](?!\\p{L})").containsMatchIn(step) -> 60.0
         else -> null
     }
 

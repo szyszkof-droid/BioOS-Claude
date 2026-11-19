@@ -417,7 +417,7 @@ private fun ScanPromptCard(p: com.bioos.data.kitchen.ScanPrompt, c: KitchenChatC
                 value = grams, onValueChange = { grams = it }, label = { Text("Ilość (g)") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth()
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.bioos.ui.common.ButtonRow {
                 Button(onClick = { scope.launch { c.confirmScan(grams) } }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Dodaj do szkicu") }
                 if (p.product == null) OutlinedButton(onClick = { navigate("products:new:${p.barcode}") }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Dodaj z etykiety") }
                 TextButton(onClick = c::dismissScan, modifier = Modifier.heightIn(min = 48.dp)) { Text("Anuluj") }

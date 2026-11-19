@@ -188,7 +188,7 @@ fun DishLibraryScreen(mode: LibraryMode, deps: DishUiDeps) {
             }
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.bioos.ui.common.ButtonRow {
                 Button(onClick = { nav = Nav.Form(RecipeFormState.empty(false)) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Nowe danie") }
                 OutlinedButton(onClick = { nav = Nav.Form(RecipeFormState.empty(true)) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Nowe danie z krokami") }
                 OutlinedButton(onClick = { nav = Nav.Paste }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Wklej tekst przepisu") }

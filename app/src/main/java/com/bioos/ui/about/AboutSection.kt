@@ -27,6 +27,7 @@ data class BuildInfo(val versionName: String, val commit: String, val builtAt: S
 fun AboutSection(info: BuildInfo = BuildInfo.current()) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text("O aplikacji", style = MaterialTheme.typography.titleMedium)
+        Text("Build: ${info.builtAt} • ${info.commit}", style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
         Text("Wersja: ${info.versionName}")
         Text("Commit: ${info.commit}" + if (info.commit.endsWith("+zmiany")) " (build z niezacommitowanymi zmianami)" else "")
         Text("Data budowy: ${info.builtAt}")
