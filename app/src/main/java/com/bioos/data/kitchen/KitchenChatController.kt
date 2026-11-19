@@ -240,6 +240,13 @@ class KitchenChatController(
         return com.bioos.domain.voice.BrainReply(VoiceSummary.of(r))
     }
 
+    /** Karta „brak ilości”: ustawia ilość składnika czekającego w szkicu (gramy albo sztuki; sztuki przelicza kod z wagi sztuki). */
+    suspend fun setAmount(lineIndex: Int, grams: Double?, pieces: Double?) {
+        if (grams == null && pieces == null) { notice("Wpisz ilość większą od zera.", NoticeLevel.WARN); return }
+        runCall(ToolCall.ChangeAmount(lineIndex.toString(), Quantity(grams = grams, pieces = pieces)))
+        refresh()
+    }
+
     fun retry() {
         if (_state.value.busy) return
         turnJob = scope.launch { runTurn("AI przygotowuje odpowiedź…") { brain.retryLast(conversationId) } }

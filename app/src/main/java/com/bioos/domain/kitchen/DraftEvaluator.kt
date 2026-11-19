@@ -9,6 +9,8 @@ import com.bioos.domain.products.ProductData
 /** Linia szkicu do pokazania na ekranie. [product] = null → „nieznany produkt” (nie ma w bazie albo został usunięty). */
 data class DraftLine(val index: Int, val name: String, val grams: Double, val product: ProductData?, val excludedBy: FoodExclusion?) {
     val known: Boolean get() = product != null
+    /** Brak ilości (0 g): składnik czeka w szkicu na ilość — nie wchodzi do sum i blokuje zapis. */
+    val needsAmount: Boolean get() = grams <= 0.0
 }
 
 /**
@@ -22,7 +24,8 @@ data class DraftEvaluation(
     val errors: List<String>
 ) {
     val unknownNames: List<String> get() = lines.filter { !it.known }.map { it.name }
-    val partial: Boolean get() = unknownNames.isNotEmpty()
+    val missingAmount: List<DraftLine> get() = lines.filter { it.needsAmount }
+    val partial: Boolean get() = unknownNames.isNotEmpty() || missingAmount.isNotEmpty()
     val microIncomplete: Boolean get() = calculation?.totals?.micros?.incomplete ?: false
     val excluded: List<DraftLine> get() = lines.filter { it.excludedBy != null }
     /** Składniki ze szacunku AI jeszcze niepotwierdzone („!”) — sumy szkicu dostają adnotację „zawiera szacunki AI”. */
@@ -37,7 +40,7 @@ object DraftEvaluator {
             val p = ref.productId?.let { catalog[it] }
             DraftLine(i + 1, p?.name ?: ref.name, ref.grams, p, p?.let { ExclusionFilter.matchProduct(it, exclusions) } ?: ExclusionFilter.matchName(ref.name, exclusions))
         }
-        val known = lines.filter { it.known }.map { Ingredient(it.product!!.id, it.product.name, it.grams, it.product.nutrients, it.product.confirmed, it.product.micro, it.product.source) }
+        val known = lines.filter { it.known && !it.needsAmount }.map { Ingredient(it.product!!.id, it.product.name, it.grams, it.product.nutrients, it.product.confirmed, it.product.micro, it.product.source) }
         if (known.isEmpty()) return DraftEvaluation(lines, null, emptyList())
         val calc = DishCalc.compute(DishDraft(draft.name, known, if (known.size == lines.size) draft.cookedWeightG else null, portions = draft.portions))
         return when (calc) {

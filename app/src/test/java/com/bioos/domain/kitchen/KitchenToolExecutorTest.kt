@@ -75,11 +75,18 @@ class KitchenToolExecutorTest {
         val e = Kit.Env()
         assertTrue(e.executor.execute(ToolCall.SetPieceWeight("jajka", 0.0)) is ToolResult.Rejected)
         assertTrue(e.executor.execute(ToolCall.SetPieceWeight("jajka", 2500.0)) is ToolResult.Rejected)
-        assertTrue(e.executor.execute(ToolCall.AddIngredient("jajka", Quantity())) is ToolResult.Rejected)       // brak ilości
         assertTrue(e.executor.execute(ToolCall.AddIngredient("jajka", grams(0.0))) is ToolResult.Rejected)
         assertTrue(e.executor.execute(ToolCall.AddIngredient("jajka", grams(-5.0))) is ToolResult.Rejected)
         assertTrue(e.executor.execute(ToolCall.AddIngredient("jajka", grams(50_000.0))) is ToolResult.Rejected)  // pomyłka
         assertTrue(e.drafts.draft.ingredients.isEmpty())
+    }
+
+    @Test fun `znany skladnik bez ilosci trafia do szkicu jako brak ilosci, a nie jest odrzucany`() = runBlocking {
+        val e = Kit.Env()
+        val r = e.executor.execute(ToolCall.AddIngredient("jajka", Quantity())) as ToolResult.NeedAmount
+        assertEquals(1, r.lineIndex); assertEquals(0.0, e.drafts.draft.ingredients.single().grams, 0.0)
+        val set = e.executor.execute(ToolCall.ChangeAmount("1", grams(120.0))) as ToolResult.Ok
+        assertTrue(set.message.startsWith("Ustawiono ilość")); assertEquals(120.0, e.drafts.draft.ingredients.single().grams, 0.0)
     }
 
     @Test fun `wykluczenia z Profilu - alergia blokuje produkt i nazwe, takze po odmianie i w nazwie produktu`() = runBlocking {

@@ -186,7 +186,7 @@ class KitchenBrain(
         }
 
         val ev = DraftEvaluator.evaluate(session.drafts.load(), session.catalog.all().associateBy { it.id }, exclusions())
-        val draftLines = ev.lines.map { "${it.index}. ${it.name} — ${DefaultFmt.grams(it.grams)} g" + if (!it.known) " [NIEZNANY PRODUKT]" else "" }
+        val draftLines = ev.lines.map { "${it.index}. ${it.name} — ${if (it.needsAmount) "BRAK ILOŚCI" else DefaultFmt.grams(it.grams) + " g"}" + if (!it.known) " [NIEZNANY PRODUKT]" else "" }
         val system = KitchenPrompts.system(exclusions())
         val draftNow = session.drafts.load()
         val prompt = KitchenPrompts.user(plan, draftLines, userText, draftNow.steps.mapIndexed { i, s -> "${i + 1}. $s" }, draftNow.name.takeIf { draftNow.steps.isNotEmpty() && it.isNotBlank() })

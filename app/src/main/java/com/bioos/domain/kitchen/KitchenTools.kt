@@ -132,6 +132,8 @@ sealed class ToolResult {
     data class Excluded(override val message: String, val exclusion: FoodExclusion) : ToolResult()
     /** Brak wagi sztuki przy produkcie — asystent pyta o nią raz; po odpowiedzi użytkownika zapisuje ją przy produkcie. */
     data class NeedPieceWeight(override val message: String, val product: ProductData) : ToolResult()
+    /** Składnik rozpoznany (albo nieznany), ale wypowiedź nie miała ilości: jest w szkicu jako „brak ilości” (0 g), a UI pokazuje kartę z polem na gramy/sztuki. [lineIndex] od 1. */
+    data class NeedAmount(override val message: String, val lineIndex: Int, val name: String, val product: ProductData?) : ToolResult()
     data class Rejected(override val message: String) : ToolResult()
     data class Simulated(override val message: String, val simulation: Simulation, val applied: Boolean) : ToolResult()
     data class DaySumsResult(override val message: String, val sums: DaySums) : ToolResult()

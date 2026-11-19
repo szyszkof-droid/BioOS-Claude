@@ -22,6 +22,7 @@ object KitchenPrompts {
         is ToolResult.NeedProductName -> "NIE DODANO — podano samą markę, użytkownik poda produkt"
         is ToolResult.UnknownProduct -> if (r.addedAsUnknown) "NIE ZNALEZIONO (dodano jako nieznany, bez wartości)" else "NIE ZNALEZIONO (nic nie dodano)"
         is ToolResult.Excluded -> "ZABLOKOWANO (wykluczenie z Profilu)"
+        is ToolResult.NeedAmount -> "DODANO DO SZKICU BEZ ILOŚCI — brak ilości, użytkownik poda ją w aplikacji (pole przy składniku); powiedz, że trzeba podać ilość"
         is ToolResult.Rejected -> "ODRZUCONO"
         is ToolResult.Simulated -> if (r.applied) "WYKONANO (zamiana)" else "TYLKO SYMULACJA (szkic bez zmian)"
         is ToolResult.DaySumsResult -> "ODCZYTANO (sumy pokazane w aplikacji)"

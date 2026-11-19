@@ -190,6 +190,7 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
                         Button(onClick = c::retry, modifier = Modifier.heightIn(min = 48.dp)) { Text("Ponów ostatnią wiadomość") }
                     }
                     ui.searchPanel?.let { p -> SearchResultsCard(p, c, scope) }
+                    ui.evaluation?.missingAmount?.takeIf { it.isNotEmpty() }?.let { AmountCard(it, c, scope) }
                     if (ui.missing.isNotEmpty()) MissingCard(ui, c, scope, navigate, onScanLine = { l -> c.scanForLine(l.index, l.name); cameraGate { scanning = true } })
                     ui.questions.forEach { q -> QuestionCard(q, c, scope, navigate, onScan = { cameraGate { scanning = true } }) }
                     ui.scanPrompt?.let { p -> ScanPromptCard(p, c, scope, navigate) }

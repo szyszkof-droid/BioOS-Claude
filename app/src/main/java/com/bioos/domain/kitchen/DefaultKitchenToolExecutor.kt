@@ -242,6 +242,15 @@ class DefaultKitchenToolExecutor(
         // nieznany składnik czekający w szkicu pod tą samą nazwą zostaje uzupełniony produktem (bez duplikatu)
         val waiting = draft.ingredients.indexOfFirst { it.productId == null && matchesName(it.name, call.product) }
         val q = call.quantity
+        if (!q.isGiven && waiting < 0) {
+            // brak ilości w wypowiedzi: składnik trafia do szkicu jako „brak ilości” (0 g); UI pokazuje kartę z polem na ilość
+            val existingNoAmount = draft.ingredients.indexOfFirst { it.productId == p.id && it.grams <= 0.0 }
+            val list0 = draft.ingredients.toMutableList()
+            val idx = if (existingNoAmount >= 0) existingNoAmount else { list0 += IngredientRef(p.id, p.name, 0.0); list0.size - 1 }
+            drafts.save(draft.copy(ingredients = list0))
+            if (p.id != 0L) catalog.requestMicroFill(p.id)
+            return ToolResult.NeedAmount("„${disp(p)}” dodany do szkicu BEZ ILOŚCI. Podaj ilość (gramy albo sztuki).${originNote(origin)}", idx + 1, p.name, p)
+        }
         val (g, problem) = if (waiting >= 0 && !q.isGiven) draft.ingredients[waiting].grams to null else gramsOf(q, p, p.name)
         if (problem != null) return problem
         val grams = g!!
@@ -397,6 +406,7 @@ class DefaultKitchenToolExecutor(
         if (problem != null) return problem
         val old = draft.ingredients[idx].grams
         drafts.save(draft.copy(ingredients = draft.ingredients.mapIndexed { i, r -> if (i == idx) r.copy(grams = g!!) else r }))
+        if (old <= 0.0) return ToolResult.Ok("Ustawiono ilość: ${line.name} ${fmt(g!!)} g.", draftChanged = true)
         return ToolResult.Ok("Zmieniono ilość: ${line.name} z ${fmt(old)} g na ${fmt(g!!)} g.", draftChanged = true)
     }
 
