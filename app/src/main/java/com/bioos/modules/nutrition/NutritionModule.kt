@@ -53,7 +53,6 @@ import com.bioos.data.db.NutritionLogEntity
 import com.bioos.data.db.SavedDishEntity
 import com.bioos.data.nutrition.CalorieTargetService
 import com.bioos.data.profile.ProfileRepository
-import com.bioos.data.strength.TrainingService
 import com.bioos.domain.nutrition.DailyTargets
 import com.bioos.domain.nutrition.WeightTrend
 import com.bioos.domain.profile.ProfileValidation
@@ -78,9 +77,9 @@ class NutritionModule : BioModule {
     private lateinit var profileRepo: ProfileRepository
     private lateinit var calorieTargets: CalorieTargetService
 
-    override fun bind(deps: ModuleDeps) = attach(deps.bus, deps.dao, deps.configRepo, deps.profileRepo, deps.calorieTargets, deps.trainingService)
+    override fun bind(deps: ModuleDeps) = attach(deps.bus, deps.dao, deps.configRepo, deps.profileRepo, deps.calorieTargets)
 
-    private fun attach(bus: BioEventBus, dao: BioDao, configRepo: ConfigRepository, profileRepo: ProfileRepository, calorieTargets: CalorieTargetService, trainingService: TrainingService) {
+    private fun attach(bus: BioEventBus, dao: BioDao, configRepo: ConfigRepository, profileRepo: ProfileRepository, calorieTargets: CalorieTargetService) {
         this.bus = bus; this.dao = dao; this.configRepo = configRepo; this.profileRepo = profileRepo; this.calorieTargets = calorieTargets
     }
 
