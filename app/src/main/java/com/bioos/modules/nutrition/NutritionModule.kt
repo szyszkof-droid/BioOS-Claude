@@ -721,8 +721,9 @@ class NutritionModule : BioModule {
                             Text("Bialko: $eatenProt/${targetProt}g (-${remProt}g) | Wegle: $eatenCarbs/${targetCarbs}g (-${remCarbs}g) | Tluszcze: $eatenFat/${targetFat}g (-${remFat}g)")
                             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                             val lowFlags = com.bioos.ui.nutrition.rememberLowMicroFlags(dao, todayKey, profile.sex, profile.ageYears, todayLogs.size)
+                            val microModel = remember { com.bioos.data.micro.MicroTodayModel() }
                             val microRows = remember(todayLogs, lowFlags, profile.sex, profile.ageYears) {
-                                com.bioos.domain.micro.MicroReport.today(todayLogs.map(com.bioos.data.micro.LogMicroMapper::toLogged), com.bioos.domain.nutrition.MicroNorms.DEFAULT, profile.sex, profile.ageYears, lowFlags)
+                                microModel.update(todayLogs.map(com.bioos.data.micro.LogMicroMapper::toLogged), profile.sex, profile.ageYears, lowFlags)
                             }
                             val highlightPrefs = (LocalContext.current.applicationContext as com.bioos.BioOsApp).microHighlight
                             val highlightVersion by highlightPrefs.version.collectAsState()
