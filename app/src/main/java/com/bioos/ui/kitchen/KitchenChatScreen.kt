@@ -291,6 +291,9 @@ private fun QuestionCard(q: Question, c: KitchenChatController, scope: kotlinx.c
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(q.text, style = MaterialTheme.typography.bodyMedium)
             when (q) {
+                is Question.Alternatives -> q.alternatives.forEach { p ->
+                    OutlinedButton(onClick = { scope.launch { c.swapAlternative(q, p) } }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Zamień na: " + candidateLabel(p)) }
+                }
                 is Question.Choose -> q.candidates.forEach { p ->
                     Button(onClick = { scope.launch { c.choose(q, p) } }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(candidateLabel(p)) }
                 }

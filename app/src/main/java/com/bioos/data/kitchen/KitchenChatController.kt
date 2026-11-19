@@ -47,6 +47,8 @@ sealed class Question {
     ) : Question()
     /** Podano samą markę („piątnica”) — pytamy o nazwę produktu tej marki; odpowiedź tworzy składnik „<nazwa> <marka>” z zachowaną ilością. */
     data class BrandOnly(val brand: String, val quantity: Quantity, val suggestions: List<String>, override val text: String) : Question()
+    /** „X lub Y”: dodany jest pierwszy produkt, pozostałe to alternatywy do zamiany jednym stuknięciem. [forProductId] = produkt aktualnie w szkicu. */
+    data class Alternatives(val forProductId: Long, val alternatives: List<ProductData>, override val text: String) : Question()
     /** Produkt nieznany: skrót do skanera i do ekranu Produkty. */
     data class Unknown(val name: String, override val text: String) : Question()
 }
@@ -305,6 +307,8 @@ class KitchenChatController(
     private fun questionsOf(actions: List<ActionLine>): List<Question> = actions.mapNotNull { a ->
         val call = a.call ?: return@mapNotNull null
         when (val res = a.result) {
+            is ToolResult.Ok -> if (call is ToolCall.AddIngredient && res.alternatives.isNotEmpty() && res.alternativeFor != null)
+                Question.Alternatives(res.alternativeFor, res.alternatives, "Wybór: ${res.alternatives.joinToString(" / ") { it.displayName }} zamiast domyślnego produktu — dotknij, żeby zamienić.") else null
             is ToolResult.Ambiguous -> if (call is ToolCall.AddIngredient || call is ToolCall.ReplaceIngredient) Question.Choose(call, res.candidates, res.message) else null
             is ToolResult.NeedPieceWeight -> Question.PieceWeight(call, res.product, res.message)
             is ToolResult.AmbiguousOnline -> when (call) {
@@ -363,6 +367,18 @@ class KitchenChatController(
     // ---------- brakujące produkty: internet, skaner, ręcznie, pominięcie ----------
 
     /** Wybór kandydata z internetu: zapis jako „do potwierdzenia” i dodanie do szkicu (przypisanie do składnika albo dodanie z ilością z polecenia). */
+    /** „X lub Y”: zamiana domyślnego produktu na alternatywę jednym stuknięciem (gramatura zostaje); poprzedni produkt zostaje alternatywą. */
+    suspend fun swapAlternative(q: Question.Alternatives, alt: ProductData) {
+        refresh()
+        val line = _state.value.evaluation?.lines?.firstOrNull { it.product?.id == q.forProductId } ?: run { notice("Tego składnika nie ma już w szkicu.", NoticeLevel.WARN); return }
+        val old = line.product!!
+        _state.update { it.copy(questions = it.questions - q) }
+        runCall(ToolCall.SwapVariant(line.index, alt.id, old.name))
+        refresh()
+        val swapped = _state.value.evaluation?.lines?.getOrNull(line.index - 1)?.product?.id == alt.id
+        if (swapped) _state.update { it.copy(questions = it.questions + Question.Alternatives(alt.id, (listOf(old) + q.alternatives).filter { p -> p.id != alt.id }, q.text)) }
+    }
+
     suspend fun chooseOnline(q: Question.ChooseOnline, product: ProductData) {
         _state.update { it.copy(questions = it.questions - q) }
         val adopted = session.catalog.adopt(product)

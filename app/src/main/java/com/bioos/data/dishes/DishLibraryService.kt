@@ -125,7 +125,9 @@ data class MatchedLine(
     val note: String? = null,
     val candidates: List<ProductData> = emptyList(),
     /** „opcjonalnie” w przepisie: domyślnie poza sumami (przełącznik w formularzu). */
-    val optional: Boolean = false
+    val optional: Boolean = false,
+    /** Alternatywy z nazwy („olej lub roztopione masło”): osobne dopasowane produkty (z tą samą gramaturą), do zamiany jednym stuknięciem; domyślna jest pierwsza. */
+    val alternatives: List<MatchedLine> = emptyList()
 ) {
     /** Linia gotowa do zapisu: ma produkt z bazy i gramy. */
     val ready: Boolean get() = product != null && grams != null && grams > 0.0 && status != LineStatus.EXCLUDED
@@ -160,6 +162,14 @@ class MemoryDraftStore : DraftStore {
  */
 class ExecutorIngredientMatcher(private val newExecutor: () -> Pair<KitchenToolExecutor, DraftStore>, private val products: suspend () -> List<ProductData>) : IngredientMatcher {
     override suspend fun match(p: ParsedIngredient): MatchedLine {
+        val primary = matchOne(p)
+        if (p.alternatives.isEmpty()) return primary
+        // każda alternatywa osobno (ta sama ilość z tekstu); bez dopasowania do produktu jest pomijana — nigdy nie łączymy alternatyw w jeden produkt
+        val alts = p.alternatives.map { alt -> matchOne(p.copy(name = alt, alternatives = emptyList(), originalName = null)) }.filter { it.product != null }
+        return primary.copy(alternatives = alts)
+    }
+
+    private suspend fun matchOne(p: ParsedIngredient): MatchedLine {
         val (executor, drafts) = newExecutor()
         val q = p.qty
         val hasMeasure = p.grams == null && p.pieces == null && q.needsProduct

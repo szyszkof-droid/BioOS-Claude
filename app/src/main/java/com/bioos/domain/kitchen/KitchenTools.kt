@@ -117,7 +117,11 @@ sealed class PendingAction {
 sealed class ToolResult {
     abstract val message: String
 
-    data class Ok(override val message: String, val draftChanged: Boolean = false, val origin: AddOrigin? = null) : ToolResult()
+    data class Ok(
+        override val message: String, val draftChanged: Boolean = false, val origin: AddOrigin? = null,
+        /** Alternatywy z „X lub Y” (inne produkty z bazy), do zamiany jednym stuknięciem; [alternativeFor] = id produktu dodanego jako pierwszy. */
+        val alternatives: List<ProductData> = emptyList(), val alternativeFor: Long? = null
+    ) : ToolResult()
     data class Found(override val message: String, val product: ProductData) : ToolResult()
     /** Kilka podobnych produktów — asystent ma ZAPYTAĆ, który. Nic nie zostało dodane. */
     data class Ambiguous(override val message: String, val candidates: List<ProductData>) : ToolResult()

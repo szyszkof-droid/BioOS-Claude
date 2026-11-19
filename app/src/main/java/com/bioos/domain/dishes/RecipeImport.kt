@@ -16,7 +16,9 @@ data class ParsedIngredient(
     /** Nazwa składnika w języku oryginału (np. angielska) — do dopasowania wprost do nazw USDA. */
     val originalName: String? = null,
     /** Rozmiar kubka dla przepisów angielskojęzycznych (wybór użytkownika). */
-    val cup: CupSystem = CupSystem.US
+    val cup: CupSystem = CupSystem.US,
+    /** Alternatywy z nazwy („olej lub roztopione masło” → name = „olej”, alternatives = [„roztopione masło”]); każda dopasowywana osobno, nigdy w jeden produkt. */
+    val alternatives: List<String> = emptyList()
 )
 
 data class ParsedRecipe(
@@ -73,7 +75,7 @@ object RecipeParser {
         val code = QuantityParser.parse(line)
         val grams = code.grams?.takeIf { it <= 5000.0 }
         val pieces = if (code.grams == null && !code.needsProduct) code.pieces?.takeIf { it <= 100.0 } else null
-        return ParsedIngredient(name, grams, pieces, line, code, optional = code.optional, originalName = originalName, cup = cup)
+        return Alternatives.apply(ParsedIngredient(name, grams, pieces, line, code, optional = code.optional, originalName = originalName, cup = cup))
     }
 
     const val MAX_GRAMS = 5000.0
@@ -99,7 +101,7 @@ object RecipeParser {
             if (code.grams != null) { grams = code.grams.takeIf { it <= MAX_GRAMS }; pieces = null }
             else if (code.needsProduct) { grams = null; pieces = null }
             else if (code.pieces != null && grams == null && pieces == null) pieces = code.pieces.takeIf { it <= MAX_PIECES }
-            ingredients += ParsedIngredient(n, grams, pieces, text, code, optional = code.optional || j.optBoolean("opcjonalny", false), originalName = j.optString("nazwa_oryg").trim().takeIf { it.isNotEmpty() }?.take(80), cup = cup)
+            ingredients += Alternatives.apply(ParsedIngredient(n, grams, pieces, text, code, optional = code.optional || j.optBoolean("opcjonalny", false), originalName = j.optString("nazwa_oryg").trim().takeIf { it.isNotEmpty() }?.take(80), cup = cup))
         }
         if (ingredients.isEmpty()) return RecipeParse.Bad("brak składników")
         val stepsArr = o.optJSONArray("kroki")

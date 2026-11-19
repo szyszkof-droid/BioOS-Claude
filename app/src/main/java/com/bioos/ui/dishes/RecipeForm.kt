@@ -56,7 +56,9 @@ import kotlinx.coroutines.launch
 /** Składnik w formularzu: produkt z bazy (albo jeszcze nie wybrany) i gramy jako tekst. [note] = status dopasowania (np. „szacunek AI !”). */
 data class FormLine(val productId: Long?, val label: String, val grams: String, val note: String? = null, val warn: Boolean = false, val candidates: List<ProductData> = emptyList(),
     /** „opcjonalnie” w przepisie: [included] = false → poza sumami i zapisem (przełącznik). */
-    val optional: Boolean = false, val included: Boolean = true)
+    val optional: Boolean = false, val included: Boolean = true,
+    /** Alternatywy („olej lub masło”): inne produkty z tą samą gramaturą; „Zamień na” zmienia produkt jednym stuknięciem. */
+    val alternatives: List<ProductData> = emptyList())
 
 /** Stan formularza dania/przepisu — ten sam dla dodawania ręcznego, edycji i szkicu z wklejonego tekstu albo z czatu. */
 data class RecipeFormState(
@@ -99,7 +101,8 @@ data class RecipeFormState(
                     l.product?.id, l.product?.displayName ?: l.parsedName, l.grams?.let { fmt(it) }.orEmpty(),
                     note = if (l.status == LineStatus.MATCHED) null else listOfNotNull(l.status.label, l.note).joinToString(" — "),
                     warn = l.status != LineStatus.MATCHED, candidates = l.candidates,
-                    optional = l.optional, included = !l.optional
+                    optional = l.optional, included = !l.optional,
+                    alternatives = l.alternatives.mapNotNull { it.product }
                 )
             },
             source = d.recipe.source.orEmpty(), original = d.recipe.originalText.orEmpty(), warnings = d.recipe.warnings,
@@ -232,9 +235,22 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
                                 } }, label = { Text(cand.displayName) })
                             }
                         }
+                        if (l.alternatives.isNotEmpty() && l.productId != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("lub:", style = MaterialTheme.typography.labelMedium)
+                            l.alternatives.forEach { alt ->
+                                AssistChip(onClick = {
+                                    // zamiana jednym stuknięciem: poprzedni produkt zostaje na liście alternatyw (można wrócić)
+                                    val old = products.firstOrNull { it.id == l.productId }
+                                    st = st.copy(lines = st.lines.mapIndexed { k, x ->
+                                        if (k == i) x.copy(productId = alt.id, label = alt.displayName, note = if (alt.confirmed) null else "do potwierdzenia !", warn = !alt.confirmed,
+                                            alternatives = (listOfNotNull(old) + x.alternatives).filter { it.id != alt.id }) else x
+                                    })
+                                }, label = { Text("Zamień na: ${alt.displayName}") })
+                            }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             OutlinedTextField(l.grams, { v -> st = st.copy(lines = st.lines.mapIndexed { k, x -> if (k == i) x.copy(grams = v) else x }) }, label = { Text("Gramy") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
-                            TextButton(onClick = { pickTarget = i; query = "" }, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (l.productId == null) "Wybierz produkt" else "Zmień produkt") }
+                            TextButton(onClick = { pickTarget = i; query = "" }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Zmień produkt") }
                             TextButton(onClick = { st = st.copy(lines = st.lines.filterIndexed { k, _ -> k != i }) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Usuń") }
                         }
                     }

@@ -183,6 +183,24 @@ class DefaultKitchenToolExecutor(
     private fun unknownText(name: String) = "Nie znaleziono produktu „$name” w bazach — nie zgaduję wartości."
 
     private suspend fun add(call: ToolCall.AddIngredient): ToolResult {
+        // „X lub Y” to wybór między RÓŻNYMI produktami (nie jeden produkt z połączonej nazwy): dodajemy pierwszą alternatywę, pozostałe — jako propozycje do zamiany
+        if (call.productId == null) {
+            val parts = com.bioos.domain.dishes.Alternatives.split(call.product)
+            if (parts.size >= 2) {
+                val first = addOne(call.copy(product = parts.first()))
+                if (first !is ToolResult.Ok || first.origin == null && !first.draftChanged) return first
+                val all = products()
+                val primaryId = drafts.load().ingredients.lastOrNull { it.productId != null }?.productId
+                val alts = parts.drop(1).mapNotNull { (resolveWith(it, null, all) as? Resolution.Resolved)?.product }
+                    .filter { it.id != primaryId && ExclusionFilter.matchProduct(it, exclusions()) == null }.distinctBy { it.id }
+                if (alts.isEmpty()) return first
+                return first.copy(message = first.message + " Alternatywa: ${alts.joinToString(" / ") { disp(it) }} — zamienisz jednym stuknięciem.", alternatives = alts, alternativeFor = primaryId)
+            }
+        }
+        return addOne(call)
+    }
+
+    private suspend fun addOne(call: ToolCall.AddIngredient): ToolResult {
         webNote = ""; pieceNote = ""
         // sama marka (np. „piątnica”) to nie składnik: pytamy o produkt tej marki zamiast szukać marki w bazach
         if (call.productId == null && catalog.isKnownBrand(call.product)) {
