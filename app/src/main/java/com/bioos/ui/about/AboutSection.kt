@@ -7,6 +7,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
@@ -33,6 +34,40 @@ fun AboutSection(info: BuildInfo = BuildInfo.current()) {
         Text("Data budowy: ${info.builtAt}")
         Text("Schemat bazy: v${info.dbVersion}", style = MaterialTheme.typography.bodySmall)
         LabelEvalSection()
+        RecipeEvalSection()
+    }
+}
+
+/** Ocena importu przepisów na fiksturach z telefonu (tools/recipe-eval/README.md): wybrane modele z Twojej listy, raport trafności, kosztu i składników spoza tekstu. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun RecipeEvalSection() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val app = context.applicationContext as com.bioos.BioOsApp
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val cfg by app.configRepository.config.collectAsState()
+    val models = cfg.modelsFor(cfg.aiProvider)
+    var chosen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(setOf<String>()) }
+    var busy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var report by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Test importu przepisów (dla developera)", style = MaterialTheme.typography.labelMedium)
+        Text("Wysyła fikstury z folderu recipe-eval do wybranych modeli (${cfg.aiProvider.displayName}; płatne wywołania z Twojego klucza) i liczy trafność, składniki spoza tekstu, przeliczenia i koszt.", style = MaterialTheme.typography.bodySmall)
+        if (models.isEmpty()) Text("Lista modeli jest pusta — dodaj modele w Ustawieniach.", style = MaterialTheme.typography.bodySmall)
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            models.forEach { m -> androidx.compose.material3.FilterChip(selected = m in chosen, onClick = { chosen = if (m in chosen) chosen - m else chosen + m }, label = { Text(m) }) }
+        }
+        androidx.compose.material3.OutlinedButton(
+            onClick = {
+                busy = "start"
+                scope.launch {
+                    report = runCatching { com.bioos.data.dishes.RecipeEvalRunner(context, app.aiBridge, app.configRepository).run(models.filter { it in chosen }) { busy = it } }.getOrElse { "Błąd: ${it.message}" }
+                    busy = null
+                }
+            },
+            enabled = busy == null && chosen.isNotEmpty(), modifier = androidx.compose.ui.Modifier.heightIn(min = 48.dp)
+        ) { Text(busy?.let { "Importuję… $it" } ?: "Uruchom test importu przepisów (${chosen.size} mod.)") }
+        report?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     }
 }
 
