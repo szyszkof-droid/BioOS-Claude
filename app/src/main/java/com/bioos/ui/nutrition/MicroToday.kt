@@ -53,7 +53,8 @@ fun formatMicro(m: Micro, v: Double): String {
 /** Jedna linia: „Żelazo: 8,2 mg • 82% normy (10 mg) • niekompletne • !”. */
 fun microLine(r: MicroRow): String = buildString {
     append("${r.micro.label}: ${formatMicro(r.micro, r.value)}")
-    if (r.percent != null && r.norm != null) append(" • ${"%.0f".format(Locale.forLanguageTag("pl-PL"), r.percent)}% normy (${formatMicro(r.micro, r.norm.amount)})")
+    if (r.percent != null && r.norm != null) append(" • ${"%.0f".format(Locale.forLanguageTag("pl-PL"), r.percent)}% normy (${formatMicro(r.micro, r.norm.amount)}, ${r.norm.kind.name})")
+    else if (r.norm != null) append(" (${r.norm.kind.name} ${formatMicro(r.micro, r.norm.amount)} — ${r.norm.kind.label}; nie limit i nie cel, tylko informacja)")
     else append(" • brak normy w źródle")
     if (r.incomplete) append(" • niekompletne")
     if (r.ai) append(" • !")
@@ -90,7 +91,7 @@ fun MicroTodayList(rows: List<MicroRow>, hasEntries: Boolean, sex: Sex?, highlig
         if (hasEntries && summary.chips.isNotEmpty()) {
             @OptIn(ExperimentalLayoutApi::class)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                summary.chips.forEach { c -> AssistChip(onClick = { expanded = true }, label = { Text(chipText(c), fontWeight = FontWeight.Bold) }) }
+                summary.chips.forEach { c -> AssistChip(onClick = { expanded = true }, label = { Text(chipText(c, rows.firstOrNull { it.micro == c.micro }), fontWeight = FontWeight.Bold) }) }
             }
         }
         if (expanded) {
@@ -111,8 +112,12 @@ fun MicroTodayList(rows: List<MicroRow>, hasEntries: Boolean, sex: Sex?, highlig
     }
 }
 
-private fun chipText(c: MicroChip): String =
-    c.micro.label + " " + (c.percent?.let { "%.0f%%".format(Locale.forLanguageTag("pl-PL"), it) } ?: "—") + (if (c.incomplete) " (niekompl.)" else "") + if (c.ai) " !" else ""
+private fun chipText(c: MicroChip, row: MicroRow?): String {
+    // składnik bez celu procentowego (sód): „Sód 1830 mg (AI 1500 mg)” zamiast procentu
+    val value = if (c.percent == null && row?.norm != null) "${formatMicro(c.micro, row.value)} (${row.norm.kind.name} ${formatMicro(c.micro, row.norm.amount)})"
+    else c.percent?.let { "%.0f%%".format(Locale.forLanguageTag("pl-PL"), it) } ?: "—"
+    return c.micro.label + " " + value + (if (c.incomplete) " (niekompl.)" else "") + if (c.ai) " !" else ""
+}
 
 /** Karta do Check-inu: tylko składniki z flagą „nisko od 3 dni”. */
 @Composable

@@ -33,9 +33,9 @@ class HighlightedMicrosTest {
         val rows = MicroReport.today(listOf(logged(extra = mapOf(Micro.IRON to 12.0), ai = setOf(Micro.IRON), mg = 420.0, zn = 5.5)), PolishNorms.TABLE, Sex.MALE, 30)
         val sum = MicroSummary.build(rows, HighlightedMicros.resolve(Sex.MALE, null))
         assertEquals(2, sum.inNorm)                                  // magnez i żelazo
-        assertEquals(14, sum.withNorm)                               // omega-3 nie ma normy
+        assertEquals(13, sum.withNorm)                               // omega-3 nie ma normy, sód to tylko informacja (AI nie jest celem)
         assertEquals(1, sum.aiCount)
-        assertEquals("mikro: 2/14 w normie · ! 1 szacunek", sum.text)
+        assertEquals("mikro: 2/13 w normie · ! 1 szacunek", sum.text)
         assertEquals(listOf(Micro.ZINC, Micro.MAGNESIUM, Micro.POTASSIUM, Micro.VITAMIN_D).toSet(), sum.chips.map { it.micro }.toSet())
         assertEquals(105.0, sum.chips.first { it.micro == Micro.MAGNESIUM }.percent!!, 1e-9)
         assertFalse(sum.chips.any { it.micro == Micro.IRON })

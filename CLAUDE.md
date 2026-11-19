@@ -625,6 +625,8 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
     (wg opisu na stronie PZH; plik `docs/normy-zywienia-2024.pdf` bez strony tytułowej), tabele zbiorcze: błonnik tab. 21 s. 447; wit. D i E tab. 23 s. 449; wit. C tab. 24 s. 450; foliany i B12 tab. 26 s. 452; Ca, P, Mg, Fe tab. 27 s. 453; Zn, Se tab. 28 s. 454; Na, K tab. 29 s. 455.
     Awaryjne: wydanie 2020 (Jarosz i in.; strony jak w decyzji 35). `MicroNormTable.layered`: wartość z 2024 ma pierwszeństwo, dla grupy (składnik × płeć × wiek) bez wartości w 2024 bierzemy 2020; każdy `MicroNorm` ma `edition`, `ref` (tabela, strona) i `citation`.
     Omega-3 w obu wydaniach: dorośli EPA+DHA 250 mg/dobę (AI) i ALA 0,5% E (AI); aplikacja nie ma normy na SUMĘ omega-3 w mg (bez zmian).
+    SÓD to tylko informacja (decyzja użytkownika): źródło podaje AI 1500 mg jako wystarczające spożycie, nie limit ani cel (wyd. 2020 s. 330: autorzy nie przyjęli 2000 mg EFSA; nadmiar sodu jest szkodliwy, małe spożycie rzadko daje niedobór). `PolishNorms.isTarget(SODIUM) = false`:
+    wiersz „Sód: X mg (AI 1500 mg …)” bez procentu, poza „w normie” (mianownik 13, nie 14) i poza flagą „nisko od 3 dni”. Potas i reszta bez zmian. W UI przy każdym % widać typ normy (RDA/AI).
 
 ## ANDROID 16 (SDK 36) — przegląd zmian zachowania pod nasze funkcje
 - Alarmy: bez zmian względem 14/15 (zgoda „Alarmy i przypomnienia” domyślnie cofnięta; flow z `canScheduleExactAlarms`). Receiver alarmu tylko pokazuje powiadomienie

@@ -146,6 +146,13 @@ object PolishNorms {
 
     /** 1 µg witaminy D = 40 IU (stały współczynnik przeliczenia jednostek, nie norma). */
     const val IU_PER_UG = 40.0
+
+    /**
+     * Czy norma jest CELEM, do którego dąży się przy spożyciu („w normie” = ≥ 100%, % normy, flaga „nisko od 3 dni”).
+     * Sód: źródło podaje AI jako wystarczające spożycie dla dorosłych (1500 mg), nie limit i nie cel, a nadmiar sodu jest szkodliwy — 100% AI nie jest „dobre”,
+     * więc sód jest tylko informacją („X mg (AI 1500 mg)”), bez procentu, bez „w normie” i bez flagi „nisko”.
+     */
+    fun isTarget(micro: Micro): Boolean = micro != Micro.SODIUM
 }
 
 object MicroNorms {

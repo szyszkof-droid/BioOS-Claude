@@ -2,12 +2,13 @@ package com.bioos.domain.micro
 
 import com.bioos.domain.nutrition.MicroNorm
 import com.bioos.domain.nutrition.MicroNormTable
+import com.bioos.domain.nutrition.PolishNorms
 import com.bioos.domain.profile.Sex
 
 /** Parametry flagi „nisko od N dni”: poniżej [lowBelowPercent] % normy w każdym z [days] ostatnich pełnych dni. */
 data class LowIntakeParams(val days: Int = 3, val lowBelowPercent: Double = 70.0)
 
-/** Wiersz listy mikro: wartość dnia, % normy (null = brak normy w źródle), oznaczenia i flaga niskiego spożycia. */
+/** Wiersz listy mikro: wartość dnia, % normy (null = brak normy w źródle albo norma tylko informacyjna — sód), oznaczenia i flaga niskiego spożycia. */
 data class MicroRow(
     val micro: Micro,
     val value: Double,
@@ -29,7 +30,8 @@ object MicroReport {
         val totals = DayMicros.total(todayEntries)
         return totals.map { t ->
             val norm = norms.entryFor(t.micro, sex, ageYears)
-            val pct = if (todayEntries.isEmpty() || norm == null) null else t.value / norm.amount * 100.0
+            // sód: tylko informacja (AI to wystarczające spożycie, nie cel) — norma jest pokazana, ale bez procentu
+            val pct = if (todayEntries.isEmpty() || norm == null || !PolishNorms.isTarget(t.micro)) null else t.value / norm.amount * 100.0
             MicroRow(t.micro, t.value, pct, norm, t.incomplete, t.ai, low[t.micro])
         }
     }
@@ -43,6 +45,7 @@ object MicroReport {
         val days = lastDays.take(params.days).map { DayMicros.total(it) }
         val out = LinkedHashMap<Micro, LowFlag>()
         for (m in Micro.ALL) {
+            if (!PolishNorms.isTarget(m)) continue   // sód: bez flagi „nisko” (AI to nie cel, a niskie spożycie rzadko oznacza niedobór)
             val norm = norms.normFor(m, sex, ageYears) ?: continue
             val perDay = days.map { d -> d.first { it.micro == m } }
             val pct = perDay.map { it.value / norm * 100.0 }
