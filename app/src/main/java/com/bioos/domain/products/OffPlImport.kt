@@ -81,7 +81,29 @@ interface CommunityStore {
     suspend fun byCode(code: String): CommunityProduct? = null
     /** Najczęstsze marki w polskiej bazie (do podpowiedzi słownikowej i dopasowania fonetycznego przy głosie); pusta lista = baza niezaimportowana. */
     suspend fun topBrands(limit: Int): List<String> = emptyList()
+    /** Odciski treści produktów (kod → odcisk) — do bilansu „nowych / zmienionych / bez zmian” przy aktualizacji; pusta mapa = brak danych. */
+    suspend fun fingerprints(): Map<String, Int> = emptyMap()
+    /** Trwałe metadane importu (źródło, odcisk pliku, ostatni wynik); null = brak. */
+    suspend fun meta(key: String): String? = null
+    suspend fun setMeta(key: String, value: String) {}
     suspend fun replaceAll(products: Sequence<CommunityProduct>, nowMs: Long, onProgress: (Int) -> Unit = {})
+}
+
+/** Bilans aktualizacji bazy: [added] nowych kodów, [changed] ze zmienioną treścią, [unchanged] bez zmian, [removed] kodów, których nowy plik już nie ma. */
+data class ImportDelta(val added: Int, val changed: Int, val unchanged: Int, val removed: Int) {
+    val total: Int get() = added + changed + unchanged
+    fun text(): String = "nowych $added, zmienionych $changed, bez zmian $unchanged" + (if (removed > 0) ", usuniętych $removed" else "")
+
+    companion object {
+        /** Odcisk treści produktu (zmiana jakiejkolwiek wartości zmienia odcisk). */
+        fun fingerprint(p: CommunityProduct): Int = p.hashCode()
+
+        fun between(old: Map<String, Int>, new: Map<String, Int>): ImportDelta {
+            var added = 0; var changed = 0; var same = 0
+            for ((code, fp) in new) { val o = old[code]; if (o == null) added++ else if (o != fp) changed++ else same++ }
+            return ImportDelta(added, changed, same, old.keys.count { it !in new })
+        }
+    }
 }
 
 object CommunitySearch {

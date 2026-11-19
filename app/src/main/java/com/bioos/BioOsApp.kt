@@ -221,7 +221,12 @@ class BioOsApp : Application() {
         DbBackup.exportIfNeeded(this, includeCycle = com.bioos.data.cycle.SharedCyclePrefs(this).settings.value.includeInBackup)
         database = BioDatabase.getInstance(this)
         communityImport = com.bioos.data.products.CommunityImportService(
-            com.bioos.data.products.SqliteCommunityStore(this), appScope, { uri -> runCatching { contentResolver.openInputStream(android.net.Uri.parse(uri)) }.getOrNull() }
+            com.bioos.data.products.SqliteCommunityStore(this), appScope, { uri -> runCatching { contentResolver.openInputStream(android.net.Uri.parse(uri)) }.getOrNull() },
+            displayName = { uri ->
+                runCatching {
+                    contentResolver.query(android.net.Uri.parse(uri), arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                }.getOrNull()
+            }
         ).also { it.refreshStatus() }
         cycleRepository = com.bioos.data.cycle.CycleRepository(
             com.bioos.data.cycle.RoomCycleStore(database.bioDao()), com.bioos.data.cycle.SharedCyclePrefs(this),

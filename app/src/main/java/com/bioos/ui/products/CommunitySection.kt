@@ -51,9 +51,28 @@ fun CommunitySection(service: CommunityImportService) {
     var advanced by remember { mutableStateOf(false) }
     var warn by remember { mutableStateOf(false) }
     var understood by remember { mutableStateOf(false) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { service.importFromUri(it.toString()) } }
+    val label by service.sourceLabel.collectAsState()
+    val lastResult by service.lastResult.collectAsState()
+    var needsFile by remember { mutableStateOf<String?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let {
+            // trwały dostęp do wskazanego pliku — dzięki niemu „Aktualizuj” działa także po restarcie aplikacji
+            runCatching { context.contentResolver.takePersistableUriPermission(it, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            service.importFromUri(it.toString())
+        }
+    }
     val running = state is CommunityImportState.Running
     val metered = remember(warn) { runCatching { (context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered }.getOrDefault(true) }
+
+    needsFile?.let { reason ->
+        AlertDialog(
+            onDismissRequest = { needsFile = null },
+            title = { Text("Wskaż plik do aktualizacji") },
+            text = { Text("$reason\n\nWskaż nowy plik ${CommunityImportService.EXPECTED_FILE} przygotowany skryptem na komputerze.\n\n${CommunityImportService.HOW_TO_PREPARE}") },
+            confirmButton = { TextButton(onClick = { needsFile = null; picker.launch(arrayOf("*/*")) }) { Text("Wybierz plik") } },
+            dismissButton = { TextButton(onClick = { needsFile = null }) { Text("Anuluj") } }
+        )
+    }
 
     if (warn) {
         AlertDialog(
@@ -82,10 +101,14 @@ fun CommunitySection(service: CommunityImportService) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Polska baza społeczności (Open Food Facts)", style = MaterialTheme.typography.titleSmall)
             Text(
-                (count?.takeIf { it > 0 }?.let { "$it produktów" + (at?.let { t -> ", zaimportowano ${SimpleDateFormat("d MMM yyyy", Locale("pl", "PL")).format(Date(t))}" } ?: "") + ". Działa offline." }
-                    ?: "Nie zaimportowano. Asystent używa jej przed internetem, gdy produktu nie ma w Twoich bazach."),
+                (count?.takeIf { it > 0 }?.let {
+                    "Produktów: $it" + (at?.let { t -> " • ostatni import: ${com.bioos.domain.format.PolishDates.formatDateTime(t)}" } ?: "") +
+                        " • źródło pliku: ${label ?: "nieznane (import sprzed tej wersji)"}. Działa offline."
+                } ?: "Nie zaimportowano. Asystent używa jej przed internetem, gdy produktu nie ma w Twoich bazach."),
                 style = MaterialTheme.typography.bodySmall
             )
+            lastResult?.takeIf { state is CommunityImportState.Idle }?.let { Text("Ostatni wynik: $it", style = MaterialTheme.typography.bodySmall) }
+            if (count != null && count!! > 0) Text(service.updateExplanation, style = MaterialTheme.typography.labelSmall)
             when (val s = state) {
                 is CommunityImportState.Running -> {
                     Text(s.stage, style = MaterialTheme.typography.bodySmall)
@@ -99,7 +122,10 @@ fun CommunitySection(service: CommunityImportService) {
             // przyciski zawijają się do kolejnych wierszy zamiast się ściskać; napisy nie są ucinane
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !running, modifier = Modifier.heightIn(min = 48.dp)) { Text("Importuj z pliku") }
-                if (count != null && count!! > 0) OutlinedButton(onClick = { service.update() }, enabled = !running, modifier = Modifier.heightIn(min = 48.dp)) { Text("Aktualizuj") }
+                if (count != null && count!! > 0) OutlinedButton(
+                    onClick = { scope.launch { when (val r = service.update()) { is CommunityImportService.UpdateStart.NeedsFile -> needsFile = r.reason; CommunityImportService.UpdateStart.Started -> Unit } } },
+                    enabled = !running, modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text("Aktualizuj z poprzedniego pliku") }
                 TextButton(onClick = { advanced = !advanced }, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (advanced) "Ukryj opcje zaawansowane" else "Opcje zaawansowane") }
             }
             if (advanced) {
@@ -109,6 +135,7 @@ fun CommunitySection(service: CommunityImportService) {
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 ) { Text("Pobierz oficjalny eksport (1,5 GB)…") }
             }
+            Text(CommunityImportService.HOW_TO_PREPARE, style = MaterialTheme.typography.labelSmall)
             Text(CommunityImportService.LICENSE_TEXT, style = MaterialTheme.typography.labelSmall)
         }
     }

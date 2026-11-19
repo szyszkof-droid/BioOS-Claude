@@ -57,6 +57,30 @@ class SqliteCommunityStore(context: Context) : CommunityStore {
         }.getOrDefault(emptyList())
     }
 
+    override suspend fun fingerprints(): Map<String, Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            db().use { d ->
+                d.rawQuery("SELECT code,name,brand,kcal,protein,fat,carbs,fiber,sugars,saltG,sodiumMg FROM pl_product", null).use { c ->
+                    val out = HashMap<String, Int>()
+                    while (c.moveToNext()) {
+                        fun dbl(i: Int) = if (c.isNull(i)) null else c.getDouble(i)
+                        val p = com.bioos.domain.products.CommunityProduct(c.getString(0), c.getString(1), c.getString(2), c.getDouble(3), c.getDouble(4), c.getDouble(5), c.getDouble(6), dbl(7), dbl(8), dbl(9), dbl(10))
+                        out[p.code] = com.bioos.domain.products.ImportDelta.fingerprint(p)
+                    }
+                    out
+                }
+            }
+        }.getOrDefault(emptyMap())
+    }
+
+    override suspend fun meta(key: String): String? = withContext(Dispatchers.IO) {
+        runCatching { db().use { d -> d.rawQuery("SELECT v FROM pl_meta WHERE k = ?", arrayOf(key)).use { c -> if (c.moveToFirst()) c.getString(0) else null } } }.getOrNull()
+    }
+
+    override suspend fun setMeta(key: String, value: String) = withContext(Dispatchers.IO) {
+        runCatching { db().use { d -> d.execSQL("INSERT OR REPLACE INTO pl_meta (k, v) VALUES (?, ?)", arrayOf(key, value)) } }.let { }
+    }
+
     override suspend fun byCode(code: String): CommunityProduct? = withContext(Dispatchers.IO) {
         db().use { d ->
             d.rawQuery("SELECT code,name,brand,kcal,protein,fat,carbs,fiber,sugars,saltG,sodiumMg FROM pl_product WHERE code = ? LIMIT 1", arrayOf(code)).use { c ->
@@ -141,13 +165,29 @@ class CommunityImportService(
     private val store: CommunityStore, private val scope: CoroutineScope,
     private val openFile: (String) -> InputStream?,
     private val client: OkHttpClient = OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build(),
-    private val clock: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long = System::currentTimeMillis,
+    /** Nazwa pliku do pokazania użytkownikowi (np. z providera dokumentów); null = pokazujemy adres. */
+    private val displayName: (String) -> String? = { null }
 ) {
     companion object {
         /** Oficjalny eksport CSV Open Food Facts (cały świat; ok. 1,5 GB skompresowany). Filtr do Polski robimy na telefonie w locie. */
         const val EXPORT_URL = "https://static.openfoodfacts.org/data/en.openfoodfacts.org.products.csv.gz"
         const val LICENSE_TEXT = "Dane: Open Food Facts (openfoodfacts.org), licencja bazy ODbL; zawartość pojedynczych produktów: CC BY-SA. Wkład społeczności — mogą być błędne."
         const val CONSENT_ABOVE_BYTES = 100L * 1024 * 1024
+        const val EXPECTED_FILE = "off_pl.tsv.gz"
+        /** Instrukcja przygotowania nowego pliku na komputerze (skrypt w repozytorium: tools/build_off_pl.py). */
+        const val HOW_TO_PREPARE = "Jak przygotować nowy plik: na komputerze z Pythonem 3.8+ uruchom w folderze projektu „python tools/build_off_pl.py” (pobiera oficjalny eksport Open Food Facts strumieniowo, " +
+            "zostawia produkty z Polski i zapisuje tools/out/off_pl.tsv.gz — kilka MB). Skopiuj ten plik na telefon i wskaż go przyciskiem „Importuj z pliku”."
+        private const val K_URI = "sourceUri"; private const val K_LABEL = "sourceLabel"; private const val K_HASH = "sourceHash"; private const val K_RESULT = "lastResult"
+    }
+
+    /** Co robi „Aktualizuj” — do pokazania w UI. */
+    val updateExplanation: String = "„Aktualizuj” ponownie czyta poprzednio wskazany plik (np. po nadpisaniu go nowszą wersją) i podaje, ile produktów doszło, zmieniło się albo zostało bez zmian."
+
+    sealed class UpdateStart {
+        object Started : UpdateStart()
+        /** Nie da się powtórzyć poprzedniego źródła — UI otwiera wybór pliku z wyjaśnieniem [reason]. */
+        data class NeedsFile(val reason: String) : UpdateStart()
     }
 
     private val _state = MutableStateFlow<CommunityImportState>(CommunityImportState.Idle)
@@ -156,12 +196,22 @@ class CommunityImportService(
     val count: StateFlow<Int?> = _count.asStateFlow()
     private val _importedAt = MutableStateFlow<Long?>(null)
     val importedAt: StateFlow<Long?> = _importedAt.asStateFlow()
+    /** Nazwa pliku z ostatniego importu (trwała) i wynik ostatniego importu (trwały) — widać je po restarcie aplikacji. */
+    private val _sourceLabel = MutableStateFlow<String?>(null)
+    val sourceLabel: StateFlow<String?> = _sourceLabel.asStateFlow()
+    private val _lastResult = MutableStateFlow<String?>(null)
+    val lastResult: StateFlow<String?> = _lastResult.asStateFlow()
     private var job: Job? = null
     private var lastSource: String? = null
 
     val store0: CommunityStore get() = store
 
-    fun refreshStatus() { scope.launch { _count.value = store.count(); _importedAt.value = store.importedAtMs() } }
+    fun refreshStatus() {
+        scope.launch {
+            _count.value = store.count(); _importedAt.value = store.importedAtMs()
+            _sourceLabel.value = store.meta(K_LABEL); _lastResult.value = store.meta(K_RESULT)
+        }
+    }
 
     /** Rozmiar eksportu do pokazania w oknie zgody (HEAD); null = serwer nie podał. */
     suspend fun exportSizeBytes(): Long? = withContext(Dispatchers.IO) {
@@ -174,50 +224,93 @@ class CommunityImportService(
 
     fun importFromUri(uriString: String) {
         lastSource = uriString
-        start { openFile(uriString)?.let { it to null } ?: error("Nie można otworzyć wybranego pliku.") }
+        start(uriString) { openFile(uriString)?.let { it to null } ?: error("Nie można otworzyć wybranego pliku (brak dostępu).") }
     }
 
     /** Pobranie oficjalnego eksportu — wołać wyłącznie po zgodzie użytkownika. */
     fun downloadExport() {
         lastSource = EXPORT_URL
-        start {
+        start(EXPORT_URL) {
             val resp = client.newCall(Request.Builder().url(EXPORT_URL).header("User-Agent", OffClient.USER_AGENT).build()).execute()
             if (!resp.isSuccessful) { resp.close(); error("Serwer Open Food Facts odpowiedział kodem ${resp.code}.") }
             resp.body!!.byteStream() to resp.body!!.contentLength().takeIf { it > 0 }
         }
     }
 
-    /** „Aktualizuj”: powtarza ostatnie źródło (plik albo pobranie). */
-    fun update(): Boolean {
-        val src = lastSource ?: return false
-        if (src == EXPORT_URL) downloadExport() else importFromUri(src)
-        return true
+    /**
+     * „Aktualizuj”: powtarza poprzednio wskazany plik (zapamiętany trwale, także po restarcie). Gdy go nie ma, jest niedostępny (usunięty, przeniesiony, wygasł dostęp) albo poprzednim źródłem był
+     * pełny eksport 1,5 GB (wymaga osobnej zgody) — zwraca [UpdateStart.NeedsFile] z powodem, a UI otwiera wybór pliku.
+     */
+    suspend fun update(): UpdateStart {
+        val src = store.meta(K_URI) ?: lastSource
+            ?: return UpdateStart.NeedsFile("Aplikacja nie pamięta poprzedniego pliku (import był przed tą wersją albo źródło nie zostało zapisane).")
+        if (src == EXPORT_URL) return UpdateStart.NeedsFile("Poprzednim źródłem było pobranie całego eksportu (1,5 GB), którego nie powtarzamy bez Twojej zgody.")
+        val reachable = withContext(Dispatchers.IO) { runCatching { openFile(src)?.use { true } ?: false }.getOrDefault(false) }
+        if (!reachable) return UpdateStart.NeedsFile("Poprzedni plik jest niedostępny (został usunięty, przeniesiony albo aplikacja straciła do niego dostęp).")
+        importFromUri(src)
+        return UpdateStart.Started
     }
 
-    private fun start(open: () -> Pair<InputStream, Long?>) {
+    private fun label(source: String): String = if (source == EXPORT_URL) "oficjalny eksport Open Food Facts (pobranie)" else displayName(source) ?: source.substringAfterLast('/').ifBlank { source }
+
+    private fun start(source: String, open: () -> Pair<InputStream, Long?>) {
         if (_state.value is CommunityImportState.Running) return
         _state.value = CommunityImportState.Running("Otwieranie źródła…", null)
         job = scope.launch(Dispatchers.IO) {
             try {
                 val (raw, total) = open()
-                val counted = CountingInputStream(raw) { read -> if (total != null) _state.update { CommunityImportState.Running("Filtrowanie produktów z Polski…", (read.toFloat() / total).coerceIn(0f, 1f)) } }
+                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                val counted = CountingInputStream(java.security.DigestInputStream(raw, digest)) { read -> if (total != null) _state.update { CommunityImportState.Running("Czytam plik i filtruję produkty z Polski…", (read.toFloat() / total).coerceIn(0f, 1f)) } }
                 val stream = counted.buffered().let { b -> b.mark(2); val m0 = b.read(); val m1 = b.read(); b.reset(); if (m0 == 0x1f && m1 == 0x8b) GZIPInputStream(b, 1 shl 16) else b }
                 val products = ArrayList<com.bioos.domain.products.CommunityProduct>()
                 val stats = stream.bufferedReader(Charsets.UTF_8).use { r ->
                     OffPlParser.parse(r.lineSequence(), { products += it }, { rows ->
-                        if (total == null) _state.update { CommunityImportState.Running("Filtrowanie produktów z Polski… (przeczytano ${rows / 1000} tys. wierszy)", null) }
+                        if (total == null) _state.update { CommunityImportState.Running("Czytam plik i filtruję produkty z Polski… (przeczytano ${rows / 1000} tys. wierszy)", null) }
                     })
                 }
-                _state.value = CommunityImportState.Running("Zapisywanie ${products.size} produktów…", null)
-                store.replaceAll(products.asSequence(), clock())
-                _count.value = store.count(); _importedAt.value = store.importedAtMs()
-                _state.value = CommunityImportState.Done("Zaimportowano ${stats.kept} produktów z Polski (pominięto ${stats.skippedIncomplete} bez kompletnych wartości odżywczych).")
+                val hash = digest.digest().joinToString("") { "%02x".format(it) }
+                finish(source, products, stats, hash)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 BioLog.e("Import polskiej bazy społeczności nie powiódł się: ${e::class.java.simpleName}")
-                _state.value = CommunityImportState.Failed("Import nie powiódł się (${e.message ?: e::class.java.simpleName}). Poprzednie dane zostały bez zmian.")
+                val msg = when {
+                    e is IllegalArgumentException && e.message?.startsWith("To nie jest eksport") == true -> "${e.message} Wskaż plik $EXPECTED_FILE przygotowany skryptem na komputerze."
+                    e is java.util.zip.ZipException || e is java.io.EOFException -> "Plik jest uszkodzony albo niekompletny (${e.message ?: e::class.java.simpleName}). Skopiuj go na telefon jeszcze raz."
+                    e is SecurityException || e is java.io.FileNotFoundException -> "Brak dostępu do pliku (${e.message ?: "plik niedostępny"}). Wskaż go ponownie."
+                    else -> "${e.message ?: e::class.java.simpleName}"
+                }
+                _state.value = CommunityImportState.Failed("Aktualizacja nie powiodła się: $msg Poprzednie dane zostały bez zmian.")
             }
         }
+    }
+
+    /** Zapis po odczycie: ten sam plik = bez zmian; plik bez poprawnych produktów = niepowodzenie (stare dane zostają); inaczej podmiana z bilansem zmian. */
+    private suspend fun finish(source: String, products: List<com.bioos.domain.products.CommunityProduct>, stats: com.bioos.domain.products.OffPlStats, hash: String) {
+        val name = label(source)
+        val had = store.count()
+        if (stats.kept == 0) {
+            _state.value = CommunityImportState.Failed(
+                "Aktualizacja nie powiodła się: w pliku „$name” nie ma żadnego poprawnego produktu z Polski (przeczytano ${stats.rowsRead} wierszy, " +
+                    "${stats.skippedOtherCountry} z innych krajów, ${stats.skippedIncomplete} niekompletnych). Wskaż plik $EXPECTED_FILE przygotowany skryptem na komputerze. Poprzednie dane zostały bez zmian."
+            )
+            return
+        }
+        if (had > 0 && store.meta(K_HASH) == hash) {
+            val msg = "Bez zmian: plik „$name” jest taki sam jak przy poprzednim imporcie ($had produktów)."
+            store.setMeta(K_RESULT, msg); _lastResult.value = msg
+            _state.value = CommunityImportState.Done(msg)
+            return
+        }
+        _state.value = CommunityImportState.Running("Porównuję z bazą i zapisuję ${products.size} produktów…", null)
+        val old = if (had > 0) store.fingerprints() else emptyMap()
+        val delta = com.bioos.domain.products.ImportDelta.between(old, products.associate { it.code to com.bioos.domain.products.ImportDelta.fingerprint(it) })
+        store.replaceAll(products.asSequence(), clock())
+        store.setMeta(K_URI, source); store.setMeta(K_LABEL, name); store.setMeta(K_HASH, hash)
+        val msg = (if (had > 0) "Zaktualizowano z pliku „$name”: ${delta.text()}. Razem ${store.count()} produktów." else "Zaimportowano z pliku „$name”: ${store.count()} produktów") +
+            " (pominięto ${stats.skippedIncomplete} bez kompletnych wartości odżywczych)."
+        store.setMeta(K_RESULT, msg)
+        _count.value = store.count(); _importedAt.value = store.importedAtMs(); _sourceLabel.value = name; _lastResult.value = msg
+        _state.value = CommunityImportState.Done(msg)
     }
 }
