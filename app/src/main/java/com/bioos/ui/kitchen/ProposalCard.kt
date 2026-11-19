@@ -42,7 +42,7 @@ fun ProposalCard(ui: ChatUiState, c: KitchenChatController, scope: CoroutineScop
                 Button(
                     onClick = { scope.launch { c.saveProposalAsRecipe()?.let { c.notify(it, NoticeLevel.ERROR) } } },
                     enabled = !ui.busy && view.allReady && c.canSaveRecipe, modifier = Modifier.heightIn(min = 48.dp)
-                ) { Text("Zapisz jako przepis") }
+                ) { Text("Zapisz jako danie") }
                 OutlinedButton(onClick = { scope.launch { c.addProposalToDraft() } }, enabled = !ui.busy && view.lines.isNotEmpty(), modifier = Modifier.heightIn(min = 48.dp)) { Text("Dodaj do szkicu") }
                 OutlinedButton(onClick = { scope.launch { c.fitProposalToGoal() } }, enabled = !ui.busy && view.lines.isNotEmpty(), modifier = Modifier.heightIn(min = 48.dp)) { Text("Dopasuj do mojego celu") }
             }

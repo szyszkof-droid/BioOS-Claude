@@ -25,17 +25,16 @@ fun ProductsHubScreen(products: @Composable () -> Unit, deps: DishUiDeps) {
     androidx.compose.runtime.LaunchedEffect(photoReq) { if (photoReq != null) tab = 0 }
     // udostępniony link z innej aplikacji → zakładka „Moje przepisy”
     val shared by deps.shared.collectAsState()
-    androidx.compose.runtime.LaunchedEffect(shared) { if (shared != null) tab = 2 }
+    androidx.compose.runtime.LaunchedEffect(shared) { if (shared != null) tab = 1 }
     Column(Modifier.fillMaxSize()) {
         TabRow(selectedTabIndex = tab) {
-            listOf("Produkty", LibraryMode.DISHES.title, LibraryMode.RECIPES.title).forEachIndexed { i, t ->
+            listOf("Produkty", LibraryMode.DISHES.title).forEachIndexed { i, t ->
                 Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) })
             }
         }
         when (tab) {
             0 -> products()
-            1 -> DishLibraryScreen(LibraryMode.DISHES, deps)
-            else -> DishLibraryScreen(LibraryMode.RECIPES, deps)
+            else -> DishLibraryScreen(LibraryMode.DISHES, deps)
         }
     }
 }

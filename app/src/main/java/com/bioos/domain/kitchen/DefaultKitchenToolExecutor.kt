@@ -606,7 +606,7 @@ class DefaultKitchenToolExecutor(
         savingProblem(ev)?.let { this.pending = null; return ToolResult.Rejected(it) }
 
         val outcome = when (current) {
-            is PendingAction.SaveDish -> writer.saveDish(current.name, draft.ingredients, draft.cookedWeightG, draft.portions)
+            is PendingAction.SaveDish -> writer.saveDish(current.name, draft.ingredients, draft.cookedWeightG, draft.portions, draft.steps)
             is PendingAction.SaveMeal -> writer.logMeal(draft.name.ifBlank { "Posiłek" }, draft.ingredients, draft.cookedWeightG, draft.portions, current.mealType, current.eatenGrams)
         }
         if (!outcome.ok) return ToolResult.Rejected(outcome.message) // prośba zostaje — można spróbować jeszcze raz

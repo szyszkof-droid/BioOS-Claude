@@ -85,7 +85,8 @@ data class WriteOutcome(val ok: Boolean, val message: String, val id: Long? = nu
 
 /** Zapis do dań i dziennika — wołany WYŁĄCZNIE z [KitchenToolExecutor.confirm] (potwierdzenie z UI albo, później, głosowe). */
 interface DishWriter {
-    suspend fun saveDish(name: String, ingredients: List<IngredientRef>, cookedWeightG: Double?, portions: Int?): WriteOutcome
+    /** [steps] = kroki szkicu (np. po „Dodaj do szkicu” z propozycji przepisu); danie z krokami to to samo danie, tylko z przepisem. */
+    suspend fun saveDish(name: String, ingredients: List<IngredientRef>, cookedWeightG: Double?, portions: Int?, steps: List<String> = emptyList()): WriteOutcome
     suspend fun logMeal(
         name: String, ingredients: List<IngredientRef>, cookedWeightG: Double?, portions: Int?, mealType: MealType, eatenGrams: Double?
     ): WriteOutcome
