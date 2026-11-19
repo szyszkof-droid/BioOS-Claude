@@ -442,14 +442,35 @@ private fun ProductEditorScreen(vm: ProductsViewModel, ed: com.bioos.data.produc
             value = f.aliases, onValueChange = { v -> change { it.copy(aliases = v) } }, label = { Text("Aliasy (po przecinku, np. „jajko, jajo”)") },
             modifier = Modifier.fillMaxWidth()
         )
-        Text("Wartości na 100 g", style = MaterialTheme.typography.titleSmall)
-        NumberRow("Kalorie (kcal)", f.kcal, { v -> change { it.copy(kcal = v) } }, "Białko (g)", f.protein, { v -> change { it.copy(protein = v) } })
-        NumberRow("Tłuszcz (g)", f.fat, { v -> change { it.copy(fat = v) } }, "Węglowodany (g)", f.carbs, { v -> change { it.copy(carbs = v) } })
-        NumberRow("Błonnik (g, opc.)", f.fiber, { v -> change { it.copy(fiber = v) } }, "Sód (mg, opc.)", f.sodiumMg, { v -> change { it.copy(sodiumMg = v) } })
-        OutlinedTextField(
-            value = f.pieceWeight, onValueChange = { v -> change { it.copy(pieceWeight = v) } }, label = { Text("Waga jednej sztuki (g, opc. — np. jajko 55)") },
-            singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth()
-        )
+        if (f.portionBased) {
+            // produkt liczony w porcjach: wartości NA PORCJĘ z etykietą porcji; waga porcji jest opcjonalna i służy tylko do przeliczenia na 100 g
+            Text("Wartości na porcję", style = MaterialTheme.typography.titleSmall)
+            OutlinedTextField(
+                value = f.portionLabel, onValueChange = { v -> change { it.copy(portionLabel = v) } }, label = { Text("Porcja (np. „1 saszetka (8 tabletek)”)") },
+                singleLine = true, modifier = Modifier.fillMaxWidth()
+            )
+            NumberRow("Kalorie (kcal / porcję)", f.kcal, { v -> change { it.copy(kcal = v) } }, "Białko (g / porcję)", f.protein, { v -> change { it.copy(protein = v) } })
+            NumberRow("Tłuszcz (g / porcję)", f.fat, { v -> change { it.copy(fat = v) } }, "Węglowodany (g / porcję)", f.carbs, { v -> change { it.copy(carbs = v) } })
+            NumberRow("Błonnik (g / porcję, opc.)", f.fiber, { v -> change { it.copy(fiber = v) } }, "Sód (mg / porcję, opc.)", f.sodiumMg, { v -> change { it.copy(sodiumMg = v) } })
+            Text("Puste białko, tłuszcz lub węglowodany = 0 (etykieta ich nie podaje). Wartości mikro z etykiety zostają przy produkcie bez zmian.", style = MaterialTheme.typography.bodySmall)
+            if (f.id != 0L) {
+                OutlinedTextField(
+                    value = f.portionWeight, onValueChange = { v -> change { it.copy(portionWeight = v) } }, label = { Text("Waga porcji (g) — tylko do przeliczenia na 100 g") },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedButton(onClick = vm::convertToPer100, enabled = f.portionWeight.isNotBlank()) { Text("Przelicz na 100 g (zapisuje produkt)") }
+                Text("Bez wagi porcji przeliczenia nie ma — produkt zostaje liczony w porcjach.", style = MaterialTheme.typography.bodySmall)
+            }
+        } else {
+            Text("Wartości na 100 g", style = MaterialTheme.typography.titleSmall)
+            NumberRow("Kalorie (kcal)", f.kcal, { v -> change { it.copy(kcal = v) } }, "Białko (g)", f.protein, { v -> change { it.copy(protein = v) } })
+            NumberRow("Tłuszcz (g)", f.fat, { v -> change { it.copy(fat = v) } }, "Węglowodany (g)", f.carbs, { v -> change { it.copy(carbs = v) } })
+            NumberRow("Błonnik (g, opc.)", f.fiber, { v -> change { it.copy(fiber = v) } }, "Sód (mg, opc.)", f.sodiumMg, { v -> change { it.copy(sodiumMg = v) } })
+            OutlinedTextField(
+                value = f.pieceWeight, onValueChange = { v -> change { it.copy(pieceWeight = v) } }, label = { Text("Waga jednej sztuki (g, opc. — np. jajko 55)") },
+                singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth()
+            )
+        }
         Text("Źródło: ${ProductSource.label(f.source)}", style = MaterialTheme.typography.bodySmall)
 
         ed.warnings.forEach { Text("⚠ $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary) }
@@ -457,13 +478,13 @@ private fun ProductEditorScreen(vm: ProductsViewModel, ed: com.bioos.data.produc
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = ed.confirmed, onCheckedChange = vm::setConfirmed)
-            Text("Liczby sprawdzone z opakowaniem (wartości na 100 g)", modifier = Modifier.weight(1f))
+            Text(if (f.portionBased) "Wartości na porcję sprawdzone z opakowaniem" else "Liczby sprawdzone z opakowaniem (wartości na 100 g)", modifier = Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = vm::save, enabled = ed.confirmed) { Text("Zapisz produkt") }
             OutlinedButton(onClick = vm::closeEditor) { Text("Anuluj") }
         }
-        if (!ed.confirmed) Text("Zapis jest zablokowany, dopóki nie potwierdzisz liczb.", style = MaterialTheme.typography.bodySmall)
+        if (!ed.confirmed) Text(if (f.portionBased) "Zapis wymaga potwierdzenia, że wartości na porcję zgadzają się z opakowaniem (nie na 100 g)." else "Zapis jest zablokowany, dopóki nie potwierdzisz liczb.", style = MaterialTheme.typography.bodySmall)
     }
 }
 

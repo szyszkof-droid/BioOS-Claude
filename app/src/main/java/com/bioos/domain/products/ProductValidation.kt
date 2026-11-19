@@ -16,6 +16,22 @@ object ProductValidation {
     fun pieceWeightError(g: Double?): String? =
         if (g == null || (g.isFinite() && g > 0.0 && g <= MAX_PIECE_WEIGHT_G)) null else "Waga sztuki: od 0 do ${MAX_PIECE_WEIGHT_G.toInt()} g."
 
+    /** Produkt liczony w PORCJACH: wartości są na porcję, więc limit „na 100 g” nie obowiązuje (porcja może ważyć więcej niż 100 g); zostają rozsądne górne granice i ostrzeżenie o niespójności kcal z makro. */
+    const val MAX_PORTION_KCAL = 5000.0
+    const val MAX_PORTION_MACRO_G = 1000.0
+
+    fun checkPortion(name: String, portionLabel: String?, n: Nutrients100): ProductCheck {
+        val errors = mutableListOf<String>()
+        val warnings = mutableListOf<String>()
+        if (name.trim().length < 2) errors += "Podaj nazwę produktu (min. 2 znaki)."
+        if (portionLabel.isNullOrBlank()) errors += "Podaj etykietę porcji (np. „1 saszetka (8 tabletek)”) — bez niej nie wiadomo, co oznacza „1 porcja”."
+        if (n.kcal < 0 || n.kcal > MAX_PORTION_KCAL) errors += "Kalorie na porcję: od 0 do ${MAX_PORTION_KCAL.roundToInt()}."
+        fun g(label: String, v: Double?) { if (v != null && (v < 0 || v > MAX_PORTION_MACRO_G)) errors += "$label na porcję: od 0 do ${MAX_PORTION_MACRO_G.roundToInt()} g." }
+        g("Białko", n.proteinG); g("Tłuszcz", n.fatG); g("Węglowodany", n.carbsG); g("Błonnik", n.fiberG)
+        if (errors.isEmpty()) Estimates.macroMismatch(n.kcal.roundToInt(), n.proteinG.roundToInt(), n.fatG.roundToInt(), n.carbsG.roundToInt())?.let { warnings += it }
+        return ProductCheck(errors, warnings)
+    }
+
     fun check(name: String, n: Nutrients100): ProductCheck {
         val errors = mutableListOf<String>()
         val warnings = mutableListOf<String>()

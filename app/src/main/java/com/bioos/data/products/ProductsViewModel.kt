@@ -254,6 +254,20 @@ class ProductsViewModel(
         }
     }
 
+    /** „Przelicz na 100 g” (tylko produkt liczony w porcjach, tylko z podaną wagą porcji): zapisuje przeliczony produkt i zamyka edytor. */
+    fun convertToPer100() {
+        val ed = _state.value.editor ?: return
+        if (ed.form.id == 0L) { editor { it.copy(errors = listOf("Najpierw zapisz produkt, potem możesz przeliczyć go na 100 g.")) }; return }
+        if (!ed.confirmed) { editor { it.copy(errors = listOf("Zaznacz, że wartości na porcję są sprawdzone z opakowaniem — przeliczenie zapisuje produkt.")) }; return }
+        val weight = ed.form.portionWeight.trim().replace(',', '.').toDoubleOrNull()
+        viewModelScope.launch {
+            when (val r = repo.convertPortionTo100g(ed.form.id, weight)) {
+                is SaveResult.Rejected -> editor { it.copy(errors = r.messages) }
+                is SaveResult.Saved -> _state.update { it.copy(editor = null, message = "Przeliczono na 100 g (porcja ${ed.form.portionWeight.trim()} g): ${ed.form.name}.") }
+            }
+        }
+    }
+
     fun delete(p: ProductData) = viewModelScope.launch {
         repo.delete(p.id)
         _state.update { it.copy(message = "Usunięto produkt: ${p.name}. Wpisy w dzienniku zostają bez zmian.") }

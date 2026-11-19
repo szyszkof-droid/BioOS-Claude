@@ -67,8 +67,12 @@ class ProductRepository(
      * bez tego nic nie jest zapisywane. Zmiana liczb produktu z OFF zmienia jego źródło na „własny” (dane już nie są z OFF).
      */
     suspend fun save(draft: ProductData, userConfirmed: Boolean): SaveResult {
-        if (!userConfirmed) return SaveResult.Rejected(listOf("Potwierdź, że liczby są zgodne z opakowaniem — bez tego nie zapiszę produktu."))
-        val check = ProductValidation.check(draft.name, draft.nutrients)
+        if (!userConfirmed) return SaveResult.Rejected(listOf(
+            if (draft.portionBased) "Potwierdź, że wartości na porcję są zgodne z opakowaniem — bez tego produkt nie zostanie zapisany."
+            else "Potwierdź, że liczby są zgodne z opakowaniem — bez tego produkt nie zostanie zapisany."
+        ))
+        // produkt liczony w porcjach: wartości NA PORCJĘ (bez limitów „na 100 g”), etykieta porcji wymagana
+        val check = if (draft.portionBased) ProductValidation.checkPortion(draft.name, draft.portionLabel, draft.nutrients) else ProductValidation.check(draft.name, draft.nutrients)
         val errors = check.errors.toMutableList()
         ProductValidation.pieceWeightError(draft.pieceWeightG)?.let { errors += it }
 
@@ -129,6 +133,19 @@ class ProductRepository(
     }
 
     /** Użytkownik sprawdził produkt z bufora OFF z opakowaniem. */
+    /**
+     * Produkt liczony w porcjach → zwykły produkt na 100 g, ale TYLKO z podaną wagą porcji (bez niej przeliczenie nie istnieje). Wartości (także mikro z tabeli) są skalowane ×100/waga,
+     * produkt dostaje wagę sztuki = waga porcji i traci etykietę porcji. @return wynik zapisu albo odrzucenie z komunikatem.
+     */
+    suspend fun convertPortionTo100g(id: Long, portionWeightG: Double?): SaveResult {
+        val p = store.get(id) ?: return SaveResult.Rejected(listOf("Nie ma już takiego produktu."))
+        val converted = com.bioos.domain.products.PortionConversion.toPer100(p, portionWeightG)
+            ?: return SaveResult.Rejected(listOf(
+                if (!p.portionBased) "Ten produkt jest już liczony na 100 g." else "Podaj wagę jednej porcji w gramach (liczba większa od 0) — bez niej nie da się przeliczyć na 100 g."
+            ))
+        return save(converted, userConfirmed = true)
+    }
+
     suspend fun confirmOff(id: Long): Boolean {
         val p = store.get(id) ?: return false
         store.update(p.copy(confirmed = true), clock())

@@ -30,7 +30,9 @@ data class ProductForm(
     val extraMicro: Nutrients100? = null,
     /** Produkt liczony w porcjach: wartości w formularzu są NA PORCJĘ; tryb i etykieta porcji zostają przy edycji. */
     val portionBased: Boolean = false,
-    val portionLabel: String = ""
+    val portionLabel: String = "",
+    /** Waga jednej porcji (g), opcjonalna — służy WYŁĄCZNIE do przeliczenia na 100 g (nie jest zapisywana jako dana produktu). */
+    val portionWeight: String = ""
 ) {
     companion object {
         private fun fmt(v: Double?): String = when {
@@ -69,13 +71,16 @@ data class ProductForm(
 
     fun build(): FormResult {
         val errors = mutableListOf<String>()
-        val kcal = number("kalorie na 100 g", kcal, true, errors)
-        val protein = number("białko na 100 g", protein, true, errors)
-        val fat = number("tłuszcz na 100 g", fat, true, errors)
-        val carbs = number("węglowodany na 100 g", carbs, true, errors)
-        val fiber = number("błonnik na 100 g", fiber, false, errors)
-        val sodium = number("sód (mg na 100 g)", sodiumMg, false, errors)
-        val piece = number("waga sztuki (g)", pieceWeight, false, errors)
+        // produkt liczony w porcjach: pola są NA PORCJĘ; kalorie wymagane, makro puste = 0 (etykieta ich nie podaje — tylko wtedy wolno zostawić puste)
+        val per = if (portionBased) "na porcję" else "na 100 g"
+        val kcal = number("kalorie $per", kcal, true, errors)
+        val protein = number("białko $per", protein, !portionBased, errors) ?: if (portionBased && this.protein.isBlank()) 0.0 else null
+        val fat = number("tłuszcz $per", fat, !portionBased, errors) ?: if (portionBased && this.fat.isBlank()) 0.0 else null
+        val carbs = number("węglowodany $per", carbs, !portionBased, errors) ?: if (portionBased && this.carbs.isBlank()) 0.0 else null
+        val fiber = number("błonnik $per", fiber, false, errors)
+        val sodium = number("sód (mg $per)", sodiumMg, false, errors)
+        val piece = if (portionBased) null else number("waga sztuki (g)", pieceWeight, false, errors)
+        if (portionBased && portionLabel.isBlank()) errors += "Podaj etykietę porcji (np. „1 saszetka (8 tabletek)”)."
         if (errors.isNotEmpty() || kcal == null || protein == null || fat == null || carbs == null) return FormResult.Errors(errors)
         val extra = extraMicro
         val n = Nutrients100(
