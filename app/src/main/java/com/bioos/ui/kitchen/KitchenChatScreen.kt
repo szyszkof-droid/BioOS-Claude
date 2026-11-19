@@ -282,7 +282,7 @@ private fun MessageBubble(m: ChatMessage) {
 
 /** Kandydat na karcie wyboru: nazwa, marka, kcal/100 g i źródło (własny, baza startowa, baza PL, internet). */
 private fun candidateLabel(p: com.bioos.domain.products.ProductData): String =
-    "${p.displayName} — ${fmt(p.nutrients.kcal)} kcal/100 g • ${com.bioos.domain.products.ProductSource.label(p.source)}"
+    "${p.displayName} — ${fmt(p.nutrients.kcal)} kcal/100 g • ${com.bioos.domain.products.ProductSource.label(p.source)}" + (com.bioos.domain.products.UsdaSourceInfo.description(p)?.let { " ($it)" } ?: "")
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -462,6 +462,7 @@ private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx
                         Column(Modifier.weight(1f)) {
                             Text("${l.index}. ${l.product?.displayName ?: l.name} — ${fmt(l.grams)} g", style = MaterialTheme.typography.bodyMedium)
                             if (l.product != null) Text(com.bioos.domain.micro.MicroProfile.summary(l.product), style = MaterialTheme.typography.labelSmall, color = if (com.bioos.domain.micro.MicroProfile.aiCount(l.product) > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (l.product != null) com.bioos.domain.products.UsdaSourceInfo.text(l.product)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             if (l.product?.pieceWeightAi == true) {
                                 var fix by remember(l.product.id) { mutableStateOf(false) }
                                 var gramsText by remember(l.product.id) { mutableStateOf("") }

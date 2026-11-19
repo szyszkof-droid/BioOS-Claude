@@ -272,3 +272,25 @@ object FdcImporter {
         return FdcResult(products.sortedBy { it.name }, rules.filter { it !in found }, incomplete, piecesMissing)
     }
 }
+
+/**
+ * Skąd pochodzą wartości produktu z bazy startowej: pełny opis pozycji źródłowej USDA (angielski opis z pliku, np. „Egg, whole, cooked, hard-boiled”) i wydanie zbioru.
+ * Dzięki temu widać, że „jajko surowe” (143 kcal/100 g), „na twardo” (155) i „jajecznica” (149) to RÓŻNE pozycje źródła. Opis wynika ze słownika importu ([UsdaNameMap]) — bez zgadywania.
+ */
+object UsdaSourceInfo {
+    const val DATASET = "USDA FoodData Central, SR Legacy (wydanie kwiecień 2018)"
+
+    /** Angielski opis pozycji źródłowej albo null (produkt nie jest z USDA albo nie ma wpisu w słowniku). */
+    fun description(p: ProductData): String? {
+        if (p.source != ProductSource.USDA) return null
+        return UsdaNameMap.rules.firstOrNull { it.name == p.name }?.description
+            ?: p.aliases.firstOrNull { a -> UsdaNameMap.rules.any { it.description == a } }
+    }
+
+    /** Tekst do pokazania przy produkcie z USDA; null dla innych źródeł. */
+    fun text(p: ProductData): String? {
+        if (p.source != ProductSource.USDA) return null
+        val d = description(p)
+        return "Źródło: $DATASET" + (d?.let { " • pozycja źródłowa: „$it”" } ?: "") + " • wartości na 100 g z tej pozycji"
+    }
+}
