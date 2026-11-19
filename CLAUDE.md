@@ -649,6 +649,14 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
         (poza poleceniami, jednostkami, liczebnikami i liczbami). Transkrypt z niepewnym słowem NIE idzie do asystenta po cichu: karta „Sprawdź rozpoznany tekst” (niepewne słowa podkreślone, „Czy chodziło o: Piątnica?” + „Tak”, pole do ręcznej poprawki, „Wyślij”/„Odrzuć”); podmiana tylko po stuknięciu użytkownika.
         Ograniczenie: lista marek polskiej bazy to najczęstsze 300 (nie cała baza).
 
+51. Poprawki po teście na telefonie (porcje, polska baza, cykl):
+    (1) Produkt liczony w porcjach (`portionBased`): edytor pokazuje i edytuje wartości NA PORCJĘ z etykietą porcji; potwierdzenie „Wartości na porcję sprawdzone z opakowaniem” (nie „na 100 g”); puste białko/tłuszcz/węglowodany = 0; walidacja porcjowa (`ProductValidation.checkPortion`: bez limitów „na 100 g”, etykieta porcji wymagana).
+        Przeliczenie na 100 g (`PortionConversion`, „Przelicz na 100 g”) TYLKO z podaną wagą porcji (skaluje kolumny i mikro, waga porcji → waga sztuki). Zwykłe produkty bez zmian.
+    (2) Polska baza społeczności → „Aktualizuj”: źródło zapamiętane trwale (`pl_meta`: sourceUri, sourceLabel, sourceHash, lastResult) i trwały dostęp do pliku; wynik „zaktualizowano: nowych N, zmienionych M, bez zmian K, usuniętych R” (`ImportDelta`, odciski treści), ten sam plik (SHA-256) = „bez zmian”,
+        plik bez poprawnych produktów z Polski albo nie-eksport = niepowodzenie z przyczyną (stare dane zostają, wcześniej puste wyniki kasowały bazę); brak/niedostępność poprzedniego pliku = okno z wyjaśnieniem i wyborem pliku; w UI instrukcja przygotowania pliku skryptem `tools/build_off_pl.py`.
+    (3) Cykl: daty w całej aplikacji dd.mm.rrrr (`PolishDates`: format, parsowanie, maska pola; `DateField` z kalendarzem; klucze dni wewnętrznie „rrrr-mm-dd”); stan prognozy opisuje `CycleExplainer` (odstępy, średnia, status z uzasadnieniem i liczbami, „Następny początek: ok. …”, „Przypomnienie: dd.mm.rrrr, godz. 09:00 (N dni przed)” albo powód braku);
+        edycja pojedynczych wpisów (`CycleRepository.edit`), „Usuń wszystkie wpisy cyklu” z potwierdzeniem, „Przypomnienie testowe za 2 minuty” (`CycleReminder.scheduleTest`, prawdziwy alarm, neutralne powiadomienie, wynik w UI). Dane cyklu nadal poza AI i logami (`CyclePrivacyTest`).
+
 ## ANDROID 16 (SDK 36) — przegląd zmian zachowania pod nasze funkcje
 - Alarmy: bez zmian względem 14/15 (zgoda „Alarmy i przypomnienia” domyślnie cofnięta; flow z `canScheduleExactAlarms`). Receiver alarmu tylko pokazuje powiadomienie
   (nie startuje serwisu), więc ograniczenia startu FGS z tła nas nie dotyczą. NIEPEWNE: kwoty JobScheduler w 16 mogą opóźniać zapasowe zadanie WorkManager (stąd alarm jest ścieżką główną).

@@ -37,6 +37,10 @@ object CycleReminder {
     private const val NOTIF_ID = 2201
     private const val REQ_ALARM = 2202
     private const val WORK_TAG = "cycle_reminder_work"
+    private const val REQ_TEST = 2203
+    private const val K_TEST_AT = "testAtMs"
+    private const val K_TEST_FIRED = "testFiredAtMs"
+    const val ACTION_TEST = "com.bioos.action.CYCLE_REMINDER_TEST"
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -83,6 +87,28 @@ object CycleReminder {
         }
     }
 
+    /** Stan testu: kiedy zaplanowano, kiedy przyszło (0 = jeszcze nie). Bez dat cyklu — to tylko czasy testu. */
+    data class TestState(val scheduledAtMs: Long?, val firedAtMs: Long?)
+    fun testState(c: Context): TestState = prefs(c).let { p -> TestState(p.getLong(K_TEST_AT, 0L).takeIf { it > 0 }, p.getLong(K_TEST_FIRED, 0L).takeIf { it > 0 }) }
+
+    /** „Przypomnienie testowe za 2 minuty”: prawdziwy alarm AlarmManager (tak samo jak właściwe przypomnienie, ten sam kanał i neutralne powiadomienie), do sprawdzenia na vivo. @return czas odpalenia albo null przy błędzie. */
+    fun scheduleTest(c: Context, nowMs: Long = System.currentTimeMillis()): Long? {
+        val am = c.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return null
+        val at = nowMs + TimeUnit.MINUTES.toMillis(2)
+        val pi = PendingIntent.getBroadcast(c, REQ_TEST, Intent(c, CycleReminderReceiver::class.java).setAction(ACTION_TEST), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return try {
+            if (CheckInReminder.canScheduleExact(c)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi) else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            prefs(c).edit().putLong(K_TEST_AT, at).putLong(K_TEST_FIRED, 0L).apply()
+            at
+        } catch (e: Exception) { BioLog.e("Test przypomnienia (cykl): ${e::class.java.simpleName}"); null }
+    }
+
+    /** Odpalenie testu: neutralne powiadomienie (jeśli zgoda na powiadomienia jest) i zapis czasu — bez żadnych danych cyklu. */
+    fun onTestFire(c: Context) {
+        if (CheckInReminder.notificationsAllowed(c)) post(c)
+        prefs(c).edit().putLong(K_TEST_FIRED, System.currentTimeMillis()).apply()
+    }
+
     /** Odpalenie (alarm albo zapas): decyzja z aktualnych danych — status bez prognozy = brak powiadomienia. */
     suspend fun onFire(app: BioOsApp) {
         val repo = app.cycleRepository
@@ -118,6 +144,7 @@ object CycleReminder {
 
 class CycleReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
+        if (intent?.action == CycleReminder.ACTION_TEST) { CycleReminder.onTestFire(context.applicationContext); return }
         val app = context.applicationContext as? BioOsApp ?: return
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch { try { CycleReminder.onFire(app) } finally { pending.finish() } }

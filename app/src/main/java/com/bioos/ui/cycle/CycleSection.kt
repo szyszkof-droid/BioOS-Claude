@@ -33,6 +33,10 @@ import com.bioos.BioOsApp
 import com.bioos.data.cycle.CycleRepository
 import com.bioos.data.cycle.CycleResult
 import com.bioos.domain.cycle.CycleEngine
+import com.bioos.domain.cycle.CycleExplainer
+import com.bioos.domain.format.PolishDates
+import com.bioos.ui.common.DateField
+import androidx.compose.material3.AlertDialog
 import com.bioos.domain.cycle.CycleParams
 import com.bioos.domain.cycle.CycleStatus
 import com.bioos.domain.cycle.UncertainWeightPolicy
@@ -52,10 +56,22 @@ fun CycleSection(repo: CycleRepository) {
     val periods by repo.observePeriods().collectAsState(initial = emptyList())
     var dateInput by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf<com.bioos.data.cycle.CyclePeriod?>(null) }
+    var confirmAll by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     val today = DayKeys.of(System.currentTimeMillis())
     val a = repo.assess(periods, today)
+    val view = CycleExplainer.describe(periods.map { it.startDayKey }, today, repo.effectiveSettings(), System.currentTimeMillis())
 
     fun report(r: CycleResult) { message = when (r) { is CycleResult.Ok -> r.message; is CycleResult.Rejected -> r.message } }
+
+    editing?.let { p -> EditEntryDialog(p, onDismiss = { editing = null }, onSave = { start, end -> scope.launch { report(repo.edit(p.startDayKey, start, end)) }; editing = null }) }
+    if (confirmAll) AlertDialog(
+        onDismissRequest = { confirmAll = false }, title = { Text("Usunąć wszystkie wpisy cyklu?") },
+        text = { Text("Zniknie cała historia początków miesiączki (${periods.size} wpisów) — nie da się tego cofnąć, a prognozy i przypomnienie przestaną działać. Ustawienia cyklu zostają.") },
+        confirmButton = { TextButton(onClick = { confirmAll = false; scope.launch { report(repo.deleteAll()) } }) { Text("Usuń wszystkie") } },
+        dismissButton = { TextButton(onClick = { confirmAll = false }) { Text("Anuluj") } }
+    )
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Cykl (opcjonalnie)", style = MaterialTheme.typography.titleMedium)
@@ -67,11 +83,14 @@ fun CycleSection(repo: CycleRepository) {
         SwitchRow("Śledzenie cyklu", settings.enabled) { v -> repo.updateSettings { it.copy(enabled = v) } }
 
         if (settings.enabled) {
+            // stan prognozy: odstępy, średnia, status z uzasadnieniem, termin następnego początku i przypomnienia (albo powód braku)
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(a.status.label, style = MaterialTheme.typography.titleSmall)
-                    Text(a.message, style = MaterialTheme.typography.bodySmall)
-                    a.forecast?.let { f -> if (a.forecastActive) Text("Przedział: ${f.fromDayKey} – ${f.toDayKey}", style = MaterialTheme.typography.bodySmall) }
+                    Text("Status: ${view.statusTitle}", style = MaterialTheme.typography.titleSmall)
+                    Text(view.statusReason, style = MaterialTheme.typography.bodySmall)
+                    view.intervalsLine?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    view.forecastLine?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                    Text(view.reminderLine, style = MaterialTheme.typography.bodySmall)
                 }
             }
 
@@ -84,18 +103,27 @@ fun CycleSection(repo: CycleRepository) {
                 OutlinedButton(onClick = { scope.launch { report(repo.addStart(DayKeys.plusDays(today, -1))) } }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Wczoraj") }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(value = dateInput, onValueChange = { dateInput = it.trim() }, label = { Text("Inna data (RRRR-MM-DD)") }, singleLine = true, modifier = Modifier.weight(1f))
-                Button(onClick = { scope.launch { report(repo.addStart(dateInput)); if (message?.startsWith("Zapisano") == true) dateInput = "" } }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Dodaj") }
+                DateField(value = dateInput, onValueChange = { dateInput = it }, label = "Inna data (dd.mm.rrrr)", modifier = Modifier.weight(1f))
+                Button(
+                    onClick = {
+                        val key = PolishDates.parseToDayKey(dateInput)
+                        if (key == null) message = PolishDates.error(dateInput) ?: "Wpisz datę w formacie dd.mm.rrrr."
+                        else scope.launch { report(repo.addStart(key)); if (message?.startsWith("Zapisano") == true) dateInput = "" }
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text("Dodaj") }
             }
             message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
 
-            periods.sortedByDescending { it.startDayKey }.take(12).forEach { p ->
+            Text("Wpisy (${periods.size})", style = MaterialTheme.typography.labelLarge)
+            periods.sortedByDescending { it.startDayKey }.take(24).forEach { p ->
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Text("${p.startDayKey}" + (p.endDayKey?.let { " → $it" } ?: ""), modifier = Modifier.weight(1f))
-                    if (p.endDayKey == null) TextButton(onClick = { scope.launch { report(repo.setEnd(p.startDayKey, today.takeIf { DayKeys.daysBetween(p.startDayKey, it) in 0..14 } ?: p.startDayKey)) } }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Koniec dziś") }
+                    Text(PolishDates.formatDayKey(p.startDayKey) + (p.endDayKey?.let { " → ${PolishDates.formatDayKey(it)}" } ?: ""), modifier = Modifier.weight(1f))
+                    TextButton(onClick = { editing = p }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Edytuj") }
                     TextButton(onClick = { scope.launch { report(repo.delete(p.startDayKey)) } }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Usuń") }
                 }
             }
+            if (periods.isNotEmpty()) OutlinedButton(onClick = { confirmAll = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Usuń wszystkie wpisy cyklu") }
 
             Text("Przypomnienie o spodziewanym początku", style = MaterialTheme.typography.labelLarge)
             SwitchRow("Przypomnienie (opcja)", settings.reminderEnabled) { v -> repo.updateSettings { it.copy(reminderEnabled = v) } }
@@ -109,7 +137,7 @@ fun CycleSection(repo: CycleRepository) {
                     "„Przypomnienie z BioOS”, bez treści i bez widoku na ekranie blokady. Alarm dokładny, zapas WorkManager i ustawienia baterii vivo: patrz Check-in → przypomnienia.",
                 style = MaterialTheme.typography.labelSmall
             )
-            if (settings.reminderEnabled && !a.forecastActive) Text("Teraz prognozy nie ma (${a.status.label.lowercase()}), więc przypomnienie nie zostanie wysłane.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+            ReminderTest(context)
 
             Text("Waga w Tygodniowej Korekcie", style = MaterialTheme.typography.labelLarge)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -127,6 +155,48 @@ fun CycleSection(repo: CycleRepository) {
             Text(CYCLE_BACKUP_EXPLANATION, style = MaterialTheme.typography.labelSmall)
         }
     }
+}
+
+/** „Przypomnienie testowe za 2 minuty”: prawdziwy alarm AlarmManager z neutralnym powiadomieniem — do sprawdzenia, czy alarm dochodzi na vivo (wynik widać poniżej). */
+@Composable
+private fun ReminderTest(context: android.content.Context) {
+    var state by remember { mutableStateOf(com.bioos.reminder.CycleReminder.testState(context)) }
+    var failed by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { while (true) { state = com.bioos.reminder.CycleReminder.testState(context); kotlinx.coroutines.delay(2_000) } }
+    OutlinedButton(
+        onClick = { failed = com.bioos.reminder.CycleReminder.scheduleTest(context) == null; state = com.bioos.reminder.CycleReminder.testState(context) },
+        modifier = Modifier.heightIn(min = 48.dp)
+    ) { Text("Przypomnienie testowe za 2 minuty") }
+    val sched = state.scheduledAtMs; val fired = state.firedAtMs
+    val status = when {
+        failed -> "Nie udało się ustawić alarmu testowego."
+        sched == null -> "Test jeszcze nie był uruchamiany."
+        fired != null && fired >= sched - 5_000 -> "Test przyszedł o ${PolishDates.formatDateTime(fired).takeLast(5)} (zaplanowany na ${PolishDates.formatDateTime(sched).takeLast(5)}, opóźnienie ${((fired - sched) / 1000).coerceAtLeast(0)} s)."
+        else -> "Test zaplanowany na ${PolishDates.formatDateTime(sched)} — czekam na alarm (nie zamykaj aplikacji siłą; pokaż się powiadomienie „Przypomnienie z BioOS”)."
+    }
+    Text(status, style = MaterialTheme.typography.bodySmall)
+    Text("Gdy powiadomienie nie przyjdzie: sprawdź zgodę na powiadomienia i „Alarmy i przypomnienia” oraz brak ograniczeń baterii dla BioOS (Check-in → przypomnienia, instrukcja vivo).", style = MaterialTheme.typography.labelSmall)
+}
+
+/** Edycja jednego wpisu: data początku i (opcjonalnie) końca w formacie dd.mm.rrrr. */
+@Composable
+private fun EditEntryDialog(p: com.bioos.data.cycle.CyclePeriod, onDismiss: () -> Unit, onSave: (String, String?) -> Unit) {
+    var start by remember { mutableStateOf(PolishDates.formatDayKey(p.startDayKey)) }
+    var end by remember { mutableStateOf(p.endDayKey?.let { PolishDates.formatDayKey(it) } ?: "") }
+    val startKey = PolishDates.parseToDayKey(start)
+    val endKey = if (end.isBlank()) null else PolishDates.parseToDayKey(end)
+    val valid = startKey != null && (end.isBlank() || endKey != null)
+    AlertDialog(
+        onDismissRequest = onDismiss, title = { Text("Edytuj wpis") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                DateField(start, { start = it }, "Początek (dd.mm.rrrr)", Modifier.fillMaxWidth())
+                DateField(end, { end = it }, "Koniec (dd.mm.rrrr, opcjonalnie)", Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(startKey!!, endKey) }, enabled = valid) { Text("Zapisz") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } }
+    )
 }
 
 @Composable

@@ -116,7 +116,7 @@ class TodayModule : BioModule {
         }
 
         val targets = DailyTargets.forToday(profile, calorieDecision, steps.stepsToday, config.calorieAdjustmentKcal)
-        val dateText = DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.forLanguageTag("pl-PL")).format(Instant.ofEpochMilli(nowMs).atZone(ZoneId.systemDefault()))
+        val dateText = DateTimeFormatter.ofPattern("EEEE, dd.MM.yyyy", Locale.forLanguageTag("pl-PL")).format(Instant.ofEpochMilli(nowMs).atZone(ZoneId.systemDefault()))
 
         LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
@@ -261,7 +261,7 @@ class TodayModule : BioModule {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Przypomnienia", style = MaterialTheme.typography.titleSmall)
                 if (status.enabled) {
-                    val next = status.nextAtMs?.let { DateTimeFormatter.ofPattern("EEEE dd.MM HH:mm", Locale.forLanguageTag("pl-PL")).format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())) }
+                    val next = status.nextAtMs?.let { DateTimeFormatter.ofPattern("EEEE dd.MM.yyyy HH:mm", Locale.forLanguageTag("pl-PL")).format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())) }
                     Text("Niedzielne pomiary: WŁĄCZONE" + (next?.let { " • następne: $it" } ?: ""), style = MaterialTheme.typography.bodySmall, color = GREEN)
                     if (!notifOk) Text("Powiadomienia dla BioOS są wyłączone — przypomnienie się nie pokaże.", style = MaterialTheme.typography.bodySmall, color = RED)
                 } else {

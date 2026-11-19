@@ -57,7 +57,7 @@ fun ReminderSection() {
     fun enableNow() {
         when (val r = CheckInReminder.enable(context)) {
             is CheckInReminder.ScheduleResult.Scheduled -> {
-                val at = DateTimeFormatter.ofPattern("EEEE dd.MM HH:mm").format(Instant.ofEpochMilli(r.atMs).atZone(ZoneId.systemDefault()))
+                val at = DateTimeFormatter.ofPattern("EEEE dd.MM.yyyy HH:mm").format(Instant.ofEpochMilli(r.atMs).atZone(ZoneId.systemDefault()))
                 if (r.warning != null) show("Włączono (najbliżej: $at). ${r.warning}", true) else show("Włączono. Najbliższe przypomnienie: $at.", false)
             }
             is CheckInReminder.ScheduleResult.Failed -> { CheckInReminder.disable(context); show("Nie udało się włączyć: ${r.message}", true) }
@@ -114,7 +114,7 @@ fun ReminderSection() {
             }
 
             if (status.enabled) {
-                val next = status.nextAtMs?.let { DateTimeFormatter.ofPattern("EEEE dd.MM HH:mm").format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())) } ?: "brak terminu (włącz ponownie)"
+                val next = status.nextAtMs?.let { DateTimeFormatter.ofPattern("EEEE dd.MM.yyyy HH:mm").format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())) } ?: "brak terminu (włącz ponownie)"
                 Text("Następne: $next • tryb: " + when (status.mode) {
                     CheckInReminder.Mode.EXACT -> "alarm dokładny + zapas"
                     CheckInReminder.Mode.INEXACT -> "alarm niedokładny + zapas (możliwe opóźnienie)"

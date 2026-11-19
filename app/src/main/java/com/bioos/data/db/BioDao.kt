@@ -258,6 +258,9 @@ interface BioDao {
     @Query("DELETE FROM cycle_period WHERE startDayKey = :startDayKey")
     suspend fun deleteCyclePeriod(startDayKey: String)
 
+    @Query("DELETE FROM cycle_period")
+    suspend fun deleteAllCyclePeriods()
+
     @Query("SELECT * FROM products ORDER BY name COLLATE NOCASE ASC")
     fun observeProducts(): Flow<List<ProductEntity>>
 

@@ -157,7 +157,7 @@ class BodyEvalModule : BioModule {
                             value = weightText, onValueChange = { weightText = it },
                             label = { Text("Waga (kg) — opcjonalnie, trafia do serii wagi") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true,
-                            supportingText = { weights.lastOrNull()?.let { Text("ostatni wpis: ${it.weightKg} kg (${it.dayKey})") } },
+                            supportingText = { weights.lastOrNull()?.let { Text("ostatni wpis: ${it.weightKg} kg (${com.bioos.domain.format.PolishDates.formatDayKey(it.dayKey)})") } },
                             modifier = Modifier.fillMaxWidth()
                         )
                         val sites = Site.entries.filter { !it.optional || showOptional }
@@ -300,7 +300,7 @@ class BodyEvalModule : BioModule {
             if (measurements.isNotEmpty()) {
                 item { Text("Historia pomiarów (średnie z 2 odczytów):", style = MaterialTheme.typography.titleSmall) }
                 measurements.takeLast(8).reversed().forEach { m ->
-                    item(key = m.dayKey) { Text("• ${m.dayKey}: " + historyLine(m), style = MaterialTheme.typography.bodySmall) }
+                    item(key = m.dayKey) { Text("• ${com.bioos.domain.format.PolishDates.formatDayKey(m.dayKey)}: " + historyLine(m), style = MaterialTheme.typography.bodySmall) }
                 }
             }
         }
@@ -334,10 +334,10 @@ class BodyEvalModule : BioModule {
         if (list.size >= 2) {
             Text("Porównaj (wcześniejsze → późniejsze):", style = MaterialTheme.typography.labelLarge)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                list.forEach { p -> FilterChip(selected = earlier.id == p.id, onClick = { earlierId = p.id }, label = { Text("A: ${p.dayKey}") }) }
+                list.forEach { p -> FilterChip(selected = earlier.id == p.id, onClick = { earlierId = p.id }, label = { Text("A: ${com.bioos.domain.format.PolishDates.formatDayKey(p.dayKey)}") }) }
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                list.forEach { p -> FilterChip(selected = later.id == p.id, onClick = { laterId = p.id }, label = { Text("B: ${p.dayKey}") }) }
+                list.forEach { p -> FilterChip(selected = later.id == p.id, onClick = { laterId = p.id }, label = { Text("B: ${com.bioos.domain.format.PolishDates.formatDayKey(p.dayKey)}") }) }
             }
             val bmpA by produceState<android.graphics.Bitmap?>(null, earlier.id) { value = withContext(Dispatchers.IO) { PhotoBitmaps.decodeSampled(body.photoFile(earlier), 900) } }
             val bmpB by produceState<android.graphics.Bitmap?>(null, later.id) { value = withContext(Dispatchers.IO) { PhotoBitmaps.decodeSampled(body.photoFile(later), 900) } }
@@ -351,13 +351,13 @@ class BodyEvalModule : BioModule {
                 if (bmpA == null || bmpB == null) Text("Wczytuję zdjęcia…", color = Color.Gray, modifier = Modifier.align(Alignment.Center))
             }
             Slider(value = slider, onValueChange = { slider = it }, valueRange = 0f..1f)
-            Text("Lewa strona: ${earlier.dayKey} • prawa strona: ${later.dayKey}. Przesuń suwak, aby porównać.", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+            Text("Lewa strona: ${com.bioos.domain.format.PolishDates.formatDayKey(earlier.dayKey)} • prawa strona: ${com.bioos.domain.format.PolishDates.formatDayKey(later.dayKey)}. Przesuń suwak, aby porównać.", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
         }
 
         Text("Zdjęcia (${ang.label}):", style = MaterialTheme.typography.labelLarge)
         list.reversed().forEach { p ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("${p.dayKey} • ${p.angle.label}", style = MaterialTheme.typography.bodySmall)
+                Text("${com.bioos.domain.format.PolishDates.formatDayKey(p.dayKey)} • ${p.angle.label}", style = MaterialTheme.typography.bodySmall)
                 if (confirmDeleteId == p.id) {
                     Row {
                         TextButton(onClick = {

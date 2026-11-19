@@ -157,7 +157,7 @@ fun DishLibraryScreen(mode: LibraryMode, deps: DishUiDeps) {
                     Text("Rozmowy o tym przepisie (${convs.size}):", style = MaterialTheme.typography.bodySmall)
                     convs.take(5).forEachIndexed { i, conv ->
                         TextButton(onClick = { kitchenChoice = null; deps.openKitchen(conv.id) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                            Text((if (i == 0) "Wznów ostatnią • " else "") + java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.forLanguageTag("pl-PL")).format(java.util.Date(conv.updatedAtMs)), modifier = Modifier.fillMaxWidth())
+                            Text((if (i == 0) "Wznów ostatnią • " else "") + java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.forLanguageTag("pl-PL")).format(java.util.Date(conv.updatedAtMs)), modifier = Modifier.fillMaxWidth())
                         }
                     }
                 }

@@ -1,5 +1,6 @@
 package com.bioos.domain.cycle
 
+import com.bioos.domain.format.PolishDates
 import com.bioos.domain.nutrition.DayKeys
 import java.time.LocalDate
 import kotlin.math.roundToInt
@@ -114,7 +115,7 @@ object CycleEngine {
             expected, DayKeys.plusDays(expected, -CycleParams.FORECAST_HALF_RANGE_DAYS.toLong()),
             DayKeys.plusDays(expected, CycleParams.FORECAST_HALF_RANGE_DAYS.toLong()), median
         )
-        return out(CycleStatus.REGULAR, "Oczekiwany początek: ${forecast.expectedStartDayKey} (±${CycleParams.FORECAST_HALF_RANGE_DAYS} dni).", forecast)
+        return out(CycleStatus.REGULAR, "Oczekiwany początek: ${PolishDates.formatDayKey(forecast.expectedStartDayKey)} (±${CycleParams.FORECAST_HALF_RANGE_DAYS} dni).", forecast)
     }
 
     private fun median(v: List<Int>): Int {
@@ -127,12 +128,12 @@ object CycleEngine {
     sealed interface AddCheck { object Ok : AddCheck; data class Rejected(val message: String) : AddCheck }
 
     fun checkNewStart(existing: List<String>, newStart: String, todayKey: String): AddCheck {
-        val d = runCatching { LocalDate.parse(newStart) }.getOrNull() ?: return AddCheck.Rejected("Data musi mieć format RRRR-MM-DD.")
+        val d = runCatching { LocalDate.parse(newStart) }.getOrNull() ?: return AddCheck.Rejected("Data musi mieć format dd.mm.rrrr.")
         if (DayKeys.daysBetween(newStart, todayKey) < 0) return AddCheck.Rejected("Data nie może być z przyszłości.")
         if (d.isBefore(LocalDate.parse(todayKey).minusYears(5))) return AddCheck.Rejected("Data jest zbyt odległa.")
         val tooClose = existing.firstOrNull { kotlin.math.abs(DayKeys.daysBetween(it, newStart)) in 0 until CycleParams.MIN_DAYS_BETWEEN_STARTS }
         if (tooClose != null) return AddCheck.Rejected(
-            if (tooClose == newStart) "Ten początek jest już zapisany." else "Początki muszą być oddalone o co najmniej ${CycleParams.MIN_DAYS_BETWEEN_STARTS} dni (jest już wpis z $tooClose)."
+            if (tooClose == newStart) "Ten początek jest już zapisany." else "Początki muszą być oddalone o co najmniej ${CycleParams.MIN_DAYS_BETWEEN_STARTS} dni (jest już wpis z ${PolishDates.formatDayKey(tooClose)})."
         )
         return AddCheck.Ok
     }

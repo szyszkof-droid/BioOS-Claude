@@ -109,7 +109,7 @@ fun KitchenLiveScreen(app: BioOsApp, navigate: (String) -> Unit) {
     }
 }
 
-private val dateFormat = SimpleDateFormat("d MMM, HH:mm", Locale("pl", "PL"))
+private val dateFormat = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale("pl", "PL"))
 
 @Composable
 fun KitchenListScreen(list: KitchenListController, onOpen: (Long) -> Unit) {

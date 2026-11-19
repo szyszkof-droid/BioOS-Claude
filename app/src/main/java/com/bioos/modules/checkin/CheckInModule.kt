@@ -222,7 +222,7 @@ class CheckInModule : BioModule {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Werdykt (${stored.dayKey})", style = MaterialTheme.typography.labelLarge, color = Color.Gray)
+                    Text("Werdykt (${com.bioos.domain.format.PolishDates.formatDayKey(stored.dayKey)})", style = MaterialTheme.typography.labelLarge, color = Color.Gray)
                     Text(r.verdict, style = MaterialTheme.typography.titleMedium, color = kindColor(r.verdictKind))
                     Text(com.bioos.domain.checkin.WeeklyCorrection.FLUCTUATION_NOTE, style = MaterialTheme.typography.labelSmall, color = Color.Gray)
                     com.bioos.ui.cycle.CycleWeightNote()

@@ -8,6 +8,7 @@ import com.bioos.domain.cycle.CycleEngine
 import com.bioos.domain.cycle.CycleParams
 import com.bioos.domain.cycle.CycleSettings
 import com.bioos.domain.cycle.UncertainWeightPolicy
+import com.bioos.domain.format.PolishDates
 import com.bioos.domain.nutrition.DayKeys
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +25,8 @@ interface CycleStore {
     suspend fun insert(p: CyclePeriod, nowMs: Long)
     suspend fun setEnd(startDayKey: String, endDayKey: String?)
     suspend fun delete(startDayKey: String)
+    /** Usuwa wszystkie wpisy cyklu (przycisk „Usuń wszystkie wpisy cyklu” z potwierdzeniem). */
+    suspend fun deleteAll() { all().forEach { delete(it.startDayKey) } }
 }
 
 class RoomCycleStore(private val dao: BioDao) : CycleStore {
@@ -32,6 +35,7 @@ class RoomCycleStore(private val dao: BioDao) : CycleStore {
     override suspend fun insert(p: CyclePeriod, nowMs: Long) = dao.upsertCyclePeriod(CyclePeriodEntity(p.startDayKey, p.endDayKey, nowMs))
     override suspend fun setEnd(startDayKey: String, endDayKey: String?) = dao.setCyclePeriodEnd(startDayKey, endDayKey)
     override suspend fun delete(startDayKey: String) = dao.deleteCyclePeriod(startDayKey)
+    override suspend fun deleteAll() = dao.deleteAllCyclePeriods()
 }
 
 /** Ustawienia cyklu (SharedPreferences, żeby kopia przed otwarciem bazy mogła je odczytać). */
@@ -112,7 +116,7 @@ class CycleRepository(
         val existing = store.all().map { it.startDayKey }
         return when (val c = CycleEngine.checkNewStart(existing, dayKey, today)) {
             is CycleEngine.AddCheck.Rejected -> CycleResult.Rejected(c.message)
-            CycleEngine.AddCheck.Ok -> { store.insert(CyclePeriod(dayKey, null), clock()); onChanged(); CycleResult.Ok("Zapisano początek: $dayKey.") }
+            CycleEngine.AddCheck.Ok -> { store.insert(CyclePeriod(dayKey, null), clock()); onChanged(); CycleResult.Ok("Zapisano początek: ${PolishDates.formatDayKey(dayKey)}.") }
         }
     }
 
@@ -122,8 +126,36 @@ class CycleRepository(
         if (len > 14) return CycleResult.Rejected("Koniec jest zbyt odległy od początku (maks. 14 dni).")
         if (DayKeys.daysBetween(endDayKey, DayKeys.of(clock())) < 0) return CycleResult.Rejected("Data nie może być z przyszłości.")
         store.setEnd(startDayKey, endDayKey)
-        return CycleResult.Ok("Zapisano koniec: $endDayKey.")
+        return CycleResult.Ok("Zapisano koniec: ${PolishDates.formatDayKey(endDayKey)}.")
     }
 
-    suspend fun delete(startDayKey: String): CycleResult { store.delete(startDayKey); onChanged(); return CycleResult.Ok("Usunięto wpis z $startDayKey.") }
+    suspend fun delete(startDayKey: String): CycleResult { store.delete(startDayKey); onChanged(); return CycleResult.Ok("Usunięto wpis z ${PolishDates.formatDayKey(startDayKey)}.") }
+
+    /**
+     * Edycja jednego wpisu: zmiana daty początku (walidacja jak przy dodawaniu, ale wpis edytowany nie liczy się jako „zbyt bliski”) i/lub końca ([endDayKey] null = bez końca).
+     * Koniec musi mieć sens względem NOWEGO początku (0–14 dni, nie z przyszłości).
+     */
+    suspend fun edit(oldStartDayKey: String, newStartDayKey: String, endDayKey: String?): CycleResult {
+        val all = store.all()
+        if (all.none { it.startDayKey == oldStartDayKey }) return CycleResult.Rejected("Nie ma już takiego wpisu.")
+        val today = DayKeys.of(clock())
+        val others = all.map { it.startDayKey }.filter { it != oldStartDayKey }
+        when (val c = CycleEngine.checkNewStart(others, newStartDayKey, today)) {
+            is CycleEngine.AddCheck.Rejected -> return CycleResult.Rejected(c.message)
+            CycleEngine.AddCheck.Ok -> Unit
+        }
+        if (endDayKey != null) {
+            val len = DayKeys.daysBetween(newStartDayKey, endDayKey)
+            if (len < 0) return CycleResult.Rejected("Koniec nie może być przed początkiem.")
+            if (len > 14) return CycleResult.Rejected("Koniec jest zbyt odległy od początku (maks. 14 dni).")
+            if (DayKeys.daysBetween(endDayKey, today) < 0) return CycleResult.Rejected("Data nie może być z przyszłości.")
+        }
+        if (oldStartDayKey != newStartDayKey) store.delete(oldStartDayKey)
+        store.insert(CyclePeriod(newStartDayKey, endDayKey), clock())
+        onChanged()
+        return CycleResult.Ok("Zapisano wpis: ${PolishDates.formatDayKey(newStartDayKey)}" + (endDayKey?.let { " → ${PolishDates.formatDayKey(it)}" } ?: "") + ".")
+    }
+
+    /** „Usuń wszystkie wpisy cyklu” — wołać po potwierdzeniu użytkownika; ustawienia cyklu zostają. */
+    suspend fun deleteAll(): CycleResult { val n = store.all().size; store.deleteAll(); onChanged(); return CycleResult.Ok("Usunięto wszystkie wpisy cyklu ($n).") }
 }

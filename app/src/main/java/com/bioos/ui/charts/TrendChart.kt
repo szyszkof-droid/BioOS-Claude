@@ -105,6 +105,6 @@ fun TrendChart(
                 canvas.nativeCanvas.drawText(fmt(bounds.minY), 4f, h - 6f, paint)
             }
         }
-        Text("${points.first().dayKey}  →  ${points.last().dayKey}  (${points.size} pomiarów)", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+        Text("${com.bioos.domain.format.PolishDates.formatDayKey(points.first().dayKey)}  →  ${com.bioos.domain.format.PolishDates.formatDayKey(points.last().dayKey)}  (${points.size} pomiarów)", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
     }
 }
