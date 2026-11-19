@@ -78,8 +78,8 @@ object Wav {
 
 /** Podpowiedź słownikowa dla rozpoznawania mowy: polskie nazwy produktów (z bazy użytkownika), bez duplikatów, w limicie długości. */
 object SttVocabulary {
-    const val MAX_TERMS = 60
-    const val MAX_CHARS = 600
+    const val MAX_TERMS = 120
+    const val MAX_CHARS = 1400
 
     fun build(productNames: List<String>): List<String> {
         val seen = HashSet<String>()

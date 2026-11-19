@@ -146,6 +146,17 @@ class BioOsApp : Application() {
 
     // ---- Kuchnia: głos na przycisk (V2-4). Mikrofon tylko po dotknięciu; rozpoznawanie mowy wymienne (Gemini / Whisper w Groq), odpowiedź głosem TTS telefonu ----
     val voiceSettings: com.bioos.data.voice.VoiceSettingsStore by lazy { com.bioos.data.voice.VoiceSettingsStore(this) }
+    /** „Moje słowa” (marki, dania): edytowalna lista w Ustawieniach → Głos; dodatkowa podpowiedź dla rozpoznawania i cele dopasowania fonetycznego. */
+    val myWords: com.bioos.data.voice.MyWordsStore by lazy { com.bioos.data.voice.MyWordsStore(this) }
+
+    /** Słowa do rozpoznawania mowy: „moje słowa”, marki własnych produktów i polskiej bazy (najczęstsze), nazwy własnych produktów. Tylko nazwy, bez wartości. */
+    suspend fun voiceTerms(): com.bioos.domain.voice.VoiceTerms {
+        val dao = database.bioDao()
+        val ownBrands = runCatching { dao.productBrands() }.getOrDefault(emptyList())
+        val plBrands = runCatching { communityImport.store0.topBrands(300) }.getOrDefault(emptyList())
+        val names = runCatching { dao.recentProductNames() }.getOrDefault(emptyList())
+        return com.bioos.domain.voice.VoiceTerms(myWords.words.value, (ownBrands + plBrands).distinct(), names)
+    }
     val voiceCue: com.bioos.sensors.VoiceCueHelper by lazy { com.bioos.sensors.VoiceCueHelper(this) }
     private val sttRouter: com.bioos.domain.voice.SttRouter by lazy {
         com.bioos.domain.voice.SttRouter(
@@ -155,7 +166,7 @@ class BioOsApp : Application() {
                 com.bioos.domain.voice.SttSource.GEMINI to com.bioos.core.ai.GeminiStt({ configRepository.getApiKey(AiProvider.GEMINI) }, { voiceSettings.effectiveGeminiModel(configRepository) }),
                 com.bioos.domain.voice.SttSource.GROQ_WHISPER to com.bioos.core.ai.GroqWhisperStt({ configRepository.getApiKey(AiProvider.GROQ) }, { voiceSettings.state.value.groqSttModel })
             ),
-            vocabulary = { runCatching { database.bioDao().recentProductNames() }.getOrDefault(emptyList()) }
+            vocabulary = { voiceTerms().let { it.myWords + it.brands + it.names } }
         )
     }
 

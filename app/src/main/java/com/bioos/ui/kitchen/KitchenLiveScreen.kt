@@ -99,7 +99,8 @@ fun KitchenLiveScreen(app: BioOsApp, navigate: (String) -> Unit) {
                         id, app.kitchenBrain, app.kitchenRepository,
                         { ProfileExclusions.of((app.profileRepository.state.value as? ProfileState.Ready)?.profile) },
                         { app.productRepository.lookupBarcode(it) }, scope,
-                        { spec -> app.dishService.saveDish(spec) }, app.recipeKitchen
+                        { spec -> app.dishService.saveDish(spec) }, app.recipeKitchen,
+                        voiceTerms = { app.voiceTerms() }
                     )
                 }
             )["kitchen_$id", KitchenChatViewModel::class.java]

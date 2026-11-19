@@ -47,6 +47,16 @@ class SqliteCommunityStore(context: Context) : CommunityStore {
         db().use { d -> d.rawQuery("SELECT v FROM pl_meta WHERE k = 'importedAtMs'", null).use { c -> if (c.moveToFirst()) c.getString(0).toLongOrNull() else null } }
     }
 
+    override suspend fun topBrands(limit: Int): List<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            db().use { d ->
+                d.rawQuery("SELECT brand FROM pl_product WHERE brand IS NOT NULL AND brand != '' GROUP BY brand ORDER BY COUNT(*) DESC LIMIT ?", arrayOf(limit.toString())).use { c ->
+                    buildList { while (c.moveToNext()) add(c.getString(0)) }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
     override suspend fun byCode(code: String): CommunityProduct? = withContext(Dispatchers.IO) {
         db().use { d ->
             d.rawQuery("SELECT code,name,brand,kcal,protein,fat,carbs,fiber,sugars,saltG,sodiumMg FROM pl_product WHERE code = ? LIMIT 1", arrayOf(code)).use { c ->

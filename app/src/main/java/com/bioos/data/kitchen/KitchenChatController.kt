@@ -31,6 +31,9 @@ fun interface BarcodeLookup {
     suspend fun lookup(code: String): LookupResult
 }
 
+/** Transkrypt z mikrofonu czekający na sprawdzenie: [text] (edytowalny) i wynik analizy (niepewne słowa, podpowiedzi). */
+data class VoiceReviewState(val text: String, val review: com.bioos.domain.voice.TranscriptReview)
+
 /** Pytanie asystenta wymagające odpowiedzi użytkownika (przyciski/pole liczbowe zamiast pisania). */
 sealed class Question {
     abstract val text: String
@@ -130,7 +133,9 @@ data class ChatUiState(
     /** Wynik „Dopasuj do mojego celu” (tekst z liczbami z kodu). */
     val proposalFit: String? = null,
     /** Ostatnia tura poszła trybem offline (proste reguły z kodu, bez AI) — baner. */
-    val offline: Boolean = false
+    val offline: Boolean = false,
+    /** Transkrypt z mikrofonu do sprawdzenia PRZED wysłaniem do asystenta (niepewne słowa, pytania „Czy chodziło o: …?”); null = nic do sprawdzenia. */
+    val voiceReview: VoiceReviewState? = null
 ) {
     /** Wąski pasek podsumowania szkicu nad polem wpisywania (null = szkic pusty). */
     val summaryBar: SummaryBar? get() = evaluation?.takeIf { it.lines.isNotEmpty() }?.let { ev ->
@@ -170,7 +175,9 @@ class KitchenChatController(
     /** Zapis szkicu jako przepis (z krokami) — wołany WYŁĄCZNIE po kliknięciu „Zapisz” w oknie „Zapisz jako przepis”. Null = funkcja niedostępna. */
     private val recipeSaver: (suspend (com.bioos.data.dishes.DishSpec) -> com.bioos.data.dishes.SaveDishResult)? = null,
     /** Praca nad przepisem: różnica względem oryginału i zapis po potwierdzeniu (null = rozmowy nie są powiązane z przepisami). */
-    private val recipeKitchen: com.bioos.data.dishes.RecipeKitchenService? = null
+    private val recipeKitchen: com.bioos.data.dishes.RecipeKitchenService? = null,
+    /** Marki i nazwy do sprawdzenia transkryptu z mikrofonu (niepewne słowa, podpowiedzi fonetyczne); null = bez sprawdzania. */
+    private val voiceTerms: (suspend () -> com.bioos.domain.voice.VoiceTerms)? = null
 ) {
     val canSaveRecipe: Boolean get() = recipeSaver != null
     private val session get() = brain.session(conversationId)
@@ -247,6 +254,15 @@ class KitchenChatController(
      */
     suspend fun sendForVoice(text: String): com.bioos.domain.voice.BrainReply {
         if (_state.value.busy) return com.bioos.domain.voice.BrainReply("", "Asystent jeszcze odpowiada na poprzednią wiadomość — poczekaj chwilę.")
+        // sprawdzenie transkryptu: niepewne słowa (nie pasują do żadnej znanej marki ani nazwy) zatrzymują wysyłkę, dopóki użytkownik nie potwierdzi albo nie poprawi tekstu — nic nie jest podmieniane po cichu
+        val terms = voiceTerms?.let { runCatching { it() }.getOrNull() }
+        if (terms != null) {
+            val review = com.bioos.domain.voice.TranscriptChecker.analyze(text, terms)
+            if (review.needsReview) {
+                _state.update { it.copy(voiceReview = VoiceReviewState(text, review)) }
+                return com.bioos.domain.voice.BrainReply("Sprawdź transkrypt na ekranie.")
+            }
+        }
         val r = runTurn("AI przygotowuje odpowiedź…") { brain.send(conversationId, text) }
             ?: return com.bioos.domain.voice.BrainReply("", _state.value.error?.message ?: "Nie udało się przetworzyć wypowiedzi (szczegóły w czacie).")
         if (r.error != null) return com.bioos.domain.voice.BrainReply("", r.error)
@@ -259,6 +275,32 @@ class KitchenChatController(
         runCall(ToolCall.ChangeAmount(lineIndex.toString(), Quantity(grams = grams, pieces = pieces)))
         refresh()
     }
+
+    // ---------- sprawdzenie transkryptu z mikrofonu ----------
+
+    /** „Tak, o to chodziło”: zamienia WYBRANE słowa na podpowiedź (jedno stuknięcie użytkownika) i analizuje tekst jeszcze raz. */
+    suspend fun applyVoiceSuggestion(s: com.bioos.domain.voice.PhoneticSuggestion) {
+        val cur = _state.value.voiceReview ?: return
+        updateReview(com.bioos.domain.voice.TranscriptChecker.apply(cur.text, s))
+    }
+
+    /** Ręczna poprawka tekstu w polu (zanim trafi do asystenta). */
+    suspend fun editVoiceReview(text: String) = updateReview(text)
+
+    private suspend fun updateReview(text: String) {
+        val terms = voiceTerms?.let { runCatching { it() }.getOrNull() }
+        val review = terms?.let { com.bioos.domain.voice.TranscriptChecker.analyze(text, it) } ?: com.bioos.domain.voice.TranscriptReview(text, emptyList())
+        _state.update { it.copy(voiceReview = VoiceReviewState(text, review)) }
+    }
+
+    /** „Wyślij”: tekst (poprawiony albo nie) idzie do asystenta zwykłą turą — zapis do dziennika dalej wymaga „Potwierdź zapis”. */
+    fun sendVoiceReview() {
+        val cur = _state.value.voiceReview ?: return
+        _state.update { it.copy(voiceReview = null) }
+        if (cur.text.isNotBlank()) send(cur.text.trim())
+    }
+
+    fun dismissVoiceReview() = _state.update { it.copy(voiceReview = null) }
 
     fun retry() {
         if (_state.value.busy) return

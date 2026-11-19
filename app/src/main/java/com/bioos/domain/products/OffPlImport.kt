@@ -79,6 +79,8 @@ interface CommunityStore {
     suspend fun candidates(queryTerms: List<String>, limit: Int): List<CommunityProduct>
     /** Produkt z polskiej bazy po kodzie kreskowym (null = brak albo baza niezaimportowana). */
     suspend fun byCode(code: String): CommunityProduct? = null
+    /** Najczęstsze marki w polskiej bazie (do podpowiedzi słownikowej i dopasowania fonetycznego przy głosie); pusta lista = baza niezaimportowana. */
+    suspend fun topBrands(limit: Int): List<String> = emptyList()
     suspend fun replaceAll(products: Sequence<CommunityProduct>, nowMs: Long, onProgress: (Int) -> Unit = {})
 }
 

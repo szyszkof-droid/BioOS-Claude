@@ -644,6 +644,10 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
     (6) Dania i przepisy to jedna lista „Moje dania” (filtr „z krokami”; brak osobnej zakładki „Moje przepisy”); z czatu usunięto „Zapisz jako przepis” (zostaje „Zapisz jako danie” — zachowuje kroki szkicu: `DishWriter.saveDish(..., steps)`). Każde danie ze składnikami: „Gotuj” (bez kroków → propozycja dodania kroków),
         „Otwórz w Kuchni”, „Dodaj porcję do dziennika”; import z tekstu, z linku i tłumaczenie zapisują danie z krokami.
     (7) Tryb offline czatu: przy błędzie sieci (nie konfiguracji) prosta lista składników z ilościami jest rozpoznawana `RuleFallback` względem lokalnych baz, z banerem „Tryb offline: proste reguły” (`TurnResult.offline`); nieznane produkty zostają nieznane; inne wiadomości dostają zwykły błąd z „Ponów”.
+    (8) Marki i nazwy w mowie: `VoiceTerms` = „moje słowa” (Ustawienia → Głos, `MyWordsStore`) + marki (własne produkty i najczęstsze z polskiej bazy: `CommunityStore.topBrands`) + nazwy własnych produktów; służą jako podpowiedź dla rozpoznawania (`sttHints`, limit 120 słów / 1400 znaków, „moje słowa” pierwsze)
+        i jako cele dopasowania fonetycznego (`Phonetic`: normalizacja ą/ę, ó/u, rz/ż, ch/h, ni/ń, w/v, c/k, podwójne litery; próg 0,62 OSOBNY od literówek, min. 5 znaków i wspólny początek/koniec ≥ 3 albo podobieństwo ≥ 0,85; 1–2 słowa sklejone). `TranscriptChecker`: słowo jest niepewne, gdy nie pasuje do żadnego znanego słowa
+        (poza poleceniami, jednostkami, liczebnikami i liczbami). Transkrypt z niepewnym słowem NIE idzie do asystenta po cichu: karta „Sprawdź rozpoznany tekst” (niepewne słowa podkreślone, „Czy chodziło o: Piątnica?” + „Tak”, pole do ręcznej poprawki, „Wyślij”/„Odrzuć”); podmiana tylko po stuknięciu użytkownika.
+        Ograniczenie: lista marek polskiej bazy to najczęstsze 300 (nie cała baza).
 
 ## ANDROID 16 (SDK 36) — przegląd zmian zachowania pod nasze funkcje
 - Alarmy: bez zmian względem 14/15 (zgoda „Alarmy i przypomnienia” domyślnie cofnięta; flow z `canScheduleExactAlarms`). Receiver alarmu tylko pokazuje powiadomienie

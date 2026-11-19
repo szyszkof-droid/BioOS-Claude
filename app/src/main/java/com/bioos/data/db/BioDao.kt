@@ -265,6 +265,10 @@ interface BioDao {
     @Query("SELECT name FROM products WHERE portionBased = 0 ORDER BY id DESC LIMIT 200")
     suspend fun recentProductNames(): List<String>
 
+    /** Marki własnych produktów (najnowsze pierwsze) — podpowiedź słownikowa i cele dopasowania fonetycznego przy głosie. */
+    @Query("SELECT DISTINCT brand FROM products WHERE brand IS NOT NULL AND brand != '' ORDER BY id DESC LIMIT 300")
+    suspend fun productBrands(): List<String>
+
     @Query("SELECT * FROM products WHERE barcode = :barcode LIMIT 1")
     suspend fun getProductByBarcode(barcode: String): ProductEntity?
 

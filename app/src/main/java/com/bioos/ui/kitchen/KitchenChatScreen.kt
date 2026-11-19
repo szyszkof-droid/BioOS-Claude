@@ -193,6 +193,7 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
                     if (ui.offline) Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer), modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
                         Text("Tryb offline: proste reguły (bez AI) — rozpoznawana jest tylko lista składników z ilościami względem Twoich baz.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(10.dp))
                     }
+                    ui.voiceReview?.let { VoiceReviewCard(it, c, scope) }
                     ui.evaluation?.missingAmount?.takeIf { it.isNotEmpty() }?.let { AmountCard(it, c, scope) }
                     if (ui.missing.isNotEmpty()) MissingCard(ui, c, scope, navigate, onScanLine = { l -> c.scanForLine(l.index, l.name); cameraGate { scanning = true } })
                     ui.questions.forEach { q -> QuestionCard(q, c, scope, navigate, onScan = { cameraGate { scanning = true } }) }

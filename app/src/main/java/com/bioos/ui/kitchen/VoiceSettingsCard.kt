@@ -63,6 +63,7 @@ fun VoiceSettingsCard(app: BioOsApp) {
             style = MaterialTheme.typography.bodySmall,
             color = if (choice is SttChoice.Unavailable) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
         )
+        MyWordsEditor(app)
         Text("Źródło dźwięku z mikrofonu", style = MaterialTheme.typography.labelLarge)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             CaptureSource.entries.forEach { src ->
@@ -99,5 +100,27 @@ fun VoiceSettingsCard(app: BioOsApp) {
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+    }
+}
+
+/** „Moje słowa” (marki, dania): lista edytowalna; używana jako dodatkowa podpowiedź dla rozpoznawania mowy i do dopasowania fonetycznego po rozpoznaniu. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MyWordsEditor(app: BioOsApp) {
+    val words by app.myWords.words.collectAsState()
+    var text by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    var error by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Moje słowa (marki, dania)", style = MaterialTheme.typography.labelLarge)
+        Text("Wpisz marki i nazwy, które często mówisz (np. Piątnica, Deco Morreno). Trafiają do podpowiedzi dla rozpoznawania mowy i do sprawdzania transkryptu — nigdy nie podmieniają tekstu po cichu.", style = MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedTextField(value = text, onValueChange = { text = it; error = null }, singleLine = true, modifier = Modifier.weight(1f), label = { Text("Marka lub nazwa") }, isError = error != null)
+            androidx.compose.material3.Button(onClick = { error = app.myWords.add(text); if (error == null) text = "" }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Dodaj") }
+        }
+        error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            words.forEach { w -> androidx.compose.material3.AssistChip(onClick = { app.myWords.remove(w) }, label = { Text("$w  ✕") }, modifier = Modifier.heightIn(min = 48.dp)) }
+        }
+        if (words.isNotEmpty()) Text("Dotknij słowa, żeby je usunąć.", style = MaterialTheme.typography.labelSmall)
     }
 }
