@@ -627,6 +627,7 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
     Omega-3 w obu wydaniach: dorośli EPA+DHA 250 mg/dobę (AI) i ALA 0,5% E (AI); aplikacja nie ma normy na SUMĘ omega-3 w mg (bez zmian).
     SÓD to tylko informacja (decyzja użytkownika): źródło podaje AI 1500 mg jako wystarczające spożycie, nie limit ani cel (wyd. 2020 s. 330: autorzy nie przyjęli 2000 mg EFSA; nadmiar sodu jest szkodliwy, małe spożycie rzadko daje niedobór). `PolishNorms.isTarget(SODIUM) = false`:
     wiersz „Sód: X mg (AI 1500 mg …)” bez procentu, poza „w normie” (mianownik 13, nie 14) i poza flagą „nisko od 3 dni”. Potas i reszta bez zmian. W UI przy każdym % widać typ normy (RDA/AI).
+    Import USDA (sprawdzone w nutrient.csv SR Legacy 2018-04): foliany z 1190 „Folate, DFE” (nie 1177 „Folate, total”; norma jest w DFE; brak DFE = brak wartości, null); wit. E z 1109 „alpha-tocopherol” (w pliku brak mg α-TE) = wartość PRZYBLIŻONA, z notką w UI; `StarterRefresh.CURRENT = 2` (ponowny import po aktualizacji).
 
 ## ANDROID 16 (SDK 36) — przegląd zmian zachowania pod nasze funkcje
 - Alarmy: bez zmian względem 14/15 (zgoda „Alarmy i przypomnienia” domyślnie cofnięta; flow z `canScheduleExactAlarms`). Receiver alarmu tylko pokazuje powiadomienie

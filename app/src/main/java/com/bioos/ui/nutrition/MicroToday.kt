@@ -57,6 +57,7 @@ fun microLine(r: MicroRow): String = buildString {
     else if (r.norm != null) append(" (${r.norm.kind.name} ${formatMicro(r.micro, r.norm.amount)} — ${r.norm.kind.label}; nie limit i nie cel, tylko informacja)")
     else append(" • brak normy w źródle")
     if (r.incomplete) append(" • niekompletne")
+    if (r.micro == Micro.VITAMIN_E) append(" • wartość przybliżona (w bazach głównie alfa-tokoferol, a norma jest w mg α-TE)")
     if (r.ai) append(" • !")
 }
 

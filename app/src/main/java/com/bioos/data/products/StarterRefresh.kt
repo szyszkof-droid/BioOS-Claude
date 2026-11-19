@@ -22,7 +22,7 @@ sealed class RefreshResult {
  * żeby produkty dostały nowe mikro. Idempotentne: import aktualizuje produkty USDA po nazwie (bez dublowania), a znacznik wersji zapobiega powtórkom.
  */
 class StarterRefresh(private val store: ProductStore, private val importer: StarterImportService, private val flag: RefreshFlag, private val version: Int = CURRENT) {
-    companion object { const val CURRENT = 1 }
+    companion object { const val CURRENT = 2 }   // 2: foliany z USDA w DFE (nutrient 1190) zamiast sumy (1177)
 
     suspend fun refreshIfNeeded(): RefreshResult {
         if (flag.done(version)) return RefreshResult.NotNeeded

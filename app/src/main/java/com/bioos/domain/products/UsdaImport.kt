@@ -181,10 +181,12 @@ object FdcImporter {
     private const val KCAL = "1008"; private const val KJ = "1062"; private const val PROTEIN = "1003"; private const val FAT = "1004"
     private const val CARBS = "1005"; private const val FIBER = "1079"; private const val SODIUM = "1093"; private const val POTASSIUM = "1092"
     private const val MAGNESIUM = "1090"; private const val ZINC = "1095"; private const val SELENIUM = "1103"; private const val VITD_IU = "1110"
-    // mikro spoza kolumn produktu (trafiają do `product_micro` jako źródło USDA): wapń, żelazo, fosfor, wit. C, wit. E (alfa-tokoferol), foliany (suma), B12
+    // mikro spoza kolumn produktu (trafiają do `product_micro` jako źródło USDA): wapń, żelazo, fosfor, wit. C, wit. E (alfa-tokoferol — przybliżenie mg α-TE), foliany w DFE (1190), B12.
+    // Sprawdzone w nutrient.csv (SR Legacy 2018-04): 1177 = „Folate, total”, 1190 = „Folate, DFE”; dla produktów wzbogacanych kwasem foliowym różnią się mocno (np. ryż biały 231 vs 387 µg), a norma jest w DFE.
+    // 1109 = „Vitamin E (alpha-tocopherol)” — w pliku NIE MA wartości w mg α-TE, więc wit. E jest przybliżeniem (zaniżenie możliwe: α-TE obejmuje też inne formy).
     private val EXTRA = mapOf(
         "1087" to com.bioos.domain.micro.Micro.CALCIUM, "1089" to com.bioos.domain.micro.Micro.IRON, "1091" to com.bioos.domain.micro.Micro.PHOSPHORUS,
-        "1162" to com.bioos.domain.micro.Micro.VITAMIN_C, "1109" to com.bioos.domain.micro.Micro.VITAMIN_E, "1177" to com.bioos.domain.micro.Micro.FOLATE,
+        "1162" to com.bioos.domain.micro.Micro.VITAMIN_C, "1109" to com.bioos.domain.micro.Micro.VITAMIN_E, "1190" to com.bioos.domain.micro.Micro.FOLATE,
         "1178" to com.bioos.domain.micro.Micro.VITAMIN_B12
     )
     private val wanted = setOf(KCAL, KJ, PROTEIN, FAT, CARBS, FIBER, SODIUM, POTASSIUM, MAGNESIUM, ZINC, SELENIUM, VITD_IU) + EXTRA.keys
