@@ -111,7 +111,7 @@ class RecipeLinkService(private val fetcher: PageFetcher, private val importServ
             }
             return LinkImportResult.NeedsAi(text, url, "Przepis jest w innym języku. Mogę wysłać jego tekst do dostawcy AI, żeby przetłumaczył tytuł, kroki i nazwy składników (ilości i jednostki przeliczy aplikacja).")
         }
-        val ingredients = sr.ingredients.map { RecipeParser.ingredientOf(IngredientLine.nameOf(it), it, options.cup) }
+        val ingredients = sr.ingredients.flatMap { RecipeParser.ingredientsOf(it, options.cup) }
         val recipe = ParsedRecipe(sr.name, sr.portions, sr.minutes, ingredients, sr.steps, emptyList(), source = url)
         return LinkImportResult.Draft(importService.draftFrom(recipe, VIA_JSONLD))
     }

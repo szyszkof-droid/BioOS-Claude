@@ -58,7 +58,13 @@ data class FormLine(val productId: Long?, val label: String, val grams: String, 
     /** „opcjonalnie” w przepisie: [included] = false → poza sumami i zapisem (przełącznik). */
     val optional: Boolean = false, val included: Boolean = true,
     /** Alternatywy („olej lub masło”): inne produkty z tą samą gramaturą; „Zamień na” zmienia produkt jednym stuknięciem. */
-    val alternatives: List<ProductData> = emptyList())
+    val alternatives: List<ProductData> = emptyList(),
+    /** Fragment tekstu źródłowego, z którego pochodzi składnik (kontrola, że składnik nie jest wymyślony). */
+    val source: String? = null,
+    /** Inne warianty tego samego produktu (np. twaróg innych marek) — „Inny wariant” zamienia jednym stuknięciem (zapis produktu przy wyborze). */
+    val variants: List<ProductData> = emptyList(),
+    /** Alternatywy z tekstu („lub mieszanki nasion”), dla których nie ma produktu: nie znikają — można dodać je jako osobny składnik i wybrać produkt. */
+    val unlinkedAlts: List<String> = emptyList())
 
 /** Stan formularza dania/przepisu — ten sam dla dodawania ręcznego, edycji i szkicu z wklejonego tekstu albo z czatu. */
 data class RecipeFormState(
@@ -82,7 +88,9 @@ data class RecipeFormState(
     val source: String = "",
     /** Oryginalny tekst (przepis obcojęzyczny) do podglądu i niezgodności po tłumaczeniu do poprawy. */
     val original: String = "",
-    val warnings: List<String> = emptyList()
+    val warnings: List<String> = emptyList(),
+    /** Składniki odrzucone przez kontrolę pokrycia w tekście źródłowym („odrzucono: nie ma w tekście: X”). */
+    val rejected: List<String> = emptyList()
 ) {
     companion object {
         fun empty(recipeMode: Boolean) = RecipeFormState(null, recipeMode = recipeMode)
@@ -102,10 +110,11 @@ data class RecipeFormState(
                     note = if (l.status == LineStatus.MATCHED) null else listOfNotNull(l.status.label, l.note).joinToString(" — "),
                     warn = l.status != LineStatus.MATCHED, candidates = l.candidates,
                     optional = l.optional, included = !l.optional,
-                    alternatives = l.alternatives.mapNotNull { it.product }
+                    alternatives = l.alternatives.mapNotNull { it.product }, source = l.source, variants = l.variants,
+                    unlinkedAlts = l.alternatives.filter { it.product == null }.map { it.parsedName }
                 )
             },
-            source = d.recipe.source.orEmpty(), original = d.recipe.originalText.orEmpty(), warnings = d.recipe.warnings,
+            source = d.recipe.source.orEmpty(), original = d.recipe.originalText.orEmpty(), warnings = d.recipe.warnings, rejected = d.rejected.map { it.message },
             banner = (if (d.via.isNotEmpty()) d.via + " " else "") + "Szkic do poprawki — sprawdź składniki i gramatury. Niczego jeszcze nie zapisano."
         )
 
@@ -193,6 +202,12 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
                 st.warnings.forEach { w -> Text("! $w", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             }
         }
+        if (st.rejected.isNotEmpty()) item {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Pominięto składniki, których nie ma w tekście źródłowym:", style = MaterialTheme.typography.labelMedium)
+                st.rejected.forEach { w -> Text("• $w", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+            }
+        }
         if (st.original.isNotBlank()) item {
             var show by remember { mutableStateOf(false) }
             Column {
@@ -220,6 +235,7 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(l.label, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
                         l.note?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = if (l.warn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
+                        l.source?.let { Text("Z tekstu: „$it”", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         if (l.optional) Row(verticalAlignment = Alignment.CenterVertically) {
                             Switch(l.included, { v -> st = st.copy(lines = st.lines.mapIndexed { k, x -> if (k == i) x.copy(included = v) else x }) })
                             Text("  opcjonalny — ${if (l.included) "wliczony do sum" else "poza sumami"}", style = MaterialTheme.typography.labelMedium)
@@ -233,6 +249,28 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
                                     if (saved == null) error = "Nie udało się zapisać produktu „${cand.name}” — dane są niespójne."
                                     else st = st.copy(lines = st.lines.mapIndexed { k, x -> if (k == i) x.copy(productId = saved.id, label = saved.displayName, note = if (saved.confirmed) null else "do potwierdzenia !", warn = !saved.confirmed, candidates = emptyList()) else x })
                                 } }, label = { Text(cand.displayName) })
+                            }
+                        }
+                        if (l.variants.isNotEmpty() && l.productId != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Inny wariant:", style = MaterialTheme.typography.labelMedium)
+                            l.variants.take(6).forEach { v ->
+                                AssistChip(onClick = { scope.launch {
+                                    val saved: ProductData? = if (v.id != 0L) v else when (val r = deps.products.adoptOnline(v)) {
+                                        is com.bioos.data.products.AdoptResult.Added -> r.product; is com.bioos.data.products.AdoptResult.Existing -> r.product; is com.bioos.data.products.AdoptResult.Rejected -> null
+                                    }
+                                    if (saved == null) error = "Nie udało się zapisać produktu „${v.name}” — dane są niespójne."
+                                    else st = st.copy(lines = st.lines.mapIndexed { k, x -> if (k == i) x.copy(productId = saved.id, label = saved.displayName, note = "wariant wybrany ręcznie — do potwierdzenia !", warn = !saved.confirmed) else x })
+                                } }, label = { Text("${v.displayName} • ${"%.0f".format(v.nutrients.kcal)} kcal") })
+                            }
+                        }
+                        if (l.unlinkedAlts.isNotEmpty()) l.unlinkedAlts.forEach { alt ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("lub: $alt — brak w bazie", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                                TextButton(onClick = {
+                                    // alternatywa nie znika: osobny składnik (poza sumami), do którego wybierasz produkt przyciskiem „Zmień produkt”
+                                    st = st.copy(lines = st.lines.map { x -> if (x === l) x.copy(unlinkedAlts = x.unlinkedAlts - alt) else x } +
+                                        FormLine(null, alt, l.grams, note = "alternatywa z tekstu — wybierz produkt albo usuń", warn = true, optional = true, included = false, source = l.source))
+                                }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Dodaj jako osobny składnik") }
                             }
                         }
                         if (l.alternatives.isNotEmpty() && l.productId != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

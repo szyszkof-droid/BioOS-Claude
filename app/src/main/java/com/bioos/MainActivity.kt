@@ -357,6 +357,7 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository,
     // osobna lista modeli głosowych (Live/Realtime) — czat tekstowy z niej nie korzysta
     var voiceLists by remember(config) { mutableStateOf(AiProvider.entries.associateWith { config.voiceModelsFor(it) }) }
     var voiceSel by remember(config) { mutableStateOf(AiProvider.entries.associateWith { config.voiceModelFor(it) }) }
+    var recipeSel by remember(config) { mutableStateOf(AiProvider.entries.associateWith { config.recipeModelChoice(it) }) }
     var fetchedModels by remember { mutableStateOf<com.bioos.core.ai.ModelCatalog.Fetched?>(null) }
     var fetchingModels by remember { mutableStateOf(false) }
     var fetchReport by remember { mutableStateOf<com.bioos.core.ai.TestReport?>(null) }
@@ -550,6 +551,11 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository,
                 onDismiss = { fetchedModels = null }
             )
         }
+        com.bioos.ui.ai.RecipeModelPicker(
+            providerName = provider.displayName, models = modelLists[provider].orEmpty(), chatModel = selectedModel,
+            selected = recipeSel[provider].orEmpty().takeIf { it in modelLists[provider].orEmpty() } ?: "",
+            onSelect = { recipeSel = recipeSel + (provider to it) }
+        )
         ModelListEditor(
             providerName = provider.displayName,
             models = voiceLists[provider].orEmpty(),
@@ -650,6 +656,7 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository,
                         openAiModel = AiModelList.normalizeSelection(openAiModel, modelLists[AiProvider.OPENAI].orEmpty()),
                         modelLists = modelLists,
                         voiceModelLists = voiceLists,
+                        recipeModels = AiProvider.entries.associateWith { p -> recipeSel[p].orEmpty().takeIf { it in modelLists[p].orEmpty() } ?: "" },
                         voiceModels = AiProvider.entries.associateWith { AiModelList.normalizeSelection(voiceSel[it].orEmpty(), voiceLists[it].orEmpty()) }
                     )
                     configRepo.updateConfig(updated)

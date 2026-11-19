@@ -182,22 +182,31 @@ class DaoDiaryReader(private val dao: BioDao, private val clock: () -> Long = Sy
  * Model z Ustawień (dostawca, nazwa modelu i klucz użytkownika — nic na sztywno). Blokujące wywołanie HTTP idzie w osobnym zasięgu,
  * dzięki czemu anulowanie rozmowy kończy oczekiwanie od razu; spóźniona odpowiedź jest odrzucana.
  */
-class ProviderKitchenLlm(private val bridge: AiBridge, private val config: ConfigRepository) : KitchenLlm {
+class ProviderKitchenLlm(private val bridge: AiBridge, private val config: ConfigRepository, private val recipeModelOverride: String? = null) : KitchenLlm {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    override suspend fun complete(system: String, prompt: String): Result<String> {
+    override suspend fun complete(system: String, prompt: String): Result<String> = run(LlmTask.CHAT, system, prompt, null)
+
+    /** Przepisy: "Model do przepisow" z Ustawien (domyslnie model czatu), niska temperatura i schemat JSON, jesli dostawca go obsluguje (zapas: zwykle zadanie JSON). */
+    override suspend fun completeFor(task: LlmTask, system: String, prompt: String, jsonSchema: String?): Result<String> = run(task, system, prompt, jsonSchema)
+
+    private suspend fun run(task: LlmTask, system: String, prompt: String, jsonSchema: String?): Result<String> {
         val cfg = config.config.value
         val provider = cfg.aiProvider
+        val model = if (task == LlmTask.RECIPE) (recipeModelOverride?.takeIf { it.isNotBlank() } ?: cfg.recipeModelFor(provider)) else cfg.activeModelName()
         AiConfigCheck.problem(
-            hasPrimaryKey = config.getApiKey(provider).isNotBlank(), hasBackupKey = config.getApiKey(AiProvider.GROQ).isNotBlank(), modelName = cfg.activeModelName()
+            hasPrimaryKey = config.getApiKey(provider).isNotBlank(), hasBackupKey = config.getApiKey(AiProvider.GROQ).isNotBlank(), modelName = model
         )?.let { return Result.failure(AiConfigException(it)) }
+        val options = if (task == LlmTask.RECIPE) com.bioos.core.ai.TextOptions(temperature = RECIPE_TEMPERATURE, jsonSchema = jsonSchema) else null
         val job = scope.async {
-            bridge.completeBlocking(provider, cfg.activeModelName(), config.getApiKey(provider), config.getApiKey(AiProvider.GROQ), system, prompt, forceJson = !(system.contains("STRESZCZENIE_ROZMOWY") || system.contains("ODPOWIEDZ_KONCOWA")))
+            bridge.completeBlocking(provider, model, config.getApiKey(provider), config.getApiKey(AiProvider.GROQ), system, prompt, forceJson = !(system.contains("STRESZCZENIE_ROZMOWY") || system.contains("ODPOWIEDZ_KONCOWA")), options = options)
         }
         val res = try { job.await() } catch (e: CancellationException) { job.cancel(); throw e }
-        // błąd opisany po polsku z nazwą dostawcy i modelu (surowa treść zostaje w szczegółach)
-        return res.fold({ Result.success(it) }, { Result.failure(AiClassifiedException(AiErrorClassifier.classify(it, provider, cfg.activeModelName()))) })
+        // blad opisany po polsku z nazwa dostawcy i modelu (surowa tresc zostaje w szczegolach)
+        return res.fold({ Result.success(it) }, { Result.failure(AiClassifiedException(AiErrorClassifier.classify(it, provider, model))) })
     }
+
+    companion object { const val RECIPE_TEMPERATURE = 0.1 }
 }
 
 /** Dopasowanie składników wklejonego przepisu tą samą drabiną co czat (osobny, jednorazowy szkic w pamięci — bez rozmowy w bazie). */
@@ -208,8 +217,10 @@ object RecipeWiring {
     ): com.bioos.data.dishes.ExecutorIngredientMatcher {
         val catalog = RoomProductCatalog(productStore, productRepo, online, community, estimator = estimator, microFill = microFill, microScope = microScope)
         return com.bioos.data.dishes.ExecutorIngredientMatcher(
-            { val d = com.bioos.data.dishes.MemoryDraftStore(); DefaultKitchenToolExecutor(catalog, d, ServiceDishWriter(dishService), DaoDiaryReader(dao), exclusions) to d },
-            { catalog.all() }
+            { val d = com.bioos.data.dishes.MemoryDraftStore(); DefaultKitchenToolExecutor(catalog, d, ServiceDishWriter(dishService), DaoDiaryReader(dao), medianOfSameName = true, exclusions = exclusions) to d },
+            { catalog.all() },
+            adopt = { catalog.adopt(it) },
+            siblings = { catalog.searchCommunity(it) }
         )
     }
 }
@@ -228,7 +239,7 @@ object KitchenWiring {
         val diary = DaoDiaryReader(dao)
         return KitchenBrain(llm, repo, { id ->
             val drafts = RepoDraftStore(repo, id)
-            KitchenSession(id, DefaultKitchenToolExecutor(catalog, drafts, writer, diary, exclusions), drafts, catalog)
+            KitchenSession(id, DefaultKitchenToolExecutor(catalog, drafts, writer, diary, exclusions = exclusions), drafts, catalog)
         }, exclusions, proposalTools)
     }
 }

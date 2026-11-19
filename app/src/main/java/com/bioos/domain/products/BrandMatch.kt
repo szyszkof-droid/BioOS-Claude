@@ -24,6 +24,17 @@ object BrandMatch {
         return t.all { w -> w.length >= 3 && brand.any { ProductSearch.tokenScore(w, it) >= MIN_SCORE } } || isExactBrand(text, p)
     }
 
+    /**
+     * Jak [matches], ale słowa zapytania, które są słowami nazwy już znalezionych produktów ([explainedBy], np. „słonecznika” z „Pestki słonecznika”), nie mogą
+     * „być marką” (inaczej „słonecznika” pasuje rozmytym dopasowaniem do marki „Słoneczny ogród” i składnik zamienia się w paprykę konserwową).
+     */
+    fun matchesBeyond(query: String, p: ProductData, explainedBy: List<ProductData>): Boolean {
+        val known = explainedBy.flatMap { PolishText.tokens(it.name) + it.aliases.flatMap { a -> PolishText.tokens(a) } }.toSet()
+        val rest = PolishText.tokens(query).filter { t -> known.none { k -> k == t || ProductSearch.tokenScore(t, k) >= 0.9 } }
+        if (rest.isEmpty()) return false
+        return matches(rest.joinToString(" "), p)
+    }
+
     fun matches(query: String, p: ProductData): Boolean {
         val brandTokens = PolishText.tokens(p.brand.orEmpty())
         if (brandTokens.isEmpty()) return false

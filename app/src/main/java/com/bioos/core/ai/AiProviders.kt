@@ -24,11 +24,11 @@ class AiProviders(private val backupGroqModel: () -> String = { "" }) {
 
     /** Główny klucz najpierw; gdy zawiedzie (lub go nie ma) — zapasowy klucz Groq. */
     fun callWithGroqBackup(
-        provider: AiProvider, model: String, primaryKey: String, backupGroqKey: String, instructions: String, prompt: String, forceJson: Boolean
+        provider: AiProvider, model: String, primaryKey: String, backupGroqKey: String, instructions: String, prompt: String, forceJson: Boolean, options: TextOptions? = null
     ): Result<String> {
         var primaryFailure: Result<String>? = null
         if (primaryKey.isNotBlank()) {
-            val res = callProviderText(provider, model, ApiKeyCheck.clean(primaryKey), instructions, prompt, forceJson)
+            val res = callProviderText(provider, model, ApiKeyCheck.clean(primaryKey), instructions, prompt, forceJson, options)
             if (res.isSuccess) return res
             primaryFailure = res
         }
@@ -56,14 +56,24 @@ class AiProviders(private val backupGroqModel: () -> String = { "" }) {
         }
     }
 
-    /** Zapytanie TEKSTOWE. Modele głosowe (live/realtime/audio) są odrzucane bez wywołania sieci. */
-    fun callProviderText(provider: AiProvider, model: String, apiKey: String, instructions: String, prompt: String, forceJson: Boolean): Result<String> {
+    /**
+     * Zapytanie TEKSTOWE. Modele głosowe (live/realtime/audio) są odrzucane bez wywołania sieci.
+     * [options] (niska temperatura, schemat JSON) to próba „jeśli dostawca wspiera”: odmowa HTTP 400 (model nie zna parametru/schematu) = automatyczny powrót do zwykłego żądania.
+     */
+    fun callProviderText(provider: AiProvider, model: String, apiKey: String, instructions: String, prompt: String, forceJson: Boolean, options: TextOptions? = null): Result<String> {
         if (VoiceModels.looksVoice(model)) return Result.failure(AiVoiceModelException(model.trim()))
-        return when (provider) {
-            AiProvider.GEMINI -> callGemini(model, apiKey, instructions, prompt, forceJson)
-            AiProvider.GROQ -> callGroq(model, apiKey, instructions, prompt, forceJson)
-            AiProvider.OPENAI -> callOpenAiResponses(model, apiKey, instructions, prompt)
+        if (options != null && !options.isEmpty) {
+            val first = callProviderTextOnce(provider, model, apiKey, instructions, prompt, forceJson, options)
+            val failure = first.exceptionOrNull()
+            if (failure == null || !(failure is AiHttpException && failure.code == 400)) return first
         }
+        return callProviderTextOnce(provider, model, apiKey, instructions, prompt, forceJson, null)
+    }
+
+    private fun callProviderTextOnce(provider: AiProvider, model: String, apiKey: String, instructions: String, prompt: String, forceJson: Boolean, o: TextOptions?): Result<String> = when (provider) {
+        AiProvider.GEMINI -> callGemini(model, apiKey, instructions, prompt, forceJson, o)
+        AiProvider.GROQ -> callGroq(model, apiKey, instructions, prompt, forceJson, o)
+        AiProvider.OPENAI -> callOpenAiResponses(model, apiKey, instructions, prompt, o)
     }
 
     /** Wywołanie ze zdjęciem modelem wybranym przez użytkownika (model musi obsługiwać obraz — to jego wybór). */
@@ -94,7 +104,7 @@ class AiProviders(private val backupGroqModel: () -> String = { "" }) {
         }
     }
 
-    private fun callGroq(model: String, apiKey: String, instructions: String, prompt: String, forceJson: Boolean): Result<String> {
+    private fun callGroq(model: String, apiKey: String, instructions: String, prompt: String, forceJson: Boolean, o: TextOptions? = null): Result<String> {
         val m = requireModel(model, "Groq") ?: return missingModel("Groq")
         val msgs = JSONArray()
             .put(JSONObject().put("role", "system").put("content", instructions))
@@ -102,9 +112,10 @@ class AiProviders(private val backupGroqModel: () -> String = { "" }) {
         val payload = JSONObject()
             .put("model", m)
             .put("messages", msgs)
-            .put("temperature", 0.1)
+            .put("temperature", o?.temperature ?: 0.1)
         if (forceJson) {
-            payload.put("response_format", JSONObject().put("type", "json_object"))
+            payload.put("response_format", if (o?.jsonSchema != null) JSONObject().put("type", "json_schema").put("json_schema", JSONObject().put("name", "wynik").put("schema", JSONObject(o.jsonSchema)))
+                else JSONObject().put("type", "json_object"))
         }
         return executePost("https://api.groq.com/openai/v1/chat/completions", "Authorization", "Bearer $apiKey", payload).map { AiParsers.extractChatCompletionText(it) }
     }
@@ -121,13 +132,17 @@ class AiProviders(private val backupGroqModel: () -> String = { "" }) {
         return executePost("https://api.groq.com/openai/v1/chat/completions", "Authorization", "Bearer $apiKey", payload).map { AiParsers.extractChatCompletionText(it) }
     }
 
-    private fun callGemini(model: String, apiKey: String, instructions: String, prompt: String, forceJson: Boolean): Result<String> {
+    private fun callGemini(model: String, apiKey: String, instructions: String, prompt: String, forceJson: Boolean, o: TextOptions? = null): Result<String> {
         val m = requireModel(model, "Gemini") ?: return missingModel("Google Gemini")
         val payload = JSONObject().apply {
             put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", instructions))))
             put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
-            if (forceJson) {
-                put("generationConfig", JSONObject().put("responseMimeType", "application/json"))
+            if (forceJson || o != null) {
+                val g = JSONObject()
+                if (forceJson) g.put("responseMimeType", "application/json")
+                o?.temperature?.let { g.put("temperature", it) }
+                if (forceJson) o?.jsonSchema?.let { g.put("responseJsonSchema", JSONObject(it)) }
+                put("generationConfig", g)
             }
         }
         return executePost("https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent", "x-goog-api-key", apiKey, payload).map { AiParsers.extractGeminiText(it) }
@@ -143,9 +158,11 @@ class AiProviders(private val backupGroqModel: () -> String = { "" }) {
         return executePost("https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent", "x-goog-api-key", apiKey, payload).map { AiParsers.extractGeminiText(it) }
     }
 
-    private fun callOpenAiResponses(model: String, apiKey: String, instructions: String, prompt: String): Result<String> {
+    private fun callOpenAiResponses(model: String, apiKey: String, instructions: String, prompt: String, o: TextOptions? = null): Result<String> {
         val m = requireModel(model, "OpenAI") ?: return missingModel("OpenAI")
         val payload = JSONObject().put("model", m).put("instructions", instructions).put("input", prompt).put("store", false)
+        o?.temperature?.let { payload.put("temperature", it) }
+        o?.jsonSchema?.let { payload.put("text", JSONObject().put("format", JSONObject().put("type", "json_schema").put("name", "wynik").put("schema", JSONObject(it)).put("strict", false))) }
         return executePost("https://api.openai.com/v1/responses", "Authorization", "Bearer $apiKey", payload).map { AiParsers.extractOpenAiText(it) }
     }
 
@@ -156,4 +173,9 @@ class AiProviders(private val backupGroqModel: () -> String = { "" }) {
         val payload = JSONObject().put("model", m).put("input", JSONArray().put(JSONObject().put("role", "user").put("content", contentArr))).put("store", false)
         return executePost("https://api.openai.com/v1/responses", "Authorization", "Bearer $apiKey", payload).map { AiParsers.extractOpenAiText(it) }
     }
+}
+
+/** Opcjonalne parametry zapytania tekstowego: niska temperatura i schemat JSON odpowiedzi (tryb strukturalny, jeśli dostawca go obsługuje). */
+data class TextOptions(val temperature: Double? = null, val jsonSchema: String? = null) {
+    val isEmpty: Boolean get() = temperature == null && jsonSchema == null
 }

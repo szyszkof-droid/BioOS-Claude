@@ -375,8 +375,8 @@ class AiBridge(private val providers: AiProviders = AiProviders()) {
      * Pusta nazwa modelu i brak klucza to jawne błędy ([AiProviders]); nic nie jest zakładane na sztywno.
      */
     fun completeBlocking(
-        provider: AiProvider, model: String, apiKey: String, backupGroqKey: String, system: String, prompt: String, forceJson: Boolean
-    ): Result<String> = providers.callWithGroqBackup(provider, model, apiKey, backupGroqKey, system, prompt, forceJson)
+        provider: AiProvider, model: String, apiKey: String, backupGroqKey: String, system: String, prompt: String, forceJson: Boolean, options: TextOptions? = null
+    ): Result<String> = providers.callWithGroqBackup(provider, model, apiKey, backupGroqKey, system, prompt, forceJson, options)
 
     /**
      * Odczyt tabeli wartości odżywczych z ZDJĘCIA ETYKIETY (V2-1). Zdjęcie trafia do dostawcy wybranego w Ustawieniach (jak zdjęcie posiłku).

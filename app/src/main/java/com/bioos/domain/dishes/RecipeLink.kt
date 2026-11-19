@@ -203,7 +203,25 @@ object PageText {
     fun extract(html: String): String {
         val cleaned = DROP.replace(html, " ")
         val body = MAIN.firstNotNullOfOrNull { re -> re.find(cleaned)?.groupValues?.get(1)?.takeIf { it.length > 200 } } ?: cleaned
-        return HtmlText.plain(body).take(PageLimits.MAX_PAGE_TEXT)
+        return trimBoilerplate(HtmlText.plain(body)).take(PageLimits.MAX_PAGE_TEXT)
+    }
+
+    /** Linie, od których zaczyna się „ogon” strony (zachęty, polecane wpisy, komentarze, reklamy) — wszystko od nich w dół jest odcinane. */
+    private val TAIL = Regex(
+        """(?i)^(zobacz też|zobacz także|podobne (przepisy|wpisy)|powiązane( wpisy| przepisy)?|polecane|czytaj (też|także|więcej)|komentarze|dodaj komentarz|zostaw komentarz|napisz komentarz|leave a (reply|comment)|related( posts| recipes)?|you may also like|more recipes|wyślij link do przepisu.*|.*postaw mi kawę.*|.*buy me a coffee.*|ebooki.*|zapisz się.*|newsletter.*|udostępnij.*|share this.*|przepisy z tej kategorii.*)$"""
+    )
+    /** Pojedyncze linie szumu (autor, data, liczba komentarzy, przyciski udostępniania). */
+    private val NOISE = Regex("""(?i)^(by|przez|autor:?)\s+\S+.*|^on\s+\d.*|^\d+\s+komentarz\p{L}*$|^(share|udostępnij|pin|tweet|print|drukuj|zapisz|save)$|^[:.\s]*$""")
+    private const val MIN_KEEP = 200
+
+    fun trimBoilerplate(text: String): String {
+        val lines = text.lines()
+        var cut = lines.size; var seen = 0
+        for ((i, l) in lines.withIndex()) {
+            if (seen >= MIN_KEEP && TAIL.matches(l.trim())) { cut = i; break }
+            seen += l.length + 1
+        }
+        return lines.take(cut).filterNot { NOISE.matches(it.trim()) }.joinToString("\n").trim()
     }
 }
 

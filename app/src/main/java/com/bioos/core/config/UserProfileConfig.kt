@@ -29,8 +29,13 @@ data class UserProfileConfig(
     val modelLists: Map<AiProvider, List<String>> = emptyMap(),
     /** Modele głosowe (Live/Realtime) — osobna lista; czat tekstowy z niej NIE korzysta. Wybór na przyszły tryb głosowy (V2-4). */
     val voiceModelLists: Map<AiProvider, List<String>> = emptyMap(),
-    val voiceModels: Map<AiProvider, String> = emptyMap()
+    val voiceModels: Map<AiProvider, String> = emptyMap(),
+    /** „Model do przepisów” (import, tłumaczenie, propozycja) per dostawca; pusty = ten sam co czat. Wybór z listy modeli tekstowych dostawcy. */
+    val recipeModels: Map<AiProvider, String> = emptyMap()
 ) {
+    fun recipeModelFor(provider: AiProvider): String = recipeModels[provider].orEmpty().trim().ifBlank { modelFor(provider) }
+    fun recipeModelChoice(provider: AiProvider): String = recipeModels[provider].orEmpty()
+
     fun voiceModelsFor(provider: AiProvider): List<String> = voiceModelLists[provider].orEmpty()
     fun voiceModelFor(provider: AiProvider): String = voiceModels[provider].orEmpty()
 

@@ -17,7 +17,7 @@ object AutoPick {
      * [candidates] w kolejności źródła (np. produkty z Polski najpierw). Ocena = [ProductSearch] względem zapytania (nazwa + marka); przy remisie rozstrzyga
      * kolejność źródła, więc remis dotyczy tylko produktów o IDENTYCZNEJ ocenie i różnych nazwach (albo markach) — wtedy [Pick.Ambiguous].
      */
-    fun best(query: String, candidates: List<ProductData>): Pick {
+    fun best(query: String, candidates: List<ProductData>, medianOfSameName: Boolean = false): Pick {
         if (candidates.isEmpty()) return Pick.None
         // kwalifikatory zapytania (stan, tłuszcz %): kandydat bez pasującego wariantu nie jest „najlepszy” — wynik None pozwala drabinie iść do następnego źródła
         val qual = Qualifiers.parse(query)
@@ -31,7 +31,11 @@ object AutoPick {
         if (tied.size == 1) return Pick.One(tied.first())
         // ta sama nazwa u różnych marek = ten sam rodzaj produktu → bierzemy pierwszy z kolejności źródła (oznaczony do sprawdzenia)
         val names = tied.map { PolishText.fold(it.name).replace(Regex("\\s+"), " ").trim() }.distinct()
-        if (names.size == 1) return Pick.One(tied.first())
+        if (names.size == 1) {
+            // import przepisu: ten sam produkt generyczny z internetu/bazy społeczności u wielu marek (np. „Twaróg”) — wariant ze ŚRODKOWĄ kalorycznością zamiast arbitralnie pierwszego (czat: kolejność źródła)
+            if (medianOfSameName && tied.size >= 2 && tied.all { it.source == ProductSource.OFF }) return Pick.One(com.bioos.domain.dishes.GenericVariants.middle(tied))
+            return Pick.One(tied.first())
+        }
         // marka podana w zapytaniu rozstrzyga
         val qTokens = PolishText.tokens(query).toSet()
         val byBrand = tied.filter { p -> p.brand?.let { b -> PolishText.tokens(b).any { it in qTokens } } == true }

@@ -29,6 +29,8 @@ class DefaultKitchenToolExecutor(
     private val drafts: DraftStore,
     private val writer: DishWriter,
     private val diary: DiaryReader,
+    /** Import przepisu: ten sam produkt generyczny u wielu marek → wariant ze środkową kalorycznością (czat: pierwszy z kolejności źródła). */
+    private val medianOfSameName: Boolean = false,
     private val exclusions: () -> List<FoodExclusion>
 ) : KitchenToolExecutor {
 
@@ -311,7 +313,7 @@ class DefaultKitchenToolExecutor(
      */
     private suspend fun brandedFromCommunity(call: ToolCall.AddIngredient, local: List<ProductData>): ProductData? {
         if (call.productId != null || local.any { BrandMatch.matches(call.product, it) }) return null
-        val branded = usable(catalog.searchCommunity(call.product)).filter { BrandMatch.matches(call.product, it) }
+        val branded = usable(catalog.searchCommunity(call.product)).filter { BrandMatch.matchesBeyond(call.product, it, local) }
         if (branded.isEmpty()) return null
         return (AutoPick.best(call.product, branded) as? Pick.One)?.let { catalog.adopt(it.product) }
     }
@@ -335,7 +337,7 @@ class DefaultKitchenToolExecutor(
 
     /** Wynik wyboru: jeden produkt (zapisany w bazie jako „do potwierdzenia”), kilka niejednoznacznych albo nic. */
     private suspend fun pickFrom(name: String, list: List<ProductData>, origin: AddOrigin, attribution: String): Ladder? =
-        when (val pick = AutoPick.best(name, usable(list))) {
+        when (val pick = AutoPick.best(name, usable(list), medianOfSameName)) {
             is Pick.One -> catalog.adopt(pick.product)?.let { Ladder.One(it, origin) }
             is Pick.Ambiguous -> Ladder.Choose(pick.candidates, attribution)
             Pick.None -> null

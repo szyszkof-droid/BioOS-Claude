@@ -40,7 +40,15 @@ import org.json.JSONObject
 /** Model językowy jako zwykłe wywołanie tekst → tekst (dostawca i model z Ustawień; w testach atrapa). Anulowanie coroutine = przerwanie oczekiwania. */
 fun interface KitchenLlm {
     suspend fun complete(system: String, prompt: String): Result<String>
+
+    /**
+     * Zadanie specjalne: [LlmTask.RECIPE] (import przepisu, tłumaczenie, propozycja przepisu) używa osobnego „Modelu do przepisów” (Ustawienia; domyślnie ten sam co czat),
+     * niskiej temperatury i trybu strukturalnego ([jsonSchema]), jeśli dostawca go obsługuje. Domyślnie = zwykłe [complete] (atrapy w testach).
+     */
+    suspend fun completeFor(task: LlmTask, system: String, prompt: String, jsonSchema: String? = null): Result<String> = complete(system, prompt)
 }
+
+enum class LlmTask { CHAT, RECIPE }
 
 /** Stan jednej rozmowy: wykonawca narzędzi (z prośbą o potwierdzenie w pamięci), szkic i katalog produktów. */
 class KitchenSession(
@@ -134,7 +142,7 @@ class KitchenBrain(
         var excludedLeft: List<String> = emptyList()
         for (attempt in 0 until 3) {
             val prompt = RecipeProposalPrompts.user(plan, userText, extra)
-            val text = llm.complete(system, prompt).getOrElse { return failureOf(it, raw) }
+            val text = llm.completeFor(LlmTask.RECIPE, system, prompt).getOrElse { return failureOf(it, raw) }
             raw += text
             when (val parsed = RecipeProposalParser.parse(text)) {
                 is ProposalParse.Bad -> { extra = RecipeProposalPrompts.repair(text); continue }

@@ -108,6 +108,8 @@ object UsdaNameMap {
         r("Cereals, oats, regular and quick, not fortified, dry", "Płatki owsiane, suche", "płatki owsiane", "owsianka"),
         r("Pasta, dry, enriched", "Makaron suchy", "makaron"),
         r("Buckwheat groats, roasted, dry", "Kasza gryczana prażona, sucha", "kasza gryczana", "gryka"),
+        r("Seeds, sesame seeds, whole, dried", "Nasiona sezamu, suche", "sezam", "nasiona sezamu", "sezam niełuskany"),
+        r("Leavening agents, baking powder, double-acting, straight phosphate", "Proszek do pieczenia", "proszek do pieczenia"),
         r("Quinoa, uncooked", "Komosa ryżowa (quinoa), sucha", "quinoa", "komosa ryżowa"),
         r("Wheat flour, white, all-purpose, enriched, bleached", "Mąka pszenna", "mąka"),
         r("Sugars, granulated", "Cukier", "cukier biały"),

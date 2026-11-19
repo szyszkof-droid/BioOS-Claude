@@ -86,7 +86,7 @@ object QuantityParser {
     private val STICK = Regex("""(?<![a-z0-9])(?:($N)\s*)?sticks?(?![a-z])""")
     private val HOUSE = Regex("""(?<![a-z0-9])(?:$RANGE|pol|polowa|polowe|half|an?)?\s*(szklank\w*|lyzeczk\w*|lyzk\w*|lyzek|cups?|tablespoons?|tbsps?|tbs|tbl|teaspoons?|tsps?)(?![a-z])""")
     private val LEADING = Regex("""^\s*[-•*]?\s*(?:ok\.?\s*|okolo\s+|about\s+|approx\.?\s*|approximately\s+)?$RANGE\s+\S""")
-    private val OPTIONAL = Regex("""(?<![a-z])(opcjonalnie|opcjonalny|opcjonalna|opcjonalne|ewentualnie|optional|optionally)(?![a-z])""")
+    private val OPTIONAL = Regex("""(?<![a-z])(opcjonalnie|opcjonalny|opcjonalna|opcjonalne|ewentualnie|optional|optionally|mozna pominac|do pominiecia|nieobowiazkowo|nieobowiazkowy|nieobowiazkowa)(?![a-z])""")
 
     private fun num(s: String): Double = StepNumbers.value(s) ?: 0.0
     private fun mid(a: String, b: String): Double = if (b.isNotEmpty()) (num(a) + num(b)) / 2 else num(a)

@@ -11,7 +11,7 @@ object PolishText {
 
     /** Dłuższe końcówki najpierw. Usuwamy tylko, gdy zostaje ≥ 3 znaki rdzenia. */
     private val SUFFIXES = listOf(
-        "iego", "ego", "emu", "ami", "ach", "owi", "iej", "ich", "ymi", "imi", "ow", "ej", "em", "om", "ie", "ia", "ym", "im", "ka"
+        "iego", "ego", "emu", "ami", "ach", "owi", "iej", "ich", "ych", "ymi", "imi", "ow", "ej", "em", "om", "ie", "ia", "ym", "im", "ka"
     )
 
     fun fold(text: String): String = buildString(text.length) {

@@ -89,6 +89,9 @@ class ConfigRepository(context: Context) {
             voiceModelLists = splits.mapValues { it.value.voice },
             voiceModels = AiProvider.entries.associateWith { p ->
                 (prefs.getString(voiceKey(p), "") ?: "").let { if (it in splits.getValue(p).voice) it else "" }
+            },
+            recipeModels = AiProvider.entries.associateWith { p ->
+                (prefs.getString(recipeKey(p), "") ?: "").let { if (it in splits.getValue(p).text) it else "" }
             }
         )
     }
@@ -102,6 +105,7 @@ class ConfigRepository(context: Context) {
     private fun modelListKey(p: AiProvider) = "ai_models_${p.name.lowercase()}"
     private fun voiceListKey(p: AiProvider) = "ai_voice_models_${p.name.lowercase()}"
     private fun voiceKey(p: AiProvider) = "ai_voice_model_${p.name.lowercase()}"
+    private fun recipeKey(p: AiProvider) = "ai_recipe_model_${p.name.lowercase()}"
 
     /**
      * Podpowiedzi z poprzedniej wersji (dane osobowe zapisane kiedyś w ustawieniach) — TYLKO jeśli
@@ -156,6 +160,7 @@ class ConfigRepository(context: Context) {
             editor.putString(modelListKey(p), AiModelList.encode(newConfig.modelsFor(p)))
             editor.putString(voiceListKey(p), AiModelList.encode(newConfig.voiceModelsFor(p)))
             editor.putString(voiceKey(p), newConfig.voiceModelFor(p))
+            editor.putString(recipeKey(p), newConfig.recipeModelChoice(p))
         }
         editor.apply()
         _config.value = newConfig

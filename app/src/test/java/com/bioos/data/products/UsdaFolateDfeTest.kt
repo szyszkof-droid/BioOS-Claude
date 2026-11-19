@@ -83,14 +83,14 @@ class UsdaFolateDfeTest {
         }
     }
 
-    @Test fun `wersja odswiezenia to 2 - uzytkownik z wykonanym odswiezeniem v1 dostaje import foliany DFE`() = runBlocking {
-        assertEquals(2, StarterRefresh.CURRENT)
+    @Test fun `wersja odswiezenia to 3 - uzytkownik z wykonanym odswiezeniem v1 dostaje import foliany DFE`() = runBlocking {
+        assertEquals(3, StarterRefresh.CURRENT)
         val egg = ProductData(id = 1, name = "Jajko kurze, całe, surowe", nutrients = Nutrients100(143.0, 12.6, 9.5, 0.7), source = ProductSource.USDA)
         val store = Store(listOf(egg)); val files = Files(); val flag = Flag(1)      // v1 już wykonane na starej wersji aplikacji
         assertFalse(flag.done(StarterRefresh.CURRENT))
         val r = StarterRefresh(store, StarterImportService(store, files), flag).refreshIfNeeded()
         assertTrue(r is RefreshResult.Refreshed); assertEquals(1, files.opens)
         assertEquals(47.0, store.get(1)!!.micro[Micro.FOLATE]!!.value!!, 1e-9)
-        assertTrue(flag.done(2)); assertNotNull(store.get(1))
+        assertTrue(flag.done(StarterRefresh.CURRENT)); assertNotNull(store.get(1))
     }
 }

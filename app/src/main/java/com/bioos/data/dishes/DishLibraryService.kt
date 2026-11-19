@@ -14,6 +14,8 @@ import com.bioos.domain.dishes.RecipeMetaCodec
 import com.bioos.domain.dishes.RecipeParse
 import com.bioos.domain.dishes.RecipeParser
 import com.bioos.domain.dishes.RecipeText
+import com.bioos.domain.dishes.GenericVariants
+import com.bioos.domain.dishes.SourceCoverage
 import com.bioos.domain.dishes.CupSystem
 import com.bioos.domain.dishes.RecipeLang
 import com.bioos.domain.dishes.RecipeLanguage
@@ -127,7 +129,13 @@ data class MatchedLine(
     /** „opcjonalnie” w przepisie: domyślnie poza sumami (przełącznik w formularzu). */
     val optional: Boolean = false,
     /** Alternatywy z nazwy („olej lub roztopione masło”): osobne dopasowane produkty (z tą samą gramaturą), do zamiany jednym stuknięciem; domyślna jest pierwsza. */
-    val alternatives: List<MatchedLine> = emptyList()
+    val alternatives: List<MatchedLine> = emptyList(),
+    /** Fragment tekstu źródłowego, z którego pochodzi składnik (widoczny przy składniku w podglądzie). */
+    val source: String? = null,
+    /** Rola dodatkowej pozycji z tej samej linii („do podsypania”). */
+    val role: String? = null,
+    /** Inne warianty tego samego produktu (np. ten sam twaróg innych marek), gdy wybrano środkowy: do zamiany jednym stuknięciem (mogą nie być jeszcze zapisane w bazie, id = 0). */
+    val variants: List<ProductData> = emptyList()
 ) {
     /** Linia gotowa do zapisu: ma produkt z bazy i gramy. */
     val ready: Boolean get() = product != null && grams != null && grams > 0.0 && status != LineStatus.EXCLUDED
@@ -135,7 +143,11 @@ data class MatchedLine(
 }
 
 /** Szkic importu do poprawki przez użytkownika; nic nie jest zapisane. */
-data class RecipeDraft(val recipe: ParsedRecipe, val lines: List<MatchedLine>, val via: String = "") {
+data class RecipeDraft(
+    val recipe: ParsedRecipe, val lines: List<MatchedLine>, val via: String = "",
+    /** Składniki zwrócone przez model, których nie ma w tekście źródłowym — odrzucone, pokazane użytkownikowi („odrzucono: nie ma w tekście: X”). */
+    val rejected: List<SourceCoverage.Rejected> = emptyList()
+) {
     val problems: List<String> get() = lines.filter { !it.ready && !it.optional }.map { "${it.parsedName}: ${it.status.label}${it.note?.let { n -> " — $n" } ?: ""}" }
 }
 
@@ -160,14 +172,24 @@ class MemoryDraftStore : DraftStore {
  * Dopasowanie składnika do bazy TĄ SAMĄ drabiną co czat Kuchni ([KitchenToolExecutor]: własne → baza startowa → baza PL → internet → szacunek AI z „!”).
  * Wynik niczego nie zapisuje poza tym, co robi sama drabina (produkty z internetu/AI trafiają do bazy jako „do potwierdzenia”, jak w czacie).
  */
-class ExecutorIngredientMatcher(private val newExecutor: () -> Pair<KitchenToolExecutor, DraftStore>, private val products: suspend () -> List<ProductData>) : IngredientMatcher {
+class ExecutorIngredientMatcher(
+    private val newExecutor: () -> Pair<KitchenToolExecutor, DraftStore>,
+    private val products: suspend () -> List<ProductData>,
+    /** Zapis produktu z bazy społeczności/internetu jako „do potwierdzenia” (null = bez automatycznego wyboru wariantu generycznego). */
+    private val adopt: (suspend (ProductData) -> ProductData?)? = null,
+    /** Inne warianty tej samej nazwy z bazy społeczności (do listy „Inny wariant”, gdy automatycznie wybrano środkowy). */
+    private val siblings: (suspend (String) -> List<ProductData>)? = null
+) : IngredientMatcher {
     override suspend fun match(p: ParsedIngredient): MatchedLine {
-        val primary = matchOne(p)
+        val primary = withMeta(matchOne(p), p)
         if (p.alternatives.isEmpty()) return primary
-        // każda alternatywa osobno (ta sama ilość z tekstu); bez dopasowania do produktu jest pomijana — nigdy nie łączymy alternatyw w jeden produkt
-        val alts = p.alternatives.map { alt -> matchOne(p.copy(name = alt, alternatives = emptyList(), originalName = null)) }.filter { it.product != null }
+        // każda alternatywa osobno (ta sama ilość z tekstu), nigdy w jeden produkt; alternatywa BEZ produktu NIE znika — zostaje jako „nie znaleziono” z możliwością wyboru produktu
+        val alts = p.alternatives.map { alt -> withMeta(matchOne(p.copy(name = alt, alternatives = emptyList(), originalName = null)), p) }
         return primary.copy(alternatives = alts)
     }
+
+    private fun withMeta(m: MatchedLine, p: ParsedIngredient): MatchedLine =
+        m.copy(source = p.sourceFragment, role = p.role, parsedName = if (p.role != null) "${m.parsedName} (${p.role})" else m.parsedName)
 
     private suspend fun matchOne(p: ParsedIngredient): MatchedLine {
         val (executor, drafts) = newExecutor()
@@ -180,18 +202,38 @@ class ExecutorIngredientMatcher(private val newExecutor: () -> Pair<KitchenToolE
         val direct = p.originalName?.let { en -> (AutoPick.best(en, products().filter { it.source == ProductSource.USDA }) as? Pick.One)?.product }
         val r = executor.execute(ToolCall.AddIngredient(direct?.name ?: p.name, qty, direct?.id))
         val line = drafts.load().ingredients.firstOrNull { it.productId != null }
-        val product = line?.productId?.let { id -> products().firstOrNull { it.id == id } }
-        val resolved = if (hasMeasure && product != null) QuantityResolver.grams(q, product, p.cup) else null
-        val grams = when { noAmount -> null; hasMeasure -> resolved?.grams; else -> line?.grams }
+        var product = line?.productId?.let { id -> products().firstOrNull { it.id == id } }
+        // ten sam produkt generyczny u wielu marek: wariant ze środkową kalorycznością, reszta do zamiany (nie pytamy o markę)
+        var variants = emptyList<ProductData>(); var pickNote: String? = null
+        if (product == null && adopt != null) {
+            val cands = when (r) { is ToolResult.Ambiguous -> r.candidates; is ToolResult.AmbiguousOnline -> r.candidates; else -> emptyList() }
+            if (GenericVariants.sameProduct(cands)) {
+                val mid = GenericVariants.middle(cands)
+                adopt.invoke(mid)?.let { product = it; variants = cands.filter { c -> c !== mid }; pickNote = GenericVariants.note(cands) }
+            }
+        }
+        // automatycznie wybrany wariant z bazy społeczności: pokaż pozostałe warianty tej nazwy do zamiany jednym stuknięciem
+        product?.let { chosen ->
+            if (variants.isEmpty() && siblings != null && chosen.source == ProductSource.OFF && !chosen.confirmed) {
+                val sibs = siblings.invoke(p.name).filter { it.source == ProductSource.OFF }
+                if (sibs.size >= 2 && GenericVariants.sameProduct(sibs)) {
+                    val others = sibs.filter { s -> !(s.barcode != null && s.barcode == chosen.barcode) }
+                    if (others.size < sibs.size) { variants = others; pickNote = GenericVariants.note(sibs) }
+                }
+            }
+        }
+        val resolved = if (hasMeasure && product != null) QuantityResolver.grams(q, product!!, p.cup) else null
+        val grams = when { noAmount -> null; hasMeasure -> resolved?.grams; else -> line?.grams ?: p.grams }
         val opt = p.optional
+        val prod = product
         return when {
-            product != null -> {
-                val st = when { product.source == ProductSource.AI_ESTIMATE -> LineStatus.AI_ESTIMATE; !product.confirmed -> LineStatus.UNCONFIRMED; else -> LineStatus.MATCHED }
+            prod != null -> {
+                val st = when { prod.source == ProductSource.AI_ESTIMATE -> LineStatus.AI_ESTIMATE; !prod.confirmed -> LineStatus.UNCONFIRMED; else -> LineStatus.MATCHED }
                 when {
-                    noAmount -> MatchedLine(p.name, null, product, LineStatus.NO_AMOUNT, "brak ilości w tekście — uzupełnij gramy (produkt: ${product.displayName})", optional = opt)
-                    resolved != null && resolved.warn -> MatchedLine(p.name, grams, product, if (st == LineStatus.MATCHED) LineStatus.APPROX else st, resolved.note, optional = opt)
-                    resolved != null -> MatchedLine(p.name, grams, product, st, resolved.note, optional = opt)
-                    else -> MatchedLine(p.name, grams, product, st, null, optional = opt)
+                    noAmount -> MatchedLine(p.name, null, prod, LineStatus.NO_AMOUNT, "brak ilości w tekście — uzupełnij gramy (produkt: ${prod.displayName})", optional = opt, variants = variants)
+                    resolved != null && resolved.warn -> MatchedLine(p.name, grams, prod, if (st == LineStatus.MATCHED) LineStatus.APPROX else st, listOfNotNull(pickNote, resolved.note).joinToString("; "), optional = opt, variants = variants)
+                    resolved != null -> MatchedLine(p.name, grams, prod, st, listOfNotNull(pickNote, resolved.note).joinToString("; ").ifEmpty { null }, optional = opt, variants = variants)
+                    else -> MatchedLine(p.name, grams, prod, st, pickNote, optional = opt, variants = variants)
                 }
             }
             r is ToolResult.NeedPieceWeight -> MatchedLine(p.name, null, r.product, LineStatus.NO_AMOUNT, "podano sztuki, a nie znam wagi sztuki — wpisz gramy", optional = opt)
@@ -221,13 +263,19 @@ class RecipeImportService(private val llm: KitchenLlm?, private val matcher: Ing
         val system = if (foreign) RecipePrompts.SYSTEM_FOREIGN else RecipePrompts.SYSTEM
         var reason = "nieznany błąd"
         repeat(2) { attempt ->
-            val raw = model.complete(system, RecipePrompts.user(cleaned.text)).getOrElse {
+            val raw = model.completeFor(com.bioos.data.kitchen.LlmTask.RECIPE, system, RecipePrompts.user(cleaned.text), RecipePrompts.SCHEMA).getOrElse {
                 return RecipeImportResult.Failed("Połączenie z AI nie powiodło się (${it.message ?: "błąd"}). Spróbuj ponownie.")
             }
             when (val p = RecipeParser.parse(raw, options.cup, foreign)) {
                 is RecipeParse.Ok -> {
-                    val recipe = p.recipe.copy(portions = RecipeText.portionsFrom(cleaned.text) ?: p.recipe.portions, source = sourceUrl ?: cleaned.sourceUrl, language = lang, originalText = if (foreign) cleaned.text else null)
-                    return RecipeImportResult.Draft(RecipeDraft(recipe, recipe.ingredients.map { matcher.match(it) }, via))
+                    // pokrycie w tekście (kod, niezależnie od modelu): składnik bez fragmentu w źródle jest odrzucany i pokazany użytkownikowi
+                    val cov = SourceCoverage.check(cleaned.text, p.recipe.ingredients, checkNames = !foreign)
+                    if (cov.kept.isEmpty()) { reason = "żaden składnik zwrócony przez model nie występuje w tekście"; return@repeat }
+                    val recipe = p.recipe.copy(
+                        ingredients = cov.kept, portions = RecipeText.portionsFrom(cleaned.text) ?: p.recipe.portions, source = sourceUrl ?: cleaned.sourceUrl,
+                        language = lang, originalText = if (foreign) cleaned.text else null
+                    )
+                    return RecipeImportResult.Draft(RecipeDraft(recipe, recipe.ingredients.map { matcher.match(it) }, via, cov.rejected))
                 }
                 is RecipeParse.Bad -> reason = p.reason
             }
