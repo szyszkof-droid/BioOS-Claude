@@ -28,8 +28,9 @@ class VoiceEngineTest {
         var starts = 0; var stops = 0
         var clip: AudioClip? = AudioClip(ByteArray(32_000), 16_000)
         var lastVad: VadParams? = null
-        override fun start(vad: VadParams, onEvent: (CaptureEvent) -> Unit): AudioLossReason? {
-            starts++; lastVad = vad
+        var lastSource: CaptureSource? = null
+        override fun start(vad: VadParams, source: CaptureSource, onEvent: (CaptureEvent) -> Unit): AudioLossReason? {
+            starts++; lastVad = vad; lastSource = source
             if (refuse != null) return refuse
             this.onEvent = onEvent; return null
         }
@@ -46,6 +47,7 @@ class VoiceEngineTest {
     }
 
     private class FakeHaptics : Haptics { var ticks = 0; override fun tick() { ticks++ } }
+    private class FakeClips : ClipSink { var saved = 0; var cleared = 0; override fun save(clip: AudioClip) { saved++ }; override fun clear() { cleared++ } }
 
     private class FakeStt(override val source: SttSource, var result: SttResult = SttResult.Ok("dodaj dwa jajka"), var delayMs: Long = 0) : SpeechToText {
         val seenVocabulary = mutableListOf<List<String>>(); var calls = 0
@@ -62,11 +64,11 @@ class VoiceEngineTest {
     }
 
     private class Rig(scope: TestScope, settings: VoiceSettings = VoiceSettings(), avail: SttAvailability = SttAvailability(true, true, true, true), vocabulary: List<String> = emptyList()) {
-        val capture = FakeCapture(); val speech = FakeSpeech(); val haptics = FakeHaptics()
+        val capture = FakeCapture(); val speech = FakeSpeech(); val haptics = FakeHaptics(); val clips = FakeClips()
         val gemini = FakeStt(SttSource.GEMINI); val groq = FakeStt(SttSource.GROQ_WHISPER); val brain = FakeBrain()
         var cfg = settings
         val router = SttRouter({ cfg }, { avail }, mapOf(SttSource.GEMINI to gemini, SttSource.GROQ_WHISPER to groq), { vocabulary })
-        val engine = PushToTalkEngine(scope, capture, speech, haptics, router, brain, { cfg }, { scope.currentTime })
+        val engine = PushToTalkEngine(scope, capture, speech, haptics, router, brain, { cfg }, { scope.currentTime }, clips)
         val phase get() = engine.state.value.phase
     }
 
@@ -158,7 +160,7 @@ class VoiceEngineTest {
         val r = Rig(this); r.gemini.result = SttResult.Ok("Dziękuję za oglądanie.")
         speakUtterance(r); advanceUntilIdle()
         assertEquals(VoicePhase.IDLE, r.phase); assertTrue(r.brain.heard.isEmpty())
-        assertTrue(r.engine.state.value.notice!!.text.contains("Nie rozpoznano mowy"))
+        assertTrue(r.engine.state.value.notice!!.text.contains("zwróciło pusty tekst"))
     }
 
     @Test fun `blad tury asystenta - komunikat, bez czytania`() = runTest {
@@ -263,5 +265,72 @@ class VoiceEngineTest {
         assertEquals("", SttWire.geminiText("""{"promptFeedback":{}}"""))
         assertNotNull(JSONObject(SttWire.geminiBody(AudioClip(ByteArray(2), 16_000), emptyList()).toString()))
         assertFalse(SttWire.geminiPrompt(emptyList()).contains("kcal"))
+    }
+
+    // ---------- diagnostyka mikrofonu ----------
+
+    @Test fun `VAD nie wykryl mowy - komunikat z poziomami dBFS, rozny od pustego wyniku rozpoznawania`() = runTest {
+        val r = Rig(this)
+        r.engine.onMicTap(); runCurrent()
+        r.capture.emit(CaptureEvent.NoSpeech(-61.0, -46.0, -70.0)); runCurrent()
+        val vad = r.engine.state.value.notice!!.text
+        assertTrue(vad, vad.startsWith("VAD nie wykrył mowy") && vad.contains("-61 dBFS") && vad.contains("próg VAD -46 dBFS") && vad.contains("szum tła -70 dBFS"))
+        val r2 = Rig(this); r2.gemini.result = SttResult.Ok("[cisza]")
+        speakUtterance(r2); advanceUntilIdle()
+        val empty = r2.engine.state.value.notice!!.text
+        assertTrue(empty, empty.contains("zwróciło pusty tekst") && !empty.contains("VAD nie wykrył"))
+        val r3 = Rig(this); r3.gemini.result = SttResult.Failed(SttFailure.AUTH, "Rozpoznawanie mowy: klucz API jest błędny.")
+        speakUtterance(r3); advanceUntilIdle()
+        val auth = r3.engine.state.value.notice!!
+        assertTrue(auth.isError && auth.text.contains("klucz API") && !auth.text.contains("VAD") && !auth.text.contains("pusty tekst"))
+    }
+
+    @Test fun `komunikat o bledzie znika przy kolejnej probie, takze gdy start jest odrzucony`() = runTest {
+        val r = Rig(this)
+        r.engine.onMicTap(); runCurrent(); r.capture.emit(CaptureEvent.NoSpeech(-80.0, -46.0, -85.0)); runCurrent()
+        assertNotNull(r.engine.state.value.notice)
+        r.engine.onMicTap(); runCurrent()
+        assertNull("nowa proba kasuje stary komunikat", r.engine.state.value.notice)
+        r.engine.onMicTap(); runCurrent()                                   // anulowanie
+        r.capture.refuse = AudioLossReason.MIC_TAKEN
+        r.engine.onMicTap(); runCurrent()
+        assertEquals("zamiast starego jest nowy powod odmowy", AudioLossReason.MIC_TAKEN.message, r.engine.state.value.notice?.text)
+    }
+
+    @Test fun `tryb diagnostyczny - pomiar na zywo i zapis nagrania, takze gdy nic nie wykryto`() = runTest {
+        val r = Rig(this, VoiceSettings(diagnostics = true))
+        r.engine.onMicTap(); runCurrent()
+        r.capture.emit(CaptureEvent.Meter(-52.0, -46.0, -63.0)); runCurrent()
+        assertEquals(LiveMeter(-52.0, -46.0, -63.0), r.engine.state.value.meter); assertFalse(r.engine.state.value.meter!!.aboveThreshold)
+        assertTrue(r.engine.state.value.meter!!.text().contains("-52 dBFS") && r.engine.state.value.meter!!.text().contains("-46 dBFS") && r.engine.state.value.meter!!.text().contains("-63 dBFS"))
+        r.capture.emit(CaptureEvent.NoSpeech(-55.0, -46.0, -63.0)); runCurrent()
+        assertEquals("nagranie bez wykrytej mowy zapisane do odsłuchu", 1, r.clips.saved); assertTrue(r.engine.state.value.clipSaved)
+        assertNull("po zakonczeniu nagrywania pomiaru nie ma", r.engine.state.value.meter)
+        val r2 = Rig(this, VoiceSettings(diagnostics = true)); speakUtterance(r2); advanceUntilIdle()
+        assertEquals("nagranie wypowiedzi tez", 1, r2.clips.saved)
+    }
+
+    @Test fun `bez trybu diagnostycznego nagrania nie sa zapisywane, a pomiar nie jest pokazywany`() = runTest {
+        val r = Rig(this)
+        r.engine.onMicTap(); runCurrent(); r.capture.emit(CaptureEvent.Meter(-30.0, -46.0, -60.0)); runCurrent()
+        assertNull(r.engine.state.value.meter)
+        r.capture.emit(CaptureEvent.NoSpeech(-55.0, -46.0, -63.0)); runCurrent()
+        assertEquals(0, r.clips.saved); assertFalse(r.engine.state.value.clipSaved)
+    }
+
+    @Test fun `zrodlo dzwieku i czulosc z ustawien trafiaja do przechwytywania, zamkniecie kasuje nagranie`() = runTest {
+        val r = Rig(this, VoiceSettings(audioSource = CaptureSource.MIC, sensitivity = 2.0))
+        r.engine.onMicTap(); runCurrent()
+        assertEquals(CaptureSource.MIC, r.capture.lastSource)
+        assertEquals(VadParams.forSettings(700, 2.0).minRms, r.capture.lastVad!!.minRms, 1e-9)
+        r.engine.release(); runCurrent()
+        assertEquals(1, r.clips.cleared)
+    }
+
+    @Test fun `sondowanie mikrofonu - przeszkody wymienione, a brak przeszkod bez ostrzezenia`() {
+        val ok = MicProbeInfo(true, "normalny", 0, false, listOf("mikrofon telefonu"))
+        assertTrue(ok.problems.isEmpty()); assertTrue(ok.text().contains("Uprawnienie: jest"))
+        val bad = MicProbeInfo(false, "rozmowa telefoniczna", 2, true, emptyList())
+        assertEquals(4, bad.problems.size); assertTrue(bad.text().contains("Możliwe przeszkody") && bad.text().contains("BRAK"))
     }
 }

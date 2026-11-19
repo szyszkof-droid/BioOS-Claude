@@ -160,6 +160,17 @@ fun VoiceIndicator(voice: VoiceUi) {
             st.lastTranscript?.let { Text("Rozpoznano: „$it”", style = MaterialTheme.typography.bodySmall) }
             st.notice?.let { Text(it.text, style = MaterialTheme.typography.bodyMedium, color = if (it.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) }
             st.latency?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            // tryb diagnostyczny: poziom na żywo (dBFS), próg VAD i szum tła; po nagraniu — odsłuch
+            st.meter?.let { m ->
+                Text(m.text(), style = MaterialTheme.typography.bodySmall, color = if (m.aboveThreshold) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                // pasek od −90 do 0 dBFS; poziom powyżej progu VAD = mowa
+                LinearProgressIndicator(progress = { ((m.levelDb + 90.0) / 90.0).coerceIn(0.0, 1.0).toFloat() }, modifier = Modifier.fillMaxWidth().heightIn(min = 4.dp))
+            }
+            if (st.clipSaved) {
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                val app = ctx.applicationContext as BioOsApp
+                androidx.compose.material3.OutlinedButton(onClick = { if (!app.lastClip.play()) voice.engine.let { } }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Odtwórz ostatnie nagranie (diagnostyka)") }
+            }
         }
     }
 }

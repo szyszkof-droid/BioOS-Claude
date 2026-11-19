@@ -50,7 +50,11 @@ data class VoiceUiState(
     val lastTranscript: String? = null,
     val latency: LatencyReport? = null,
     /** Jak głośno jest teraz (0–1) — do wskaźnika na ekranie. */
-    val level: Float = 0f
+    val level: Float = 0f,
+    /** Tryb diagnostyczny: poziom, próg VAD i szum w dBFS na żywo; null poza trybem diagnostycznym albo bez nagrywania. */
+    val meter: LiveMeter? = null,
+    /** Ostatnie nagranie jest zapisane do odsłuchu (tryb diagnostyczny). */
+    val clipSaved: Boolean = false
 )
 
 // ---------- porty (implementacje Androida/sieci wstrzykiwane; w testach atrapy) ----------
@@ -58,17 +62,20 @@ data class VoiceUiState(
 sealed interface CaptureEvent {
     data object SpeechStarted : CaptureEvent
     data class SpeechEnded(val reason: EndReason) : CaptureEvent
-    data object NoSpeech : CaptureEvent
+    /** Nie wykryto mowy: [peakDb] = najgłośniejsza ramka, [thresholdDb] = próg VAD, [noiseDb] = szum tła (wszystko w dBFS). */
+    data class NoSpeech(val peakDb: Double, val thresholdDb: Double, val noiseDb: Double) : CaptureEvent
     data class Lost(val reason: AudioLossReason) : CaptureEvent
     data class Level(val level: Float) : CaptureEvent
+    /** Pomiar na żywo (tryb diagnostyczny): poziom bieżącej ramki, próg VAD i szum tła w dBFS. */
+    data class Meter(val levelDb: Double, val thresholdDb: Double, val noiseDb: Double) : CaptureEvent
 }
 
 interface MicCapture {
     /** Włącza mikrofon i nagrywa do końca wypowiedzi; zdarzenia z dowolnego wątku. @return null = start OK, inaczej powód odmowy (mikrofon zajęty, brak zgody, trwa rozmowa). */
-    fun start(vad: VadParams, onEvent: (CaptureEvent) -> Unit): AudioLossReason?
+    fun start(vad: VadParams, source: CaptureSource, onEvent: (CaptureEvent) -> Unit): AudioLossReason?
     /** Wyłącza mikrofon i zwalnia zasoby (idempotentne). */
     fun stop()
-    /** Nagranie ostatniej wypowiedzi (po [CaptureEvent.SpeechEnded]) albo null. Dźwięk żyje tylko w pamięci. */
+    /** Nagranie ostatniej wypowiedzi (po [CaptureEvent.SpeechEnded] albo [CaptureEvent.NoSpeech] — wtedy całe nagranie, do diagnozy) albo null. Dźwięk żyje tylko w pamięci. */
     fun takeClip(): AudioClip?
 }
 
@@ -78,6 +85,18 @@ interface SpeechOutput {
 }
 
 interface Haptics { fun tick() }
+
+/** Zapis ostatniego nagrania do pliku w pamięci podręcznej (tylko w trybie diagnostycznym; do odsłuchu, kasowane po zamknięciu). */
+interface ClipSink {
+    fun save(clip: AudioClip)
+    fun clear()
+}
+
+/** Pomiar na żywo (dBFS) pokazywany w trybie diagnostycznym. */
+data class LiveMeter(val levelDb: Double, val thresholdDb: Double, val noiseDb: Double) {
+    val aboveThreshold: Boolean get() = levelDb >= thresholdDb
+    fun text(): String = "poziom ${levelDb.toInt()} dBFS • próg VAD ${thresholdDb.toInt()} dBFS • szum tła ${noiseDb.toInt()} dBFS"
+}
 
 /** Przekazuje transkrypt do KitchenBrain (te same narzędzia i to samo potwierdzenie zapisu) i zwraca krótki tekst do przeczytania. */
 interface VoiceBrainPort {
@@ -120,7 +139,8 @@ class PushToTalkEngine(
     private val router: SttRouter,
     private val brain: VoiceBrainPort,
     private val settings: () -> VoiceSettings,
-    private val nowMs: () -> Long
+    private val nowMs: () -> Long,
+    private val clips: ClipSink? = null
 ) : VoiceEngine {
     private val _state = MutableStateFlow(VoiceUiState())
     override val state: StateFlow<VoiceUiState> = _state.asStateFlow()
@@ -137,7 +157,7 @@ class PushToTalkEngine(
 
     override fun onMicTap() = post(VoiceEvent.Tap)
     override fun stop(reason: AudioLossReason) = post(VoiceEvent.AudioLost(reason))
-    override fun release() { post(VoiceEvent.Cancel); work?.cancel() }
+    override fun release() { post(VoiceEvent.Cancel); work?.cancel(); clips?.clear() }
 
     private fun post(e: VoiceEvent) { scope.launch { enqueue(e) } }
 
@@ -155,8 +175,9 @@ class PushToTalkEngine(
         _state.update {
             var s = it.copy(phase = step.phase)
             if (e is VoiceEvent.Transcript) s = s.copy(lastTranscript = e.text)
-            if (step.phase == VoicePhase.LISTENING && before == VoicePhase.IDLE) s = s.copy(notice = null, latency = null, lastTranscript = null)
-            if (step.phase == VoicePhase.IDLE) s = s.copy(level = 0f)
+            // kolejna próba: komunikat o poprzednim błędzie znika
+            if (step.phase == VoicePhase.LISTENING && before == VoicePhase.IDLE) s = s.copy(notice = null, latency = null, lastTranscript = null, meter = null, clipSaved = false)
+            if (step.phase == VoicePhase.IDLE) s = s.copy(level = 0f, meter = null)
             s
         }
         step.effects.forEach { run(it) }
@@ -167,8 +188,9 @@ class PushToTalkEngine(
             VoiceEffect.StartCapture -> {
                 generation++
                 val gen = generation
-                val vad = VadParams(silenceMs = VadParams.clampSilence(settings().silenceMs))
-                val refused = capture.start(vad) { ev -> scope.launch { if (gen == generation) onCapture(ev) } }
+                _state.update { it.copy(notice = null) }   // nowa próba kasuje stary komunikat także, gdy start zostanie odrzucony
+                val vad = VadParams.forSettings(settings().silenceMs, settings().sensitivity)
+                val refused = capture.start(vad, settings().audioSource) { ev -> scope.launch { if (gen == generation) onCapture(ev) } }
                 if (refused != null) enqueue(VoiceEvent.AudioLost(refused))
             }
             VoiceEffect.StopCapture -> capture.stop()
@@ -178,6 +200,7 @@ class PushToTalkEngine(
                 work?.cancel()
                 work = scope.launch {
                     val clip = capture.takeClip()
+                    if (clip != null && settings().diagnostics) saveClip(clip)
                     if (clip == null) { if (gen == generation) enqueue(VoiceEvent.TranscriptFailed("Nie udało się odczytać nagrania. Spróbuj jeszcze raz.")); return@launch }
                     val t0 = nowMs()
                     val routed = router.transcribe(clip)
@@ -223,10 +246,19 @@ class PushToTalkEngine(
         when (ev) {
             CaptureEvent.SpeechStarted -> enqueue(VoiceEvent.SpeechStarted)
             is CaptureEvent.SpeechEnded -> enqueue(VoiceEvent.SpeechEnded)
-            CaptureEvent.NoSpeech -> enqueue(VoiceEvent.NoSpeech)
+            is CaptureEvent.NoSpeech -> {
+                if (settings().diagnostics) capture.takeClip()?.let { saveClip(it) }
+                enqueue(VoiceEvent.NoSpeech(" (najgłośniej ${ev.peakDb.toInt()} dBFS, próg VAD ${ev.thresholdDb.toInt()} dBFS, szum tła ${ev.noiseDb.toInt()} dBFS)"))
+            }
+            is CaptureEvent.Meter -> if (settings().diagnostics) _state.update { it.copy(meter = LiveMeter(ev.levelDb, ev.thresholdDb, ev.noiseDb)) }
             is CaptureEvent.Lost -> enqueue(VoiceEvent.AudioLost(ev.reason))
             is CaptureEvent.Level -> _state.update { it.copy(level = ev.level) }
         }
+    }
+
+    private fun saveClip(clip: AudioClip) {
+        val sink = clips ?: return
+        runCatching { sink.save(clip) }.onSuccess { _state.update { it.copy(clipSaved = true) } }
     }
 
     private fun finishLatency(firstAudioAt: Long?) {

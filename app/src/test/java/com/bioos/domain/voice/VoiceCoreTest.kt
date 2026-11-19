@@ -39,7 +39,7 @@ class VoiceCoreTest {
     }
 
     @Test fun `brak mowy, pusty transkrypt i blad rozpoznawania wracaja do spoczynku z komunikatem`() {
-        val noSpeech = step(VoicePhase.LISTENING, VoiceEvent.NoSpeech)
+        val noSpeech = step(VoicePhase.LISTENING, VoiceEvent.NoSpeech())
         assertEquals(VoicePhase.IDLE, noSpeech.phase); assertTrue(noSpeech.effects.first() == VoiceEffect.StopCapture)
         assertTrue(noSpeech.effects.any { it is VoiceEffect.Notify && !it.isError })
         assertTrue(step(VoicePhase.TRANSCRIBING, VoiceEvent.TranscriptEmpty).effects.single() is VoiceEffect.Notify)
@@ -211,5 +211,39 @@ class VoiceCoreTest {
         assertEquals(16_000, le(24)); assertEquals(32_000, le(28)); assertEquals(pcm.size, le(40)); assertEquals(36 + pcm.size, le(4))
         assertEquals(pcm.toList(), wav.copyOfRange(44, wav.size).toList())
         assertEquals(100L, AudioClip(ByteArray(3200), 16_000).durationMs)
+    }
+
+    // ---------- czułość, dBFS ----------
+
+    @Test fun `dBFS - pelna skala 0, polowa amplitudy minus 6, cisza ograniczona`() {
+        assertEquals(0.0, VadParams.dbfs(32768.0), 1e-9); assertEquals(-6.02, VadParams.dbfs(16384.0), 0.01)
+        assertEquals(-120.0, VadParams.dbfs(0.0), 0.0); assertEquals(-120.0, VadParams.dbfs(1e-9), 0.0)
+    }
+
+    @Test fun `cicha mowa telefonu z przyciszonym wejsciem jest wykrywana przy czulosci domyslnej, a nie przy zbyt niskiej`() {
+        // amplituda 280 = rms ok. 198 = ok. −44,3 dBFS: typowo cichy mikrofon VOICE_RECOGNITION
+        fun started(sens: Double): Boolean {
+            val d = EndpointDetector(VadParams.forSettings(700, sens))
+            d.run(30.0, 10)
+            var s = false; repeat(25) { if (d.feed(frame(280.0)) == VadEvent.SpeechStarted) s = true }
+            return s
+        }
+        assertTrue("domyslna czulosc 1,0", started(1.0)); assertTrue("wysoka czulosc", started(2.0)); assertFalse("zbyt niska czulosc 0,5 tego nie slyszy", started(0.5))
+        assertEquals(1.0, VadParams.clampSensitivity(Double.NaN), 0.0); assertEquals(VadParams.MAX_SENSITIVITY, VadParams.clampSensitivity(99.0), 0.0)
+        assertTrue(VadParams.forSettings(700, 4.0).minRms < VadParams.forSettings(700, 1.0).minRms)
+    }
+
+    @Test fun `najglosniejsza ramka jest zapamietana do komunikatu o braku mowy`() {
+        val d = EndpointDetector(VadParams())
+        d.run(40.0, 20); d.feed(frame(120.0))
+        assertEquals(120.0 / Math.sqrt(2.0), d.peakRms, 1.5)
+    }
+
+    @Test fun `komunikaty - brak mowy z VAD i pusty wynik rozpoznawania to dwa rozne teksty`() {
+        val vad = (step(VoicePhase.LISTENING, VoiceEvent.NoSpeech(" (najgłośniej -60 dBFS)")).effects.last() as VoiceEffect.Notify).message
+        val empty = (step(VoicePhase.TRANSCRIBING, VoiceEvent.TranscriptEmpty).effects.single() as VoiceEffect.Notify).message
+        assertTrue(vad.startsWith("VAD nie wykrył mowy (najgłośniej -60 dBFS)")); assertTrue(empty.startsWith("Rozpoznawanie mowy zwróciło pusty tekst"))
+        assertTrue(vad != empty)
+        assertEquals(CaptureSource.entries.size, 3); assertEquals(CaptureSource.VOICE_RECOGNITION, VoiceSettings().audioSource); assertEquals(1.0, VoiceSettings().sensitivity, 0.0)
     }
 }

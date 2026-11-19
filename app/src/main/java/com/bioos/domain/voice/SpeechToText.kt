@@ -26,6 +26,13 @@ interface SpeechToText {
     suspend fun transcribe(clip: AudioClip, vocabulary: List<String>): SttResult
 }
 
+/** Źródło dźwięku z mikrofonu (AudioSource): różne źródła mają różną obróbkę systemową (filtr szumu, wzmocnienie) — na części telefonów jedno z nich jest zbyt ciche. */
+enum class CaptureSource(val label: String) {
+    VOICE_RECOGNITION("VOICE_RECOGNITION (do rozpoznawania mowy)"),
+    MIC("MIC (zwykły mikrofon)"),
+    UNPROCESSED("UNPROCESSED (bez obróbki systemu)")
+}
+
 /** Ustawienia głosu (Ustawienia → Głos). Pola z nazwami modeli są puste, dopóki użytkownik ich nie poda. */
 data class VoiceSettings(
     val sttSource: SttSource = SttSource.GEMINI,
@@ -39,7 +46,11 @@ data class VoiceSettings(
     /** Tryb diagnostyczny: pomiar czasu od końca wypowiedzi do pierwszego dźwięku odpowiedzi. */
     val diagnostics: Boolean = false,
     /** Użytkownik raz potwierdził, że dźwięk idzie do dostawcy AI. */
-    val consentGiven: Boolean = false
+    val consentGiven: Boolean = false,
+    /** Źródło dźwięku (diagnostyka: gdy VAD nie wykrywa mowy, spróbuj innego). */
+    val audioSource: CaptureSource = CaptureSource.VOICE_RECOGNITION,
+    /** Czułość wykrywania mowy (mnożnik, 1,0 = domyślna; patrz [VadParams.forSettings]). */
+    val sensitivity: Double = 1.0
 )
 
 /** Co jest skonfigurowane do rozpoznawania mowy (bez ujawniania kluczy). */

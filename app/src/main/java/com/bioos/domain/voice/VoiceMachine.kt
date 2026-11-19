@@ -36,8 +36,8 @@ sealed interface VoiceEvent {
     data object SpeechStarted : VoiceEvent
     /** Koniec wypowiedzi (cisza albo limit długości) — nagranie gotowe do wysłania. */
     data object SpeechEnded : VoiceEvent
-    /** Nie padło żadne słowo w limicie czasu. */
-    data object NoSpeech : VoiceEvent
+    /** Nie padło żadne słowo w limicie czasu (VAD nie wykrył mowy); [detail] = poziomy z nagrania (dBFS) do komunikatu. */
+    data class NoSpeech(val detail: String = "") : VoiceEvent
     data class Transcript(val text: String) : VoiceEvent
     /** Rozpoznawanie zwróciło pustkę (cisza, szum). */
     data object TranscriptEmpty : VoiceEvent
@@ -68,6 +68,12 @@ sealed interface VoiceEffect {
 
 data class VoiceStep(val phase: VoicePhase, val effects: List<VoiceEffect> = emptyList())
 
+/** Rozróżnione komunikaty: „VAD nie wykrył mowy” (mikrofon/próg) ≠ „rozpoznawanie zwróciło pusty tekst” (dostawca) ≠ błąd sieci/klucza (osobny tekst z klasyfikatora błędów). */
+object Messages {
+    fun vadNoSpeech(detail: String) = "VAD nie wykrył mowy$detail. Dotknij mikrofon i powiedz polecenie; jeśli to się powtarza, zwiększ czułość albo zmień źródło dźwięku w Ustawieniach → Głos (tryb diagnostyczny pokazuje poziom na żywo i pozwala odsłuchać nagranie)."
+    const val EMPTY_TRANSCRIPT = "Rozpoznawanie mowy zwróciło pusty tekst — nagranie było, ale dostawca nic nie rozpoznał. Spróbuj mówić głośniej i bliżej albo zmień źródło rozpoznawania w Ustawieniach → Głos."
+}
+
 object VoiceMachine {
     fun reduce(phase: VoicePhase, event: VoiceEvent): VoiceStep {
         // zdarzenia „twarde” działają w każdej fazie
@@ -83,7 +89,7 @@ object VoiceMachine {
             }
             VoicePhase.LISTENING -> when (event) {
                 VoiceEvent.SpeechStarted -> VoiceStep(VoicePhase.CAPTURING)
-                VoiceEvent.NoSpeech -> VoiceStep(VoicePhase.IDLE, listOf(VoiceEffect.StopCapture, VoiceEffect.Notify("Nie usłyszano mowy. Dotknij mikrofon i powiedz, co dodajesz.", false)))
+                is VoiceEvent.NoSpeech -> VoiceStep(VoicePhase.IDLE, listOf(VoiceEffect.StopCapture, VoiceEffect.Notify(Messages.vadNoSpeech(event.detail), false)))
                 VoiceEvent.Tap -> VoiceStep(VoicePhase.IDLE, listOf(VoiceEffect.StopCapture))
                 else -> VoiceStep(phase)
             }
@@ -95,10 +101,10 @@ object VoiceMachine {
             VoicePhase.TRANSCRIBING -> when (event) {
                 is VoiceEvent.Transcript -> {
                     val t = event.text.trim()
-                    if (t.isEmpty()) VoiceStep(VoicePhase.IDLE, listOf(VoiceEffect.Notify("Nie rozpoznano mowy. Spróbuj jeszcze raz, bliżej mikrofonu.", false)))
+                    if (t.isEmpty()) VoiceStep(VoicePhase.IDLE, listOf(VoiceEffect.Notify(Messages.EMPTY_TRANSCRIPT, false)))
                     else VoiceStep(VoicePhase.THINKING, listOf(VoiceEffect.SendToBrain(t)))
                 }
-                VoiceEvent.TranscriptEmpty -> VoiceStep(VoicePhase.IDLE, listOf(VoiceEffect.Notify("Nie rozpoznano mowy. Spróbuj jeszcze raz, bliżej mikrofonu.", false)))
+                VoiceEvent.TranscriptEmpty -> VoiceStep(VoicePhase.IDLE, listOf(VoiceEffect.Notify(Messages.EMPTY_TRANSCRIPT, false)))
                 is VoiceEvent.TranscriptFailed -> VoiceStep(VoicePhase.IDLE, listOf(VoiceEffect.Notify(event.message, true)))
                 VoiceEvent.Tap -> VoiceStep(VoicePhase.IDLE, listOf(VoiceEffect.CancelWork))
                 else -> VoiceStep(phase)

@@ -4,6 +4,9 @@ import android.content.Context
 import com.bioos.core.config.AiProvider
 import com.bioos.core.config.ConfigRepository
 import com.bioos.domain.voice.BrainReply
+import com.bioos.domain.voice.CaptureSource
+import com.bioos.domain.voice.ClipSink
+import com.bioos.domain.voice.AudioClip
 import com.bioos.domain.voice.Haptics
 import com.bioos.domain.voice.SpeechOutput
 import com.bioos.domain.voice.SttAvailability
@@ -28,15 +31,17 @@ class VoiceSettingsStore(context: Context) {
         silenceMs = VadParams.clampSilence(prefs.getInt("silence_ms", VadParams.DEFAULT_SILENCE_MS)),
         speakReplies = prefs.getBoolean("speak_replies", true),
         diagnostics = prefs.getBoolean("diagnostics", false),
-        consentGiven = prefs.getBoolean("consent_given", false)
+        consentGiven = prefs.getBoolean("consent_given", false),
+        audioSource = runCatching { CaptureSource.valueOf(prefs.getString("audio_source", null) ?: "") }.getOrDefault(CaptureSource.VOICE_RECOGNITION),
+        sensitivity = VadParams.clampSensitivity(prefs.getFloat("sensitivity", 1.0f).toDouble())
     )
 
     fun update(s: VoiceSettings) {
-        val c = s.copy(geminiSttModel = s.geminiSttModel.trim(), groqSttModel = s.groqSttModel.trim(), silenceMs = VadParams.clampSilence(s.silenceMs))
+        val c = s.copy(geminiSttModel = s.geminiSttModel.trim(), groqSttModel = s.groqSttModel.trim(), silenceMs = VadParams.clampSilence(s.silenceMs), sensitivity = VadParams.clampSensitivity(s.sensitivity))
         prefs.edit()
             .putString("stt_source", c.sttSource.name).putString("stt_gemini_model", c.geminiSttModel).putString("stt_groq_model", c.groqSttModel)
             .putInt("silence_ms", c.silenceMs).putBoolean("speak_replies", c.speakReplies).putBoolean("diagnostics", c.diagnostics)
-            .putBoolean("consent_given", c.consentGiven).apply()
+            .putBoolean("consent_given", c.consentGiven).putString("audio_source", c.audioSource.name).putFloat("sensitivity", VadParams.clampSensitivity(c.sensitivity).toFloat()).apply()
         _state.value = c
     }
 

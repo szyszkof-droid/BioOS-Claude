@@ -19,6 +19,7 @@ import android.os.Looper
 import androidx.core.content.ContextCompat
 import com.bioos.domain.voice.AudioClip
 import com.bioos.domain.voice.AudioLossReason
+import com.bioos.domain.voice.CaptureSource
 import com.bioos.domain.voice.CaptureEvent
 import com.bioos.domain.voice.EndpointDetector
 import com.bioos.domain.voice.MicCapture
@@ -47,7 +48,7 @@ class AudioRecordCapture(private val context: Context) : MicCapture {
     private var lossSent = AtomicBoolean(false)
 
     @SuppressLint("MissingPermission")
-    override fun start(vad: VadParams, onEvent: (CaptureEvent) -> Unit): AudioLossReason? {
+    override fun start(vad: VadParams, source: CaptureSource, onEvent: (CaptureEvent) -> Unit): AudioLossReason? {
         if (running.get()) stop()
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return AudioLossReason.NO_PERMISSION
         if (audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_IN_COMMUNICATION || audio.mode == AudioManager.MODE_RINGTONE) return AudioLossReason.PHONE_CALL
@@ -55,10 +56,18 @@ class AudioRecordCapture(private val context: Context) : MicCapture {
         val minBuf = AudioRecord.getMinBufferSize(vad.sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (minBuf <= 0) return AudioLossReason.MIC_TAKEN
         val frame = vad.sampleRate / 50 // 20 ms
-        val rec = try {
-            AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, vad.sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, frame * 2 * 8))
-        } catch (e: Exception) { return AudioLossReason.MIC_TAKEN }
-        if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); return AudioLossReason.MIC_TAKEN }
+        val bufSize = maxOf(minBuf, frame * 2 * 8)
+        fun open(src: Int): AudioRecord? = try {
+            val r = AudioRecord(src, vad.sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, bufSize)
+            if (r.state == AudioRecord.STATE_INITIALIZED) r else { r.release(); null }
+        } catch (e: Exception) { null }
+        val wanted = when (source) {
+            CaptureSource.VOICE_RECOGNITION -> MediaRecorder.AudioSource.VOICE_RECOGNITION
+            CaptureSource.MIC -> MediaRecorder.AudioSource.MIC
+            CaptureSource.UNPROCESSED -> MediaRecorder.AudioSource.UNPROCESSED
+        }
+        // wybrane źródło niedostępne na tym telefonie (np. UNPROCESSED): zwykły MIC; dopiero gdy i on zawiedzie — mikrofon zajęty
+        val rec = open(wanted) ?: (if (wanted != MediaRecorder.AudioSource.MIC) open(MediaRecorder.AudioSource.MIC) else null) ?: return AudioLossReason.MIC_TAKEN
 
         lossSent.set(false); clip = null
         // fokus audio: połączenie albo inna aplikacja przejmująca dźwięk kończy rozmowę (bez zagłuszania innych na stałe)
@@ -100,6 +109,8 @@ class AudioRecordCapture(private val context: Context) : MicCapture {
         // utrzymujemy cały przebieg od dotknięcia (z początkiem mowy z zapasem); limit pamięci = maksymalna wypowiedź + oczekiwanie
         val limitBytes = (vad.noSpeechTimeoutMs + vad.maxUtteranceMs + 2_000) / 1000 * vad.sampleRate * 2
         var zeroReads = 0
+        var meterAccMs = 0.0
+        val frameMs = frame * 1000.0 / vad.sampleRate
         try {
             while (running.get()) {
                 val n = rec.read(buf, 0, buf.size)
@@ -108,8 +119,15 @@ class AudioRecordCapture(private val context: Context) : MicCapture {
                 zeroReads = 0
                 for (i in 0 until n) { all.write(buf[i].toInt() and 0xFF); all.write((buf[i].toInt() shr 8) and 0xFF) }
                 if (all.size() > limitBytes) { lose(AudioLossReason.READ_ERROR, onEvent); return }
-                onEvent(CaptureEvent.Level((EndpointDetector.rms(buf, n) / 6000.0).coerceIn(0.0, 1.0).toFloat()))
-                when (val e = det.feed(buf, n)) {
+                val frameRms = EndpointDetector.rms(buf, n)
+                onEvent(CaptureEvent.Level((frameRms / 6000.0).coerceIn(0.0, 1.0).toFloat()))
+                val ev0 = det.feed(buf, n)
+                meterAccMs += frameMs
+                if (meterAccMs >= 100.0) {   // pomiar na żywo (dBFS) ok. 10 razy na sekundę — pokazywany tylko w trybie diagnostycznym
+                    meterAccMs = 0.0
+                    onEvent(CaptureEvent.Meter(VadParams.dbfs(frameRms), VadParams.dbfs(det.threshold), VadParams.dbfs(det.noise)))
+                }
+                when (val e = ev0) {
                     VadEvent.None -> Unit
                     VadEvent.SpeechStarted -> onEvent(CaptureEvent.SpeechStarted)
                     is VadEvent.SpeechEnded -> {
@@ -118,7 +136,13 @@ class AudioRecordCapture(private val context: Context) : MicCapture {
                         onEvent(CaptureEvent.SpeechEnded(e.reason))
                         return
                     }
-                    VadEvent.NoSpeech -> { running.set(false); onEvent(CaptureEvent.NoSpeech); return }
+                    VadEvent.NoSpeech -> {
+                        // całe nagranie zostaje do diagnozy (odsłuch w trybie diagnostycznym): co faktycznie słyszał mikrofon
+                        clip = AudioClip(all.toByteArray(), vad.sampleRate)
+                        running.set(false)
+                        onEvent(CaptureEvent.NoSpeech(VadParams.dbfs(det.peakRms), VadParams.dbfs(det.threshold), VadParams.dbfs(det.noise)))
+                        return
+                    }
                 }
             }
         } catch (e: Exception) {

@@ -98,3 +98,21 @@ object SttVocabulary {
         if (terms.isEmpty()) "Dodaj składniki: jajka, twaróg półtłusty, płatki owsiane, mleko 2%, masło orzechowe, pierś z kurczaka, ryż basmati."
         else "Dodaj składniki: " + terms.joinToString(", ") + "."
 }
+
+/** Stan mikrofonu z systemu (bez nagrywania) do panelu diagnostycznego i opisu możliwych przyczyn braku wykrycia mowy. */
+data class MicProbeInfo(val permissionGranted: Boolean, val audioMode: String, val activeRecordings: Int, val micMuted: Boolean, val inputs: List<String>) {
+    /** Czy coś już teraz blokuje albo utrudnia nagrywanie (uprawnienie, rozmowa, wyciszenie). */
+    val problems: List<String>
+        get() = buildList {
+            if (!permissionGranted) add("brak zgody na mikrofon (Ustawienia → Aplikacje → BioOS → Uprawnienia)")
+            if (audioMode.startsWith("rozmowa") || audioMode.startsWith("dzwonek") || audioMode.startsWith("komunikator")) add("trwa rozmowa lub dzwoni telefon (tryb dźwięku: $audioMode)")
+            if (micMuted) add("mikrofon jest wyciszony w systemie")
+            if (activeRecordings > 0) add("w systemie jest już $activeRecordings aktywne nagrywanie (inna aplikacja lub asystent głosowy może zajmować mikrofon)")
+        }
+
+    fun text(): String = buildString {
+        append("Uprawnienie: ${if (permissionGranted) "jest" else "BRAK"} • tryb dźwięku: $audioMode • aktywne nagrywania: ${if (activeRecordings < 0) "nieznane" else activeRecordings.toString()}")
+        append(" • mikrofon wyciszony: ${if (micMuted) "TAK" else "nie"} • wejścia: ${inputs.ifEmpty { listOf("brak danych") }.joinToString()}")
+        if (problems.isNotEmpty()) append("\nMożliwe przeszkody: ${problems.joinToString("; ")}.")
+    }
+}

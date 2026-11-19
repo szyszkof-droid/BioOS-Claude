@@ -171,8 +171,12 @@ class BioOsApp : Application() {
                 override suspend fun handle(transcript: String) = controller.sendForVoice(transcript)
             },
             settings = { voiceSettings.state.value },
-            nowMs = { android.os.SystemClock.elapsedRealtime() }
+            nowMs = { android.os.SystemClock.elapsedRealtime() },
+            clips = lastClip
         )
+
+    /** Ostatnie nagranie do odsłuchu (tryb diagnostyczny); plik w pamięci podręcznej, kasowany przy zamknięciu ekranu rozmowy i przy starcie aplikacji. */
+    val lastClip: com.bioos.data.voice.LastClipStore by lazy { com.bioos.data.voice.LastClipStore(this) }
 
     // Kroki i synchronizacja posiłków żyją w procesie aplikacji — nie potrzebują serwisu pierwszoplanowego.
     private var stepManager: StepCounterManager? = null
