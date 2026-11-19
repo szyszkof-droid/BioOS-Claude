@@ -63,8 +63,8 @@ class PolishNormsTest {
             assertNotNull("$m $sex $age", t.entryFor(m, sex, age))
         }
         // źródło i tabela przy każdej normie
-        assertTrue(t.norms.all { it.ref.startsWith("Tabela ") && it.ref.contains("s. ") })
-        assertTrue(t.source.contains("Jarosz") && t.source.contains("2020") && t.source.contains("NIZP-PZH"))
+        assertTrue(t.norms.all { it.ref.startsWith("tab. ") && it.ref.contains("s. ") })
+        assertTrue(t.source.contains("wydanie 2024") && t.source.contains("Jarosz") && t.source.contains("2020") && t.source.contains("NIZP"))
         assertEquals(NormKind.AI, t.entryFor(Micro.POTASSIUM, Sex.MALE, 30)!!.kind); assertEquals(NormKind.RDA, t.entryFor(Micro.IRON, Sex.MALE, 30)!!.kind)
     }
 

@@ -555,7 +555,7 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
     opcjonalnie szyfrowany hasłem (PBKDF2-HMAC-SHA256 120 tys. iteracji + AES-256-GCM; hasła nie da się odzyskać). Import jest addytywny: nowe produkty dodaje, w istniejących uzupełnia tylko braki i lepsze źródła.
 
 35. Sumy mikro (Room v26: `nutrition_logs` i `saved_dishes` dostają `microExtra` [7 dodatkowych wartości], `microMissing` [klucze bez pełnych danych], `microAi` [klucze z szacunkiem AI]; stare wpisy: dodatkowe 7 = brak danych). Jedno źródło prawdy dla sum dnia = dziennik
-    (`LogMicroMapper` → `DayMicros`/`MicroReport`). Normy: `PolishNorms` (`domain/nutrition/MicroNorms.kt`) — liczby WYŁĄCZNIE z docs/normy-zywienia.pdf (Normy żywienia dla populacji Polski, NIZP-PZH 2020; tabele i strony przy każdej normie), dorośli 19+, RDA a gdy brak AI;
+    (`LogMicroMapper` → `DayMicros`/`MicroReport`). Normy: `PolishNorms` (`domain/nutrition/MicroNorms.kt`) — liczby WYŁĄCZNIE z plików źródłowych (od decyzji 49: wydanie 2024 główne, 2020 awaryjne; wydanie, tabela i strona przy każdej normie), dorośli 19+, RDA a gdy brak AI;
     normy osobno dla K i M, bez wyboru płci brak normy (decyzja 37); omega-3 bez normy (źródło nie podaje sumy w mg); ciąża/karmienie pominięte. Flaga „nisko od 3 dni”: każdy z 3 ostatnich pełnych dni < 70% normy (`LowIntakeParams`).
     `StarterRefresh`: po aktualizacji ponowny import bazy startowej USDA, jeśli była zaimportowana (idempotentny, znacznik wersji w SharedPreferences, brak sieci = ponowienie przy następnym starcie).
 
@@ -620,6 +620,11 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
     Podpowiedź słownikowa = nazwy produktów użytkownika z bazy (bez wartości); wynik czyszczony (`TranscriptCleanup`: opakowanie modelu, halucynacje Whispera na ciszy). Transkrypt idzie do TEGO SAMEGO `KitchenBrain` (`KitchenChatController.sendForVoice`): narzędzia, szkic i potwierdzenie zapisu bez zmian (do dziennika tylko „Potwierdź zapis”).
     Odpowiedź głosem: TTS telefonu (`VoiceCueHelper.speakReply`, polski głos), krótko (`SpokenReply`: bez bloku „Z aplikacji”, list i zdań z liczbami; propozycja przepisu = tylko nazwa), z możliwością przerwania. Tryb diagnostyczny mierzy czas od wykrytego końca wypowiedzi do pierwszego dźwięku (rozpoznanie / asystent / start głosu).
     Stary kod głosowy (SmartVoiceNote, BackgroundChatWake, LiveAssistant) nietknięty.
+
+49. Normy mikro — źródła i warstwowanie (weryfikacja: wszystkie 15 składników sprawdzone na OBRAZACH stron obu wydań; wartości dla dorosłych 19+ identyczne w 2020 i 2024, więc zmieniły się tylko cytowania). Główne źródło: *Normy żywienia dla populacji Polski*, NIZP PZH-PIB, wydanie 2024
+    (wg opisu na stronie PZH; plik `docs/normy-zywienia-2024.pdf` bez strony tytułowej), tabele zbiorcze: błonnik tab. 21 s. 447; wit. D i E tab. 23 s. 449; wit. C tab. 24 s. 450; foliany i B12 tab. 26 s. 452; Ca, P, Mg, Fe tab. 27 s. 453; Zn, Se tab. 28 s. 454; Na, K tab. 29 s. 455.
+    Awaryjne: wydanie 2020 (Jarosz i in.; strony jak w decyzji 35). `MicroNormTable.layered`: wartość z 2024 ma pierwszeństwo, dla grupy (składnik × płeć × wiek) bez wartości w 2024 bierzemy 2020; każdy `MicroNorm` ma `edition`, `ref` (tabela, strona) i `citation`.
+    Omega-3 w obu wydaniach: dorośli EPA+DHA 250 mg/dobę (AI) i ALA 0,5% E (AI); aplikacja nie ma normy na SUMĘ omega-3 w mg (bez zmian).
 
 ## ANDROID 16 (SDK 36) — przegląd zmian zachowania pod nasze funkcje
 - Alarmy: bez zmian względem 14/15 (zgoda „Alarmy i przypomnienia” domyślnie cofnięta; flow z `canScheduleExactAlarms`). Receiver alarmu tylko pokazuje powiadomienie

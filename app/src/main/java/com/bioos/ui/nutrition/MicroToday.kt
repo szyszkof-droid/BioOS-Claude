@@ -102,7 +102,7 @@ fun MicroTodayList(rows: List<MicroRow>, hasEntries: Boolean, sex: Sex?, highlig
                 r.low?.let { Text(lowText(it), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error) }
             }
             Text(
-                "Norma: ${PolishNorms.SOURCE_SHORT}, dorośli — RDA/AI wg tabel źródła. „niekompletne” = któryś produkt nie ma tej wartości (suma i % to dolna granica), " +
+                "Norma: ${PolishNorms.SOURCE}; dorośli, RDA albo AI wg tabel źródła (typ normy przy każdym składniku w README). „niekompletne” = któryś produkt nie ma tej wartości (suma i % to dolna granica), " +
                     "„!” = w sumie są szacunki AI. ${HighlightedMicros.DISCLAIMER}",
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
