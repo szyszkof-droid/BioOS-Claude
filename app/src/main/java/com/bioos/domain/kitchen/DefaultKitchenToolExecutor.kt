@@ -215,7 +215,9 @@ class DefaultKitchenToolExecutor(
         }
         val all = products()
         val draft = drafts.load()
-        when (val r = resolveWith(call.product, call.productId, all)) {
+        // niepotwierdzone szacunki AI zapisane wcześniej to ostatnia deska ratunku: wartości z bazy PL, USDA i internetu mają pierwszeństwo (drabina ponownie użyje szacunku, jeśli niczego nie ma)
+        val preferred = all.filter { !(it.source == com.bioos.domain.products.ProductSource.AI_ESTIMATE && !it.confirmed) }
+        when (val r = resolveWith(call.product, call.productId, if (call.productId != null) all else preferred)) {
             is Resolution.Excluded -> return ToolResult.Excluded(ExclusionFilter.message(r.name, r.exclusion), r.exclusion)
             is Resolution.Ambiguous -> {
                 brandedFromCommunity(call, r.candidates)?.let { return addResolved(it, call, draft, AddOrigin.COMMUNITY) }

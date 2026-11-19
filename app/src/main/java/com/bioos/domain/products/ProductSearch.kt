@@ -8,6 +8,7 @@ data class ProductHit(val product: ProductData, val score: Double)
  */
 object ProductSearch {
     private const val MIN_TOKEN_SCORE = 0.6
+    private val STOP_WORDS = setOf("do", "z", "ze", "na", "w", "we", "i", "oraz", "lub", "albo", "po", "bez", "dla", "od", "u", "o", "a")
     /** Słowa zapytania od tej długości mogą być dopasowane do SKLEJONYCH sąsiednich słów kandydata. */
     private const val JOIN_MIN_LEN = 6
 
@@ -28,7 +29,9 @@ object ProductSearch {
 
     /** Wyniki od najlepszego; pusty tekst zwraca pustą listę. Przy ≥ 3 słowach wolno jednego nie trafić. */
     fun search(query: String, products: List<ProductData>, limit: Int = 30): List<ProductHit> {
-        val qTokens = PolishText.tokens(query)
+        // spójniki i przyimki („do”, „z”, „na”…) nie wybierają produktu: „proszek do pieczenia” nie może pasować do „mieszanka nasion do pieczywa” przez samo „do”
+        val all = PolishText.tokens(query)
+        val qTokens = all.filter { it !in STOP_WORDS }.ifEmpty { all }
         if (qTokens.isEmpty()) return emptyList()
         val allowedMisses = if (qTokens.size >= 3) 1 else 0
         val hits = ArrayList<ProductHit>()

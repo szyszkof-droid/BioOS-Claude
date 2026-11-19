@@ -18,6 +18,18 @@ import kotlinx.coroutines.launch
  */
 class RecipeEvalReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        // test dopasowania na prawdziwej bazie telefonu: --es lines "250 g twarogu;2 jajka" (linie rozdzielone średnikiem) — wynik w logcat
+        intent.getStringExtra("lines")?.let { raw ->
+            val appForMatch = context.applicationContext as BioOsApp
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                val ings = raw.split(';').map { it.trim() }.filter { it.isNotEmpty() }.flatMap { com.bioos.domain.dishes.RecipeParser.ingredientsOf(it) }
+                val draft = appForMatch.recipeImport.draftFrom(com.bioos.domain.dishes.ParsedRecipe("test", null, null, ings, emptyList(), emptyList()), "debug")
+                draft.lines.forEach { l ->
+                    BioLog.i("dopasowanie: ${l.parsedName} -> ${l.status} produkt=${l.product?.displayName} (${l.product?.source}) kcal=${l.product?.nutrients?.kcal} g=${l.grams} wariantow=${l.variants.size} kand=${l.candidates.size} nota=${l.note}")
+                }
+            }
+            return
+        }
         val models = intent.getStringExtra("models").orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
         val app = context.applicationContext as BioOsApp
         BioLog.i("eval: start, modele=$models")
