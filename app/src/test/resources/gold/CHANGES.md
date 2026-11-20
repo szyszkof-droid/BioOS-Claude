@@ -24,4 +24,21 @@ Znana wada etykiet (zapisana PRZED jakąkolwiek poprawką; plik niezmieniony): k
 |---|---|---|---|
 | (brak zmian) | | | |
 
+### Zbiór kontrolny 1 — adnotacja po przeglądzie użytkownika (2026-11-20)
+Wiersz „mascarpone” (PL `mascarpone`, p10, p09, p16): zamrożona etykieta uznaje „Cheese, cream” za trafienie. Po przeglądzie użytkownika to BŁĄD (mascarpone ma ok. +20% kcal względem cream cheese; w USDA SR Legacy nie ma mascarpone).
+Wiersze w pliku zostają bez zmian; oficjalny wynik pierwszego pomiaru (błędne auto 4,9% [2,8–8,3%]) zostaje liczbą oficjalną. Po poprawce słownika mascarpone daje „do wyboru”, więc dalsze pomiary na zbiorze 1 są ROZWOJOWE.
+
+## Zbiór kontrolny 2 `control_set_2.tsv` (ZAMROŻONY 2026-11-20 PRZED pomiarem, SHA-256 `79063e764e00af40463002738250968223724b0c0a479cbab8e5e5c6085bb011`)
+310 wierszy (217 różnych fraz; 207 PL, 103 EN) z 22 przepisów, żaden z 21 przepisów zbioru 1: 16 PL (kwestiasmaku.com — JEDEN serwis, mniejsza różnorodność niż zbiór 1) i 6 EN (recipetineats.com — jeden serwis).
+Zmiana metody względem zbioru 1 (ustalona PRZED pomiarem): `forbid` dopasowywane po CAŁYCH SŁOWACH (nie podciągach). Pomiar wykonany RAZ po poprawkach słownika (walidator aliasów, grupy „do wyboru”) i klas przymiotników; potem zbiór jest ROZWOJOWY.
+**Wynik oficjalny (jednorazowy):** pewne 253 z 310; błędne auto 15 = **5,9%** wśród pewnych; bootstrap po przepisach (10 000 prób) 95%: **[3,2%–8,9%]**. PL 6,9% (12/174), EN 3,8% (3/79). Do wyboru z trafieniem 20 (6,5%); nieznane 37 (11,9%). Pewne poprawne 76,8% wszystkich wierszy.
+**Cel „poniżej 1%” NIE został osiągnięty w wyniku oficjalnym.**
+Analiza po-fakcie (NIE zmienia wyniku oficjalnego, zapis przed jakąkolwiek zmianą pliku): z 15 błędów 14 wynika z WAD ETYKIET, nie z rozpoznawania:
+ • 4 × etykieta „brak produktu” (`-`), a polska baza MA taki produkt: „Pasta Truflowa”, „Harissa Paste”, „Przyprawa do piernika (cynamon itp.)”, „Musztarda miodowa” — przy etykietach „-” trzeba najpierw sprawdzić polską bazę;
+ • 2 × „filetów z piersi kurczaka” → „Filet z piersi kurczaka” (produkt polskiej bazy; etykieta nie znała tej nazwy);
+ • 2 × „majonez” → „Salad dressing, mayonnaise” oraz 3 × ziemniak → „flesh and skin” oraz 3 × pomidory z puszki → „packed in tomato juice”: wzorce `forbid` ('salad', 'skin', 'juice') trafiają w SŁOWA poprawnych opisów USDA (to samo, co w zbiorze 1, tym razem jako całe słowa).
+ • 1 × „ciecierzycy” → ciecierzyca surowa sucha, gdy przepis mówi „ugotowanej lub z puszki” (fraza bez kwalifikatora — przypadek niejednoznaczny, liczony jako prawdziwy błąd).
+Szacunek po-fakcie (NIE jest wynikiem pomiaru): ≈1 błąd na 253 pewne (0,4%). Wniosek: etykiety zbioru kontrolnego trzeba budować ostrożniej (forbid tylko na słowach, które NIGDY nie występują w poprawnej nazwie; „-” po sprawdzeniu polskiej bazy).
+Nieznane (11,9%) to głównie: brak aliasu „olej roślinny”, „puree z dyni”, „roztopione masło” (brak lematu czasownika „roztopić” w klasie przygotowania), „mielone goździki”, „ugotowane buraki”, „mrożone brokuły”, „ser żółty cheddar”, „cebula cukrowa”, „papryki kolorowe” i angielskie „cayenne powder”, „lemon zest”, „chilli flakes”, „green capsicum”, „celery ribs”.
+
 Uwaga: wszystkie trzy zmiany powstały po obejrzeniu wyniku, więc te 3 frazy nie są już w pełni niezależne. Zbiór kontrolny wymaga ok. 300 niezależnych przykładów (patrz plan: linie składników z 12 przepisów).

@@ -42,7 +42,7 @@ class RecipeEvalReceiver : BroadcastReceiver() {
                         val t1 = System.nanoTime()
                         val usda = com.bioos.domain.ingredients.IngredientDict.catalog(app.usdaCatalog.foods(false), dict)
                         val t2 = System.nanoTime(); val m1 = used()
-                        val idx = com.bioos.domain.ingredients.IngredientRecognizer(morph).index(pl + usda)
+                        val idx = com.bioos.domain.ingredients.IngredientRecognizer(morph).index(pl + usda, com.bioos.domain.ingredients.IngredientDict.chooseGroups(dict))
                         val t3 = System.nanoTime(); val m2 = used()
                         val d0 = System.nanoTime(); val probe = listOf("mąki pszennej", "masła", "chuck roast", "ząbki czosnku").map { idx.decide(it)::class.simpleName }; val d1 = System.nanoTime()
                         BioLog.i("indexbench #${n + 1}: PL ${pl.size} (${(t1 - t0) / 1_000_000} ms), USDA ${usda.size} (${(t2 - t1) / 1_000_000} ms), indeks ${(t3 - t2) / 1_000_000} ms, razem ${(t3 - t0) / 1_000_000} ms; pamiec: dane +${m1 - m0} KB, indeks +${m2 - m1} KB; 4 frazy w ${(d1 - d0) / 1_000_000} ms $probe")
