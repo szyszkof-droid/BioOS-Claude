@@ -258,15 +258,41 @@
 174950	herbatniki	cookies|biscuits	Cookies, butter, commercially prepared, enriched	Baked Products	0	0
 172790	ciasto francuskie	puff pastry	Puff pastry, frozen, ready-to-bake	Baked Products	0	0
 172754	ciasto drożdżowe	yeast dough	Danish pastry, cheese	Baked Products	0	0
-175202	fasola biała|fasola jaś|fasola	white beans|navy beans|cannellini beans|beans	Beans, white, mature seeds, raw	Legumes and Legume Products	0	0
-173744	fasola czerwona|fasola czerwona w puszce	kidney beans|red kidney beans	Beans, kidney, red, mature seeds, raw	Legumes and Legume Products	0	0
-173734	fasola czarna	black beans	Beans, black, mature seeds, raw	Legumes and Legume Products	0	0
-175199	fasola pinto	pinto beans	Beans, pinto, mature seeds, raw (Includes foods for USDA's Food Distribution Program)	Legumes and Legume Products	0	0
-175182	fasola w puszce|fasola konserwowa	canned beans	Beans, baked, canned, plain or vegetarian	Legumes and Legume Products	0	0
-173756	ciecierzyca|cieciorka	chickpeas|garbanzo beans|garbanzo	Chickpeas (garbanzo beans, bengal gram), mature seeds, raw	Legumes and Legume Products	0	0
-173800	ciecierzyca w puszce|ciecierzyca z puszki	canned chickpeas|canned garbanzo beans	Chickpeas (garbanzo beans, bengal gram), mature seeds, canned, drained solids	Legumes and Legume Products	0	0
-172420	soczewica brązowa|soczewica	lentils|brown lentils	Lentils, raw	Legumes and Legume Products	0	0
-174284	soczewica czerwona	red lentils	Lentils, pink or red, raw	Legumes and Legume Products	0	0
+175202	fasola biała sucha|sucha fasola biała	dry white beans|raw white beans	Beans, white, mature seeds, raw	Legumes and Legume Products	0	0
+175204	fasola biała w puszce|fasola biała z puszki	canned white beans	Beans, white, mature seeds, canned	Legumes and Legume Products	0	0
+175203	fasola biała ugotowana|fasola biała gotowana|ugotowana fasola biała	cooked white beans|boiled white beans	Beans, white, mature seeds, cooked, boiled, without salt	Legumes and Legume Products	0	0
+175202	fasola biała|fasola jaś|fasola	white beans|navy beans|cannellini beans|beans	Beans, white, mature seeds, raw	Legumes and Legume Products	0	1
+175204	fasola biała|fasola jaś|fasola	white beans|navy beans|cannellini beans|beans	Beans, white, mature seeds, canned	Legumes and Legume Products	0	1
+173744	fasola czerwona sucha|sucha fasola czerwona	dry kidney beans|raw kidney beans	Beans, kidney, red, mature seeds, raw	Legumes and Legume Products	0	0
+174285	fasola czerwona w puszce|fasola czerwona z puszki	canned kidney beans	Beans, kidney, red, mature seeds, canned, drained solids	Legumes and Legume Products	0	0
+175194	fasola czerwona ugotowana|fasola czerwona gotowana|ugotowana fasola czerwona	cooked kidney beans|boiled kidney beans	Beans, kidney, red, mature seeds, cooked, boiled, without salt	Legumes and Legume Products	0	0
+173744	fasola czerwona	kidney beans|red kidney beans	Beans, kidney, red, mature seeds, raw	Legumes and Legume Products	0	1
+174285	fasola czerwona	kidney beans|red kidney beans	Beans, kidney, red, mature seeds, canned, drained solids	Legumes and Legume Products	0	1
+173734	fasola czarna sucha|sucha fasola czarna	dry black beans|raw black beans	Beans, black, mature seeds, raw	Legumes and Legume Products	0	0
+175188	fasola czarna w puszce|fasola czarna z puszki	canned black beans	Beans, black turtle, mature seeds, canned	Legumes and Legume Products	0	0
+173735	fasola czarna ugotowana|fasola czarna gotowana|ugotowana fasola czarna	cooked black beans|boiled black beans	Beans, black, mature seeds, cooked, boiled, without salt	Legumes and Legume Products	0	0
+173734	fasola czarna	black beans	Beans, black, mature seeds, raw	Legumes and Legume Products	0	1
+175188	fasola czarna	black beans	Beans, black turtle, mature seeds, canned	Legumes and Legume Products	0	1
+175199	fasola pinto sucha|sucha fasola pinto	dry pinto beans|raw pinto beans	Beans, pinto, mature seeds, raw (Includes foods for USDA's Food Distribution Program)	Legumes and Legume Products	0	0
+173797	fasola pinto w puszce|fasola pinto z puszki	canned pinto beans	Beans, pinto, mature seeds, canned, drained solids, rinsed in tap water	Legumes and Legume Products	0	0
+175200	fasola pinto ugotowana|fasola pinto gotowana|ugotowana fasola pinto	cooked pinto beans|boiled pinto beans	Beans, pinto, mature seeds, cooked, boiled, without salt	Legumes and Legume Products	0	0
+175199	fasola pinto	pinto beans	Beans, pinto, mature seeds, raw (Includes foods for USDA's Food Distribution Program)	Legumes and Legume Products	0	1
+173797	fasola pinto	pinto beans	Beans, pinto, mature seeds, canned, drained solids, rinsed in tap water	Legumes and Legume Products	0	1
+175204	fasola w puszce|fasola z puszki|fasola konserwowa	canned beans	Beans, white, mature seeds, canned	Legumes and Legume Products	0	1
+174285	fasola w puszce|fasola z puszki|fasola konserwowa	canned beans	Beans, kidney, red, mature seeds, canned, drained solids	Legumes and Legume Products	0	1
+173756	ciecierzyca sucha|cieciorka sucha|sucha ciecierzyca	dry chickpeas|raw chickpeas|dry garbanzo beans	Chickpeas (garbanzo beans, bengal gram), mature seeds, raw	Legumes and Legume Products	0	0
+173800	ciecierzyca w puszce|ciecierzyca z puszki|cieciorka w puszce	canned chickpeas|canned garbanzo beans	Chickpeas (garbanzo beans, bengal gram), mature seeds, canned, drained solids	Legumes and Legume Products	0	0
+173757	ciecierzyca ugotowana|ciecierzyca gotowana|cieciorka ugotowana	cooked chickpeas|boiled chickpeas	Chickpeas (garbanzo beans, bengal gram), mature seeds, cooked, boiled, without salt	Legumes and Legume Products	0	0
+173756	ciecierzyca|cieciorka	chickpeas|garbanzo beans|garbanzo	Chickpeas (garbanzo beans, bengal gram), mature seeds, raw	Legumes and Legume Products	0	1
+173800	ciecierzyca|cieciorka	chickpeas|garbanzo beans|garbanzo	Chickpeas (garbanzo beans, bengal gram), mature seeds, canned, drained solids	Legumes and Legume Products	0	1
+173757	ciecierzyca|cieciorka	chickpeas|garbanzo beans|garbanzo	Chickpeas (garbanzo beans, bengal gram), mature seeds, cooked, boiled, without salt	Legumes and Legume Products	0	1
+172420	soczewica sucha|sucha soczewica	dry lentils|raw lentils	Lentils, raw	Legumes and Legume Products	0	0
+172421	soczewica ugotowana|soczewica gotowana|ugotowana soczewica	cooked lentils|boiled lentils	Lentils, mature seeds, cooked, boiled, without salt	Legumes and Legume Products	0	0
+174284	soczewica czerwona sucha	red lentils raw|dry red lentils	Lentils, pink or red, raw	Legumes and Legume Products	0	0
+172420	soczewica|soczewica brązowa	lentils|brown lentils	Lentils, raw	Legumes and Legume Products	0	1
+172421	soczewica|soczewica brązowa	lentils|brown lentils	Lentils, mature seeds, cooked, boiled, without salt	Legumes and Legume Products	0	1
+174284	soczewica czerwona	red lentils	Lentils, pink or red, raw	Legumes and Legume Products	0	1
+172421	soczewica czerwona	red lentils	Lentils, mature seeds, cooked, boiled, without salt	Legumes and Legume Products	0	1
 172428	groch|groch łuskany	split peas	Peas, green, split, mature seeds, raw	Legumes and Legume Products	0	0
 175205	bób	broad beans|fava beans	Broadbeans (fava beans), mature seeds, raw	Legumes and Legume Products	0	0
 174270	soja|nasiona soi	soybeans	Soybeans, mature seeds, raw	Legumes and Legume Products	0	0

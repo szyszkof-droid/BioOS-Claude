@@ -37,10 +37,10 @@ object UsdaAsset {
     fun parseRow(line: String, categories: Map<Int, String>): UsdaFood? {
         val c = line.split('\t')
         if (c.size < 22) return null
-        fun d(i: Int) = c.getOrNull(i)?.takeIf { it.isNotEmpty() }?.toDoubleOrNull()
+        fun d(i: Int) = FastNumber.double(c.getOrNull(i))
         val kcal = d(4) ?: return null; val p = d(5) ?: return null; val f = d(6) ?: return null; val ch = d(7) ?: return null
-        val household = (c.getOrNull(22) ?: "").split(';').mapNotNull { kv -> kv.split('=').takeIf { it.size == 2 }?.let { it[0] to it[1].toDoubleOrNull() } }.toMap()
-        val portions = (c.getOrNull(23) ?: "").split('|').mapNotNull { kv -> kv.split('=').takeIf { it.size == 2 }?.let { s -> s[1].toDoubleOrNull()?.let { s[0] to it } } }
+        val household = (c.getOrNull(22) ?: "").split(';').mapNotNull { kv -> kv.split('=').takeIf { it.size == 2 }?.let { it[0] to FastNumber.double(it[1]) } }.toMap()
+        val portions = (c.getOrNull(23) ?: "").split('|').mapNotNull { kv -> kv.split('=').takeIf { it.size == 2 }?.let { s -> FastNumber.double(s[1])?.let { s[0] to it } } }
         val cat = c[1].toIntOrNull() ?: 0
         return UsdaFood(
             fdcId = c[0].toLongOrNull() ?: return null, categoryId = cat, category = categories[cat] ?: "?", description = c[2], commonNames = c[3].split('|').filter { it.isNotBlank() },

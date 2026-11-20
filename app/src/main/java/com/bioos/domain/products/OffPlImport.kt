@@ -51,7 +51,7 @@ object OffPlParser {
             if (rows % PROGRESS_EVERY == 0L) onProgress(rows)
             fun col(n: String) = h[n]?.let { f.getOrNull(it) }?.trim().orEmpty()
             if (!col("countries_tags").split(',').any { it.trim() == COUNTRY_TAG }) { other++; continue }
-            fun num(n: String) = col(n).replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
+            fun num(n: String) = FastNumber.double(col(n).replace(',', '.'))
             val code = col("code"); val name = col("product_name")
             val kcal = num("energy-kcal_100g"); val p = num("proteins_100g"); val fat = num("fat_100g"); val c = num("carbohydrates_100g")
             if (Ean.error(code) != null || name.length < 2 || kcal == null || p == null || fat == null || c == null) { incomplete++; continue }

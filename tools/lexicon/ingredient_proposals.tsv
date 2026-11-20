@@ -267,15 +267,41 @@ herbatniki	cookies|biscuits	cookies butter commercially prepared enriched	Baked 
 ciasto francuskie	puff pastry	pastry puff	Baked Products
 ciasto drożdżowe	yeast dough	pastry	Baked Products
 # --- rośliny strączkowe ---
-fasola biała|fasola jaś|fasola	white beans|navy beans|cannellini beans|beans	beans white mature seeds raw	Legumes and Legume Products
-fasola czerwona|fasola czerwona w puszce	kidney beans|red kidney beans	beans kidney red mature seeds raw	Legumes and Legume Products
-fasola czarna	black beans	beans black mature seeds raw	Legumes and Legume Products
-fasola pinto	pinto beans	beans pinto mature seeds raw	Legumes and Legume Products
-fasola w puszce|fasola konserwowa	canned beans	beans baked canned plain or vegetarian	Legumes and Legume Products
-ciecierzyca|cieciorka	chickpeas|garbanzo beans|garbanzo	chickpeas garbanzo beans bengal gram mature seeds raw	Legumes and Legume Products
-ciecierzyca w puszce|ciecierzyca z puszki	canned chickpeas|canned garbanzo beans	chickpeas garbanzo beans bengal gram mature seeds canned drained solids	Legumes and Legume Products
-soczewica zielona|soczewica brązowa|soczewica	lentils|green lentils|brown lentils	lentils raw	Legumes and Legume Products
-soczewica czerwona	red lentils	lentils pink or red raw	Legumes and Legume Products
+fasola biała sucha|sucha fasola biała	dry white beans|raw white beans	beans white mature seeds raw	Legumes and Legume Products
+fasola biała w puszce|fasola biała z puszki	canned white beans	beans white mature seeds canned	Legumes and Legume Products
+fasola biała ugotowana|fasola biała gotowana|ugotowana fasola biała	cooked white beans|boiled white beans	beans white mature seeds cooked boiled without salt	Legumes and Legume Products
+?fasola biała|fasola jaś|fasola	white beans|navy beans|cannellini beans|beans	beans white mature seeds raw	Legumes and Legume Products
+?fasola biała|fasola jaś|fasola	white beans|navy beans|cannellini beans|beans	beans white mature seeds canned	Legumes and Legume Products
+fasola czerwona sucha|sucha fasola czerwona	dry kidney beans|raw kidney beans	beans kidney red mature seeds raw	Legumes and Legume Products
+fasola czerwona w puszce|fasola czerwona z puszki	canned kidney beans	beans kidney red mature seeds canned drained solids	Legumes and Legume Products
+fasola czerwona ugotowana|fasola czerwona gotowana|ugotowana fasola czerwona	cooked kidney beans|boiled kidney beans	beans kidney red mature seeds cooked boiled without salt	Legumes and Legume Products
+?fasola czerwona	kidney beans|red kidney beans	beans kidney red mature seeds raw	Legumes and Legume Products
+?fasola czerwona	kidney beans|red kidney beans	beans kidney red mature seeds canned drained solids	Legumes and Legume Products
+fasola czarna sucha|sucha fasola czarna	dry black beans|raw black beans	beans black mature seeds raw	Legumes and Legume Products
+fasola czarna w puszce|fasola czarna z puszki	canned black beans	beans black mature seeds canned	Legumes and Legume Products
+fasola czarna ugotowana|fasola czarna gotowana|ugotowana fasola czarna	cooked black beans|boiled black beans	beans black mature seeds cooked boiled without salt	Legumes and Legume Products
+?fasola czarna	black beans	beans black mature seeds raw	Legumes and Legume Products
+?fasola czarna	black beans	beans black mature seeds canned	Legumes and Legume Products
+fasola pinto sucha|sucha fasola pinto	dry pinto beans|raw pinto beans	beans pinto mature seeds raw	Legumes and Legume Products
+fasola pinto w puszce|fasola pinto z puszki	canned pinto beans	beans pinto mature seeds canned drained solids rinsed	Legumes and Legume Products
+fasola pinto ugotowana|fasola pinto gotowana|ugotowana fasola pinto	cooked pinto beans|boiled pinto beans	beans pinto mature seeds cooked boiled without salt	Legumes and Legume Products
+?fasola pinto	pinto beans	beans pinto mature seeds raw	Legumes and Legume Products
+?fasola pinto	pinto beans	beans pinto mature seeds canned drained solids rinsed	Legumes and Legume Products
+?fasola w puszce|fasola z puszki|fasola konserwowa	canned beans	beans white mature seeds canned	Legumes and Legume Products
+?fasola w puszce|fasola z puszki|fasola konserwowa	canned beans	beans kidney red mature seeds canned drained solids	Legumes and Legume Products
+ciecierzyca sucha|cieciorka sucha|sucha ciecierzyca	dry chickpeas|raw chickpeas|dry garbanzo beans	chickpeas garbanzo beans bengal gram mature seeds raw	Legumes and Legume Products
+ciecierzyca w puszce|ciecierzyca z puszki|cieciorka w puszce	canned chickpeas|canned garbanzo beans	chickpeas garbanzo beans bengal gram mature seeds canned drained solids	Legumes and Legume Products
+ciecierzyca ugotowana|ciecierzyca gotowana|cieciorka ugotowana	cooked chickpeas|boiled chickpeas	chickpeas garbanzo beans bengal gram mature seeds cooked boiled without salt	Legumes and Legume Products
+?ciecierzyca|cieciorka	chickpeas|garbanzo beans|garbanzo	chickpeas garbanzo beans bengal gram mature seeds raw	Legumes and Legume Products
+?ciecierzyca|cieciorka	chickpeas|garbanzo beans|garbanzo	chickpeas garbanzo beans bengal gram mature seeds canned drained solids	Legumes and Legume Products
+?ciecierzyca|cieciorka	chickpeas|garbanzo beans|garbanzo	chickpeas garbanzo beans bengal gram mature seeds cooked boiled without salt	Legumes and Legume Products
+soczewica sucha|sucha soczewica	dry lentils|raw lentils	lentils raw	Legumes and Legume Products
+soczewica ugotowana|soczewica gotowana|ugotowana soczewica	cooked lentils|boiled lentils	lentils mature seeds cooked boiled without salt	Legumes and Legume Products
+soczewica czerwona sucha	red lentils raw|dry red lentils	lentils pink or red raw	Legumes and Legume Products
+?soczewica|soczewica zielona|soczewica brązowa	lentils|green lentils|brown lentils	lentils raw	Legumes and Legume Products
+?soczewica|soczewica zielona|soczewica brązowa	lentils|green lentils|brown lentils	lentils mature seeds cooked boiled without salt	Legumes and Legume Products
+?soczewica czerwona	red lentils	lentils pink or red raw	Legumes and Legume Products
+?soczewica czerwona	red lentils	lentils mature seeds cooked boiled without salt	Legumes and Legume Products
 groch|groch łuskany	split peas|dried peas	peas split mature seeds raw	Legumes and Legume Products
 bób	broad beans|fava beans	broadbeans fava beans mature seeds raw	Legumes and Legume Products
 soja|nasiona soi	soybeans	soybeans mature seeds raw	Legumes and Legume Products

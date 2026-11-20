@@ -1,5 +1,5 @@
-pozycji w słowniku: 366 (wierszy w grupach „do wyboru”: 15); odrzuconych wierszy: 0
-WALIDATOR ALIASÓW: odrzucone aliasy (kwalifikator): 38; duplikaty aliasu: 1; flagi opisu (kwalifikator USDA bez aliasu): 29; flagi kcal vs PL baza (>25%): 61
+pozycji w słowniku: 392 (wierszy w grupach „do wyboru”: 32); odrzuconych wierszy: 0
+WALIDATOR ALIASÓW: odrzucone aliasy (kwalifikator): 40; duplikaty aliasu: 1; flagi opisu (kwalifikator USDA bez aliasu): 46; flagi kcal vs PL baza (>25%): 66
   ALIAS ODRZUCONY 'mleko skondensowane niesłodzone' -> Milk, canned, evaporated, with added vitamin A: kwalifikator 'slodzon|sweetened' bez odpowiednika w opisie
   ALIAS ODRZUCONY 'twaróg chudy' -> Cheese, cottage, creamed, large or small curd: kwalifikator 'light|lekki|odtluszczon|low.?fat|reduced fat|fat.free|nonfat|chud' bez odpowiednika w opisie
   ALIAS ODRZUCONY 'szynka gotowana' -> Ham, sliced, regular (approximately 11% fat): kwalifikator 'gotowan|ugotowan|cooked|boiled' bez odpowiednika w opisie
@@ -24,6 +24,8 @@ WALIDATOR ALIASÓW: odrzucone aliasy (kwalifikator): 38; duplikaty aliasu: 1; fl
   ALIAS ODRZUCONY 'bułka pszenna' -> Rolls, dinner, plain, commercially prepared (includes brown-and-serve): kwalifikator 'pszenn|wheat(?!\s*bread)' bez odpowiednika w opisie
   ALIAS ODRZUCONY 'soczewica zielona' -> Lentils, raw: kwalifikator 'zielon|green' bez odpowiednika w opisie
   ALIAS ODRZUCONY 'green lentils' -> Lentils, raw: kwalifikator 'zielon|green' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'soczewica zielona' -> Lentils, mature seeds, cooked, boiled, without salt: kwalifikator 'zielon|green' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'green lentils' -> Lentils, mature seeds, cooked, boiled, without salt: kwalifikator 'zielon|green' bez odpowiednika w opisie
   ALIAS ODRZUCONY 'dried peas' -> Peas, green, split, mature seeds, raw: kwalifikator 'suszon|dried|dehydrated' bez odpowiednika w opisie
   ALIAS ODRZUCONY 'roasted peanuts' -> Peanuts, all types, raw: kwalifikator 'pieczon|baked|roasted' bez odpowiednika w opisie
   ALIAS ODRZUCONY 'light brown sugar' -> Sugars, brown: kwalifikator 'light|lekki|odtluszczon|low.?fat|reduced fat|fat.free|nonfat|chud' bez odpowiednika w opisie
@@ -60,6 +62,23 @@ WALIDATOR ALIASÓW: odrzucone aliasy (kwalifikator): 38; duplikaty aliasu: 1; fl
   FLAGA OPISU kokos wiórki -> Nuts, coconut meat, dried (desiccated), sweetened, shredded: opis ma 'dried', aliasy nie
   FLAGA OPISU mleko kokosowe -> Nuts, coconut milk, canned (liquid expressed from grated meat and water): opis ma 'canned', aliasy nie
   FLAGA OPISU ciasto francuskie -> Puff pastry, frozen, ready-to-bake: opis ma 'frozen', aliasy nie
+  FLAGA OPISU fasola biała ugotowana -> Beans, white, mature seeds, cooked, boiled, without salt: opis ma 'without salt', aliasy nie
+  FLAGA OPISU fasola biała -> Beans, white, mature seeds, canned: opis ma 'canned', aliasy nie
+  FLAGA OPISU fasola czerwona ugotowana -> Beans, kidney, red, mature seeds, cooked, boiled, without salt: opis ma 'without salt', aliasy nie
+  FLAGA OPISU fasola czerwona -> Beans, kidney, red, mature seeds, canned, drained solids: opis ma 'canned', aliasy nie
+  FLAGA OPISU fasola czarna ugotowana -> Beans, black, mature seeds, cooked, boiled, without salt: opis ma 'without salt', aliasy nie
+  FLAGA OPISU fasola czarna -> Beans, black turtle, mature seeds, canned: opis ma 'canned', aliasy nie
+  FLAGA OPISU fasola pinto ugotowana -> Beans, pinto, mature seeds, cooked, boiled, without salt: opis ma 'without salt', aliasy nie
+  FLAGA OPISU fasola pinto -> Beans, pinto, mature seeds, canned, drained solids, rinsed in tap water: opis ma 'canned', aliasy nie
+  FLAGA OPISU ciecierzyca ugotowana -> Chickpeas (garbanzo beans, bengal gram), mature seeds, cooked, boiled, without salt: opis ma 'without salt', aliasy nie
+  FLAGA OPISU ciecierzyca -> Chickpeas (garbanzo beans, bengal gram), mature seeds, canned, drained solids: opis ma 'canned', aliasy nie
+  FLAGA OPISU ciecierzyca -> Chickpeas (garbanzo beans, bengal gram), mature seeds, cooked, boiled, without salt: opis ma 'cooked', aliasy nie
+  FLAGA OPISU ciecierzyca -> Chickpeas (garbanzo beans, bengal gram), mature seeds, cooked, boiled, without salt: opis ma 'without salt', aliasy nie
+  FLAGA OPISU soczewica ugotowana -> Lentils, mature seeds, cooked, boiled, without salt: opis ma 'without salt', aliasy nie
+  FLAGA OPISU soczewica -> Lentils, mature seeds, cooked, boiled, without salt: opis ma 'cooked', aliasy nie
+  FLAGA OPISU soczewica -> Lentils, mature seeds, cooked, boiled, without salt: opis ma 'without salt', aliasy nie
+  FLAGA OPISU soczewica czerwona -> Lentils, mature seeds, cooked, boiled, without salt: opis ma 'cooked', aliasy nie
+  FLAGA OPISU soczewica czerwona -> Lentils, mature seeds, cooked, boiled, without salt: opis ma 'without salt', aliasy nie
   FLAGA OPISU orzechy brazylijskie -> Nuts, brazilnuts, dried, unblanched: opis ma 'dried', aliasy nie
   FLAGA OPISU pestki słonecznika -> Seeds, sunflower seed kernels, dried: opis ma 'dried', aliasy nie
   FLAGA OPISU pestki dyni -> Seeds, pumpkin and squash seed kernels, dried: opis ma 'dried', aliasy nie
@@ -109,7 +128,12 @@ WALIDATOR ALIASÓW: odrzucone aliasy (kwalifikator): 38; duplikaty aliasu: 1; fl
   FLAGA KCAL alias 'fasola czerwona' -> Beans, kidney, red, mature seeds, raw (337.0 kcal) vs mediana PL 96.0 kcal z 5 produktów
   FLAGA KCAL alias 'ciecierzyca' -> Chickpeas (garbanzo beans, bengal gram), mature seeds, raw (378.0 kcal) vs mediana PL 213.5 kcal z 6 produktów
   FLAGA KCAL alias 'cieciorka' -> Chickpeas (garbanzo beans, bengal gram), mature seeds, raw (378.0 kcal) vs mediana PL 134.5 kcal z 2 produktów
+  FLAGA KCAL alias 'ciecierzyca' -> Chickpeas (garbanzo beans, bengal gram), mature seeds, canned, drained solids (139.0 kcal) vs mediana PL 213.5 kcal z 6 produktów
+  FLAGA KCAL alias 'ciecierzyca' -> Chickpeas (garbanzo beans, bengal gram), mature seeds, cooked, boiled, without salt (164.0 kcal) vs mediana PL 213.5 kcal z 6 produktów
   FLAGA KCAL alias 'soczewica' -> Lentils, raw (352.0 kcal) vs mediana PL 197.0 kcal z 2 produktów
+  FLAGA KCAL alias 'soczewica' -> Lentils, mature seeds, cooked, boiled, without salt (116.0 kcal) vs mediana PL 197.0 kcal z 2 produktów
+  FLAGA KCAL alias 'soczewica czerwona' -> Lentils, mature seeds, cooked, boiled, without salt (116.0 kcal) vs mediana PL 327.0 kcal z 7 produktów
+  FLAGA KCAL alias 'red lentils' -> Lentils, mature seeds, cooked, boiled, without salt (116.0 kcal) vs mediana PL 340.5 kcal z 2 produktów
   FLAGA KCAL alias 'napój sojowy' -> Soymilk, original and vanilla, unfortified (54.0 kcal) vs mediana PL 39.800000000000004 kcal z 3 produktów
   FLAGA KCAL alias 'sos sojowy' -> Soy sauce made from soy and wheat (shoyu) (53.0 kcal) vs mediana PL 32.5 kcal z 4 produktów
   FLAGA KCAL alias 'syrop klonowy' -> Syrups, maple (260.0 kcal) vs mediana PL 357.5 kcal z 2 produktów

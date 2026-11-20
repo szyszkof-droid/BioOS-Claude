@@ -28,6 +28,23 @@ class RecipeEvalReceiver : BroadcastReceiver() {
             }
             return
         }
+        // diagnostyka natywnej sterty: który element parsowania wiersza USDA alokuje pamięć natywną (wynik w logcat, tag BioOS)
+        if (intent.getBooleanExtra("nativeprobe", false)) {
+            CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+                fun nat() = android.os.Debug.getNativeHeapAllocatedSize() / 1024
+                val lines = context.assets.open("usda_sr_legacy.tsv").bufferedReader(Charsets.UTF_8).readLines().filter { !it.startsWith("#") }
+                fun settle() { System.gc(); Thread.sleep(400); System.gc() }
+                fun measure(name: String, block: () -> Unit) { settle(); val n0 = nat(); val t0 = System.nanoTime(); block(); val t1 = System.nanoTime(); val n1 = nat(); settle(); BioLog.i("nativeprobe[$name]: natywna $n0 → $n1 KB (+${n1 - n0}), po GC ${nat()} KB, ${(t1 - t0) / 1_000_000} ms") }
+                var sink = 0.0
+                measure("split") { lines.forEach { sink += it.split('	').size } }
+                measure("toDoubleOrNull x20") { lines.forEach { l -> val c = l.split('	'); for (i in 4..21) sink += c.getOrNull(i)?.takeIf { it.isNotEmpty() }?.toDoubleOrNull() ?: 0.0 } }
+                measure("toDouble java x20") { lines.forEach { l -> val c = l.split('	'); for (i in 4..21) sink += c.getOrNull(i)?.takeIf { it.isNotEmpty() }?.let { s -> try { java.lang.Double.parseDouble(s) } catch (e: NumberFormatException) { 0.0 } } ?: 0.0 } }
+                val cats = HashMap<Int, String>()
+                measure("parseRow") { lines.forEach { sink += com.bioos.domain.products.UsdaAsset.parseRow(it, cats)?.kcal ?: 0.0 } }
+                BioLog.i("nativeprobe: koniec ($sink)")
+            }
+            return
+        }
         // pomiar indeksu rozpoznawania składników: ładowanie PL (cała polska baza) + USDA (z tabeli usda_food) i budowa indeksu; pamięć z GC przed i po; wynik w logcat (tag BioOS)
         if (intent.getBooleanExtra("indexbench", false)) {
             CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {

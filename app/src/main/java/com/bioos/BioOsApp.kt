@@ -106,15 +106,28 @@ class BioOsApp : Application() {
                 fun crc(name: String): Long = java.util.zip.CRC32().also { c -> assets.open(name).use { s -> val buf = ByteArray(65536); while (true) { val n = s.read(buf); if (n < 0) break; c.update(buf, 0, n) } } }.value
                 "alg${com.bioos.domain.ingredients.IngredientRecognizer.ALGORITHM_VERSION}|lex${crc("lexicon_pl.tsv")}|words${crc("words_pl.txt")}|dict${crc("ingredient_dict.tsv")}|usda${crc("usda_sr_legacy.tsv")}|pl${communityImport.store0.count()}|usdaRows${database.bioDao().usdaFoodCount()}|nonGeneric${usdaPrefs.showNonGeneric.value}"
             },
-            loadMorphology = { morphology.await() },
+            loadMorphology = { nativeLog("przed leksykonem"); morphology.await().also { nativeLog("po leksykonie") } },
             loadProducts = {
+                nativeLog("przed wczytaniem baz")
                 val dict = com.bioos.domain.ingredients.IngredientDict.parse(assets.open("ingredient_dict.tsv").bufferedReader(Charsets.UTF_8).lineSequence().toList().asSequence())
                 val pl = communityImport.store0.all().map { it.toProductData() }
-                val usda = com.bioos.domain.ingredients.IngredientDict.catalog(usdaCatalog.foods(), dict)
+                nativeLog("po wczytaniu PL (${pl.size})")
+                val rows = com.bioos.data.products.RoomUsdaStore(database.bioDao()).rows(usdaPrefs.showNonGeneric.value)
+                nativeLog("po odczycie wierszy USDA z Room (${rows.size})")
+                val cats = rows.associate { it.categoryId to it.category }
+                val foods = rows.mapNotNull { com.bioos.domain.products.UsdaAsset.parseRow(it.row, cats) }
+                nativeLog("po parsowaniu wierszy USDA (${foods.size})")
+                val usda = com.bioos.domain.ingredients.IngredientDict.catalog(foods, dict)
+                nativeLog("po wczytaniu USDA (${usda.size})")
                 (pl + usda) to com.bioos.domain.ingredients.IngredientDict.chooseGroups(dict)
             },
             log = { com.bioos.core.log.BioLog.i(it) }
         )
+    }
+    /** Diagnostyka pamięci (logcat, tag BioOS): sterta natywna i Java w KB w danej fazie startu indeksu. */
+    private fun nativeLog(phase: String) {
+        val rt = Runtime.getRuntime()
+        com.bioos.core.log.BioLog.i("mem[$phase]: natywna ${android.os.Debug.getNativeHeapAllocatedSize() / 1024} KB, java ${(rt.totalMemory() - rt.freeMemory()) / 1024} KB")
     }
     private val lowPriorityDispatcher by lazy { java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "ingredient-index").apply { priority = Thread.MIN_PRIORITY; isDaemon = true } }.asCoroutineDispatcher() }
     private val dishLibraryStore: com.bioos.data.dishes.DishLibraryStore by lazy { com.bioos.data.dishes.RoomDishLibraryStore(database.bioDao()) }
@@ -311,7 +324,9 @@ class BioOsApp : Application() {
                 // po imporcie: indeks rozpoznawania (raz, w tle, niski priorytet; cache na dysku)
                 kotlinx.coroutines.withContext(lowPriorityDispatcher) {
                     val h0 = Runtime.getRuntime().let { (it.totalMemory() - it.freeMemory()) / 1024 }
+                    nativeLog("przed indeksem")
                     ingredientIndex.ensureBuilt()
+                    nativeLog("po indeksie")
                     com.bioos.core.log.BioLog.i("indeks składników: przyrost sterty ${Runtime.getRuntime().let { (it.totalMemory() - it.freeMemory()) / 1024 } - h0} KB (bez GC)")
                 }
             }.onFailure { com.bioos.core.log.BioLog.e("USDA katalog: import nieudany (ponowienie przy następnym starcie)", it) }
