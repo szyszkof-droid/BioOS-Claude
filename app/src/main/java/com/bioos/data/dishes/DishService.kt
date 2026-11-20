@@ -42,7 +42,12 @@ class RoomDishStore(private val dao: BioDao) : DishStore {
 }
 
 /** Danie z odwołaniami do produktów (zanim wartości zostaną pobrane z bazy produktów). */
-data class DishSpec(val name: String, val ingredients: List<IngredientRef>, val cookedWeightG: Double? = null, val portions: Int? = null, val meta: com.bioos.domain.dishes.RecipeMeta = com.bioos.domain.dishes.RecipeMeta())
+data class DishSpec(val name: String, val ingredients: List<IngredientRef>, val cookedWeightG: Double? = null, val portions: Int? = null, val meta: com.bioos.domain.dishes.RecipeMeta = com.bioos.domain.dishes.RecipeMeta(), val sourceRecipeId: Long? = null)
+
+sealed class PortionDraft {
+    data class Ok(val ingredients: List<IngredientRef>, val description: String) : PortionDraft()
+    data class Failed(val message: String) : PortionDraft()
+}
 
 sealed class PortionSpec {
     data class Grams(val grams: Double) : PortionSpec()
@@ -92,6 +97,29 @@ class DishService(
                 SaveDishResult.Saved(id, calc)
             }
         }
+    }
+
+    /**
+     * „Zjadłem …” → SZKIC w Kuchni: składniki dania w proporcji do zjedzonej części (gramy względem wagi gotowego dania albo sumy surowych; porcje względem liczby porcji).
+     * Szkic nie zmienia dziennika — zapis dopiero po potwierdzeniu w Kuchni.
+     */
+    private fun fmt(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else String.format(java.util.Locale.US, "%.1f", v)
+
+    suspend fun portionIngredients(dishId: Long, portion: PortionSpec): PortionDraft {
+        val e = dishes.getDish(dishId) ?: return PortionDraft.Failed("Nie ma już takiego dania (zostało usunięte).")
+        val refs = IngredientsJson.decode(e.ingredientsJson)?.takeIf { it.isNotEmpty() } ?: return PortionDraft.Failed("To danie nie ma składników z bazy produktów — dodaj je do dziennika przyciskiem „Do dziennika”.")
+        val whole = (e.cookedWeightGrams?.toDouble() ?: refs.sumOf { it.grams }).takeIf { it > 0.0 } ?: return PortionDraft.Failed("Danie nie ma wagi.")
+        val (fraction, label) = when (portion) {
+            is PortionSpec.Grams -> portion.grams / whole to "${fmt(portion.grams)} g"
+            is PortionSpec.Portions -> {
+                val n = e.portions ?: return PortionDraft.Failed("To danie nie ma podziału na porcje — podaj gramy.")
+                portion.count / n to "${fmt(portion.count)} z $n porcji"
+            }
+        }
+        if (!fraction.isFinite() || fraction <= 0.0) return PortionDraft.Failed("Ilość musi być większa od 0.")
+        if (fraction > 1.0001) return PortionDraft.Failed("To więcej niż całe danie (${fmt(whole)} g).")
+        val scaled = refs.map { it.copy(grams = Math.round(it.grams * fraction * 10.0) / 10.0) }.filter { it.grams > 0.0 }
+        return PortionDraft.Ok(scaled, "${e.dishName}: $label")
     }
 
     /** „Zjadłem 150 g dania X” albo „2 z 4 porcji” — proporcjonalnie do zapisanych sum, do dziennika z typem posiłku. */
@@ -184,7 +212,7 @@ object DishMapper {
             cookedWeightGrams = spec.cookedWeightG?.roundToInt(), portions = spec.portions,
             steps = com.bioos.domain.dishes.RecipeMetaCodec.encodeSteps(spec.meta.steps), prepMinutes = spec.meta.prepMinutes, notes = spec.meta.notes.trim(),
             tags = com.bioos.domain.dishes.RecipeMetaCodec.encodeTags(spec.meta.tags), origin = spec.meta.origin,
-            totalSodiumMg = s.sodiumMg, totalVitaminDIu = s.vitaminDIu, totalOmega3Mg = s.omega3Mg, microIncomplete = s.microIncomplete,
+            totalSodiumMg = s.sodiumMg, totalVitaminDIu = s.vitaminDIu, totalOmega3Mg = s.omega3Mg, microIncomplete = s.microIncomplete, sourceRecipeId = spec.sourceRecipeId,
             microExtra = com.bioos.domain.micro.MicroCodec.encodeValues(s.extra), microMissing = com.bioos.domain.micro.MicroCodec.encodeSet(s.missing), microAi = com.bioos.domain.micro.MicroCodec.encodeSet(s.ai)
         )
     }

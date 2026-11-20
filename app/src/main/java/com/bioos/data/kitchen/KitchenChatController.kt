@@ -723,11 +723,10 @@ class KitchenChatController(
         refresh()
     }
 
-    private suspend fun recipeResult(r: com.bioos.data.dishes.SaveDishResult?, ok: String) {
+    private suspend fun recipeResult(r: com.bioos.data.dishes.RecipeSaveResult?, ok: String) {
         when (r) {
-            is com.bioos.data.dishes.SaveDishResult.Saved -> notice(ok, NoticeLevel.INFO)
-            is com.bioos.data.dishes.SaveDishResult.Unknown -> notice("Nie znam produktów: ${r.ingredients.joinToString()} — nic nie zapisano.", NoticeLevel.ERROR)
-            is com.bioos.data.dishes.SaveDishResult.Rejected -> notice(r.messages.joinToString(" "), NoticeLevel.ERROR)
+            is com.bioos.data.dishes.RecipeSaveResult.Saved -> notice(ok, NoticeLevel.INFO)
+            is com.bioos.data.dishes.RecipeSaveResult.Rejected -> notice(r.message, NoticeLevel.ERROR)
             null -> notice("Zapis przepisu jest niedostępny.", NoticeLevel.ERROR)
         }
         refresh()

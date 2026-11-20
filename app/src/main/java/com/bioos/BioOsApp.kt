@@ -102,13 +102,15 @@ class BioOsApp : Application() {
             )
         )
     }
+    /** Przepisy (tabela `recipes`, osobna od dań): zapis, szkice importu, „Zrobiłem” → danie. */
+    val recipeService: com.bioos.data.dishes.RecipeService by lazy { com.bioos.data.dishes.RecipeService(com.bioos.data.dishes.RoomRecipeStore(database.bioDao()), dishService) }
     /** Import przepisu z linku (pobieranie na polecenie, JSON-LD w kodzie, AI tylko po potwierdzeniu). */
     val recipeLink: com.bioos.data.dishes.RecipeLinkService by lazy { com.bioos.data.dishes.RecipeLinkService(com.bioos.data.dishes.HttpPageFetcher(), recipeImport) }
     /** Tekst udostępniony z innej aplikacji (ACTION_SEND) — czeka na otwarcie ekranu „Wklej link”, który go odbiera. */
     val sharedRecipeText = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     /** „Otwórz w Kuchni”: rozmowy powiązane z przepisem, różnica względem oryginału, zapis po potwierdzeniu. */
     val recipeKitchen: com.bioos.data.dishes.RecipeKitchenService by lazy {
-        com.bioos.data.dishes.RecipeKitchenService(kitchenRepository, dishLibraryStore, dishService, dishLibrary)
+        com.bioos.data.dishes.RecipeKitchenService(kitchenRepository, recipeService, dishService)
     }
     /** Prośba z listy przepisów o otwarcie rozmowy w Kuchni (id rozmowy); ekran Kuchni ją konsumuje. */
     val kitchenOpenRequest = kotlinx.coroutines.flow.MutableStateFlow<Long?>(null)

@@ -58,6 +58,20 @@ class RecipeKitchenTest {
         override suspend fun deleteLog(id: Long) {}
     }
 
+    private class RStore : RecipeStore {
+        val rows = linkedMapOf<Long, com.bioos.data.db.RecipeEntity>()
+        private val flow = MutableStateFlow<List<com.bioos.data.db.RecipeEntity>>(emptyList())
+        private var next = 1L
+        private fun push() { flow.value = rows.values.toList() }
+        override fun observeAll(): Flow<List<com.bioos.data.db.RecipeEntity>> = flow
+        override suspend fun get(id: Long) = rows[id]
+        override suspend fun insert(e: com.bioos.data.db.RecipeEntity): Long { val id = next++; rows[id] = e.copy(id = id); push(); return id }
+        override suspend fun update(e: com.bioos.data.db.RecipeEntity) { rows[e.id] = e; push() }
+        override suspend fun delete(id: Long) { rows.remove(id); push() }
+        override suspend fun markOpened(id: Long, ms: Long) { rows[id]?.let { rows[id] = it.copy(lastOpenedAtMs = ms); push() } }
+        override suspend fun markUsed(id: Long, ms: Long) { rows[id]?.let { rows[id] = it.copy(lastUsedAtMs = ms); push() } }
+    }
+
     private class Products : ProductStore {
         val rows = linkedMapOf<Long, ProductData>()
         override fun observeAll(): Flow<List<ProductData>> = MutableStateFlow(rows.values.toList())
@@ -72,17 +86,20 @@ class RecipeKitchenTest {
         val store = Store(); val products = Products()
         var now = 1_000L
         val dishService = DishService(store, products) { now }
-        val library = DishLibraryService(store)
+        val rstore = RStore()
+        val recipes = RecipeService(rstore, dishService) { now }
         val kitchenStore = FakeKitchenStore()
         val kitchen = KitchenRepository(kitchenStore) { now++ }
-        val service = RecipeKitchenService(kitchen, store, dishService, library) { now }
+        val service = RecipeKitchenService(kitchen, recipes, dishService)
         init {
             products.rows[1] = ProductData(1, "Jajko", null, null, emptyList(), Nutrients100(140.0, 12.0, 10.0, 1.0), ProductSource.OWN, true)
             products.rows[2] = ProductData(2, "Ryż", null, null, emptyList(), Nutrients100(360.0, 7.0, 1.0, 80.0), ProductSource.OWN, true)
             products.rows[3] = ProductData(3, "Majonez", null, null, emptyList(), Nutrients100(700.0, 1.0, 75.0, 2.0), ProductSource.OWN, true)
         }
         suspend fun recipe(name: String = "Jajka z ryżem", portions: Int? = 2, steps: List<String> = listOf("Ugotuj ryż 15 minut.", "Usmaż jajka.", "Podaj.")): Long =
-            (dishService.saveDish(DishSpec(name, listOf(IngredientRef(1, "Jajko", 100.0), IngredientRef(2, "Ryż", 100.0)), null, portions, RecipeMeta(steps, 20, "nota", listOf("obiad")))) as SaveDishResult.Saved).id
+            (recipes.save(com.bioos.domain.dishes.RecipeWrite(
+                name, listOf(com.bioos.domain.dishes.RecipeIngredient(1, "Jajko", 100.0, "2 jajka"), com.bioos.domain.dishes.RecipeIngredient(2, "Ryż", 100.0, "100 g ryżu")), steps, 20, null, portions, null, null, "nota", listOf("obiad")
+            )) as RecipeSaveResult.Saved).id
     }
 
     private fun snap(portions: Int? = 2, steps: List<String> = listOf("a", "b", "c"), ings: List<IngredientRef> = listOf(IngredientRef(1, "Jajko", 100.0), IngredientRef(2, "Ryż", 100.0))) =
@@ -139,13 +156,13 @@ class RecipeKitchenTest {
         assertEquals(id, conv.recipeId); assertTrue(conv.title.startsWith("Przepis: Jajka z ryżem"))
         val d = e.kitchen.draft(c1)
         assertEquals(2, d.ingredients.size); assertEquals(2, d.portions); assertEquals(3, d.steps.size); assertEquals("Jajka z ryżem", d.name)
-        assertNotNull(e.store.rows[id]!!.lastOpenedAtMs)                                       // ostatnie otwarcie zapisane
+        assertNotNull(e.rstore.rows[id]!!.lastOpenedAtMs)                                       // ostatnie otwarcie zapisane
         assertEquals(c1, e.service.open(id))                                                    // wznowienie ostatniej rozmowy
         val c2 = e.service.open(id, forceNew = true)!!
         assertNotEquals(c1, c2)
         assertEquals(listOf(c2, c1), e.service.conversationsFor(id).map { it.id })              // lista rozmów o przepisie, najnowsza pierwsza
         assertTrue(e.service.conversationsFor(999).isEmpty())
-        e.store.rows[50] = SavedDishEntity(50, "Stare AI", "x", 400, 800, 70, 20, 60, steps = "a")
+        e.rstore.rows[50] = com.bioos.data.db.RecipeEntity(50, "Stare AI", steps = "a")
         assertNull(e.service.open(50))                                                          // bez składników z bazy nie da się otworzyć
         assertNull(e.service.open(777))
     }
@@ -154,11 +171,11 @@ class RecipeKitchenTest {
         val e = Env(); val id = e.recipe()
         val conv = e.service.open(id)!!
         assertTrue(e.service.diff(conv)!!.isEmpty)
-        val before = e.store.rows[id]!!
+        val before = e.rstore.rows[id]!!
         // „model” zmienia szkic (ten sam zapis, co wykonawca narzędzi): więcej jajek, dodatkowy majonez, zmieniony krok
         val d = e.kitchen.draft(conv)
         e.kitchen.saveDraft(conv, d.copy(ingredients = listOf(IngredientRef(1, "Jajko", 200.0), IngredientRef(2, "Ryż", 100.0), IngredientRef(3, "Majonez", 20.0)), steps = listOf("Ugotuj ryż 15 minut.", "Usmaż jajka na maśle.", "Podaj.")))
-        assertEquals(before, e.store.rows[id])                                                  // oryginał bez zmian
+        assertEquals(before, e.rstore.rows[id])                                                  // oryginał bez zmian
         val diff = e.service.diff(conv)!!
         assertFalse(diff.isEmpty)
         assertEquals(setOf(IngredientChangeKind.AMOUNT_CHANGED, IngredientChangeKind.ADDED), diff.ingredients.map { it.kind }.toSet())
@@ -167,42 +184,44 @@ class RecipeKitchenTest {
         assertEquals(500.0 + 140.0 + 140.0, diff.newMacros!!.kcal, 1e-9)                        // + 100 g jajka + 20 g majonezu (140 kcal)
         assertEquals(280.0, diff.macroDelta!!.kcal, 1e-9)
         // „Odrzuć” przywraca oryginał, a oryginał dalej nietknięty
-        assertTrue(e.service.discard(conv)); assertTrue(e.service.diff(conv)!!.isEmpty); assertEquals(before, e.store.rows[id])
+        assertTrue(e.service.discard(conv)); assertTrue(e.service.diff(conv)!!.isEmpty); assertEquals(before, e.rstore.rows[id])
     }
 
     @Test fun `zapisz zmiany nadpisuje oryginal zachowujac tagi, czas, notatki i ulubione`() = runBlocking {
         val e = Env(); val id = e.recipe()
-        e.library.toggleFavorite(id)
+        e.recipes.toggleFavorite(id)
         val conv = e.service.open(id)!!
         e.kitchen.saveDraft(conv, e.kitchen.draft(conv).copy(ingredients = listOf(IngredientRef(1, "Jajko", 300.0), IngredientRef(2, "Ryż", 100.0)), steps = listOf("Jedyny krok.")))
         val r = e.service.saveChanges(conv)
-        assertTrue(r is SaveDishResult.Saved && r.id == id)
-        val row = e.store.rows[id]!!
-        assertEquals("Jedyny krok.", row.steps); assertEquals(780, row.totalCalories)           // 3·140 + 360
+        assertTrue(r is RecipeSaveResult.Saved && r.id == id)
+        val row = e.rstore.rows[id]!!
+        assertEquals("Jedyny krok.", row.steps)
+        val ings = com.bioos.domain.dishes.RecipeIngredientsJson.decode(row.ingredientsJson)
+        assertEquals(listOf(300.0, 100.0), ings.map { it.grams }); assertNull(ings[0].measure); assertEquals("100 g ryżu", ings[1].measure)   // miara zostaje tylko tam, gdzie gramatura się nie zmieniła
         assertEquals(20, row.prepMinutes); assertEquals("nota", row.notes); assertEquals("obiad", row.tags); assertTrue(row.favorite)
         assertTrue(e.service.diff(conv)!!.isEmpty)                                              // po zapisie szkic = oryginał
-        assertEquals(1, e.store.rows.size)
+        assertEquals(1, e.rstore.rows.size)
     }
 
     @Test fun `wariant - nowy przepis, oryginal bez zmian, rozmowa przechodzi na wariant, unikalna nazwa`() = runBlocking {
         val e = Env(); val id = e.recipe()
         val conv = e.service.open(id)!!
-        val original = e.store.rows[id]!!
+        val original = e.rstore.rows[id]!!
         e.kitchen.saveDraft(conv, e.kitchen.draft(conv).copy(ingredients = listOf(IngredientRef(1, "Jajko", 100.0), IngredientRef(3, "Majonez", 10.0)), steps = listOf("Wariant krok.")))
-        val r = e.service.saveVariant(conv) as SaveDishResult.Saved
+        val r = e.service.saveVariant(conv) as RecipeSaveResult.Saved
         assertNotEquals(id, r.id)
-        assertEquals(original, e.store.rows[id])                                                // oryginał nietknięty
-        val variant = e.store.rows[r.id]!!
-        assertEquals("Jajka z ryżem (wariant)", variant.dishName); assertEquals("Wariant krok.", variant.steps); assertEquals("obiad", variant.tags); assertFalse(variant.favorite)
+        assertEquals(original, e.rstore.rows[id])                                                // oryginał nietknięty
+        val variant = e.rstore.rows[r.id]!!
+        assertEquals("Jajka z ryżem (wariant)", variant.name); assertEquals("Wariant krok.", variant.steps); assertEquals("obiad", variant.tags); assertFalse(variant.favorite)
         assertEquals(r.id, e.kitchen.conversation(conv)!!.recipeId)                             // rozmowa dotyczy teraz wariantu
         assertTrue(e.service.diff(conv)!!.isEmpty)
         // drugi wariant z tego samego oryginału dostaje kolejną nazwę
         val conv2 = e.service.open(id, forceNew = true)!!
         e.kitchen.saveDraft(conv2, e.kitchen.draft(conv2).copy(steps = listOf("Inny.")))
-        assertEquals("Jajka z ryżem (wariant 2)", e.store.rows[(e.service.saveVariant(conv2) as SaveDishResult.Saved).id]!!.dishName)
+        assertEquals("Jajka z ryżem (wariant 2)", e.rstore.rows[(e.service.saveVariant(conv2) as RecipeSaveResult.Saved).id]!!.name)
         // zapis bez kroków albo ze zwykłej rozmowy jest odrzucony
         val plain = e.kitchen.newConversation()
-        assertTrue(e.service.saveChanges(plain) is SaveDishResult.Rejected); assertTrue(e.service.saveVariant(plain) is SaveDishResult.Rejected)
+        assertTrue(e.service.saveChanges(plain) is RecipeSaveResult.Rejected); assertTrue(e.service.saveVariant(plain) is RecipeSaveResult.Rejected)
         assertNull(e.service.diff(plain))
     }
 

@@ -135,6 +135,8 @@ data class MatchedLine(
     val source: String? = null,
     /** Rola dodatkowej pozycji z tej samej linii („do podsypania”). */
     val role: String? = null,
+    /** Miara z przepisu („2 łyżki słonecznika”) — pokazywana z gramaturą w nawiasie. */
+    val measure: String? = null,
     /** Inne warianty tego samego produktu (np. ten sam twaróg innych marek), gdy wybrano środkowy: do zamiany jednym stuknięciem (mogą nie być jeszcze zapisane w bazie, id = 0). */
     val variants: List<ProductData> = emptyList()
 ) {
@@ -188,7 +190,7 @@ class ExecutorIngredientMatcher(
     }
 
     private fun withMeta(m: MatchedLine, p: ParsedIngredient): MatchedLine =
-        m.copy(source = p.sourceFragment, role = p.role, parsedName = if (p.role != null) "${m.parsedName} (${p.role})" else m.parsedName)
+        m.copy(source = p.sourceFragment, role = p.role, measure = p.text?.trim()?.takeIf { it.isNotEmpty() }?.let { if (it.length > RecipeImportService.MAX_MEASURE) it.take(RecipeImportService.MAX_MEASURE).trimEnd() + "…" else it }, parsedName = if (p.role != null) "${m.parsedName} (${p.role})" else m.parsedName)
 
     private suspend fun matchOne(p: ParsedIngredient): MatchedLine {
         val (executor, drafts) = newExecutor()
@@ -307,6 +309,7 @@ class RecipeImportService(private val llm: KitchenLlm?, private val matcher: Ing
 
     companion object {
         const val MAX_ATTEMPTS = 3
+        const val MAX_MEASURE = 100
 
         /** Spec do zapisu ze szkicu po poprawkach użytkownika: tylko gotowe składniki; reszta blokuje zapis (komunikat z listy [RecipeDraft.problems]). */
         fun specOf(name: String, portions: Int?, meta: RecipeMeta, lines: List<MatchedLine>): DishSpec =

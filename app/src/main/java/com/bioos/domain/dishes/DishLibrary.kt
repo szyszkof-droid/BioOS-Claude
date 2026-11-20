@@ -8,6 +8,8 @@ object DishOrigin {
     const val MANUAL = "MANUAL"
     const val CHAT = "CHAT"
     const val PASTE = "PASTE"
+    /** Danie utworzone z przepisu przyciskiem „Zrobiłem”. */
+    const val RECIPE = "RECIPE"
 }
 
 /**

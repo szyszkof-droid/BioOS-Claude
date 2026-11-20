@@ -64,7 +64,9 @@ data class FormLine(val productId: Long?, val label: String, val grams: String, 
     /** Inne warianty tego samego produktu (np. twaróg innych marek) — „Inny wariant” zamienia jednym stuknięciem (zapis produktu przy wyborze). */
     val variants: List<ProductData> = emptyList(),
     /** Alternatywy z tekstu („lub mieszanki nasion”), dla których nie ma produktu: nie znikają — można dodać je jako osobny składnik i wybrać produkt. */
-    val unlinkedAlts: List<String> = emptyList())
+    val unlinkedAlts: List<String> = emptyList(),
+    /** Miara z przepisu („2 łyżki słonecznika”); gramy z danych pokazujemy w nawiasie. */
+    val measure: String? = null, val estimated: Boolean = false, val role: String? = null)
 
 /** Stan formularza dania/przepisu — ten sam dla dodawania ręcznego, edycji i szkicu z wklejonego tekstu albo z czatu. */
 data class RecipeFormState(
@@ -90,10 +92,43 @@ data class RecipeFormState(
     val original: String = "",
     val warnings: List<String> = emptyList(),
     /** Składniki odrzucone przez kontrolę pokrycia w tekście źródłowym („odrzucono: nie ma w tekście: X”). */
-    val rejected: List<String> = emptyList()
+    val rejected: List<String> = emptyList(),
+    /** true = PRZEPIS (tabela `recipes`: miary + gramy, kroki, temperatura, sztuki); false = danie (tylko gramy). */
+    val recipe: Boolean = false,
+    /** Szkic importu zapisany w bazie jako DRAFT (edycja = ten sam wiersz). */
+    val draftSaved: Boolean = false,
+    val tempC: String = "",
+    val pieces: String = ""
 ) {
+    /** Formularz → zapis przepisu (pozycje bez produktu albo gramatury zostają jako „do uzupełnienia”, nic nie ginie). */
+    fun toWrite(status: String): com.bioos.domain.dishes.RecipeWrite {
+        fun g(l: FormLine) = l.grams.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it > 0.0 } ?: 0.0
+        return com.bioos.domain.dishes.RecipeWrite(
+            name = name, steps = RecipeMetaCodec.decodeSteps(steps), prepMinutes = minutes.trim().toIntOrNull(), tempC = tempC.trim().toIntOrNull(),
+            portions = portions.trim().toIntOrNull(), pieces = pieces.trim().toIntOrNull(), sourceUrl = source.trim().takeIf { it.isNotEmpty() }, notes = notes,
+            tags = RecipeMetaCodec.parseTags(tags), origin = origin, status = status,
+            ingredients = lines.map { l -> com.bioos.domain.dishes.RecipeIngredient(l.productId, l.label, g(l), l.measure, l.estimated, l.optional, l.included, l.role, l.source) }
+        )
+    }
+
     companion object {
         fun empty(recipeMode: Boolean) = RecipeFormState(null, recipeMode = recipeMode)
+
+        fun emptyRecipe() = RecipeFormState(null, recipeMode = true, recipe = true)
+
+        fun fromRecipe(c: com.bioos.domain.dishes.RecipeCard) = RecipeFormState(
+            editId = c.id, name = c.name, portions = c.portions?.toString().orEmpty(), minutes = c.prepMinutes?.toString().orEmpty(), tags = c.tags.joinToString(", "),
+            notes = c.notes, source = c.sourceUrl.orEmpty(), steps = c.steps.joinToString("\n"), origin = c.origin, recipeMode = true, recipe = true, draftSaved = c.isDraft,
+            tempC = c.tempC?.toString().orEmpty(), pieces = c.pieces?.toString().orEmpty(),
+            banner = if (c.isDraft) "Szkic importu — sprawdź składniki i kliknij „Zapisz”. Szkic zostaje na liście przepisów, dopóki go nie zapiszesz albo nie usuniesz." else null,
+            lines = c.ingredients.map { i ->
+                FormLine(
+                    i.productId, i.name, if (i.grams > 0.0) (if (i.grams == Math.floor(i.grams)) i.grams.toLong().toString() else "%.1f".format(java.util.Locale.US, i.grams)) else "",
+                    note = if (i.productId == null) "bez produktu — wybierz „Zmień produkt”" else if (i.estimated) "gramatura z szacunku !" else null, warn = i.productId == null || i.estimated,
+                    optional = i.optional, included = i.included, source = i.source, measure = i.measure, estimated = i.estimated, role = i.role
+                )
+            }
+        )
 
         fun from(c: DishCard) = RecipeFormState(
             editId = c.id, name = c.name, portions = c.portions?.toString().orEmpty(), minutes = c.prepMinutes?.toString().orEmpty(), tags = c.tags.joinToString(", "),
@@ -103,7 +138,7 @@ data class RecipeFormState(
 
         fun fromImport(d: RecipeDraft) = RecipeFormState(
             editId = null, name = d.recipe.name, portions = d.recipe.portions?.toString().orEmpty(), minutes = d.recipe.prepMinutes?.toString().orEmpty(),
-            tags = d.recipe.tags.joinToString(", "), steps = d.recipe.steps.joinToString("\n"), origin = DishOrigin.PASTE, recipeMode = true,
+            tags = d.recipe.tags.joinToString(", "), steps = d.recipe.steps.joinToString("\n"), origin = DishOrigin.PASTE, recipeMode = true, recipe = true,
             lines = d.lines.map { l ->
                 FormLine(
                     l.product?.id, l.product?.displayName ?: l.parsedName, l.grams?.let { fmt(it) }.orEmpty(),
@@ -111,7 +146,8 @@ data class RecipeFormState(
                     warn = l.status != LineStatus.MATCHED, candidates = l.candidates,
                     optional = l.optional, included = !l.optional,
                     alternatives = l.alternatives.mapNotNull { it.product }, source = l.source, variants = l.variants,
-                    unlinkedAlts = l.alternatives.filter { it.product == null }.map { it.parsedName }
+                    unlinkedAlts = l.alternatives.filter { it.product == null }.map { it.parsedName },
+                    measure = l.measure, estimated = l.status == LineStatus.APPROX || l.status == LineStatus.AI_ESTIMATE || l.note?.contains("!") == true, role = l.role
                 )
             },
             source = d.recipe.source.orEmpty(), original = d.recipe.originalText.orEmpty(), warnings = d.recipe.warnings, rejected = d.rejected.map { it.message },
@@ -135,7 +171,14 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
     var saving by remember { mutableStateOf(false) }
     val products by deps.products.observeAll().map { l -> l.filter { !it.portionBased } }.collectAsState(initial = emptyList())
 
-    BackHandler { onDone(null) }
+    // wyjście z formularza: szkic importu (przepis DRAFT) zapisuje bieżący stan i zostaje na liście; inne formularze — bez zapisu
+    fun leave() {
+        if (st.recipe && st.draftSaved) scope.launch {
+            val r = deps.recipes.save(st.toWrite(com.bioos.domain.dishes.RecipeStatus.DRAFT), st.editId)
+            onDone(if (r is com.bioos.data.dishes.RecipeSaveResult.Saved) "Szkic importu zostaje na liście przepisów — dokończ go i kliknij „Zapisz”." else (r as com.bioos.data.dishes.RecipeSaveResult.Rejected).message)
+        } else onDone(null)
+    }
+    BackHandler { leave() }
 
     LaunchedEffect(initial.editId) {
         if (initial.needsLoad && initial.editId != null) {
@@ -171,6 +214,19 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
         val minutes = st.minutes.trim().takeIf { it.isNotEmpty() }?.let { it.toIntOrNull()?.takeIf { m -> m in 1..1440 } ?: run { error = "Czas: minuty od 1 do 1440."; return } }
         val steps = RecipeMetaCodec.decodeSteps(st.steps)
         if (st.recipeMode && steps.isEmpty()) { error = "Przepis musi mieć co najmniej jeden krok."; return }
+        if (st.recipe) {
+            // PRZEPIS: osobna tabela; pozycje bez produktu albo gramatury zostają „do uzupełnienia” (nic nie ginie), ale „Zrobiłem” ich wymaga
+            saving = true
+            scope.launch {
+                val missing = st.lines.count { it.included && (it.productId == null || it.grams.trim().replace(',', '.').toDoubleOrNull()?.let { g -> g > 0.0 } != true) }
+                when (val r = deps.recipes.save(st.toWrite(com.bioos.domain.dishes.RecipeStatus.READY), st.editId)) {
+                    is com.bioos.data.dishes.RecipeSaveResult.Saved -> onDone("Zapisano przepis: $name." + if (missing > 0) " Uwaga: $missing składników bez produktu lub gramatury — uzupełnij je przed „Zrobione”." else "")
+                    is com.bioos.data.dishes.RecipeSaveResult.Rejected -> error = r.message
+                }
+                saving = false
+            }
+            return
+        }
         val notesOut = (if (st.source.isNotBlank()) "Źródło: ${st.source.trim()}" + (if (st.notes.isNotBlank()) "\n" else "") else "") + st.notes
         val meta = RecipeMeta(steps, minutes, notesOut, RecipeMetaCodec.parseTags(st.tags), st.origin)
         saving = true
@@ -195,7 +251,7 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
     }
 
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { Text(if (st.editId == null) (if (st.recipeMode) "Nowy przepis" else "Nowe danie") else "Edycja: ${initial.name}", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp)) }
+        item { Text(if (st.draftSaved) "Szkic importu" else if (st.editId == null) (if (st.recipeMode) "Nowy przepis" else "Nowe danie") else "Edycja: ${initial.name}", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp)) }
         st.banner?.let { b -> item { Text(b, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) } }
         if (st.warnings.isNotEmpty()) item {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -222,6 +278,12 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
                 OutlinedTextField(st.minutes, { st = st.copy(minutes = it) }, label = { Text("Czas (min)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
             }
         }
+        if (st.recipe) item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(st.pieces, { st = st.copy(pieces = it) }, label = { Text("Sztuki") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                OutlinedTextField(st.tempC, { st = st.copy(tempC = it) }, label = { Text("Temperatura (°C)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+            }
+        }
         item { OutlinedTextField(st.tags, { st = st.copy(tags = it) }, label = { Text("Tagi (po przecinku)") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
         if (st.source.isNotBlank() || st.origin == DishOrigin.PASTE) item { OutlinedTextField(st.source, { st = st.copy(source = it) }, label = { Text("Źródło (link)") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
         if (st.source.startsWith("https://")) item { val ctx = androidx.compose.ui.platform.LocalContext.current; TextButton(onClick = { runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(st.source.trim())).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Otwórz źródło w przeglądarce") } }
@@ -233,7 +295,11 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
             itemsIndexed(st.lines) { i, l ->
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(l.label, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                        if (st.recipe && l.measure != null) {
+                            val g = l.grams.trim().replace(',', '.').toDoubleOrNull()
+                            Text(com.bioos.domain.dishes.RecipeIngredient(l.productId, l.label, g ?: 0.0, l.measure, l.estimated, l.optional, l.included, l.role).display(), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                            Text("Produkt: ${l.label}", style = MaterialTheme.typography.labelMedium)
+                        } else Text(l.label, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
                         l.note?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = if (l.warn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
                         l.source?.let { Text("Z tekstu: „$it”", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         if (l.optional) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -320,7 +386,8 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { save() }, enabled = !saving && !st.needsLoad, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (saving) "Zapisuję…" else "Zapisz") }
-                OutlinedButton(onClick = { onDone(null) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Anuluj") }
+                OutlinedButton(onClick = { leave() }, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (st.recipe && st.draftSaved) "Zostaw szkic" else "Anuluj") }
+                if (st.recipe && st.draftSaved && st.editId != null) TextButton(onClick = { scope.launch { deps.recipes.delete(st.editId!!); onDone("Szkic importu usunięty.") } }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Usuń szkic") }
             }
         }
         item { androidx.compose.foundation.layout.Spacer(Modifier.padding(8.dp)) }
