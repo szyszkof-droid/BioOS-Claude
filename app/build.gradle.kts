@@ -27,6 +27,7 @@ android {
         targetSdk = 36
         versionCode = 5
         versionName = "5.0.0-BIOGem-PRO"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GIT_HASH", "\"$gitHash${if (gitDirty) "+zmiany" else ""}\"")
         buildConfigField("String", "BUILD_DATE", "\"$buildDate\"")
     }
@@ -43,6 +44,19 @@ android {
 
     kotlinOptions {
         jvmTarget = "17"
+    }
+
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true   // Robolectric: testy interfejsu (Compose) na JVM
+            isReturnDefaultValues = true
+        }
+    }
+
+    // Testy interfejsu (Compose) są JEDNYM zestawem źródeł: chodzą na JVM (Robolectric, `./gradlew test`) i na telefonie (`am instrument`, androidTest)
+    sourceSets {
+        getByName("test").java.srcDir("src/uiTests/java")
+        getByName("androidTest").java.srcDir("src/uiTests/java")
     }
 }
 
@@ -90,8 +104,23 @@ dependencies {
     implementation("org.json:json:20240303")
 
     testImplementation("junit:junit:4.13.2")
+    // Testy interfejsu (Compose) na telefonie: androidTest, baza w pamięci, atrapy modelu i sieci (patrz app/src/androidTest/README.md)
+    androidTestImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    testImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("androidx.test:runner:1.6.2")
+    testImplementation("androidx.test.ext:junit:1.2.1")
+    testImplementation("org.robolectric:robolectric:4.16")
     // Testy migracji Room na JVM (czysty SQLite, bez Androida)
     testImplementation("org.xerial:sqlite-jdbc:3.46.1.3")
     testImplementation("org.json:json:20240303")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+}
+// Testy interfejsu (Compose) potrzebują aktywności z `ui-test-manifest` (tylko wariant debug): w wariancie release ich nie uruchamiamy
+tasks.configureEach {
+    if (name == "testReleaseUnitTest") (this as Test).exclude("**/com/bioos/ui/*Tests.class")
 }

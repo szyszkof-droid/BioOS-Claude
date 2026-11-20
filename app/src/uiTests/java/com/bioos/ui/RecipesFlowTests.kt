@@ -1,0 +1,103 @@
+package com.bioos.ui
+
+import androidx.compose.material3.Text
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.bioos.data.dishes.RecipeImportResult
+import com.bioos.data.kitchen.KitchenLlm
+import com.bioos.domain.dishes.RecipeIngredient
+import com.bioos.domain.dishes.RecipeWrite
+import com.bioos.ui.dishes.RecipeFormScreen
+import com.bioos.ui.dishes.RecipeFormState
+import com.bioos.ui.products.ProductsHubScreen
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Zakładki, lista przepisów, „Gotuj” z listy oraz podgląd importu (fikstura skutecznie.tv + atrapa modelu), bez sieci i na bazie w pamięci. */
+@RunWith(AndroidJUnit4::class)
+class RecipesFlowTests {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
+    private var graph: TestGraph? = null
+    @After fun tearDown() { graph?.close() }
+
+    private val page: String = javaClass.getResource("/recipes/skutecznie_bulki.txt")!!.readText()
+
+    private fun ing(name: String, text: String) = """{"nazwa":"$name","tekst":"$text"}"""
+    private fun modelJson(extra: List<String> = emptyList()): String {
+        val lines = listOf(
+            ing("twaróg", "250 g twarogu"), ing("jajka", "2 całe jajka"), ing("słonecznik lub mieszanka nasion", "2 łyżki słonecznika lub mieszanki nasion do pieczywa"),
+            ing("sól", "1/2 łyżeczki soli"), ing("proszek do pieczenia", "1/2 łyżeczki proszku do pieczenia"),
+            ing("płatki owsiane lub kasza gryczana", "8-10 łyżek zblendowanych płatków owsianych lub kaszy gryczanej (w filmie: płatki owsiane górskie) +2-3 łyżki do podsypania przy formowaniu bułek")
+        ) + extra
+        return """{"nazwa":"Bułki twarogowe z ziarnem","porcje":4,"skladniki":[${lines.joinToString(",")}],"kroki":["Rozgnieć twaróg.","Dodaj jajka.","Dodaj nasiona i sól.","Dosyp mąkę.","Piecz 180 °C."]}"""
+    }
+
+    private fun seed(g: TestGraph) {
+        g.product("Twaróg", 120.0, 18.0, 4.0, 3.0); g.product("Jajko", 140.0, 12.0, 10.0, 1.0); g.product("Pestki słonecznika", 584.0, 21.0, 51.0, 20.0)
+        g.product("Sól kuchenna", 0.0, 0.0, 0.0, 0.0); g.product("Proszek do pieczenia", 51.0, 0.0, 0.0, 12.0); g.product("Płatki owsiane, suche", 379.0, 13.0, 7.0, 68.0)
+    }
+
+    @Test fun zakladkiPrzepisyIGotujZListy() {
+        val g = TestGraph(context).also { graph = it }
+        val tw = g.product("Twaróg", 120.0, 18.0, 4.0, 3.0)
+        runBlocking {
+            g.recipes.save(RecipeWrite("Bułki testowe", listOf(RecipeIngredient(tw.id, "Twaróg", 250.0, "250 g twarogu")), listOf("Rozgnieć twaróg.", "Piecz 25 minut."), prepMinutes = 30, pieces = 6))
+        }
+        rule.setContent { ProductsHubScreen(products = { Text("ekran produktów") }, deps = g.deps) }
+        rule.withTree {
+        rule.onNodeWithText("Produkty").assertIsDisplayed()
+        rule.onNodeWithText("Moje dania").assertIsDisplayed()
+        rule.onNodeWithText("Moje przepisy").assertIsDisplayed()
+        rule.onNodeWithText("ekran produktów").assertIsDisplayed()
+        rule.onNodeWithText("Moje przepisy").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Bułki testowe")).fetchSemanticsNodes().isNotEmpty() }       // lista płynie z bazy asynchronicznie
+        rule.onNodeWithText("Bułki testowe").assertIsDisplayed()
+        rule.onNodeWithText("Gotuj").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Krok 1 z 2")).fetchSemanticsNodes().isNotEmpty() }   // migawka przepisu z bazy jest asynchroniczna
+        rule.onNodeWithText("Krok 1 z 2").assertIsDisplayed()
+        rule.onNodeWithText("Dalej").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Krok 2 z 2")).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Krok 2 z 2").assertIsDisplayed()
+        }
+    }
+
+    @Test fun podgladImportuPokazujeFragmentyZrodlaIAlternatywyBezCiecierzycy() {
+        val g = TestGraph(context, KitchenLlm { _, _ -> Result.success(modelJson(extra = listOf(ing("ciecierzyca ugotowana", "200 g ciecierzycy")))) }).also { graph = it }
+        seed(g)
+        val draft = runBlocking { (g.importService.structure(page) as RecipeImportResult.Draft).draft }
+        rule.setContent { RecipeFormScreen(RecipeFormState.fromImport(draft), g.deps, onDone = {}) }
+        rule.withTree {
+        rule.onNodeWithText("Szkic importu", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Pominięto składniki, których nie ma w tekście źródłowym:").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("• odrzucono: nie ma w tekście: ciecierzyca ugotowana").assertExists()
+        rule.onNodeWithText("Z tekstu: „250 g twarogu”").performScrollTo().assertIsDisplayed()
+        // elementy listy leniwej: przewijamy do węzła (nie do elementu, którego jeszcze nie ma w kompozycji)
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("lub: kasza gryczana", substring = true))
+        assertTrue(rule.onAllNodes(hasText("lub: kasza gryczana", substring = true)).fetchSemanticsNodes().isNotEmpty())                                                                        // alternatywa bez produktu w bazie nie znika: „lub: kasza gryczana — brak w bazie”
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("do podsypania", substring = true))
+        assertTrue(rule.onAllNodes(hasText("do podsypania", substring = true)).fetchSemanticsNodes().isNotEmpty())                 // druga ilość z tej samej linii jako osobna pozycja
+        }
+    }
+
+    @Test fun bannerPodgladuMowiZeSzkicJestZapisanyNaLiscie() {
+        val g = TestGraph(context, KitchenLlm { _, _ -> Result.success(modelJson()) }).also { graph = it }
+        seed(g)
+        val draft = runBlocking { (g.importService.structure(page) as RecipeImportResult.Draft).draft }
+        rule.setContent { RecipeFormScreen(RecipeFormState.fromImport(draft), g.deps, onDone = {}) }
+        rule.onNode(hasText("Szkic importu jest zapisany na liście przepisów", substring = true)).assertIsDisplayed()
+    }
+}
