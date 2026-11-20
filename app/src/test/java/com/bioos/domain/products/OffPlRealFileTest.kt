@@ -19,4 +19,15 @@ class OffPlRealFileTest {
         assertEquals(st.rowsRead, out.size.toLong() + st.skippedInconsistent); assertTrue("niespójnych: ${st.skippedInconsistent}", st.skippedInconsistent < st.rowsRead / 20); assertEquals(out.size, out.map { it.code }.distinct().size)
         assertTrue(out.size > 10_000)
     }
+
+    /** Nowy plik (build_off_pl.py z kontrolą spójności): przechodzi przez import aplikacji w całości — zero odrzuceń, zero niespójnych, bez duplikatów EAN. */
+    @Test fun `plik v2 z kontrola spojnosci jest w pelni przyjmowany przez import`() {
+        val f = File("../tools/out/off_pl_v2.tsv.gz")
+        assumeTrue("brak pliku ${f.absolutePath}", f.exists())
+        val out = mutableListOf<CommunityProduct>()
+        val st = GZIPInputStream(f.inputStream()).bufferedReader(Charsets.UTF_8).use { OffPlParser.parse(it.lineSequence(), { p -> out += p }) }
+        assertEquals(0, st.skippedIncomplete); assertEquals(0, st.skippedInconsistent); assertEquals(0L, st.skippedOtherCountry)
+        assertEquals(st.rowsRead, out.size.toLong()); assertEquals(out.size, out.map { it.code }.distinct().size)
+        assertTrue(out.size > 20_000)
+    }
 }

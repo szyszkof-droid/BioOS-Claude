@@ -64,12 +64,19 @@ def atwater_consistent(kcal, p, f, c):
     return abs(kcal - calc) <= max(ATWATER_PCT * calc, ATWATER_ABS_KCAL)
 
 
-def ok_nutrition(kcal, p, f, c):
+def nutrition_problem(kcal, p, f, c):
+    """Przyczyna odrzucenia wartosci odzywczych (None = w porzadku)."""
     if None in (kcal, p, f, c):
-        return False
-    if not (0 <= kcal <= MAX_KCAL) or any(not (0 <= x <= 100) for x in (p, f, c)):
-        return False
-    return p + f + c <= 102.0 and atwater_consistent(kcal, p, f, c)
+        return "brak wartosci (kcal/bialko/tluszcz/weglowodany)"
+    if not (0 <= kcal <= MAX_KCAL) or any(not (0 <= x <= 100) for x in (p, f, c)) or p + f + c > 102.0:
+        return "wartosci poza zakresem"
+    if not atwater_consistent(kcal, p, f, c):
+        return "kcal niespojne z makro (4B+4W+9T)"
+    return None
+
+
+def ok_nutrition(kcal, p, f, c):
+    return nutrition_problem(kcal, p, f, c) is None
 
 
 class Stream:
@@ -119,6 +126,7 @@ def main():
     ap.add_argument("--max-mb", type=float, default=20.0, help="docelowy maks. rozmiar pliku wynikowego (MB)")
     ap.add_argument("--top", type=int, default=0, help="zawez do N najczesciej skanowanych produktow (0 = wszystkie)")
     ap.add_argument("--source", default=URL, help="URL eksportu albo sciezka do pobranego pliku .csv.gz")
+    ap.add_argument("--rejected", default="", help="opcjonalnie: zapisz odrzucone wpisy (z przyczyna) do tego pliku .tsv do przegladu")
     a = ap.parse_args()
 
     st = Stream(a.source)
@@ -128,6 +136,8 @@ def main():
     idx = {}
     best = {}                                        # EAN -> (scans, kompletnosc, wiersz)
     rows = other = incomplete = dup = 0
+    reasons = {}                                       # przyczyna odrzucenia -> liczba wpisow (tylko produkty z Polski)
+    rejected = []                                      # (przyczyna, kod, nazwa, marka, kcal, B, T, W) — do przegladu
     for line in lines(st):
         if not line:
             continue
@@ -154,8 +164,18 @@ def main():
         code = col("code")
         name = col("product_name").replace("\t", " ")
         kcal, p, fat, c = num(col("energy-kcal_100g")), num(col("proteins_100g")), num(col("fat_100g")), num(col("carbohydrates_100g"))
-        if not valid_ean(code) or len(name) < 2 or not ok_nutrition(kcal, p, fat, c):
+        why = None
+        if not valid_ean(code):
+            why = "niepoprawny EAN"
+        elif len(name) < 2:
+            why = "brak nazwy"
+        else:
+            why = nutrition_problem(kcal, p, fat, c)
+        if why:
             incomplete += 1
+            reasons[why] = reasons.get(why, 0) + 1
+            if a.rejected and len(rejected) < 200000:
+                rejected.append((why, code, name, col("brands").split(",")[0].strip(), col("energy-kcal_100g"), col("proteins_100g"), col("fat_100g"), col("carbohydrates_100g")))
             continue
         opt = [clean_opt(col(n)) for n in ("fiber_100g", "sugars_100g", "salt_100g", "sodium_100g")]
         brand = col("brands").split(",")[0].strip().replace("\t", " ")
@@ -198,6 +218,14 @@ def main():
     print(f"Przeczytano wierszy:           {rows}")
     print(f"Spoza Polski (pominiete):      {other}")
     print(f"Niekompletne/bledne (pomin.):  {incomplete}")
+    for why, n in sorted(reasons.items(), key=lambda t: -t[1]):
+        print(f"    - {why}: {n}")
+    if a.rejected:
+        with open(a.rejected, "w", encoding="utf-8", newline="\n") as w:
+            w.write("przyczyna\tcode\tproduct_name\tbrands\tkcal\tbialko\ttluszcz\tweglowodany\n")
+            for r in rejected:
+                w.write("\t".join(x.replace("\t", " ") for x in r) + "\n")
+        print(f"Odrzucone (do przegladu):      {a.rejected}")
     print(f"Duplikaty EAN (pomin.):        {dup}")
     print(f"Produktow w pliku wynikowym:   {len(items)}")
     print(f"Plik: {os.path.abspath(a.out)}  ({size / 1e6:.2f} MB)")
