@@ -87,7 +87,7 @@ class RecipeEvalReceiver : BroadcastReceiver() {
             val only = intent.getStringExtra("only").orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
             val withModel = !intent.getBooleanExtra("nomodel", false)
             CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-                runCatching { RealImportHarness.run(appReal, java.io.File(context.getExternalFilesDir(null), dirName), only, withModel, intent.getStringExtra("model"), intent.getStringExtra("suffix").orEmpty()) }.onFailure { BioLog.i("real: BŁĄD harnessu: ${it.message}") }
+                runCatching { RealImportHarness.run(appReal, java.io.File(context.getExternalFilesDir(null), dirName), only, withModel, intent.getStringExtra("model"), intent.getStringExtra("suffix").orEmpty(), intent.getBooleanExtra("strict", false)) }.onFailure { BioLog.i("real: BŁĄD harnessu: ${it.message}") }
             }
             return
         }

@@ -59,15 +59,39 @@ object RealImportHarness {
 
     private val noEstimator = KitchenLlm { _, _ -> Result.failure(IllegalStateException("szacunek AI wyłączony w teście")) }
 
-    suspend fun run(app: BioOsApp, dir: File, only: Set<String>, withModel: Boolean, model: String? = null, suffix: String = "") {
+    /** Wiersze „pewnych” przypisań (tryb ścisły) do arkusza oceny użytkownika: zapisywane do `sure_assignments<suffix>.tsv` obok fikstur; kolumna OCENA zostaje pusta (ocenia użytkownik). */
+    private class SureRow(val recipe: String, val phrase: String, val text: String, val product: String, val source: String, val id: String, val kcal: Double, val grams: Double?, val status: String)
+
+    suspend fun run(app: BioOsApp, dir: File, only: Set<String>, withModel: Boolean, model: String? = null, suffix: String = "", strict: Boolean = false) {
         val dao = app.database.bioDao()
         val overlay = OverlayStore(RoomProductStore(dao))
         val repo = ProductRepository(overlay, OffSource { Result.failure(IllegalStateException("bez sieci")) })
-        val matcher = RecipeWiring.matcher(noEstimator, overlay, repo, app.dishService, dao, { emptyList() }, null, app.communityImport.store0, null, null)
+        val sureRows = ArrayList<SureRow>(); var currentRecipe = ""
+        val idOf = HashMap<Long, String>(); var nextId = 3_000_000_000L
+        val matcher: com.bioos.data.dishes.IngredientMatcher = if (!strict) RecipeWiring.matcher(noEstimator, overlay, repo, app.dishService, dao, { emptyList() }, null, app.communityImport.store0, null, null)
+        else {
+            // TRYB ŚCISŁY jak w aplikacji: prawdziwy indeks (PL + USDA), pamięć wyborów PUSTA i tylko w pamięci, adopcja produktów tylko w pamięci (baza użytkownika nietknięta), bez wykluczeń profilu (profil testowy = brak danych zdrowotnych)
+            val memory = com.bioos.domain.ingredients.ChoiceMemory(object : com.bioos.domain.ingredients.ChoiceStore {
+                private val m = LinkedHashMap<String, com.bioos.domain.ingredients.RememberedChoice>()
+                override fun all() = m.values.toList(); override fun put(choice: com.bioos.domain.ingredients.RememberedChoice) { m[choice.phraseKey] = choice }
+                override fun remove(phraseKey: String) { m.remove(phraseKey) }; override fun clear() = m.clear()
+            }) { it.lowercase().trim() }
+            val strictMatcher = com.bioos.data.dishes.StrictIngredientMatcher(
+                index = { app.ingredientIndex.await() }, memory = memory,
+                adopt = { p -> val id = nextId++; idOf[id] = if (p.source == com.bioos.domain.products.ProductSource.USDA) "fdc:${p.id}" else "kod:${p.barcode ?: p.name}"; p.copy(id = id) },
+                savedLookup = { _, _ -> null }, exclusions = { emptyList() }
+            )
+            com.bioos.data.dishes.IngredientMatcher { ing ->
+                val l = strictMatcher.match(ing)
+                l.product?.let { pr -> if (l.status != LineStatus.EXCLUDED) sureRows += SureRow(currentRecipe, l.parsedName, l.measure ?: l.source ?: "", pr.name, pr.source, idOf[pr.id] ?: "?", pr.nutrients.kcal, l.grams, l.status.name) }
+                l
+            }
+        }
         val pages = dir.listFiles { f -> f.isFile && f.extension == "html" }?.sortedBy { it.name }.orEmpty().filter { only.isEmpty() || it.nameWithoutExtension in only }
         BioLog.i("real: start, stron=${pages.size}, model=$withModel")
         for (f in pages) {
             val name = f.nameWithoutExtension
+            currentRecipe = name
             val out = JSONObject().put("name", name)
             try {
                 val html = f.readText()
@@ -122,6 +146,12 @@ object RealImportHarness {
             }
             out.put("modelOverride", model ?: JSONObject.NULL)
             File(dir, "$name$suffix.result.json").writeText(out.toString(2))
+        }
+        if (strict) {
+            val header = listOf("zestaw", "przepis", "fraza (nazwa składnika)", "tekst z przepisu", "produkt (pełna nazwa)", "źródło", "id (fdc_id / kod)", "kcal/100 g", "gramy z przepisu", "status", "OCENA (OK/BŁĄD)", "uwagi").joinToString("\t")
+            val rows = sureRows.joinToString("\n") { r -> listOf(dir.name, r.recipe, r.phrase, r.text, r.product, r.source, r.id, "%.0f".format(r.kcal), r.grams?.let { "%.0f".format(it) } ?: "", r.status, "", "").joinToString("\t") { it.replace("\t", " ").replace("\n", " ") } }
+            File(dir, "sure_assignments$suffix.tsv").writeText(header + "\n" + rows + "\n", Charsets.UTF_8)
+            BioLog.i("real: tabela przypisan: ${sureRows.size} wierszy")
         }
         BioLog.i("real: koniec")
     }
