@@ -670,6 +670,16 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
     Rozpoznawacz składników `domain/ingredients/IngredientRecognizer` (bez rozmycia i fonetyki): Sure / Choose (top 3) / Unknown; zbiór złoty (60 fraz, `gold/gold_60.tsv`) i ZAMROŻONY zbiór kontrolny (296 wierszy, `gold/control_set.tsv`, SHA-256 `061bb2c924080652fa344dab104767e6d5041b7e2dd4d5ea92957878fddc2a52`).
     Zmiany zbiorów tylko przez `gold/CHANGES.md` z uzasadnieniem; wynik słownika rozszerzanego po zobaczeniu zbioru kontrolnego oznaczamy jako zanieczyszczony. Rozwój słownika/reguł prowadzimy na przepisach ROZWOJOWYCH (pierwsza szóstka i `ingredient_lists`), nie na zbiorze kontrolnym.
 
+57. Pełny USDA w bazie (Room v33, tabela referencyjna `usda_food`: fdcId, categoryId, category, `hidden` = kategoria nieogólna, description, row = oryginalny wiersz assetu; osobno od `products`, bo `ProductStore.observeAll()` łączy całą tabelę `products` z `product_micro` przy każdej emisji).
+    Import przy pierwszym uruchomieniu w tle, wsadowo (`UsdaCatalogImporter`, 500 wierszy na transakcję, znacznik wersji w SharedPreferences `usda_catalog`); odczyt przez `UsdaCatalog` (ukryte kategorie tylko po przełączniku „Pokaż też fast food i dania restauracyjne” w Ustawieniach, `SharedUsdaPrefs`).
+    Pomiar na vivo X100 Ultra (debug, 2026-11-20): import 7793 pozycji = 1147 ms; baza `biogem_pro.db` 2,8 MB (+0,5 MB WAL); budowa indeksu rozpoznawacza PL 24 319 + USDA 6 781 = ok. 6,7 s (z tego indeks 5,9 s), pamięć indeksu +14,3 MB, 4 frazy w 4–5 ms (pierwsza 54 ms).
+    Indeks 5,9 s jest za wolny do budowy „na kliknięcie”: przy podpięciu do importu budować go raz w tle (lub zawęzić kandydatów FTS-em) — do zrobienia w części (B). Przełącznik „pokaż też” działa na katalog, ale nie ma jeszcze widocznego skutku w UI przepisów (rozpoznawacz nie jest podpięty).
+
+## ZNANE PROBLEMY NARZĘDZI
+- Kotlin: `Backend Internal error: Exception during IR lowering` w `:app:compileReleaseKotlin` podczas pełnego `assembleDebug assembleDebugAndroidTest test --rerun-tasks` (2 z ok. 8 pełnych przebiegów 2026-11-20, oba tuż po edycji `PolishMorphology.kt`; kolejne próby tego samego kodu przechodziły; samo `:app:compileReleaseKotlin` przechodziło).
+  NIE ODTWORZONE: 3 świeże przebiegi `--rerun-tasks` z rzędu + 1 z `--stacktrace` bez błędu. Przy pierwszych dwóch awariach nie zapisano stack trace (zapis logów od teraz: `C:\Gry\BioOS-eval\compiler-bug\`). Przyczyna nieustalona; wersji AGP/Gradle/Kotlina nie zmieniano.
+  Obejście: powtórzyć przebieg (`./gradlew --stop` przed ponowieniem). Przy kolejnym wystąpieniu dołączyć pełny log z `--stacktrace`.
+
 ## ANDROID 16 (SDK 36) — przegląd zmian zachowania pod nasze funkcje
 - Alarmy: bez zmian względem 14/15 (zgoda „Alarmy i przypomnienia” domyślnie cofnięta; flow z `canScheduleExactAlarms`). Receiver alarmu tylko pokazuje powiadomienie
   (nie startuje serwisu), więc ograniczenia startu FGS z tła nas nie dotyczą. NIEPEWNE: kwoty JobScheduler w 16 mogą opóźniać zapasowe zadanie WorkManager (stąd alarm jest ścieżką główną).
