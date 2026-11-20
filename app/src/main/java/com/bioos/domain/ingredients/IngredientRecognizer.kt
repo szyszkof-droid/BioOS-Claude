@@ -32,7 +32,7 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
 
     companion object {
         /** Zmieniać przy KAŻDEJ zmianie logiki normalizacji/lematyzacji nazw — unieważnia cache indeksu na dysku. */
-        const val ALGORITHM_VERSION = 2
+        const val ALGORITHM_VERSION = 4
     }
 
     private val functionWords = setOf("z", "ze", "w", "we", "do", "na", "po", "bez", "i", "oraz", "a", "o", "od", "dla", "the", "of", "and", "or", "with", "for", "in", "to", "an", "as", "at", "your", "any", "np", "ok")
@@ -60,7 +60,42 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
     private val stateWords = setOf("ugotowany", "gotowany", "smazony", "pieczony", "cooked", "boiled", "fried", "baked", "scrambled", "roasted", "grilled", "canned", "dried", "suszony", "mrozony", "frozen", "konserwowy")
 
     /** Samo słowo wieloznaczne (np. „białko”: jajko albo białko jako składnik odżywczy) nigdy nie jest pewne — wymaga dopowiedzenia albo wyboru. */
-    private val homonyms = setOf("bialko")
+    private val homonyms = setOf("bialko", "smietana")
+
+    /** Zdrobnienia kulinarne → forma podstawowa (klasa reguł; formy złożone bez ogonków). „papryczka” celowo NIE jest zdrobnieniem papryki (papryczka chili to osobny produkt). */
+    private val diminutives = mapOf(
+        "pomidorek" to "pomidor", "pomidorki" to "pomidor", "ogoreczek" to "ogorek", "ogoreczki" to "ogorek", "ziemniaczek" to "ziemniak", "ziemniaczki" to "ziemniak",
+        "buraczek" to "burak", "buraczki" to "burak", "cebulka" to "cebula", "jajeczko" to "jajko", "jajeczka" to "jajko", "maselko" to "maslo", "mleczko" to "mleko",
+        "chlebek" to "chleb", "truskaweczka" to "truskawka", "truskaweczki" to "truskawka", "marcheweczka" to "marchewka", "marcheweczki" to "marchewka", "kapustka" to "kapusta", "pietruszeczka" to "pietruszka"
+    )
+
+    /** Stany i formy, które NIE mogą być przypisane po cichu: mapa słowo (PL/EN, lematy złożone) → kanoniczna nazwa stanu. „surowy” jest stanem domyślnym i nie wchodzi do mapy. */
+    private val STATES = mapOf(
+        "canned" to "canned", "puszka" to "canned", "puszkowy" to "canned", "konserwowy" to "canned",
+        "cooked" to "cooked", "boiled" to "cooked", "gotowany" to "cooked", "ugotowany" to "cooked", "gotowac" to "cooked", "ugotowac" to "cooked",
+        "dried" to "dried", "dry" to "dried", "suszony" to "dried", "suchy" to "dried", "suszyc" to "dried",
+        "frozen" to "frozen", "mrozony" to "frozen", "mrozic" to "frozen", "smoked" to "smoked", "wedzony" to "smoked", "wedzic" to "smoked",
+        "drained" to "drained", "odsaczony" to "drained", "odsaczyc" to "drained", "sweetened" to "sweetened", "slodzony" to "sweetened", "slodzic" to "sweetened", "unsweetened" to "unsweetened", "nieslodzony" to "unsweetened", "nieslodzic" to "unsweetened",
+        "pickled" to "pickled", "kiszony" to "pickled", "marynowany" to "pickled", "kiszyc" to "pickled", "marynowac" to "pickled",
+        "salted" to "salted", "solony" to "salted", "solic" to "salted", "unsalted" to "unsalted", "niesolony" to "unsalted", "niesolic" to "unsalted",
+        "green" to "green", "zielony" to "green", "black" to "black", "czarny" to "black"
+    )
+
+    private fun statesOf(tokens: Collection<String>): Set<String> {
+        val out = HashSet<String>()
+        for (t in tokens) { STATES[t]?.let { out += it }; if (t.endsWith("%")) out += "pct:$t" }
+        if ("without" in tokens && "salt" in tokens) out += "unsalted"
+        return out
+    }
+
+    /** Rodzina pozycji USDA = pierwszy człon opisu (dla ogólnych nagłówków — dwa pierwsze): „Olives”, „Cocoa”, „Butter”, „Spices, pepper”. */
+    private val GENERIC_HEADS = setOf("spices", "beverages", "nuts", "seeds", "fish", "cereals", "soup", "sauce", "candies", "snacks", "leavening agents", "crustaceans", "mollusks", "puddings", "syrups", "sugars", "oil", "cheese", "pork", "beef", "chicken", "lamb", "veal", "turkey")
+    private fun familyOf(p: ProductData): String? {
+        if (p.source != ProductSource.USDA || ',' !in p.name) return null
+        val segs = p.name.split(',').map { it.trim() }
+        val first = normalize(segs[0], query = false).joinToString(" ")
+        return if (first in GENERIC_HEADS || segs[0].lowercase() in GENERIC_HEADS) first + " " + normalize(segs.getOrElse(1) { "" }, query = false).joinToString(" ") else first
+    }
 
     private fun enSingular(w: String): String = when {
         w.length > 4 && w.endsWith("ies") -> w.dropLast(3) + "y"
@@ -73,8 +108,10 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
     private fun canon(w: String): String {
         val f = PolishText.fold(w)
         if (f.any { it.isDigit() }) return f
-        morph.lemmas(w).firstOrNull()?.let { return PolishText.fold(it) }
-        return enSingular(f)
+        var base = morph.lemmas(w).firstOrNull()?.let { PolishText.fold(it) } ?: enSingular(f)
+        // negacja „nie-” nie może zginąć w lemacie imiesłowu: „niesolone” → „niesolić” (nie „solić”), inaczej „masło niesolone” = „masło solone”
+        if (f.startsWith("nie") && !base.startsWith("nie") && f.length > base.length && base.length >= 3 && f.drop(3).startsWith(base.take(3))) base = "nie$base"
+        return diminutives[base] ?: diminutives[f] ?: base
     }
 
     private val WORD = Regex("""\d+(?:[.,]\d+)?\s*%|\p{L}+(?:['’]\p{L}+)?|\d+""")
@@ -152,9 +189,28 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
             val best = sorted.first()
             if (q.size == 1 && q[0] in homonyms) return Decision.Choose(sorted.distinctBy { it.type }.take(params.maxChoices).map { it.product })
             val ambiguous = sorted.any { it.type != best.type && it.extras <= best.extras + params.ambiguityDelta }
-            if (best.extras <= params.maxExtrasSure && !ambiguous) return Decision.Sure(best.product, best.extras)
+            if (best.extras <= params.maxExtrasSure && !ambiguous) {
+                // TWARDY WARUNEK STANU/FORMY: kandydat ze stanem niewymienionym we frazie nie jest „pewny”, gdy w bazie jest inny wariant tej samej pozycji z innym stanem
+                val qStates = statesOf(q)
+                val missing = (statesOf(entriesByProduct(best.product)) - qStates).let { m -> if ("canned" in qStates) m - "drained" else m }          // odsączenie wynika z puszki
+                if (missing.isNotEmpty()) {
+                    val fam = familyOf(best.product)
+                    fun comparable(st: Set<String>) = if ("canned" in st) st - "drained" else st
+                    val own = comparable(statesOf(entriesByProduct(best.product)))
+                    // alternatywą są tylko warianty ZGODNE z tym, co fraza już mówi (np. „zielone”), a różniące się stanem od wybranego
+                    val siblings = fam?.let { familyMap[it] }.orEmpty().filter { it.name != best.product.name && statesOf(entriesByProduct(it)).containsAll(qStates) && comparable(statesOf(entriesByProduct(it))) != own }
+                    if (siblings.isNotEmpty()) return Decision.Choose((listOf(best.product) + siblings.sortedBy { it.name.length }).distinctBy { it.name }.take(params.maxChoices))
+                }
+                // słowo bez ogonków, które po złożeniu znaków mogłoby być innym słowem: nigdy auto
+                if (WORD.findAll(phrase.lowercase()).any { morph.foldCollision(it.value) })
+                    return Decision.Choose((listOf(best.product) + sorted.map { it.product }).distinctBy { it.name }.take(params.maxChoices))
+                return Decision.Sure(best.product, best.extras)
+            }
             return Decision.Choose(sorted.distinctBy { it.type }.take(params.maxChoices).map { it.product })
         }
+
+        private val familyMap: Map<String, List<ProductData>> by lazy { entries.mapNotNull { e -> familyOf(e.product)?.let { it to e.product } }.groupBy({ it.first }, { it.second }) }
+        private fun entriesByProduct(p: ProductData): List<String> = normalize(p.name, query = false)
     }
 
     /** Rzeczownik główny opisu USDA stoi na początku (pierwszy człon przed przecinkiem), modyfikatory po przecinkach; fraza „black beans” ma głowę „beans” (ostatnie słowo). */

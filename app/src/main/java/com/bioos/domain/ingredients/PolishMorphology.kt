@@ -35,6 +35,17 @@ class PolishMorphology(private val byForm: Map<String, List<String>>, knownWords
         return byFold[PolishText.fold(w)].orEmpty()
     }
 
+    /**
+     * Kolizja po zdjęciu polskich znaków: słowo BEZ ogonków, które jest dosłowną formą jednego lematu, a po złożeniu ogonków mogłoby też być formą INNEGO lematu
+     * („maki” = liczba mnoga od mak, ale też „mąki”; „mak” = mak, ale też „mąk”). Takie słowo nie może dać automatycznego wyboru produktu.
+     */
+    fun foldCollision(word: String): Boolean {
+        val w = word.trim().lowercase()
+        if (w.isEmpty() || w != PolishText.fold(w)) return false
+        val exact = byForm[w].orEmpty().toSet(); val folded = byFold[w].orEmpty().toSet()
+        return (exact + folded).size >= 2 && folded.any { it !in exact }
+    }
+
     fun known(word: String): Boolean = lemmas(word).isNotEmpty()
 
     /** Lemat w postaci porównawczej (bez ogonków, małe litery): najlepszy lemat albo, gdy słowa nie ma w leksykonie, samo słowo. */
