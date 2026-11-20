@@ -123,6 +123,12 @@ object RecipeParser {
             val code = text?.let { QuantityParser.parse(it) } ?: LineQuantity()
             // ilość: gramy/ml/miary z tekstu (kod) mają pierwszeństwo przed polami modelu; model jest zapasem, gdy kod niczego nie znalazł
             var grams = num("gramy", MAX_GRAMS); var pieces = num("sztuki", MAX_PIECES)
+            // ilość musi mieć pokrycie w tekście linii: liczba od modelu, której nie ma w linii (np. „sztuki”: 1 przy „awokado”), jest ignorowana — brak liczby = „brak ilości”, nigdy domyślne 1
+            if (text != null) {
+                fun covered(v: Double?) = v == null || code.numbers.any { kotlin.math.abs(it - v) < 1e-6 }
+                if (!covered(grams)) grams = null
+                if (!covered(pieces)) pieces = null
+            }
             if (code.grams != null) { grams = code.grams.takeIf { it <= MAX_GRAMS }; pieces = null }
             else if (code.needsProduct) { grams = null; pieces = null }
             else if (code.pieces != null && grams == null && pieces == null) pieces = code.pieces.takeIf { it <= MAX_PIECES }

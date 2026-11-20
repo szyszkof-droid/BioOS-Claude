@@ -87,7 +87,13 @@ data class LineQuantity(
     val range: Boolean = false,
     val smallAmount: Boolean = false,
     val toTaste: Boolean = false,
-    val optional: Boolean = false
+    val optional: Boolean = false,
+    /** „około / about / approximately” przy ilości. */
+    val approx: Boolean = false,
+    /** Rodzaj sztuki (ząbek, plaster, puszka…) — wagi tych jednostek pochodzą z danych produktu, nie z kodu. */
+    val pieceUnit: com.bioos.domain.ingredients.PieceUnit? = null,
+    /** Liczby z linii (kontrola pokrycia liczb zwróconych przez model). */
+    val numbers: List<Double> = emptyList()
 ) {
     /** Czy kod znalazł w tekście jakąkolwiek ilość. */
     val hasAmount: Boolean get() = grams != null || ml != null || house != null || pieces != null || smallAmount
@@ -95,106 +101,14 @@ data class LineQuantity(
     val needsProduct: Boolean get() = grams == null && (ml != null || house != null || smallAmount)
 }
 
-/**
- * Zapisy ilości słowami i liczby mieszane sprowadzone do postaci, którą rozumie [QuantityParser]: „2 i 1/2” → „2 1/2”, „dwie i pół” → „2 1/2”, „półtorej” → „1 1/2”,
- * „jeden i pół” → „1 1/2”, „dwie szklanki” → „2 szklanki”. Wejście: tekst po [PolishText.fold] (małe litery, bez ogonków). Samo „pół” (bez liczby) zostaje — czyta je parser miar.
- */
-object QuantityText {
-    private val WORDS = mapOf("jeden" to 1, "jedna" to 1, "jedno" to 1, "dwa" to 2, "dwie" to 2, "trzy" to 3, "cztery" to 4, "piec" to 5, "szesc" to 6, "siedem" to 7, "osiem" to 8, "dziewiec" to 9, "dziesiec" to 10)
-    private const val W = "jeden|jedna|jedno|dwa|dwie|trzy|cztery|piec|szesc|siedem|osiem|dziewiec|dziesiec"
-    private val MIXED = Regex("""(?<![\d/.,])(\d+)\s+i\s+(\d+/\d+)""")
-    private val DIGIT_HALF = Regex("""(?<![\d/.,])(\d+)\s+i\s+pol(?:owa|owy|owe)?(?![a-z])""")
-    private val WORD_HALF = Regex("""(?<![a-z])($W)\s+i\s+pol(?:owa|owy|owe)?(?![a-z])""")
-    private val ONE_HALF = Regex("""(?<![a-z])polto(?:ra|rej|rej|ry|re)(?![a-z])""")
-    private val WORD_UNIT = Regex("""(?<![a-z])($W)\s+(?=szklank|lyzk|lyzeczk|cups?|tablespoon|teaspoon|kg\b|g\b|dag\b|ml\b|l\b|sztuk|opakowan|kostk|plast|zab)""")
-
-    fun normalize(folded: String): String {
-        var t = folded
-        t = MIXED.replace(t) { "${it.groupValues[1]} ${it.groupValues[2]}" }
-        t = DIGIT_HALF.replace(t) { "${it.groupValues[1]} 1/2" }
-        t = WORD_HALF.replace(t) { "${WORDS[it.groupValues[1]]} 1/2" }
-        t = ONE_HALF.replace(t, "1 1/2")
-        t = WORD_UNIT.replace(t) { "${WORDS[it.groupValues[1]]} " }
-        return t
-    }
-}
-
-/** Odczyt ilości z linii składnika po polsku i po angielsku (g/kg/oz/lb, ml/l/fl oz, cup/tbsp/tsp, stick, puszka z wagą, ułamki, zakresy, pinch/dash/to taste). */
+/** Odczyt ilości z linii składnika (PL i EN) — cienka warstwa nad formalną gramatyką [com.bioos.domain.ingredients.QuantityGrammar]. */
 object QuantityParser {
-    private const val FR = "½¼¾⅓⅔⅛"
-    private const val N = """(?:\d+\s+\d+/\d+|\d+/\d+|\d+(?:[.,]\d+)?\s*[$FR]|\d+(?:[.,]\d+)?|[$FR])"""
-    private const val SEP = """(?:\s*[-–—]\s*|\s+(?:to|do)\s+)"""
-    private const val RANGE = """($N)(?:$SEP($N))?"""
-    private val GRAMS = Regex("""(?<![a-z0-9])$RANGE\s*\(?\s*(?<!fl\s)(kg|dag|dkg|g|gram\w*|ounces?|oz|lbs?|pounds?)(?![a-z0-9])""")
-    private val ML = Regex("""(?<![a-z0-9])$RANGE\s*\(?\s*(ml|l|litr\w*|mililitr\w*|fl\.?\s*oz|fluid ounces?)(?![a-z0-9])""")
-    private val CAN = Regex("""(?<![a-z0-9])(?:($N)(?![\d.,/])\s*)?\(?\s*(?<![\d.,])($N)[-\s]*(oz|ounces?|g|grams?|ml)\s*\)?\s*(?:can|cans|tin|tins|jar|jars|package|packages|pkg|bottle|bottles)(?![a-z])""")
-    private val STICK = Regex("""(?<![a-z0-9])(?:($N)\s*)?sticks?(?![a-z])""")
-    private val HOUSE = Regex("""(?<![a-z0-9])(?:$RANGE|pol|polowa|polowe|half|an?)?\s*(szklank\w*|lyzeczk\w*|lyzk\w*|lyzek|cups?|tablespoons?|tbsps?|tbs|tbl|teaspoons?|tsps?)(?![a-z])""")
-    private val LEADING = Regex("""^\s*[-•*]?\s*(?:ok\.?\s*|okolo\s+|about\s+|approx\.?\s*|approximately\s+)?$RANGE\s+\S""")
-    private val OPTIONAL = Regex("""(?<![a-z])(opcjonalnie|opcjonalny|opcjonalna|opcjonalne|ewentualnie|optional|optionally|mozna pominac|do pominiecia|nieobowiazkowo|nieobowiazkowy|nieobowiazkowa)(?![a-z])""")
-
-    private fun num(s: String): Double = StepNumbers.value(s) ?: 0.0
-    private fun mid(a: String, b: String): Double = if (b.isNotEmpty()) (num(a) + num(b)) / 2 else num(a)
-
-    private fun massG(unit: String): Double = when {
-        unit == "kg" -> 1000.0
-        unit == "dag" || unit == "dkg" -> 10.0
-        unit.startsWith("oz") || unit.startsWith("ounce") -> UnitConv.OZ_G
-        unit.startsWith("lb") || unit.startsWith("pound") -> UnitConv.LB_G
-        else -> 1.0
-    }
-
     fun parse(line: String): LineQuantity {
-        val f = QuantityText.normalize(PolishText.fold(line).trim())
-        val optional = OPTIONAL.containsMatchIn(f)
-        // puszka/słoik z wagą: „1 (14 oz) can”, „2 14-oz cans” → liczba × waga
-        CAN.find(f)?.let { m ->
-            val count = m.groupValues[1].takeIf { it.isNotEmpty() }?.let(::num) ?: 1.0
-            val w = num(m.groupValues[2]); val u = m.groupValues[3]
-            return if (u == "ml") LineQuantity(ml = count * w, optional = optional) else LineQuantity(grams = count * w * massG(u), optional = optional)
-        }
-        // (a) gramy wprost (g/kg/dag, uncje, funty); miara metryczna wygrywa z imperialną, gdy podano obie („4 oz (113 g)”)
-        val gm = GRAMS.findAll(f).toList()
-        (gm.firstOrNull { it.groupValues[3] in setOf("g", "kg", "dag", "dkg") || it.groupValues[3].startsWith("gram") } ?: gm.firstOrNull())?.let { m ->
-            val v = mid(m.groupValues[1], m.groupValues[2]) * massG(m.groupValues[3])
-            return LineQuantity(grams = v, range = m.groupValues[2].isNotEmpty(), optional = optional)
-        }
-        val mm = ML.findAll(f).toList()
-        (mm.firstOrNull { !it.groupValues[3].startsWith("fl") && !it.groupValues[3].startsWith("fluid") } ?: mm.firstOrNull())?.let { m ->
-            val u = m.groupValues[3]
-            val k = when { u.startsWith("fl") || u.startsWith("fluid") -> UnitConv.FL_OZ_ML; u.startsWith("l") -> 1000.0; else -> 1.0 }
-            return LineQuantity(ml = mid(m.groupValues[1], m.groupValues[2]) * k, range = m.groupValues[2].isNotEmpty(), optional = optional)
-        }
-        // „stick” masła = 4 oz
-        STICK.find(f)?.let { m ->
-            val count = m.groupValues[1].takeIf { it.isNotEmpty() }?.let(::num) ?: 1.0
-            return LineQuantity(grams = count * UnitConv.STICK_BUTTER_OZ * UnitConv.OZ_G, optional = optional)
-        }
-        HOUSE.find(f)?.let { m ->
-            val unit = m.groupValues[3]
-            val u = when {
-                unit.startsWith("lyzeczk") || unit.startsWith("tea") || unit.startsWith("tsp") -> HouseUnit.TSP
-                unit.startsWith("szklank") -> HouseUnit.GLASS
-                unit.startsWith("cup") -> HouseUnit.CUP
-                else -> HouseUnit.TBSP
-            }
-            val lead = m.value.trim()
-            val count = when {
-                m.groupValues[1].isNotEmpty() -> mid(m.groupValues[1], m.groupValues[2])
-                lead.startsWith("pol") || lead.startsWith("half") -> 0.5
-                else -> 1.0
-            }
-            if (count > 0.0) return LineQuantity(house = u, houseCount = count, range = m.groupValues[2].isNotEmpty(), optional = optional)
-        }
-        // pinch / dash / to taste / szczypta / do smaku: mała umowna ilość (tylko gdy nie ma żadnej innej)
-        val pinch = f.contains("szczypt") || f.contains("odrobin") || Regex("""(?<![a-z])(pinch|dash|dashes|sprinkle|splash)(?![a-z])""").containsMatchIn(f)
-        val taste = f.contains("do smaku") || f.contains("to taste")
-        if (pinch || taste) return LineQuantity(smallAmount = true, toTaste = taste && !pinch, optional = optional)
-        // sztuki: liczba na początku linii („2 duże jajka”, „1 1/2 onions”); zakres → środek
-        LEADING.find(f)?.let { m ->
-            return LineQuantity(pieces = mid(m.groupValues[1], m.groupValues[2]), range = m.groupValues[2].isNotEmpty(), optional = optional)
-        }
-        return LineQuantity(optional = optional)
+        val q = com.bioos.domain.ingredients.QuantityGrammar.parse(line)
+        return LineQuantity(
+            grams = q.grams, ml = q.ml, house = q.house, houseCount = q.houseCount, pieces = q.pieces, range = q.range, smallAmount = q.smallAmount, toTaste = q.toTaste,
+            optional = q.optional, approx = q.approx, pieceUnit = q.pieceUnit, numbers = q.numbers
+        )
     }
 }
 
