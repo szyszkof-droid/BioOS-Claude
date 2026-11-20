@@ -107,4 +107,9 @@ class StrictIngredientMatcherTest {
         val l = matcher().match(ing("cukru"))
         assertEquals(LineStatus.NO_AMOUNT, l.status); assertNotNull(l.product); assertNull(l.grams)
     }
+
+    @Test fun `przymiotnik uniwersalna nie blokuje dopasowania maki`() = runBlocking {
+        val l = matcher().match(ing("mąka pszenna uniwersalna", grams = 200.0))
+        assertEquals(LineStatus.MATCHED, l.status); assertTrue(l.product!!.name.contains("wheat flour", true))
+    }
 }

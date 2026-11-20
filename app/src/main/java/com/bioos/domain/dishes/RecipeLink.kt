@@ -229,7 +229,11 @@ object PageText {
 object IngredientLine {
     private val UNITS = setOf("g", "kg", "dag", "dkg", "ml", "l", "szklanka", "szklanki", "szklanek", "lyzka", "lyzki", "lyzek", "lyzeczka", "lyzeczki", "lyzeczek", "szczypta", "szczypte", "pol", "opakowanie",
         "garsc", "garsci", "plaster", "plasterki", "zabek", "zabki", "cup", "cups", "tbsp", "tbs", "tablespoon", "tablespoons", "tsp", "teaspoon", "teaspoons", "oz", "ounce", "ounces", "lb", "lbs", "pound", "pounds",
-        "stick", "sticks", "can", "cans", "pinch", "dash", "large", "medium", "small", "of", "a", "an", "about", "ok", "okolo", "optional", "optionally", "opcjonalnie", "fl", "duze", "duzy", "duza", "srednie", "sredni", "mala", "male", "maly", "pkg", "package", "packages", "to", "do", "or", "lub")
+        "stick", "sticks", "can", "cans", "pinch", "dash", "large", "medium", "small", "of", "a", "an", "about", "ok", "okolo", "optional", "optionally", "opcjonalnie", "fl", "duze", "duzy", "duza", "srednie", "sredni", "mala", "male", "maly", "pkg", "package", "packages", "to", "do", "or", "lub",
+        // polskie jednostki i opakowania z ustrukturyzowanych źródeł („800 Gramy Mięso Mielone”, „1 Sztuka Marchewka”, „2 Łodygi Seler naciowy”); „liść/liście” zostają — to część nazwy („liść laurowy”)
+        "gram", "gramy", "gramow", "sztuka", "sztuki", "sztuk", "szt", "kubek", "kubki", "kubkow", "lodyga", "lodygi", "lodyg", "ziarenko", "ziarenka", "ziarno", "ziarna", "ziaren", "troche", "odrobina", "odrobine",
+        "kostka", "kostki", "puszka", "puszki", "puszek", "sloik", "sloiki", "galazka", "galazki", "peczek", "peczki", "kawalek", "kawalki", "paczka", "paczki", "torebka", "torebki", "saszetka", "saszetki", "kilka", "kilku",
+        "litr", "litry", "litrow", "mililitr", "mililitry", "kilogram", "kilogramy", "dekagram", "dekagramy", "plasterek", "porcja", "porcje", "glowka", "glowki")
     private val NUMBERISH = Regex("""^[\d/.,½¼¾⅓⅔⅛-]+$""")
 
     fun nameOf(line: String): String {

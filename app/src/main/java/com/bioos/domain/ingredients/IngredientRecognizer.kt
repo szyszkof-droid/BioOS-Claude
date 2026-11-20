@@ -42,7 +42,7 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
      */
     object Adjectives {
         val SIZE = setOf("maly", "duzy", "sredni", "wielki", "ogromny", "drobny", "large", "small", "medium", "big", "huge", "tiny", "extra-large", "jumbo")
-        val QUALITY = setOf("swiezy", "dojrzaly", "mlody", "dobry", "jakosc", "prawdziwy", "zwykly", "ulubiony", "czerstwy", "fresh", "ripe", "good", "quality", "real", "young", "very", "overripe")
+        val QUALITY = setOf("swiezy", "dojrzaly", "mlody", "uniwersalny", "dobry", "jakosc", "prawdziwy", "zwykly", "ulubiony", "czerstwy", "fresh", "ripe", "good", "quality", "real", "young", "very", "overripe")
         val TEMPERATURE = setOf("cieply", "zimny", "goracy", "letni", "wrzacy", "ostudzony", "pokojowy", "room", "temperature", "cold", "warm", "hot", "chilled", "lukewarm")
         val PREPARATION = setOf("drobno", "grubo", "cienko", "posiekany", "pokrojony", "starty", "zblendowac", "roztopiony", "miekki", "twardy", "zaparzony", "obrany", "umyty", "posiekac", "pokroic", "zetrzec", "obrac", "umyc", "rozpuscic", "ostudzic", "zaparzyc", "odsaczyc", "oplukac", "sparzyc", "rozdrobnic", "pokruszyc", "roztrzepac", "odmierzyc", "przesiac", "przesiany", "przetarty", "przetrzec",
             "chopped", "minced", "diced", "sliced", "grated", "shredded", "melted", "softened", "finely", "roughly", "thinly", "drained", "rinsed", "packed", "peeled", "washed", "crushed", "mashed")
@@ -80,12 +80,15 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
     private val WORD = Regex("""\d+(?:[.,]\d+)?\s*%|\p{L}+(?:['’]\p{L}+)?|\d+""")
 
     /** Normalizacja nazwy/frazy: małe litery, bez ogonków i nawiasów, lematy; dla FRAZY także bez przymiotników opisowych („czosnek, posiekany”). */
+    private val PARENS = Regex("""\([^)]*\)""")
+    private val SPACES = Regex("\\s+")
+
     fun normalize(text: String, query: Boolean): List<String> {
-        val noParens = text.replace(Regex("""\([^)]*\)"""), " ")
+        val noParens = PARENS.replace(text, " ")
         val segment = noParens                                                            // człony po przecinku ZOSTAJĄ: niosą stan („…, pieczony”), opisowe odpadają jako przymiotniki
         val toks = ArrayList<String>()
         for (m in WORD.findAll(segment.lowercase())) {                                    // oryginalne ogonki do lematyzacji; porównania na formach złożonych
-            val w = m.value.replace(Regex("\\s+"), "").replace(',', '.')
+            val w = m.value.let { v -> if (v.any { it == ' ' || it == ',' || it.isWhitespace() }) SPACES.replace(v, "").replace(',', '.') else v }
             val fw = PolishText.fold(w)
             if (fw in functionWords) continue
             val c = canon(w)
