@@ -28,6 +28,16 @@ class RecipeEvalReceiver : BroadcastReceiver() {
             }
             return
         }
+        // test warunków bojowych: prawdziwe strony (fikstury HTML w recipe-eval-real); --es real "recipe-eval-real" [--es only "a,b"] [--ez nomodel true] — patrz RealImportHarness
+        intent.getStringExtra("real")?.let { dirName ->
+            val appReal = context.applicationContext as BioOsApp
+            val only = intent.getStringExtra("only").orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+            val withModel = !intent.getBooleanExtra("nomodel", false)
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                runCatching { RealImportHarness.run(appReal, java.io.File(context.getExternalFilesDir(null), dirName), only, withModel, intent.getStringExtra("model"), intent.getStringExtra("suffix").orEmpty()) }.onFailure { BioLog.i("real: BŁĄD harnessu: ${it.message}") }
+            }
+            return
+        }
         // test dopasowania na prawdziwej bazie telefonu: --es lines "250 g twarogu;2 jajka" (linie rozdzielone średnikiem) — wynik w logcat
         intent.getStringExtra("lines")?.let { raw ->
             val appForMatch = context.applicationContext as BioOsApp
