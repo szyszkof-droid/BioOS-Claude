@@ -8,12 +8,12 @@ mleko w proszku	powdered milk|dry milk|milk powder	milk dry whole	Dairy and Egg 
 mleko skondensowane niesłodzone|mleko zagęszczone	evaporated milk	milk canned evaporated	Dairy and Egg Products
 mleko skondensowane słodzone	sweetened condensed milk|condensed milk	milk canned condensed sweetened	Dairy and Egg Products
 maślanka	buttermilk	buttermilk fluid cultured lowfat	Dairy and Egg Products
-śmietanka 30%|śmietanka 36%|śmietana kremówka|śmietanka kremówka|śmietanka do ubijania	heavy cream|heavy whipping cream|whipping cream	cream fluid heavy whipping	Dairy and Egg Products
+śmietanka 30%|śmietana kremówka|śmietanka kremówka|śmietanka do ubijania	heavy cream|heavy whipping cream|whipping cream	cream fluid heavy whipping	Dairy and Egg Products
 śmietanka 18%|śmietanka do kawy	light cream|half and half|single cream	cream fluid light coffee	Dairy and Egg Products
-śmietana kwaśna|śmietana 18%|śmietana 12%	sour cream	cream sour cultured	Dairy and Egg Products
+śmietana kwaśna|śmietana 12%	sour cream	cream sour cultured	Dairy and Egg Products
 jogurt naturalny|jogurt	plain yogurt|yogurt|natural yogurt	yogurt plain whole milk	Dairy and Egg Products
-jogurt grecki	greek yogurt	yogurt greek plain	Dairy and Egg Products
-kefir	kefir	yogurt plain low fat	Dairy and Egg Products
+?jogurt grecki	greek yogurt	yogurt greek plain	Dairy and Egg Products
+kefir	kefir	kefir	M:01.084
 masło|masło extra	butter|salted butter	butter salted	Dairy and Egg Products
 masło niesolone	unsalted butter|sweet butter|butter without salt	butter without salt	Dairy and Egg Products
 masło klarowane	ghee|clarified butter	butter oil anhydrous	Dairy and Egg Products
@@ -25,10 +25,10 @@ ser feta|feta	feta|feta cheese	cheese feta	Dairy and Egg Products
 ser pleśniowy|gorgonzola	blue cheese|gorgonzola	cheese blue	Dairy and Egg Products
 ser camembert|camembert	camembert	cheese camembert	Dairy and Egg Products
 ser brie|brie	brie	cheese brie	Dairy and Egg Products
-ser ricotta|ricotta	ricotta|ricotta cheese	cheese ricotta whole milk	Dairy and Egg Products
-?mascarpone	mascarpone	cheese cream	Dairy and Egg Products
+ser ricotta|ricotta	ricotta|ricotta cheese	ricotta	M:01.266
+mascarpone	mascarpone|mascarpone cheese	mascarpone	M:01.263
 serek śmietankowy|serek kremowy|serek twarogowy	cream cheese	cheese cream	Dairy and Egg Products
-twaróg|twaróg półtłusty|twaróg chudy|ser biały	cottage cheese|farmer cheese|quark	cheese cottage creamed large or small curd	Dairy and Egg Products
+?twaróg|twaróg półtłusty|twaróg chudy|ser biały	cottage cheese|farmer cheese|quark	cheese cottage creamed large or small curd	Dairy and Egg Products
 jajko|jajka|jajko kurze|jajko całe	egg|eggs|large egg|whole egg|egg whole	egg whole raw fresh	Dairy and Egg Products
 białko jaja|białka jaj|białko jajka	egg white|egg whites	egg white raw fresh	Dairy and Egg Products
 żółtko|żółtka|żółtko jaja	egg yolk|egg yolks	egg yolk raw fresh	Dairy and Egg Products
@@ -225,18 +225,17 @@ mleko kokosowe|mleczko kokosowe	coconut milk	nuts coconut milk canned liquid exp
 # --- zboża, mąki, makarony ---
 mąka pszenna|mąka|mąka tortowa|mąka krupczatka|mąka wrocławska	flour|wheat flour|all-purpose flour|plain flour|all purpose flour	wheat flour white all-purpose enriched bleached	Cereal Grains and Pasta
 mąka pełnoziarnista|mąka razowa	whole wheat flour|wholemeal flour	wheat flour whole-grain	Cereal Grains and Pasta
-mąka żytnia	rye flour	rye flour medium	Cereal Grains and Pasta
+mąka żytnia	rye flour	rye	M:05.027
 mąka kukurydziana	corn flour|cornmeal	cornmeal whole-grain yellow	Cereal Grains and Pasta
 skrobia kukurydziana|mąka kukurydziana skrobia	cornstarch|corn starch	cornstarch	Cereal Grains and Pasta
 mąka ryżowa	rice flour	rice flour white	Cereal Grains and Pasta
 mąka migdałowa	almond flour|almond meal	nuts almonds	Nut and Seed Products
 mąka gryczana	buckwheat flour	buckwheat flour whole-groat	Cereal Grains and Pasta
-mąka orkiszowa	spelt flour	spelt uncooked	Cereal Grains and Pasta
 ryż biały|ryż|ryż długoziarnisty|ryż jaśminowy|ryż basmati	white rice|rice|long grain rice|jasmine rice|basmati rice|uncooked rice	rice white long-grain regular raw enriched	Cereal Grains and Pasta
 ryż brązowy|ryż pełnoziarnisty	brown rice	rice brown long-grain raw	Cereal Grains and Pasta
 ryż do sushi|ryż okrągłoziarnisty	sushi rice|short grain rice|arborio rice	rice white short-grain enriched uncooked	Cereal Grains and Pasta
 ryż ugotowany	cooked rice	rice white long-grain regular enriched cooked	Cereal Grains and Pasta
-kasza gryczana|kasza gryczana niepalona|kasza gryczana palona	buckwheat groats|buckwheat	buckwheat groats roasted dry	Cereal Grains and Pasta
+kasza gryczana palona	buckwheat groats|buckwheat	buckwheat groats roasted dry	Cereal Grains and Pasta
 kasza jaglana|jaglanka	millet|millet groats	millet raw	Cereal Grains and Pasta
 kasza jęczmienna|kasza pęczak|pęczak|kasza perłowa	pearl barley|barley	barley pearled raw	Cereal Grains and Pasta
 kasza manna|manna	semolina|cream of wheat	semolina enriched	Cereal Grains and Pasta
@@ -405,3 +404,13 @@ piwo	beer|lager	alcoholic beverage beer regular all	Beverages
 wódka|rum|whisky|koniak|brandy	vodka|rum|whiskey|cognac|brandy	alcoholic beverage distilled all 80 proof	Beverages
 cola|napój gazowany	cola|soda|soft drink	carbonated beverage cola	Beverages
 mleko migdałowe|napój migdałowy	almond milk	beverages almond milk unsweetened shelf stable	Beverages
+śmietana 18%	sour cream 18%|cream 18%	cream	M:01.087	tłuszcz 18% (Lettrømme 18%)
+śmietana 36%|śmietanka 36%|śmietana 37%|śmietanka 37%	whipping cream 37%|cream 37%	cream	M:01.015	tłuszcz 37% (kremfløte; polska śmietana 36% ma o 1 punkt mniej)
+?jogurt grecki	greek yogurt	greek	M:01.334	jogurt typu greckiego 2% tłuszczu
+?jogurt grecki	greek yogurt	greek	M:01.335	jogurt typu greckiego 10% tłuszczu
+?twaróg|twaróg półtłusty|twaróg chudy|ser biały	curd cheese|farmer cheese|quark	quark	M:01.036	inny produkt: kvarg 1% tłuszczu (nie polski twaróg)
+?twaróg|twaróg półtłusty|twaróg chudy|ser biały	curd cheese|farmer cheese|quark	quark	M:01.226	inny produkt: kvarg 7% tłuszczu (nie polski twaróg)
+?twaróg|twaróg półtłusty|twaróg chudy|ser biały	curd cheese|farmer cheese|quark	cottage	M:01.028	inny produkt: cottage cheese (ziarnisty serek)
+skrobia ziemniaczana|mąka ziemniaczana	potato starch	starch	M:05.020
+mąka orkiszowa	spelt flour	spelt	M:05.495
+kasza gryczana|kasza gryczana niepalona	raw buckwheat groats	buckwheat	M:05.231

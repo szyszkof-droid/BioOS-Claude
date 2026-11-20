@@ -57,7 +57,7 @@ class RecipeEvalReceiver : BroadcastReceiver() {
                         val m0 = used(); val t0 = System.nanoTime()
                         val pl = app.communityImport.store0.all().map { it.toProductData() }
                         val t1 = System.nanoTime()
-                        val usda = com.bioos.domain.ingredients.IngredientDict.catalog(app.usdaCatalog.foods(false), dict)
+                        val usda = com.bioos.domain.ingredients.IngredientDict.catalog(app.usdaCatalog.foods(false), dict, refs = com.bioos.domain.ingredients.RefFoodAsset.parse(context.assets.open("matvare_foods.tsv").bufferedReader(Charsets.UTF_8).lineSequence().toList().asSequence(), com.bioos.domain.products.ProductSource.MATVARE) + com.bioos.domain.ingredients.RefFoodAsset.parse(context.assets.open("ciqual_foods.tsv").bufferedReader(Charsets.UTF_8).lineSequence().toList().asSequence(), com.bioos.domain.products.ProductSource.CIQUAL))
                         val t2 = System.nanoTime(); val m1 = used()
                         val idx = com.bioos.domain.ingredients.IngredientRecognizer(morph).index(pl + usda, com.bioos.domain.ingredients.IngredientDict.chooseGroups(dict))
                         val t3 = System.nanoTime(); val m2 = used()

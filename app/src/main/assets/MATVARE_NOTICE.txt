@@ -1,5 +1,8 @@
-Matvaretabellen (The Norwegian Food Composition Database)
-Zrodlo: https://www.matvaretabellen.no/ (API: https://www.matvaretabellen.no/api/), wydawca: Mattilsynet (Norwegian Food Safety Authority).
-Pobrane: 2026-11-20 (en_foods.json, nb_foods.json, en_nutrients.json, en_food-groups.json). Tabela jest aktualizowana raz w roku, jesienia.
-Plik matvare_foods.tsv zawiera wybrane pola (energia, makroskladniki, blonnik, alkohol, wybrane mikroskladniki, miary dl i sztuk) dla rekordow, ktore przeszly walidacje (tools/build_matvare_asset.py); wartosci na 100 g czesci jadalnej, bez przeliczen.
-Zrodlo prosi o podanie Matvaretabellen jako zrodla przy uzyciu danych. TEKST LICENCJI nie byl dostepny w API ani na stronie w chwili pobrania: wymog do POTWIERDZENIA przez uzytkownika (decyzja uzytkownika 2026-11-20: uzycie dozwolone).
+Matvaretabellen (The Norwegian Food Composition Table)
+Wlasciciel: Mattilsynet (Norwegian Food Safety Authority); prace praktyczne: Uniwersytet w Oslo, Wydzial Zywienia. Wersja na stronie: 2026 (opublikowana w styczniu 2026; nastepna 2027).
+Licencja: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), wg strony wydawcy "Download the Norwegian Food Composition Table".
+WYMAGANE CYTOWANIE (dokladnie): The Norwegian Food Composition Table 2026. The Norwegian Food Safety Authority. www.matvaretabellen.no (matvaretabellen.no)
+Zrodlo: https://www.matvaretabellen.no/ (API: https://www.matvaretabellen.no/api/); pobrane 2026-11-20 (en_foods.json, nb_foods.json, en_nutrients.json, en_food-groups.json).
+Zastrzezenie wydawcy: dane moga zawierac bledy lub braki; brak gwarancji. Wartosci na 100 g czesci jadalnej.
+Zmiany wprowadzone przez BioOS: wybor pol, walidacja rekordow (tools/build_matvare_asset.py; 7 z 2121 odrzuconych), bez przeliczen liczb; nazwy angielskie sluza do dopasowania, norweskie sa tylko aliasami technicznymi.
+Uzycie potwierdzone przez uzytkownika (decyzja 2026-11-20).

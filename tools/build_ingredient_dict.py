@@ -12,7 +12,7 @@ Pozycje niespełniające kontroli 1 NIE trafiają do słownika. Liczby odżywcze
 
 Użycie: python -I tools/build_ingredient_dict.py [--sheet C:/.../arkusz.tsv] [--sheet-size 60]
 """
-import argparse, collections, gzip, io, random, re, statistics, sys
+import argparse, collections, gzip, io, os, random, re, statistics, sys
 
 NON_GENERIC = {"Baby Foods", "Fast Foods", "Restaurant Foods", "American Indian/Alaska Native Foods", "Meals, Entrees, and Side Dishes"}
 
@@ -76,6 +76,21 @@ def atwater_ok(f, desc):
     return f["kcal"] <= 1.25 * hi + 25 and f["kcal"] >= 0.75 * lo - 25
 
 
+def load_ref(path, prefix, source):
+    """Zwalidowane assety Matvaretabellen/CIQUAL (ten sam format): id -> pozycja. Odwołanie w propozycjach: M:01.263 / C:9530."""
+    out = {}
+    if not os.path.exists(path):
+        return out
+    for line in io.open(path, encoding="utf-8"):
+        if line.startswith("#") or not line.strip():
+            continue
+        c = line.rstrip("\n").split("\t")
+        if len(c) < 6 or not c[2].strip():
+            continue
+        out[prefix + c[0]] = {"id": prefix + c[0], "cat": source, "desc": c[2], "kcal": float(c[5] or 0), "p": 0, "f": 0, "c": 0, "fib": 0, "tokens": tok(c[2])}
+    return out
+
+
 def pl_kcal_by_name(path):
     d = collections.defaultdict(list)
     try:
@@ -99,16 +114,25 @@ def main():
     ap.add_argument("--sheet"); ap.add_argument("--sheet-size", type=int, default=60)
     a = ap.parse_args()
     foods = load_usda(a.usda); plk = pl_kcal_by_name(a.pl)
+    refs = {}
+    refs.update(load_ref(os.path.join(os.path.dirname(a.usda), "matvare_foods.tsv"), "M:", "Matvaretabellen"))
+    refs.update(load_ref(os.path.join(os.path.dirname(a.usda), "ciqual_foods.tsv"), "C:", "CIQUAL"))
     rows = []; failed = []; relaxed = []
     for ln, line in enumerate(io.open(a.proposals, encoding="utf-8"), 1):
         line = line.rstrip("\n")
         if not line.strip() or line.startswith("#"):
             continue
         c = line.split("\t")
-        if len(c) != 4:
+        if len(c) not in (4, 5):
             failed.append((ln, line[:50], "zły format")); continue
         choose = c[0].startswith("?")
         pl, en, kw, cat = c[0].lstrip("?").split("|"), c[1].split("|"), c[2], c[3]
+        note = c[4].strip() if len(c) == 5 else ""
+        if cat.startswith(("M:", "C:")):                      # pozycja z Matvaretabellen / CIQUAL: bezpośrednio po identyfikatorze (rekord już zwalidowany przy budowie assetu)
+            rf = refs.get(cat)
+            if rf is None:
+                failed.append((ln, pl[0], "brak pozycji %s w assetach" % cat)); continue
+            rows.append({"pl": pl, "en": en, "f": rf, "rl": False, "choose": choose, "ln": ln, "note": note}); continue
         want = tok(" ".join(w for w in kw.split() if not w.startswith("!"))); ban = set(tok(" ".join(w[1:] for w in kw.split() if w.startswith("!"))))
         pool = [f for f in foods if f["cat"] == cat and f["cat"] not in NON_GENERIC]
         chosen = None; used = want
@@ -124,7 +148,7 @@ def main():
         f, rl = chosen
         if not atwater_ok(f, f["desc"]):
             failed.append((ln, pl[0], "kcal niezgodne z makro: %s (%s kcal)" % (f["desc"], f["kcal"]))); continue
-        rows.append({"pl": pl, "en": en, "f": f, "rl": rl, "choose": choose, "ln": ln})
+        rows.append({"pl": pl, "en": en, "f": f, "rl": rl, "choose": choose, "ln": ln, "note": note})
         if rl:
             relaxed.append((pl[0], f["desc"], used))
 
@@ -159,10 +183,10 @@ def main():
 
     with io.open(a.out, "w", encoding="utf-8", newline="\n") as w:
         w.write("# Slownik skladnikow PL/EN -> pozycja USDA SR Legacy. Zbudowany tools/build_ingredient_dict.py z propozycji i skontrolowany kodem (kategoria, kcal vs makro, kwalifikatory aliasow, jeden alias = jedna pozycja). Liczby nie sa tu przechowywane: tylko wskazanie pozycji (fdc_id).\n")
-        w.write("#cols\tfdc_id\tpl\ten\topis_usda\tkategoria\trelaxed\tchoose\n")
+        w.write("#cols\tid\tpl\ten\topis\tkategoria\trelaxed\tchoose\tnotatka\n")
         for r in rows:
             f = r["f"]
-            w.write("\t".join([f["id"], "|".join(r["pl"]), "|".join(r["en"]), f["desc"], f["cat"], "1" if r["rl"] else "0", "1" if r["choose"] else "0"]) + "\n")
+            w.write("\t".join([f["id"], "|".join(r["pl"]), "|".join(r["en"]), f["desc"], f["cat"], "1" if r["rl"] else "0", "1" if r["choose"] else "0", r.get("note", "").replace("\t", " ")]) + "\n")
     print("pozycji w słowniku: %d (wierszy w grupach „do wyboru”: %d); odrzuconych wierszy: %d" % (len(rows), sum(1 for r in rows if r["choose"]), len(failed)))
     for ln, name, why in failed:
         print("  ODRZUCONO WIERSZ (linia %d) %s: %s" % (ln, name, why))

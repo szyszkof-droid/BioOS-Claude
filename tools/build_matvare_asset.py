@@ -60,7 +60,7 @@ def main():
     out = os.path.join(C.ASSETS, "matvare_foods.tsv")
     with io.open(out, "w", encoding="utf-8", newline="\n") as w:
         w.write("# Matvaretabellen (Norwegian Food Composition Database), Mattilsynet (Norwegian Food Safety Authority). Zrodlo: https://www.matvaretabellen.no/api/ — pobrane 2026-11-20 (tabela aktualizowana raz w roku, jesienia).\n")
-        w.write("# Wartosci na 100 g czesci jadalnej, bez przeliczen (witamina D w ug, witamina E w mg-ATE, kcal z pola calories). Zrodlo prosi o podanie Matvaretabellen jako zrodla. Licencja: patrz MATVARE_NOTICE.txt (DO POTWIERDZENIA przez uzytkownika).\n")
+        w.write("# Wartosci na 100 g czesci jadalnej, bez przeliczen (witamina D w ug, witamina E w mg-ATE, kcal z pola calories). Zrodlo prosi o podanie Matvaretabellen jako zrodla. Licencja CC BY 4.0; cytowanie: The Norwegian Food Composition Table 2026. The Norwegian Food Safety Authority. www.matvaretabellen.no (matvaretabellen.no) (wersja 2026, pobrane 2026-11-20; MATVARE_NOTICE.txt).\n")
         w.write("#cols\tfood_id\tgroup\tname_en\tname_nb\tstate\tkcal\t" + "\t".join(n for _, n in NUT) + "\tdl_g\tpieces\n")
         for r in sorted(rows):
             w.write(r + "\n")

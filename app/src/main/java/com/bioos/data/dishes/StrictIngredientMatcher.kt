@@ -41,7 +41,7 @@ class StrictIngredientMatcher(
         measure = p.text?.trim()?.takeIf { it.isNotEmpty() }?.let { if (it.length > RecipeImportService.MAX_MEASURE) it.take(RecipeImportService.MAX_MEASURE).trimEnd() + "…" else it }
     )
 
-    private fun asCandidate(p: ProductData) = if (p.source == ProductSource.USDA) p.copy(id = 0L) else p
+    private fun asCandidate(p: ProductData) = if (ProductSource.isReference(p.source)) p.copy(id = 0L) else p
 
     private fun decide(idx: IngredientRecognizer.Index, p: ParsedIngredient, phrase: String, en: String?): Decision {
         // stan „z puszki” z ilości (np. „1 puszka”, „1 (14-oz) can”), gdy fraza go nie zawiera

@@ -6,7 +6,8 @@ import os
 
 ROOT = os.environ.get("BIOOS_SOURCES", r"C:\Gry\BioOS-eval\dane-zrodlowe")
 MATVARE_DIR = os.path.join(ROOT, "matvaretabellen")          # en_foods.json, nb_foods.json, en_nutrients.json (https://www.matvaretabellen.no/api/)
-CIQUAL_XML_ZIP = os.path.join(ROOT, "ciqual", "ciqual_xml_2020.zip")   # XML_2020_07_07.zip z ciqual.anses.fr (data.gouv.fr, licencja fr-lo)
+CIQUAL_XLS = os.path.join(ROOT, "ciqual", "ciqual_2020_ENG.xls")   # Zenodo 10.5281/zenodo.4770202 (ANSES, CIQUAL 2020, 2020-07-07); serwer ciqual.anses.fr bywa w konserwacji (503)
+PYLIB = os.environ.get("BIOOS_PYLIB", r"C:\Gry\BioOS-eval\pylib")    # xlrd (pip install --target) — do czytania .xls poza repozytorium
 PZH_PATH = None                                               # plik PZH poda użytkownik; None = wczytywacz WYŁĄCZONY
 ASSETS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "app", "src", "main", "assets")
 REPORTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lexicon")

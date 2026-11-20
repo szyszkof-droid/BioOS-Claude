@@ -1,0 +1,5 @@
+CIQUAL 2020 (ANSES, French food composition table), wersja angielska, wydanie 2020-07-07.
+Zrodlo: Zenodo, DOI 10.5281/zenodo.4770202 (plik "Table Ciqual 2020_ENG_2020 07 07.xls"), pobrane 2026-11-20. Licencja wg rekordu Zenodo: CC BY 4.0; ANSES/data.gouv.fr: Licence Ouverte.
+Wlasciciel: ANSES (Agence nationale de securite sanitaire de l'alimentation, de l'environnement et du travail), Observatoire de l'alimentation (CIQUAL).
+CYTOWANIE (do potwierdzenia ze strony ANSES, ktora w chwili pobrania byla w konserwacji): ANSES. Table de composition nutritionnelle des aliments Ciqual 2020. https://ciqual.anses.fr
+Wersja 2020 (nie najnowsza); zmiany BioOS: wybor pol, walidacja rekordow (tools/build_ciqual_asset.py; 892 z 3186 odrzuconych, glownie brak makro), '<x' dla makro = 0, dla mikro = brak danych.

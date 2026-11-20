@@ -32,7 +32,7 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
 
     companion object {
         /** Zmieniać przy KAŻDEJ zmianie logiki normalizacji/lematyzacji nazw — unieważnia cache indeksu na dysku. */
-        const val ALGORITHM_VERSION = 4
+        const val ALGORITHM_VERSION = 5
     }
 
     private val functionWords = setOf("z", "ze", "w", "we", "do", "na", "po", "bez", "i", "oraz", "a", "o", "od", "dla", "the", "of", "and", "or", "with", "for", "in", "to", "an", "as", "at", "your", "any", "np", "ok")
@@ -170,7 +170,7 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
 
         /** Grupy „do wyboru” ze słownika (np. „budyń”, „kurczak”, „grzyby”): fraza = klucz → ZAWSZE Choose z listą kandydatów USDA, bez domyślnego. */
         private val chooseByKey: Map<String, List<ProductData>> = run {
-            val byId = entries.filter { it.product.source == ProductSource.USDA }.associate { it.product.id to it.product }
+            val byId = entries.filter { ProductSource.isReference(it.product.source) }.associate { it.product.id to it.product }          // identyfikatory źródeł są rozłączne (USDA / M: / C:)
             chooseGroups.mapNotNull { (name, ids) ->
                 val opts = ids.distinct().mapNotNull { byId[it] }
                 if (opts.isEmpty()) null else normalize(name, query = true).sorted().joinToString(" ") to opts
@@ -185,11 +185,11 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
             val pool = byToken[rarest] ?: return Decision.Unknown
             val scored = pool.mapNotNull { score(q, entries[it]) }.filter { it.extras <= params.maxExtrasChoose }
             if (scored.isEmpty()) return Decision.Unknown
-            val sorted = scored.sortedWith(compareBy<Cand> { it.extras }.thenBy { sourceRank(it.product) }.thenBy { it.product.name.length })
+            val sorted = scored.sortedWith(compareBy<Cand> { it.extras }.thenBy { if (refUnqualified(it.product, q)) 1 else 0 }.thenBy { sourceRank(it.product) }.thenBy { it.product.name.length })
             val best = sorted.first()
             if (q.size == 1 && q[0] in homonyms) return Decision.Choose(sorted.distinctBy { it.type }.take(params.maxChoices).map { it.product })
             val ambiguous = sorted.any { it.type != best.type && it.extras <= best.extras + params.ambiguityDelta }
-            if (best.extras <= params.maxExtrasSure && !ambiguous) {
+            if (best.extras <= params.maxExtrasSure && !ambiguous && !refUnqualified(best.product, q)) {
                 // TWARDY WARUNEK STANU/FORMY: kandydat ze stanem niewymienionym we frazie nie jest „pewny”, gdy w bazie jest inny wariant tej samej pozycji z innym stanem
                 val qStates = statesOf(q)
                 val missing = (statesOf(entriesByProduct(best.product)) - qStates).let { m -> if ("canned" in qStates) m - "drained" else m }          // odsączenie wynika z puszki
@@ -207,6 +207,16 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
                 return Decision.Sure(best.product, best.extras)
             }
             return Decision.Choose(sorted.distinctBy { it.type }.take(params.maxChoices).map { it.product })
+        }
+
+        /**
+         * Pozycja Matvaretabellen/CIQUAL jest „pewna” TYLKO gdy fraza = jej alias ze słownika albo dokładna angielska nazwa pozycji (po normalizacji, bez żadnych dodatkowych słów);
+         * inaczej najwyżej „do wyboru” i w kolejności kandydatów ustępuje innym źródłom. USDA/OFF/PL: bez zmian.
+         */
+        private fun refUnqualified(p: ProductData, q: List<String>): Boolean {
+            if (p.source != ProductSource.MATVARE && p.source != ProductSource.CIQUAL) return false
+            val key = q.sorted()
+            return (listOf(p.name) + p.aliases).none { normalize(it, query = true).sorted() == key }
         }
 
         private val familyMap: Map<String, List<ProductData>> by lazy { entries.mapNotNull { e -> familyOf(e.product)?.let { it to e.product } }.groupBy({ it.first }, { it.second }) }
@@ -243,9 +253,11 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
 
     private fun sourceRank(p: ProductData): Int = when {
         p.confirmed && p.source == "OWN" -> 0
-        p.source == "USDA" || p.source == "LABEL" -> 1
-        p.source == "OFF" && p.confirmed -> 2
-        p.source == "OFF" -> 3
-        else -> 4
+        // priorytet przy RÓWNYCH kandydatach: własne > Matvaretabellen/CIQUAL > USDA/etykieta > OFF potwierdzone > OFF > reszta (słownik jest nadrzędny: o wyborze pozycji dla frazy decyduje jego alias, nie ta kolejność)
+        p.source == "MATVARE" || p.source == "CIQUAL" -> 1
+        p.source == "USDA" || p.source == "LABEL" -> 2
+        p.source == "OFF" && p.confirmed -> 3
+        p.source == "OFF" -> 4
+        else -> 5
     }
 }

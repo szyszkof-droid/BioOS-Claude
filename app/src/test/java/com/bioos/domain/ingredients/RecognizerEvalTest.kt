@@ -36,7 +36,7 @@ class RecognizerEvalTest {
     private val usdaFull: List<com.bioos.domain.products.UsdaFood> by lazy { com.bioos.domain.products.UsdaAsset.parse(File("src/main/assets/usda_sr_legacy.tsv").readLines(Charsets.UTF_8).asSequence()) }
     private val dict: List<DictEntry> by lazy { IngredientDict.parse(File("src/main/assets/ingredient_dict.tsv").readLines(Charsets.UTF_8).asSequence()) }
     /** Kandydaci jak w aplikacji: pełne USDA (kategorie ogólne) z aliasami ze słownika + polska baza społeczności. */
-    private val universe: List<ProductData> by lazy { IngredientDict.catalog(usdaFull, dict) + plBase }
+    private val universe: List<ProductData> by lazy { IngredientDict.catalog(usdaFull, dict, refs = UsdaTestData.refs) + plBase }
 
     private fun recognizer(p: MatchParams = MatchParams()) = IngredientRecognizer(morph, p) { UsdaSourceInfo.description(it)?.let { d -> listOf(d) }.orEmpty() }
     private val indexCache = HashMap<MatchParams, IngredientRecognizer.Index>()

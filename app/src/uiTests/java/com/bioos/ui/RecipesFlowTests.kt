@@ -32,7 +32,7 @@ class RecipesFlowTests {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
     private var graph: TestGraph? = null
-    @After fun tearDown() { graph?.close() }
+    @After fun tearDown() { runCatching { rule.waitForIdle() }; graph?.close() }          // zakończ zapytania Compose przed zamknięciem bazy (wyścig pod obciążeniem)
 
     private val page: String = javaClass.getResource("/recipes/skutecznie_bulki.txt")!!.readText()
 

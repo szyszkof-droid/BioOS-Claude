@@ -104,7 +104,7 @@ class BioOsApp : Application() {
             cacheFile = java.io.File(filesDir, "ingredient_index_cache.tsv"),
             versionKey = {
                 fun crc(name: String): Long = java.util.zip.CRC32().also { c -> assets.open(name).use { s -> val buf = ByteArray(65536); while (true) { val n = s.read(buf); if (n < 0) break; c.update(buf, 0, n) } } }.value
-                "alg${com.bioos.domain.ingredients.IngredientRecognizer.ALGORITHM_VERSION}|lex${crc("lexicon_pl.tsv")}|words${crc("words_pl.txt")}|dict${crc("ingredient_dict.tsv")}|usda${crc("usda_sr_legacy.tsv")}|pl${communityImport.store0.count()}|usdaRows${database.bioDao().usdaFoodCount()}|nonGeneric${usdaPrefs.showNonGeneric.value}"
+                "alg${com.bioos.domain.ingredients.IngredientRecognizer.ALGORITHM_VERSION}|lex${crc("lexicon_pl.tsv")}|words${crc("words_pl.txt")}|dict${crc("ingredient_dict.tsv")}|usda${crc("usda_sr_legacy.tsv")}|mv${crc("matvare_foods.tsv")}|cq${crc("ciqual_foods.tsv")}|pl${communityImport.store0.count()}|usdaRows${database.bioDao().usdaFoodCount()}|nonGeneric${usdaPrefs.showNonGeneric.value}"
             },
             loadMorphology = { nativeLog("przed leksykonem"); morphology.await().also { recognizerRef = com.bioos.domain.ingredients.IngredientRecognizer(it); nativeLog("po leksykonie") } },
             loadProducts = {
@@ -117,7 +117,10 @@ class BioOsApp : Application() {
                 val cats = rows.associate { it.categoryId to it.category }
                 val foods = rows.mapNotNull { com.bioos.domain.products.UsdaAsset.parseRow(it.row, cats) }
                 nativeLog("po parsowaniu wierszy USDA (${foods.size})")
-                val usda = com.bioos.domain.ingredients.IngredientDict.catalog(foods, dict)
+                fun refs(name: String, source: String) = com.bioos.domain.ingredients.RefFoodAsset.parse(assets.open(name).bufferedReader(Charsets.UTF_8).lineSequence().toList().asSequence(), source)
+                val usda = com.bioos.domain.ingredients.IngredientDict.catalog(
+                    foods, dict, refs = refs("matvare_foods.tsv", com.bioos.domain.products.ProductSource.MATVARE) + refs("ciqual_foods.tsv", com.bioos.domain.products.ProductSource.CIQUAL)
+                )
                 nativeLog("po wczytaniu USDA (${usda.size})")
                 (pl + usda) to com.bioos.domain.ingredients.IngredientDict.chooseGroups(dict)
             },

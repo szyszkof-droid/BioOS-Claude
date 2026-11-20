@@ -65,7 +65,7 @@ class ControlSetTest {
     @Test fun `pomiar na zbiorze kontrolnym`() {
         assumeTrue("brak bazy PL", plBase.isNotEmpty())
         val rec = IngredientRecognizer(morph)
-        val idx = rec.index(IngredientDict.catalog(usdaFull, dict) + plBase, IngredientDict.chooseGroups(dict))
+        val idx = rec.index(IngredientDict.catalog(usdaFull, dict, refs = UsdaTestData.refs) + plBase, IngredientDict.chooseGroups(dict))
         class T { var sure = 0; var wrong = 0; var chooseHit = 0; var chooseMiss = 0; var unkOk = 0; var unkMiss = 0; val n get() = sure + chooseHit + chooseMiss + unkOk + unkMiss }
         val by = mapOf("PL" to T(), "EN" to T(), "RAZEM" to T())
         val errors = ArrayList<String>(); val misses = ArrayList<String>()

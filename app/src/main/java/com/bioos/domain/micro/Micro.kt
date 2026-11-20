@@ -51,6 +51,10 @@ enum class MicroSource(val rank: Int, val label: String) {
     OFF(4, "Open Food Facts"),
     /** Wartość z wpisu USDA tego samego produktu (produkt bazy startowej). */
     USDA(3, "USDA"),
+    /** Wartość z wpisu Matvaretabellen tego samego produktu (CC BY 4.0). */
+    MATVARE(3, "Matvaretabellen"),
+    /** Wartość z wpisu CIQUAL (ANSES) tego samego produktu. */
+    CIQUAL(3, "CIQUAL"),
     /** Wartość z najbliższej kategorii USDA (inny, podobny produkt) — przybliżenie. */
     USDA_CATEGORY(2, "USDA z kategorii"),
     AI_ESTIMATE(1, "szacunek AI !");

@@ -14,7 +14,7 @@ data class CachedNorms(val norms: List<List<String>>, val heads: List<Set<String
  * Tokeny to wyłącznie litery, cyfry, `%` i `.`, więc separatory nie kolidują. Klucz wersji obejmuje leksykon, słownik, bazy i liczby produktów — niezgodność = cache odrzucony i przebudowany.
  */
 object IndexCacheFormat {
-    fun key(p: ProductData): String = if (p.source == ProductSource.USDA) "U${p.id}" else "P${p.barcode ?: p.name}"
+    fun key(p: ProductData): String = if (ProductSource.isReference(p.source)) "${p.source.first()}${p.id}" else "P${p.barcode ?: p.name}"
 
     fun write(w: Writer, version: String, data: Map<String, CachedNorms>) {
         w.write("V\t$version\n")

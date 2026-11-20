@@ -12,6 +12,12 @@ object ProductSource {
     const val LABEL_PHOTO = "LABEL_PHOTO"
     /** Baza startowa: USDA FoodData Central (dane referencyjne pobrane z publicznego pliku USDA). */
     const val USDA = "USDA"
+    /** Matvaretabellen (Mattilsynet, CC BY 4.0): europejskie dane referencyjne, zwalidowane kodem. */
+    const val MATVARE = "MATVARE"
+    /** CIQUAL 2020 (ANSES): francuska tabela składu żywności, zwalidowana kodem. */
+    const val CIQUAL = "CIQUAL"
+    /** Źródła referencyjne (dane z tabel składu, nie od użytkownika ani z OFF): USDA, Matvaretabellen, CIQUAL. */
+    fun isReference(source: String) = source == USDA || source == MATVARE || source == CIQUAL
     /** Szacunek AI dla produktu spoza baz (osobne, walidowane zapytanie): zawsze „do potwierdzenia”, oznaczany „!” jako możliwy błąd. */
     const val AI_ESTIMATE = "AI_ESTIMATE"
 

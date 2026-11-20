@@ -16,7 +16,7 @@ enum class SearchTier(val label: String) {
     companion object {
         fun of(p: ProductData): SearchTier = when {
             p.source == ProductSource.AI_ESTIMATE && !p.confirmed -> ESTIMATE
-            p.source == ProductSource.USDA -> STARTER
+            ProductSource.isReference(p.source) -> STARTER
             p.source == ProductSource.OFF -> CACHED
             else -> OWN // OWN, LABEL i nieznane źródła traktujemy jak dane użytkownika
         }

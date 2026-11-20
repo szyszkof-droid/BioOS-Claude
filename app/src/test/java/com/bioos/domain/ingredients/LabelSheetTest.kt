@@ -60,7 +60,7 @@ class LabelSheetTest {
         assumeTrue("brak katalogu arkusza", OUT.parentFile.isDirectory); assumeTrue("brak bazy PL", plBase.isNotEmpty())
         assumeTrue("arkusz już istnieje — nie nadpisujemy pliku, który użytkownik wypełnia (usuń go ręcznie, by wygenerować od nowa)", !OUT.exists())
         val dict = UsdaTestData.dict
-        val idx = IngredientRecognizer(morph).index(IngredientDict.catalog(UsdaTestData.foods, dict) + plBase, IngredientDict.chooseGroups(dict))
+        val idx = IngredientRecognizer(morph).index(IngredientDict.catalog(UsdaTestData.foods, dict, refs = UsdaTestData.refs) + plBase, IngredientDict.chooseGroups(dict))
         val kcalByName = UsdaTestData.foods.associate { it.description to it.kcal }
         val set1 = load("control_set.tsv", "zbiór 1", false); val set2 = load("control_set_2.tsv", "zbiór 2", true)
         class Rec(val r: Row, val d: Decision, val ok: Boolean)

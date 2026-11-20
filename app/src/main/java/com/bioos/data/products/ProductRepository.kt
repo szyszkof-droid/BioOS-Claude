@@ -112,7 +112,7 @@ class ProductRepository(
      * NIGDY nie nadpisuje istniejących produktów: gdy kod kreskowy już jest w bazie, zwracamy istniejący wiersz bez zmian.
      */
     suspend fun adoptOnline(found: ProductData): AdoptResult {
-        if (found.source == ProductSource.USDA) return adoptCatalog(found)
+        if (ProductSource.isReference(found.source)) return adoptCatalog(found)
         val check = ProductValidation.check(found.name, found.nutrients)
         if (com.bioos.domain.dishes.Alternatives.isComposite(found.name)) return AdoptResult.Rejected("Nazwa „${found.name}” zawiera alternatywę (lub / albo / „/”) — to dwa różne produkty. Dodaj każdy osobno.")
         if (!check.ok) return AdoptResult.Rejected("Dane „${found.name}” z internetu są niespójne — nie zapisuję: ${check.errors.joinToString(" ")}")
@@ -128,9 +128,9 @@ class ProductRepository(
      */
     suspend fun adoptCatalog(found: ProductData): AdoptResult {
         val check = ProductValidation.check(found.name, found.nutrients)
-        if (!check.ok) return AdoptResult.Rejected("Dane „${found.name}” z USDA są niespójne — nie zapisuję: ${check.errors.joinToString(" ")}")
-        store.findByNameSource(found.name, ProductSource.USDA)?.let { return AdoptResult.Existing(it) }
-        val clean = found.copy(id = 0L, source = ProductSource.USDA, confirmed = true)
+        if (!check.ok) return AdoptResult.Rejected("Dane „${found.name}” ze źródła referencyjnego są niespójne — nie zapisuję: ${check.errors.joinToString(" ")}")
+        store.findByNameSource(found.name, found.source)?.let { return AdoptResult.Existing(it) }
+        val clean = found.copy(id = 0L, confirmed = true)
         val id = store.insert(clean, clock())
         return AdoptResult.Added(clean.copy(id = id))
     }

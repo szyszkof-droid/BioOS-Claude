@@ -42,3 +42,9 @@ Szacunek po-fakcie (NIE jest wynikiem pomiaru): ≈1 błąd na 253 pewne (0,4%).
 Nieznane (11,9%) to głównie: brak aliasu „olej roślinny”, „puree z dyni”, „roztopione masło” (brak lematu czasownika „roztopić” w klasie przygotowania), „mielone goździki”, „ugotowane buraki”, „mrożone brokuły”, „ser żółty cheddar”, „cebula cukrowa”, „papryki kolorowe” i angielskie „cayenne powder”, „lemon zest”, „chilli flakes”, „green capsicum”, „celery ribs”.
 
 Uwaga: wszystkie trzy zmiany powstały po obejrzeniu wyniku, więc te 3 frazy nie są już w pełni niezależne. Zbiór kontrolny wymaga ok. 300 niezależnych przykładów (patrz plan: linie składników z 12 przepisów).
+
+## 2026-11-20 — słownik: pozycje Matvaretabellen/CIQUAL (zbiory kontrolne nietknięte)
+Dodane wpisy `M:` (mascarpone 01.263, ricotta 01.266, skrobia ziemniaczana 05.020, mąka żytnia 05.027, mąka orkiszowa 05.495 [zastępuje „Spelt, uncooked” = ziarno], kefir 01.084, kasza gryczana niepalona 05.231, śmietana 18% 01.087, śmietana 36/37% 01.015; grupy „do wyboru”: jogurt grecki 01.334/01.335, twaróg → kvarg 01.036/01.226 i cottage 01.028 z podpisem „inny produkt: …”).
+Zmiana zachowania: „twaróg” bywał pewny (USDA cottage cheese), teraz zawsze „do wyboru”. Pomiaru na zbiorach 1–2 po tej zmianie NIE robiono (są rozwojowe od poprzednich pomiarów).
+Znany NIETRAFIONY kandydat: „Kokosmel” (Matvaretabellen 05.445, 648 kcal) — wygląda na suszony miąższ kokosa, nie mąkę kokosową; NIE mapowany. Nie mapowane: śmietana 12% i 30%, maślanka (brak w źródle), feta kozia (01.188; USDA feta zostaje), kasza jaglana (USDA „millet raw” równie dobre), parmezan (USDA ma lepszy opis).
+Zasada: pozycja Matvaretabellen/CIQUAL jest „pewna” tylko przez alias słownika albo dokładną nazwę angielską; test `RefSourcesTest`. Znalezione przy integracji: bez tej zasady 3 frazy złotego zbioru („egg whites”, „egg yolks”, „large egg…”) dawały „błędne” pewne z Matvaretabellen.
