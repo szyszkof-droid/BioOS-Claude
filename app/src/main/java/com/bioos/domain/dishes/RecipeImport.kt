@@ -52,7 +52,8 @@ sealed class RecipeParse {
  * składniki są potem dopasowywane do bazy produktów obecną drabiną (kod), a niczego nie zapisujemy bez potwierdzenia użytkownika.
  */
 object RecipePrompts {
-    const val MAX_TEXT = 8000
+    /** Limit tekstu wysyłanego do AI (znaki). Dłuższy tekst jest ucinany, a szkic dostaje OSTRZEŻENIE o obcięciu (nigdy po cichu). */
+    const val MAX_TEXT = 30_000
 
     const val SYSTEM = "Jesteś asystentem, który porządkuje wklejony tekst przepisu kulinarnego w strukturę. Zwracasz WYŁĄCZNIE jeden obiekt JSON, bez żadnego innego tekstu. " +
         "Format: {\"nazwa\":\"...\",\"porcje\":liczba lub null,\"czas_min\":liczba lub null,\"skladniki\":[{\"nazwa\":\"...\",\"tekst\":\"cała linia składnika dokładnie jak w tekście\",\"opcjonalny\":true lub false,\"gramy\":liczba lub null,\"sztuki\":liczba lub null}],\"kroki\":[\"...\"],\"tagi\":[\"...\"]}. " +

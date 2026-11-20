@@ -143,7 +143,9 @@ data class MatchedLine(
     val phrase: String? = null,
     val qty: com.bioos.domain.dishes.LineQuantity? = null,
     /** true = produkt przypisano z pamięci wyborów użytkownika (widoczne oznaczenie, zmiana jednym stuknięciem). */
-    val remembered: Boolean = false
+    val remembered: Boolean = false,
+    /** true = pozycja z alternatywą „A lub B”: ilość jest WSPÓLNA dla opcji (przepis nie podaje osobnych), użytkownik musi ją potwierdzić przed zapisem. */
+    val altGroup: Boolean = false
 ) {
     /** Linia gotowa do zapisu: ma produkt z bazy i gramy. */
     val ready: Boolean get() = product != null && grams != null && grams > 0.0 && status != LineStatus.EXCLUDED
@@ -264,6 +266,8 @@ class RecipeImportService(private val llm: KitchenLlm?, private val matcher: Ing
         val model = llm ?: return RecipeImportResult.Failed("Brak skonfigurowanego AI — ustaw dostawcę i model w Ustawieniach.")
         // przypisy i linki markdown wycięte (model dostaje czysty tekst); pierwszy URL = źródło; „na ok. 8-10 sztuk” → porcje = dolna wartość (liczy kod)
         val cleaned = RecipeText.clean(text)
+        val truncated = cleaned.text.trim().length > RecipePrompts.MAX_TEXT
+        if (truncated) BioLog.i("Import przepisu: tekst ${cleaned.text.trim().length} znakow > limit ${RecipePrompts.MAX_TEXT} — obcieto")
         val lang = RecipeLanguage.detect(cleaned.text)
         val foreign = lang != RecipeLang.PL
         val system = if (foreign) RecipePrompts.SYSTEM_FOREIGN else RecipePrompts.SYSTEM
@@ -311,7 +315,8 @@ class RecipeImportService(private val llm: KitchenLlm?, private val matcher: Ing
         }
         val chosen = best ?: return RecipeImportResult.Failed("Nie udało się uporządkować tekstu ($reason). Spróbuj ponownie, wybierz inny „Model do przepisów” albo wklej tylko składniki i kroki.")
         val (recipe, cov) = chosen
-        val warnings = (bestReport?.warnings().orEmpty() + recipe.warnings).distinct()
+        val truncWarning = if (truncated) listOf("Tekst miał ${cleaned.text.trim().length} znaków — do AI poszło tylko pierwsze ${RecipePrompts.MAX_TEXT}; składniki lub kroki z końca mogły nie wejść. Skróć tekst (np. bez komentarzy) i spróbuj ponownie.") else emptyList()
+        val warnings = (bestReport?.warnings().orEmpty() + recipe.warnings + truncWarning).distinct()
         val finalRecipe = recipe.copy(warnings = warnings)
         return RecipeImportResult.Draft(RecipeDraft(finalRecipe, finalRecipe.ingredients.map { matcher.match(it) }, via, cov.rejected))
     }

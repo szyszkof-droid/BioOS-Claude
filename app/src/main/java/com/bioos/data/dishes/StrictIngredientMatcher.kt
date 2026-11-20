@@ -95,8 +95,8 @@ class StrictIngredientMatcher(
         }
         val distinct = options.distinctBy { it.name }.take(MAX_OPTIONS * 2)
         val label = phrases.joinToString(" lub ")
-        return if (distinct.isEmpty()) MatchedLine(label, p.grams, null, LineStatus.UNKNOWN, "alternatywy bez produktu w bazie — wyszukaj produkt albo pomiń", optional = p.optional, alternatives = without, phrase = p.name)
-        else MatchedLine(label, p.grams, null, LineStatus.AMBIGUOUS, "wybierz JEDNĄ opcję: $label — bez domyślnej", distinct, p.optional, alternatives = without, phrase = p.name)
+        return if (distinct.isEmpty()) MatchedLine(label, p.grams, null, LineStatus.UNKNOWN, "alternatywy bez produktu w bazie — wyszukaj produkt albo pomiń", optional = p.optional, alternatives = without, phrase = p.name, altGroup = true)
+        else MatchedLine(label, p.grams, null, LineStatus.AMBIGUOUS, "wybierz JEDNĄ opcję: $label — bez domyślnej; ilość wspólna dla opcji", distinct, p.optional, alternatives = without, phrase = p.name, altGroup = true)
     }
 
     private fun matched(p: ParsedIngredient, prod: ProductData, remembered: Boolean): MatchedLine {

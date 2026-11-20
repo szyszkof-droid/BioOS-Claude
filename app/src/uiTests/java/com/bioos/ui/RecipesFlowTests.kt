@@ -106,7 +106,7 @@ class RecipesFlowTests {
     private fun reviewState(g: TestGraph): RecipeFormState {
         val mouka = g.product("Mąka pszenna", 350.0, 10.0, 1.0, 72.0); val maslo = g.product("Masło", 740.0, 0.6, 82.0, 0.6)
         val lines = listOf(
-            com.bioos.ui.dishes.FormLine(mouka.id, mouka.displayName, "250", phrase = "mąki pszennej"),                                                    // pewne: widoczny produkt
+            com.bioos.ui.dishes.FormLine(mouka.id, mouka.displayName, "250", phrase = "mąki pszennej", approved = false),                                                    // pewne: widoczny produkt
             com.bioos.ui.dishes.FormLine(null, "budyń", "40", candidates = listOf(maslo.copy(id = 0L, name = "Pudding A"), maslo.copy(id = 0L, name = "Pudding B")), phrase = "budyń", kind = "CHOOSE"),
             com.bioos.ui.dishes.FormLine(null, "kajmak", "100", phrase = "kajmak", kind = "UNKNOWN")
         )
@@ -145,5 +145,60 @@ class RecipesFlowTests {
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("POMINIĘTY", substring = true))
         assertTrue(rule.onAllNodes(hasText("POMINIĘTY", substring = true)).fetchSemanticsNodes().size == 1)
         assertTrue("przycisk Przywróć", rule.onAllNodes(hasText("Przywróć")).fetchSemanticsNodes().size == 1)
+    }
+
+    // ---- „Zatwierdź pewne”, Cofnij, ilość wspólna dla opcji ----
+
+    private fun approvalState(g: TestGraph): RecipeFormState {
+        val a = g.product("Mąka pszenna", 350.0, 10.0, 1.0, 72.0); val c = g.product("Cukier", 400.0, 0.0, 0.0, 100.0)
+        val lines = listOf(
+            com.bioos.ui.dishes.FormLine(a.id, a.displayName, "250", phrase = "mąki", approved = false),
+            com.bioos.ui.dishes.FormLine(c.id, c.displayName, "100", phrase = "cukru", approved = false)
+        )
+        return RecipeFormState(null, name = "Test zatwierdzania", steps = "Krok 1.", lines = lines, recipeMode = true, recipe = true, origin = "PASTE")
+    }
+
+    @Test fun zatwierdzPewneCofnijIBlokadaZapisuDoZatwierdzenia() {
+        val g = TestGraph(context, KitchenLlm { _, _ -> Result.success("{}") }).also { graph = it }
+        var done: String? = "nie"
+        rule.setContent { RecipeFormScreen(approvalState(g), g.deps, onDone = { done = it }) }
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Zatwierdź pewne (2)"))
+        // pełne nazwy przypisanych produktów widoczne na liście
+        assertTrue(rule.onAllNodes(hasText("Mąka pszenna", substring = true)).fetchSemanticsNodes().isNotEmpty())
+        // zapis zablokowany, dopóki przypisania niezatwierdzone
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Zapisz"))
+        rule.onNodeWithText("Zapisz").performClick()
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Zatwierdź przypisania produktów", substring = true))
+        rule.onNodeWithText("Zatwierdź przypisania produktów", substring = true).assertIsDisplayed()
+        assertTrue(done == "nie")
+        // zatwierdzenie jednym dotknięciem, potem cofnięcie
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Zatwierdź pewne (2)"))
+        rule.onNodeWithText("Zatwierdź pewne (2)").performClick()
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Cofnij zatwierdzenie"))
+        assertTrue(rule.onAllNodes(hasText("Zatwierdź pewne (", substring = true)).fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithText("Cofnij zatwierdzenie").performClick()
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Zatwierdź pewne (2)"))
+        assertTrue(rule.onAllNodes(hasText("Zatwierdź pewne (2)")).fetchSemanticsNodes().size == 1)
+        rule.waitForIdle(); Thread.sleep(300); rule.waitForIdle()                                                  // dokończ odczyty podglądu sum przed zamknięciem bazy testowej
+    }
+
+    @Test fun iloscWspolnaDlaOpcjiWymagaPotwierdzeniaPrzedZapisem() {
+        val g = TestGraph(context, KitchenLlm { _, _ -> Result.success("{}") }).also { graph = it }
+        val m = g.product("Masło", 740.0, 0.6, 82.0, 0.6)
+        val state = RecipeFormState(null, name = "Test alternatyw", steps = "Krok 1.", recipeMode = true, recipe = true, origin = "PASTE",
+            lines = listOf(com.bioos.ui.dishes.FormLine(m.id, m.displayName, "30", phrase = "masło", altQty = true, qtyOk = false)))
+        var done: String? = "nie"
+        rule.setContent { RecipeFormScreen(state, g.deps, onDone = { done = it }) }
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("ilość wspólna dla opcji", substring = true))
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Zapisz"))
+        rule.onNodeWithText("Zapisz").performClick()
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Potwierdź ilość wspólną", substring = true))
+        rule.onNodeWithText("Potwierdź ilość wspólną", substring = true).assertIsDisplayed()
+        assertTrue(done == "nie")
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Potwierdzam ilość"))
+        rule.onNodeWithText("Potwierdzam ilość").performClick()
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("potwierdzona", substring = true))
+        assertTrue(rule.onAllNodes(hasText("potwierdzona", substring = true)).fetchSemanticsNodes().isNotEmpty())
+        rule.waitForIdle(); Thread.sleep(300); rule.waitForIdle()
     }
 }

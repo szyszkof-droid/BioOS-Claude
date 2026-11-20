@@ -103,6 +103,10 @@ object TranslationGuard {
 object StepUnits {
     private const val N = """(?:\d+\s+\d+/\d+|\d+/\d+|\d+(?:[.,]\d+)?[½¼¾⅓⅔⅛]?|[½¼¾⅓⅔⅛])"""
     private val F_WITH_C = Regex("""($N)\s*(?:°|º|˚)\s*F\b\s*\(\s*($N)\s*(?:°|º|˚)?\s*C\s*\)""")
+    private val F_RANGE = Regex("""($N)\s*(?:-|–|—|do|to)\s*($N)\s*(?:°|º|˚)\s*F\b""")
+    private val TIME_RANGE = Regex("""(?<![\d.,/])(\d+(?:[.,]\d+)?)\s*(?:-|–|—|to)\s*(\d+(?:[.,]\d+)?)\s*(minutes?|mins?|hours?|hrs?|seconds?|secs?)\b""", RegexOption.IGNORE_CASE)
+    private val TIME_ONE = Regex("""(?<![\d.,/])(\d+(?:[.,]\d+)?)\s*(minutes?|mins?|hours?|hrs?|seconds?|secs?)\b""", RegexOption.IGNORE_CASE)
+    private fun timeUnit(w: String) = when { w.startsWith("h", true) -> "godz."; w.startsWith("s", true) -> "s"; else -> "min" }
     private val F_ONLY = Regex("""($N)\s*(?:°|º|˚)\s*F\b|($N)\s+degrees\s+F(?:ahrenheit)?\b|($N)\s+stopni\s+F(?:ahrenheita)?\b|(?<![\d.,/])($N)\s*F\b(?!\w)""")
     private val INCH = Regex("""($N)[\s-]?(?:inch(?:es)?\b|″|")""")
     private val OUNCE = Regex("""(?<![a-z])($N)\s*(?:oz|ounces?)\b(?!\s*\.?\s*can)""")
@@ -117,6 +121,8 @@ object StepUnits {
         var s = step
         // „350°F (175°C)” → zostaje podana wartość °C; samo „350°F” → przeliczone
         s = F_WITH_C.replace(s) { m -> "${fmtNum(StepNumbers.value(m.groupValues[2]) ?: 0.0)}°C" }
+        // zakres temperatur „350–375°F”: oba końce przeliczone
+        s = F_RANGE.replace(s) { m -> val a = StepNumbers.value(m.groupValues[1]); val b2 = StepNumbers.value(m.groupValues[2]); if (a == null || b2 == null) m.value else "${UnitConv.fToCRounded(a)}–${UnitConv.fToCRounded(b2)}°C" }
         s = F_ONLY.replace(s) { m ->
             val bare = m.groupValues[4]   // „350 F” bez znaku stopnia: tylko wartości sensowne dla piekarnika (100–600), żeby nie ruszać innych „F”
             val raw = bare.ifEmpty { m.groupValues[1].ifEmpty { m.groupValues[2].ifEmpty { m.groupValues[3] } } }
@@ -128,6 +134,9 @@ object StepUnits {
         s = FLOZ.replace(s) { m -> val v = StepNumbers.value(m.groupValues[1]) ?: return@replace m.value; "${round(v * UnitConv.FL_OZ_ML, 5)} ml" }
         s = CUP.replace(s) { m -> val v = StepNumbers.value(m.groupValues[1]) ?: return@replace m.value; "${round(v * UnitConv.CUP_ML, 5)} ml" }
         s = POUND.replace(s) { m -> val v = StepNumbers.value(m.groupValues[1]) ?: return@replace m.value; "${round(v * UnitConv.LB_G, 5)} g" }
+        // angielskie jednostki czasu → polskie (zakresy i pojedyncze wartości)
+        s = TIME_RANGE.replace(s) { m -> "${m.groupValues[1]}–${m.groupValues[2]} ${timeUnit(m.groupValues[3])}" }
+        s = TIME_ONE.replace(s) { m -> "${m.groupValues[1]} ${timeUnit(m.groupValues[2])}" }
         s = OUNCE.replace(s) { m -> val v = StepNumbers.value(m.groupValues[1]) ?: return@replace m.value; "${round(v * UnitConv.OZ_G, 5)} g" }
         return s
     }

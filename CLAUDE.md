@@ -688,9 +688,9 @@ V2: gotowanie LIVE, foto/głos, adaptacyjne TDEE pełne, raport miesięczny. V3:
     (`ChoiceMemory`, SharedPreferences, edycja/usuwanie w Ustawieniach). Indeks rozpoznawania nie jest FTS: cache na dysku, „indeks w budowie” widoczne tylko przy próbie importu. Natywna sterta: `String.toDoubleOrNull()` alokowało 180–280 MB natywnie na 7,8 tys. wierszy — w gorących pętlach używać `FastNumber.double`.
 
 ## ZNANE PROBLEMY NARZĘDZI
-- Kotlin: `Backend Internal error: Exception during IR lowering` w `:app:compileReleaseKotlin` podczas pełnego `assembleDebug assembleDebugAndroidTest test --rerun-tasks` (2 z ok. 8 pełnych przebiegów 2026-11-20, oba tuż po edycji `PolishMorphology.kt`; kolejne próby tego samego kodu przechodziły; samo `:app:compileReleaseKotlin` przechodziło).
-  NIE ODTWORZONE: 3 świeże przebiegi `--rerun-tasks` z rzędu + 1 z `--stacktrace` bez błędu. Przy pierwszych dwóch awariach nie zapisano stack trace (zapis logów od teraz: `C:\Gry\BioOS-eval\compiler-bug\`). Przyczyna nieustalona; wersji AGP/Gradle/Kotlina nie zmieniano.
-  Obejście: powtórzyć przebieg (`./gradlew --stop` przed ponowieniem). Przy kolejnym wystąpieniu dołączyć pełny log z `--stacktrace`.
+- Kotlin: `Backend Internal error: Exception during IR lowering` (compileReleaseKotlin) i `Back-end (JVM) Internal error: Couldn't transform method node` (compileDebugKotlin) w pełnym `assembleDebug assembleDebugAndroidTest test --rerun-tasks`.
+  PRZYCZYNA USTALONA (log z `--stacktrace`, 2026-11-20): `java.lang.OutOfMemoryError: GC overhead limit exceeded` w demonie kompilatora Kotlina (domyślnie dziedziczył 2 GB z `org.gradle.jvmargs`); komunikaty „IR lowering”/„method node” to maskowany brak pamięci.
+  NAPRAWA: `gradle.properties`: `org.gradle.jvmargs=-Xmx3072m`, `kotlin.daemon.jvmargs=-Xmx3072m` (bez zmiany wersji AGP/Gradle/Kotlina). Po zmianie: pełny przebieg bez błędu. Logi: `C:\Gry\BioOS-eval\compiler-bug\`. Gdyby wrócił — zwiększyć do 4 GB.
 
 ## ANDROID 16 (SDK 36) — przegląd zmian zachowania pod nasze funkcje
 - Alarmy: bez zmian względem 14/15 (zgoda „Alarmy i przypomnienia” domyślnie cofnięta; flow z `canScheduleExactAlarms`). Receiver alarmu tylko pokazuje powiadomienie
