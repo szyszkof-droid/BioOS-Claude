@@ -77,6 +77,15 @@ class CodeCallsTest {
         assertTrue(c.state.value.missing.isEmpty())
     }
 
+    @Test fun `alternatywa z niejednoznaczna czescia - linia jest do wyboru, a nie nie znaleziono`() = runBlocking {
+        val f = Fixture(); val c = f.controller()
+        f.llm.reply(textOnly("Co dodać?"))
+        f.llm.reply("Dodano.")
+        c.send("50 g mleka lub tajemniczego"); c.join()                                      // „mleka” pasuje do 2% i 3,2% (niejednoznaczne), drugiej części nie ma w bazach
+        assertTrue("wybór czeka na karcie", c.state.value.questions.any { it is Question.Choose })
+        assertTrue("linia „do wyboru” nie trafia do „nie znaleziono”", c.state.value.missing.isEmpty())
+    }
+
     @Test fun `brak sieci - baner offline bez komunikatu o zlym formacie, a wybor czeka mimo kolejnej wiadomosci`() = runBlocking {
         val f = Fixture(); val c = f.controller()
         f.llm.fail("brak sieci")

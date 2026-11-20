@@ -57,10 +57,11 @@ sealed class Question {
 }
 
 /** Nazwa składnika, którego dotyczy wybór (null = pytanie bez konkretnej linii szkicu). */
-fun Question.targetName(): String? = when (this) {
-    is Question.Choose -> (call as? ToolCall.AddIngredient)?.product
-    is Question.ChooseOnline -> name
-    else -> null
+fun Question.targetNames(): List<String> = when (this) {
+    // „olej lub masło” → linie szkicu „olej” / „masło”: wybór dotyczy każdej z alternatyw
+    is Question.Choose -> (call as? ToolCall.AddIngredient)?.product?.let { p -> (com.bioos.domain.dishes.Alternatives.split(p) + p).distinct() }.orEmpty()
+    is Question.ChooseOnline -> listOf(name)
+    else -> emptyList()
 }
 
 enum class NoticeLevel { INFO, OK, WARN, ERROR }
@@ -153,7 +154,7 @@ data class ChatUiState(
     /** Liczba opcji, gdy składnik o tej nazwie czeka na wybór (kilka pasujących produktów); null = nie czeka. */
     fun choiceCount(lineName: String): Int? = questions.firstNotNullOfOrNull { q ->
         when (q) {
-            is Question.Choose -> if ((q.call as? ToolCall.AddIngredient)?.product.equals(lineName, ignoreCase = true)) q.candidates.size else null
+            is Question.Choose -> if (q.targetNames().any { it.equals(lineName, ignoreCase = true) }) q.candidates.size else null
             is Question.ChooseOnline -> if (q.name.equals(lineName, ignoreCase = true) || (q.call as? ToolCall.AddIngredient)?.product.equals(lineName, ignoreCase = true)) q.candidates.size else null
             else -> null
         }
@@ -236,7 +237,7 @@ class KitchenChatController(
         val unknownNames = ev.lines.filter { !it.known }.map { it.name.lowercase() }.toSet()
         _state.update { s ->
             s.copy(
-                questions = s.questions.filter { q -> (q !is Question.Choose && q !is Question.ChooseOnline) || q.targetName()?.lowercase()?.let { it in unknownNames } != false },
+                questions = s.questions.filter { q -> (q !is Question.Choose && q !is Question.ChooseOnline) || q.targetNames().let { names -> names.isEmpty() || names.any { it.lowercase() in unknownNames } } },
                 recipeLinked = linked, recipeDiff = diff,
                 title = title, messages = messages, draft = draft, evaluation = ev, saved = session.executor.savedMealState(),
                 onlineEnabled = session.catalog.onlineEnabled(),
@@ -354,7 +355,7 @@ class KitchenChatController(
                 notices = notes, lastActions = r.actions, lastIgnored = r.ignored, rawResponses = r.rawResponses,
                 searchPanel = r.actions.mapNotNull { a -> a.result as? ToolResult.SearchResults }.lastOrNull()?.let { SearchPanel(it.query, it.brand, it.items) } ?: it.searchPanel,
                 checkedSources = r.actions.mapNotNull { a -> (a.result as? ToolResult.UnknownProduct)?.checked?.takeIf { c -> c.isNotEmpty() } }.firstOrNull() ?: it.checkedSources,
-                questions = questionsOf(r.actions).let { fresh -> fresh + it.questions.filter { old -> (old is Question.Choose || old is Question.ChooseOnline) && fresh.none { n -> n.targetName() != null && n.targetName().equals(old.targetName(), ignoreCase = true) } } }
+                questions = questionsOf(r.actions).let { fresh -> fresh + it.questions.filter { old -> (old is Question.Choose || old is Question.ChooseOnline) && fresh.none { n -> n.targetNames().any { a -> old.targetNames().any { it.equals(a, ignoreCase = true) } } } } }
             )
         }
         refresh()
