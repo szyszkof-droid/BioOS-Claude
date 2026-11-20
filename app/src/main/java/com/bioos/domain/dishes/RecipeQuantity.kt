@@ -140,9 +140,12 @@ object QuantityResolver {
         return fromMl(mlEach * n, p, q.range, "${fmt(n)} × $label")
     }
 
-    private fun fromMl(ml: Double, p: ProductData, range: Boolean, what: String): ResolvedAmount {
-        val d = p.densityGPerMl
-        return if (d != null) ResolvedAmount(ml * d, "$what × gęstość z danych USDA" + if (range) ", zakres — przyjęto środek" else "", range)
-        else ResolvedAmount(ml, "$what: brak gęstości w danych — przyjęto 1 g/ml !", true)
+    /**
+     * Objętość → gramy WYŁĄCZNIE z gęstości z danych produktu. Brak gęstości = null (użytkownik wpisuje gramy): zapasowe „1 g/ml” dawało błędy rzędu +90% dla mąki i +690% dla szpinaku (pomiar 2026-11-20),
+     * więc dla produktów niewodnych niczego nie zgadujemy.
+     */
+    private fun fromMl(ml: Double, p: ProductData, range: Boolean, what: String): ResolvedAmount? {
+        val d = p.densityGPerMl ?: return null
+        return ResolvedAmount(ml * d, "$what × gęstość z danych produktu" + if (range) ", zakres — przyjęto środek" else "", range)
     }
 }

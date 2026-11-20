@@ -87,15 +87,14 @@ Instructions:
         assertEquals(1.5, QuantityParser.parse("1 1/2 onions").pieces!!, 0.0)
     }
 
-    @Test fun `kubek to stale 242 ml - wagi USDA skalowane proporcjonalnie, szklanka zostaje 250 ml, brak danych to wykrzyknik`() {
+    @Test fun `kubek to stale 242 ml - wagi USDA skalowane proporcjonalnie, szklanka zostaje 250 ml, brak danych to brak gramow`() {
         fun prod(cup: Double?, d: Double?) = ProductData(1, "Mąka", null, null, emptyList(), Nutrients100(1.0, 1.0, 1.0, 1.0), "USDA", true, cupG = cup, densityGPerMl = d)
         val q = QuantityParser.parse("1 1/2 cups flour")
         val withData = QuantityResolver.grams(q, prod(125.0, 125.0 / 236.588))!!
         assertEquals(125.0 * 1.5 * 242.0 / 236.588, withData.grams, 1e-9); assertFalse(withData.warn)
         val glass = QuantityResolver.grams(QuantityParser.parse("1 szklanka mąki"), prod(125.0, 125.0 / 236.588))!!
         assertEquals(125.0 * 250.0 / 236.588, glass.grams, 1e-9)                                  // polska szklanka = 250 ml
-        val none = QuantityResolver.grams(q, prod(null, null))!!
-        assertEquals(1.5 * 242.0, none.grams, 1e-9); assertTrue(none.warn); assertTrue(none.note.contains("!"))
+        assertNull(QuantityResolver.grams(q, prod(null, null)))                                    // brak danych: nie zgadujemy (dawniej 1 g/ml z „!”)
     }
 
     // ---------- jednostki w krokach ----------

@@ -86,11 +86,13 @@ class RecipeQuantityTest {
         QuantityResolver.grams(QuantityParser.parse("szklanka mąki"), flour)!!.let { assertEquals(125.0 * 250.0 / 236.588, it.grams, 1e-9) }
         // brak miary łyżki, jest gęstość → ml × gęstość (łyżka = 15 ml)
         QuantityResolver.grams(QuantityParser.parse("2 łyżki mąki"), flour)!!.let { assertEquals(30.0 * 125.0 / 236.588, it.grams, 1e-9) }
-        // brak jakichkolwiek danych: 1 g/ml, oznaczone „!”
+        // brak gęstości i miar w danych: NIE zgadujemy (dawniej 1 g/ml dawało +90% dla mąki, +690% dla szpinaku) — brak gramów, użytkownik wpisuje je sam
         val none = prod("Mleko")
-        QuantityResolver.grams(QuantityParser.parse("250 ml mleka"), none)!!.let { assertEquals(250.0, it.grams, 0.0); assertTrue(it.warn); assertTrue(it.note.contains("!")) }
-        // zakres → środek, oznaczony
-        QuantityResolver.grams(QuantityParser.parse("woda 175-200 ml"), none)!!.let { assertEquals(187.5, it.grams, 0.0); assertTrue(it.warn) }
+        assertNull(QuantityResolver.grams(QuantityParser.parse("250 ml mleka"), none))
+        assertNull(QuantityResolver.grams(QuantityParser.parse("szklanka mąki"), none))
+        // zakres → środek, oznaczony (gęstość z danych)
+        val water = prod("Woda", density = 1.0)
+        QuantityResolver.grams(QuantityParser.parse("woda 175-200 ml"), water)!!.let { assertEquals(187.5, it.grams, 1e-9); assertTrue(it.warn) }
         // szczypta → mała stała, zawsze „!”
         QuantityResolver.grams(QuantityParser.parse("szczypta soli"), none)!!.let { assertEquals(RecipeQtyParams.PINCH_G, it.grams, 0.0); assertTrue(it.warn) }
         assertEquals(RecipeQtyParams.TO_TASTE_G, QuantityResolver.grams(QuantityParser.parse("pieprz do smaku"), none)!!.grams, 0.0)
