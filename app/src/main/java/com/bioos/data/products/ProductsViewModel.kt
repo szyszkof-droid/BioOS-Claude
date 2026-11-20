@@ -311,7 +311,10 @@ class ProductsViewModel(
             val communityByName = HashMap<String, ProductData>()
             community?.let { svc ->
                 for (p in all.filter { it.isUnconfirmedAiEstimate }) {
-                    runCatching { com.bioos.domain.products.CommunitySearch.search(svc.store0, p.name, 3) }.getOrDefault(emptyList()).firstOrNull()?.let { communityByName[p.name] = it }
+                    runCatching { com.bioos.domain.products.CommunitySearch.search(svc.store0, p.name, 3) }.getOrDefault(emptyList())
+                        // tylko pełne dopasowanie nazwy (bez luźnych podobieństw): „mieszanka nasion do pieczywa” ≠ „pieczywo mieszane”
+                        .firstOrNull { c -> com.bioos.domain.products.ProductSearch.search(p.name, listOf(c), limit = 1, strict = true).isNotEmpty() }
+                        ?.let { communityByName[p.name] = it }
                 }
             }
             val found = com.bioos.domain.products.ProductAudit.audit(all) { communityByName[it] }
