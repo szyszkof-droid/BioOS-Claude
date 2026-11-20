@@ -107,7 +107,7 @@ fun ProductsScreen(
     }
 
     if (ed != null) {
-        ProductEditorScreen(vm, ed, configRepo)
+        ProductEditorScreen(vm, ed) { configRepo }
         return
     }
 
@@ -381,21 +381,22 @@ private fun ProductCard(p: ProductData, onEdit: () -> Unit, onDelete: () -> Unit
 private fun fmt(v: Double): String = if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(v).replace('.', ',')
 
 @Composable
-private fun ProductEditorScreen(vm: ProductsViewModel, ed: com.bioos.data.products.ProductEditor, configRepo: ConfigRepository) {
+internal fun ProductEditorScreen(vm: ProductsViewModel, ed: com.bioos.data.products.ProductEditor, configRepo: () -> ConfigRepository) {
     val context = LocalContext.current
     val f = ed.form
     val ui by vm.state.collectAsState()
     val photoFile = remember { File(context.cacheDir, "label_photo.jpg") }
-    val bridge = remember { AiBridge.create(configRepo) }
+    val bridge by remember { lazy { AiBridge.create(configRepo()) } }   // konfiguracja (klucze) dopiero przy odczycie zdjęcia, nie przy samym otwarciu edytora
 
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         if (!ok) return@rememberLauncherForActivityResult
         val bmp = LabelPhotoFile.decode(photoFile)
         runCatching { photoFile.delete() } // zdjęcie etykiety nie zostaje na telefonie
         if (bmp == null) { vm.photoFailed(); return@rememberLauncherForActivityResult }
-        val cfg = configRepo.config.value
+        val repoCfg = configRepo()
+        val cfg = repoCfg.config.value
         vm.readLabelPhoto(bmp, LabelPhotoReader { b ->
-            bridge.readLabelFromPhoto(b, cfg.aiProvider, cfg.activeModelName(), configRepo.getApiKey(cfg.aiProvider), configRepo.getApiKey(com.bioos.core.config.AiProvider.GROQ))
+            bridge.readLabelFromPhoto(b, cfg.aiProvider, cfg.activeModelName(), repoCfg.getApiKey(cfg.aiProvider), repoCfg.getApiKey(com.bioos.core.config.AiProvider.GROQ))
         })
     }
 

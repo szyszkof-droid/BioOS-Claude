@@ -142,7 +142,7 @@ class NutritionModule : BioModule {
         var statusMessage by remember { mutableStateOf("") }
         // usunięty wpis z dziennika: kilka sekund na „Cofnij” (wpis wraca z tym samym id, czasem i wartościami)
         var deletedLog by remember { mutableStateOf<NutritionLogEntity?>(null) }
-        LaunchedEffect(deletedLog) { if (deletedLog != null) { kotlinx.coroutines.delay(8000); deletedLog = null } }
+        LaunchedEffect(deletedLog) { if (deletedLog != null) { kotlinx.coroutines.delay(DiaryUndo.WINDOW_MS); deletedLog = null } }
         var mealSuggestion by remember { mutableStateOf("") }
 
         val voiceCue = remember { VoiceCueHelper(context) }
@@ -966,14 +966,7 @@ class NutritionModule : BioModule {
                 }
 
                 deletedLog?.let { removed ->
-                    item {
-                        Card(Modifier.fillMaxWidth()) {
-                            Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("Usunięto wpis: ${removed.mealDescription}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                                TextButton(onClick = { scope.launch { dao.insertNutritionLog(removed); deletedLog = null } }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cofnij") }
-                            }
-                        }
-                    }
+                    item { DeletedLogBar(removed, onUndo = { scope.launch { DiaryUndo.restore(dao, removed); deletedLog = null } }) }
                 }
 
                 if (todayLogs.isNotEmpty()) {
@@ -1017,7 +1010,7 @@ class NutritionModule : BioModule {
                                         if (isEditingLog) editingLogId = null
                                         else { editingLogId = item.id; editingLogText = item.mealDescription }
                                     }) { Icon(Icons.Default.Edit, contentDescription = "Edytuj") }
-                                    IconButton(onClick = { scope.launch { val removed = dao.getNutritionLog(item.id); dao.deleteNutritionLog(item.id); deletedLog = removed } }, modifier = Modifier.heightIn(min = 48.dp)) { Icon(Icons.Default.Delete, contentDescription = "Usuń wpis") }
+                                    IconButton(onClick = { scope.launch { deletedLog = DiaryUndo.delete(dao, item.id) } }, modifier = Modifier.heightIn(min = 48.dp)) { Icon(Icons.Default.Delete, contentDescription = "Usuń wpis") }
                                 }
 
                                 if (isEditingLog) {

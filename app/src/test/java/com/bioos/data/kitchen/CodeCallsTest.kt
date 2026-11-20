@@ -86,6 +86,21 @@ class CodeCallsTest {
         assertTrue("linia „do wyboru” nie trafia do „nie znaleziono”", c.state.value.missing.isEmpty())
     }
 
+    @Test fun `alternatywa z dwiema niejednoznacznymi czesciami - jeden wybor z kandydatami z obu stron`() = runBlocking {
+        val f = Fixture(); val c = f.controller()
+        f.catalog.products += Kit.product(20, "Kasza gryczana", n = com.bioos.domain.products.Nutrients100(60.0, 4.0, 3.0, 5.0))
+        f.catalog.products += Kit.product(21, "Kasza jaglana", n = com.bioos.domain.products.Nutrients100(120.0, 5.0, 10.0, 4.0))
+        f.llm.reply(textOnly("Co dodać?"))
+        f.llm.reply("Wybierz.")
+        c.send("50 g mleka lub kaszy"); c.join()                                            // mleko: 2% / 3,2%; kasza: gryczana / jaglana
+        val q = c.state.value.questions.filterIsInstance<Question.Choose>().single()
+        val names = q.candidates.map { it.name }
+        assertTrue(names.toString(), names.any { it.startsWith("Mleko") } && names.any { it.startsWith("Kasza") })
+        assertTrue(q.text, q.text.contains("mleka:") && q.text.contains("kaszy:"))
+        assertTrue(c.state.value.missing.isEmpty())
+        assertEquals("linia czeka pod pełną nazwą", listOf("mleka lub kaszy"), c.state.value.evaluation!!.lines.map { it.name })
+    }
+
     @Test fun `brak sieci - baner offline bez komunikatu o zlym formacie, a wybor czeka mimo kolejnej wiadomosci`() = runBlocking {
         val f = Fixture(); val c = f.controller()
         f.llm.fail("brak sieci")

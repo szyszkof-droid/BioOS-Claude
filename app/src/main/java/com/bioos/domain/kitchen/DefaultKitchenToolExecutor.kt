@@ -196,6 +196,20 @@ class DefaultKitchenToolExecutor(
                 val local = products().filter { !it.isUnconfirmedAiEstimate }
                 val known = rawParts.firstOrNull { resolveWith(it, null, local) is Resolution.Resolved }
                 val parts = if (known != null) listOf(known) + rawParts.filter { it != known } else rawParts
+                // żadna alternatywa nie jest jednoznaczna, ale część jest niejednoznaczna: pokazujemy OBA (wszystkie) zbiory kandydatów jako jeden wybór
+                // („olej: kokosowy / rzepakowy / oliwa — masło: …”); linia czeka w szkicu pod pełną nazwą z tekstu, a wybór dowolnego kandydata przypisuje go do niej
+                if (known == null) {
+                    fun candidatesOf(q: String) = when (val r = resolveWith(q, null, local)) { is Resolution.Resolved -> listOf(r.product); is Resolution.Ambiguous -> r.candidates.take(3); else -> emptyList() }
+                    // część bez trafienia („roztopione masło”): drugi raz po ostatnim słowie (rzeczownik główny: „masło”)
+                    val perPart = rawParts.map { part -> part to candidatesOf(part).ifEmpty { if (' ' in part.trim()) candidatesOf(part.trim().substringAfterLast(' ')) else emptyList() } }
+                    val withCandidates = perPart.filter { it.second.isNotEmpty() }
+                    val all = withCandidates.flatMap { it.second }.distinctBy { it.id }.filter { ExclusionFilter.matchProduct(it, exclusions()) == null }
+                    if (withCandidates.isNotEmpty() && all.size >= 2) {
+                        val parked = parkUnresolved(drafts.load(), call)
+                        val listing = withCandidates.joinToString(" — ") { (part, c) -> "$part: ${c.joinToString(" / ") { disp(it) }}" }
+                        return ToolResult.Ambiguous("„${call.product}”: wybierz produkt — $listing." + if (parked) " Składnik czeka w szkicu jako „do wyboru”." else " Nic jeszcze nie zostało dodane.", all)
+                    }
+                }
                 val first = addOne(call.copy(product = parts.first()))
                 if (first !is ToolResult.Ok || first.origin == null && !first.draftChanged) return first
                 val all = products()
