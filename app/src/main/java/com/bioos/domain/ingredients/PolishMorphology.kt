@@ -9,7 +9,7 @@ import java.io.InputStream
  * puder/pudru, masło/masła/maśle, mąka/mąki/mące, ogórek/ogórka, drożdże/drożdży, jajko/jajka/jajek, białko/białek.
  * Wyszukiwanie ignoruje ogonki i wielkość liter. Słowa spoza leksykonu: [lemmaKey] zwraca ich formę znormalizowaną (bez zgadywania rdzenia) — rozpoznanie poniżej progu pewności.
  */
-class PolishMorphology(byForm: Map<String, List<String>>, knownWords: Collection<String> = emptyList(), nounLemmas: Collection<String> = emptyList()) {
+class PolishMorphology(private val byForm: Map<String, List<String>>, knownWords: Collection<String> = emptyList(), nounLemmas: Collection<String> = emptyList()) {
     private val byFold: Map<String, List<String>> = byForm.mapKeys { PolishText.fold(it.key) }
     private val formsOf: Map<String, Set<String>> by lazy {
         val m = HashMap<String, MutableSet<String>>()
@@ -28,14 +28,19 @@ class PolishMorphology(byForm: Map<String, List<String>>, knownWords: Collection
     fun isNoun(lemmaKey: String): Boolean? = when { lemmaKey in nouns -> true; lemmaKey in lemmaSet -> false; else -> null }
 
     /** Wszystkie lematy formy (najlepszy pierwszy); pusta lista = słowa nie ma w leksykonie. */
-    fun lemmas(word: String): List<String> = byFold[PolishText.fold(word.trim())].orEmpty()
+    /** Forma dosłownie obecna w leksykonie ma pierwszeństwo przed złożoną: „mąki” = mąka (nie mak), a „mak” = mak (nie „mąk”, dopełniacz l.mn. od mąka). Wpis bez ogonków, którego nie ma dosłownie — po formie złożonej. */
+    fun lemmas(word: String): List<String> {
+        val w = word.trim().lowercase()
+        byForm[w]?.let { l -> return if (l.size > 1) l.sortedByDescending { PolishText.fold(it) in nouns } else l }       // rzeczownik przed czasownikiem („mąki”: mąka, nie mącić)
+        return byFold[PolishText.fold(w)].orEmpty()
+    }
 
     fun known(word: String): Boolean = lemmas(word).isNotEmpty()
 
     /** Lemat w postaci porównawczej (bez ogonków, małe litery): najlepszy lemat albo, gdy słowa nie ma w leksykonie, samo słowo. */
     fun lemmaKey(word: String): String {
         val w = PolishText.fold(word.trim())
-        lemmas(w).firstOrNull()?.let { return PolishText.fold(it) }
+        lemmas(word).firstOrNull()?.let { return PolishText.fold(it) }                    // oryginalna pisownia (ogonki rozstrzygają: mąki ≠ maki)
         return guess(w) ?: w
     }
 
