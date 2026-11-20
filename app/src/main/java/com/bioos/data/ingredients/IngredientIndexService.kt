@@ -47,13 +47,19 @@ class IngredientIndexService(
         _state.value = IndexState.Building
         val t0 = nowNanos()
         try {
-            val version = versionKey()
-            val morph = loadMorphology()
-            val (products, groups) = loadProducts()
+            fun ms(from: Long) = (nowNanos() - from) / 1_000_000
+            var t = nowNanos()
+            val version = versionKey(); log("indeks etap: klucz wersji ${ms(t)} ms"); t = nowNanos()
+            val morph = loadMorphology(); log("indeks etap: leksykon ${ms(t)} ms"); t = nowNanos()
+            val (products, groups) = loadProducts(); log("indeks etap: wczytanie baz ${ms(t)} ms (${products.size})")
             val rec = IngredientRecognizer(morph)
             val tLoad0 = nowNanos()
+            val tRead = nowNanos()
             val cached = if (cacheFile.exists()) runCatching { cacheFile.bufferedReader(Charsets.UTF_8).use { IndexCacheFormat.read(it, version) } }.getOrNull() else null
+            log("indeks etap: cache ${if (cached != null) "odczytany (${cached.size})" else "MISS (brak/klucz/uszkodzony)"} ${ms(tRead)} ms; wersja=$version")
+            val tIdx = nowNanos()
             val index = rec.index(products, groups, cached)
+            log("indeks etap: struktury ${ms(tIdx)} ms")
             val loadMs = (nowNanos() - tLoad0) / 1_000_000
             val hit = cached != null && products.all { IndexCacheFormat.key(it) in cached }
             var bytes = cacheFile.takeIf { it.exists() }?.length() ?: 0L
