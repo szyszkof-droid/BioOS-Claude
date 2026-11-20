@@ -165,4 +165,14 @@ class RecipeAcceptanceTest {
         val fake = (RecipeParser.parse(json(listOf(ing("kurkuma", "1 łyżeczka kurkumy")))) as RecipeParse.Ok).recipe.ingredients
         assertEquals(listOf("kurkuma"), SourceCoverage.check(page, fake).rejected.map { it.name })
     }
+
+    @Test fun `sol i pieprz w jednej linii to dwa skladniki, a maka przesiana nie`() {
+        val two = (com.bioos.domain.dishes.RecipeParser.parse("{\"nazwa\":\"Test\",\"skladniki\":[{\"nazwa\":\"sól i pieprz\",\"tekst\":\"sól, pieprz\"}],\"kroki\":[\"a\"]}") as RecipeParse.Ok).recipe.ingredients
+        assertEquals(listOf("sól", "pieprz"), two.map { it.name })
+        assertEquals(listOf("sól", "pieprz"), com.bioos.domain.dishes.RecipeParser.ingredientsOf("sól, pieprz").map { it.name })
+        assertEquals(listOf("sól"), com.bioos.domain.dishes.RecipeParser.ingredientsOf("sól").map { it.name })
+        assertNull(com.bioos.domain.dishes.Companions.parts("mąka, przesiana"))
+        assertNull(com.bioos.domain.dishes.Companions.parts("2 jajka, mąka"))
+        assertNull(com.bioos.domain.dishes.Companions.parts("masło lub olej"))
+    }
 }

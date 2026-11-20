@@ -92,6 +92,7 @@ object RecipeParser {
      * Nazwa dla dodatkowej pozycji jest ta sama co głównej; [nameOf] dostaje tylko część główną.
      */
     fun ingredientsOf(line: String, nameFor: (String) -> String = IngredientLine::nameOf): List<ParsedIngredient> {
+        Companions.parts(line)?.let { parts -> return parts.map { ingredientOf(it, line).copy(sourceFragment = line) } }
         val split = ExtraQuantity.split(line) ?: return listOf(ingredientOf(nameFor(line), line).copy(sourceFragment = line))
         val main = ingredientOf(nameFor(split.main), split.main).copy(sourceFragment = line)
         val extra = ingredientOf(nameFor(split.main), split.extra).copy(optional = true, role = split.role, sourceFragment = line)
@@ -125,6 +126,11 @@ object RecipeParser {
             else if (code.needsProduct) { grams = null; pieces = null }
             else if (code.pieces != null && grams == null && pieces == null) pieces = code.pieces.takeIf { it <= MAX_PIECES }
             val orig = j.optString("nazwa_oryg").trim().takeIf { it.isNotEmpty() }?.take(80)
+            val companions = if (!code.hasAmount || code.smallAmount) Companions.parts(n) else null
+            if (companions != null) {
+                companions.forEach { part -> ingredients += Alternatives.apply(ParsedIngredient(part, null, null, text, code, optional = code.optional || j.optBoolean("opcjonalny", false), originalName = null)) }
+                continue
+            }
             ingredients += Alternatives.apply(ParsedIngredient(n, grams, pieces, text, code, optional = code.optional || j.optBoolean("opcjonalny", false), originalName = orig))
             if (split != null) ingredients += ingredientOf(n, split.extra, orig).copy(optional = true, role = split.role, sourceFragment = null)
         }
