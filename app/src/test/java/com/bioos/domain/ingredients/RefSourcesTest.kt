@@ -10,7 +10,7 @@ import java.io.File
 /** Matvaretabellen/CIQUAL w rozpoznawaczu: „pewne” tylko przez alias ze słownika albo dokładną angielską nazwę; stan/forma i „do wyboru” bez zmian. */
 class RefSourcesTest {
     private val morph: PolishMorphology by lazy { File("src/main/assets/lexicon_pl.tsv").inputStream().use { l -> File("src/main/assets/words_pl.txt").inputStream().use { w -> PolishMorphology.fromStreams(l, w) } } }
-    private val idx by lazy { IngredientRecognizer(morph).index(UsdaTestData.catalog(), UsdaTestData.chooseGroups()) }
+    private val idx by lazy { UsdaTestData.index(IngredientRecognizer(morph)) }
     private fun sureName(s: String): String? = (idx.decide(s) as? Decision.Sure)?.product?.let { it.source + ":" + it.name }
 
     @Test fun `wszystkie pozycje assetow maja nazwe angielska`() {
@@ -66,5 +66,12 @@ class RefSourcesTest {
         assertTrue(sureName("boczek surowy")!!.contains("belly"))
         assertTrue(sureName("ciecierzyca w puszce")!!, sureName("ciecierzyca w puszce")!!.contains("canned"))
         assertEquals("MATVARE:Almond flour", sureName("mąka migdałowa"))                                               // nie całe migdały
+    }
+
+    @Test fun `przyprawy - jawny wpis domyslny z wykrzyknikiem, skladniki o duzym wplywie nigdy domyslnie`() {
+        val p = idx.decide("pieprz"); assertTrue(p.toString(), p is Decision.Sure && p.isDefault && p.product.name.contains("black", true))
+        val w = idx.decide("pieprz biały"); assertTrue(w.toString(), w is Decision.Sure && !w.isDefault && w.product.name.contains("white", true))
+        val b = idx.decide("pieprz czarny"); assertTrue(b.toString(), b is Decision.Sure && b.product.name.contains("black", true))
+        for (phrase in listOf("oliwki", "kakao", "masło", "olej")) assertTrue("$phrase musi zostać do wyboru: ${idx.decide(phrase)}", idx.decide(phrase) is Decision.Choose)
     }
 }

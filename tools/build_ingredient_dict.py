@@ -123,16 +123,21 @@ def main():
         if not line.strip() or line.startswith("#"):
             continue
         c = line.split("\t")
-        if len(c) not in (4, 5):
+        if len(c) not in (4, 5, 6):
             failed.append((ln, line[:50], "zły format")); continue
         choose = c[0].startswith("?")
         pl, en, kw, cat = c[0].lstrip("?").split("|"), c[1].split("|"), c[2], c[3]
-        note = c[4].strip() if len(c) == 5 else ""
+        note = c[4].strip() if len(c) >= 5 else ""
+        is_default = len(c) == 6 and c[5].strip().lower() == "tak"
+        if is_default and not cat.startswith("U:"):
+            failed.append((ln, pl[0], "domyślny=tak dozwolony tylko dla pozycji USDA z kategorii przyprawy/zioła")); continue
         if cat.startswith("U:"):                              # pozycja USDA wskazana wprost po numerze (bez wyboru po słowach kluczowych)
             uf = next((f for f in foods if f["id"] == cat[2:]), None)
             if uf is None:
                 failed.append((ln, pl[0], "brak pozycji USDA %s" % cat[2:])); continue
-            rows.append({"pl": pl, "en": en, "f": uf, "rl": False, "choose": choose, "ln": ln, "note": note}); continue
+            if is_default and uf["cat"] != "Spices and Herbs":
+                failed.append((ln, pl[0], "domyślny=tak tylko dla kategorii Spices and Herbs, a pozycja jest z: %s (oleje, masło, sery, mąki, cukier, miód — nigdy domyślnie)" % uf["cat"])); continue
+            rows.append({"pl": pl, "en": en, "f": uf, "rl": False, "choose": choose, "ln": ln, "note": note, "default": is_default}); continue
         if cat.startswith(("M:", "C:")):                      # pozycja z Matvaretabellen / CIQUAL: bezpośrednio po identyfikatorze (rekord już zwalidowany przy budowie assetu)
             rf = refs.get(cat)
             if rf is None:
@@ -188,10 +193,10 @@ def main():
 
     with io.open(a.out, "w", encoding="utf-8", newline="\n") as w:
         w.write("# Slownik skladnikow PL/EN -> pozycja USDA SR Legacy. Zbudowany tools/build_ingredient_dict.py z propozycji i skontrolowany kodem (kategoria, kcal vs makro, kwalifikatory aliasow, jeden alias = jedna pozycja). Liczby nie sa tu przechowywane: tylko wskazanie pozycji (fdc_id).\n")
-        w.write("#cols\tid\tpl\ten\topis\tkategoria\trelaxed\tchoose\tnotatka\n")
+        w.write("#cols\tid\tpl\ten\topis\tkategoria\trelaxed\tchoose\tnotatka\tdomyslny\n")
         for r in rows:
             f = r["f"]
-            w.write("\t".join([f["id"], "|".join(r["pl"]), "|".join(r["en"]), f["desc"], f["cat"], "1" if r["rl"] else "0", "1" if r["choose"] else "0", r.get("note", "").replace("\t", " ")]) + "\n")
+            w.write("\t".join([f["id"], "|".join(r["pl"]), "|".join(r["en"]), f["desc"], f["cat"], "1" if r["rl"] else "0", "1" if r["choose"] else "0", r.get("note", "").replace("\t", " "), "1" if r.get("default") else "0"]) + "\n")
     print("pozycji w słowniku: %d (wierszy w grupach „do wyboru”: %d); odrzuconych wierszy: %d" % (len(rows), sum(1 for r in rows if r["choose"]), len(failed)))
     for ln, name, why in failed:
         print("  ODRZUCONO WIERSZ (linia %d) %s: %s" % (ln, name, why))

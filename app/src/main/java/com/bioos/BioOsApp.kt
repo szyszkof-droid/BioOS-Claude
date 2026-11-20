@@ -122,7 +122,7 @@ class BioOsApp : Application() {
                     foods, dict, refs = refs("matvare_foods.tsv", com.bioos.domain.products.ProductSource.MATVARE) + refs("ciqual_foods.tsv", com.bioos.domain.products.ProductSource.CIQUAL)
                 )
                 nativeLog("po wczytaniu USDA (${usda.size})")
-                (pl + usda) to com.bioos.domain.ingredients.IngredientDict.chooseGroups(dict)
+                com.bioos.data.ingredients.IndexInputs(pl + usda, com.bioos.domain.ingredients.IngredientDict.chooseGroups(dict), com.bioos.domain.ingredients.IngredientDict.defaults(dict), com.bioos.domain.ingredients.IngredientDict.spiceIds(dict))
             },
             log = { com.bioos.core.log.BioLog.i(it) }
         )

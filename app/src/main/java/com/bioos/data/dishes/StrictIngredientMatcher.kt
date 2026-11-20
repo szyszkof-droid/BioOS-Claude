@@ -65,7 +65,7 @@ class StrictIngredientMatcher(
     /** Wynik wspólnego rdzenia (import i czat): jedno miejsce na pamięć wyborów, rozpoznawacz, wykluczenia i zapis produktu z katalogu. */
     private sealed class Core {
         data class Remembered(val product: ProductData) : Core()
-        data class Sure(val product: ProductData) : Core()
+        data class Sure(val product: ProductData, val isDefault: Boolean = false) : Core()
         data class Choose(val options: List<ProductData>) : Core()
         data class Excluded(val reason: String) : Core()
         data class Rejected(val name: String) : Core()
@@ -81,7 +81,7 @@ class StrictIngredientMatcher(
         return when (val d = decide(idx, p, phrase, en)) {
             is Decision.Sure -> {
                 ExclusionFilter.matchProduct(d.product, ex)?.let { return Core.Excluded("wykluczenie: ${it.term}") }
-                adopt(d.product)?.let { Core.Sure(it) } ?: Core.Rejected(d.product.name)
+                adopt(d.product)?.let { Core.Sure(it, d.isDefault) } ?: Core.Rejected(d.product.name)
             }
             is Decision.Choose -> {
                 val options = d.options.filter { ExclusionFilter.matchProduct(it, ex) == null }.take(MAX_OPTIONS).map(::asCandidate)
@@ -94,7 +94,7 @@ class StrictIngredientMatcher(
     /** Ten sam rozstrzygacz dla czatu Kuchni ([SharedResolver]): fraza → produkt (zapisany w bazie), wybór z kandydatów, wykluczenie albo „nieznane”. */
     override suspend fun resolve(phrase: String): SharedResolution = when (val c = core(index(), phrase, null, null)) {
         is Core.Remembered -> SharedResolution.Sure(c.product)
-        is Core.Sure -> SharedResolution.Sure(c.product)
+        is Core.Sure -> SharedResolution.Sure(c.product, c.isDefault)
         is Core.Choose -> SharedResolution.Choose(c.options)
         is Core.Excluded -> SharedResolution.Excluded(c.reason)
         is Core.Rejected -> SharedResolution.Unknown
@@ -103,7 +103,7 @@ class StrictIngredientMatcher(
 
     private suspend fun single(idx: IngredientRecognizer.Index, p: ParsedIngredient): MatchedLine = when (val c = core(idx, p.name, p, p.originalName)) {
         is Core.Remembered -> matched(p, c.product, remembered = true)
-        is Core.Sure -> matched(p, c.product, remembered = false)
+        is Core.Sure -> matched(p, c.product, remembered = false, isDefault = c.isDefault)
         is Core.Excluded -> MatchedLine(p.name, p.grams, null, LineStatus.EXCLUDED, c.reason, optional = p.optional)
         is Core.Rejected -> MatchedLine(p.name, p.grams, null, LineStatus.UNKNOWN, "dane produktu „${c.name}” są niespójne — wybierz inny", optional = p.optional)
         is Core.Choose -> MatchedLine(p.name, p.grams, null, LineStatus.AMBIGUOUS, "do wyboru — bez domyślnego produktu", c.options, p.optional)
@@ -128,12 +128,12 @@ class StrictIngredientMatcher(
         else MatchedLine(label, p.grams, null, LineStatus.AMBIGUOUS, "wybierz JEDNĄ opcję: $label — bez domyślnej; ilość wspólna dla opcji", distinct, p.optional, alternatives = without, phrase = p.name, altGroup = true)
     }
 
-    private fun matched(p: ParsedIngredient, prod: ProductData, remembered: Boolean): MatchedLine {
+    private fun matched(p: ParsedIngredient, prod: ProductData, remembered: Boolean, isDefault: Boolean = false): MatchedLine {
         val q = p.qty
         val hasMeasure = p.grams == null && p.pieces == null && q.needsProduct
         val noAmount = p.grams == null && p.pieces == null && !hasMeasure
         val status = if (prod.source == ProductSource.AI_ESTIMATE) LineStatus.AI_ESTIMATE else if (!prod.confirmed) LineStatus.UNCONFIRMED else LineStatus.MATCHED
-        val tag = if (remembered) "zapamiętany wybór" else null
+        val tag = if (remembered) "zapamiętany wybór" else if (isDefault) "domyślny wybór przyprawy (zwykle czarny/zwykły) !" else null
         fun line(grams: Double?, st: LineStatus, note: String?) = MatchedLine(p.name, grams, prod, st, listOfNotNull(tag, note).joinToString("; ").ifEmpty { null }, optional = p.optional, remembered = remembered)
         return when {
             noAmount -> line(null, LineStatus.NO_AMOUNT, "brak ilości w tekście — uzupełnij gramy (produkt: ${prod.displayName})")

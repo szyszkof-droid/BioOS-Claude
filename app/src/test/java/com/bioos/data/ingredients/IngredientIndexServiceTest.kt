@@ -22,7 +22,7 @@ class IngredientIndexServiceTest {
     private val groups: Map<String, List<Long>> by lazy { UsdaTestData.chooseGroups() }
     private val phrases = listOf("mąki pszennej", "masła", "ząbki czosnku", "jajko", "budyń", "kurczak", "eggs", "olive oil", "cebula", "pomidory z puszki", "średnie jajko")
 
-    private fun service(file: File, version: String) = IngredientIndexService(file, { version }, { morph }, { products to groups })
+    private fun service(file: File, version: String) = IngredientIndexService(file, { version }, { morph }, { IndexInputs(products, groups) })
 
     @Test fun `pierwsze budowanie zapisuje cache, drugie go uzywa i daje te same decyzje`() = runBlocking {
         val f = File(tmp.root, "cache.tsv")

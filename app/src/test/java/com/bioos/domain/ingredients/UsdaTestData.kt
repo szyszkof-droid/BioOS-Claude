@@ -12,6 +12,8 @@ object UsdaTestData {
         fun r(n: String, src: String) = RefFoodAsset.parse(File("src/main/assets/$n").readLines(Charsets.UTF_8).asSequence(), src)
         r("matvare_foods.tsv", com.bioos.domain.products.ProductSource.MATVARE) + r("ciqual_foods.tsv", com.bioos.domain.products.ProductSource.CIQUAL)
     }
+    /** Indeks jak w aplikacji: katalog + grupy „do wyboru” + jawne wpisy domyślne i przyprawy ze słownika. */
+    fun index(rec: IngredientRecognizer) = rec.index(catalog(), chooseGroups(), null, IngredientDict.defaults(dict), IngredientDict.spiceIds(dict))
     fun catalog(): List<ProductData> = IngredientDict.catalog(foods, dict, refs = refs)
     fun chooseGroups(): Map<String, List<Long>> = IngredientDict.chooseGroups(dict)
 }

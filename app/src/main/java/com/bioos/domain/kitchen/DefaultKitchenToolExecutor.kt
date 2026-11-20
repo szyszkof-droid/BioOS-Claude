@@ -265,7 +265,7 @@ class DefaultKitchenToolExecutor(
         val userOwned = first is Resolution.Resolved && (first.product.source == com.bioos.domain.products.ProductSource.OWN || first.product.source == com.bioos.domain.products.ProductSource.LABEL || first.product.source == com.bioos.domain.products.ProductSource.LABEL_PHOTO)
         if (call.productId == null && first !is Resolution.Excluded && !userOwned && !catalog.mentionsKnownBrand(call.product)) {
             when (val sh = catalog.resolveShared(call.product)) {
-                is SharedResolution.Sure -> return addResolved(sh.product, call, draft, AddOrigin.LOCAL)
+                is SharedResolution.Sure -> { if (sh.isDefault) pieceNote += " Domyślny wybór przyprawy: ${sh.product.name} !"; return addResolved(sh.product, call, draft, AddOrigin.LOCAL) }
                 is SharedResolution.Choose -> {
                     val cands = sh.options.mapNotNull { if (it.id != 0L) it else catalog.adopt(it) }.filter { ExclusionFilter.matchProduct(it, exclusions()) == null }
                     if (cands.size >= 2) {

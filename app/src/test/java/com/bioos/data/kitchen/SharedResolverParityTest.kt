@@ -22,7 +22,7 @@ import java.io.File
 /** JEDEN rozstrzygacz: te same frazy dają ten sam produkt / ten sam zbiór opcji w czacie Kuchni i w imporcie przepisu (słownik nadrzędny w obu ścieżkach). */
 class SharedResolverParityTest {
     private val morph by lazy { File("src/main/assets/lexicon_pl.tsv").inputStream().use { l -> File("src/main/assets/words_pl.txt").inputStream().use { w -> PolishMorphology.fromStreams(l, w) } } }
-    private val index by lazy { IngredientRecognizer(morph).index(UsdaTestData.catalog(), UsdaTestData.chooseGroups()) }
+    private val index by lazy { UsdaTestData.index(IngredientRecognizer(morph)) }
 
     private class SharedFake(val resolver: SharedResolver) : Kit.FakeCatalog(mutableListOf()) {
         override suspend fun resolveShared(phrase: String) = resolver.resolve(phrase)
@@ -73,8 +73,7 @@ class SharedResolverParityTest {
     @Test fun `pieprz w czacie pochodzi ze slownika (czarny, bialy, cayenne do wyboru), nigdy z produktu bazy PL`() = runBlocking {
         val matcher = StrictIngredientMatcher(index = { index }, memory = null, adopt = { it.copy(id = 99) }, savedLookup = { _, _ -> null }, exclusions = { emptyList() })
         val r = matcher.resolve("pieprz")
-        val names = when (r) { is SharedResolution.Sure -> listOf(r.product.name); is SharedResolution.Choose -> r.options.map { it.name }; else -> emptyList() }
-        assertTrue(r.toString(), names.isNotEmpty() && names.all { it.contains("pepper", true) } && names.first().contains("black", true))
+        assertTrue(r.toString(), r is SharedResolution.Sure && r.isDefault && r.product.name.contains("black", true))   // jawny wpis domyślny przyprawy, z „!”
         assertTrue(matcher.resolve("pieprz czarny") is SharedResolution.Sure)
     }
 }

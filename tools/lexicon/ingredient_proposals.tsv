@@ -34,7 +34,7 @@ białko jaja|białka jaj|białko jajka	egg white|egg whites	egg white raw fresh	
 żółtko|żółtka|żółtko jaja	egg yolk|egg yolks	egg yolk raw fresh	Dairy and Egg Products
 jajko na twardo|jajka ugotowane	hard boiled egg|hard-boiled eggs	egg whole cooked hard-boiled	Dairy and Egg Products
 # --- tłuszcze ---
-olej rzepakowy|olej	canola oil|rapeseed oil|vegetable oil	oil canola	Fats and Oils
+olej rzepakowy	canola oil|rapeseed oil|vegetable oil	oil canola	Fats and Oils
 olej słonecznikowy	sunflower oil	oil sunflower linoleic	Fats and Oils
 olej kokosowy	coconut oil	oil coconut	Fats and Oils
 olej sezamowy	sesame oil	oil sesame salad or cooking	Fats and Oils
@@ -352,7 +352,7 @@ popcorn|prażona kukurydza	popcorn|popped corn	snacks popcorn air-popped	Snacks
 paluszki|precle	pretzels|breadsticks	snacks pretzels hard plain salted	Snacks
 # --- przyprawy, dodatki ---
 sól|sól kuchenna|sól morska|sól jodowana|sól kamienna|sól himalajska	salt|table salt|kosher salt|sea salt|coarse salt|fine salt	salt table	Spices and Herbs
-pieprz czarny|pieprz czarny mielony|pieprz mielony|pieprz	black pepper|pepper|ground pepper|ground black pepper|coarse black pepper|freshly ground black pepper	spices pepper black	Spices and Herbs
+pieprz czarny|pieprz czarny mielony	black pepper|coarse black pepper|freshly ground black pepper	spices pepper black	Spices and Herbs
 pieprz biały	white pepper	spices pepper white	Spices and Herbs
 papryka słodka|papryka słodka mielona|papryka mielona|papryka w proszku	paprika|sweet paprika|smoked paprika	spices paprika	Spices and Herbs
 papryka ostra|chilli w proszku|chili w proszku|papryczka chili mielona|płatki chili|chilli	chili powder|cayenne|cayenne pepper|red pepper flakes|crushed red pepper	spices pepper red or cayenne	Spices and Herbs
@@ -427,7 +427,7 @@ ser żółty cheddar|cheddar	cheddar|cheddar cheese	-	U:170899
 ?papryka kolorowa|papryki kolorowe|kolorowa papryka	colored bell peppers|mixed bell peppers	-	U:170108
 ?papryka kolorowa|papryki kolorowe|kolorowa papryka	colored bell peppers|mixed bell peppers	-	U:169383
 ?papryka kolorowa|papryki kolorowe|kolorowa papryka	colored bell peppers|mixed bell peppers	-	U:170427
-zmielony pieprz czarny|pieprz czarny zmielony|pieprz zmielony|ziarna pieprzu czarnego|ziarenka czarnego pieprzu|ziarenka pieprzu	freshly ground black pepper|black peppercorns|whole black peppercorns	-	U:170931
+zmielony pieprz czarny|pieprz czarny zmielony|ziarna pieprzu czarnego|ziarenka czarnego pieprzu|ziarenka pieprzu	freshly ground black pepper|black peppercorns|whole black peppercorns	-	U:170931
 bulion jarzynowy|bulion z warzyw|bulion warzywny	vegetable broth|vegetable stock	-	C:25948
 listek laurowy|listki laurowe|listek bobkowy|liść bobkowy	bay leaf	-	U:170917
 pomidory krojone z puszki|krojone pomidory z puszki|krojone pomidory|pomidory z puszki|pomidory w kawałkach	canned diced tomatoes|diced tomatoes|canned tomatoes|canned crushed tomatoes|crushed canned tomato|canned crushed tomato|crushed tomatoes	-	U:170051
@@ -453,3 +453,7 @@ ekstrakt z wanilii|ekstrakt waniliowy z wanilii	vanilla extract	-	U:173471
 ?drożdże	yeast|bakers yeast	-	U:175043
 ?boczek wieprzowy	pork belly|pork bacon	-	U:167812
 ?boczek wieprzowy	pork belly|pork bacon	-	U:168277
+pieprz|pieprz mielony|pieprz zmielony	pepper|ground pepper|ground black pepper	-	U:170931		tak
+?olej	oil	-	U:172336
+?olej	oil	-	U:171025
+?olej	oil	-	U:171413

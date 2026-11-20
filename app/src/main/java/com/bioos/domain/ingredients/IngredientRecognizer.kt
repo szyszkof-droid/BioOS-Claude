@@ -23,7 +23,8 @@ data class MatchParams(
 )
 
 sealed class Decision {
-    data class Sure(val product: ProductData, val extras: Int) : Decision()
+    /** [isDefault] = jawny wpis domyślny słownika (tylko przyprawy/zioła): UI oznacza „!”. */
+    data class Sure(val product: ProductData, val extras: Int, val isDefault: Boolean = false) : Decision()
     data class Choose(val options: List<ProductData>) : Decision()
     object Unknown : Decision()
 }
@@ -32,7 +33,7 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
 
     companion object {
         /** Zmieniać przy KAŻDEJ zmianie logiki normalizacji/lematyzacji nazw — unieważnia cache indeksu na dysku. */
-        const val ALGORITHM_VERSION = 6
+        const val ALGORITHM_VERSION = 7
     }
 
     private val functionWords = setOf("z", "ze", "w", "we", "do", "na", "po", "bez", "i", "oraz", "a", "o", "od", "dla", "the", "of", "and", "or", "with", "for", "in", "to", "an", "as", "at", "your", "any", "np", "ok")
@@ -80,6 +81,8 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
         "salted" to "salted", "solony" to "salted", "solic" to "salted", "unsalted" to "unsalted", "niesolony" to "unsalted", "niesolic" to "unsalted",
         "green" to "green", "zielony" to "green", "black" to "black", "czarny" to "black"
     )
+
+    private val COLOR_STATES = setOf("green", "black")
 
     private fun statesOf(tokens: Collection<String>): Set<String> {
         val out = HashSet<String>()
@@ -147,7 +150,7 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
     private class Cand(val product: ProductData, val extras: Int, val type: String)
 
     /** Indeks produktów: nazwy znormalizowane raz, wyszukiwanie kandydatów po tokenie. */
-    inner class Index(products: List<ProductData>, chooseGroups: Map<String, List<Long>> = emptyMap(), cached: Map<String, CachedNorms>? = null) {
+    inner class Index(products: List<ProductData>, chooseGroups: Map<String, List<Long>> = emptyMap(), cached: Map<String, CachedNorms>? = null, defaults: Map<String, Long> = emptyMap(), private val spiceIds: Set<Long> = emptySet()) {
         private val entries = products.map { p ->
             cached?.get(IndexCacheFormat.key(p))?.let { return@map Entry(p, it.norms, it.heads) }                 // z cache: bez lematyzacji (najdroższa część)
             val texts = (listOf(p.name) + p.aliases + enNames(p)).filter { normalize(it, query = false).isNotEmpty() }
@@ -178,10 +181,17 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
             }.toMap()
         }
 
+        /** Jawne wpisy domyślne słownika (kolumna „domyślny”; tylko przyprawy/zioła): fraza → pozycja, zawsze z „!”. */
+        private val defaultByKey: Map<String, ProductData> = run {
+            val byId = entries.filter { ProductSource.isReference(it.product.source) }.associate { it.product.id to it.product }
+            defaults.mapNotNull { (alias, id) -> byId[id]?.let { normalize(alias, query = true).sorted().joinToString(" ") to it } }.toMap()
+        }
+
         fun decide(phrase: String): Decision {
             val q = normalize(phrase, query = true)
             if (q.isEmpty()) return Decision.Unknown
             chooseByKey[q.sorted().joinToString(" ")]?.let { return Decision.Choose(it) }
+            defaultByKey[q.sorted().joinToString(" ")]?.let { return Decision.Sure(it, 0, isDefault = true) }
             val rarest = q.minByOrNull { byToken[it]?.size ?: 0 } ?: return Decision.Unknown
             val pool = byToken[rarest] ?: return Decision.Unknown
             val scored = pool.mapNotNull { score(q, entries[it]) }.filter { it.extras <= params.maxExtrasChoose }
@@ -193,7 +203,9 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
             if (best.extras <= params.maxExtrasSure && !ambiguous && !refUnqualified(best.product, q)) {
                 // TWARDY WARUNEK STANU/FORMY: kandydat ze stanem niewymienionym we frazie nie jest „pewny”, gdy w bazie jest inny wariant tej samej pozycji z innym stanem
                 val qStates = statesOf(q)
-                val missing = (statesOf(entriesByProduct(best.product)) - qStates).let { m -> if ("canned" in qStates) m - "drained" else m }          // odsączenie wynika z puszki
+                // kolor w nazwie PRZYPRAWY/ZIOŁA (black/white/czarny/biały) to odmiana, nie stan
+                val ownStates = statesOf(entriesByProduct(best.product)).let { st -> if (best.product.id in spiceIds) st - COLOR_STATES else st }
+                val missing = (ownStates - qStates).let { m -> if ("canned" in qStates) m - "drained" else m }          // odsączenie wynika z puszki
                 if (missing.isNotEmpty()) {
                     val fam = familyOf(best.product)
                     fun comparable(st: Set<String>) = if ("canned" in st) st - "drained" else st
@@ -238,7 +250,7 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
         return normalize(segs, query = false).toSet()
     }
 
-    fun index(products: List<ProductData>, chooseGroups: Map<String, List<Long>> = emptyMap(), cached: Map<String, CachedNorms>? = null) = Index(products, chooseGroups, cached)
+    fun index(products: List<ProductData>, chooseGroups: Map<String, List<Long>> = emptyMap(), cached: Map<String, CachedNorms>? = null, defaults: Map<String, Long> = emptyMap(), spiceIds: Set<Long> = emptySet()) = Index(products, chooseGroups, cached, defaults, spiceIds)
 
     /** Wygodny wariant bez indeksu (małe listy). */
     fun decide(phrase: String, candidates: List<ProductData>): Decision = Index(candidates).decide(phrase)
