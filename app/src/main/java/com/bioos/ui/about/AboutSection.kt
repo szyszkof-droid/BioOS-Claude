@@ -34,6 +34,7 @@ fun AboutSection(info: BuildInfo = BuildInfo.current()) {
         Text("Data budowy: ${info.builtAt}")
         Text("Schemat bazy: v${info.dbVersion}", style = MaterialTheme.typography.bodySmall)
         Text("Fleksja polska: PoliMorf / Morfologik (BSD 2-clause, © 2016 Marcin Miłkowski). Dane produktów: Open Food Facts (ODbL), USDA FoodData Central.", style = MaterialTheme.typography.bodySmall)
+        Text("Matvaretabellen (Mattilsynet, norweska tabela składu żywności, matvaretabellen.no; pobrane 2026-11-20): wartości odżywcze surowców europejskich — licencja do potwierdzenia, źródło podane zgodnie z prośbą wydawcy. CIQUAL (ANSES, Licence Ouverte) — jeszcze nie włączony.", style = MaterialTheme.typography.bodySmall)
         LabelEvalSection()
         RecipeEvalSection()
     }

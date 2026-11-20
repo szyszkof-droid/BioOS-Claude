@@ -1,0 +1,8 @@
+Matvaretabellen: rekordow zrodlowych 2121, zaakceptowanych 2114, odrzuconych 7
+ODRZUCONO 09.175 | Cocoa beans | suma makro 104.1 g > 100 g
+ODRZUCONO 05.479 | Flour, gluten-free, Finmix, Semper | suma makro 101.9 g > 100 g
+ODRZUCONO 10.137 | Liquid vitamins, Multi Vitaminmikstur, Nycoplus | brak kcal albo makro (B/T/W)
+ODRZUCONO 10.135 | Multi children, 1.5 g, Nycoplus | brak kcal albo makro (B/T/W)
+ODRZUCONO 12.028 | Popcorn, air popped, micro pop | suma makro 105.5 g > 100 g
+ODRZUCONO 06.169 | Rosemary, dried | suma makro 109.5 g > 100 g
+ODRZUCONO 12.115 | Vitamin Bears, Collett | brak kcal albo makro (B/T/W)
