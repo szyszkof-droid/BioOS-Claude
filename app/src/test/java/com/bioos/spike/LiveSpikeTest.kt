@@ -16,6 +16,7 @@ import com.bioos.domain.products.PolishText
 import com.bioos.domain.products.ProductData
 import com.bioos.data.dishes.StrictIngredientMatcher
 import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -305,19 +306,7 @@ class LiveSpikeTest {
             if (firstAt > 0 && activityEndAt > 0) firstLat += firstAt - activityEndAt
             // ---- ocena wg ZAMROŻONYCH kryteriów (scoring_criteria.md) ----
             val names = calls.map { it.getString("name") }
-            fun args(i: Int) = calls[i].optJSONObject("args") ?: JSONObject()
-            val mutating = names.indices.filter { names[it] in setOf("dodaj_skladnik", "popraw_skladnik", "usun_skladnik") }
-            val matching = names.indices.filter { i -> when (s.tool) {
-                "dodaj_skladnik" -> names[i] == "dodaj_skladnik" && fold(args(i).optString("fraza")).contains(s.key)
-                "popraw_skladnik", "usun_skladnik" -> names[i] == s.tool && callLineNames[i]?.let { fold(it).contains(s.key) } == true
-                else -> false } }
-            val a = when (s.tool) { "BRAK" -> calls.isEmpty(); "pokaz_szkic" -> "pokaz_szkic" in names && mutating.isEmpty(); else -> matching.isNotEmpty() }
-            val b = a && when (s.tool) {
-                "BRAK", "pokaz_szkic" -> true
-                else -> matching.any { i -> val ar = args(i)
-                    (s.qty == null || Math.abs(ar.optDouble("ilosc", -1.0) - s.qty) < 0.01) && (s.unit == "-" || unitNorm(ar.optString("jednostka")) == unitNorm(s.unit)) &&
-                        (s.size == "-" || ar.optString("rozmiar").equals(s.size, ignoreCase = true)) } && mutating.size == 1
-            }
+            val (a, b) = scoreUtterance(s, names, calls.map { it.optJSONObject("args") ?: JSONObject() }, callLineNames)
             if (a) okA++
             if (b) okB++
             if (!b) failures += "#${s.nr} [${s.cat}] A=$a B=$b${if (timedOut) " (brak turnComplete)" else ""} \"${s.text}\" → ${calls.joinToString { it.toString().take(160) }.ifEmpty { "(brak wywołań)" }}"
@@ -343,6 +332,96 @@ class LiveSpikeTest {
         if (debug) File(outDir, "debug_$tag.log").writeText(dbg.toString(), Charsets.UTF_8)
         File(outDir, "report_$tag.txt").writeText(report.toString(), Charsets.UTF_8)
         File(outDir, "summary.tsv").appendText("$tag\t$okA\t$okB\t${scn.size}\t$invented\t$needlessQuestions\t${if (firstLat.isNotEmpty()) firstLat.sorted()[firstLat.size / 2] else -1}\t${"%.4f".format(cost)}\n", Charsets.UTF_8)
+        println(report)
+    }
+
+
+    /** Ocena jednej wypowiedzi wg ZAMROŻONYCH kryteriów (scoring_criteria.md): para (A, B). Ta sama logika dla Live i dla wariantu zapasowego. */
+    private fun scoreUtterance(s: Scn, names: List<String>, argsList: List<JSONObject>, lineNames: List<String?>): Pair<Boolean, Boolean> {
+        val mutating = names.indices.filter { names[it] in setOf("dodaj_skladnik", "popraw_skladnik", "usun_skladnik") }
+        val matching = names.indices.filter { i -> when (s.tool) {
+            "dodaj_skladnik" -> names[i] == "dodaj_skladnik" && fold(argsList[i].optString("fraza")).contains(s.key)
+            "popraw_skladnik", "usun_skladnik" -> names[i] == s.tool && lineNames[i]?.let { fold(it).contains(s.key) } == true
+            else -> false } }
+        val a = when (s.tool) { "BRAK" -> names.isEmpty(); "pokaz_szkic" -> "pokaz_szkic" in names && mutating.isEmpty(); else -> matching.isNotEmpty() }
+        val b = a && when (s.tool) {
+            "BRAK", "pokaz_szkic" -> true
+            else -> matching.any { i -> val ar = argsList[i]
+                (s.qty == null || Math.abs(ar.optDouble("ilosc", -1.0) - s.qty) < 0.01) && (s.unit == "-" || unitNorm(ar.optString("jednostka")) == unitNorm(s.unit)) &&
+                    (s.size == "-" || ar.optString("rozmiar").equals(s.size, ignoreCase = true)) } && mutating.size == 1
+        }
+        return a to b
+    }
+
+    // ---------- WARIANT ZAPASOWY: transkrypcja (Gemini, osobne zapytanie) + tani model tekstowy z wywoływaniem narzędzi + nasz rozstrzygacz ----------
+    private val textModel = System.getenv("LIVE_TEXT_MODEL") ?: "gemini-3.8-flash"
+    private fun generate(model: String, body: JSONObject, http: OkHttpClient): JSONObject {
+        val req = Request.Builder().url("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent").header("x-goog-api-key", key!!)
+            .post(okhttp3.RequestBody.create("application/json".toMediaType(), body.toString())).build()
+        http.newCall(req).execute().use { r -> val t = r.body?.string().orEmpty(); check(r.isSuccessful) { "HTTP ${r.code}: ${t.take(300)}" }; return JSONObject(t) }
+    }
+
+    @Test fun fallback() {
+        assumeTrue("wariant zapasowy tylko przy LIVE_FALLBACK=1", System.getenv("LIVE_FALLBACK") == "1" && !key.isNullOrBlank())
+        check(criteriaHash() == FROZEN_SHA256) { "kryteria oceny zmienione po zamrożeniu" }
+        val tools = Tools(); val scn = scenarios(); val http = OkHttpClient.Builder().readTimeout(60, TimeUnit.SECONDS).build()
+        val hints = if (withContext) " Możliwe nazwy własne: Piątnica, Deco Moreno, Bakoma, Mlekovita, Łaciate, Coca-Cola." else ""
+        val contents = JSONArray(); val report = StringBuilder(); val lat = ArrayList<Long>(); val failures = ArrayList<String>()
+        var okA = 0; var okB = 0; var invented = 0; var inTok = 0L; var outTok = 0L; var sttIn = 0L; var sttOut = 0L; val allowed = HashSet<Double>()
+        for (s in scn) {
+            val pcm = readPcm(File(audioDir, "%02d.wav".format(s.nr))); allowed += numbersIn(s.text)
+            val t0 = System.currentTimeMillis()
+            // 1) transkrypcja
+            val wav = File(audioDir, "%02d.wav".format(s.nr)).readBytes()
+            val stt = generate(textModel, JSONObject().put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray()
+                .put(JSONObject().put("text", "Przepisz tę wypowiedź po polsku, słowo w słowo. Zwróć wyłącznie tekst wypowiedzi, bez komentarzy; jeśli nie ma mowy, zwróć pusty tekst.$hints"))
+                .put(JSONObject().put("inlineData", JSONObject().put("mimeType", "audio/wav").put("data", Base64.getEncoder().encodeToString(wav))))))).put("generationConfig", JSONObject().put("temperature", 0)), http)
+            val tr = stt.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")?.let { ps -> (0 until ps.length()).joinToString("") { ps.getJSONObject(it).optString("text") } }?.trim().orEmpty()
+            stt.optJSONObject("usageMetadata")?.let { sttIn += it.optLong("promptTokenCount"); sttOut += it.optLong("candidatesTokenCount") + it.optLong("thoughtsTokenCount") }
+            // 2) parsowanie narzędziami (rozmowa wielotur: historia zostaje)
+            contents.put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", tr.ifEmpty { "(brak mowy)" }))))
+            val names = ArrayList<String>(); val argsList = ArrayList<JSONObject>(); val lineNames = ArrayList<String?>(); var firstToolAt = 0L; val said = StringBuilder()
+            var guard = 0
+            while (guard++ < 4) {
+                val resp = generate(textModel, JSONObject().put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt() + " Wypowiedzi przychodzą jako transkrypcja; jeśli transkrypcja to rozmowa niezwiązana ze składnikami, nie wywołuj narzędzi i nie odpowiadaj."))))
+                    .put("contents", contents).put("tools", tools_json()).put("generationConfig", JSONObject().put("temperature", 0)), http)
+                resp.optJSONObject("usageMetadata")?.let { inTok += it.optLong("promptTokenCount"); outTok += it.optLong("candidatesTokenCount") + it.optLong("thoughtsTokenCount") }
+                val content = resp.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content") ?: break
+                val parts = content.optJSONArray("parts") ?: break
+                contents.put(content)
+                val fcParts = (0 until parts.length()).map { parts.getJSONObject(it) }.filter { it.has("functionCall") }
+                (0 until parts.length()).map { parts.getJSONObject(it) }.filter { it.has("text") }.forEach { said.append(it.optString("text")) }
+                if (fcParts.isEmpty()) break
+                val respParts = JSONArray()
+                for (p in fcParts) {
+                    val fc = p.getJSONObject("functionCall"); val args = fc.optJSONObject("args") ?: JSONObject()
+                    if (firstToolAt == 0L) firstToolAt = System.currentTimeMillis()
+                    names += fc.getString("name"); argsList += args
+                    lineNames += tools.env.drafts.draft.ingredients.getOrNull(args.optInt("id", -1) - 1)?.name
+                    val res = tools.call(fc.getString("name"), args); allowed += numbersIn(res.toString())
+                    respParts.put(JSONObject().put("functionResponse", JSONObject().put("name", fc.getString("name")).put("response", JSONObject().put("result", res))))
+                }
+                contents.put(JSONObject().put("role", "user").put("parts", respParts))
+            }
+            lat += (if (firstToolAt > 0) firstToolAt else System.currentTimeMillis()) - t0
+            val (a, b) = scoreUtterance(s, names, argsList, lineNames)
+            if (a) okA++
+            if (b) okB++
+            if (!b) failures += "#${s.nr} [${s.cat}] A=$a B=$b \"${s.text}\" (transkrypcja: \"$tr\") → ${names.zip(argsList).joinToString { it.first + it.second.toString().take(120) }.ifEmpty { "(brak wywołań)" }}"
+            val bad = numbersIn(said.toString()).filter { n -> allowed.none { Math.abs(it - n) <= 1.0 } }; invented += bad.size
+            report.appendLine("#${s.nr} [${s.cat}] A=$a B=$b | transkrypcja: \"$tr\" | wywołania=$names | model: \"${said.toString().trim()}\"" + (if (bad.isNotEmpty()) " | LICZBY SPOZA NARZĘDZI: $bad" else ""))
+        }
+        // ceny dosłownie ze strony cennika (gemini-3.8-flash, płatny poziom, do 31.12.2026): wejście 0,75, wyjście (z myśleniem) 3,75 USD za 1 mln; brak osobnej ceny audio
+        val cost = ((inTok + sttIn) * 0.75 + (outTok + sttOut) * 3.75) / 1e6
+        val so = lat.sorted()
+        report.appendLine().appendLine("WARIANT ZAPASOWY (transkrypcja + $textModel + nasz rozstrzygacz; ${if (withContext) "Z KONTEKSTEM" else "BEZ KONTEKSTU"}; audio: $audioDir; kryteria zamrożone $FROZEN_SHA256)")
+        report.appendLine("A: $okA / ${scn.size} = ${wilson(okA, scn.size)}   |   B: $okB / ${scn.size} = ${wilson(okB, scn.size)}; liczby wymyślone: $invented")
+        report.appendLine("czas od końca nagrania do pierwszego wywołania narzędzia (transkrypcja + parsowanie + narzędzie): mediana ${so[so.size / 2]} ms, P90 ${so[(so.size * 9 / 10).coerceAtMost(so.size - 1)]} ms")
+        report.appendLine("tokeny: transkrypcja wejście=$sttIn wyjście=$sttOut; parsowanie wejście=$inTok wyjście=$outTok → koszt ≈ ${"%.4f".format(cost)} USD (0,75/3,75 USD za 1 mln, cennik dosłownie do 31.12.2026)")
+        report.appendLine("porażki:"); failures.forEach { report.appendLine("  $it") }
+        val tag = "FALLBACK_${audioDir.name}_${if (withContext) "ctx" else "noctx"}"
+        File(outDir, "report_$tag.txt").writeText(report.toString(), Charsets.UTF_8)
+        File(outDir, "summary.tsv").appendText("$tag\t$okA\t$okB\t${scn.size}\t$invented\t0\t${so[so.size / 2]}\t${"%.4f".format(cost)}\n", Charsets.UTF_8)
         println(report)
     }
 
