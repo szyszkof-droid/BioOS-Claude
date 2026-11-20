@@ -10,7 +10,7 @@ import java.util.zip.GZIPInputStream
  * puder/pudru, masło/masła/maśle, mąka/mąki/mące, ogórek/ogórka, drożdże/drożdży, jajko/jajka/jajek, białko/białek.
  * Wyszukiwanie ignoruje ogonki i wielkość liter. Słowa spoza leksykonu: [lemmaKey] zwraca ich formę znormalizowaną (bez zgadywania rdzenia) — rozpoznanie poniżej progu pewności.
  */
-class PolishMorphology(byForm: Map<String, List<String>>) {
+class PolishMorphology(byForm: Map<String, List<String>>, knownWords: Collection<String> = emptyList()) {
     private val byFold: Map<String, List<String>> = byForm.mapKeys { PolishText.fold(it.key) }
     private val formsOf: Map<String, Set<String>> by lazy {
         val m = HashMap<String, MutableSet<String>>()
@@ -18,22 +18,66 @@ class PolishMorphology(byForm: Map<String, List<String>>) {
         m
     }
 
+    /** Znane słowa (znormalizowane): formy i lematy leksykonu + słowa z nazw produktów baz i list kulinarnych. Kandydat na lemat musi należeć do tego zbioru. */
+    private val known: Set<String> by lazy { HashSet<String>(knownWords.size + byFold.size * 2).also { s -> knownWords.forEach { s += PolishText.fold(it) }; s += byFold.keys; byFold.values.forEach { l -> l.forEach { s += PolishText.fold(it) } } } }
+    private val lemmaSet: Set<String> by lazy { HashSet<String>().also { s -> byFold.values.forEach { l -> l.forEach { s += PolishText.fold(it) } } } }
+
     /** Wszystkie lematy formy (najlepszy pierwszy); pusta lista = słowa nie ma w leksykonie. */
     fun lemmas(word: String): List<String> = byFold[PolishText.fold(word.trim())].orEmpty()
 
     fun known(word: String): Boolean = lemmas(word).isNotEmpty()
 
     /** Lemat w postaci porównawczej (bez ogonków, małe litery): najlepszy lemat albo, gdy słowa nie ma w leksykonie, samo słowo. */
-    fun lemmaKey(word: String): String = PolishText.fold(lemmas(word).firstOrNull() ?: word.trim())
+    fun lemmaKey(word: String): String {
+        val w = PolishText.fold(word.trim())
+        lemmas(w).firstOrNull()?.let { return PolishText.fold(it) }
+        return guess(w) ?: w
+    }
+
+    /**
+     * Słowo spoza leksykonu: kandydaci na formę podstawową przez odwrócone końcówki polskie (-ów, -ami, -ach, -om, -ie, -u, -ę, -ą, -y, -i, -ych, -ymi, -ej, -ego…) z typowymi przemianami
+     * (ruchome e: ogórk→ogórek, c/k: mące→mąka, ść/st: kapuście→kapusta; ó/o, ł/l, ń/n, ą/a, ę/e znikają przy normalizacji). Akceptowany jest WYŁĄCZNIE kandydat będący znanym słowem
+     * (preferowany: znany lemat); gdy żaden nie istnieje — null (słowo zostaje jak jest, bez zgadywania rdzenia).
+     */
+    fun guess(wordFolded: String): String? {
+        val w = PolishText.fold(wordFolded)
+        if (w.length < 4) return null
+        val cands = ArrayList<String>()
+        for ((e, bases) in ENDINGS) {
+            if (!w.endsWith(e) || w.length - e.length < 3) continue     // rdzeń min. 3 znaki: krótkie rdzenie dają fałszywe trafienia (alej→alka)
+            val stem = w.dropLast(e.length)
+            for (st in stemVariants(stem)) for (b in bases) { val c = st + b; if (c != w && c.length >= 3) cands += c }
+        }
+        return cands.firstOrNull { it in lemmaSet } ?: cands.firstOrNull { it in known }
+    }
+
+    private fun stemVariants(stem: String): List<String> {
+        val out = ArrayList<String>(); out += stem
+        // ruchome e: „ogork” → „ogorek”, „zoltk” → „zoltek”
+        if (stem.length >= 3 && stem.last() !in VOWELS && stem[stem.length - 2] !in VOWELS) out += stem.dropLast(1) + "e" + stem.last()
+        for ((from, to) in ALTERNATIONS) if (stem.endsWith(from)) out += stem.dropLast(from.length) + to
+        return out
+    }
 
     /** Wszystkie formy (znormalizowane) danego lematu — „generowanie form” dla leksykonu. */
     fun forms(lemma: String): Set<String> = formsOf[PolishText.fold(lemma)].orEmpty()
 
     companion object {
+        private const val VOWELS = "aeiouy"
+        private val ADJ = listOf("y", "i")
+        private val NOUN = listOf("a", "o", "", "ek", "ka", "ko", "e", "y", "i", "ec", "ak", "ik", "yk", "ia", "ie")
+        /** Końcówki (od najdłuższych) z kolejnością podstaw: przymiotnikowe → -y/-i, rzeczownikowe → -a/-o/spółgłoska… */
+        private val ENDINGS = listOf(
+            "ymi" to ADJ, "imi" to ADJ, "ych" to ADJ, "ich" to ADJ, "ego" to ADJ, "emu" to ADJ, "ami" to NOUN, "ach" to NOUN, "owi" to listOf("", "ek", "a", "o"), "ow" to listOf("", "ek", "a", "o"),
+            "om" to NOUN, "ie" to NOUN, "ej" to listOf("y", "a", "i"), "ym" to ADJ, "im" to ADJ, "em" to listOf("", "o", "ek", "a", "e"), "iu" to listOf("", "a", "o"),
+            "u" to listOf("", "o", "ek", "a", "e"), "y" to NOUN, "i" to NOUN, "a" to listOf("", "ek", "ec", "o", "e"), "e" to NOUN, "o" to NOUN
+        )
+        private val ALTERNATIONS = listOf("c" to "k", "dz" to "d", "dz" to "g", "z" to "g", "z" to "r", "sc" to "st", "ci" to "t", "dzi" to "d", "si" to "s", "zi" to "z", "ni" to "n", "ce" to "k", "sz" to "ch", "rz" to "r")
+
         /** Lematy tylko w liczbie mnogiej, które w kuchni znaczą jedną rzecz: „białka” (jaja) → „białko”. */
         private val REWRITE = mapOf("białka" to "białko", "białek" to "białko", "żółtek" to "żółtko", "żółtka" to "żółtko", "sol" to "sól", "sola" to "sól")
 
-        fun fromLines(lines: Sequence<String>): PolishMorphology {
+        fun fromLines(lines: Sequence<String>, knownWords: Collection<String> = emptyList()): PolishMorphology {
             val tmp = HashMap<String, LinkedHashSet<String>>()
             for (line in lines) {
                 val t = line.indexOf('\t'); if (t <= 0) continue
@@ -44,9 +88,12 @@ class PolishMorphology(byForm: Map<String, List<String>>) {
             val count = HashMap<String, Int>()
             for (set in tmp.values) for (l in set) count.merge(l, 1, Int::plus)
             val ranked = tmp.mapValues { (form, set) -> set.sortedWith(compareByDescending<String> { count[it] ?: 0 }.thenByDescending { it == form }.thenBy { it }) }
-            return PolishMorphology(ranked)
+            return PolishMorphology(ranked, knownWords)
         }
 
-        fun fromGzip(stream: InputStream): PolishMorphology = GZIPInputStream(stream).bufferedReader(Charsets.UTF_8).use { fromLines(it.lineSequence()) }
+        fun fromGzip(stream: InputStream, words: InputStream? = null): PolishMorphology {
+            val known = words?.let { GZIPInputStream(it).bufferedReader(Charsets.UTF_8).use { r -> r.readLines() } }.orEmpty()
+            return GZIPInputStream(stream).bufferedReader(Charsets.UTF_8).use { fromLines(it.lineSequence(), known) }
+        }
     }
 }

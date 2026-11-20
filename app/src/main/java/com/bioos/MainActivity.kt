@@ -83,6 +83,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val app = application as BioOsApp
         acceptShare(intent, app)
+        (application as BioOsApp).prewarmMorphology()
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 BioOsRootApp(app)

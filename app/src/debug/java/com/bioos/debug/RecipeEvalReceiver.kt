@@ -28,6 +28,19 @@ class RecipeEvalReceiver : BroadcastReceiver() {
             }
             return
         }
+        // pomiar leksykonu fleksji: czas ładowania i zajętość pamięci (3 ładowania, GC przed i po); wynik w logcat (tag BioOS)
+        if (intent.getBooleanExtra("lexicon", false)) {
+            CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+                fun used(): Long { System.gc(); Thread.sleep(300); System.gc(); val r = Runtime.getRuntime(); return (r.totalMemory() - r.freeMemory()) / 1024 }
+                repeat(3) { n ->
+                    val before = used(); val t0 = System.nanoTime()
+                    val m = com.bioos.data.ingredients.MorphologyLoader.load(context)
+                    val ms = (System.nanoTime() - t0) / 1_000_000; val after = used()
+                    BioLog.i("lexicon: ladowanie #${n + 1}: $ms ms, pamiec +${after - before} KB; test: masla=${m.lemmaKey("masła")} mace=${m.lemmaKey("mące")} ogorkow=${m.lemmaKey("ogórków")}")
+                }
+            }
+            return
+        }
         // test warunków bojowych: prawdziwe strony (fikstury HTML w recipe-eval-real); --es real "recipe-eval-real" [--es only "a,b"] [--ez nomodel true] — patrz RealImportHarness
         intent.getStringExtra("real")?.let { dirName ->
             val appReal = context.applicationContext as BioOsApp

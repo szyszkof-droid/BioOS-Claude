@@ -6,6 +6,9 @@ Wejście:
   --dump       TSV „forma<TAB>lemat<TAB>znaczniki” (zrzut słownika Morfologik: tools/lexicon/Dump.java, patrz README w tym folderze)
   --products   plik bazy PL (off_pl*.tsv.gz z tools/build_off_pl.py) — słowa z nazw produktów
   --extra      tools/lexicon/culinary_extra.txt — własna lista kulinarna
+  --extra2     dodatkowe listy słów (ogólne słownictwo kuchenne, czasowniki kuchenne) — można podać wiele razy
+  --words-extra lista znanych słów bez odmiany (zapożyczenia: mascarpone, amaretto…) — trafia tylko do pliku znanych słów
+  --out-words  plik znanych słów (słowa z nazw produktów + listy własne), do bezpiecznej odmiany spoza leksykonu
   --usda       (opcjonalnie) UsdaImport.kt — polskie nazwy bazy startowej
 Wyjście: app/src/main/assets/lexicon_pl.tsv.gz (forma<TAB>lemat; formy i lematy małymi literami; tylko rzeczowniki, przymiotniki, imiesłowy).
 Do pliku trafiają WSZYSTKIE formy tych lematów, które mają jakąkolwiek formę w słownictwie wejściowym.
@@ -27,8 +30,11 @@ def main():
     ap.add_argument("--products", default="")
     ap.add_argument("--extra", default="")
     ap.add_argument("--usda", default="")
+    ap.add_argument("--extra2", action="append", default=[])
+    ap.add_argument("--words-extra", default="")
+    ap.add_argument("--out-words", default="")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--min-freq", type=int, default=2, help="minimalna liczba wystąpień słowa w nazwach produktów")
+    ap.add_argument("--min-freq", type=int, default=1, help="minimalna liczba wystąpień słowa w nazwach produktów")
     a = ap.parse_args()
 
     vocab = collections.Counter()
@@ -48,6 +54,15 @@ def main():
         for line in io.open(a.extra, encoding="utf-8"):
             if not line.startswith("#"):
                 extra |= words(line)
+    for fn in a.extra2:
+        for line in io.open(fn, encoding="utf-8"):
+            if not line.startswith("#"):
+                extra |= words(line)
+    loan = set()
+    if a.words_extra:
+        for line in io.open(a.words_extra, encoding="utf-8"):
+            if not line.startswith("#"):
+                loan |= words(line)
     if a.usda:
         extra |= words(io.open(a.usda, encoding="utf-8").read())
     need = set(vocab) | extra
@@ -70,6 +85,12 @@ def main():
         for f, l in out:
             w.write(f"{f}\t{l}\n")
     import os
+    if a.out_words:
+        known_words = sorted(set(vocab) | extra | loan)
+        with gzip.open(a.out_words, "wt", encoding="utf-8", newline="\n", compresslevel=9) as w:
+            for x in known_words:
+                w.write(x + "\n")
+        print(f"znane słowa: {len(known_words)} -> {a.out_words}", file=sys.stderr)
     print(f"lematów: {len(lemma_of_need)}, par forma-lemat: {len(out)}, plik: {os.path.getsize(a.out) / 1e6:.2f} MB", file=sys.stderr)
 
 

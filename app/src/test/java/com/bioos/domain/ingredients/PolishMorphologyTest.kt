@@ -9,7 +9,7 @@ import java.util.zip.GZIPInputStream
 
 /** Leksykon fleksji PL (z PoliMorf): wymagane odmiany, jednoznaczność lematu w kuchni, ogonki i wielkość liter, pokrycie słownictwa z bazy. */
 class PolishMorphologyTest {
-    private val morph: PolishMorphology by lazy { File("src/main/assets/lexicon_pl.tsv.gz").inputStream().use { PolishMorphology.fromGzip(it) } }
+    private val morph: PolishMorphology by lazy { File("src/main/assets/lexicon_pl.tsv.gz").inputStream().use { l -> File("src/main/assets/words_pl.txt.gz").inputStream().use { w -> PolishMorphology.fromGzip(l, w) } } }
 
     private fun assertLemma(lemma: String, vararg forms: String) { for (f in forms) assertEquals("$f -> $lemma", lemma, morph.lemmaKey(f)) }
 
@@ -65,5 +65,44 @@ class PolishMorphologyTest {
         assertTrue("pokrycie ${100 * known / frequent.size}%", known * 100 / frequent.size >= 50)
         val polishWords = listOf("mleko", "mleka", "ser", "sera", "serek", "jogurt", "jogurtu", "czekolada", "czekolady", "masło", "mąka", "mąki", "cukier", "cukru", "ryż", "ryżu", "kasza", "kaszy", "orzechy", "orzechów", "owsiane", "pszenna", "naturalny", "naturalne", "kakao", "olej", "oliwa", "oliwa")
         assertTrue(polishWords.filter { !morph.known(it) }.toString(), polishWords.all { morph.known(it) })
+    }
+
+    // ---------- fleksja spoza leksykonu (odwrócone końcówki; akceptowany tylko znany kandydat) ----------
+    /** Pary (lemat, forma) z pełnego leksykonu; do testu „ukrywamy” formy i zostawiamy tylko lematy. */
+    private fun lexiconPairs(): List<Pair<String, String>> =
+        File("src/main/assets/lexicon_pl.tsv.gz").inputStream().use { s -> GZIPInputStream(s).bufferedReader(Charsets.UTF_8).readLines().map { l -> l.split('	').let { it[1] to it[0] } } }
+
+    @Test fun `wlasnosc - odmiany znanych lematow sa sprowadzane do lematu albo zostaja bez zmian, prawie nigdy do innego slowa`() {
+        val pairs = lexiconPairs()
+        val byLemma = pairs.groupBy({ it.first }, { it.second })
+        // poprawny lemat formy = KTÓRYKOLWIEK z jej lematów w pełnym leksykonie (forma „adwokatowi” to i przymiotnik, i celownik od „adwokat”)
+        val truth = pairs.groupBy({ com.bioos.domain.products.PolishText.fold(it.second) }, { com.bioos.domain.products.PolishText.fold(it.first) }).mapValues { it.value.toSet() }
+        val lemmas = byLemma.filter { it.value.size >= 5 }.keys.toList()
+        // słownik testowy: znane są TYLKO lematy (formy odmienione są „nieznane” i muszą zostać zgadnięte przez końcówki)
+        val onlyLemmas = PolishMorphology(lemmas.associate { it to listOf(it) }, lemmas)
+        var recovered = 0; var wrong = 0; var none = 0; val wrongSamples = ArrayList<String>()
+        for (l in lemmas) for (f in byLemma.getValue(l)) {
+            if (com.bioos.domain.products.PolishText.fold(f) == com.bioos.domain.products.PolishText.fold(l)) continue
+            if (onlyLemmas.known(f)) continue                       // forma zbiegła się z innym lematem: tu nie testujemy
+            val g = onlyLemmas.guess(f)
+            when { g == null -> none++; g in truth.getValue(com.bioos.domain.products.PolishText.fold(f)) -> recovered++; else -> { wrong++; if (wrongSamples.size < 15) wrongSamples += "$f→$g (oczek. $l)" } }
+        }
+        val total = recovered + wrong + none
+        val precision = recovered.toDouble() / (recovered + wrong); val recall = recovered.toDouble() / total
+        println("FLEKSJA spoza leksykonu: lematów ${lemmas.size}, odmian $total, odzyskane ${100 * recall}%, błędne ${100.0 * wrong / total}% (precyzja ${100 * precision}%), bez zgadywania ${100.0 * none / total}%; błędy: $wrongSamples")
+        assertTrue("precyzja $precision", precision >= 0.96)
+        assertTrue("recall $recall", recall >= 0.55)
+    }
+
+    @Test fun `slowo nieznane bez znanego kandydata zostaje jak jest`() {
+        assertEquals("xqzvbnmok", morph.lemmaKey("xqzvbnmok"))
+        assertEquals("brakslowa", morph.lemmaKey("brakslowa"))
+        assertEquals(null, morph.guess("zzzzzzzy"))
+    }
+
+    @Test fun `odmiany z przemianami spoza leksykonu`() {
+        val m = PolishMorphology(mapOf("mąka" to listOf("mąka"), "ogórek" to listOf("ogórek"), "kapusta" to listOf("kapusta"), "ryba" to listOf("ryba")), listOf("mąka", "ogórek", "kapusta", "ryba"))
+        assertEquals("maka", m.lemmaKey("mące")); assertEquals("ogorek", m.lemmaKey("ogórków")); assertEquals("ogorek", m.lemmaKey("ogórka"))
+        assertEquals("kapusta", m.lemmaKey("kapuście")); assertEquals("ryba", m.lemmaKey("rybie")); assertEquals("ryba", m.lemmaKey("rybami"))
     }
 }

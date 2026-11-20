@@ -23,6 +23,7 @@ import com.bioos.data.strength.RoomTrainingDataSource
 import com.bioos.data.strength.TrainingService
 import com.bioos.data.profile.RoomProfileDataSource
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -84,6 +85,12 @@ class BioOsApp : Application() {
             onlineAllowed = { productSearch.enabled.value == true }
         )
     }
+    /** Leksykon fleksji PL: ładowany LENIWIE w tle (pierwszy `await()` albo [prewarmMorphology]); wątek UI nie czeka. */
+    val morphology: kotlinx.coroutines.Deferred<com.bioos.domain.ingredients.PolishMorphology> by lazy {
+        appScope.async(kotlinx.coroutines.Dispatchers.Default, start = kotlinx.coroutines.CoroutineStart.LAZY) { com.bioos.data.ingredients.MorphologyLoader.load(this@BioOsApp) }
+    }
+    /** Start ładowania po 2 s od uruchomienia (bez rywalizacji z pierwszą klatką i migracją bazy). */
+    fun prewarmMorphology() { appScope.launch { kotlinx.coroutines.delay(2_000); morphology.start() } }
     /** Własna lista wyróżnionych mikro (Ustawienia); tylko informacja, nie wpływa na obliczenia. */
     val microHighlight: com.bioos.data.micro.SharedHighlightPrefs by lazy { com.bioos.data.micro.SharedHighlightPrefs(this) }
     private val dishLibraryStore: com.bioos.data.dishes.DishLibraryStore by lazy { com.bioos.data.dishes.RoomDishLibraryStore(database.bioDao()) }
