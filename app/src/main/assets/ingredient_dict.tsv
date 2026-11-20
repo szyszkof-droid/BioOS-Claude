@@ -381,7 +381,6 @@ M:05.027	mąka żytnia	rye flour	Rye flour	Matvaretabellen	0	0
 174523	sos barbecue|barbecue	barbecue sauce|bbq sauce	Sauce, barbecue	Soups, Sauces, and Gravies	0	0	
 174536	bulion drobiowy|rosół|bulion	chicken broth|chicken stock|broth|stock	Soup, chicken broth, ready-to-serve	Soups, Sauces, and Gravies	0	0	
 171548	bulion wołowy	beef broth|beef stock	Soup, beef broth bouillon and consomme, canned, condensed	Soups, Sauces, and Gravies	0	0	
-171153	bulion warzywny	vegetable broth|vegetable stock	Soup, minestrone, canned, condensed	Soups, Sauces, and Gravies	0	0	
 171563	kostka rosołowa|kostka bulionowa	bouillon cube|stock cube	Soup, chicken broth cubes, dry	Soups, Sauces, and Gravies	0	0	
 173647	woda|woda mineralna|woda kranowa	water|cold water|warm water|hot water|boiling water	Beverages, water, tap, drinking	Beverages	0	0	
 171890	kawa|kawa parzona|kawa rozpuszczalna	coffee|brewed coffee|instant coffee	Beverages, coffee, brewed, prepared with tap water	Beverages	0	0	
@@ -401,3 +400,38 @@ M:01.028	twaróg|twaróg półtłusty|ser biały	curd cheese|farmer cheese|quark
 M:05.020	skrobia ziemniaczana|mąka ziemniaczana	potato starch	Potato starch	Matvaretabellen	0	0	
 M:05.495	mąka orkiszowa	spelt flour	Spelt flour	Matvaretabellen	0	0	
 M:05.231	kasza gryczana|kasza gryczana niepalona		Buckwheat, grain	Matvaretabellen	0	0	
+C:17001	olej roślinny|olej jadalny	cooking oil|oil	Vegetable oil (average)	CIQUAL	0	0	
+M:06.162	goździki mielone|mielone goździki		Cloves, ground	Matvaretabellen	0	0	
+173410	masło roztopione|roztopione masło	melted butter	Butter, salted	Dairy and Egg Products	0	0	
+168450	puree z dyni|przecier z dyni	pumpkin puree|canned pumpkin	Pumpkin, canned, without salt	Vegetables and Vegetable Products	0	0	
+C:20332	dynia pieczona|upieczona dynia|dynia upieczona	roasted pumpkin|baked pumpkin	Pumpkin, roasted/baked	CIQUAL	0	0	
+168409	ogórek szklarniowy|ogórki szklarniowe	english cucumber	Cucumber, with peel, raw	Vegetables and Vegetable Products	0	0	
+169968	brokuły mrożone|mrożone brokuły|mrożony brokuł	frozen broccoli	Broccoli, frozen, chopped, unprepared	Vegetables and Vegetable Products	0	0	
+167749	skórka z cytryny|skórka cytrynowa|starta skórka z cytryny	lemon zest|lemon peel|grated lemon zest	Lemon peel, raw	Fruits and Fruit Juices	0	0	
+169146	buraki ugotowane|ugotowane buraki|ugotowany burak	cooked beets|boiled beets	Beets, cooked, boiled, drained	Vegetables and Vegetable Products	0	0	
+170899	ser żółty cheddar|cheddar	cheddar|cheddar cheese	Cheese, cheddar, sharp, sliced	Dairy and Egg Products	0	0	
+170108	papryka kolorowa|papryki kolorowe|kolorowa papryka	colored bell peppers|mixed bell peppers	Peppers, sweet, red, raw	Vegetables and Vegetable Products	0	1	
+169383	papryka kolorowa|papryki kolorowe|kolorowa papryka	colored bell peppers|mixed bell peppers	Peppers, sweet, yellow, raw	Vegetables and Vegetable Products	0	1	
+170427	papryka kolorowa|papryki kolorowe|kolorowa papryka	colored bell peppers|mixed bell peppers	Peppers, sweet, green, raw	Vegetables and Vegetable Products	0	1	
+170931	zmielony pieprz czarny|pieprz czarny zmielony|pieprz zmielony|ziarna pieprzu czarnego|ziarenka czarnego pieprzu|ziarenka pieprzu	freshly ground black pepper|black peppercorns|whole black peppercorns	Spices, pepper, black	Spices and Herbs	0	0	
+C:25948	bulion jarzynowy|bulion z warzyw|bulion warzywny	vegetable broth|vegetable stock	Broth, stock or bouillon, vegetables, dehydrated and reconstituted	CIQUAL	0	0	
+170917	listek laurowy|listki laurowe|listek bobkowy|liść bobkowy	bay leaf	Spices, bay leaf	Spices and Herbs	0	0	
+170051	pomidory krojone z puszki|krojone pomidory z puszki|krojone pomidory|pomidory z puszki|pomidory w kawałkach	canned diced tomatoes|diced tomatoes|canned tomatoes|canned crushed tomatoes|crushed canned tomato|canned crushed tomato|crushed tomatoes	Tomatoes, red, ripe, canned, packed in tomato juice	Vegetables and Vegetable Products	0	0	
+168877	suchy ryż|ryż suchy|ryż w ziarnach	dry rice	Rice, white, long-grain, regular, raw, enriched	Cereal Grains and Pasta	0	0	
+170919	ziarna kardamonu|ziarenka kardamonu|kardamon mielony	cardamom seeds|ground cardamom	Spices, cardamom	Spices and Herbs	0	0	
+171324	kozieradka|kozieradka w proszku|kozieradka mielona	fenugreek|ground fenugreek	Spices, fenugreek seed	Spices and Herbs	0	0	
+167818	schab bez kości	boneless pork loin	Pork, fresh, loin, whole, separable lean and fat, raw	Pork Products	0	0	
+169988	seler łodygowy żeberka|łodygi selera	celery ribs|celery stalks|celery stalk|stalks of celery	Celery, raw	Vegetables and Vegetable Products	0	0	
+170929	musztarda w proszku|proszek musztardowy	mustard powder|dry mustard|ground mustard	Spices, mustard seed, ground	Spices and Herbs	0	0	
+169698	mąka kukurydziana skrobia|skrobia kukurydziana	cornflour	Cornstarch	Cereal Grains and Pasta	0	0	
+170427	papryka zielona	green capsicum|green bell pepper	Peppers, sweet, green, raw	Vegetables and Vegetable Products	0	0	
+170932	pieprz cayenne|papryka cayenne	cayenne powder|cayenne pepper|ground cayenne|cayenne	Spices, pepper, red or cayenne	Spices and Herbs	0	0	
+169998	kolby kukurydzy|kolba kukurydzy	ears of corn|corn on the cob|ear of corn	Corn, sweet, yellow, raw	Vegetables and Vegetable Products	0	0	
+168421	jarmuż	kale leaves|kale	Kale, raw	Vegetables and Vegetable Products	0	0	
+173470	tymianek świeży|gałązki tymianku|gałązka tymianku	fresh thyme sprigs|thyme sprigs|fresh thyme	Thyme, fresh	Spices and Herbs	0	0	
+168576	papryczka jalapeño	jalapeño peppers|jalapeno peppers|jalapeno	Peppers, jalapeno, raw	Vegetables and Vegetable Products	0	0	
+174277	sos sojowy jasny		Soy sauce made from soy and wheat (shoyu)	Legumes and Legume Products	0	0	
+M:06.104	zielona soczewica|soczewica zielona	dry green lentils|green lentils	Lentils, green, uncooked	Matvaretabellen	0	0	
+173473	gałązka rozmarynu|gałązki rozmarynu	rosemary sprigs|fresh rosemary sprigs	Rosemary, fresh	Spices and Herbs	0	0	
+172232	liście bazylii|liść bazylii|listki bazylii	basil leaves|fresh basil leaves	Basil, fresh	Spices and Herbs	0	0	
+173471	ekstrakt z wanilii|ekstrakt waniliowy z wanilii	vanilla extract	Vanilla extract	Spices and Herbs	0	0	

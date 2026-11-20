@@ -128,6 +128,11 @@ def main():
         choose = c[0].startswith("?")
         pl, en, kw, cat = c[0].lstrip("?").split("|"), c[1].split("|"), c[2], c[3]
         note = c[4].strip() if len(c) == 5 else ""
+        if cat.startswith("U:"):                              # pozycja USDA wskazana wprost po numerze (bez wyboru po słowach kluczowych)
+            uf = next((f for f in foods if f["id"] == cat[2:]), None)
+            if uf is None:
+                failed.append((ln, pl[0], "brak pozycji USDA %s" % cat[2:])); continue
+            rows.append({"pl": pl, "en": en, "f": uf, "rl": False, "choose": choose, "ln": ln, "note": note}); continue
         if cat.startswith(("M:", "C:")):                      # pozycja z Matvaretabellen / CIQUAL: bezpośrednio po identyfikatorze (rekord już zwalidowany przy budowie assetu)
             rf = refs.get(cat)
             if rf is None:

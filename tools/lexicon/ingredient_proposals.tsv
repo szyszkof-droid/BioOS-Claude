@@ -393,7 +393,6 @@ pesto	pesto	sauce pesto ready-to-serve	Soups, Sauces, and Gravies
 sos barbecue|barbecue	barbecue sauce|bbq sauce	sauce barbecue	Soups, Sauces, and Gravies
 bulion drobiowy|rosół|bulion	chicken broth|chicken stock|broth|stock	soup chicken broth ready-to-serve	Soups, Sauces, and Gravies
 bulion wołowy	beef broth|beef stock	soup beef broth bouillon and consomme	Soups, Sauces, and Gravies
-bulion warzywny	vegetable broth|vegetable stock	soup	Soups, Sauces, and Gravies
 kostka rosołowa|kostka bulionowa	bouillon cube|stock cube	soup chicken broth cubes dry	Soups, Sauces, and Gravies
 # --- napoje ---
 woda|woda mineralna|woda kranowa	water|cold water|warm water|hot water|boiling water	beverages water tap drinking	Beverages
@@ -414,3 +413,39 @@ mleko migdałowe|napój migdałowy	almond milk	beverages almond milk unsweetened
 skrobia ziemniaczana|mąka ziemniaczana	potato starch	starch	M:05.020
 mąka orkiszowa	spelt flour	spelt	M:05.495
 kasza gryczana|kasza gryczana niepalona	raw buckwheat groats	buckwheat	M:05.231
+# --- partia 8 (2026-11-20): luki z przepisow ROZWOJOWYCH (zbiory 1 i 2, 12 przepisow z testu na telefonie); pozycje wskazane wprost: U:<fdc_id>, M:/C:<id>
+olej roślinny|olej jadalny	vegetable oil|cooking oil|oil	-	C:17001
+goździki mielone|mielone goździki	ground cloves	-	M:06.162
+masło roztopione|roztopione masło	melted butter	-	U:173410
+puree z dyni|przecier z dyni	pumpkin puree|canned pumpkin	-	U:168450
+dynia pieczona|upieczona dynia|dynia upieczona	roasted pumpkin|baked pumpkin	-	C:20332
+ogórek szklarniowy|ogórki szklarniowe	greenhouse cucumber|english cucumber	-	U:168409
+brokuły mrożone|mrożone brokuły|mrożony brokuł	frozen broccoli	-	U:169968
+skórka z cytryny|skórka cytrynowa|starta skórka z cytryny	lemon zest|lemon peel|grated lemon zest	-	U:167749
+buraki ugotowane|ugotowane buraki|ugotowany burak	cooked beets|boiled beets	-	U:169146
+ser żółty cheddar|cheddar	cheddar|cheddar cheese	-	U:170899
+?papryka kolorowa|papryki kolorowe|kolorowa papryka	colored bell peppers|mixed bell peppers	-	U:170108
+?papryka kolorowa|papryki kolorowe|kolorowa papryka	colored bell peppers|mixed bell peppers	-	U:169383
+?papryka kolorowa|papryki kolorowe|kolorowa papryka	colored bell peppers|mixed bell peppers	-	U:170427
+zmielony pieprz czarny|pieprz czarny zmielony|pieprz zmielony|ziarna pieprzu czarnego|ziarenka czarnego pieprzu|ziarenka pieprzu	freshly ground black pepper|black peppercorns|whole black peppercorns	-	U:170931
+bulion jarzynowy|bulion z warzyw|bulion warzywny	vegetable broth|vegetable stock	-	C:25948
+listek laurowy|listki laurowe|listek bobkowy|liść bobkowy	bay leaf	-	U:170917
+pomidory krojone z puszki|krojone pomidory z puszki|krojone pomidory|pomidory z puszki|pomidory w kawałkach	canned diced tomatoes|diced tomatoes|canned tomatoes|canned crushed tomatoes|crushed canned tomato|canned crushed tomato|crushed tomatoes	-	U:170051
+suchy ryż|ryż suchy|ryż w ziarnach	dry rice|uncooked white rice	-	U:168877
+ziarna kardamonu|ziarenka kardamonu|kardamon mielony	cardamom seeds|ground cardamom	-	U:170919
+kozieradka|kozieradka w proszku|kozieradka mielona	fenugreek|ground fenugreek	-	U:171324
+schab bez kości	boneless pork loin	-	U:167818
+seler łodygowy żeberka|łodygi selera	celery ribs|celery stalks|celery stalk|stalks of celery	-	U:169988
+musztarda w proszku|proszek musztardowy	mustard powder|dry mustard|ground mustard	-	U:170929
+mąka kukurydziana skrobia|skrobia kukurydziana	cornflour	-	U:169698
+papryka zielona	green capsicum|green bell pepper	-	U:170427
+pieprz cayenne|papryka cayenne	cayenne powder|cayenne pepper|ground cayenne|cayenne	-	U:170932
+kolby kukurydzy|kolba kukurydzy	ears of corn|corn on the cob|ear of corn	-	U:169998
+jarmuż	kale leaves|kale	-	U:168421
+tymianek świeży|gałązki tymianku|gałązka tymianku	fresh thyme sprigs|thyme sprigs|fresh thyme	-	U:173470
+papryczka jalapeño	jalapeño peppers|jalapeno peppers|jalapeno	-	U:168576
+sos sojowy jasny	light soy sauce	-	U:174277
+zielona soczewica|soczewica zielona	dry green lentils|green lentils	-	M:06.104
+gałązka rozmarynu|gałązki rozmarynu	rosemary sprigs|fresh rosemary sprigs	-	U:173473
+liście bazylii|liść bazylii|listki bazylii	basil leaves|fresh basil leaves	-	U:172232
+ekstrakt z wanilii|ekstrakt waniliowy z wanilii	vanilla extract	-	U:173471

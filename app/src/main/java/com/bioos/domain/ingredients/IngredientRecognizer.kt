@@ -41,10 +41,10 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
      * Stany istotne dla produktu (surowy, ugotowany, mrożony, suszony, mielony, kiszony, wędzony, zielony, czarny…) NIE należą do żadnej klasy i ZOSTAJĄ. Lematy w postaci złożonej (bez ogonków).
      */
     object Adjectives {
-        val SIZE = setOf("maly", "duzy", "sredni", "wielki", "ogromny", "drobny", "large", "small", "medium", "big", "huge", "tiny", "extra-large", "jumbo")
+        val SIZE = setOf("maly", "duzy", "sredni", "wielki", "ogromny", "drobny", "nieduzy", "niewielki", "large", "small", "medium", "big", "huge", "tiny", "extra-large", "jumbo")
         val QUALITY = setOf("swiezy", "dojrzaly", "mlody", "uniwersalny", "dobry", "jakosc", "prawdziwy", "zwykly", "ulubiony", "czerstwy", "fresh", "ripe", "good", "quality", "real", "young", "very", "overripe")
-        val TEMPERATURE = setOf("cieply", "zimny", "goracy", "letni", "wrzacy", "ostudzony", "pokojowy", "room", "temperature", "cold", "warm", "hot", "chilled", "lukewarm")
-        val PREPARATION = setOf("drobno", "grubo", "cienko", "posiekany", "pokrojony", "starty", "zblendowac", "roztopiony", "miekki", "twardy", "zaparzony", "obrany", "umyty", "posiekac", "pokroic", "zetrzec", "obrac", "umyc", "rozpuscic", "ostudzic", "zaparzyc", "odsaczyc", "oplukac", "sparzyc", "rozdrobnic", "pokruszyc", "roztrzepac", "odmierzyc", "przesiac", "przesiany", "przetarty", "przetrzec",
+        val TEMPERATURE = setOf("cieply", "zimny", "goracy", "letni", "wrzacy", "wrzec", "ostudzony", "pokojowy", "room", "temperature", "cold", "warm", "hot", "chilled", "lukewarm")
+        val PREPARATION = setOf("drobno", "grubo", "cienko", "posiekany", "pokrojony", "starty", "zblendowac", "roztopiony", "miekki", "twardy", "zaparzony", "obrany", "umyty", "posiekac", "pokroic", "zetrzec", "obrac", "umyc", "rozpuscic", "roztopic", "ostudzic", "zaparzyc", "odsaczyc", "oplukac", "sparzyc", "rozdrobnic", "pokruszyc", "roztrzepac", "odmierzyc", "przesiac", "przesiany", "przetarty", "przetrzec",
             "chopped", "minced", "diced", "sliced", "grated", "shredded", "melted", "softened", "finely", "roughly", "thinly", "drained", "rinsed", "packed", "peeled", "washed", "crushed", "mashed")
         val FILLER = setOf("wysoki", "niski", "cala", "caly", "niecaly", "taki", "kilka", "optional", "plus", "more", "needed", "heaping", "level", "approximately", "about")
         val ALL: Set<String> = SIZE + QUALITY + TEMPERATURE + PREPARATION + FILLER
@@ -185,7 +185,7 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
             val pool = byToken[rarest] ?: return Decision.Unknown
             val scored = pool.mapNotNull { score(q, entries[it]) }.filter { it.extras <= params.maxExtrasChoose }
             if (scored.isEmpty()) return Decision.Unknown
-            val sorted = scored.sortedWith(compareBy<Cand> { it.extras }.thenBy { if (refUnqualified(it.product, q)) 1 else 0 }.thenBy { sourceRank(it.product) }.thenBy { it.product.name.length })
+            val sorted = scored.sortedWith(compareBy<Cand> { it.extras }.thenBy { if (refUnqualified(it.product, q)) 1 else 0 }.thenBy { if (refNameOnly(it.product, q)) 1 else 0 }.thenBy { sourceRank(it.product) }.thenBy { it.product.name.length })
             val best = sorted.first()
             if (q.size == 1 && q[0] in homonyms) return Decision.Choose(sorted.distinctBy { it.type }.take(params.maxChoices).map { it.product })
             val ambiguous = sorted.any { it.type != best.type && it.extras <= best.extras + params.ambiguityDelta }
@@ -213,6 +213,13 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
          * Pozycja Matvaretabellen/CIQUAL jest „pewna” TYLKO gdy fraza = jej alias ze słownika albo dokładna angielska nazwa pozycji (po normalizacji, bez żadnych dodatkowych słów);
          * inaczej najwyżej „do wyboru” i w kolejności kandydatów ustępuje innym źródłom. USDA/OFF/PL: bez zmian.
          */
+        /** SŁOWNIK NADRZĘDNY: pozycja referencyjna dopasowana TYLKO dokładną nazwą (bez aliasu słownika) ustępuje kandydatom dopasowanym aliasem, także z USDA. */
+        private fun refNameOnly(p: ProductData, q: List<String>): Boolean {
+            if (p.source != ProductSource.MATVARE && p.source != ProductSource.CIQUAL) return false
+            val key = q.sorted()
+            return p.aliases.none { normalize(it, query = true).sorted() == key }
+        }
+
         private fun refUnqualified(p: ProductData, q: List<String>): Boolean {
             if (p.source != ProductSource.MATVARE && p.source != ProductSource.CIQUAL) return false
             val key = q.sorted()
