@@ -30,14 +30,29 @@ sealed class Decision {
 
 class IngredientRecognizer(private val morph: PolishMorphology, val params: MatchParams = MatchParams(), private val enNames: (ProductData) -> List<String> = { emptyList() }) {
 
+    companion object {
+        /** Zmieniać przy KAŻDEJ zmianie logiki normalizacji/lematyzacji nazw — unieważnia cache indeksu na dysku. */
+        const val ALGORITHM_VERSION = 2
+    }
+
     private val functionWords = setOf("z", "ze", "w", "we", "do", "na", "po", "bez", "i", "oraz", "a", "o", "od", "dla", "the", "of", "and", "or", "with", "for", "in", "to", "an", "as", "at", "your", "any", "np", "ok")
-    /** Przymiotniki i przysłówki bez wpływu na wybór produktu (temperatura, rozmiar, krojenie, dojrzałość). Stany istotne dla produktu (surowy, ugotowany, mrożony, suszony, mielony…) ZOSTAJĄ. */
-    private val descriptors = setOf(
-        "cieply", "zimny", "goracy", "letni", "wrzacy", "maly", "duzy", "sredni", "wielki", "dojrzaly", "czerstwy", "swiezy", "drobno", "grubo", "cienko", "posiekany", "pokrojony", "starty", "zblendowac",
-        "roztopiony", "miekki", "twardy", "ostudzony", "zaparzony", "pokojowy", "wysoki", "niski", "zwykly", "dobry", "jakosc", "prawdziwy", "cala", "caly", "niecaly", "ulubiony", "taki", "kilka",
-        "large", "small", "medium", "fresh", "chopped", "minced", "diced", "sliced", "grated", "shredded", "melted", "softened", "room", "temperature", "cold", "warm", "hot", "finely", "roughly", "thinly",
-        "optional", "plus", "more", "needed", "drained", "rinsed", "packed", "heaping", "level", "big"
-    )
+    /**
+     * KLASY przymiotników i przysłówków bez wpływu na wybór produktu (reguła ogólna, nie pod konkretne frazy): rozmiar, jakość/dojrzałość, temperatura, krojenie/przygotowanie, dopowiedzenia.
+     * Stany istotne dla produktu (surowy, ugotowany, mrożony, suszony, mielony, kiszony, wędzony, zielony, czarny…) NIE należą do żadnej klasy i ZOSTAJĄ. Lematy w postaci złożonej (bez ogonków).
+     */
+    object Adjectives {
+        val SIZE = setOf("maly", "duzy", "sredni", "wielki", "ogromny", "drobny", "large", "small", "medium", "big", "huge", "tiny", "extra-large", "jumbo")
+        val QUALITY = setOf("swiezy", "dojrzaly", "mlody", "dobry", "jakosc", "prawdziwy", "zwykly", "ulubiony", "czerstwy", "fresh", "ripe", "good", "quality", "real", "young", "very", "overripe")
+        val TEMPERATURE = setOf("cieply", "zimny", "goracy", "letni", "wrzacy", "ostudzony", "pokojowy", "room", "temperature", "cold", "warm", "hot", "chilled", "lukewarm")
+        val PREPARATION = setOf("drobno", "grubo", "cienko", "posiekany", "pokrojony", "starty", "zblendowac", "roztopiony", "miekki", "twardy", "zaparzony", "obrany", "umyty", "posiekac", "pokroic", "zetrzec", "obrac", "umyc", "rozpuscic", "ostudzic", "zaparzyc", "odsaczyc", "oplukac", "sparzyc", "rozdrobnic", "pokruszyc", "roztrzepac", "odmierzyc", "przesiac", "przesiany", "przetarty", "przetrzec",
+            "chopped", "minced", "diced", "sliced", "grated", "shredded", "melted", "softened", "finely", "roughly", "thinly", "drained", "rinsed", "packed", "peeled", "washed", "crushed", "mashed")
+        val FILLER = setOf("wysoki", "niski", "cala", "caly", "niecaly", "taki", "kilka", "optional", "plus", "more", "needed", "heaping", "level", "approximately", "about")
+        val ALL: Set<String> = SIZE + QUALITY + TEMPERATURE + PREPARATION + FILLER
+    }
+    private val descriptors = Adjectives.ALL
+    /** Słowo jest opisowe, jeśli KTÓRYKOLWIEK jego lemat należy do klasy (np. „średnie” → „średnia” (rzeczownik) i „średni” (przymiotnik)). */
+    private fun isDescriptor(w: String, canonForm: String): Boolean =
+        canonForm in descriptors || PolishText.fold(w) in descriptors || morph.lemmas(w).any { PolishText.fold(it) in descriptors }
     private val synonymsToDrop = setOf("krysztal", "granulated")                       // „cukier kryształ”, „granulated sugar” = zwykły cukier
     /** Dodatkowe słowa nazwy kandydata, które nie obniżają pewności (opis, nie rodzaj produktu). */
     private val allowedExtras = setOf("surowy", "raw", "typ", "kg", "sr", "mature", "seed", "all", "purpose", "type", "style", "uht")
@@ -74,7 +89,7 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
             val fw = PolishText.fold(w)
             if (fw in functionWords) continue
             val c = canon(w)
-            if (query && (c in descriptors || fw in descriptors || c in synonymsToDrop)) continue
+            if (query && (isDescriptor(w, c) || c in synonymsToDrop)) continue
             toks += c
         }
         return toks
@@ -88,17 +103,31 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
     private class Cand(val product: ProductData, val extras: Int, val type: String)
 
     /** Indeks produktów: nazwy znormalizowane raz, wyszukiwanie kandydatów po tokenie. */
-    inner class Index(products: List<ProductData>) {
+    inner class Index(products: List<ProductData>, chooseGroups: Map<String, List<Long>> = emptyMap(), cached: Map<String, CachedNorms>? = null) {
         private val entries = products.map { p ->
+            cached?.get(IndexCacheFormat.key(p))?.let { return@map Entry(p, it.norms, it.heads) }                 // z cache: bez lematyzacji (najdroższa część)
             val texts = (listOf(p.name) + p.aliases + enNames(p)).filter { normalize(it, query = false).isNotEmpty() }
             Entry(p, texts.map { normalize(it, query = false) }, texts.map { headOf(p, it) })
         }
+
+        /** Postaci znormalizowane do zapisu w cache na dysku ([IndexCacheFormat]). */
+        fun exportNorms(): Map<String, CachedNorms> = LinkedHashMap<String, CachedNorms>(entries.size * 2).also { m -> entries.forEach { m[IndexCacheFormat.key(it.product)] = CachedNorms(it.norms, it.heads) } }
         private val byToken = HashMap<String, MutableList<Int>>()
         init { entries.forEachIndexed { i, e -> e.norms.flatten().toSet().forEach { byToken.getOrPut(it) { ArrayList() } += i } } }
+
+        /** Grupy „do wyboru” ze słownika (np. „budyń”, „kurczak”, „grzyby”): fraza = klucz → ZAWSZE Choose z listą kandydatów USDA, bez domyślnego. */
+        private val chooseByKey: Map<String, List<ProductData>> = run {
+            val byId = entries.filter { it.product.source == ProductSource.USDA }.associate { it.product.id to it.product }
+            chooseGroups.mapNotNull { (name, ids) ->
+                val opts = ids.distinct().mapNotNull { byId[it] }
+                if (opts.isEmpty()) null else normalize(name, query = true).sorted().joinToString(" ") to opts
+            }.toMap()
+        }
 
         fun decide(phrase: String): Decision {
             val q = normalize(phrase, query = true)
             if (q.isEmpty()) return Decision.Unknown
+            chooseByKey[q.sorted().joinToString(" ")]?.let { return Decision.Choose(it) }
             val rarest = q.minByOrNull { byToken[it]?.size ?: 0 } ?: return Decision.Unknown
             val pool = byToken[rarest] ?: return Decision.Unknown
             val scored = pool.mapNotNull { score(q, entries[it]) }.filter { it.extras <= params.maxExtrasChoose }
@@ -119,7 +148,7 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
         return normalize(segs, query = false).toSet()
     }
 
-    fun index(products: List<ProductData>) = Index(products)
+    fun index(products: List<ProductData>, chooseGroups: Map<String, List<Long>> = emptyMap(), cached: Map<String, CachedNorms>? = null) = Index(products, chooseGroups, cached)
 
     /** Wygodny wariant bez indeksu (małe listy). */
     fun decide(phrase: String, candidates: List<ProductData>): Decision = Index(candidates).decide(phrase)

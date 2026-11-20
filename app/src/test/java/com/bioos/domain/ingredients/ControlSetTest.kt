@@ -65,7 +65,7 @@ class ControlSetTest {
     @Test fun `pomiar na zbiorze kontrolnym`() {
         assumeTrue("brak bazy PL", plBase.isNotEmpty())
         val rec = IngredientRecognizer(morph)
-        val idx = rec.index(IngredientDict.catalog(usdaFull, dict) + plBase)
+        val idx = rec.index(IngredientDict.catalog(usdaFull, dict) + plBase, IngredientDict.chooseGroups(dict))
         class T { var sure = 0; var wrong = 0; var chooseHit = 0; var chooseMiss = 0; var unkOk = 0; var unkMiss = 0; val n get() = sure + chooseHit + chooseMiss + unkOk + unkMiss }
         val by = mapOf("PL" to T(), "EN" to T(), "RAZEM" to T())
         val errors = ArrayList<String>(); val misses = ArrayList<String>()
@@ -77,7 +77,7 @@ class ControlSetTest {
                 Decision.Unknown -> if (r.must == null) t.forEach { it.unkOk++ } else { t.forEach { it.unkMiss++ }; misses += "NIEZNANE: ${r.lang} '${r.phrase}'" }
             }
         }
-        println("ZBIÓR KONTROLNY (zamrożony, 296 wierszy), parametry domyślne ${MatchParams()}:")
+        println("ZBIÓR KONTROLNY 1 (zamrożony, 296 wierszy; OFICJALNY wynik pierwszego pomiaru: błędne auto 4,9% [2,8–8,3%] wśród pewnych, zapis w CHANGES.md; poniżej pomiar ROZWOJOWY po poprawkach słownika i klas przymiotników), parametry domyślne ${MatchParams()}:")
         for ((k, t) in by) println("  $k: N=${t.n}; pewne ${t.sure} (błędne ${t.wrong}: ${ci(t.wrong, t.sure)} wśród pewnych, ${ci(t.wrong, t.n)} wśród wszystkich); " +
             "pewne poprawne ${t.sure - t.wrong} (${ci(t.sure - t.wrong, t.n)}); do wyboru z trafieniem ${t.chooseHit}, bez trafienia ${t.chooseMiss}; nieznane ${t.unkOk + t.unkMiss} (z tego poprawnie nieznane ${t.unkOk}, strata ${t.unkMiss}) → ${ci(t.unkOk + t.unkMiss, t.n)} wszystkich nieznanych")
         errors.forEach { println("BŁĄD AUTO: $it") }

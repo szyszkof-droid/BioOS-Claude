@@ -41,7 +41,7 @@ class RecognizerEvalTest {
     private fun recognizer(p: MatchParams = MatchParams()) = IngredientRecognizer(morph, p) { UsdaSourceInfo.description(it)?.let { d -> listOf(d) }.orEmpty() }
     private val indexCache = HashMap<MatchParams, IngredientRecognizer.Index>()
     private val recCache = HashMap<MatchParams, IngredientRecognizer>()
-    private fun index(p: MatchParams): IngredientRecognizer.Index = indexCache.getOrPut(p) { recCache.getOrPut(p) { recognizer(p) }.index(universe) }
+    private fun index(p: MatchParams): IngredientRecognizer.Index = indexCache.getOrPut(p) { recCache.getOrPut(p) { recognizer(p) }.index(universe, IngredientDict.chooseGroups(dict)) }
 
     private fun allNames(p: ProductData) = " " + PolishText.fold((listOf(p.name) + p.aliases + listOfNotNull(UsdaSourceInfo.description(p))).joinToString(" | ")) + " "
 

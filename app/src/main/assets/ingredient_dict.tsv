@@ -1,357 +1,368 @@
-# Slownik skladnikow PL/EN -> pozycja USDA SR Legacy. Zbudowany tools/build_ingredient_dict.py z propozycji i skontrolowany kodem (kategoria, kcal vs makro). Liczby nie sa tu przechowywane: tylko wskazanie pozycji (fdc_id).
-#cols	fdc_id	pl	en	opis_usda	kategoria	relaxed
-171265	mleko|mleko krowie|mleko 3,2%|mleko pełnotłuste	whole milk|milk whole|milk	Milk, whole, 3.25% milkfat, with added vitamin D	Dairy and Egg Products	0
-171267	mleko 2%|mleko półtłuste	2% milk|reduced fat milk	Milk, reduced fat, fluid, 2% milkfat, with added vitamin A and vitamin D	Dairy and Egg Products	0
-169868	mleko chude|mleko 0,5%	skim milk|nonfat milk	Milk, fluid, nonfat, calcium fortified (fat free or skim)	Dairy and Egg Products	0
-170876	mleko w proszku	powdered milk|dry milk|milk powder	Milk, dry, whole, with added vitamin D	Dairy and Egg Products	0
-172194	mleko skondensowane niesłodzone|mleko zagęszczone	evaporated milk	Milk, canned, evaporated, with added vitamin A	Dairy and Egg Products	0
-171275	mleko skondensowane słodzone	sweetened condensed milk|condensed milk	Milk, canned, condensed, sweetened	Dairy and Egg Products	0
-170874	maślanka	buttermilk	Milk, buttermilk, fluid, cultured, lowfat	Dairy and Egg Products	0
-170859	śmietanka 30%|śmietanka 36%|śmietana kremówka|śmietanka kremówka|śmietanka do ubijania	heavy cream|heavy whipping cream|whipping cream	Cream, fluid, heavy whipping	Dairy and Egg Products	0
-170857	śmietanka 18%|śmietanka do kawy	light cream|half and half|single cream	Cream, fluid, light (coffee cream or table cream)	Dairy and Egg Products	0
-171257	śmietana kwaśna|śmietana 18%|śmietana 12%	sour cream	Cream, sour, cultured	Dairy and Egg Products	0
-171284	jogurt naturalny|jogurt	plain yogurt|yogurt|natural yogurt	Yogurt, plain, whole milk	Dairy and Egg Products	0
-170903	jogurt grecki	greek yogurt	Yogurt, Greek, plain, lowfat	Dairy and Egg Products	0
-170886	kefir	kefir	Yogurt, plain, low fat	Dairy and Egg Products	0
-173410	masło|masło extra	butter|salted butter	Butter, salted	Dairy and Egg Products	0
-173430	masło niesolone	unsalted butter|sweet butter|butter without salt	Butter, without salt	Dairy and Egg Products	0
-173412	masło klarowane	ghee|clarified butter	Butter oil, anhydrous	Dairy and Egg Products	0
-171241	ser żółty|ser gouda|ser edam	gouda cheese|edam cheese|yellow cheese	Cheese, gouda	Dairy and Egg Products	0
-169901	ser cheddar	cheddar|cheddar cheese|shredded cheddar cheese	Cheese, american cheddar, imitation	Dairy and Egg Products	0
-170845	ser mozzarella|mozzarella	mozzarella|mozzarella cheese	Cheese, mozzarella, whole milk	Dairy and Egg Products	0
-170848	ser parmezan|parmezan	parmesan|parmesan cheese|grated parmesan	Cheese, parmesan, hard	Dairy and Egg Products	0
-173420	ser feta|feta	feta|feta cheese	Cheese, feta	Dairy and Egg Products	0
-172175	ser pleśniowy|gorgonzola	blue cheese|gorgonzola	Cheese, blue	Dairy and Egg Products	0
-172178	ser camembert|camembert	camembert	Cheese, camembert	Dairy and Egg Products	0
-172177	ser brie|brie	brie	Cheese, brie	Dairy and Egg Products	0
-170851	ser ricotta|ricotta	ricotta|ricotta cheese	Cheese, ricotta, whole milk	Dairy and Egg Products	0
-173418	mascarpone	mascarpone	Cheese, cream	Dairy and Egg Products	0
-173418	serek śmietankowy|serek kremowy|serek twarogowy	cream cheese	Cheese, cream	Dairy and Egg Products	0
-172180	twaróg|twaróg półtłusty|twaróg chudy|ser biały	cottage cheese|farmer cheese|quark	Cheese, cottage, creamed, with fruit	Dairy and Egg Products	0
-171287	jajko|jajka|jajko kurze|jajko całe	egg|eggs|large egg|whole egg|egg whole	Egg, whole, raw, fresh	Dairy and Egg Products	0
-172183	białko jaja|białka jaj|białko jajka	egg white|egg whites	Egg, white, raw, fresh	Dairy and Egg Products	0
-172184	żółtko|żółtka|żółtko jaja	egg yolk|egg yolks	Egg, yolk, raw, fresh	Dairy and Egg Products	0
-173424	jajko na twardo|jajka ugotowane	hard boiled egg|hard-boiled eggs	Egg, whole, cooked, hard-boiled	Dairy and Egg Products	0
-172230	lody waniliowe	vanilla ice cream	Ice cream sandwich, vanilla, light, no sugar added	Dairy and Egg Products	0
-172336	olej rzepakowy|olej	canola oil|rapeseed oil|vegetable oil	Oil, canola	Fats and Oils	0
-171025	olej słonecznikowy	sunflower oil	Oil, sunflower, linoleic, (approx. 65%)	Fats and Oils	0
-171412	olej kokosowy	coconut oil	Oil, coconut	Fats and Oils	0
-171016	olej sezamowy	sesame oil	Oil, sesame, salad or cooking	Fats and Oils	0
-167702	olej lniany	flaxseed oil|linseed oil	Oil, flaxseed, cold pressed	Fats and Oils	0
-171413	oliwa z oliwek|oliwa|oliwa extra virgin	olive oil|extra virgin olive oil|extra-virgin olive oil|evoo	Oil, olive, salad or cooking	Fats and Oils	0
-171401	smalec	lard	Lard	Fats and Oils	0
-171018	margaryna	margarine	Margarine, regular, hard, soybean (hydrogenated)	Fats and Oils	0
-171009	majonez	mayonnaise|mayo	Salad dressing, mayonnaise, regular	Fats and Oils	0
-171077	pierś z kurczaka|filet z kurczaka|pierś kurczaka	chicken breast|boneless skinless chicken breast	Chicken, broiler or fryers, breast, skinless, boneless, meat only, raw	Poultry Products	0
-173627	udko z kurczaka|udo z kurczaka|udka z kurczaka	chicken thigh|chicken thighs|chicken drumstick	Chicken, broilers or fryers, dark meat, thigh, meat only, raw	Poultry Products	0
-172390	skrzydełka z kurczaka|skrzydełka	chicken wings	Chicken, broilers or fryers, wing, meat and skin, raw	Poultry Products	0
-171447	kurczak cały|kurczak	whole chicken|chicken	Chicken, broilers or fryers, meat and skin, raw	Poultry Products	0
-171098	pierś z indyka|indyk	turkey breast|turkey	Turkey, whole, breast, meat only, raw	Poultry Products	0
-171505	mięso mielone z indyka	ground turkey	Turkey, Ground, raw	Poultry Products	0
-172408	kaczka	duck	Duck, domesticated, meat and skin, raw	Poultry Products	0
-171796	mięso mielone wołowe|wołowina mielona|mielona wołowina	ground beef|minced beef	Beef, ground, 85% lean meat / 15% fat, raw (Includes foods for USDA's Food Distribution Program)	Beef Products	0
-171768	polędwica wołowa|polędwica	beef tenderloin|filet mignon	Beef, loin, tenderloin steak, boneless, separable lean only, trimmed to 0" fat, choice, raw	Beef Products	0
-168621	antrykot|rostbef	ribeye|ribeye steak|rib eye steak	Beef, rib eye, small end (ribs 10-12), separable lean only, trimmed to 0" fat, select, raw	Beef Products	0
-171758	udziec wołowy|wołowina gulaszowa|wołowina	stew beef|beef round	Beef, round, top round steak, boneless, separable lean only, trimmed to 0" fat, choice, raw	Beef Products	0
-168668	łopatka wołowa|karkówka wołowa	chuck roast|beef chuck|chuck steak	Beef, chuck, arm pot roast, separable lean and fat, trimmed to 1/8" fat, choice, raw	Beef Products	0
-168657	mostek wołowy	beef brisket|brisket	Beef, brisket, flat half, boneless, separable lean only, trimmed to 0" fat, choice, raw	Beef Products	0
-170783	żeberka wołowe	beef short ribs|short ribs	Beef, chuck, short ribs, boneless, separable lean only, trimmed to 0" fat, choice, raw	Beef Products	0
-167818	schab|schab wieprzowy|schab surowy	pork loin	Pork, fresh, loin, whole, separable lean and fat, raw	Pork Products	0
-167843	karkówka|karczek|karkówka wieprzowa	pork shoulder|pork neck|pork butt	Pork, fresh, shoulder, whole, separable lean and fat, raw	Pork Products	0
-168222	szynka wieprzowa|szynka surowa|udziec wieprzowy	pork leg|fresh ham	Pork, fresh, leg (ham), whole, separable lean and fat, raw	Pork Products	0
-168312	polędwiczka wieprzowa|polędwiczki	pork tenderloin	Pork, fresh, loin, tenderloin, separable lean and fat, raw	Pork Products	0
-167902	mięso mielone wieprzowe|wieprzowina mielona|mielona wieprzowina	ground pork	Pork, fresh, ground, raw	Pork Products	0
-167853	żeberka wieprzowe|żeberka	pork ribs|spareribs|spare ribs	Pork, fresh, spareribs, separable lean and fat, raw	Pork Products	0
-167812	boczek surowy|boczek wieprzowy	pork belly|raw bacon	Pork, fresh, belly, raw	Pork Products	0
-168277	boczek wędzony|bekon|boczek	bacon|smoked bacon	Pork, cured, bacon, unprepared	Pork Products	0
-173864	szynka gotowana|szynka	cooked ham|ham|deli ham	Ham, sliced, regular (approximately 11% fat)	Sausages and Luncheon Meats	0
-174577	kiełbasa|kiełbasa wieprzowa	sausage|pork sausage|kielbasa	Polish sausage, pork	Sausages and Luncheon Meats	0
-172954	kabanosy|kiełbasa wędzona	smoked sausage|polish sausage	Sausage, Polish, pork and beef, smoked	Sausages and Luncheon Meats	0
-173862	parówki|parówka	hot dog|hot dogs|frankfurter|wiener	Frankfurter, beef, unheated	Sausages and Luncheon Meats	0
-174582	salami	salami	Salami, dry or hard, pork, beef	Sausages and Luncheon Meats	0
-174575	pepperoni	pepperoni	Pepperoni, beef and pork, sliced	Sausages and Luncheon Meats	0
-171060	wątróbka drobiowa|wątróbka z kurczaka	chicken liver	Chicken, liver, all classes, raw	Poultry Products	0
-169451	wątróbka wołowa	beef liver	Beef, variety meats and by-products, liver, raw	Beef Products	0
-175269	cielęcina	veal	Veal, leg (top round), separable lean only, raw	Lamb, Veal, and Game Products	0
-172508	jagnięcina|udziec jagnięcy	lamb|leg of lamb	Lamb, cubed for stew or kabob (leg and shoulder), separable lean only, trimmed to 1/4" fat, raw	Lamb, Veal, and Game Products	0
-174370	mięso mielone jagnięce	ground lamb	Lamb, ground, raw	Lamb, Veal, and Game Products	0
-173855	dziczyzna|jeleń	venison|deer	Game meat, deer, raw	Lamb, Veal, and Game Products	0
-172521	królik	rabbit	Game meat, rabbit, domesticated, composite of cuts, raw	Lamb, Veal, and Game Products	0
-175167	łosoś|łosoś atlantycki|filet z łososia	salmon|atlantic salmon|salmon fillet	Fish, salmon, Atlantic, farmed, raw	Finfish and Shellfish Products	0
-173687	łosoś wędzony	smoked salmon|lox	Fish, salmon, chinook, smoked	Finfish and Shellfish Products	0
-171955	dorsz|filet z dorsza	cod|cod fillet|atlantic cod	Fish, cod, Atlantic, raw	Finfish and Shellfish Products	0
-173725	mintaj	pollock|alaska pollock	Fish, pollock, Alaska, raw	Finfish and Shellfish Products	0
-175116	śledź	herring	Fish, herring, Atlantic, raw	Finfish and Shellfish Products	0
-175119	makrela	mackerel	Fish, mackerel, Atlantic, raw	Finfish and Shellfish Products	0
-173717	pstrąg	trout|rainbow trout	Fish, trout, rainbow, farmed, raw	Finfish and Shellfish Products	0
-171986	tuńczyk w wodzie|tuńczyk z puszki|tuńczyk	canned tuna|tuna in water|tuna	Fish, tuna, light, canned in water, without salt, drained solids	Finfish and Shellfish Products	0
-175159	tuńczyk świeży|tuńczyk surowy	fresh tuna|tuna steak	Fish, tuna, fresh, yellowfin, raw	Finfish and Shellfish Products	0
-175139	sardynki w puszce|sardynki	sardines|canned sardines	Fish, sardine, Atlantic, canned in oil, drained solids with bone	Finfish and Shellfish Products	0
-173678	sandacz	zander|pike-perch	Fish, perch, mixed species, raw	Finfish and Shellfish Products	0
-171952	karp	carp	Fish, carp, raw	Finfish and Shellfish Products	0
-174200	halibut|flądra	halibut|flounder	Fish, halibut, Atlantic and Pacific, raw	Finfish and Shellfish Products	0
-174210	krewetki|krewetki surowe	shrimp|prawns|raw shrimp	Crustaceans, shrimp, mixed species, raw (may contain additives to retain moisture)	Finfish and Shellfish Products	0
-174223	kalmary	squid|calamari	Mollusks, squid, mixed species, raw	Finfish and Shellfish Products	0
-174216	małże	mussels|clams	Mollusks, mussel, blue, raw	Finfish and Shellfish Products	0
-173702	krab|paluszki krabowe	crab|imitation crab|crab sticks	Fish, surimi	Finfish and Shellfish Products	0
-170000	cebula|cebula żółta|cebula biała|cebula zwykła	onion|yellow onion|white onion|onions	Onions, raw	Vegetables and Vegetable Products	0
-170000	cebula czerwona	red onion	Onions, raw	Vegetables and Vegetable Products	0
-170499	szalotka|szalotki	shallot|shallots	Shallots, raw	Vegetables and Vegetable Products	0
-169230	czosnek|ząbek czosnku|ząbki czosnku	garlic|garlic clove|garlic cloves|clove garlic|cloves garlic	Garlic, raw	Vegetables and Vegetable Products	0
-169246	por|pory	leek|leeks	Leeks, (bulb and lower leaf-portion), raw	Vegetables and Vegetable Products	0
-170005	szczypiorek|dymka|zielona cebula	green onion|scallion|scallions|spring onion	Onions, spring or scallions (includes tops and bulb), raw	Vegetables and Vegetable Products	0
-170393	marchew|marchewka|marchewki	carrot|carrots	Carrots, raw	Vegetables and Vegetable Products	0
-170400	seler korzeń|seler	celeriac|celery root	Celeriac, raw	Vegetables and Vegetable Products	0
-169988	seler naciowy|seler łodygowy|łodyga selera	celery|celery stalk|celery stalks	Celery, raw	Vegetables and Vegetable Products	0
-170417	pasternak	parsnip|parsnips	Parsnips, raw	Vegetables and Vegetable Products	0
-170026	ziemniak|ziemniaki|kartofle|ziemniaki surowe	potato|potatoes|russet potato|yukon gold potato	Potatoes, flesh and skin, raw	Vegetables and Vegetable Products	0
-168482	bataty|batat|słodki ziemniak	sweet potato|sweet potatoes|yam	Sweet potato, raw, unprepared (Includes foods for USDA's Food Distribution Program)	Vegetables and Vegetable Products	0
-169145	burak|buraki|burak ćwikłowy	beet|beets|beetroot	Beets, raw	Vegetables and Vegetable Products	0
-170376	buraki gotowane|burak gotowany	cooked beets|boiled beets	Beet greens, cooked, boiled, drained, without salt	Vegetables and Vegetable Products	0
-169276	rzodkiewka|rzodkiewki	radish|radishes	Radishes, raw	Vegetables and Vegetable Products	0
-168451	rzodkiew biała|rzodkiew	daikon|white radish	Radishes, oriental, raw	Vegetables and Vegetable Products	0
-168424	kalarepa	kohlrabi	Kohlrabi, raw	Vegetables and Vegetable Products	0
-168454	brukiew	rutabaga|swede	Rutabagas, raw	Vegetables and Vegetable Products	0
-170465	rzepa	turnip|turnips	Turnips, raw	Vegetables and Vegetable Products	0
-169975	kapusta biała|kapusta	cabbage|white cabbage|green cabbage	Cabbage, raw	Vegetables and Vegetable Products	0
-169977	kapusta czerwona	red cabbage	Cabbage, red, raw	Vegetables and Vegetable Products	0
-169979	kapusta pekińska|kapusta chińska	napa cabbage|chinese cabbage	Cabbage, chinese (pe-tsai), raw	Vegetables and Vegetable Products	0
-170388	kapusta włoska	savoy cabbage	Cabbage, savoy, raw	Vegetables and Vegetable Products	0
-169279	kapusta kiszona|kiszona kapusta	sauerkraut	Sauerkraut, canned, solids and liquids	Vegetables and Vegetable Products	0
-170379	brokuł|brokuły	broccoli|broccoli florets	Broccoli, raw	Vegetables and Vegetable Products	0
-169986	kalafior	cauliflower	Cauliflower, raw	Vegetables and Vegetable Products	0
-170383	brukselka	brussels sprouts|brussel sprouts	Brussels sprouts, raw	Vegetables and Vegetable Products	0
-168421	jarmuż	kale	Kale, raw	Vegetables and Vegetable Products	0
-168462	szpinak|świeży szpinak	spinach|fresh spinach|baby spinach	Spinach, raw	Vegetables and Vegetable Products	0
-168429	sałata masłowa|sałata zielona|sałata	lettuce|butterhead lettuce|green leaf lettuce	Lettuce, butterhead (includes boston and bibb types), raw	Vegetables and Vegetable Products	0
-169248	sałata lodowa	iceberg lettuce	Lettuce, iceberg (includes crisphead types), raw	Vegetables and Vegetable Products	0
-169247	sałata rzymska	romaine lettuce|romaine	Lettuce, cos or romaine, raw	Vegetables and Vegetable Products	0
-169387	rukola	arugula|rocket	Arugula, raw	Vegetables and Vegetable Products	0
-170375	botwina|botwinka	beet greens	Beet greens, raw	Vegetables and Vegetable Products	0
-170076	szczaw	sorrel	Dock, raw	Vegetables and Vegetable Products	0
-170457	pomidor|pomidory|pomidor świeży	tomato|tomatoes|fresh tomatoes|ripe tomato|roma tomato	Tomatoes, red, ripe, raw, year round average	Vegetables and Vegetable Products	0
-170457	pomidorki koktajlowe|pomidorki cherry	cherry tomatoes|grape tomatoes	Tomatoes, red, ripe, raw, year round average	Vegetables and Vegetable Products	0
-168567	pomidory suszone	sun-dried tomatoes|sundried tomatoes|dried tomatoes	Tomatoes, sun-dried	Vegetables and Vegetable Products	0
-170051	pomidory w puszce|pomidory krojone|pomidory pelati	canned tomatoes|diced tomatoes|crushed tomatoes	Tomatoes, red, ripe, canned, packed in tomato juice	Vegetables and Vegetable Products	0
-170054	passata|przecier pomidorowy|sos pomidorowy	tomato puree|tomato sauce|passata	Tomato products, canned, sauce	Vegetables and Vegetable Products	0
-170459	koncentrat pomidorowy|koncentrat	tomato paste	Tomato products, canned, paste, without salt added (Includes foods for USDA's Food Distribution Program)	Vegetables and Vegetable Products	0
-170108	papryka czerwona|papryka	red bell pepper|red pepper|bell pepper|red capsicum	Peppers, sweet, red, raw	Vegetables and Vegetable Products	0
-169383	papryka żółta	yellow bell pepper|yellow pepper	Peppers, sweet, yellow, raw	Vegetables and Vegetable Products	0
-170427	papryka zielona	green bell pepper|green pepper	Peppers, sweet, green, raw	Vegetables and Vegetable Products	0
-170106	papryczka chili|chili świeże|papryczka	chili pepper|red chili|fresh chili|hot chili pepper	Peppers, hot chili, red, raw	Vegetables and Vegetable Products	0
-168576	jalapeño|papryczka jalapeño	jalapeno|jalapeño|jalapeno pepper	Peppers, jalapeno, raw	Vegetables and Vegetable Products	0
-168409	ogórek|ogórki|ogórek świeży|ogórek gruntowy	cucumber|cucumbers	Cucumber, with peel, raw	Vegetables and Vegetable Products	0
-168558	ogórek kiszony|ogórki kiszone	pickled cucumber|dill pickle|dill pickles|pickles	Pickles, cucumber, dill or kosher dill	Vegetables and Vegetable Products	0
-169378	ogórek konserwowy|korniszony|ogórki konserwowe	sweet pickle|gherkins|gherkin	Pickles, cucumber, sweet (includes bread and butter pickles)	Vegetables and Vegetable Products	0
-169291	cukinia	zucchini|courgette	Squash, summer, zucchini, includes skin, raw	Vegetables and Vegetable Products	0
-170487	kabaczek	summer squash|squash	Squash, summer, all varieties, raw	Vegetables and Vegetable Products	0
-169295	dynia|dynia hokkaido|dynia piżmowa	pumpkin|butternut squash|winter squash	Squash, winter, butternut, raw	Vegetables and Vegetable Products	0
-169228	bakłażan	eggplant|aubergine	Eggplant, raw	Vegetables and Vegetable Products	0
-169214	kukurydza|kukurydza w puszce|kukurydza konserwowa	corn|sweet corn|canned corn	Corn, sweet, yellow, canned, whole kernel, drained solids	Vegetables and Vegetable Products	0
-169998	kukurydza świeża|kolba kukurydzy	corn on the cob|fresh corn	Corn, sweet, yellow, raw	Vegetables and Vegetable Products	0
-170419	groszek zielony|groszek	green peas|peas	Peas, green, raw	Vegetables and Vegetable Products	0
-170016	groszek mrożony	frozen peas	Peas, green, frozen, unprepared (Includes foods for USDA's Food Distribution Program)	Vegetables and Vegetable Products	0
-169961	fasolka szparagowa|fasolka zielona	green beans|string beans	Beans, snap, green, raw	Vegetables and Vegetable Products	0
-168389	szparagi	asparagus	Asparagus, raw	Vegetables and Vegetable Products	0
-169251	pieczarki|pieczarka|grzyby	mushroom|mushrooms|white mushrooms|button mushrooms	Mushrooms, white, raw	Vegetables and Vegetable Products	0
-168580	boczniaki|boczniak	oyster mushrooms	Mushrooms, oyster, raw	Vegetables and Vegetable Products	0
-169242	borowiki|grzyby leśne	porcini|wild mushrooms	Mushrooms, shiitake, raw	Vegetables and Vegetable Products	0
-171705	awokado	avocado	Avocados, raw, all commercial varieties	Fruits and Fruit Juices	0
-169094	oliwki zielone|oliwki	olives|green olives|black olives	Olives, ripe, canned (small-extra large)	Fruits and Fruit Juices	0
-172233	koper|koperek	dill|fresh dill	Dill weed, fresh	Spices and Herbs	0
-170416	natka pietruszki|pietruszka natka|pietruszka zielona	parsley|fresh parsley|flat-leaf parsley	Parsley, fresh	Vegetables and Vegetable Products	0
-169997	kolendra świeża|kolendra liście|kolendra	cilantro|fresh cilantro|cilantro leaves|coriander leaves	Coriander (cilantro) leaves, raw	Vegetables and Vegetable Products	0
-172232	bazylia świeża|bazylia	basil|fresh basil|basil leaves	Basil, fresh	Spices and Herbs	0
-173475	mięta świeża|mięta	mint|fresh mint|spearmint	Spearmint, fresh	Spices and Herbs	0
-169231	imbir świeży|imbir korzeń|imbir	ginger|fresh ginger|ginger root	Ginger root, raw	Vegetables and Vegetable Products	0
-173472	chrzan	horseradish	Horseradish, prepared	Spices and Herbs	0
-168202	jabłko|jabłka	apple|apples	Apples, raw, golden delicious, with skin	Fruits and Fruit Juices	0
-169118	gruszka|gruszki	pear|pears	Pears, raw	Fruits and Fruit Juices	0
-173944	banan|banany	banana|bananas	Bananas, raw	Fruits and Fruit Juices	0
-169097	pomarańcza|pomarańcze	orange|oranges	Oranges, raw, all commercial varieties	Fruits and Fruit Juices	0
-169105	mandarynka|mandarynki	mandarin|tangerine|clementine	Tangerines, (mandarin oranges), raw	Fruits and Fruit Juices	0
-167746	cytryna|cytryny	lemon|lemons	Lemons, raw, without peel	Fruits and Fruit Juices	0
-167747	sok z cytryny	lemon juice	Lemon juice, raw	Fruits and Fruit Juices	0
-168155	limonka|limonki	lime|limes	Limes, raw	Fruits and Fruit Juices	0
-168156	sok z limonki	lime juice	Lime juice, raw	Fruits and Fruit Juices	0
-173033	grejpfrut	grapefruit	Grapefruit, raw, pink and red and white, all areas	Fruits and Fruit Juices	0
-167762	truskawki|truskawka	strawberry|strawberries	Strawberries, raw	Fruits and Fruit Juices	0
-167755	maliny|malina	raspberry|raspberries	Raspberries, raw	Fruits and Fruit Juices	0
-171711	borówki|borówka amerykańska|jagody	blueberry|blueberries	Blueberries, raw	Fruits and Fruit Juices	0
-173946	jeżyny|jeżyna	blackberry|blackberries	Blackberries, raw	Fruits and Fruit Juices	0
-173963	porzeczki czerwone|porzeczka	currants|red currants	Currants, european black, raw	Fruits and Fruit Juices	0
-173954	wiśnie|wiśnia	sour cherries|tart cherries	Cherries, sour, red, raw	Fruits and Fruit Juices	0
-171719	czereśnie|czereśnia	sweet cherries|cherries	Cherries, sweet, raw	Fruits and Fruit Juices	0
-169949	śliwki|śliwka	plum|plums	Plums, raw	Fruits and Fruit Juices	0
-169928	brzoskwinia|brzoskwinie	peach|peaches	Peaches, yellow, raw	Fruits and Fruit Juices	0
-169914	nektarynka|nektarynki	nectarine|nectarines	Nectarines, raw	Fruits and Fruit Juices	0
-171697	morele|morela	apricot|apricots	Apricots, raw	Fruits and Fruit Juices	0
-173941	morele suszone	dried apricots	Apricots, dried, sulfured, uncooked	Fruits and Fruit Juices	0
-174683	winogrona|winogrono	grapes|grape	Grapes, red or green (European type, such as Thompson seedless), raw	Fruits and Fruit Juices	0
-167765	arbuz	watermelon	Watermelon, raw	Fruits and Fruit Juices	0
-169092	melon	melon|cantaloupe	Melons, cantaloupe, raw	Fruits and Fruit Juices	0
-169124	ananas	pineapple	Pineapple, raw, all varieties	Fruits and Fruit Juices	0
-169910	mango	mango	Mangos, raw	Fruits and Fruit Juices	0
-168153	kiwi	kiwi|kiwifruit	Kiwifruit, green, raw	Fruits and Fruit Juices	0
-169134	granat	pomegranate	Pomegranates, raw	Fruits and Fruit Juices	0
-174665	figi suszone	dried figs	Figs, dried, uncooked	Fruits and Fruit Juices	0
-173021	figi świeże|figi	figs|fresh figs	Figs, raw	Fruits and Fruit Juices	0
-171726	daktyle|daktyle suszone	dates|medjool dates|dried dates	Dates, deglet noor	Fruits and Fruit Juices	0
-168164	rodzynki|rodzynki suszone	raisins	Raisins, golden, seedless	Fruits and Fruit Juices	0
-168162	śliwki suszone|suszone śliwki	prunes|dried plums	Plums, dried (prunes), uncooked	Fruits and Fruit Juices	0
-171723	żurawina suszona|żurawina	dried cranberries|cranberries|craisins	Cranberries, dried, sweetened (Includes foods for USDA's Food Distribution Program)	Fruits and Fruit Juices	0
-171722	żurawina świeża	fresh cranberries	Cranberries, raw	Fruits and Fruit Juices	0
-167758	rabarbar	rhubarb	Rhubarb, raw	Fruits and Fruit Juices	0
-169098	sok pomarańczowy	orange juice	Orange juice, raw (Includes foods for USDA's Food Distribution Program)	Fruits and Fruit Juices	0
-173933	sok jabłkowy	apple juice	Apple juice, canned or bottled, unsweetened, without added ascorbic acid	Fruits and Fruit Juices	0
-168586	kokos wiórki|wiórki kokosowe	shredded coconut|desiccated coconut|coconut flakes	Nuts, coconut meat, dried (desiccated), sweetened, shredded	Nut and Seed Products	0
-170173	mleko kokosowe|mleczko kokosowe	coconut milk	Nuts, coconut milk, canned (liquid expressed from grated meat and water)	Nut and Seed Products	0
-168894	mąka pszenna|mąka|mąka tortowa|mąka krupczatka|mąka wrocławska	flour|wheat flour|all-purpose flour|plain flour|all purpose flour	Wheat flour, white, all-purpose, enriched, bleached	Cereal Grains and Pasta	0
-168944	mąka pełnoziarnista|mąka razowa	whole wheat flour|wholemeal flour	Wheat flour, whole-grain, soft wheat	Cereal Grains and Pasta	0
-168886	mąka żytnia	rye flour	Rye flour, medium	Cereal Grains and Pasta	0
-169697	mąka kukurydziana	corn flour|cornmeal	Cornmeal, whole-grain, yellow	Cereal Grains and Pasta	0
-169698	skrobia kukurydziana|mąka kukurydziana skrobia	cornstarch|corn starch	Cornstarch	Cereal Grains and Pasta	0
-169714	mąka ryżowa	rice flour	Rice flour, white, unenriched	Cereal Grains and Pasta	0
-170567	mąka migdałowa	almond flour|almond meal	Nuts, almonds	Nut and Seed Products	0
-168586	mąka kokosowa	coconut flour	Nuts, coconut meat, dried (desiccated), sweetened, shredded	Nut and Seed Products	0
-170687	mąka gryczana	buckwheat flour	Buckwheat flour, whole-groat	Cereal Grains and Pasta	0
-169745	mąka orkiszowa	spelt flour	Spelt, uncooked	Cereal Grains and Pasta	0
-168877	ryż biały|ryż|ryż długoziarnisty|ryż jaśminowy|ryż basmati	white rice|rice|long grain rice|jasmine rice|basmati rice|uncooked rice	Rice, white, long-grain, regular, raw, enriched	Cereal Grains and Pasta	0
-169703	ryż brązowy|ryż pełnoziarnisty	brown rice	Rice, brown, long-grain, raw (Includes foods for USDA's Food Distribution Program)	Cereal Grains and Pasta	0
-168881	ryż do sushi|ryż okrągłoziarnisty	sushi rice|short grain rice|arborio rice	Rice, white, short-grain, enriched, uncooked	Cereal Grains and Pasta	0
-168878	ryż ugotowany	cooked rice	Rice, white, long-grain, regular, enriched, cooked	Cereal Grains and Pasta	0
-170685	kasza gryczana|kasza gryczana niepalona|kasza gryczana palona	buckwheat groats|buckwheat	Buckwheat groats, roasted, dry	Cereal Grains and Pasta	0
-169702	kasza jaglana|jaglanka	millet|millet groats	Millet, raw	Cereal Grains and Pasta	0
-170284	kasza jęczmienna|kasza pęczak|pęczak|kasza perłowa	pearl barley|barley	Barley, pearled, raw	Cereal Grains and Pasta	0
-169715	kasza manna|manna	semolina|cream of wheat	Semolina, enriched	Cereal Grains and Pasta	0
-169699	kasza kuskus|kuskus	couscous	Couscous, dry	Cereal Grains and Pasta	0
-170688	kasza bulgur|bulgur	bulgur	Bulgur, dry	Cereal Grains and Pasta	0
-168874	komosa ryżowa|quinoa	quinoa	Quinoa, uncooked	Cereal Grains and Pasta	0
-173904	płatki owsiane|płatki owsiane górskie|płatki owsiane błyskawiczne	rolled oats|oats|oatmeal|old-fashioned oats|quick oats	Cereals, oats, regular and quick, not fortified, dry	Breakfast Cereals	0
-168872	otręby owsiane	oat bran	Oat bran, raw	Cereal Grains and Pasta	0
-169722	otręby pszenne	wheat bran	Wheat bran, crude	Cereal Grains and Pasta	0
-174648	płatki kukurydziane	corn flakes|cornflakes	Cereals ready-to-eat, RALSTON Corn Flakes	Breakfast Cereals	0
-171646	musli	muesli|granola	Cereals ready-to-eat, granola, homemade	Breakfast Cereals	0
-169736	makaron|makaron pszenny|makaron spaghetti|spaghetti|makaron penne|penne|makaron świderki|makaron rurki	pasta|spaghetti|penne|dry pasta|uncooked pasta|macaroni	Pasta, dry, enriched	Cereal Grains and Pasta	0
-169731	makaron jajeczny|makaron nitki|makaron wstążki|tagliatelle	egg noodles|noodles|tagliatelle	Noodles, egg, dry, enriched	Cereal Grains and Pasta	0
-168915	makaron pełnoziarnisty|makaron razowy	whole wheat pasta	Pasta, whole grain, 51% whole wheat, remaining unenriched semolina, dry	Cereal Grains and Pasta	0
-169742	makaron ryżowy	rice noodles	Rice noodles, dry	Cereal Grains and Pasta	0
-169737	makaron ugotowany	cooked pasta	Pasta, cooked, enriched, without added salt	Cereal Grains and Pasta	0
-174928	bułka tarta|tarta bułka|panko	breadcrumbs|bread crumbs|panko	Bread, crumbs, dry, grated, plain	Baked Products	0
-174925	chleb pszenny|chleb biały|chleb	white bread|bread	Bread, white, commercially prepared, toasted	Baked Products	0
-172688	chleb razowy|chleb żytni|chleb pełnoziarnisty	whole wheat bread|rye bread|wholemeal bread	Bread, whole-wheat, commercially prepared	Baked Products	0
-172793	bułka pszenna|bułka|bułki	bun|bread roll|roll|dinner roll	Rolls, dinner, plain, commercially prepared (includes brown-and-serve)	Baked Products	0
-172675	bagietka	baguette|french bread	Bread, french or vienna (includes sourdough)	Baked Products	0
-175037	tortilla|tortille|placki tortilla	tortilla|flour tortilla|tortillas	Tortillas, ready-to-bake or -fry, flour, refrigerated	Baked Products	0
-174925	chleb tostowy|tosty	toast bread|sandwich bread	Bread, white, commercially prepared, toasted	Baked Products	0
-174915	pita	pita bread|pita	Bread, pita, white, enriched	Baked Products	0
-174950	herbatniki|biszkopty	cookies|biscuits|ladyfingers	Cookies, butter, commercially prepared, enriched	Baked Products	0
-172790	ciasto francuskie	puff pastry	Puff pastry, frozen, ready-to-bake	Baked Products	0
-172754	ciasto drożdżowe	yeast dough	Danish pastry, cheese	Baked Products	0
-175202	fasola biała|fasola jaś|fasola	white beans|navy beans|cannellini beans|beans	Beans, white, mature seeds, raw	Legumes and Legume Products	0
-173744	fasola czerwona|fasola czerwona w puszce	kidney beans|red kidney beans	Beans, kidney, red, mature seeds, raw	Legumes and Legume Products	0
-173734	fasola czarna	black beans	Beans, black, mature seeds, raw	Legumes and Legume Products	0
-175199	fasola pinto	pinto beans	Beans, pinto, mature seeds, raw (Includes foods for USDA's Food Distribution Program)	Legumes and Legume Products	0
-175182	fasola w puszce|fasola konserwowa	canned beans	Beans, baked, canned, plain or vegetarian	Legumes and Legume Products	0
-173756	ciecierzyca|cieciorka|ciecierzyca w puszce	chickpeas|garbanzo beans|garbanzo	Chickpeas (garbanzo beans, bengal gram), mature seeds, raw	Legumes and Legume Products	0
-172420	soczewica zielona|soczewica brązowa|soczewica	lentils|green lentils|brown lentils	Lentils, raw	Legumes and Legume Products	0
-174284	soczewica czerwona	red lentils	Lentils, pink or red, raw	Legumes and Legume Products	0
-172428	groch|groch łuskany	split peas|dried peas	Peas, green, split, mature seeds, raw	Legumes and Legume Products	0
-175205	bób	broad beans|fava beans	Broadbeans (fava beans), mature seeds, raw	Legumes and Legume Products	0
-174270	soja|nasiona soi	soybeans	Soybeans, mature seeds, raw	Legumes and Legume Products	0
-172475	tofu	tofu	Tofu, raw, firm, prepared with calcium sulfate	Legumes and Legume Products	0
-172446	mleko sojowe|napój sojowy	soy milk|soymilk	Soymilk, original and vanilla, unfortified	Legumes and Legume Products	0
-174277	sos sojowy	soy sauce	Soy sauce made from soy and wheat (shoyu)	Legumes and Legume Products	0
-174289	hummus	hummus	Hummus, commercial	Legumes and Legume Products	0
-174266	masło orzechowe|masło orzechowe kremowe	peanut butter|smooth peanut butter	Peanut butter, smooth style, with salt (Includes foods for USDA's Food Distribution Program)	Legumes and Legume Products	0
-172430	orzeszki ziemne|orzeszki arachidowe|arachidy	peanuts|roasted peanuts	Peanuts, all types, raw	Legumes and Legume Products	0
-170187	orzechy włoskie|orzech włoski	walnuts|walnut	Nuts, walnuts, english	Nut and Seed Products	0
-170567	migdały|migdały całe|płatki migdałowe	almonds|sliced almonds|whole almonds	Nuts, almonds	Nut and Seed Products	0
-170581	orzechy laskowe|orzech laskowy	hazelnuts|filberts	Nuts, hazelnuts or filberts	Nut and Seed Products	0
-170162	orzechy nerkowca|nerkowce	cashews|cashew nuts	Nuts, cashew nuts, raw	Nut and Seed Products	0
-170184	pistacje	pistachios	Nuts, pistachio nuts, raw	Nut and Seed Products	0
-170182	orzechy pekan|pekan	pecans	Nuts, pecans	Nut and Seed Products	0
-170569	orzechy brazylijskie	brazil nuts	Nuts, brazilnuts, dried, unblanched	Nut and Seed Products	0
-170178	orzechy makadamia|makadamia	macadamia nuts|macadamias	Nuts, macadamia nuts, raw	Nut and Seed Products	0
-170562	pestki słonecznika|słonecznik|nasiona słonecznika	sunflower seeds	Seeds, sunflower seed kernels, dried	Nut and Seed Products	0
-170556	pestki dyni|pestki z dyni	pumpkin seeds|pepitas	Seeds, pumpkin and squash seed kernels, dried	Nut and Seed Products	0
-170150	sezam|nasiona sezamu|ziarna sezamu	sesame seeds|sesame	Seeds, sesame seeds, whole, dried	Nut and Seed Products	0
-169414	siemię lniane|len|nasiona lnu	flaxseed|flax seeds|linseed	Seeds, flaxseed	Nut and Seed Products	0
-170554	chia|nasiona chia	chia seeds|chia	Seeds, chia seeds, dried	Nut and Seed Products	0
-171330	mak|mak niebieski	poppy seeds|poppy seed	Spices, poppy seed	Spices and Herbs	0
-170189	tahini|pasta sezamowa	tahini|sesame paste	Seeds, sesame butter, tahini, from roasted and toasted kernels (most common type)	Nut and Seed Products	0
-169655	cukier|cukier biały|cukier kryształ|cukier kryształ biały|cukier zwykły	sugar|granulated sugar|white sugar|caster sugar|superfine sugar	Sugars, granulated	Sweets	0
-169656	cukier puder|cukier pudru	powdered sugar|confectioners sugar|confectioners' sugar|icing sugar	Sugars, powdered	Sweets	0
-168833	cukier brązowy|cukier trzcinowy	brown sugar|light brown sugar|dark brown sugar|packed brown sugar	Sugars, brown	Sweets	0
-169640	miód|miód pszczeli	honey	Honey	Sweets	0
-169661	syrop klonowy	maple syrup	Syrups, maple	Sweets	0
-168837	syrop glukozowy|syrop kukurydziany	corn syrup|light corn syrup	Syrups, corn, light	Sweets	0
-168820	melasa	molasses	Molasses	Sweets	0
-169641	dżem|dżem truskawkowy|konfitura	jam|strawberry jam|jelly|preserves	Jams and preserves	Sweets	0
-169641	powidła śliwkowe|powidła	plum jam	Jams and preserves	Sweets	0
-168000	nutella|krem czekoladowo-orzechowy	chocolate hazelnut spread|nutella	Chocolate-flavored hazelnut spread	Sweets	0
-170273	czekolada gorzka|czekolada ciemna	dark chocolate|bittersweet chocolate|semisweet chocolate	Chocolate, dark, 70-85% cacao solids	Sweets	0
-167587	czekolada mleczna	milk chocolate	Candies, milk chocolate	Sweets	0
-167571	czekolada biała	white chocolate	Candies, white chocolate	Sweets	0
-167976	kropelki czekoladowe|chipsy czekoladowe|czekolada do pieczenia	chocolate chips|semi-sweet chocolate chips|semisweet chocolate chips|chocolate chunks	Candies, semisweet chocolate	Sweets	0
-169593	kakao|kakao ciemne|kakao naturalne|kakao w proszku	cocoa|cocoa powder|unsweetened cocoa|unsweetened cocoa powder|cacao powder	Cocoa, dry powder, unsweetened	Sweets	0
-169599	galaretka|żelatyna	gelatin|jello|gelatin dessert	Gelatins, dry powder, unsweetened	Sweets	0
-169609	budyń waniliowy|budyń	pudding|vanilla pudding	Puddings, vanilla, dry mix, regular	Sweets	0
-167989	cukierki|żelki	candy|gummy candy|gummy bears	Candies, gumdrops, starch jelly pieces	Sweets	0
-174973	wafle|wafelki	wafers	Cookies, vanilla wafers, lower fat	Baked Products	0
-174950	ciastka maślane|ciasteczka	butter cookies|cookies	Cookies, butter, commercially prepared, enriched	Baked Products	0
-169677	chipsy ziemniaczane|chipsy	potato chips|chips	Snacks, potato chips, plain, salted	Snacks	0
-167959	popcorn|prażona kukurydza	popcorn|popped corn	Snacks, popcorn, air-popped	Snacks	0
-167555	paluszki|precle	pretzels|breadsticks	Snacks, pretzels, hard, plain, salted	Snacks	0
-173468	sól|sól kuchenna|sól morska|sól jodowana|sól kamienna|sól himalajska	salt|table salt|kosher salt|sea salt|coarse salt|fine salt	Salt, table	Spices and Herbs	0
-170931	pieprz czarny|pieprz czarny mielony|pieprz mielony|pieprz	black pepper|pepper|ground pepper|ground black pepper|coarse black pepper|freshly ground black pepper	Spices, pepper, black	Spices and Herbs	0
-170933	pieprz biały	white pepper	Spices, pepper, white	Spices and Herbs	0
-171329	papryka słodka|papryka słodka mielona|papryka mielona|papryka w proszku	paprika|sweet paprika|smoked paprika	Spices, paprika	Spices and Herbs	0
-170932	papryka ostra|chilli w proszku|chili w proszku|papryczka chili mielona|płatki chili|chilli	chili powder|cayenne|cayenne pepper|red pepper flakes|crushed red pepper	Spices, pepper, red or cayenne	Spices and Herbs	0
-171320	cynamon|cynamon mielony	cinnamon|ground cinnamon	Spices, cinnamon, ground	Spices and Herbs	0
-170923	kmin rzymski|kumin|kmin	cumin|ground cumin|cumin seeds	Spices, cumin seed	Spices and Herbs	0
-170918	kminek	caraway|caraway seeds	Spices, caraway seed	Spices and Herbs	0
-172231	kurkuma	turmeric|ground turmeric	Spices, turmeric, ground	Spices and Herbs	0
-170924	curry|przyprawa curry|curry w proszku	curry powder|curry	Spices, curry powder	Spices and Herbs	0
-171328	oregano|oregano suszone	oregano|dried oregano	Spices, oregano, dried	Spices and Herbs	0
-171317	bazylia suszona	dried basil	Spices, basil, dried	Spices and Herbs	0
-170938	tymianek|tymianek suszony	thyme|dried thyme|fresh thyme	Spices, thyme, dried	Spices and Herbs	0
-171333	rozmaryn	rosemary|dried rosemary|fresh rosemary	Spices, rosemary, dried	Spices and Herbs	0
-170928	majeranek	marjoram	Spices, marjoram, dried	Spices and Herbs	0
-170917	liście laurowe|liść laurowy	bay leaf|bay leaves	Spices, bay leaf	Spices and Herbs	0
-171315	ziele angielskie	allspice|ground allspice|whole allspice	Spices, allspice, ground	Spices and Herbs	0
-171321	goździki|goździk	cloves|ground cloves|whole cloves	Spices, cloves, ground	Spices and Herbs	0
-171326	gałka muszkatołowa	nutmeg|ground nutmeg	Spices, nutmeg, ground	Spices and Herbs	0
-170919	kardamon	cardamom	Spices, cardamom	Spices and Herbs	0
-170926	imbir mielony|imbir w proszku	ground ginger|dried ginger	Spices, ginger, ground	Spices and Herbs	0
-171325	czosnek granulowany|czosnek w proszku|granulowany czosnek	garlic powder|granulated garlic	Spices, garlic powder	Spices and Herbs	0
-171327	cebula w proszku|cebula granulowana	onion powder|granulated onion	Spices, onion powder	Spices and Herbs	0
-170934	szafran	saffron	Spices, saffron	Spices and Herbs	0
-173471	wanilia|aromat waniliowy|ekstrakt waniliowy|esencja waniliowa|laska wanilii	vanilla|vanilla extract|vanilla essence|pure vanilla extract	Vanilla extract	Spices and Herbs	0
-172234	musztarda|musztarda sarepska|musztarda dijon	mustard|dijon mustard|yellow mustard	Mustard, prepared, yellow	Spices and Herbs	0
-170929	nasiona gorczycy|gorczyca	mustard seeds	Spices, mustard seed, ground	Spices and Herbs	0
-172803	proszek do pieczenia	baking powder	Leavening agents, baking powder, double-acting, sodium aluminum sulfate	Baked Products	0
-175040	soda oczyszczona|soda	baking soda|bicarbonate of soda	Leavening agents, baking soda	Baked Products	0
-175042	drożdże świeże|drożdże	fresh yeast|yeast|compressed yeast	Leavening agents, yeast, baker's, compressed	Baked Products	0
-175043	drożdże suszone|drożdże instant	active dry yeast|dry yeast|instant yeast	Leavening agents, yeast, baker's, active dry	Baked Products	0
-172237	ocet|ocet spirytusowy|ocet jabłkowy|ocet winny	vinegar|white vinegar|apple cider vinegar|wine vinegar|red wine vinegar	Vinegar, distilled	Spices and Herbs	0
-172241	ocet balsamiczny	balsamic vinegar	Vinegar, balsamic	Spices and Herbs	0
-168556	ketchup|keczup	ketchup|catsup|tomato ketchup	Catsup	Vegetables and Vegetable Products	0
-174277	sos sojowy jasny	light soy sauce	Soy sauce made from soy and wheat (shoyu)	Legumes and Legume Products	0
-174531	sos rybny	fish sauce	Sauce, fish, ready-to-serve	Soups, Sauces, and Gravies	0
-171610	sos worcestershire|worcestershire	worcestershire sauce	Sauce, worcestershire	Soups, Sauces, and Gravies	0
-171186	sos tabasco|tabasco	hot sauce|tabasco	Sauce, hot chile, sriracha	Soups, Sauces, and Gravies	0
-171579	pesto	pesto	Sauce, pesto, ready-to-serve, refrigerated	Soups, Sauces, and Gravies	0
-174523	sos barbecue|barbecue	barbecue sauce|bbq sauce	Sauce, barbecue	Soups, Sauces, and Gravies	0
-174536	bulion drobiowy|rosół|bulion	chicken broth|chicken stock|broth|stock	Soup, chicken broth, ready-to-serve	Soups, Sauces, and Gravies	0
-171548	bulion wołowy	beef broth|beef stock	Soup, beef broth bouillon and consomme, canned, condensed	Soups, Sauces, and Gravies	0
-171153	bulion warzywny	vegetable broth|vegetable stock	Soup, minestrone, canned, condensed	Soups, Sauces, and Gravies	0
-171563	kostka rosołowa|kostka bulionowa	bouillon cube|stock cube	Soup, chicken broth cubes, dry	Soups, Sauces, and Gravies	0
-173647	woda|woda mineralna|woda kranowa	water|cold water|warm water|hot water|boiling water	Beverages, water, tap, drinking	Beverages	0
-171890	kawa|kawa czarna|kawa parzona|kawa rozpuszczalna	coffee|brewed coffee|black coffee|instant coffee	Beverages, coffee, brewed, prepared with tap water	Beverages	0
-173227	herbata|herbata czarna|herbata zielona	tea|black tea|green tea	Beverages, tea, black, brewed, prepared with tap water	Beverages	0
-173190	wino białe|wino czerwone|wino	wine|white wine|red wine|dry white wine|dry red wine	Alcoholic beverage, wine, table, red	Beverages	0
-168746	piwo	beer|lager	Alcoholic beverage, beer, regular, all	Beverages	0
-174815	wódka|rum|whisky|koniak|brandy	vodka|rum|whiskey|cognac|brandy	Alcoholic beverage, distilled, all (gin, rum, vodka, whiskey) 80 proof	Beverages	0
-174852	cola|napój gazowany	cola|soda|soft drink	Beverages, carbonated, cola, regular	Beverages	0
-174832	mleko migdałowe|napój migdałowy	almond milk	Beverages, almond milk, unsweetened, shelf stable	Beverages	0
+# Slownik skladnikow PL/EN -> pozycja USDA SR Legacy. Zbudowany tools/build_ingredient_dict.py z propozycji i skontrolowany kodem (kategoria, kcal vs makro, kwalifikatory aliasow, jeden alias = jedna pozycja). Liczby nie sa tu przechowywane: tylko wskazanie pozycji (fdc_id).
+#cols	fdc_id	pl	en	opis_usda	kategoria	relaxed	choose
+171265	mleko|mleko krowie|mleko 3,2%|mleko pełnotłuste	whole milk|milk whole|milk	Milk, whole, 3.25% milkfat, with added vitamin D	Dairy and Egg Products	0	0
+171267	mleko 2%|mleko półtłuste	2% milk|reduced fat milk	Milk, reduced fat, fluid, 2% milkfat, with added vitamin A and vitamin D	Dairy and Egg Products	0	0
+169868	mleko chude|mleko 0,5%	skim milk|nonfat milk	Milk, fluid, nonfat, calcium fortified (fat free or skim)	Dairy and Egg Products	0	0
+170876	mleko w proszku	powdered milk|dry milk|milk powder	Milk, dry, whole, with added vitamin D	Dairy and Egg Products	0	0
+172194	mleko zagęszczone	evaporated milk	Milk, canned, evaporated, with added vitamin A	Dairy and Egg Products	0	0
+171275	mleko skondensowane słodzone	sweetened condensed milk|condensed milk	Milk, canned, condensed, sweetened	Dairy and Egg Products	0	0
+170874	maślanka	buttermilk	Milk, buttermilk, fluid, cultured, lowfat	Dairy and Egg Products	0	0
+170859	śmietanka 30%|śmietanka 36%|śmietana kremówka|śmietanka kremówka|śmietanka do ubijania	heavy cream|heavy whipping cream|whipping cream	Cream, fluid, heavy whipping	Dairy and Egg Products	0	0
+170857	śmietanka 18%|śmietanka do kawy	light cream|half and half|single cream	Cream, fluid, light (coffee cream or table cream)	Dairy and Egg Products	0	0
+171257	śmietana kwaśna|śmietana 18%|śmietana 12%	sour cream	Cream, sour, cultured	Dairy and Egg Products	0	0
+171284	jogurt naturalny|jogurt	plain yogurt|yogurt|natural yogurt	Yogurt, plain, whole milk	Dairy and Egg Products	0	0
+170903	jogurt grecki	greek yogurt	Yogurt, Greek, plain, lowfat	Dairy and Egg Products	0	0
+170886	kefir	kefir	Yogurt, plain, low fat	Dairy and Egg Products	0	0
+173410	masło|masło extra	butter|salted butter	Butter, salted	Dairy and Egg Products	0	0
+173430	masło niesolone	unsalted butter|sweet butter|butter without salt	Butter, without salt	Dairy and Egg Products	0	0
+173412	masło klarowane	ghee|clarified butter	Butter oil, anhydrous	Dairy and Egg Products	0	0
+171241	ser żółty|ser gouda|ser edam	gouda cheese|edam cheese|yellow cheese	Cheese, gouda	Dairy and Egg Products	0	0
+170899	ser cheddar	cheddar|cheddar cheese|shredded cheddar cheese	Cheese, cheddar, sharp, sliced	Dairy and Egg Products	0	0
+170845	ser mozzarella|mozzarella	mozzarella|mozzarella cheese	Cheese, mozzarella, whole milk	Dairy and Egg Products	0	0
+170848	ser parmezan|parmezan	parmesan|parmesan cheese|grated parmesan	Cheese, parmesan, hard	Dairy and Egg Products	0	0
+173420	ser feta|feta	feta|feta cheese	Cheese, feta	Dairy and Egg Products	0	0
+172175	ser pleśniowy|gorgonzola	blue cheese|gorgonzola	Cheese, blue	Dairy and Egg Products	0	0
+172178	ser camembert|camembert	camembert	Cheese, camembert	Dairy and Egg Products	0	0
+172177	ser brie|brie	brie	Cheese, brie	Dairy and Egg Products	0	0
+170851	ser ricotta|ricotta	ricotta|ricotta cheese	Cheese, ricotta, whole milk	Dairy and Egg Products	0	0
+173418	mascarpone	mascarpone	Cheese, cream	Dairy and Egg Products	0	1
+173418	serek śmietankowy|serek kremowy|serek twarogowy	cream cheese	Cheese, cream	Dairy and Egg Products	0	0
+172179	twaróg|twaróg półtłusty|ser biały	cottage cheese|farmer cheese|quark	Cheese, cottage, creamed, large or small curd	Dairy and Egg Products	0	0
+171287	jajko|jajka|jajko kurze|jajko całe	egg|eggs|large egg|whole egg|egg whole	Egg, whole, raw, fresh	Dairy and Egg Products	0	0
+172183	białko jaja|białka jaj|białko jajka	egg white|egg whites	Egg, white, raw, fresh	Dairy and Egg Products	0	0
+172184	żółtko|żółtka|żółtko jaja	egg yolk|egg yolks	Egg, yolk, raw, fresh	Dairy and Egg Products	0	0
+173424	jajko na twardo|jajka ugotowane	hard boiled egg|hard-boiled eggs	Egg, whole, cooked, hard-boiled	Dairy and Egg Products	0	0
+172336	olej rzepakowy|olej	canola oil|rapeseed oil|vegetable oil	Oil, canola	Fats and Oils	0	0
+171025	olej słonecznikowy	sunflower oil	Oil, sunflower, linoleic, (approx. 65%)	Fats and Oils	0	0
+171412	olej kokosowy	coconut oil	Oil, coconut	Fats and Oils	0	0
+171016	olej sezamowy	sesame oil	Oil, sesame, salad or cooking	Fats and Oils	0	0
+167702	olej lniany	flaxseed oil|linseed oil	Oil, flaxseed, cold pressed	Fats and Oils	0	0
+171413	oliwa z oliwek|oliwa|oliwa extra virgin	olive oil|extra virgin olive oil|extra-virgin olive oil|evoo	Oil, olive, salad or cooking	Fats and Oils	0	0
+171401	smalec	lard	Lard	Fats and Oils	0	0
+171018	margaryna	margarine	Margarine, regular, hard, soybean (hydrogenated)	Fats and Oils	0	0
+171009	majonez	mayonnaise|mayo	Salad dressing, mayonnaise, regular	Fats and Oils	0	0
+171077	pierś z kurczaka|filet z kurczaka|pierś kurczaka	chicken breast|boneless skinless chicken breast	Chicken, broiler or fryers, breast, skinless, boneless, meat only, raw	Poultry Products	0	1
+171474	pierś z kurczaka|filet z kurczaka|pierś kurczaka	chicken breast|boneless skinless chicken breast	Chicken, broilers or fryers, breast, meat and skin, raw	Poultry Products	0	1
+173627	udko z kurczaka|udo z kurczaka|udka z kurczaka	chicken thigh|chicken thighs|chicken drumstick	Chicken, broilers or fryers, dark meat, thigh, meat only, raw	Poultry Products	0	0
+172390	skrzydełka z kurczaka|skrzydełka	chicken wings	Chicken, broilers or fryers, wing, meat and skin, raw	Poultry Products	0	0
+171447	kurczak cały	whole chicken	Chicken, broilers or fryers, meat and skin, raw	Poultry Products	0	0
+171077	kurczak	chicken	Chicken, broiler or fryers, breast, skinless, boneless, meat only, raw	Poultry Products	0	1
+173627	kurczak	chicken	Chicken, broilers or fryers, dark meat, thigh, meat only, raw	Poultry Products	0	1
+171447	kurczak	chicken	Chicken, broilers or fryers, meat and skin, raw	Poultry Products	0	1
+171098	pierś z indyka|indyk	turkey breast|turkey	Turkey, whole, breast, meat only, raw	Poultry Products	0	0
+171505	mięso mielone z indyka	ground turkey	Turkey, Ground, raw	Poultry Products	0	0
+172408	kaczka	duck	Duck, domesticated, meat and skin, raw	Poultry Products	0	0
+171796	mięso mielone wołowe|wołowina mielona|mielona wołowina	ground beef|minced beef	Beef, ground, 85% lean meat / 15% fat, raw (Includes foods for USDA's Food Distribution Program)	Beef Products	0	0
+171768	polędwica wołowa|polędwica	beef tenderloin|filet mignon	Beef, loin, tenderloin steak, boneless, separable lean only, trimmed to 0" fat, choice, raw	Beef Products	0	0
+168621	antrykot|rostbef	ribeye|ribeye steak|rib eye steak	Beef, rib eye, small end (ribs 10-12), separable lean only, trimmed to 0" fat, select, raw	Beef Products	0	0
+171758	udziec wołowy|wołowina gulaszowa|wołowina	stew beef|beef round	Beef, round, top round steak, boneless, separable lean only, trimmed to 0" fat, choice, raw	Beef Products	0	0
+168668	łopatka wołowa|karkówka wołowa	chuck roast|beef chuck|chuck steak	Beef, chuck, arm pot roast, separable lean and fat, trimmed to 1/8" fat, choice, raw	Beef Products	0	0
+173128	mostek wołowy	beef brisket|brisket	Beef, brisket, flat half, separable lean and fat, trimmed to 1/8" fat, choice, raw	Beef Products	0	0
+170783	żeberka wołowe	beef short ribs|short ribs	Beef, chuck, short ribs, boneless, separable lean only, trimmed to 0" fat, choice, raw	Beef Products	0	0
+167818	schab|schab wieprzowy|schab surowy	pork loin	Pork, fresh, loin, whole, separable lean and fat, raw	Pork Products	0	0
+167843	karkówka|karczek|karkówka wieprzowa	pork shoulder|pork neck|pork butt	Pork, fresh, shoulder, whole, separable lean and fat, raw	Pork Products	0	0
+168222	szynka wieprzowa|szynka surowa|udziec wieprzowy	pork leg|fresh ham	Pork, fresh, leg (ham), whole, separable lean and fat, raw	Pork Products	0	0
+168312	polędwiczka wieprzowa|polędwiczki	pork tenderloin	Pork, fresh, loin, tenderloin, separable lean and fat, raw	Pork Products	0	0
+167902	mięso mielone wieprzowe|wieprzowina mielona|mielona wieprzowina	ground pork	Pork, fresh, ground, raw	Pork Products	0	0
+167853	żeberka wieprzowe|żeberka	pork ribs|spareribs|spare ribs	Pork, fresh, spareribs, separable lean and fat, raw	Pork Products	0	0
+167812	boczek surowy|boczek wieprzowy	pork belly	Pork, fresh, belly, raw	Pork Products	0	0
+168277	boczek wędzony|bekon|boczek	bacon|smoked bacon	Pork, cured, bacon, unprepared	Pork Products	0	1
+168322	boczek wędzony|bekon|boczek	bacon|smoked bacon	Pork, cured, bacon, pre-sliced, cooked, pan-fried	Pork Products	0	1
+173864	szynka	ham|deli ham	Ham, sliced, regular (approximately 11% fat)	Sausages and Luncheon Meats	0	0
+174577	kiełbasa|kiełbasa wieprzowa	sausage|pork sausage|kielbasa	Polish sausage, pork	Sausages and Luncheon Meats	0	0
+172954	kabanosy|kiełbasa wędzona	smoked sausage|polish sausage	Sausage, Polish, pork and beef, smoked	Sausages and Luncheon Meats	0	0
+173862	parówki|parówka	hot dog|hot dogs|frankfurter|wiener	Frankfurter, beef, unheated	Sausages and Luncheon Meats	0	0
+174582	salami	salami	Salami, dry or hard, pork, beef	Sausages and Luncheon Meats	0	0
+174575	pepperoni	pepperoni	Pepperoni, beef and pork, sliced	Sausages and Luncheon Meats	0	0
+171060	wątróbka drobiowa|wątróbka z kurczaka	chicken liver	Chicken, liver, all classes, raw	Poultry Products	0	0
+169451	wątróbka wołowa	beef liver	Beef, variety meats and by-products, liver, raw	Beef Products	0	0
+175269	cielęcina	veal	Veal, leg (top round), separable lean only, raw	Lamb, Veal, and Game Products	0	0
+172508	jagnięcina|udziec jagnięcy	lamb|leg of lamb	Lamb, cubed for stew or kabob (leg and shoulder), separable lean only, trimmed to 1/4" fat, raw	Lamb, Veal, and Game Products	0	0
+174370	mięso mielone jagnięce	ground lamb	Lamb, ground, raw	Lamb, Veal, and Game Products	0	0
+173855	dziczyzna|jeleń	venison|deer	Game meat, deer, raw	Lamb, Veal, and Game Products	0	0
+172521	królik	rabbit	Game meat, rabbit, domesticated, composite of cuts, raw	Lamb, Veal, and Game Products	0	0
+175167	łosoś|łosoś atlantycki|filet z łososia	salmon|atlantic salmon|salmon fillet	Fish, salmon, Atlantic, farmed, raw	Finfish and Shellfish Products	0	0
+173687	łosoś wędzony	smoked salmon|lox	Fish, salmon, chinook, smoked	Finfish and Shellfish Products	0	0
+171955	dorsz|filet z dorsza	cod|cod fillet|atlantic cod	Fish, cod, Atlantic, raw	Finfish and Shellfish Products	0	0
+173725	mintaj	pollock|alaska pollock	Fish, pollock, Alaska, raw	Finfish and Shellfish Products	0	0
+175116	śledź	herring	Fish, herring, Atlantic, raw	Finfish and Shellfish Products	0	0
+175119	makrela	mackerel	Fish, mackerel, Atlantic, raw	Finfish and Shellfish Products	0	0
+173717	pstrąg	trout|rainbow trout	Fish, trout, rainbow, farmed, raw	Finfish and Shellfish Products	0	0
+171986	tuńczyk w wodzie|tuńczyk z puszki|tuńczyk	canned tuna|tuna in water|tuna	Fish, tuna, light, canned in water, without salt, drained solids	Finfish and Shellfish Products	0	0
+175159	tuńczyk świeży|tuńczyk surowy	fresh tuna|tuna steak	Fish, tuna, fresh, yellowfin, raw	Finfish and Shellfish Products	0	0
+175139	sardynki w puszce|sardynki	sardines|canned sardines	Fish, sardine, Atlantic, canned in oil, drained solids with bone	Finfish and Shellfish Products	0	0
+175128	sandacz	zander|pike-perch|walleye	Fish, pike, walleye, raw	Finfish and Shellfish Products	0	0
+171952	karp	carp	Fish, carp, raw	Finfish and Shellfish Products	0	0
+174200	halibut|flądra	halibut|flounder	Fish, halibut, Atlantic and Pacific, raw	Finfish and Shellfish Products	0	0
+174210	krewetki|krewetki surowe	shrimp|prawns|raw shrimp	Crustaceans, shrimp, mixed species, raw (may contain additives to retain moisture)	Finfish and Shellfish Products	0	0
+174223	kalmary	squid|calamari	Mollusks, squid, mixed species, raw	Finfish and Shellfish Products	0	0
+174216	małże	mussels|clams	Mollusks, mussel, blue, raw	Finfish and Shellfish Products	0	0
+173702	krab|paluszki krabowe	crab|imitation crab|crab sticks	Fish, surimi	Finfish and Shellfish Products	0	0
+170000	cebula|cebula żółta|cebula biała|cebula zwykła	onion|yellow onion|white onion|onions	Onions, raw	Vegetables and Vegetable Products	0	0
+170000	cebula czerwona	red onion	Onions, raw	Vegetables and Vegetable Products	0	0
+170499	szalotka|szalotki	shallot|shallots	Shallots, raw	Vegetables and Vegetable Products	0	0
+169230	czosnek|ząbek czosnku|ząbki czosnku	garlic|garlic clove|garlic cloves|clove garlic|cloves garlic	Garlic, raw	Vegetables and Vegetable Products	0	0
+169246	por|pory	leek|leeks	Leeks, (bulb and lower leaf-portion), raw	Vegetables and Vegetable Products	0	0
+170005	szczypiorek|dymka	scallion|scallions|spring onion	Onions, spring or scallions (includes tops and bulb), raw	Vegetables and Vegetable Products	0	0
+170393	marchew|marchewka|marchewki	carrot|carrots	Carrots, raw	Vegetables and Vegetable Products	0	0
+170400	seler korzeń|seler	celeriac|celery root	Celeriac, raw	Vegetables and Vegetable Products	0	0
+169988	seler naciowy|seler łodygowy|łodyga selera	celery|celery stalk|celery stalks	Celery, raw	Vegetables and Vegetable Products	0	0
+170417	pasternak	parsnip|parsnips	Parsnips, raw	Vegetables and Vegetable Products	0	0
+170026	ziemniak|ziemniaki|kartofle|ziemniaki surowe	potato|potatoes|russet potato|yukon gold potato	Potatoes, flesh and skin, raw	Vegetables and Vegetable Products	0	0
+168482	bataty|batat|słodki ziemniak	sweet potato|sweet potatoes|yam	Sweet potato, raw, unprepared (Includes foods for USDA's Food Distribution Program)	Vegetables and Vegetable Products	0	0
+169145	burak|buraki|burak ćwikłowy	beet|beets|beetroot	Beets, raw	Vegetables and Vegetable Products	0	0
+169146	buraki gotowane|burak gotowany	cooked beets|boiled beets	Beets, cooked, boiled, drained	Vegetables and Vegetable Products	1	0
+169276	rzodkiewka|rzodkiewki	radish|radishes	Radishes, raw	Vegetables and Vegetable Products	0	0
+168451	rzodkiew biała	daikon|white radish	Radishes, oriental, raw	Vegetables and Vegetable Products	0	0
+168424	kalarepa	kohlrabi	Kohlrabi, raw	Vegetables and Vegetable Products	0	0
+168454	brukiew	rutabaga|swede	Rutabagas, raw	Vegetables and Vegetable Products	0	0
+170465	rzepa	turnip|turnips	Turnips, raw	Vegetables and Vegetable Products	0	0
+169975	kapusta biała|kapusta	cabbage|white cabbage	Cabbage, raw	Vegetables and Vegetable Products	0	0
+169977	kapusta czerwona	red cabbage	Cabbage, red, raw	Vegetables and Vegetable Products	0	0
+169979	kapusta pekińska|kapusta chińska	napa cabbage|chinese cabbage	Cabbage, chinese (pe-tsai), raw	Vegetables and Vegetable Products	0	0
+170388	kapusta włoska	savoy cabbage	Cabbage, savoy, raw	Vegetables and Vegetable Products	0	0
+169279	kapusta kiszona|kiszona kapusta	sauerkraut	Sauerkraut, canned, solids and liquids	Vegetables and Vegetable Products	0	0
+170379	brokuł|brokuły	broccoli|broccoli florets	Broccoli, raw	Vegetables and Vegetable Products	0	0
+169986	kalafior	cauliflower	Cauliflower, raw	Vegetables and Vegetable Products	0	0
+170383	brukselka	brussels sprouts|brussel sprouts	Brussels sprouts, raw	Vegetables and Vegetable Products	0	0
+168421	jarmuż	kale	Kale, raw	Vegetables and Vegetable Products	0	0
+168462	szpinak|świeży szpinak	spinach|fresh spinach|baby spinach	Spinach, raw	Vegetables and Vegetable Products	0	0
+168429	sałata masłowa|sałata	lettuce|butterhead lettuce	Lettuce, butterhead (includes boston and bibb types), raw	Vegetables and Vegetable Products	0	0
+169248	sałata lodowa	iceberg lettuce	Lettuce, iceberg (includes crisphead types), raw	Vegetables and Vegetable Products	0	0
+169247	sałata rzymska	romaine lettuce|romaine	Lettuce, cos or romaine, raw	Vegetables and Vegetable Products	0	0
+169387	rukola	arugula|rocket	Arugula, raw	Vegetables and Vegetable Products	0	0
+170375	botwina|botwinka	beet greens	Beet greens, raw	Vegetables and Vegetable Products	0	0
+170076	szczaw	sorrel	Dock, raw	Vegetables and Vegetable Products	0	0
+170457	pomidor|pomidory|pomidor świeży	tomato|tomatoes|fresh tomatoes|ripe tomato|roma tomato	Tomatoes, red, ripe, raw, year round average	Vegetables and Vegetable Products	0	0
+170457	pomidorki koktajlowe|pomidorki cherry	cherry tomatoes|grape tomatoes	Tomatoes, red, ripe, raw, year round average	Vegetables and Vegetable Products	0	0
+168567	pomidory suszone	sun-dried tomatoes|sundried tomatoes|dried tomatoes	Tomatoes, sun-dried	Vegetables and Vegetable Products	0	0
+170051	pomidory w puszce|pomidory krojone|pomidory pelati	canned tomatoes|diced tomatoes|crushed tomatoes	Tomatoes, red, ripe, canned, packed in tomato juice	Vegetables and Vegetable Products	0	0
+170054	passata|przecier pomidorowy|sos pomidorowy	tomato puree|tomato sauce|passata	Tomato products, canned, sauce	Vegetables and Vegetable Products	0	0
+170459	koncentrat pomidorowy|koncentrat	tomato paste	Tomato products, canned, paste, without salt added (Includes foods for USDA's Food Distribution Program)	Vegetables and Vegetable Products	0	0
+170108	papryka czerwona|papryka	red bell pepper|red pepper|bell pepper|red capsicum	Peppers, sweet, red, raw	Vegetables and Vegetable Products	0	0
+169383	papryka żółta	yellow bell pepper|yellow pepper	Peppers, sweet, yellow, raw	Vegetables and Vegetable Products	0	0
+170427	papryka zielona	green bell pepper|green pepper	Peppers, sweet, green, raw	Vegetables and Vegetable Products	0	0
+170106	papryczka chili|chili świeże|papryczka	chili pepper|red chili|fresh chili|hot chili pepper	Peppers, hot chili, red, raw	Vegetables and Vegetable Products	0	0
+168576	jalapeño|papryczka jalapeño	jalapeno|jalapeño|jalapeno pepper	Peppers, jalapeno, raw	Vegetables and Vegetable Products	0	0
+168409	ogórek|ogórki|ogórek świeży|ogórek gruntowy	cucumber|cucumbers	Cucumber, with peel, raw	Vegetables and Vegetable Products	0	0
+168558	ogórek kiszony|ogórki kiszone	pickled cucumber|dill pickle|dill pickles|pickles	Pickles, cucumber, dill or kosher dill	Vegetables and Vegetable Products	0	0
+169378		sweet pickle	Pickles, cucumber, sweet (includes bread and butter pickles)	Vegetables and Vegetable Products	0	0
+169291	cukinia	zucchini|courgette	Squash, summer, zucchini, includes skin, raw	Vegetables and Vegetable Products	0	0
+170487	kabaczek	summer squash|squash	Squash, summer, all varieties, raw	Vegetables and Vegetable Products	0	0
+169295	dynia|dynia hokkaido|dynia piżmowa	pumpkin|butternut squash|winter squash	Squash, winter, butternut, raw	Vegetables and Vegetable Products	0	0
+169228	bakłażan	eggplant|aubergine	Eggplant, raw	Vegetables and Vegetable Products	0	0
+169214	kukurydza|kukurydza w puszce|kukurydza konserwowa	corn|sweet corn|canned corn	Corn, sweet, yellow, canned, whole kernel, drained solids	Vegetables and Vegetable Products	0	0
+169998	kukurydza świeża|kolba kukurydzy	corn on the cob|fresh corn	Corn, sweet, yellow, raw	Vegetables and Vegetable Products	0	0
+170419	groszek zielony|groszek	green peas|peas	Peas, green, raw	Vegetables and Vegetable Products	0	0
+170016	groszek mrożony	frozen peas	Peas, green, frozen, unprepared (Includes foods for USDA's Food Distribution Program)	Vegetables and Vegetable Products	0	0
+169961	fasolka szparagowa|fasolka zielona	green beans|string beans	Beans, snap, green, raw	Vegetables and Vegetable Products	0	0
+168389	szparagi	asparagus	Asparagus, raw	Vegetables and Vegetable Products	0	0
+169251	pieczarki|pieczarka	mushroom|mushrooms|white mushrooms|button mushrooms	Mushrooms, white, raw	Vegetables and Vegetable Products	0	0
+169251	grzyby	mushrooms	Mushrooms, white, raw	Vegetables and Vegetable Products	0	1
+168580	grzyby	mushrooms	Mushrooms, oyster, raw	Vegetables and Vegetable Products	0	1
+169242	grzyby	mushrooms	Mushrooms, shiitake, raw	Vegetables and Vegetable Products	0	1
+168580	boczniaki|boczniak	oyster mushrooms	Mushrooms, oyster, raw	Vegetables and Vegetable Products	0	0
+169242	borowiki|grzyby leśne	porcini|wild mushrooms	Mushrooms, shiitake, raw	Vegetables and Vegetable Products	0	0
+171705	awokado	avocado	Avocados, raw, all commercial varieties	Fruits and Fruit Juices	0	0
+169096	oliwki zielone	green olives	Olives, pickled, canned or bottled, green	Fruits and Fruit Juices	0	0
+169094	oliwki|oliwki czarne	olives|black olives	Olives, ripe, canned (small-extra large)	Fruits and Fruit Juices	0	0
+172233	koper|koperek	dill|fresh dill	Dill weed, fresh	Spices and Herbs	0	0
+170416	natka pietruszki|pietruszka natka	parsley|fresh parsley|flat-leaf parsley	Parsley, fresh	Vegetables and Vegetable Products	0	0
+169997	kolendra świeża|kolendra liście|kolendra	cilantro|fresh cilantro|cilantro leaves|coriander leaves	Coriander (cilantro) leaves, raw	Vegetables and Vegetable Products	0	0
+172232	bazylia świeża|bazylia	basil|fresh basil|basil leaves	Basil, fresh	Spices and Herbs	0	0
+173475	mięta świeża|mięta	mint|fresh mint|spearmint	Spearmint, fresh	Spices and Herbs	0	0
+169231	imbir świeży|imbir korzeń|imbir	ginger|fresh ginger|ginger root	Ginger root, raw	Vegetables and Vegetable Products	0	0
+173472	chrzan	horseradish	Horseradish, prepared	Spices and Herbs	0	0
+168202	jabłko|jabłka	apple|apples	Apples, raw, golden delicious, with skin	Fruits and Fruit Juices	0	0
+169118	gruszka|gruszki	pear|pears	Pears, raw	Fruits and Fruit Juices	0	0
+173944	banan|banany	banana|bananas	Bananas, raw	Fruits and Fruit Juices	0	0
+169097	pomarańcza|pomarańcze	orange|oranges	Oranges, raw, all commercial varieties	Fruits and Fruit Juices	0	0
+169105	mandarynka|mandarynki	mandarin|tangerine|clementine	Tangerines, (mandarin oranges), raw	Fruits and Fruit Juices	0	0
+167746	cytryna|cytryny	lemon|lemons	Lemons, raw, without peel	Fruits and Fruit Juices	0	0
+167747	sok z cytryny	lemon juice	Lemon juice, raw	Fruits and Fruit Juices	0	0
+168155	limonka|limonki	lime|limes	Limes, raw	Fruits and Fruit Juices	0	0
+168156	sok z limonki	lime juice	Lime juice, raw	Fruits and Fruit Juices	0	0
+173033	grejpfrut	grapefruit	Grapefruit, raw, pink and red and white, all areas	Fruits and Fruit Juices	0	0
+167762	truskawki|truskawka	strawberry|strawberries	Strawberries, raw	Fruits and Fruit Juices	0	0
+167755	maliny|malina	raspberry|raspberries	Raspberries, raw	Fruits and Fruit Juices	0	0
+171711	borówki|borówka amerykańska|jagody	blueberry|blueberries	Blueberries, raw	Fruits and Fruit Juices	0	0
+173946	jeżyny|jeżyna	blackberry|blackberries	Blackberries, raw	Fruits and Fruit Juices	0	0
+173963	porzeczki czerwone|porzeczka	currants|red currants	Currants, european black, raw	Fruits and Fruit Juices	0	0
+173954	wiśnie|wiśnia	sour cherries|tart cherries	Cherries, sour, red, raw	Fruits and Fruit Juices	0	0
+171719	czereśnie|czereśnia	sweet cherries|cherries	Cherries, sweet, raw	Fruits and Fruit Juices	0	0
+169949	śliwki|śliwka	plum|plums	Plums, raw	Fruits and Fruit Juices	0	0
+169928	brzoskwinia|brzoskwinie	peach|peaches	Peaches, yellow, raw	Fruits and Fruit Juices	0	0
+169914	nektarynka|nektarynki	nectarine|nectarines	Nectarines, raw	Fruits and Fruit Juices	0	0
+171697	morele|morela	apricot|apricots	Apricots, raw	Fruits and Fruit Juices	0	0
+173941	morele suszone	dried apricots	Apricots, dried, sulfured, uncooked	Fruits and Fruit Juices	0	0
+174683	winogrona|winogrono	grapes|grape	Grapes, red or green (European type, such as Thompson seedless), raw	Fruits and Fruit Juices	0	0
+167765	arbuz	watermelon	Watermelon, raw	Fruits and Fruit Juices	0	0
+169092	melon	melon|cantaloupe	Melons, cantaloupe, raw	Fruits and Fruit Juices	0	0
+169124	ananas	pineapple	Pineapple, raw, all varieties	Fruits and Fruit Juices	0	0
+169910	mango	mango	Mangos, raw	Fruits and Fruit Juices	0	0
+168153	kiwi	kiwi|kiwifruit	Kiwifruit, green, raw	Fruits and Fruit Juices	0	0
+169134	granat	pomegranate	Pomegranates, raw	Fruits and Fruit Juices	0	0
+174665	figi suszone	dried figs	Figs, dried, uncooked	Fruits and Fruit Juices	0	0
+173021	figi świeże|figi	figs|fresh figs	Figs, raw	Fruits and Fruit Juices	0	0
+171726	daktyle	dates|medjool dates	Dates, deglet noor	Fruits and Fruit Juices	0	0
+168164	rodzynki	raisins	Raisins, golden, seedless	Fruits and Fruit Juices	0	0
+168162	śliwki suszone|suszone śliwki	prunes|dried plums	Plums, dried (prunes), uncooked	Fruits and Fruit Juices	0	0
+171723	żurawina suszona	dried cranberries|craisins	Cranberries, dried, sweetened (Includes foods for USDA's Food Distribution Program)	Fruits and Fruit Juices	0	0
+171723	żurawina	cranberries|cranberry	Cranberries, dried, sweetened (Includes foods for USDA's Food Distribution Program)	Fruits and Fruit Juices	0	1
+171722	żurawina	cranberries|cranberry	Cranberries, raw	Fruits and Fruit Juices	0	1
+171722	żurawina świeża	fresh cranberries	Cranberries, raw	Fruits and Fruit Juices	0	0
+167758	rabarbar	rhubarb	Rhubarb, raw	Fruits and Fruit Juices	0	0
+169098	sok pomarańczowy	orange juice	Orange juice, raw (Includes foods for USDA's Food Distribution Program)	Fruits and Fruit Juices	0	0
+173933	sok jabłkowy	apple juice	Apple juice, canned or bottled, unsweetened, without added ascorbic acid	Fruits and Fruit Juices	0	0
+168586	kokos wiórki|wiórki kokosowe	shredded coconut|desiccated coconut|coconut flakes	Nuts, coconut meat, dried (desiccated), sweetened, shredded	Nut and Seed Products	0	0
+170173	mleko kokosowe|mleczko kokosowe	coconut milk	Nuts, coconut milk, canned (liquid expressed from grated meat and water)	Nut and Seed Products	0	0
+168894	mąka pszenna|mąka|mąka tortowa|mąka krupczatka|mąka wrocławska	flour|wheat flour|all-purpose flour|plain flour|all purpose flour	Wheat flour, white, all-purpose, enriched, bleached	Cereal Grains and Pasta	0	0
+168944	mąka pełnoziarnista|mąka razowa	whole wheat flour|wholemeal flour	Wheat flour, whole-grain, soft wheat	Cereal Grains and Pasta	0	0
+168886	mąka żytnia	rye flour	Rye flour, medium	Cereal Grains and Pasta	0	0
+169697	mąka kukurydziana	corn flour|cornmeal	Cornmeal, whole-grain, yellow	Cereal Grains and Pasta	0	0
+169698	skrobia kukurydziana|mąka kukurydziana skrobia	cornstarch|corn starch	Cornstarch	Cereal Grains and Pasta	0	0
+169714	mąka ryżowa	rice flour	Rice flour, white, unenriched	Cereal Grains and Pasta	0	0
+170567	mąka migdałowa	almond flour|almond meal	Nuts, almonds	Nut and Seed Products	0	0
+170687	mąka gryczana	buckwheat flour	Buckwheat flour, whole-groat	Cereal Grains and Pasta	0	0
+169745	mąka orkiszowa	spelt flour	Spelt, uncooked	Cereal Grains and Pasta	0	0
+168877	ryż biały|ryż|ryż długoziarnisty|ryż jaśminowy|ryż basmati	white rice|rice|long grain rice|jasmine rice|basmati rice	Rice, white, long-grain, regular, raw, enriched	Cereal Grains and Pasta	0	0
+169703	ryż brązowy	brown rice	Rice, brown, long-grain, raw (Includes foods for USDA's Food Distribution Program)	Cereal Grains and Pasta	0	0
+168881	ryż do sushi|ryż okrągłoziarnisty	sushi rice|short grain rice|arborio rice	Rice, white, short-grain, enriched, uncooked	Cereal Grains and Pasta	0	0
+168878	ryż ugotowany	cooked rice	Rice, white, long-grain, regular, enriched, cooked	Cereal Grains and Pasta	0	0
+170685	kasza gryczana|kasza gryczana niepalona|kasza gryczana palona	buckwheat groats|buckwheat	Buckwheat groats, roasted, dry	Cereal Grains and Pasta	0	0
+169702	kasza jaglana|jaglanka	millet|millet groats	Millet, raw	Cereal Grains and Pasta	0	0
+170284	kasza jęczmienna|kasza pęczak|pęczak|kasza perłowa	pearl barley|barley	Barley, pearled, raw	Cereal Grains and Pasta	0	0
+169715	kasza manna|manna	semolina	Semolina, enriched	Cereal Grains and Pasta	0	0
+169699	kasza kuskus|kuskus	couscous	Couscous, dry	Cereal Grains and Pasta	0	0
+170688	kasza bulgur|bulgur	bulgur	Bulgur, dry	Cereal Grains and Pasta	0	0
+168874	komosa ryżowa|quinoa	quinoa	Quinoa, uncooked	Cereal Grains and Pasta	0	0
+173904	płatki owsiane|płatki owsiane górskie|płatki owsiane błyskawiczne	rolled oats|oats|oatmeal|old-fashioned oats|quick oats	Cereals, oats, regular and quick, not fortified, dry	Breakfast Cereals	0	0
+168872	otręby owsiane	oat bran	Oat bran, raw	Cereal Grains and Pasta	0	0
+169722	otręby pszenne	wheat bran	Wheat bran, crude	Cereal Grains and Pasta	0	0
+174648	płatki kukurydziane	corn flakes|cornflakes	Cereals ready-to-eat, RALSTON Corn Flakes	Breakfast Cereals	0	0
+171646	musli	muesli|granola	Cereals ready-to-eat, granola, homemade	Breakfast Cereals	0	0
+169736	makaron|makaron spaghetti|spaghetti|makaron penne|penne|makaron świderki|makaron rurki	pasta|spaghetti|penne|dry pasta|macaroni	Pasta, dry, enriched	Cereal Grains and Pasta	0	0
+169731	makaron jajeczny|makaron nitki|makaron wstążki|tagliatelle	egg noodles|noodles|tagliatelle	Noodles, egg, dry, enriched	Cereal Grains and Pasta	0	0
+168915	makaron pełnoziarnisty|makaron razowy	whole wheat pasta	Pasta, whole grain, 51% whole wheat, remaining unenriched semolina, dry	Cereal Grains and Pasta	0	0
+169742	makaron ryżowy	rice noodles	Rice noodles, dry	Cereal Grains and Pasta	0	0
+169737	makaron ugotowany	cooked pasta	Pasta, cooked, enriched, without added salt	Cereal Grains and Pasta	0	0
+174928	bułka tarta|tarta bułka|panko	breadcrumbs|bread crumbs|panko	Bread, crumbs, dry, grated, plain	Baked Products	0	0
+172818	chleb biały|chleb	white bread|bread	Bread, white, commercially prepared, low sodium, no salt	Baked Products	0	0
+172688	chleb razowy|chleb pełnoziarnisty	whole wheat bread|wholemeal bread	Bread, whole-wheat, commercially prepared	Baked Products	0	0
+172684	chleb żytni	rye bread	Bread, rye	Baked Products	0	0
+172793	bułka|bułki	bun|bread roll|roll|dinner roll	Rolls, dinner, plain, commercially prepared (includes brown-and-serve)	Baked Products	0	0
+172675	bagietka	baguette|french bread	Bread, french or vienna (includes sourdough)	Baked Products	0	0
+175037	tortilla|tortille|placki tortilla	tortilla|flour tortilla|tortillas	Tortillas, ready-to-bake or -fry, flour, refrigerated	Baked Products	0	0
+174925	chleb tostowy|tosty	toast bread|sandwich bread	Bread, white, commercially prepared, toasted	Baked Products	0	0
+174915	pita	pita bread|pita	Bread, pita, white, enriched	Baked Products	0	0
+174950	herbatniki	cookies|biscuits	Cookies, butter, commercially prepared, enriched	Baked Products	0	0
+172790	ciasto francuskie	puff pastry	Puff pastry, frozen, ready-to-bake	Baked Products	0	0
+172754	ciasto drożdżowe	yeast dough	Danish pastry, cheese	Baked Products	0	0
+175202	fasola biała|fasola jaś|fasola	white beans|navy beans|cannellini beans|beans	Beans, white, mature seeds, raw	Legumes and Legume Products	0	0
+173744	fasola czerwona|fasola czerwona w puszce	kidney beans|red kidney beans	Beans, kidney, red, mature seeds, raw	Legumes and Legume Products	0	0
+173734	fasola czarna	black beans	Beans, black, mature seeds, raw	Legumes and Legume Products	0	0
+175199	fasola pinto	pinto beans	Beans, pinto, mature seeds, raw (Includes foods for USDA's Food Distribution Program)	Legumes and Legume Products	0	0
+175182	fasola w puszce|fasola konserwowa	canned beans	Beans, baked, canned, plain or vegetarian	Legumes and Legume Products	0	0
+173756	ciecierzyca|cieciorka	chickpeas|garbanzo beans|garbanzo	Chickpeas (garbanzo beans, bengal gram), mature seeds, raw	Legumes and Legume Products	0	0
+173800	ciecierzyca w puszce|ciecierzyca z puszki	canned chickpeas|canned garbanzo beans	Chickpeas (garbanzo beans, bengal gram), mature seeds, canned, drained solids	Legumes and Legume Products	0	0
+172420	soczewica brązowa|soczewica	lentils|brown lentils	Lentils, raw	Legumes and Legume Products	0	0
+174284	soczewica czerwona	red lentils	Lentils, pink or red, raw	Legumes and Legume Products	0	0
+172428	groch|groch łuskany	split peas	Peas, green, split, mature seeds, raw	Legumes and Legume Products	0	0
+175205	bób	broad beans|fava beans	Broadbeans (fava beans), mature seeds, raw	Legumes and Legume Products	0	0
+174270	soja|nasiona soi	soybeans	Soybeans, mature seeds, raw	Legumes and Legume Products	0	0
+172475	tofu	tofu	Tofu, raw, firm, prepared with calcium sulfate	Legumes and Legume Products	0	0
+172446	mleko sojowe|napój sojowy	soy milk|soymilk	Soymilk, original and vanilla, unfortified	Legumes and Legume Products	0	0
+174277	sos sojowy	soy sauce	Soy sauce made from soy and wheat (shoyu)	Legumes and Legume Products	0	0
+174289	hummus	hummus	Hummus, commercial	Legumes and Legume Products	0	0
+174266	masło orzechowe|masło orzechowe kremowe	peanut butter|smooth peanut butter	Peanut butter, smooth style, with salt (Includes foods for USDA's Food Distribution Program)	Legumes and Legume Products	0	0
+172430	orzeszki ziemne|orzeszki arachidowe|arachidy	peanuts	Peanuts, all types, raw	Legumes and Legume Products	0	0
+170187	orzechy włoskie|orzech włoski	walnuts|walnut	Nuts, walnuts, english	Nut and Seed Products	0	0
+170567	migdały|migdały całe|płatki migdałowe	almonds|sliced almonds|whole almonds	Nuts, almonds	Nut and Seed Products	0	0
+170581	orzechy laskowe|orzech laskowy	hazelnuts|filberts	Nuts, hazelnuts or filberts	Nut and Seed Products	0	0
+170162	orzechy nerkowca|nerkowce	cashews|cashew nuts	Nuts, cashew nuts, raw	Nut and Seed Products	0	0
+170184	pistacje	pistachios	Nuts, pistachio nuts, raw	Nut and Seed Products	0	0
+170182	orzechy pekan|pekan	pecans	Nuts, pecans	Nut and Seed Products	0	0
+170569	orzechy brazylijskie	brazil nuts	Nuts, brazilnuts, dried, unblanched	Nut and Seed Products	0	0
+170178	orzechy makadamia|makadamia	macadamia nuts|macadamias	Nuts, macadamia nuts, raw	Nut and Seed Products	0	0
+170562	pestki słonecznika|słonecznik|nasiona słonecznika	sunflower seeds	Seeds, sunflower seed kernels, dried	Nut and Seed Products	0	0
+170556	pestki dyni|pestki z dyni	pumpkin seeds|pepitas	Seeds, pumpkin and squash seed kernels, dried	Nut and Seed Products	0	0
+170150	sezam|nasiona sezamu|ziarna sezamu	sesame seeds|sesame	Seeds, sesame seeds, whole, dried	Nut and Seed Products	0	0
+169414	siemię lniane|len|nasiona lnu	flaxseed|flax seeds|linseed	Seeds, flaxseed	Nut and Seed Products	0	0
+170554	chia|nasiona chia	chia seeds|chia	Seeds, chia seeds, dried	Nut and Seed Products	0	0
+171330	mak|mak niebieski	poppy seeds|poppy seed	Spices, poppy seed	Spices and Herbs	0	0
+170189	tahini|pasta sezamowa	tahini|sesame paste	Seeds, sesame butter, tahini, from roasted and toasted kernels (most common type)	Nut and Seed Products	0	0
+169655	cukier|cukier biały|cukier kryształ|cukier kryształ biały|cukier zwykły	sugar|granulated sugar|white sugar|caster sugar|superfine sugar	Sugars, granulated	Sweets	0	0
+169656	cukier puder|cukier pudru	powdered sugar|confectioners sugar|confectioners' sugar|icing sugar	Sugars, powdered	Sweets	0	0
+168833	cukier brązowy|cukier trzcinowy	brown sugar|dark brown sugar|packed brown sugar	Sugars, brown	Sweets	0	0
+169640	miód|miód pszczeli	honey	Honey	Sweets	0	0
+169661	syrop klonowy	maple syrup	Syrups, maple	Sweets	0	0
+168837	syrop glukozowy|syrop kukurydziany	corn syrup|light corn syrup	Syrups, corn, light	Sweets	0	0
+168820	melasa	molasses	Molasses	Sweets	0	0
+169641	dżem|dżem truskawkowy|konfitura	jam|strawberry jam|jelly|preserves	Jams and preserves	Sweets	0	0
+169641	powidła śliwkowe|powidła	plum jam	Jams and preserves	Sweets	0	0
+168000	nutella|krem czekoladowo-orzechowy	chocolate hazelnut spread|nutella	Chocolate-flavored hazelnut spread	Sweets	0	0
+170273	czekolada gorzka|czekolada ciemna	dark chocolate|bittersweet chocolate|semisweet chocolate	Chocolate, dark, 70-85% cacao solids	Sweets	0	0
+167587	czekolada mleczna	milk chocolate	Candies, milk chocolate	Sweets	0	0
+167571	czekolada biała	white chocolate	Candies, white chocolate	Sweets	0	0
+167976	kropelki czekoladowe|chipsy czekoladowe|czekolada do pieczenia	chocolate chips|semi-sweet chocolate chips|semisweet chocolate chips|chocolate chunks	Candies, semisweet chocolate	Sweets	0	0
+169593	kakao|kakao ciemne|kakao naturalne|kakao w proszku	cocoa|cocoa powder|unsweetened cocoa|unsweetened cocoa powder|cacao powder	Cocoa, dry powder, unsweetened	Sweets	0	0
+169599	żelatyna	gelatin	Gelatins, dry powder, unsweetened	Sweets	0	0
+169609	budyń|budyń waniliowy	pudding|vanilla pudding	Puddings, vanilla, dry mix, regular	Sweets	0	1
+169608	budyń|budyń waniliowy	pudding|vanilla pudding	Puddings, vanilla, ready-to-eat	Sweets	0	1
+167989	cukierki|żelki	candy|gummy candy|gummy bears	Candies, gumdrops, starch jelly pieces	Sweets	0	0
+174950	ciastka maślane|ciasteczka	butter cookies|cookies	Cookies, butter, commercially prepared, enriched	Baked Products	0	0
+169677	chipsy ziemniaczane|chipsy	potato chips|chips	Snacks, potato chips, plain, salted	Snacks	0	0
+167959	popcorn|prażona kukurydza	popcorn|popped corn	Snacks, popcorn, air-popped	Snacks	0	0
+167555	paluszki|precle	pretzels|breadsticks	Snacks, pretzels, hard, plain, salted	Snacks	0	0
+173468	sól|sól kuchenna|sól morska|sól jodowana|sól kamienna|sól himalajska	salt|table salt|kosher salt|sea salt|coarse salt|fine salt	Salt, table	Spices and Herbs	0	0
+170931	pieprz czarny|pieprz czarny mielony|pieprz mielony|pieprz	black pepper|pepper|ground pepper|ground black pepper|coarse black pepper|freshly ground black pepper	Spices, pepper, black	Spices and Herbs	0	0
+170933	pieprz biały	white pepper	Spices, pepper, white	Spices and Herbs	0	0
+171329	papryka słodka|papryka słodka mielona|papryka mielona|papryka w proszku	paprika|sweet paprika	Spices, paprika	Spices and Herbs	0	0
+170932	papryka ostra|chilli w proszku|chili w proszku|papryczka chili mielona|płatki chili|chilli	chili powder|cayenne|cayenne pepper|red pepper flakes|crushed red pepper	Spices, pepper, red or cayenne	Spices and Herbs	0	0
+171320	cynamon|cynamon mielony	cinnamon|ground cinnamon	Spices, cinnamon, ground	Spices and Herbs	0	0
+170923	kmin rzymski|kumin|kmin	cumin|ground cumin|cumin seeds	Spices, cumin seed	Spices and Herbs	0	0
+170918	kminek	caraway|caraway seeds	Spices, caraway seed	Spices and Herbs	0	0
+172231	kurkuma	turmeric|ground turmeric	Spices, turmeric, ground	Spices and Herbs	0	0
+170924	curry|przyprawa curry|curry w proszku	curry powder|curry	Spices, curry powder	Spices and Herbs	0	0
+171328	oregano|oregano suszone	oregano|dried oregano	Spices, oregano, dried	Spices and Herbs	0	0
+171317	bazylia suszona	dried basil	Spices, basil, dried	Spices and Herbs	0	0
+170938	tymianek|tymianek suszony	thyme|dried thyme	Spices, thyme, dried	Spices and Herbs	0	0
+171333	rozmaryn	rosemary|dried rosemary	Spices, rosemary, dried	Spices and Herbs	0	0
+170928	majeranek	marjoram	Spices, marjoram, dried	Spices and Herbs	0	0
+170917	liście laurowe|liść laurowy	bay leaf|bay leaves	Spices, bay leaf	Spices and Herbs	0	0
+171315	ziele angielskie	allspice|ground allspice|whole allspice	Spices, allspice, ground	Spices and Herbs	0	0
+171321	goździki|goździk	cloves|ground cloves|whole cloves	Spices, cloves, ground	Spices and Herbs	0	0
+171326	gałka muszkatołowa	nutmeg|ground nutmeg	Spices, nutmeg, ground	Spices and Herbs	0	0
+170919	kardamon	cardamom	Spices, cardamom	Spices and Herbs	0	0
+170926	imbir mielony|imbir w proszku	ground ginger	Spices, ginger, ground	Spices and Herbs	0	0
+171325	czosnek granulowany|czosnek w proszku|granulowany czosnek	garlic powder|granulated garlic	Spices, garlic powder	Spices and Herbs	0	0
+171327	cebula w proszku|cebula granulowana	onion powder|granulated onion	Spices, onion powder	Spices and Herbs	0	0
+170934	szafran	saffron	Spices, saffron	Spices and Herbs	0	0
+173471	wanilia|aromat waniliowy|ekstrakt waniliowy|esencja waniliowa|laska wanilii	vanilla|vanilla extract|vanilla essence|pure vanilla extract	Vanilla extract	Spices and Herbs	0	0
+172234	musztarda|musztarda sarepska|musztarda dijon	mustard|dijon mustard|yellow mustard	Mustard, prepared, yellow	Spices and Herbs	0	0
+170929	nasiona gorczycy|gorczyca	mustard seeds	Spices, mustard seed, ground	Spices and Herbs	0	0
+172803	proszek do pieczenia	baking powder	Leavening agents, baking powder, double-acting, sodium aluminum sulfate	Baked Products	0	0
+175040	soda oczyszczona|soda	baking soda|bicarbonate of soda	Leavening agents, baking soda	Baked Products	0	0
+175042	drożdże	yeast|compressed yeast	Leavening agents, yeast, baker's, compressed	Baked Products	0	0
+175043	drożdże suszone|drożdże instant	active dry yeast|dry yeast|instant yeast	Leavening agents, yeast, baker's, active dry	Baked Products	0	0
+172237	ocet|ocet spirytusowy|ocet jabłkowy|ocet winny	vinegar|white vinegar|apple cider vinegar|wine vinegar|red wine vinegar	Vinegar, distilled	Spices and Herbs	0	0
+172241	ocet balsamiczny	balsamic vinegar	Vinegar, balsamic	Spices and Herbs	0	0
+168556	ketchup|keczup	ketchup|catsup|tomato ketchup	Catsup	Vegetables and Vegetable Products	0	0
+174277	sos sojowy jasny		Soy sauce made from soy and wheat (shoyu)	Legumes and Legume Products	0	0
+174531	sos rybny	fish sauce	Sauce, fish, ready-to-serve	Soups, Sauces, and Gravies	0	0
+171610	sos worcestershire|worcestershire	worcestershire sauce	Sauce, worcestershire	Soups, Sauces, and Gravies	0	0
+171186	sos tabasco|tabasco	hot sauce|tabasco	Sauce, hot chile, sriracha	Soups, Sauces, and Gravies	0	0
+171579	pesto	pesto	Sauce, pesto, ready-to-serve, refrigerated	Soups, Sauces, and Gravies	0	0
+174523	sos barbecue|barbecue	barbecue sauce|bbq sauce	Sauce, barbecue	Soups, Sauces, and Gravies	0	0
+174536	bulion drobiowy|rosół|bulion	chicken broth|chicken stock|broth|stock	Soup, chicken broth, ready-to-serve	Soups, Sauces, and Gravies	0	0
+171548	bulion wołowy	beef broth|beef stock	Soup, beef broth bouillon and consomme, canned, condensed	Soups, Sauces, and Gravies	0	0
+171153	bulion warzywny	vegetable broth|vegetable stock	Soup, minestrone, canned, condensed	Soups, Sauces, and Gravies	0	0
+171563	kostka rosołowa|kostka bulionowa	bouillon cube|stock cube	Soup, chicken broth cubes, dry	Soups, Sauces, and Gravies	0	0
+173647	woda|woda mineralna|woda kranowa	water|cold water|warm water|hot water|boiling water	Beverages, water, tap, drinking	Beverages	0	0
+171890	kawa|kawa parzona|kawa rozpuszczalna	coffee|brewed coffee|instant coffee	Beverages, coffee, brewed, prepared with tap water	Beverages	0	0
+173227	herbata|herbata czarna	tea|black tea	Beverages, tea, black, brewed, prepared with tap water	Beverages	0	0
+173190	wino białe|wino czerwone|wino	wine|white wine|red wine|dry white wine|dry red wine	Alcoholic beverage, wine, table, red	Beverages	0	0
+168746	piwo	beer|lager	Alcoholic beverage, beer, regular, all	Beverages	0	0
+174815	wódka|rum|whisky|koniak|brandy	vodka|rum|whiskey|cognac|brandy	Alcoholic beverage, distilled, all (gin, rum, vodka, whiskey) 80 proof	Beverages	0	0
+174852	cola|napój gazowany	cola|soft drink	Beverages, carbonated, cola, regular	Beverages	0	0
+174832	mleko migdałowe|napój migdałowy	almond milk	Beverages, almond milk, unsweetened, shelf stable	Beverages	0	0

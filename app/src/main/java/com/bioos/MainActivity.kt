@@ -462,9 +462,6 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository,
             }
         }
 
-        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-        com.bioos.ui.nutrition.UsdaSettings((context.applicationContext as BioOsApp).usdaPrefs)
-
         if (profile.sex != null) {
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
             com.bioos.ui.nutrition.MicroHighlightSettings((context.applicationContext as BioOsApp).microHighlight, profile.sex!!)

@@ -24,6 +24,7 @@ import com.bioos.data.strength.TrainingService
 import com.bioos.data.profile.RoomProfileDataSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -97,6 +98,25 @@ class BioOsApp : Application() {
     val usdaPrefs: com.bioos.data.products.SharedUsdaPrefs by lazy { com.bioos.data.products.SharedUsdaPrefs(this) }
     val usdaCatalog: com.bioos.data.products.UsdaCatalog by lazy { com.bioos.data.products.UsdaCatalog(com.bioos.data.products.RoomUsdaStore(database.bioDao()), usdaPrefs) }
     @Volatile var lastUsdaImport: com.bioos.data.products.UsdaImportStats? = null
+    /** Indeks rozpoznawania składników (PL + USDA): budowany raz po imporcie USDA w tle (niski priorytet), z cache na dysku; stan „indeks w budowie” czyta tylko import przepisu. */
+    val ingredientIndex: com.bioos.data.ingredients.IngredientIndexService by lazy {
+        com.bioos.data.ingredients.IngredientIndexService(
+            cacheFile = java.io.File(filesDir, "ingredient_index_cache.tsv"),
+            versionKey = {
+                fun crc(name: String): Long = java.util.zip.CRC32().also { c -> assets.open(name).use { s -> val buf = ByteArray(65536); while (true) { val n = s.read(buf); if (n < 0) break; c.update(buf, 0, n) } } }.value
+                "alg${com.bioos.domain.ingredients.IngredientRecognizer.ALGORITHM_VERSION}|lex${crc("lexicon_pl.tsv")}|words${crc("words_pl.txt")}|dict${crc("ingredient_dict.tsv")}|usda${crc("usda_sr_legacy.tsv")}|pl${communityImport.store0.count()}|usdaRows${database.bioDao().usdaFoodCount()}|nonGeneric${usdaPrefs.showNonGeneric.value}"
+            },
+            loadMorphology = { morphology.await() },
+            loadProducts = {
+                val dict = com.bioos.domain.ingredients.IngredientDict.parse(assets.open("ingredient_dict.tsv").bufferedReader(Charsets.UTF_8).lineSequence().toList().asSequence())
+                val pl = communityImport.store0.all().map { it.toProductData() }
+                val usda = com.bioos.domain.ingredients.IngredientDict.catalog(usdaCatalog.foods(), dict)
+                (pl + usda) to com.bioos.domain.ingredients.IngredientDict.chooseGroups(dict)
+            },
+            log = { com.bioos.core.log.BioLog.i(it) }
+        )
+    }
+    private val lowPriorityDispatcher by lazy { java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "ingredient-index").apply { priority = Thread.MIN_PRIORITY; isDaemon = true } }.asCoroutineDispatcher() }
     private val dishLibraryStore: com.bioos.data.dishes.DishLibraryStore by lazy { com.bioos.data.dishes.RoomDishLibraryStore(database.bioDao()) }
     /** Lista „Moje dania / Moje przepisy”: ulubione, duplikowanie, usuwanie (ta sama tabela `saved_dishes`). */
     val dishLibrary: com.bioos.data.dishes.DishLibraryService by lazy { com.bioos.data.dishes.DishLibraryService(dishLibraryStore) }
@@ -288,6 +308,12 @@ class BioOsApp : Application() {
                 val st = importer.importIfNeeded()
                 lastUsdaImport = st
                 com.bioos.core.log.BioLog.i("USDA katalog: ${if (st.skipped) "już zaimportowany" else "zaimportowano"} ${st.rows} pozycji, ${st.millis} ms, przyrost sterty ${st.heapDeltaKb} KB")
+                // po imporcie: indeks rozpoznawania (raz, w tle, niski priorytet; cache na dysku)
+                kotlinx.coroutines.withContext(lowPriorityDispatcher) {
+                    val h0 = Runtime.getRuntime().let { (it.totalMemory() - it.freeMemory()) / 1024 }
+                    ingredientIndex.ensureBuilt()
+                    com.bioos.core.log.BioLog.i("indeks składników: przyrost sterty ${Runtime.getRuntime().let { (it.totalMemory() - it.freeMemory()) / 1024 } - h0} KB (bez GC)")
+                }
             }.onFailure { com.bioos.core.log.BioLog.e("USDA katalog: import nieudany (ponowienie przy następnym starcie)", it) }
         }
         dishService = com.bioos.data.dishes.DishService(com.bioos.data.dishes.RoomDishStore(database.bioDao()), com.bioos.data.products.RoomProductStore(database.bioDao()))

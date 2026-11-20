@@ -1,0 +1,311 @@
+recipe	lang	fraza	must (alternatywy |, słowa +; - = brak sensownego produktu)	forbid (tylko nazwa i opis produktu; CAŁE SŁOWA)
+p17-ciasto-marchewkowe	PL	jajka	egg, whole|jajko|jajka|eggs	white|yolk|bialko|zoltko|cooked|boiled|fried|scrambled|ugotowan|smazon|jajecznica|dried|powder|proszek|substitute|salad|salatk|pasta|makaron|noodles|chocolate|czekolad|wafer|pisank|sadzon|poached|omelet|na twardo
+p17-ciasto-marchewkowe	PL	drobnego cukru	sugars, granulated|cukier|sugar	puder|powder|brown|brazow|trzcin|wanilin|vanill|syrup|syrop|substitut|slodzik|candies|cukierk
+p17-ciasto-marchewkowe	PL	cukru	sugars, granulated|cukier|sugar	puder|powder|brown|brazow|trzcin|wanilin|vanill|syrup|syrop|substitut|slodzik|candies|cukierk
+p17-ciasto-marchewkowe	PL	cukru pudru	powdered|puder	
+p17-ciasto-marchewkowe	PL	oleju roślinnego	oil|olej	szprot|sardyn|tuna|tunczyk|makrel|ryb|olive|oliw|kokos|coconut|sesam|lnian|palm|cod liver|fish|in oil|packed in|canned|oliwk|olives|dressing|spray|majonez|mayonnaise|salad
+p17-ciasto-marchewkowe	PL	startej marchewki	carrots, raw|marchew|marchewk|carrot	juice|sok|cooked|boiled|canned|baby|frozen|mrozon|puree|cake|ciasto|salatk|salad|tarta|chips|sticks|slodk|dziec|dzem|jam|marynow|pickled|zupa|soup|sos|sauce
+p17-ciasto-marchewkowe	PL	startego jabłka	apples, raw|jablk|apple	juice|sok|sauce|mus|dried|suszon|pie|szarlotka|chips|cider|ocet|vinegar|puree|baby|candied|chipsy|dzem|jam|pineapple|ananas|ciast|cake|strudel|napoj|drink|wino|wine|kompot|tea|herbat|dziec
+p17-ciasto-marchewkowe	PL	orzechów pekan	pecans|pekan	oil|olej|butter|maslo|chocolate|czekolad|candied|kandyz|baton|bar |cake|ciasto|ciastko|pie|krem|cream|mix|musli|granola|wloskie|walnut
+p17-ciasto-marchewkowe	PL	orzechów włoskich	walnuts|orzechy wloskie|orzech wloski	oil|olej|butter|maslo|chocolate|czekolad|candied|kandyz|baton|bar |cake|ciasto|ciastko|salatk|sos|chleb|bread|krem|cream|mix|musli|granola|ziemne|peanut|pekan|pecan
+p17-ciasto-marchewkowe	PL	wiórków kokosowych	coconut meat, dried|coconut, shredded|wiorki kokosowe|kokos wiorki|coconut flakes|shredded coconut	cream|milk|water|oil|mleko|mleczko|woda|olej|maka|flour|chocolate|czekolad|baton|bar |ciastk|cookie|raffaello|candy
+p17-ciasto-marchewkowe	PL	mąki	wheat flour|maka pszenn|maka	ziemniacz|kukurydz|zytn|gryczan|owsian|whole-grain|pelnoziarn|razow|orkisz|ryz|migdal|kokos|potato|rye|corn|buckwheat|soy|almond|coconut|cake|self-rising
+p17-ciasto-marchewkowe	PL	cynamonu	cinnamon|cynamon	roll|bulka|platki|cereal|sugar|cukier|ciastk|cookie|tea|herbat|bun|drozdz|toast|kajzer|gum|swirl|musli|oil|olej|candy|cukierk|bread|chleb|lody|ice
+p17-ciasto-marchewkowe	PL	proszku do pieczenia	baking powder|proszek do pieczenia	mieszanka|nasion|ciasto|mix|cake|soda|baking soda|cukier wanilin|sposob|piekarni
+p17-ciasto-marchewkowe	PL	sody	baking soda|soda oczyszczon	napoj|soda water|club soda|carbonated|gazowan|cola|woda sodowa|myjac|do prania|detergent|stain|powder|proszek do pieczenia
+p17-ciasto-marchewkowe	PL	soli	salt, table| sol 	unsalted|nuts|cracker|kraker|solone|slony|saltine|low sodium|substitute
+p17-ciasto-marchewkowe	PL	serka mascarpone	mascarpone	
+p17-ciasto-marchewkowe	PL	masła orzechowego	peanut butter|maslo orzechowe|maslo z orzeszkow	chocolate|czekolad|nutella|jam|sandwich|krakers|cracker|ciastk|cookie|baton|bar |chips|cup|wafer|pasta czekol|krem|almond|migdal|cashew|nerkow|hazel|laskow|sezam|sesame|sunflower|slonecznik|kokos|coconut|powder|proszek|reduced|szynka|ser 
+p18-dorsz-grzyby	PL	grzybów leśnych	mushrooms|grzyb|borowik|podgrzyb|pieczark	soup|zupa|sos|sauce|pasta|pate|pasztet|krem|cream|marynow|pickled|dried|suszon|canned|konserw|chips|salad|salat
+p18-dorsz-grzyby	PL	polędwicy z dorsza	fish, cod|dorsz|cod	dried|salted|smoked|canned|cooked|baked|breaded|fish sticks|liver|oil|olej|tran|sos|salatka|zupa|pasta|paluszki|panier|fried|smazon
+p18-dorsz-grzyby	PL	soli	salt, table| sol 	unsalted|nuts|cracker|kraker|solone|slony|saltine|low sodium|substitute
+p18-dorsz-grzyby	PL	pieprzu	pepper, black|pieprz czarn|pieprz	sweet|papryk|sauce|sos|chili|red|cayenne|ziele|mint|bell|jalapeno|green|zielon|hot|spray|korni|salami|chips|steak|seasoning|przypraw
+p18-dorsz-grzyby	PL	mąki pszennej	wheat flour|maka pszenn|maka	ziemniacz|kukurydz|zytn|gryczan|owsian|whole-grain|pelnoziarn|razow|orkisz|ryz|migdal|kokos|potato|rye|corn|buckwheat|soy|almond|coconut|cake|self-rising
+p18-dorsz-grzyby	PL	oliwy extra	oil, olive|oliwa|olive oil	olives|oliwki|tuna|sardin|tunczyk|spray|maslo|butter|szprot|makrel|ryb|fish|canned
+p18-dorsz-grzyby	PL	ząbki czosnku	garlic|czosnek	powder|proszek|granul|sos|sauce|bread|chleb|pieczywo|salt|sol |oil|olej|puree|pickled|marynowany|maslo|butter|dip|dressing|chips|kielbas|hummus|zupa|sausage|cebula|onion|krem|pasta|pesto|marynat
+p18-dorsz-grzyby	PL	pomidorków koktajlowych	tomatoes, red, ripe, raw|tomatoes, red|pomidor|tomato	canned|sun-dried|suszon|paste|sauce|sos|puree|ketchup|juice|sok|green|zielon|konserw|zupa|soup|krem|chips|pesto|marynow|pickled|pelati|passata|krojon|salsa|salatk|salad|dzem|jam|powder|proszek|cooked|boiled|fried|smazon|pieczon|roasted|przecier
+p18-dorsz-grzyby	PL	gałązka rozmarynu	rosemary|rozmaryn	oil|olej|sos|sauce|seasoning|blend|mieszank|tea|herbat|ocet|vinegar|mydlo|soap
+p18-dorsz-grzyby	PL	bulionu	broth|bulion|stock|bouillon|consomme|rosol	cream|noodle|tomato|pea|clam|chowder|ramen|zupa|krem|ocet|kostka? 
+p18-dorsz-grzyby	PL	natki pietruszki	parsley|pietruszka	root|korzen|dried|suszon|sauce|sos|pesto|oil|olej|krem|soup|salt|sol|seasoning|przypraw|zupa
+p19-filety-w-sosie-grzybowym	PL	filetów z piersi kurczaka	chicken, broilers or fryers, breast|piers z kurczaka|piersi z kurczaka|filet z kurczaka|chicken breast|filety z piersi	cooked|roasted|fried|smazon|pieczon|ugotowan|gotowan|sausage|kielbas|parowk|pasztet|wedlin|szynka|ham|nugget|zupa|soup|rosol|bulion|broth|burger|kotlet|panierowan|breaded|pierog|salad|salatk|sos|sauce|marynow|marinat|giblets|drumstick|udko|skrzydel|wing|liver|watrob|deli|plastry|sandwich|mielon|ground|rotisserie
+p19-filety-w-sosie-grzybowym	PL	soli	salt, table| sol 	unsalted|nuts|cracker|kraker|solone|slony|saltine|low sodium|substitute
+p19-filety-w-sosie-grzybowym	PL	pieprzu	pepper, black|pieprz czarn|pieprz	sweet|papryk|sauce|sos|chili|red|cayenne|ziele|mint|bell|jalapeno|green|zielon|hot|spray|korni|salami|chips|steak|seasoning|przypraw
+p19-filety-w-sosie-grzybowym	PL	tymianku	thyme|tymianek	oil|olej|sos|sauce|seasoning|blend|mieszank|tea|herbat|syrup|syrop|miod|honey|lozenge|pastylk|przypraw|ocet|vinegar|mydlo|soap
+p19-filety-w-sosie-grzybowym	PL	mąki pszennej	wheat flour|maka pszenn|maka	ziemniacz|kukurydz|zytn|gryczan|owsian|whole-grain|pelnoziarn|razow|orkisz|ryz|migdal|kokos|potato|rye|corn|buckwheat|soy|almond|coconut|cake|self-rising
+p19-filety-w-sosie-grzybowym	PL	oliwy	oil, olive|oliwa|olive oil	olives|oliwki|tuna|sardin|tunczyk|spray|maslo|butter|szprot|makrel|ryb|fish|canned
+p19-filety-w-sosie-grzybowym	PL	masła	butter, salted|butter, without|butter, whipped|maslo	buttermilk|maslanka|orzechow|peanut|kakao|cocoa|margaryn|oil|sauce|chips|ghee|kokos|shea|almond|apple|czosnk|garlic|bez laktozy|wegansk|vegan|ziołow|zielow
+p19-filety-w-sosie-grzybowym	PL	małą cebulę	onions, raw|cebula|onion	chips|czips|smazon|fried|rings|krazki|sos|sauce|soup|zupa|powder|proszek|dried|suszon|pickled|marynow|spring|green|zielona|dymka|rice|jam|dzem|pierog|burger|bulion|salad|chutney|ring|krem
+p19-filety-w-sosie-grzybowym	PL	ząbki czosnku	garlic|czosnek	powder|proszek|granul|sos|sauce|bread|chleb|pieczywo|salt|sol |oil|olej|puree|pickled|marynowany|maslo|butter|dip|dressing|chips|kielbas|hummus|zupa|sausage|cebula|onion|krem|pasta|pesto|marynat
+p19-filety-w-sosie-grzybowym	PL	grzybów	mushrooms|grzyb|borowik|podgrzyb|pieczark	soup|zupa|sos|sauce|pasta|pate|pasztet|krem|cream|marynow|pickled|dried|suszon|canned|konserw|chips|salad|salat
+p19-filety-w-sosie-grzybowym	PL	bulionu	broth|bulion|stock|bouillon|consomme|rosol	cream|noodle|tomato|pea|clam|chowder|ramen|zupa|krem|ocet|kostka? 
+p19-filety-w-sosie-grzybowym	PL	śmietanki 30%	cream, fluid, heavy|cream, fluid, light whipping|cream, fluid, whipping|smietank|smietana 30|smietana 36|kremowka|whipping cream|heavy cream	sour|kwasna|half|18%|12%|sos|sauce|cheese|ser |soup|zupa|ice|lody|vegan|kokos|coconut|instant|spray|whipped topping|dessert|deser|aerosol|coffee|kawa|powder|proszek|cream of|krem 
+p19-filety-w-sosie-grzybowym	PL	natka pietruszki	parsley|pietruszka	root|korzen|dried|suszon|sauce|sos|pesto|oil|olej|krem|soup|salt|sol|seasoning|przypraw|zupa
+p19-filety-w-sosie-grzybowym	PL	pasty truflowej	-	
+p19-filety-w-sosie-grzybowym	PL	oliwy truflowej	-	
+p20-gofry-dyniowe	PL	puree z dyni	pumpkin, canned|puree z dyni|pumpkin puree|dynia	pie|ciasto|sos|sauce|seed|pestk|oil|olej|bread|muffin|latte|spice|przypraw
+p20-gofry-dyniowe	PL	cynamonu	cinnamon|cynamon	roll|bulka|platki|cereal|sugar|cukier|ciastk|cookie|tea|herbat|bun|drozdz|toast|kajzer|gum|swirl|musli|oil|olej|candy|cukierk|bread|chleb|lody|ice
+p20-gofry-dyniowe	PL	cukru wanilinowego	wanilin|vanilla sugar|cukier waniliow	lody|jogurt|serek|ice|yogurt|extract|ekstrakt|aromat|cheese|pudding|budyn|milk|mleko|wafer|ciastk|cookie|gelato|ser 
+p20-gofry-dyniowe	PL	imbiru	ginger|imbir	ale|beer|piwo|bread|ciastk|cookies|piernik|syrup|pickled|candied|tea|herbat|candy|cukierk|sauce|sos|lemonade|napoj|drink|juice|sok|wafer
+p20-gofry-dyniowe	PL	gałki muszkatołowej	nutmeg|galka muszkatolowa	oil|olej|butter|maslo|mix|blend|przypraw|tea|herbat|syrup|ciast|cake|cookie
+p20-gofry-dyniowe	PL	mielonych goździków	cloves|gozdzik	oil|olej|garlic|czosnek|tea|herbat|cigar|papieros
+p20-gofry-dyniowe	PL	mleka	milk, whole|milk, reduced|milk, lowfat|milk, nonfat|mleko	milk, dry|evaporated|condensed|chocolate|goat|human|kokos|coconut|sojow|soy|migdal|almond|skondens|zageszcz|proszk|koktajl|shake|smoothie|czekolad|buttermilk|maslanka|ryzow|owsian|oat|ice cream|lody
+p20-gofry-dyniowe	PL	jajka	egg, whole|jajko|jajka|eggs	white|yolk|bialko|zoltko|cooked|boiled|fried|scrambled|ugotowan|smazon|jajecznica|dried|powder|proszek|substitute|salad|salatk|pasta|makaron|noodles|chocolate|czekolad|wafer|pisank|sadzon|poached|omelet|na twardo
+p20-gofry-dyniowe	PL	cukru	sugars, granulated|cukier|sugar	puder|powder|brown|brazow|trzcin|wanilin|vanill|syrup|syrop|substitut|slodzik|candies|cukierk
+p20-gofry-dyniowe	PL	soli	salt, table| sol 	unsalted|nuts|cracker|kraker|solone|slony|saltine|low sodium|substitute
+p20-gofry-dyniowe	PL	roztopionego masła	butter, salted|butter, without|butter, whipped|maslo	buttermilk|maslanka|orzechow|peanut|kakao|cocoa|margaryn|oil|sauce|chips|ghee|kokos|shea|almond|apple|czosnk|garlic|bez laktozy|wegansk|vegan|ziołow|zielow
+p20-gofry-dyniowe	PL	mąki pszennej	wheat flour|maka pszenn|maka	ziemniacz|kukurydz|zytn|gryczan|owsian|whole-grain|pelnoziarn|razow|orkisz|ryz|migdal|kokos|potato|rye|corn|buckwheat|soy|almond|coconut|cake|self-rising
+p20-gofry-dyniowe	PL	proszku do pieczenia	baking powder|proszek do pieczenia	mieszanka|nasion|ciasto|mix|cake|soda|baking soda|cukier wanilin|sposob|piekarni
+p20-gofry-dyniowe	PL	mleka skondensowanego słodzonego	milk, canned, condensed, sweetened|mleko skondensowane slodzone|mleko zageszczone slodzone|condensed milk	evaporated|niesodz|niesłodz|unsweetened|chocolate|czekolad|ice cream|lody|cukierk|candy|ciastk
+p21-kopytka-dyniowe	PL	ugotowanych ziemniaków	potatoes, boiled|ziemniaki gotowane|ziemniaki ugotowane|ziemniak gotowany|ziemniak ugotowany|potatoes, baked	chips|fries|frytki|puree|pure|flakes|platki|salad|salatk|mashed|fried|hash|dumpling|starch|dried|canned|raw|surow|sweet|bataty
+p21-kopytka-dyniowe	PL	upieczonej dyni	squash, winter|dynia|pumpkin	raw|surow|seed|pestk|oil|olej|pie|ciasto|sos|sauce|latte|spice|przypraw|bread|chleb|muffin
+p21-kopytka-dyniowe	PL	sól	salt, table| sol 	unsalted|nuts|cracker|kraker|solone|slony|saltine|low sodium|substitute
+p21-kopytka-dyniowe	PL	jajko	egg, whole|jajko|jajka|eggs	white|yolk|bialko|zoltko|cooked|boiled|fried|scrambled|ugotowan|smazon|jajecznica|dried|powder|proszek|substitute|salad|salatk|pasta|makaron|noodles|chocolate|czekolad|wafer|pisank|sadzon|poached|omelet|na twardo
+p21-kopytka-dyniowe	PL	mąki pszennej	wheat flour|maka pszenn|maka	ziemniacz|kukurydz|zytn|gryczan|owsian|whole-grain|pelnoziarn|razow|orkisz|ryz|migdal|kokos|potato|rye|corn|buckwheat|soy|almond|coconut|cake|self-rising
+p22-kurczak-z-harissa	PL	filetów z piersi kurczaka	chicken, broilers or fryers, breast|piers z kurczaka|piersi z kurczaka|filet z kurczaka|chicken breast|filety z piersi	cooked|roasted|fried|smazon|pieczon|ugotowan|gotowan|sausage|kielbas|parowk|pasztet|wedlin|szynka|ham|nugget|zupa|soup|rosol|bulion|broth|burger|kotlet|panierowan|breaded|pierog|salad|salatk|sos|sauce|marynow|marinat|giblets|drumstick|udko|skrzydel|wing|liver|watrob|deli|plastry|sandwich|mielon|ground|rotisserie
+p22-kurczak-z-harissa	PL	ciecierzycy	chickpeas|ciecierzyc	flour|maka|hummus|pasta|sos|chips|chrupki|snack|sprouted|roasted|raw|surow|dried
+p22-kurczak-z-harissa	PL	pasty harissa	-	
+p22-kurczak-z-harissa	PL	oliwy extra	oil, olive|oliwa|olive oil	olives|oliwki|tuna|sardin|tunczyk|spray|maslo|butter|szprot|makrel|ryb|fish|canned
+p22-kurczak-z-harissa	PL	czosnku granulowanego	garlic powder|czosnek granulowany|czosnek w proszku|granulowany czosnek	salt|sol|sos|sauce|bread|chleb|chips
+p22-kurczak-z-harissa	PL	suszonego oregano	oregano	pizza|sos|sauce|przypraw|blend|seasoning|ziola|mieszank|oil|olej|pesto|pasta|vinegar|ocet
+p22-kurczak-z-harissa	PL	syropu klonowego	maple syrup|syrup, maple|syrups, maple|syrop klonowy|maple	pancake|sugar|cukier|candy|cukierk|topping|ciastk|cookie|lody|ice|sos|sauce|baton|bar 
+p22-kurczak-z-harissa	PL	miodu	honey|miod	mustard|musztard|sausage|roll|cukierk|candy|baton|bar |ciastk|cookie|cereal|platki|syrup, honey|sos|sauce|piernik|ciasto|cake|nuts|orzech|ham|szynka|lemon|cytryn|herbat|tea|napoj|drink|jogurt|yogurt|masc|granola|crisp|chrupki|kasza|oats|owsian
+p22-kurczak-z-harissa	PL	pomidorków koktajlowych	tomatoes, red, ripe, raw|tomatoes, red|pomidor|tomato	canned|sun-dried|suszon|paste|sauce|sos|puree|ketchup|juice|sok|green|zielon|konserw|zupa|soup|krem|chips|pesto|marynow|pickled|pelati|passata|krojon|salsa|salatk|salad|dzem|jam|powder|proszek|cooked|boiled|fried|smazon|pieczon|roasted|przecier
+p22-kurczak-z-harissa	PL	małej czerwonej cebuli	onions, raw|cebula|onion	chips|czips|smazon|fried|rings|krazki|sos|sauce|soup|zupa|powder|proszek|dried|suszon|pickled|marynow|spring|green|zielona|dymka|rice|jam|dzem|pierog|burger|bulion|salad|chutney|ring|krem
+p22-kurczak-z-harissa	PL	awokado	avocado|awokado	oil|olej|dip|guacamole|sos|sauce|pasta|krem|chips|salad|salatka|mayo|dressing|masl|butter|shake|koktajl|baby
+p22-kurczak-z-harissa	PL	hummus	hummus	chips|snack|sandwich|wrap|bowl|salad|salatka
+p22-kurczak-z-harissa	PL	natka pietruszki	parsley|pietruszka	root|korzen|dried|suszon|sauce|sos|pesto|oil|olej|krem|soup|salt|sol|seasoning|przypraw|zupa
+p23-losos-w-sosie-pesto	PL	filetu łososia	fish, salmon|losos|salmon	smoked|canned|cooked|dried|sos|salad|pate|liver|oil|olej|sushi|burger|cutlet|pasta|baked|grilled|fried|steamed|lox
+p23-losos-w-sosie-pesto	PL	mąki pszennej	wheat flour|maka pszenn|maka	ziemniacz|kukurydz|zytn|gryczan|owsian|whole-grain|pelnoziarn|razow|orkisz|ryz|migdal|kokos|potato|rye|corn|buckwheat|soy|almond|coconut|cake|self-rising
+p23-losos-w-sosie-pesto	PL	masła klarowanego	ghee|butter oil|klarowan|clarified	peanut|orzech|margaryn|salted? 
+p23-losos-w-sosie-pesto	PL	bulionu	broth|bulion|stock|bouillon|consomme|rosol	cream|noodle|tomato|pea|clam|chowder|ramen|zupa|krem|ocet|kostka? 
+p23-losos-w-sosie-pesto	PL	śmietanki 30%	cream, fluid, heavy|cream, fluid, light whipping|cream, fluid, whipping|smietank|smietana 30|smietana 36|kremowka|whipping cream|heavy cream	sour|kwasna|half|18%|12%|sos|sauce|cheese|ser |soup|zupa|ice|lody|vegan|kokos|coconut|instant|spray|whipped topping|dessert|deser|aerosol|coffee|kawa|powder|proszek|cream of|krem 
+p23-losos-w-sosie-pesto	PL	ząbki czosnku	garlic|czosnek	powder|proszek|granul|sos|sauce|bread|chleb|pieczywo|salt|sol |oil|olej|puree|pickled|marynowany|maslo|butter|dip|dressing|chips|kielbas|hummus|zupa|sausage|cebula|onion|krem|pasta|pesto|marynat
+p23-losos-w-sosie-pesto	PL	oliwy extra	oil, olive|oliwa|olive oil	olives|oliwki|tuna|sardin|tunczyk|spray|maslo|butter|szprot|makrel|ryb|fish|canned
+p23-losos-w-sosie-pesto	PL	orzeszków pinii	pine nuts|pinii|piniowe|pinioli	oil|olej|butter|maslo|pesto|dried? 
+p23-losos-w-sosie-pesto	PL	liści bazylii	basil|bazylia	pesto|sos|sauce|oil|olej|seasoning|blend|mieszank|tea|herbat|syrup|syrop|ser |cheese|pasta|chips|tomato|pomidor|ocet|vinegar|przypraw
+p23-losos-w-sosie-pesto	PL	parmezanu	cheese, parmesan|parmezan|parmesan	dressing|sauce|sos|crisps|chips|crackers|snack|pasta|noodles|pesto|spaghetti|ravioli|zupa|soup
+p23-losos-w-sosie-pesto	PL	sól	salt, table| sol 	unsalted|nuts|cracker|kraker|solone|slony|saltine|low sodium|substitute
+p23-losos-w-sosie-pesto	PL	pieprz	pepper, black|pieprz czarn|pieprz	sweet|papryk|sauce|sos|chili|red|cayenne|ziele|mint|bell|jalapeno|green|zielon|hot|spray|korni|salami|chips|steak|seasoning|przypraw
+p24-pasta-z-tunczyka	PL	tuńczyka w oliwie	tuna, light, canned in oil|tuna, white, canned in oil|tunczyk w oleju|tunczyk w oliwie|canned in oil	water|wodzie|fresh|raw|salad|salatka|pasta
+p24-pasta-z-tunczyka	PL	tuńczyka w sosie własnym	tuna, light, canned in water|tuna, white, canned in water|tunczyk w wodzie|tunczyk w sosie wlasnym|canned in water	oil|olej|oliwie|raw|fresh|salad|salatka|pasta|sos? 
+p24-pasta-z-tunczyka	PL	jajka ugotowane na twardo	hard-boiled|na twardo|jajko ugotowane|jajka ugotowane|jajka gotowane|jajko gotowane	raw|surow|white|yolk|salad|salatk|pasta|bialko|zoltko
+p24-pasta-z-tunczyka	PL	cebuli cukrowej	onions, raw|cebula|onion	chips|czips|smazon|fried|rings|krazki|sos|sauce|soup|zupa|powder|proszek|dried|suszon|pickled|marynow|spring|green|zielona|dymka|rice|jam|dzem|pierog|burger|bulion|salad|chutney|ring|krem
+p24-pasta-z-tunczyka	PL	majonezu	mayonnaise|majonez	light|lekki|fat free|sos|tartar|sauce|dressing, ranch|tartarski|chips|vegan|wegan|egg-free|czosnk|garlic|chrzan|musztard|mustard|salad|ketchup|burger|chipotle|dip|oil|olej
+p24-pasta-z-tunczyka	PL	sól	salt, table| sol 	unsalted|nuts|cracker|kraker|solone|slony|saltine|low sodium|substitute
+p24-pasta-z-tunczyka	PL	pieprz	pepper, black|pieprz czarn|pieprz	sweet|papryk|sauce|sos|chili|red|cayenne|ziele|mint|bell|jalapeno|green|zielon|hot|spray|korni|salami|chips|steak|seasoning|przypraw
+p24-pasta-z-tunczyka	PL	posiekanej natki pietruszki	parsley|pietruszka	root|korzen|dried|suszon|sauce|sos|pesto|oil|olej|krem|soup|salt|sol|seasoning|przypraw|zupa
+p25-piernik-staropolski	PL	miodu	honey|miod	mustard|musztard|sausage|roll|cukierk|candy|baton|bar |ciastk|cookie|cereal|platki|syrup, honey|sos|sauce|piernik|ciasto|cake|nuts|orzech|ham|szynka|lemon|cytryn|herbat|tea|napoj|drink|jogurt|yogurt|masc|granola|crisp|chrupki|kasza|oats|owsian
+p25-piernik-staropolski	PL	miodu	honey|miod	mustard|musztard|sausage|roll|cukierk|candy|baton|bar |ciastk|cookie|cereal|platki|syrup, honey|sos|sauce|piernik|ciasto|cake|nuts|orzech|ham|szynka|lemon|cytryn|herbat|tea|napoj|drink|jogurt|yogurt|masc|granola|crisp|chrupki|kasza|oats|owsian
+p25-piernik-staropolski	PL	masła	butter, salted|butter, without|butter, whipped|maslo	buttermilk|maslanka|orzechow|peanut|kakao|cocoa|margaryn|oil|sauce|chips|ghee|kokos|shea|almond|apple|czosnk|garlic|bez laktozy|wegansk|vegan|ziołow|zielow
+p25-piernik-staropolski	PL	masła	butter, salted|butter, without|butter, whipped|maslo	buttermilk|maslanka|orzechow|peanut|kakao|cocoa|margaryn|oil|sauce|chips|ghee|kokos|shea|almond|apple|czosnk|garlic|bez laktozy|wegansk|vegan|ziołow|zielow
+p25-piernik-staropolski	PL	cukru	sugars, granulated|cukier|sugar	puder|powder|brown|brazow|trzcin|wanilin|vanill|syrup|syrop|substitut|slodzik|candies|cukierk
+p25-piernik-staropolski	PL	mąki	wheat flour|maka pszenn|maka	ziemniacz|kukurydz|zytn|gryczan|owsian|whole-grain|pelnoziarn|razow|orkisz|ryz|migdal|kokos|potato|rye|corn|buckwheat|soy|almond|coconut|cake|self-rising
+p25-piernik-staropolski	PL	jajko	egg, whole|jajko|jajka|eggs	white|yolk|bialko|zoltko|cooked|boiled|fried|scrambled|ugotowan|smazon|jajecznica|dried|powder|proszek|substitute|salad|salatk|pasta|makaron|noodles|chocolate|czekolad|wafer|pisank|sadzon|poached|omelet|na twardo
+p25-piernik-staropolski	PL	żółtka	egg, yolk|zoltko|yolk	bialko|egg, white
+p25-piernik-staropolski	PL	przyprawy do piernika	-	
+p25-piernik-staropolski	PL	mleka	milk, whole|milk, reduced|milk, lowfat|milk, nonfat|mleko	milk, dry|evaporated|condensed|chocolate|goat|human|kokos|coconut|sojow|soy|migdal|almond|skondens|zageszcz|proszk|koktajl|shake|smoothie|czekolad|buttermilk|maslanka|ryzow|owsian|oat|ice cream|lody
+p25-piernik-staropolski	PL	sody	baking soda|soda oczyszczon	napoj|soda water|club soda|carbonated|gazowan|cola|woda sodowa|myjac|do prania|detergent|stain|powder|proszek do pieczenia
+p25-piernik-staropolski	PL	orzechów włoskich	walnuts|orzechy wloskie|orzech wloski	oil|olej|butter|maslo|chocolate|czekolad|candied|kandyz|baton|bar |cake|ciasto|ciastko|salatk|sos|chleb|bread|krem|cream|mix|musli|granola|ziemne|peanut|pekan|pecan
+p25-piernik-staropolski	PL	powideł śliwkowych	jam|dzem|preserves|konfitura|marmolad	juice|sok|syrup|syrop|tea|herbat|kisiel|cake|ciasto|sos|sauce|jelly|galaretk|nektar|napoj|drink|ciastk|cookie|batonik|ketchup|pasta|musli|wafel|cukierk|candy|jogurt|yogurt|serek|deser
+p25-piernik-staropolski	PL	likieru amaretto	liqueur|likier|alcoholic beverage	wine|wino|beer|piwo|cream|krem|chocolate|czekolad|ocet|sauce|sos|syrup|syrop|candy|cukierk|praline
+p25-piernik-staropolski	PL	czekolady deserowej	chocolate, dark|czekolada gorzka|czekolada deserowa|dark chocolate|semisweet|bittersweet|czekolada ciemna	milk|mleczn|white|biala|cocoa|kakao|baton|bar|wafer|lody|ice|napoj|drink|syrop|syrup|spread|krem|cukierk|candy|chips
+p26-poke-bowl	PL	filetu łososia bez skóry	fish, salmon|losos|salmon	smoked|canned|cooked|dried|sos|salad|pate|liver|oil|olej|sushi|burger|cutlet|pasta|baked|grilled|fried|steamed|lox
+p26-poke-bowl	PL	octu ryżowego	vinegar|ocet	balsamic|balsam|sauce|sos|chips|krakers|salad dressing|dressing|ketchup|musztard|mustard|kapar|kapusta|ogorek|cucumber|chrzan|marynat|zalew|czosnek|bulion
+p26-poke-bowl	PL	sosu sojowego	soy sauce|sos sojowy|sojowy	milk|mleko|burger|miso|tofu|napoj|drink|ketchup|bbq|barbecue|marynat
+p26-poke-bowl	PL	miodu	honey|miod	mustard|musztard|sausage|roll|cukierk|candy|baton|bar |ciastk|cookie|cereal|platki|syrup, honey|sos|sauce|piernik|ciasto|cake|nuts|orzech|ham|szynka|lemon|cytryn|herbat|tea|napoj|drink|jogurt|yogurt|masc|granola|crisp|chrupki|kasza|oats|owsian
+p26-poke-bowl	PL	czosnku granulowanego	garlic powder|czosnek granulowany|czosnek w proszku|granulowany czosnek	salt|sol|sos|sauce|bread|chleb|chips
+p26-poke-bowl	PL	pieprzu	pepper, black|pieprz czarn|pieprz	sweet|papryk|sauce|sos|chili|red|cayenne|ziele|mint|bell|jalapeno|green|zielon|hot|spray|korni|salami|chips|steak|seasoning|przypraw
+p26-poke-bowl	PL	mango	mango	juice|sok|dried|suszon|chutney|sos|sauce|dzem|jam|lassi|smoothie|nectar|nektar|ice|lody|candy|cukierk
+p26-poke-bowl	PL	awokado	avocado|awokado	oil|olej|dip|guacamole|sos|sauce|pasta|krem|chips|salad|salatka|mayo|dressing|masl|butter|shake|koktajl|baby
+p26-poke-bowl	PL	ogórka szklarniowego	cucumber|ogorek|ogorki	pickle|kiszon|konserwow|sauce|sos|dill|kosher|sweet|relish|korniszon|salatk|salad|zupa|soup|napoj|drink|chips|marynow
+p26-poke-bowl	PL	małej czerwonej cebuli	onions, raw|cebula|onion	chips|czips|smazon|fried|rings|krazki|sos|sauce|soup|zupa|powder|proszek|dried|suszon|pickled|marynow|spring|green|zielona|dymka|rice|jam|dzem|pierog|burger|bulion|salad|chutney|ring|krem
+p26-poke-bowl	PL	ryżu jaśminowego	rice, white|ryz	cooked|ugotowan|gotowan|noodles|makaron|flour|maka|mleko|milk|pudding|budyn|krem|chrupki|puffed|cake|wafle|krakers|cracker|snack|vinegar|ocet|wine|wino|bran|otreby|syrup|syrop|brown|brazow|dziki|wild|czarny|czerwony|pilaf|risotto|fried|smazon|mix|torebki|woreczk|pasta|papier|paper|sushi nori|chips|czipsy
+p26-poke-bowl	PL	limonki	limes|limonk|lime	juice|sok|sauce|sos|candy|cukier|napoj|drink|pickle|ocet|vinegar|lemon|cordial|soda
+p26-poke-bowl	PL	świeżej kolendry	coriander|cilantro|kolendr	seed|nasion|ziarn|mielon|ground|dried|suszon|sauce|sos|pasta|pesto|chutney|oil|olej|lime|chips|sledz|herring|zurawin
+p27-quiche-z-batatow	PL	batatów	sweet potato|batat	fries|frytki|chips|canned|puree|baby|cooked|baked|boiled|leaves|krokiet|ciasto|pie|casserole|salat
+p27-quiche-z-batatow	PL	tymianku	thyme|tymianek	oil|olej|sos|sauce|seasoning|blend|mieszank|tea|herbat|syrup|syrop|miod|honey|lozenge|pastylk|przypraw|ocet|vinegar|mydlo|soap
+p27-quiche-z-batatow	PL	mrożonych brokułów	broccoli, frozen|brokul mrozon|brokuly mrozone|brokul mrozony	cooked|boiled|raw|soup|zupa|krem|chips|sos|sauce|salatka|salad
+p27-quiche-z-batatow	PL	szpinaku	spinach|szpinak	frozen|canned|cooked|mrozon|konserw|krem|creamed|souffle|pizza|pierog|lasagna|pie|ravioli|tortellini|pasta|makaron|sos|sauce|soup|zupa|boiled|stir
+p27-quiche-z-batatow	PL	jajek	egg, whole|jajko|jajka|eggs	white|yolk|bialko|zoltko|cooked|boiled|fried|scrambled|ugotowan|smazon|jajecznica|dried|powder|proszek|substitute|salad|salatk|pasta|makaron|noodles|chocolate|czekolad|wafer|pisank|sadzon|poached|omelet|na twardo
+p27-quiche-z-batatow	PL	płatków chili	red or cayenne|crushed red pepper|red pepper flakes|chili flakes|platki chili|chili|chilli	sweet|sauce|sos|bell|papryka slodka|beans|con carne|snack|chips|ketchup|salsa|oil|olej|fresh|swiez
+p27-quiche-z-batatow	PL	czosnku granulowanego	garlic powder|czosnek granulowany|czosnek w proszku|granulowany czosnek	salt|sol|sos|sauce|bread|chleb|chips
+p27-quiche-z-batatow	PL	skórki startej z cytryny	lemon peel|skorka z cytryny|skorka cytrynowa	juice|sok|candied|kandyz|oil|olej|tea|herbat|dzem|jam|cake|ciasto
+p27-quiche-z-batatow	PL	fety	feta	salatka|salad|pasta|sos|sauce|dip|marynow|oliw|olive|spread|crumbles with
+p27-quiche-z-batatow	PL	oliwa extra	oil, olive|oliwa|olive oil	olives|oliwki|tuna|sardin|tunczyk|spray|maslo|butter|szprot|makrel|ryb|fish|canned
+p27-quiche-z-batatow	PL	sól	salt, table| sol 	unsalted|nuts|cracker|kraker|solone|slony|saltine|low sodium|substitute
+p27-quiche-z-batatow	PL	pieprz	pepper, black|pieprz czarn|pieprz	sweet|papryk|sauce|sos|chili|red|cayenne|ziele|mint|bell|jalapeno|green|zielon|hot|spray|korni|salami|chips|steak|seasoning|przypraw
+p28-salatka-z-burakiem-i-feta	PL	rukola	arugula|rukola	pesto|sos|sauce|salatka|salad|mix|chips
+p28-salatka-z-burakiem-i-feta	PL	ugotowanych buraków	beets, cooked|beets, canned|burak ugotowan|buraki ugotowan|buraki gotowan|burak gotowan|buraki pieczon|burak pieczon|burak gotowany|buraki gotowane	greens|botwin|sok|juice|chips|cwikla|horseradish|chrzan|salatk|salad|pickled|marynow|powder|proszek|sugar|cukrowy|barszcz|zupa|soup|krem|sos|sauce|puree|dzem|jam
+p28-salatka-z-burakiem-i-feta	PL	sera feta	feta	salatka|salad|pasta|sos|sauce|dip|marynow|oliw|olive|spread|crumbles with
+p28-salatka-z-burakiem-i-feta	PL	suszonej żurawiny	cranberries, dried|zurawina suszona|dried cranberries|craisins	juice|sok|sauce|sos|raw|swiez|fresh|dzem|jam|cocktail
+p28-salatka-z-burakiem-i-feta	PL	orzeszków pinii	pine nuts|pinii|piniowe|pinioli	oil|olej|butter|maslo|pesto|dried? 
+p28-salatka-z-burakiem-i-feta	PL	orzechów włoskich	walnuts|orzechy wloskie|orzech wloski	oil|olej|butter|maslo|chocolate|czekolad|candied|kandyz|baton|bar |cake|ciasto|ciastko|salatk|sos|chleb|bread|krem|cream|mix|musli|granola|ziemne|peanut|pekan|pecan
+p28-salatka-z-burakiem-i-feta	PL	oliwy extra	oil, olive|oliwa|olive oil	olives|oliwki|tuna|sardin|tunczyk|spray|maslo|butter|szprot|makrel|ryb|fish|canned
+p28-salatka-z-burakiem-i-feta	PL	miodu	honey|miod	mustard|musztard|sausage|roll|cukierk|candy|baton|bar |ciastk|cookie|cereal|platki|syrup, honey|sos|sauce|piernik|ciasto|cake|nuts|orzech|ham|szynka|lemon|cytryn|herbat|tea|napoj|drink|jogurt|yogurt|masc|granola|crisp|chrupki|kasza|oats|owsian
+p28-salatka-z-burakiem-i-feta	PL	syropu klonowego	maple syrup|syrup, maple|syrups, maple|syrop klonowy|maple	pancake|sugar|cukier|candy|cukierk|topping|ciastk|cookie|lody|ice|sos|sauce|baton|bar 
+p28-salatka-z-burakiem-i-feta	PL	soku z cytryny	lemon juice|sok z cytryny	lime|limonk|drink|napoj|lemonade|lemoniada|tea|herbat|syrup|syrop|water|woda|sparkling|gazowany|vodka|alk|orange|pomaran|cytrynow|cukier|sugar|concentrate? 
+p28-salatka-z-burakiem-i-feta	PL	musztardy miodowej	-	
+p28-salatka-z-burakiem-i-feta	PL	sól	salt, table| sol 	unsalted|nuts|cracker|kraker|solone|slony|saltine|low sodium|substitute
+p28-salatka-z-burakiem-i-feta	PL	pieprz	pepper, black|pieprz czarn|pieprz	sweet|papryk|sauce|sos|chili|red|cayenne|ziele|mint|bell|jalapeno|green|zielon|hot|spray|korni|salami|chips|steak|seasoning|przypraw
+p28-salatka-z-burakiem-i-feta	PL	bagietka	bread, french|bagietka|baguette|bread, white	chips|crumbs|bulka tarta|pizza|stuffing|pudding|sandwich
+p29-skyrnik	PL	płatków owsianych błyskawicznych	cereals, oats|oats|platki owsiane	czekolad|musli|baton|bar|chocolate|granola|cookie|ciastk|bread|chleb|milk|mleko|drink|napoj|bran|otreby
+p29-skyrnik	PL	cukru	sugars, granulated|cukier|sugar	puder|powder|brown|brazow|trzcin|wanilin|vanill|syrup|syrop|substitut|slodzik|candies|cukierk
+p29-skyrnik	PL	cukru	sugars, granulated|cukier|sugar	puder|powder|brown|brazow|trzcin|wanilin|vanill|syrup|syrop|substitut|slodzik|candies|cukierk
+p29-skyrnik	PL	masła	butter, salted|butter, without|butter, whipped|maslo	buttermilk|maslanka|orzechow|peanut|kakao|cocoa|margaryn|oil|sauce|chips|ghee|kokos|shea|almond|apple|czosnk|garlic|bez laktozy|wegansk|vegan|ziołow|zielow
+p29-skyrnik	PL	skyru naturalnego	skyr	
+p29-skyrnik	PL	jajka	egg, whole|jajko|jajka|eggs	white|yolk|bialko|zoltko|cooked|boiled|fried|scrambled|ugotowan|smazon|jajecznica|dried|powder|proszek|substitute|salad|salatk|pasta|makaron|noodles|chocolate|czekolad|wafer|pisank|sadzon|poached|omelet|na twardo
+p29-skyrnik	PL	ekstraktu z wanilii	vanilla extract|ekstrakt waniliow|ekstrakt z wanilii|extract, vanilla|wanilia, ekstrakt	sugar|cukier|ice|lody|yogurt|jogurt|pudding|budyn|cheese|serek|mleko|milk|cookie|ciastk|bean|laska|pod|beans
+p29-skyrnik	PL	skrobi ziemniaczanej	starch|skrobia|maka ziemniaczana	kukurydz|corn|wheat|pszenn|flour|wheat|rice|ryz|tapioka|tapioca|pudding|budyn
+p29-skyrnik	PL	śmietanki 30%	cream, fluid, heavy|cream, fluid, light whipping|cream, fluid, whipping|smietank|smietana 30|smietana 36|kremowka|whipping cream|heavy cream	sour|kwasna|half|18%|12%|sos|sauce|cheese|ser |soup|zupa|ice|lody|vegan|kokos|coconut|instant|spray|whipped topping|dessert|deser|aerosol|coffee|kawa|powder|proszek|cream of|krem 
+p29-skyrnik	PL	malin	raspberries|malin	juice|sok|jam|dzem|syrup|syrop|dried|suszon|sauce|sos|vinegar|ocet|tea|herbat|cake|ciasto|sorbet|lody|ice|yogurt|jogurt
+p29-skyrnik	PL	cukru pudru	powdered|puder	
+p29-skyrnik	PL	polewy czekoladowej	-	
+p30-tortilla-z-kurczakiem	PL	tortille	tortilla	chips|czipsy|snack|pizza|wrap sandwich|roll-up
+p30-tortilla-z-kurczakiem	PL	filetu kurczaka	chicken, broilers or fryers, breast|piers z kurczaka|piersi z kurczaka|filet z kurczaka|chicken breast|filety z piersi	cooked|roasted|fried|smazon|pieczon|ugotowan|gotowan|sausage|kielbas|parowk|pasztet|wedlin|szynka|ham|nugget|zupa|soup|rosol|bulion|broth|burger|kotlet|panierowan|breaded|pierog|salad|salatk|sos|sauce|marynow|marinat|giblets|drumstick|udko|skrzydel|wing|liver|watrob|deli|plastry|sandwich|mielon|ground|rotisserie
+p30-tortilla-z-kurczakiem	PL	sól	salt, table| sol 	unsalted|nuts|cracker|kraker|solone|slony|saltine|low sodium|substitute
+p30-tortilla-z-kurczakiem	PL	pieprz	pepper, black|pieprz czarn|pieprz	sweet|papryk|sauce|sos|chili|red|cayenne|ziele|mint|bell|jalapeno|green|zielon|hot|spray|korni|salami|chips|steak|seasoning|przypraw
+p30-tortilla-z-kurczakiem	PL	słodkiej papryki	spices, paprika|papryka slodka|papryka mielona|paprika	peppers, sweet|papryka czerwona|papryka zolta|papryka zielona|sauce|sos|chips|czips|krem|pasta|ajvar|zupa|soup|salami|kielbas|przypraw|seasoning
+p30-tortilla-z-kurczakiem	PL	ostrej papryki	red or cayenne|chili powder|chilli|chile|chili	sauce|sos|beans|con carne|fresh|swiez|oil|olej|ketchup|sweet|salsa|zupa|soup|krem|snack|chips|jalapeno|pickled|marynow
+p30-tortilla-z-kurczakiem	PL	oregano	oregano	pizza|sos|sauce|przypraw|blend|seasoning|ziola|mieszank|oil|olej|pesto|pasta|vinegar|ocet
+p30-tortilla-z-kurczakiem	PL	mąki	wheat flour|maka pszenn|maka	ziemniacz|kukurydz|zytn|gryczan|owsian|whole-grain|pelnoziarn|razow|orkisz|ryz|migdal|kokos|potato|rye|corn|buckwheat|soy|almond|coconut|cake|self-rising
+p30-tortilla-z-kurczakiem	PL	jajko	egg, whole|jajko|jajka|eggs	white|yolk|bialko|zoltko|cooked|boiled|fried|scrambled|ugotowan|smazon|jajecznica|dried|powder|proszek|substitute|salad|salatk|pasta|makaron|noodles|chocolate|czekolad|wafer|pisank|sadzon|poached|omelet|na twardo
+p30-tortilla-z-kurczakiem	PL	panko	bread crumbs|breadcrumbs|bulka tarta|bulki tartej|tarta bulka|panko	stuffing|rolls|chleb|krakers|nuggets|panierowan|chicken|kurczak
+p30-tortilla-z-kurczakiem	PL	oleju roślinnego	oil|olej	szprot|sardyn|tuna|tunczyk|makrel|ryb|olive|oliw|kokos|coconut|sesam|lnian|palm|cod liver|fish|in oil|packed in|canned|oliwk|olives|dressing|spray|majonez|mayonnaise|salad
+p30-tortilla-z-kurczakiem	PL	sałaty lodowej	lettuce, iceberg|salata lodowa|iceberg	salad|salatka|mix|sos|sauce|dressing|kit|wrap
+p30-tortilla-z-kurczakiem	PL	rukoli	arugula|rukola	pesto|sos|sauce|salatka|salad|mix|chips
+p30-tortilla-z-kurczakiem	PL	pomidor	tomatoes, red, ripe, raw|tomatoes, red|pomidor|tomato	canned|sun-dried|suszon|paste|sauce|sos|puree|ketchup|juice|sok|green|zielon|konserw|zupa|soup|krem|chips|pesto|marynow|pickled|pelati|passata|krojon|salsa|salatk|salad|dzem|jam|powder|proszek|cooked|boiled|fried|smazon|pieczon|roasted|przecier
+p30-tortilla-z-kurczakiem	PL	ogórek	cucumber|ogorek|ogorki	pickle|kiszon|konserwow|sauce|sos|dill|kosher|sweet|relish|korniszon|salatk|salad|zupa|soup|napoj|drink|chips|marynow
+p30-tortilla-z-kurczakiem	PL	papryka	peppers, sweet|papryka	powder|proszek|mielon|spices|sauce|sos|chili|hot|jalapeno|dried|suszon|canned|konserw|salatka|salad|pasta|ajvar|zupa|krem|mrozon|frozen|przypraw|flakes|platki|smazon|fried|pesto
+p30-tortilla-z-kurczakiem	PL	ser żółty cheddar	mozzarella|gouda|cheddar|edam|ser zolty|emmentaler|swiss|provolone|monterey|colby|ser do zapiekania|ser topiony? 	cottage|cream cheese|serek|twarog|feta|blue|ricotta|processed|topion|spread|sauce|sos|pizza|chips|snack|kanapkow|pasta|pesto|zupa|krem|dip|crackers|mascarpone|parmesan|parmezan
+p30-tortilla-z-kurczakiem	PL	czerwona cebula	onions, raw|cebula|onion	chips|czips|smazon|fried|rings|krazki|sos|sauce|soup|zupa|powder|proszek|dried|suszon|pickled|marynow|spring|green|zielona|dymka|rice|jam|dzem|pierog|burger|bulion|salad|chutney|ring|krem
+p30-tortilla-z-kurczakiem	PL	szczypiorek	chives|szczypiorek	cream cheese|ser |serek|sauce|dip|dressing|sour|chips|oil|olej|butter|maslo|potato|ziemniak|crackers|bread|cheese|chrupki|cebula? pickled
+p30-tortilla-z-kurczakiem	PL	majonez	mayonnaise|majonez	light|lekki|fat free|sos|tartar|sauce|dressing, ranch|tartarski|chips|vegan|wegan|egg-free|czosnk|garlic|chrzan|musztard|mustard|salad|ketchup|burger|chipotle|dip|oil|olej
+p30-tortilla-z-kurczakiem	PL	ketchup	ketchup|catsup|keczup	curry|bbq|barbecue|chili|sos|soup|zupa
+p30-tortilla-z-kurczakiem	PL	sos pomidorowy	tomato products, canned, sauce|sos pomidorowy|passata|tomato sauce|przecier pomidorowy|tomato puree	ketchup|paste|koncentrat|soup|zupa|salsa|pizza|bolo
+p30-tortilla-z-kurczakiem	PL	sriracha	sriracha|sauce, hot chile	
+p31-zapiekanka-warzywna-feta	PL	dużego ziemniaka	potatoes, flesh and skin|potatoes, raw|potatoes, russet|potatoes, white|ziemniak|ziemniaki|ziemniaczan	chips|frytki|fries|puree|pure|flakes|platki|salad|salatk|mashed|fried|baked|boiled|cooked|ugotowan|pieczon|sweet|bataty|starch|skrobia|maka |flour|dumpling|kluski|pierog|knedle|gnocchi|hash|canned|frozen|mrozon|dried|instant|sus|krokiet|placki|babka|skin|nasiona|ocet
+p31-zapiekanka-warzywna-feta	PL	średniego batata	sweet potato|batat	fries|frytki|chips|canned|puree|baby|cooked|baked|boiled|leaves|krokiet|ciasto|pie|casserole|salat
+p31-zapiekanka-warzywna-feta	PL	papryki kolorowe	peppers, sweet|papryka	powder|proszek|mielon|spices|sauce|sos|chili|hot|jalapeno|dried|suszon|canned|konserw|salatka|salad|pasta|ajvar|zupa|krem|mrozon|frozen|przypraw|flakes|platki|smazon|fried|pesto
+p31-zapiekanka-warzywna-feta	PL	czerwona cebula	onions, raw|cebula|onion	chips|czips|smazon|fried|rings|krazki|sos|sauce|soup|zupa|powder|proszek|dried|suszon|pickled|marynow|spring|green|zielona|dymka|rice|jam|dzem|pierog|burger|bulion|salad|chutney|ring|krem
+p31-zapiekanka-warzywna-feta	PL	ząbki czosnku	garlic|czosnek	powder|proszek|granul|sos|sauce|bread|chleb|pieczywo|salt|sol |oil|olej|puree|pickled|marynowany|maslo|butter|dip|dressing|chips|kielbas|hummus|zupa|sausage|cebula|onion|krem|pasta|pesto|marynat
+p31-zapiekanka-warzywna-feta	PL	oliwy extra	oil, olive|oliwa|olive oil	olives|oliwki|tuna|sardin|tunczyk|spray|maslo|butter|szprot|makrel|ryb|fish|canned
+p31-zapiekanka-warzywna-feta	PL	czarny pieprz	pepper, black|pieprz czarn|pieprz	sweet|papryk|sauce|sos|chili|red|cayenne|ziele|mint|bell|jalapeno|green|zielon|hot|spray|korni|salami|chips|steak|seasoning|przypraw
+p31-zapiekanka-warzywna-feta	PL	ser feta	feta	salatka|salad|pasta|sos|sauce|dip|marynow|oliw|olive|spread|crumbles with
+p32-zupa-z-soczewicy	PL	oliwy	oil, olive|oliwa|olive oil	olives|oliwki|tuna|sardin|tunczyk|spray|maslo|butter|szprot|makrel|ryb|fish|canned
+p32-zupa-z-soczewicy	PL	nieduża cebula	onions, raw|cebula|onion	chips|czips|smazon|fried|rings|krazki|sos|sauce|soup|zupa|powder|proszek|dried|suszon|pickled|marynow|spring|green|zielona|dymka|rice|jam|dzem|pierog|burger|bulion|salad|chutney|ring|krem
+p32-zupa-z-soczewicy	PL	ząbki czosnku	garlic|czosnek	powder|proszek|granul|sos|sauce|bread|chleb|pieczywo|salt|sol |oil|olej|puree|pickled|marynowany|maslo|butter|dip|dressing|chips|kielbas|hummus|zupa|sausage|cebula|onion|krem|pasta|pesto|marynat
+p32-zupa-z-soczewicy	PL	marchewka	carrots, raw|marchew|marchewk|carrot	juice|sok|cooked|boiled|canned|baby|frozen|mrozon|puree|cake|ciasto|salatk|salad|tarta|chips|sticks|slodk|dziec|dzem|jam|marynow|pickled|zupa|soup|sos|sauce
+p32-zupa-z-soczewicy	PL	ziemniaki	potatoes, flesh and skin|potatoes, raw|potatoes, russet|potatoes, white|ziemniak|ziemniaki|ziemniaczan	chips|frytki|fries|puree|pure|flakes|platki|salad|salatk|mashed|fried|baked|boiled|cooked|ugotowan|pieczon|sweet|bataty|starch|skrobia|maka |flour|dumpling|kluski|pierog|knedle|gnocchi|hash|canned|frozen|mrozon|dried|instant|sus|krokiet|placki|babka|skin|nasiona|ocet
+p32-zupa-z-soczewicy	PL	czerwonej soczewicy	lentils, pink or red|lentils|soczewic	cooked|sprouted|soup|zupa|flour|maka|pasta|makaron|boiled|salad|chips
+p32-zupa-z-soczewicy	PL	bulionu drobiowego	chicken broth|bulion drobiowy|chicken stock|rosol|broth, chicken|soup, chicken broth	beef|wolow|vegetable|warzyw|cream|noodle|zupa krem|krem|ocet
+p32-zupa-z-soczewicy	PL	bulionu warzywnego	broth|bulion|stock|bouillon|consomme	cream|noodle|tomato|pea|clam|chowder|ramen|zupa|krem|beef|chicken|wolow|drob|kurczak|miesn|fish|ryb|pork|wieprz|barszcz|kostka|cube|ocet
+p32-zupa-z-soczewicy	PL	rosołu	broth|bulion|stock|bouillon|consomme|rosol	cream|noodle|tomato|pea|clam|chowder|ramen|zupa|krem|ocet|kostka? 
+p32-zupa-z-soczewicy	PL	kurkumy	turmeric|kurkum	tea|herbat|mix|blend|latte|syrup|syrop|oil|olej|capsule|kapsul
+p32-zupa-z-soczewicy	PL	papryki w proszku	spices, paprika|papryka slodka|papryka mielona|paprika	peppers, sweet|papryka czerwona|papryka zolta|papryka zielona|sauce|sos|chips|czips|krem|pasta|ajvar|zupa|soup|salami|kielbas|przypraw|seasoning
+p32-zupa-z-soczewicy	PL	ostrej papryki	red or cayenne|chili powder|chilli|chile|chili	sauce|sos|beans|con carne|fresh|swiez|oil|olej|ketchup|sweet|salsa|zupa|soup|krem|snack|chips|jalapeno|pickled|marynow
+p32-zupa-z-soczewicy	PL	krojonych pomidorów	tomatoes, red, ripe, canned|pomidory krojone|pomidory w puszce|pomidory z puszki|pomidory pelati|pomidory w kawalkach|canned tomatoes|tomatoes, canned|pomidory konserwowe|krojone pomidory	sauce|sos|paste|koncentrat|puree|passata|przecier|sun|suszon|juice|sok|soup|zupa|ketchup|salsa|zielon|green|pesto|chutney|dzem|jam|marynow|pickled
+p32-zupa-z-soczewicy	PL	posiekanego koperku	dill weed|koper|koperek|dill	pickle|ogorek|kiszon|seed|nasion|sos|sauce|oil|olej|vinegar|ocet
+p32-zupa-z-soczewicy	PL	śmietanki	cream, fluid, heavy|cream, fluid, light whipping|cream, fluid, whipping|smietank|smietana 30|smietana 36|kremowka|whipping cream|heavy cream	sour|kwasna|half|18%|12%|sos|sauce|cheese|ser |soup|zupa|ice|lody|vegan|kokos|coconut|instant|spray|whipped topping|dessert|deser|aerosol|coffee|kawa|powder|proszek|cream of|krem 
+e6-baked-mac-and-cheese	EN	macaroni	pasta|makaron	cooked|ugotowan|gotowan|salad|salatka|sos|zupa|ready|instant|noodles, ramen|lasagna|gnocchi|cheese|ser |pierog|soup|zapiek|sauce|bolo|carbonara|krem
+e6-baked-mac-and-cheese	EN	unsalted butter	butter, salted|butter, without|butter, whipped|maslo	buttermilk|maslanka|orzechow|peanut|kakao|cocoa|margaryn|oil|sauce|chips|ghee|kokos|shea|almond|apple|czosnk|garlic|bez laktozy|wegansk|vegan|ziołow|zielow
+e6-baked-mac-and-cheese	EN	unsalted butter	butter, salted|butter, without|butter, whipped|maslo	buttermilk|maslanka|orzechow|peanut|kakao|cocoa|margaryn|oil|sauce|chips|ghee|kokos|shea|almond|apple|czosnk|garlic|bez laktozy|wegansk|vegan|ziołow|zielow
+e6-baked-mac-and-cheese	EN	melted unsalted butter	butter, salted|butter, without|butter, whipped|maslo	buttermilk|maslanka|orzechow|peanut|kakao|cocoa|margaryn|oil|sauce|chips|ghee|kokos|shea|almond|apple|czosnk|garlic|bez laktozy|wegansk|vegan|ziołow|zielow
+e6-baked-mac-and-cheese	EN	panko breadcrumbs	bread crumbs|breadcrumbs|bulka tarta|bulki tartej|tarta bulka|panko	stuffing|rolls|chleb|krakers|nuggets|panierowan|chicken|kurczak
+e6-baked-mac-and-cheese	EN	salt	salt, table| sol 	unsalted|nuts|cracker|kraker|solone|slony|saltine|low sodium|substitute
+e6-baked-mac-and-cheese	EN	salt	salt, table| sol 	unsalted|nuts|cracker|kraker|solone|slony|saltine|low sodium|substitute
+e6-baked-mac-and-cheese	EN	flour	wheat flour|maka pszenn|maka	ziemniacz|kukurydz|zytn|gryczan|owsian|whole-grain|pelnoziarn|razow|orkisz|ryz|migdal|kokos|potato|rye|corn|buckwheat|soy|almond|coconut|cake|self-rising
+e6-baked-mac-and-cheese	EN	milk	milk, whole|milk, reduced|milk, lowfat|milk, nonfat|mleko	milk, dry|evaporated|condensed|chocolate|goat|human|kokos|coconut|sojow|soy|migdal|almond|skondens|zageszcz|proszk|koktajl|shake|smoothie|czekolad|buttermilk|maslanka|ryzow|owsian|oat|ice cream|lody
+e6-baked-mac-and-cheese	EN	gruyere	gruyere	sauce|sos|dip|pasta|mac|soup|zupa
+e6-baked-mac-and-cheese	EN	cheddar	cheddar	imitation|sauce|dip|snack|chips|soup|zupa|pasta|mac
+e6-baked-mac-and-cheese	EN	colby	colby|monterey	sauce|dip|snack|chips|soup
+e6-baked-mac-and-cheese	EN	mozzarella cheese	mozzarella	sauce|sos|dip|snack|chips|soup|pizza|sticks|stick
+e6-baked-mac-and-cheese	EN	garlic powder	garlic powder|czosnek granulowany|czosnek w proszku|granulowany czosnek	salt|sol|sos|sauce|bread|chleb|chips
+e6-baked-mac-and-cheese	EN	onion powder	onion powder|cebula w proszku|cebula granulowana	salt|sol|sos|sauce|chips|dip
+e6-baked-mac-and-cheese	EN	mustard powder	mustard seed|mustard powder|gorczyca mielona|musztarda w proszku	prepared|yellow|sauce|sos|oil|olej|greens|honey
+e7-chicken-stir-fry	EN	chicken breast	chicken, broilers or fryers, breast|piers z kurczaka|piersi z kurczaka|filet z kurczaka|chicken breast|filety z piersi	cooked|roasted|fried|smazon|pieczon|ugotowan|gotowan|sausage|kielbas|parowk|pasztet|wedlin|szynka|ham|nugget|zupa|soup|rosol|bulion|broth|burger|kotlet|panierowan|breaded|pierog|salad|salatk|sos|sauce|marynow|marinat|giblets|drumstick|udko|skrzydel|wing|liver|watrob|deli|plastry|sandwich|mielon|ground|rotisserie
+e7-chicken-stir-fry	EN	cornflour	cornstarch|corn starch|skrobia kukurydziana	meal|syrup|chips|flour? 
+e7-chicken-stir-fry	EN	oil	oil|olej	olive|oliwa|fish|tuna|sardine|salmon|dressing|spray|cod liver|palm|coconut|sesame|walnut|essential|szprot|makrel|ryb|in oil|packed in
+e7-chicken-stir-fry	EN	oyster sauce	oyster sauce|sos ostrygowy|sauce, oyster|sauce	
+e7-chicken-stir-fry	EN	dark soy sauce	soy sauce|sos sojowy|sojowy	milk|mleko|burger|miso|tofu|napoj|drink|ketchup|bbq|barbecue|marynat
+e7-chicken-stir-fry	EN	sesame oil	oil, sesame|olej sezamowy|sesame oil	seeds|nasion|ziarn|pasta|tahini|sos|sauce|dressing|chips
+e7-chicken-stir-fry	EN	sugar	sugars, granulated|cukier|sugar	puder|powder|brown|brazow|trzcin|wanilin|vanill|syrup|syrop|substitut|slodzik|candies|cukierk
+e7-chicken-stir-fry	EN	Chinese cooking wine	wine|wino|mirin|rice wine|sake|shaoxing|cooking wine|cooking wine	vinegar|ocet|sauce|sos|candy|cukierk|cake|ciasto|jelly|zel|jam|dzem|chocolate|czekolad|juice|sok|syrup|syrop|non-alcoholic|bezalkohol|grape|winogron|seasoning
+e7-chicken-stir-fry	EN	white pepper	pepper, white|pieprz bialy|white pepper	sauce|sos|black|czarn|cayenne|chili|sweet|bell|jalapeno|ziele
+e7-chicken-stir-fry	EN	water	water|woda	tonic|coconut|kokos|vitamin|flavored|energy|barley|rose|cukier|sugar|syrup|sparkling smak|aromat
+e7-chicken-stir-fry	EN	dried rice noodles	rice noodles|noodles, rice|makaron ryzowy|noodles	cooked|soup|instant|cup|bowl|salad|dough|ramen
+e7-chicken-stir-fry	EN	garlic clove	garlic|czosnek	powder|proszek|granul|sos|sauce|bread|chleb|pieczywo|salt|sol |oil|olej|puree|pickled|marynowany|maslo|butter|dip|dressing|chips|kielbas|hummus|zupa|sausage|cebula|onion|krem|pasta|pesto|marynat
+e7-chicken-stir-fry	EN	small onion	onions, raw|cebula|onion	chips|czips|smazon|fried|rings|krazki|sos|sauce|soup|zupa|powder|proszek|dried|suszon|pickled|marynow|spring|green|zielona|dymka|rice|jam|dzem|pierog|burger|bulion|salad|chutney|ring|krem
+e7-chicken-stir-fry	EN	choy sum	pak-choi|bok choy|cabbage, chinese|choy|kapusta pekinska|kapusta chinska	kimchi|soup|sos|sauce|dried|pickled|salad|salatka
+e7-chicken-stir-fry	EN	red capsicum	peppers, sweet, red|papryka czerwona|papryka czerwon	chili|chilli|cayenne|mielon|proszek|powder|sos|sauce|pasta|pesto|salsa|ajvar|zupa|krem|marynow|konserw|canned|dried|suszon|mrozon|frozen|roasted|pieczon|slodka mielona|przypraw|sezon|flakes|platki|puree|dzem|jam|salatk|chutney
+e7-chicken-stir-fry	EN	carrot	carrots, raw|marchew|marchewk|carrot	juice|sok|cooked|boiled|canned|baby|frozen|mrozon|puree|cake|ciasto|salatk|salad|tarta|chips|sticks|slodk|dziec|dzem|jam|marynow|pickled|zupa|soup|sos|sauce
+e7-chicken-stir-fry	EN	mushrooms	mushrooms, white|pieczark|mushrooms	canned|konserw|marynow|pickled|sos|sauce|zupa|krem|cream|dried|suszon|pasta|pate|pasztet|shiitake|portobello|portabella|enoki|oyster|chanterelle|morel|cooked|boiled|stir-fried|grilled|smazon|fried|soup|chips|salad|salatk|marinated|ketchup|pizza|bulion|kostka
+e7-chicken-stir-fry	EN	sesame seeds	sesame seeds|sezam|nasiona sezamu	oil|olej|butter|tahini|pasta|sauce|sos|bun|roll|bagel|bread|chleb|chips
+e7-chicken-stir-fry	EN	green onions	onions, spring|scallion|dymka|zielona cebulka|zielona cebula|cebulka zielona|szczypior|spring onion|green onion	chips|czips|smazon|fried|rings|sos|sauce|soup|zupa|powder|proszek|dried|suszon|pickled|marynow|rice|pierog|burger|salad|krem|cebula biala|cebula zolta|onions, raw|onions, dehydrated
+e8-corn-chowder	EN	ears of corn	corn, sweet|corn sweet|kukurydza|corn	chips|czips|popcorn|syrup|syrop|oil|olej|starch|skrobia|flour|maka|meal|bread|chleb|cereal|platki|flakes|tortilla|krakers|snack|wafle|puffed|chrupki|baby|dziec|grits|kasza|tamale|pudding|budyn|salad|salatka
+e8-corn-chowder	EN	frozen corn	corn, sweet|corn sweet|kukurydza|corn	chips|czips|popcorn|syrup|syrop|oil|olej|starch|skrobia|flour|maka|meal|bread|chleb|cereal|platki|flakes|tortilla|krakers|snack|wafle|puffed|chrupki|baby|dziec|grits|kasza|tamale|pudding|budyn|salad|salatka
+e8-corn-chowder	EN	butter	butter, salted|butter, without|butter, whipped|maslo	buttermilk|maslanka|orzechow|peanut|kakao|cocoa|margaryn|oil|sauce|chips|ghee|kokos|shea|almond|apple|czosnk|garlic|bez laktozy|wegansk|vegan|ziołow|zielow
+e8-corn-chowder	EN	butter	butter, salted|butter, without|butter, whipped|maslo	buttermilk|maslanka|orzechow|peanut|kakao|cocoa|margaryn|oil|sauce|chips|ghee|kokos|shea|almond|apple|czosnk|garlic|bez laktozy|wegansk|vegan|ziołow|zielow
+e8-corn-chowder	EN	bacon	bacon|boczek wedzon|bekon|pork, cured, bacon	bits|chips|cheese|ser |jerky|salad|salatka|pasta|sos|sauce|czosnk|bread|chleb|soup|zupa|bouillon|lard|smalec|raw|surow|fresh|fresh belly
+e8-corn-chowder	EN	garlic clove	garlic|czosnek	powder|proszek|granul|sos|sauce|bread|chleb|pieczywo|salt|sol |oil|olej|puree|pickled|marynowany|maslo|butter|dip|dressing|chips|kielbas|hummus|zupa|sausage|cebula|onion|krem|pasta|pesto|marynat
+e8-corn-chowder	EN	small onion	onions, raw|cebula|onion	chips|czips|smazon|fried|rings|krazki|sos|sauce|soup|zupa|powder|proszek|dried|suszon|pickled|marynow|spring|green|zielona|dymka|rice|jam|dzem|pierog|burger|bulion|salad|chutney|ring|krem
+e8-corn-chowder	EN	flour	wheat flour|maka pszenn|maka	ziemniacz|kukurydz|zytn|gryczan|owsian|whole-grain|pelnoziarn|razow|orkisz|ryz|migdal|kokos|potato|rye|corn|buckwheat|soy|almond|coconut|cake|self-rising
+e8-corn-chowder	EN	chicken broth	chicken broth|bulion drobiowy|chicken stock|rosol|broth, chicken|soup, chicken broth	beef|wolow|vegetable|warzyw|cream|noodle|zupa krem|krem|ocet
+e8-corn-chowder	EN	milk	milk, whole|milk, reduced|milk, lowfat|milk, nonfat|mleko	milk, dry|evaporated|condensed|chocolate|goat|human|kokos|coconut|sojow|soy|migdal|almond|skondens|zageszcz|proszk|koktajl|shake|smoothie|czekolad|buttermilk|maslanka|ryzow|owsian|oat|ice cream|lody
+e8-corn-chowder	EN	potatoes	potatoes, flesh and skin|potatoes, raw|potatoes, russet|potatoes, white|ziemniak|ziemniaki|ziemniaczan	chips|frytki|fries|puree|pure|flakes|platki|salad|salatk|mashed|fried|baked|boiled|cooked|ugotowan|pieczon|sweet|bataty|starch|skrobia|maka |flour|dumpling|kluski|pierog|knedle|gnocchi|hash|canned|frozen|mrozon|dried|instant|sus|krokiet|placki|babka|skin|nasiona|ocet
+e8-corn-chowder	EN	thyme	thyme|tymianek	oil|olej|sos|sauce|seasoning|blend|mieszank|tea|herbat|syrup|syrop|miod|honey|lozenge|pastylk|przypraw|ocet|vinegar|mydlo|soap
+e8-corn-chowder	EN	cream	cream|smietan	ice|lody|cheese|ser |serek|soup|zupa|sos|sauce|coconut|kokos|vegan|wegan|whipped topping|dessert|deser|of mushroom|chips|coffee|kawa|creamer|krem |kremowy
+e8-corn-chowder	EN	scallions	onions, spring|scallion|dymka|zielona cebulka|zielona cebula|cebulka zielona|szczypior|spring onion|green onion	chips|czips|smazon|fried|rings|sos|sauce|soup|zupa|powder|proszek|dried|suszon|pickled|marynow|rice|pierog|burger|salad|krem|cebula biala|cebula zolta|onions, raw|onions, dehydrated
+e8-corn-chowder	EN	salt	salt, table| sol 	unsalted|nuts|cracker|kraker|solone|slony|saltine|low sodium|substitute
+e8-corn-chowder	EN	pepper	pepper, black|pieprz czarn|pieprz	sweet|papryk|sauce|sos|chili|red|cayenne|ziele|mint|bell|jalapeno|green|zielon|hot|spray|korni|salami|chips|steak|seasoning|przypraw
+e9-jambalaya	EN	vegetable oil	oil|olej	olive|oliwa|fish|tuna|sardine|salmon|dressing|spray|cod liver|palm|coconut|sesame|walnut|essential|szprot|makrel|ryb|in oil|packed in
+e9-jambalaya	EN	bacon	bacon|boczek wedzon|bekon|pork, cured, bacon	bits|chips|cheese|ser |jerky|salad|salatka|pasta|sos|sauce|czosnk|bread|chleb|soup|zupa|bouillon|lard|smalec|raw|surow|fresh|fresh belly
+e9-jambalaya	EN	andouille sausage	sausage|kielbasa|andouille|kielbas	vegan|chicken|turkey|breakfast|vegetarian|soup|pizza|roll|biscuit|sandwich|gravy|patty|jerky|bread
+e9-jambalaya	EN	chicken thigh	chicken, broilers or fryers, thigh|chicken thigh|udko|udo z kurczaka|udka	cooked|roasted|fried|stewed|soup|sos|sauce|kotlet|nugget|breaded
+e9-jambalaya	EN	prawns	shrimp|krewetk|prawn	cooked|canned|breaded|fried|salad|sauce|sos|paste|dried|cocktail|chips|pasta
+e9-jambalaya	EN	garlic cloves	garlic|czosnek	powder|proszek|granul|sos|sauce|bread|chleb|pieczywo|salt|sol |oil|olej|puree|pickled|marynowany|maslo|butter|dip|dressing|chips|kielbas|hummus|zupa|sausage|cebula|onion|krem|pasta|pesto|marynat
+e9-jambalaya	EN	butter	butter, salted|butter, without|butter, whipped|maslo	buttermilk|maslanka|orzechow|peanut|kakao|cocoa|margaryn|oil|sauce|chips|ghee|kokos|shea|almond|apple|czosnk|garlic|bez laktozy|wegansk|vegan|ziołow|zielow
+e9-jambalaya	EN	onion	onions, raw|cebula|onion	chips|czips|smazon|fried|rings|krazki|sos|sauce|soup|zupa|powder|proszek|dried|suszon|pickled|marynow|spring|green|zielona|dymka|rice|jam|dzem|pierog|burger|bulion|salad|chutney|ring|krem
+e9-jambalaya	EN	celery ribs	celery|seler nac|seler naciowy|seler lodygowy	celeriac|korzen|root|seed|salt|sol |soup|zupa|juice|sok|cooked|boiled|sauce|sos|dip|powder|proszek|flakes|platki|krem|salatk|salad
+e9-jambalaya	EN	green capsicum	peppers, sweet, green|papryka zielona	chili|mielon|proszek|powder|sos|sauce|pasta|pesto|salsa|ajvar|zupa|krem|marynow|konserw|canned|dried|suszon|mrozon|frozen|roasted|pieczon|przypraw|flakes|platki|puree|salatk|chutney|jalapeno|hot|ostra
+e9-jambalaya	EN	long grain rice	rice, white|ryz	cooked|ugotowan|gotowan|noodles|makaron|flour|maka|mleko|milk|pudding|budyn|krem|chrupki|puffed|cake|wafle|krakers|cracker|snack|vinegar|ocet|wine|wino|bran|otreby|syrup|syrop|brown|brazow|dziki|wild|czarny|czerwony|pilaf|risotto|fried|smazon|mix|torebki|woreczk|pasta|papier|paper|sushi nori|chips|czipsy
+e9-jambalaya	EN	chicken broth	chicken broth|bulion drobiowy|chicken stock|rosol|broth, chicken|soup, chicken broth	beef|wolow|vegetable|warzyw|cream|noodle|zupa krem|krem|ocet
+e9-jambalaya	EN	crushed canned tomato	tomatoes, red, ripe, canned|pomidory krojone|pomidory w puszce|pomidory z puszki|pomidory pelati|pomidory w kawalkach|canned tomatoes|tomatoes, canned|pomidory konserwowe|krojone pomidory	sauce|sos|paste|koncentrat|puree|passata|przecier|sun|suszon|juice|sok|soup|zupa|ketchup|salsa|zielon|green|pesto|chutney|dzem|jam|marynow|pickled
+e9-jambalaya	EN	tomato paste	tomato paste|koncentrat pomidorowy|canned, paste|tomato products, canned, paste	ketchup|catsup|sauce|sos|soup|zupa|juice|sok|salsa|dried|sun|puree|przecier|passata|pesto
+e9-jambalaya	EN	green onions	onions, spring|scallion|dymka|zielona cebulka|zielona cebula|cebulka zielona|szczypior|spring onion|green onion	chips|czips|smazon|fried|rings|sos|sauce|soup|zupa|powder|proszek|dried|suszon|pickled|marynow|rice|pierog|burger|salad|krem|cebula biala|cebula zolta|onions, raw|onions, dehydrated
+e9-jambalaya	EN	thyme	thyme|tymianek	oil|olej|sos|sauce|seasoning|blend|mieszank|tea|herbat|syrup|syrop|miod|honey|lozenge|pastylk|przypraw|ocet|vinegar|mydlo|soap
+e9-jambalaya	EN	sweet paprika	spices, paprika|papryka slodka|papryka mielona|paprika	peppers, sweet|papryka czerwona|papryka zolta|papryka zielona|sauce|sos|chips|czips|krem|pasta|ajvar|zupa|soup|salami|kielbas|przypraw|seasoning
+e9-jambalaya	EN	garlic powder	garlic powder|czosnek granulowany|czosnek w proszku|granulowany czosnek	salt|sol|sos|sauce|bread|chleb|chips
+e9-jambalaya	EN	onion powder	onion powder|cebula w proszku|cebula granulowana	salt|sol|sos|sauce|chips|dip
+e9-jambalaya	EN	cayenne powder	red or cayenne|chili powder|chilli|chile|chili	sauce|sos|beans|con carne|fresh|swiez|oil|olej|ketchup|sweet|salsa|zupa|soup|krem|snack|chips|jalapeno|pickled|marynow
+e9-jambalaya	EN	black pepper	pepper, black|pieprz czarn|pieprz	sweet|papryk|sauce|sos|chili|red|cayenne|ziele|mint|bell|jalapeno|green|zielon|hot|spray|korni|salami|chips|steak|seasoning|przypraw
+e9-jambalaya	EN	salt	salt, table| sol 	unsalted|nuts|cracker|kraker|solone|slony|saltine|low sodium|substitute
+e10-lemon-garlic-salmon	EN	salmon fillets	fish, salmon|losos|salmon	smoked|canned|cooked|dried|sos|salad|pate|liver|oil|olej|sushi|burger|cutlet|pasta|baked|grilled|fried|steamed|lox
+e10-lemon-garlic-salmon	EN	lemon zest	lemon peel|skorka z cytryny|skorka cytrynowa	juice|sok|candied|kandyz|oil|olej|tea|herbat|dzem|jam|cake|ciasto
+e10-lemon-garlic-salmon	EN	lemon juice	lemon juice|sok z cytryny	lime|limonk|drink|napoj|lemonade|lemoniada|tea|herbat|syrup|syrop|water|woda|sparkling|gazowany|vodka|alk|orange|pomaran|cytrynow|cukier|sugar|concentrate? 
+e10-lemon-garlic-salmon	EN	extra virgin olive oil	oil, olive|oliwa|olive oil	olives|oliwki|tuna|sardin|tunczyk|spray|maslo|butter|szprot|makrel|ryb|fish|canned
+e10-lemon-garlic-salmon	EN	extra virgin olive oil	oil, olive|oliwa|olive oil	olives|oliwki|tuna|sardin|tunczyk|spray|maslo|butter|szprot|makrel|ryb|fish|canned
+e10-lemon-garlic-salmon	EN	dijon mustard	mustard|musztard	greens|seeds|nasion|ziarn|oil|olej|sauce|sos|miodow|honey|spread|dressing|chips|cabbage|spinach|sarepsk? |szynk|ham
+e10-lemon-garlic-salmon	EN	garlic cloves	garlic|czosnek	powder|proszek|granul|sos|sauce|bread|chleb|pieczywo|salt|sol |oil|olej|puree|pickled|marynowany|maslo|butter|dip|dressing|chips|kielbas|hummus|zupa|sausage|cebula|onion|krem|pasta|pesto|marynat
+e10-lemon-garlic-salmon	EN	kosher salt	salt, table| sol 	unsalted|nuts|cracker|kraker|solone|slony|saltine|low sodium|substitute
+e10-lemon-garlic-salmon	EN	black pepper	pepper, black|pieprz czarn|pieprz	sweet|papryk|sauce|sos|chili|red|cayenne|ziele|mint|bell|jalapeno|green|zielon|hot|spray|korni|salami|chips|steak|seasoning|przypraw
+e10-lemon-garlic-salmon	EN	asparagus	asparagus|szparag	canned|cooked|boiled|frozen|soup|zupa|sauce|sos|pickled|salad
+e10-lemon-garlic-salmon	EN	cherry tomatoes	tomatoes, red, ripe, raw|tomatoes, red|pomidor|tomato	canned|sun-dried|suszon|paste|sauce|sos|puree|ketchup|juice|sok|green|zielon|konserw|zupa|soup|krem|chips|pesto|marynow|pickled|pelati|passata|krojon|salsa|salatk|salad|dzem|jam|powder|proszek|cooked|boiled|fried|smazon|pieczon|roasted|przecier
+e10-lemon-garlic-salmon	EN	olive oil spray	-	
+e10-lemon-garlic-salmon	EN	Parmesan	cheese, parmesan|parmezan|parmesan	dressing|sauce|sos|crisps|chips|crackers|snack|pasta|noodles|pesto|spaghetti|ravioli|zupa|soup
+e10-lemon-garlic-salmon	EN	lemon wedges	lemons|cytryn|lemon	juice|peel|sok|skorka|cake|ciasto|tea|herbat|lemonade|lemoniada|cukierk|candy|drink|napoj|syrup|syrop|vodka|sauce|sos|curd|dzem|jam|zest
+e10-lemon-garlic-salmon	EN	parsley	parsley|pietruszka	root|korzen|dried|suszon|sauce|sos|pesto|oil|olej|krem|soup|salt|sol|seasoning|przypraw|zupa
+e10-lemon-garlic-salmon	EN	crusty bread	bread|chleb|bagietka|baguette	crumbs|stuffing|pudding|sandwich|pizza|bulka tarta|chips|crouton|grzank
+e11-spaghetti-puttanesca	EN	spaghetti	pasta|makaron	cooked|ugotowan|gotowan|salad|salatka|sos|zupa|ready|instant|noodles, ramen|lasagna|gnocchi|cheese|ser |pierog|soup|zapiek|sauce|bolo|carbonara|krem
+e11-spaghetti-puttanesca	EN	extra virgin olive oil	oil, olive|oliwa|olive oil	olives|oliwki|tuna|sardin|tunczyk|spray|maslo|butter|szprot|makrel|ryb|fish|canned
+e11-spaghetti-puttanesca	EN	garlic cloves	garlic|czosnek	powder|proszek|granul|sos|sauce|bread|chleb|pieczywo|salt|sol |oil|olej|puree|pickled|marynowany|maslo|butter|dip|dressing|chips|kielbas|hummus|zupa|sausage|cebula|onion|krem|pasta|pesto|marynat
+e11-spaghetti-puttanesca	EN	anchovy fillets	anchovy|anchois|sardel	paste|sauce|sos|pizza|dressing|salad|pasta
+e11-spaghetti-puttanesca	EN	black olives	olives, ripe|oliwki czarne|black olives|olives	pickled|green|zielone|oil|olej|tapenade|pasta|pizza
+e11-spaghetti-puttanesca	EN	capers	capers|kapar	
+e11-spaghetti-puttanesca	EN	chilli flakes	red or cayenne|crushed red pepper|red pepper flakes|chili flakes|platki chili|chili|chilli	sweet|sauce|sos|bell|papryka slodka|beans|con carne|snack|chips|ketchup|salsa|oil|olej|fresh|swiez
+e11-spaghetti-puttanesca	EN	canned crushed tomato	tomatoes, red, ripe, canned|pomidory krojone|pomidory w puszce|pomidory z puszki|pomidory pelati|pomidory w kawalkach|canned tomatoes|tomatoes, canned|pomidory konserwowe|krojone pomidory	sauce|sos|paste|koncentrat|puree|passata|przecier|sun|suszon|juice|sok|soup|zupa|ketchup|salsa|zielon|green|pesto|chutney|dzem|jam|marynow|pickled
+e11-spaghetti-puttanesca	EN	water	water|woda	tonic|coconut|kokos|vitamin|flavored|energy|barley|rose|cukier|sugar|syrup|sparkling smak|aromat
+e11-spaghetti-puttanesca	EN	fresh oregano	oregano	pizza|sos|sauce|przypraw|blend|seasoning|ziola|mieszank|oil|olej|pesto|pasta|vinegar|ocet
+e11-spaghetti-puttanesca	EN	kosher salt	salt, table| sol 	unsalted|nuts|cracker|kraker|solone|slony|saltine|low sodium|substitute
+e11-spaghetti-puttanesca	EN	black pepper	pepper, black|pieprz czarn|pieprz	sweet|papryk|sauce|sos|chili|red|cayenne|ziele|mint|bell|jalapeno|green|zielon|hot|spray|korni|salami|chips|steak|seasoning|przypraw
+e11-spaghetti-puttanesca	EN	sugar	sugars, granulated|cukier|sugar	puder|powder|brown|brazow|trzcin|wanilin|vanill|syrup|syrop|substitut|slodzik|candies|cukierk
+e11-spaghetti-puttanesca	EN	fresh basil	basil|bazylia	pesto|sos|sauce|oil|olej|seasoning|blend|mieszank|tea|herbat|syrup|syrop|ser |cheese|pasta|chips|tomato|pomidor|ocet|vinegar|przypraw

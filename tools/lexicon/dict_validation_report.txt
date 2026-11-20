@@ -1,0 +1,132 @@
+pozycji w słowniku: 366 (wierszy w grupach „do wyboru”: 15); odrzuconych wierszy: 0
+WALIDATOR ALIASÓW: odrzucone aliasy (kwalifikator): 38; duplikaty aliasu: 1; flagi opisu (kwalifikator USDA bez aliasu): 29; flagi kcal vs PL baza (>25%): 61
+  ALIAS ODRZUCONY 'mleko skondensowane niesłodzone' -> Milk, canned, evaporated, with added vitamin A: kwalifikator 'slodzon|sweetened' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'twaróg chudy' -> Cheese, cottage, creamed, large or small curd: kwalifikator 'light|lekki|odtluszczon|low.?fat|reduced fat|fat.free|nonfat|chud' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'szynka gotowana' -> Ham, sliced, regular (approximately 11% fat): kwalifikator 'gotowan|ugotowan|cooked|boiled' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'cooked ham' -> Ham, sliced, regular (approximately 11% fat): kwalifikator 'gotowan|ugotowan|cooked|boiled' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'zielona cebula' -> Onions, spring or scallions (includes tops and bulb), raw: kwalifikator 'zielon|green' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'green onion' -> Onions, spring or scallions (includes tops and bulb), raw: kwalifikator 'zielon|green' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'green cabbage' -> Cabbage, raw: kwalifikator 'zielon|green' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'sałata zielona' -> Lettuce, butterhead (includes boston and bibb types), raw: kwalifikator 'zielon|green' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'green leaf lettuce' -> Lettuce, butterhead (includes boston and bibb types), raw: kwalifikator 'zielon|green' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'ogórek konserwowy' -> Pickles, cucumber, sweet (includes bread and butter pickles): kwalifikator 'puszk|konserw|canned|\bcan\b' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'ogórki konserwowe' -> Pickles, cucumber, sweet (includes bread and butter pickles): kwalifikator 'puszk|konserw|canned|\bcan\b' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'pietruszka zielona' -> Parsley, fresh: kwalifikator 'zielon|green' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'daktyle suszone' -> Dates, deglet noor: kwalifikator 'suszon|dried|dehydrated' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'dried dates' -> Dates, deglet noor: kwalifikator 'suszon|dried|dehydrated' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'rodzynki suszone' -> Raisins, golden, seedless: kwalifikator 'suszon|dried|dehydrated' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'uncooked rice' -> Rice, white, long-grain, regular, raw, enriched: kwalifikator 'gotowan|ugotowan|cooked|boiled' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'ryż pełnoziarnisty' -> Rice, brown, long-grain, raw (Includes foods for USDA's Food Distribution Program): kwalifikator 'pelnoziarn|(?<![a-z])razow|whole.?wheat|wholemeal' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'cream of wheat' -> Semolina, enriched: kwalifikator 'pszenn|wheat(?!\s*bread)' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'makaron pszenny' -> Pasta, dry, enriched: kwalifikator 'pszenn|wheat(?!\s*bread)' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'uncooked pasta' -> Pasta, dry, enriched: kwalifikator 'surow|\braw\b|uncooked' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'chleb pszenny' -> Bread, white, commercially prepared, low sodium, no salt: kwalifikator 'pszenn|wheat(?!\s*bread)' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'bułka pszenna' -> Rolls, dinner, plain, commercially prepared (includes brown-and-serve): kwalifikator 'pszenn|wheat(?!\s*bread)' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'soczewica zielona' -> Lentils, raw: kwalifikator 'zielon|green' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'green lentils' -> Lentils, raw: kwalifikator 'zielon|green' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'dried peas' -> Peas, green, split, mature seeds, raw: kwalifikator 'suszon|dried|dehydrated' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'roasted peanuts' -> Peanuts, all types, raw: kwalifikator 'pieczon|baked|roasted' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'light brown sugar' -> Sugars, brown: kwalifikator 'light|lekki|odtluszczon|low.?fat|reduced fat|fat.free|nonfat|chud' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'smoked paprika' -> Spices, paprika: kwalifikator 'wedzon|smoked' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'fresh thyme' -> Spices, thyme, dried: kwalifikator 'swiez|\bfresh\b' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'fresh rosemary' -> Spices, rosemary, dried: kwalifikator 'swiez|\bfresh\b' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'dried ginger' -> Spices, ginger, ground: kwalifikator 'suszon|dried|dehydrated' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'drożdże świeże' -> Leavening agents, yeast, baker's, compressed: kwalifikator 'swiez|\bfresh\b' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'fresh yeast' -> Leavening agents, yeast, baker's, compressed: kwalifikator 'swiez|\bfresh\b' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'light soy sauce' -> Soy sauce made from soy and wheat (shoyu): kwalifikator 'light|lekki|odtluszczon|low.?fat|reduced fat|fat.free|nonfat|chud' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'kawa czarna' -> Beverages, coffee, brewed, prepared with tap water: kwalifikator 'czarn|black' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'black coffee' -> Beverages, coffee, brewed, prepared with tap water: kwalifikator 'czarn|black' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'herbata zielona' -> Beverages, tea, black, brewed, prepared with tap water: kwalifikator 'zielon|green' bez odpowiednika w opisie
+  ALIAS ODRZUCONY 'green tea' -> Beverages, tea, black, brewed, prepared with tap water: kwalifikator 'zielon|green' bez odpowiednika w opisie
+  DUPLIKAT ALIASU 'soda' (Beverages, carbonated, cola, regular) już przypisany do 175040
+  FLAGA OPISU mleko skondensowane niesłodzone -> Milk, canned, evaporated, with added vitamin A: opis ma 'canned', aliasy nie
+  FLAGA OPISU mleko skondensowane słodzone -> Milk, canned, condensed, sweetened: opis ma 'canned', aliasy nie
+  FLAGA OPISU udziec wołowy -> Beef, round, top round steak, boneless, separable lean only, trimmed to 0" fat, choice, raw: opis ma 'lean only', aliasy nie
+  FLAGA OPISU żeberka wołowe -> Beef, chuck, short ribs, boneless, separable lean only, trimmed to 0" fat, choice, raw: opis ma 'lean only', aliasy nie
+  FLAGA OPISU boczek wędzony -> Pork, cured, bacon, pre-sliced, cooked, pan-fried: opis ma 'cooked', aliasy nie
+  FLAGA OPISU cielęcina -> Veal, leg (top round), separable lean only, raw: opis ma 'lean only', aliasy nie
+  FLAGA OPISU jagnięcina -> Lamb, cubed for stew or kabob (leg and shoulder), separable lean only, trimmed to 1/4" fat, raw: opis ma 'lean only', aliasy nie
+  FLAGA OPISU tuńczyk w wodzie -> Fish, tuna, light, canned in water, without salt, drained solids: opis ma 'without salt', aliasy nie
+  FLAGA OPISU kapusta kiszona -> Sauerkraut, canned, solids and liquids: opis ma 'canned', aliasy nie
+  FLAGA OPISU passata -> Tomato products, canned, sauce: opis ma 'canned', aliasy nie
+  FLAGA OPISU koncentrat pomidorowy -> Tomato products, canned, paste, without salt added (Includes foods for USDA's Food Distribution Program): opis ma 'canned', aliasy nie
+  FLAGA OPISU koncentrat pomidorowy -> Tomato products, canned, paste, without salt added (Includes foods for USDA's Food Distribution Program): opis ma 'without salt', aliasy nie
+  FLAGA OPISU oliwki zielone -> Olives, pickled, canned or bottled, green: opis ma 'canned', aliasy nie
+  FLAGA OPISU oliwki -> Olives, ripe, canned (small-extra large): opis ma 'canned', aliasy nie
+  FLAGA OPISU żurawina -> Cranberries, dried, sweetened (Includes foods for USDA's Food Distribution Program): opis ma 'sweetened', aliasy nie
+  FLAGA OPISU żurawina -> Cranberries, dried, sweetened (Includes foods for USDA's Food Distribution Program): opis ma 'dried', aliasy nie
+  FLAGA OPISU sok jabłkowy -> Apple juice, canned or bottled, unsweetened, without added ascorbic acid: opis ma 'canned', aliasy nie
+  FLAGA OPISU kokos wiórki -> Nuts, coconut meat, dried (desiccated), sweetened, shredded: opis ma 'sweetened', aliasy nie
+  FLAGA OPISU kokos wiórki -> Nuts, coconut meat, dried (desiccated), sweetened, shredded: opis ma 'dried', aliasy nie
+  FLAGA OPISU mleko kokosowe -> Nuts, coconut milk, canned (liquid expressed from grated meat and water): opis ma 'canned', aliasy nie
+  FLAGA OPISU ciasto francuskie -> Puff pastry, frozen, ready-to-bake: opis ma 'frozen', aliasy nie
+  FLAGA OPISU orzechy brazylijskie -> Nuts, brazilnuts, dried, unblanched: opis ma 'dried', aliasy nie
+  FLAGA OPISU pestki słonecznika -> Seeds, sunflower seed kernels, dried: opis ma 'dried', aliasy nie
+  FLAGA OPISU pestki dyni -> Seeds, pumpkin and squash seed kernels, dried: opis ma 'dried', aliasy nie
+  FLAGA OPISU sezam -> Seeds, sesame seeds, whole, dried: opis ma 'dried', aliasy nie
+  FLAGA OPISU chia -> Seeds, chia seeds, dried: opis ma 'dried', aliasy nie
+  FLAGA OPISU majeranek -> Spices, marjoram, dried: opis ma 'dried', aliasy nie
+  FLAGA OPISU bulion wołowy -> Soup, beef broth bouillon and consomme, canned, condensed: opis ma 'canned', aliasy nie
+  FLAGA OPISU bulion warzywny -> Soup, minestrone, canned, condensed: opis ma 'canned', aliasy nie
+  FLAGA KCAL alias 'śmietana 12%' -> Cream, sour, cultured (198.0 kcal) vs mediana PL 135.0 kcal z 8 produktów
+  FLAGA KCAL alias 'jogurt grecki' -> Yogurt, Greek, plain, lowfat (73.0 kcal) vs mediana PL 117.0 kcal z 9 produktów
+  FLAGA KCAL alias 'greek yogurt' -> Yogurt, Greek, plain, lowfat (73.0 kcal) vs mediana PL 118.5 kcal z 2 produktów
+  FLAGA KCAL alias 'ricotta' -> Cheese, ricotta, whole milk (150.0 kcal) vs mediana PL 111.0 kcal z 3 produktów
+  FLAGA KCAL alias 'ricotta' -> Cheese, ricotta, whole milk (150.0 kcal) vs mediana PL 111.0 kcal z 3 produktów
+  FLAGA KCAL alias 'serek śmietankowy' -> Cheese, cream (350.0 kcal) vs mediana PL 243.0 kcal z 9 produktów
+  FLAGA KCAL alias 'cream cheese' -> Cheese, cream (350.0 kcal) vs mediana PL 246.5 kcal z 2 produktów
+  FLAGA KCAL alias 'filet z kurczaka' -> Chicken, broilers or fryers, breast, meat and skin, raw (172.0 kcal) vs mediana PL 127.0 kcal z 7 produktów
+  FLAGA KCAL alias 'schab wieprzowy' -> Pork, fresh, loin, whole, separable lean and fat, raw (198.0 kcal) vs mediana PL 73.5 kcal z 2 produktów
+  FLAGA KCAL alias 'szynka wieprzowa' -> Pork, fresh, leg (ham), whole, separable lean and fat, raw (245.0 kcal) vs mediana PL 137.0 kcal z 18 produktów
+  FLAGA KCAL alias 'boczek wieprzowy' -> Pork, fresh, belly, raw (518.0 kcal) vs mediana PL 300.0 kcal z 2 produktów
+  FLAGA KCAL alias 'boczek' -> Pork, cured, bacon, unprepared (393.0 kcal) vs mediana PL 284.0 kcal z 4 produktów
+  FLAGA KCAL alias 'boczek wędzony' -> Pork, cured, bacon, pre-sliced, cooked, pan-fried (468.0 kcal) vs mediana PL 305.0 kcal z 11 produktów
+  FLAGA KCAL alias 'boczek' -> Pork, cured, bacon, pre-sliced, cooked, pan-fried (468.0 kcal) vs mediana PL 284.0 kcal z 4 produktów
+  FLAGA KCAL alias 'szynka' -> Ham, sliced, regular (approximately 11% fat) (164.0 kcal) vs mediana PL 112.0 kcal z 7 produktów
+  FLAGA KCAL alias 'kabanosy' -> Sausage, Polish, pork and beef, smoked (301.0 kcal) vs mediana PL 513.0 kcal z 5 produktów
+  FLAGA KCAL alias 'tuńczyk' -> Fish, tuna, light, canned in water, without salt, drained solids (116.0 kcal) vs mediana PL 155.5 kcal z 2 produktów
+  FLAGA KCAL alias 'czosnek' -> Garlic, raw (149.0 kcal) vs mediana PL 239.5 kcal z 4 produktów
+  FLAGA KCAL alias 'marchewka' -> Carrots, raw (41.0 kcal) vs mediana PL 202.0 kcal z 2 produktów
+  FLAGA KCAL alias 'dried tomatoes' -> Tomatoes, sun-dried (258.0 kcal) vs mediana PL 119.5 kcal z 2 produktów
+  FLAGA KCAL alias 'pomidory krojone' -> Tomatoes, red, ripe, canned, packed in tomato juice (16.0 kcal) vs mediana PL 21.5 kcal z 8 produktów
+  FLAGA KCAL alias 'passata' -> Tomato products, canned, sauce (24.0 kcal) vs mediana PL 33.0 kcal z 9 produktów
+  FLAGA KCAL alias 'sos pomidorowy' -> Tomato products, canned, sauce (24.0 kcal) vs mediana PL 37.0 kcal z 3 produktów
+  FLAGA KCAL alias 'passata' -> Tomato products, canned, sauce (24.0 kcal) vs mediana PL 33.0 kcal z 9 produktów
+  FLAGA KCAL alias 'pickles' -> Pickles, cucumber, dill or kosher dill (12.0 kcal) vs mediana PL 27.0 kcal z 3 produktów
+  FLAGA KCAL alias 'kukurydza konserwowa' -> Corn, sweet, yellow, canned, whole kernel, drained solids (67.0 kcal) vs mediana PL 85.5 kcal z 6 produktów
+  FLAGA KCAL alias 'oliwki' -> Olives, ripe, canned (small-extra large) (116.0 kcal) vs mediana PL 162.0 kcal z 3 produktów
+  FLAGA KCAL alias 'mięta' -> Spearmint, fresh (44.0 kcal) vs mediana PL 0.5 kcal z 2 produktów
+  FLAGA KCAL alias 'chrzan' -> Horseradish, prepared (48.0 kcal) vs mediana PL 157.0 kcal z 3 produktów
+  FLAGA KCAL alias 'gruszka' -> Pears, raw (57.0 kcal) vs mediana PL 201.0 kcal z 2 produktów
+  FLAGA KCAL alias 'ananas' -> Pineapple, raw, all varieties (50.0 kcal) vs mediana PL 63.0 kcal z 3 produktów
+  FLAGA KCAL alias 'kiwi' -> Kiwifruit, green, raw (61.0 kcal) vs mediana PL 81.5 kcal z 2 produktów
+  FLAGA KCAL alias 'kiwi' -> Kiwifruit, green, raw (61.0 kcal) vs mediana PL 81.5 kcal z 2 produktów
+  FLAGA KCAL alias 'żurawina' -> Cranberries, raw (46.0 kcal) vs mediana PL 331.5 kcal z 4 produktów
+  FLAGA KCAL alias 'wiórki kokosowe' -> Nuts, coconut meat, dried (desiccated), sweetened, shredded (501.0 kcal) vs mediana PL 660.0 kcal z 5 produktów
+  FLAGA KCAL alias 'noodles' -> Noodles, egg, dry, enriched (384.0 kcal) vs mediana PL 169.0 kcal z 3 produktów
+  FLAGA KCAL alias 'ciasto francuskie' -> Puff pastry, frozen, ready-to-bake (551.0 kcal) vs mediana PL 378.0 kcal z 2 produktów
+  FLAGA KCAL alias 'fasola biała' -> Beans, white, mature seeds, raw (333.0 kcal) vs mediana PL 102.0 kcal z 5 produktów
+  FLAGA KCAL alias 'fasola czerwona' -> Beans, kidney, red, mature seeds, raw (337.0 kcal) vs mediana PL 96.0 kcal z 5 produktów
+  FLAGA KCAL alias 'ciecierzyca' -> Chickpeas (garbanzo beans, bengal gram), mature seeds, raw (378.0 kcal) vs mediana PL 213.5 kcal z 6 produktów
+  FLAGA KCAL alias 'cieciorka' -> Chickpeas (garbanzo beans, bengal gram), mature seeds, raw (378.0 kcal) vs mediana PL 134.5 kcal z 2 produktów
+  FLAGA KCAL alias 'soczewica' -> Lentils, raw (352.0 kcal) vs mediana PL 197.0 kcal z 2 produktów
+  FLAGA KCAL alias 'napój sojowy' -> Soymilk, original and vanilla, unfortified (54.0 kcal) vs mediana PL 39.800000000000004 kcal z 3 produktów
+  FLAGA KCAL alias 'sos sojowy' -> Soy sauce made from soy and wheat (shoyu) (53.0 kcal) vs mediana PL 32.5 kcal z 4 produktów
+  FLAGA KCAL alias 'syrop klonowy' -> Syrups, maple (260.0 kcal) vs mediana PL 357.5 kcal z 2 produktów
+  FLAGA KCAL alias 'dżem truskawkowy' -> Jams and preserves (278.0 kcal) vs mediana PL 141.0 kcal z 12 produktów
+  FLAGA KCAL alias 'strawberry jam' -> Jams and preserves (278.0 kcal) vs mediana PL 142.0 kcal z 3 produktów
+  FLAGA KCAL alias 'kakao' -> Cocoa, dry powder, unsweetened (228.0 kcal) vs mediana PL 347.0 kcal z 6 produktów
+  FLAGA KCAL alias 'cocoa' -> Cocoa, dry powder, unsweetened (228.0 kcal) vs mediana PL 378.13 kcal z 2 produktów
+  FLAGA KCAL alias 'pieprz czarny mielony' -> Spices, pepper, black (251.0 kcal) vs mediana PL 330.0 kcal z 3 produktów
+  FLAGA KCAL alias 'czosnek granulowany' -> Spices, garlic powder (331.0 kcal) vs mediana PL 111.0 kcal z 3 produktów
+  FLAGA KCAL alias 'musztarda sarepska' -> Mustard, prepared, yellow (60.0 kcal) vs mediana PL 119.0 kcal z 9 produktów
+  FLAGA KCAL alias 'musztarda dijon' -> Mustard, prepared, yellow (60.0 kcal) vs mediana PL 149.0 kcal z 3 produktów
+  FLAGA KCAL alias 'proszek do pieczenia' -> Leavening agents, baking powder, double-acting, sodium aluminum sulfate (53.0 kcal) vs mediana PL 110.0 kcal z 3 produktów
+  FLAGA KCAL alias 'sos sojowy jasny' -> Soy sauce made from soy and wheat (shoyu) (53.0 kcal) vs mediana PL 34.5 kcal z 2 produktów
+  FLAGA KCAL alias 'bulion drobiowy' -> Soup, chicken broth, ready-to-serve (6.0 kcal) vs mediana PL 75.0 kcal z 2 produktów
+  FLAGA KCAL alias 'bulion warzywny' -> Soup, minestrone, canned, condensed (68.0 kcal) vs mediana PL 92.5 kcal z 6 produktów
+  FLAGA KCAL alias 'herbata czarna' -> Beverages, tea, black, brewed, prepared with tap water (1.0 kcal) vs mediana PL 4.0 kcal z 5 produktów
+  FLAGA KCAL alias 'cola' -> Beverages, carbonated, cola, regular (42.0 kcal) vs mediana PL 204.5 kcal z 2 produktów
+  FLAGA KCAL alias 'cola' -> Beverages, carbonated, cola, regular (42.0 kcal) vs mediana PL 204.5 kcal z 2 produktów
+  FLAGA KCAL alias 'napój migdałowy' -> Beverages, almond milk, unsweetened, shelf stable (15.0 kcal) vs mediana PL 46.0 kcal z 3 produktów
+  ZŁAGODZONO buraki gotowane -> Beets, cooked, boiled, drained (użyte: beet cooked boiled drained)
