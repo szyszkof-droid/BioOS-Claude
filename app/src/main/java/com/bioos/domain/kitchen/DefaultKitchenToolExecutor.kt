@@ -190,13 +190,17 @@ class DefaultKitchenToolExecutor(
     private suspend fun add(call: ToolCall.AddIngredient): ToolResult {
         // „X lub Y” to wybór między RÓŻNYMI produktami (nie jeden produkt z połączonej nazwy): dodajemy pierwszą alternatywę, pozostałe — jako propozycje do zamiany
         if (call.productId == null) {
-            val parts = com.bioos.domain.dishes.Alternatives.split(call.product)
-            if (parts.size >= 2) {
+            val rawParts = com.bioos.domain.dishes.Alternatives.split(call.product)
+            if (rawParts.size >= 2) {
+                // pierwsza alternatywa, którą da się rozpoznać w lokalnych bazach, jest domyślna (bez skutków ubocznych); gdy żadna — kolejność z tekstu
+                val local = products().filter { !it.isUnconfirmedAiEstimate }
+                val known = rawParts.firstOrNull { resolveWith(it, null, local) is Resolution.Resolved }
+                val parts = if (known != null) listOf(known) + rawParts.filter { it != known } else rawParts
                 val first = addOne(call.copy(product = parts.first()))
                 if (first !is ToolResult.Ok || first.origin == null && !first.draftChanged) return first
                 val all = products()
                 val primaryId = drafts.load().ingredients.lastOrNull { it.productId != null }?.productId
-                val alts = parts.drop(1).mapNotNull { (resolveWith(it, null, all) as? Resolution.Resolved)?.product }
+                val alts = parts.drop(1).flatMap { when (val r = resolveWith(it, null, all)) { is Resolution.Resolved -> listOf(r.product); is Resolution.Ambiguous -> r.candidates.take(3); else -> emptyList() } }
                     .filter { it.id != primaryId && ExclusionFilter.matchProduct(it, exclusions()) == null }.distinctBy { it.id }
                 if (alts.isEmpty()) return first
                 return first.copy(message = first.message + " Alternatywa: ${alts.joinToString(" / ") { disp(it) }} — zamienisz jednym stuknięciem.", alternatives = alts, alternativeFor = primaryId)

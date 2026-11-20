@@ -67,6 +67,16 @@ class CodeCallsTest {
         assertEquals(listOf("Majonez"), q.alternatives.map { it.name })
     }
 
+    @Test fun `alternatywa - pierwsza rozpoznana w bazach jest domyslna, nieznana nie zostaje w szkicu jako brak`() = runBlocking {
+        val f = Fixture(); val c = f.controller()
+        f.llm.reply(textOnly("Co dodać?"))
+        f.llm.reply("Dodano.")
+        c.send("50 g oleju lub ryż"); c.join()                                              // „olej” nie istnieje w bazach testowych, „ryż” tak
+        val ev = c.state.value.evaluation!!
+        assertEquals(listOf("Ryż"), ev.lines.map { it.name }); assertTrue(ev.lines.single().known)
+        assertTrue(c.state.value.missing.isEmpty())
+    }
+
     @Test fun `brak sieci - baner offline bez komunikatu o zlym formacie, a wybor czeka mimo kolejnej wiadomosci`() = runBlocking {
         val f = Fixture(); val c = f.controller()
         f.llm.fail("brak sieci")
