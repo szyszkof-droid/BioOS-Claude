@@ -1,4 +1,4 @@
-Leksykon fleksji polskiej (app/src/main/assets/lexicon_pl.tsv.gz)
+Leksykon fleksji polskiej (app/src/main/assets/lexicon_pl.tsv)
 
 Zbudowany z słownika Morfologik / PoliMorf (https://morfologik.blogspot.com, https://zil.ipipan.waw.pl/PoliMorf) —
 dane wejściowe PoliMorf: połączenie Morfeusz SGJP i Morfologik, licencja BSD 2-clause (oryginalny tekst z pliku morfologik-polish-2.1.9.jar poniżej).

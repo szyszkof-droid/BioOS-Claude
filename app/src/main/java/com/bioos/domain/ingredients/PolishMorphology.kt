@@ -2,7 +2,6 @@ package com.bioos.domain.ingredients
 
 import com.bioos.domain.products.PolishText
 import java.io.InputStream
-import java.util.zip.GZIPInputStream
 
 /**
  * Polska fleksja składników: zamknięty leksykon forma → lemat (rzeczowniki, przymiotniki, imiesłowy) zbudowany OFFLINE z PoliMorf/Morfologik (BSD 2-clause, patrz LEXICON_NOTICE.txt)
@@ -91,9 +90,10 @@ class PolishMorphology(byForm: Map<String, List<String>>, knownWords: Collection
             return PolishMorphology(ranked, knownWords)
         }
 
-        fun fromGzip(stream: InputStream, words: InputStream? = null): PolishMorphology {
-            val known = words?.let { GZIPInputStream(it).bufferedReader(Charsets.UTF_8).use { r -> r.readLines() } }.orEmpty()
-            return GZIPInputStream(stream).bufferedReader(Charsets.UTF_8).use { fromLines(it.lineSequence(), known) }
+        /** Leksykon jako zwykły tekst (forma<TAB>lemat) i opcjonalnie lista znanych słów (po jednym w linii). */
+        fun fromStreams(stream: InputStream, words: InputStream? = null): PolishMorphology {
+            val known = words?.let { it.bufferedReader(Charsets.UTF_8).use { r -> r.readLines() } }.orEmpty()
+            return stream.bufferedReader(Charsets.UTF_8).use { fromLines(it.lineSequence(), known) }
         }
     }
 }

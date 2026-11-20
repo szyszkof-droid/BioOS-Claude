@@ -9,7 +9,7 @@ import java.util.zip.GZIPInputStream
 
 /** Leksykon fleksji PL (z PoliMorf): wymagane odmiany, jednoznaczność lematu w kuchni, ogonki i wielkość liter, pokrycie słownictwa z bazy. */
 class PolishMorphologyTest {
-    private val morph: PolishMorphology by lazy { File("src/main/assets/lexicon_pl.tsv.gz").inputStream().use { l -> File("src/main/assets/words_pl.txt.gz").inputStream().use { w -> PolishMorphology.fromGzip(l, w) } } }
+    private val morph: PolishMorphology by lazy { File("src/main/assets/lexicon_pl.tsv").inputStream().use { l -> File("src/main/assets/words_pl.txt").inputStream().use { w -> PolishMorphology.fromStreams(l, w) } } }
 
     private fun assertLemma(lemma: String, vararg forms: String) { for (f in forms) assertEquals("$f -> $lemma", lemma, morph.lemmaKey(f)) }
 
@@ -70,7 +70,7 @@ class PolishMorphologyTest {
     // ---------- fleksja spoza leksykonu (odwrócone końcówki; akceptowany tylko znany kandydat) ----------
     /** Pary (lemat, forma) z pełnego leksykonu; do testu „ukrywamy” formy i zostawiamy tylko lematy. */
     private fun lexiconPairs(): List<Pair<String, String>> =
-        File("src/main/assets/lexicon_pl.tsv.gz").inputStream().use { s -> GZIPInputStream(s).bufferedReader(Charsets.UTF_8).readLines().map { l -> l.split('	').let { it[1] to it[0] } } }
+        File("src/main/assets/lexicon_pl.tsv").inputStream().use { s -> s.bufferedReader(Charsets.UTF_8).readLines().map { l -> l.split('	').let { it[1] to it[0] } } }
 
     @Test fun `wlasnosc - odmiany znanych lematow sa sprowadzane do lematu albo zostaja bez zmian, prawie nigdy do innego slowa`() {
         val pairs = lexiconPairs()
