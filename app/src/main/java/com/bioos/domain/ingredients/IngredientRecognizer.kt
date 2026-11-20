@@ -32,7 +32,7 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
 
     companion object {
         /** Zmieniać przy KAŻDEJ zmianie logiki normalizacji/lematyzacji nazw — unieważnia cache indeksu na dysku. */
-        const val ALGORITHM_VERSION = 5
+        const val ALGORITHM_VERSION = 6
     }
 
     private val functionWords = setOf("z", "ze", "w", "we", "do", "na", "po", "bez", "i", "oraz", "a", "o", "od", "dla", "the", "of", "and", "or", "with", "for", "in", "to", "an", "as", "at", "your", "any", "np", "ok")
@@ -108,7 +108,8 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
     private fun canon(w: String): String {
         val f = PolishText.fold(w)
         if (f.any { it.isDigit() }) return f
-        var base = morph.lemmas(w).firstOrNull()?.let { PolishText.fold(it) } ?: enSingular(f)
+        // słowo spoza leksykonu: dopełniacz przymiotnika „-ego” → mianownik „-y” („szklarniowego” → „szklarniowy”); reszta bez zgadywania rdzenia
+        var base = morph.lemmas(w).firstOrNull()?.let { PolishText.fold(it) } ?: if (f.length > 8 && f.endsWith("ego") && f.all { it in 'a'..'z' }) f.dropLast(3) + "y" else enSingular(f)
         // negacja „nie-” nie może zginąć w lemacie imiesłowu: „niesolone” → „niesolić” (nie „solić”), inaczej „masło niesolone” = „masło solone”
         if (f.startsWith("nie") && !base.startsWith("nie") && f.length > base.length && base.length >= 3 && f.drop(3).startsWith(base.take(3))) base = "nie$base"
         return diminutives[base] ?: diminutives[f] ?: base

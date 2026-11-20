@@ -24,6 +24,9 @@ class PolishMorphology(private val byForm: Map<String, List<String>>, knownWords
     /** Lematy rzeczownikowe (znormalizowane): do wskazania rzeczownika głównego frazy składnika. */
     private val nouns: Set<String> = nounLemmas.mapTo(HashSet()) { PolishText.fold(it) }
 
+    /** Słownictwo kulinarne (znormalizowane): przy wielu lematach tej samej klasy wygrywa lemat z tej listy („puszki” = puszka, nie puszek; „ryż” = ryż, nie ryża). */
+    private val culinary: Set<String> = knownWords.mapTo(HashSet()) { PolishText.fold(it) }
+
     /** Czy lemat (znormalizowany) jest rzeczownikiem w leksykonie; null = nieznane. */
     fun isNoun(lemmaKey: String): Boolean? = when { lemmaKey in nouns -> true; lemmaKey in lemmaSet -> false; else -> null }
 
@@ -31,7 +34,7 @@ class PolishMorphology(private val byForm: Map<String, List<String>>, knownWords
     /** Forma dosłownie obecna w leksykonie ma pierwszeństwo przed złożoną: „mąki” = mąka (nie mak), a „mak” = mak (nie „mąk”, dopełniacz l.mn. od mąka). Wpis bez ogonków, którego nie ma dosłownie — po formie złożonej. */
     fun lemmas(word: String): List<String> {
         val w = word.trim().lowercase()
-        byForm[w]?.let { l -> return if (l.size > 1) l.sortedByDescending { PolishText.fold(it) in nouns } else l }       // rzeczownik przed czasownikiem („mąki”: mąka, nie mącić)
+        byForm[w]?.let { l -> return if (l.size > 1) l.sortedWith(compareByDescending<String> { PolishText.fold(it) in nouns }.thenByDescending { PolishText.fold(it) in culinary }) else l }       // rzeczownik przed czasownikiem („mąki”: mąka, nie mącić)
         return byFold[PolishText.fold(w)].orEmpty()
     }
 

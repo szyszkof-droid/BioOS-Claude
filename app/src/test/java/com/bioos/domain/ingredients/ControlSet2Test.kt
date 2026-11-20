@@ -56,7 +56,7 @@ class ControlSet2Test {
         data class Out(val r: Row, val kind: String, val detail: String)   // kind: SURE_OK, SURE_WRONG, CHOOSE_HIT, CHOOSE_MISS, UNK_OK, UNK_MISS
         val outs = rows.map { r ->
             when (val d = idx.decide(r.phrase)) {
-                is Decision.Sure -> if (matches(r, d.product)) Out(r, "SURE_OK", "${d.product.name} [${d.product.source}]") else Out(r, "SURE_WRONG", "${d.product.name} [${d.product.source}]")
+                is Decision.Sure -> if (matches(r, d.product)) Out(r, "SURE_OK", "${d.product.name} [${d.product.source}]") else Out(r, "SURE_WRONG", "${d.product.name} [${d.product.source} #${d.product.id}] || MUST ${r.must?.joinToString(" | ") { it.joinToString("+") }} || FORBID ${r.forbid.joinToString("|") { it.pattern }}")
                 is Decision.Choose -> if (r.must != null && d.options.any { matches(r, it) }) Out(r, "CHOOSE_HIT", d.options.joinToString { it.name }) else Out(r, if (r.must == null) "CHOOSE_NONE" else "CHOOSE_MISS", d.options.joinToString { it.name })
                 Decision.Unknown -> Out(r, if (r.must == null) "UNK_OK" else "UNK_MISS", "")
             }

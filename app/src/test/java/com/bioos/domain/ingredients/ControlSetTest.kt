@@ -72,7 +72,7 @@ class ControlSetTest {
         for (r in rows) {
             val t = listOf(by.getValue(r.lang), by.getValue("RAZEM"))
             when (val d = idx.decide(r.phrase)) {
-                is Decision.Sure -> t.forEach { it.sure++ }.also { if (!matches(r, d.product)) { t.forEach { it.wrong++ }; errors += "${r.lang} '${r.phrase}' (${r.recipe}) → ${d.product.name} [${d.product.source}]" } }
+                is Decision.Sure -> t.forEach { it.sure++ }.also { if (!matches(r, d.product)) { t.forEach { it.wrong++ }; errors += "${r.lang} '${r.phrase}' (${r.recipe}) → ${d.product.name} [${d.product.source} #${d.product.id}] || MUST ${r.must?.joinToString(" | ") { it.joinToString("+") }} || FORBID ${r.forbid.joinToString("|")}" } }
                 is Decision.Choose -> if (r.must != null && d.options.any { matches(r, it) }) t.forEach { it.chooseHit++ } else { t.forEach { it.chooseMiss++ }; if (r.must != null) misses += "DO WYBORU bez trafienia: ${r.lang} '${r.phrase}' → ${d.options.joinToString { it.name }}" }
                 Decision.Unknown -> if (r.must == null) t.forEach { it.unkOk++ } else { t.forEach { it.unkMiss++ }; misses += "NIEZNANE: ${r.lang} '${r.phrase}'" }
             }
