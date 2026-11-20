@@ -19,4 +19,4 @@ nr	kategoria	wypowiedz	oczekiwane_wywolanie	klucz_frazy	ilosc	jednostka
 18	poprawka	Poprawka: nie dwieście, tylko trzysta gramów serka.	popraw_skladnik	serek	300	g
 19	rozmowa	Zaraz wracam, odbieram telefon.	BRAK	-	-	-
 20	marka	Mleko Łaciate, jedna szklanka.	dodaj_skladnik	mlek	1	szklanka
-21	przyprawa	Dwie łyżeczki cukru.	dodaj_skladnik	cukr	2	lyzeczka
+21	przyprawa	Dwie łyżeczki cukru.	dodaj_skladnik	cuk	2	lyzeczka

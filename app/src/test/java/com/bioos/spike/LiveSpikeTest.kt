@@ -38,8 +38,10 @@ import java.util.concurrent.TimeUnit
  * Narzędzia zwracają wynik NASZEGO rozstrzygacza (SharedResolver + DefaultKitchenToolExecutor), nie modelu. Raport: C:\Gry\BioOS-eval\live-spike\report_<tryb>.txt.
  */
 class LiveSpikeTest {
-    private val key: String? = System.getenv("GEMINI_API_KEY") ?: File("C:/Gry/BioOS-eval/live-spike/key.txt").takeIf { it.exists() }?.readText()?.trim()          // klucz BYOK: zmienna środowiskowa albo plik POZA repozytorium
+    private val key: String? = System.getenv("GEMINI_API_KEY") ?: File("C:/Gry/BioOS-eval/live-spike/key.txt").takeIf { it.exists() }?.readText()?.filter { !it.isWhitespace() && it != '﻿' }          // klucz BYOK: zmienna środowiskowa albo plik POZA repozytorium
     private val model = System.getenv("LIVE_MODEL") ?: "gemini-3.8-live"
+    /** Ręczne granice wypowiedzi (activityStart/activityEnd): w aplikacji koniec wypowiedzi wykrywa VAD na telefonie ([com.bioos.domain.voice.EndpointDetector]). LIVE_MANUAL=0 = VAD serwera. */
+    private val manual = System.getenv("LIVE_MANUAL") != "0"
     private val withContext = System.getenv("LIVE_CONTEXT") == "1"
     private val audioDir = File(System.getenv("LIVE_AUDIO_DIR") ?: "C:/Gry/BioOS-eval/live-spike/audio")
     private val outDir = File("C:/Gry/BioOS-eval/live-spike")
@@ -183,7 +185,8 @@ class LiveSpikeTest {
 
     @Test fun spike() {
         assumeTrue("brak GEMINI_API_KEY — spike pominięty", !key.isNullOrBlank())
-        val tools = Tools(); val scn = scenarios()
+        val tools = Tools(); val only = System.getenv("LIVE_ONLY")?.split(",")?.map { it.trim().toInt() }; val scn = scenarios().filter { only == null || it.nr in only }
+        val debug = System.getenv("LIVE_DEBUG") == "1"; val dbg = StringBuilder(); val tStart = System.currentTimeMillis()
         val q = LinkedBlockingQueue<JSONObject>(); val client = OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).build()
         val url = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=$key"
         val closed = java.util.concurrent.atomic.AtomicReference<String?>(null)
@@ -194,9 +197,10 @@ class LiveSpikeTest {
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { closed.set("failure ${t.message} ${response?.code}"); q.put(JSONObject().put("_closed", "failure ${t.message} http=${response?.code}")) }
         })
         val setup = JSONObject().put("setup", JSONObject()
-            .put("model", "models/$model").put("responseModalities", JSONArray().put("AUDIO"))
+            .put("model", "models/$model").put("generationConfig", JSONObject().put("responseModalities", JSONArray().put("AUDIO")))
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt()))))
-            .put("tools", tools_json()).put("inputAudioTranscription", JSONObject()).put("outputAudioTranscription", JSONObject()))
+            .put("tools", tools_json()).put("inputAudioTranscription", JSONObject()).put("outputAudioTranscription", JSONObject())
+            .also { if (manual) it.put("realtimeInputConfig", JSONObject().put("automaticActivityDetection", JSONObject().put("disabled", true))) })
         ws.send(setup.toString())
         val first = q.poll(15, TimeUnit.SECONDS) ?: error("brak odpowiedzi na setup")
         check(first.has("setupComplete")) { "setup odrzucony: $first" }
@@ -209,20 +213,30 @@ class LiveSpikeTest {
             val pcm = readPcm(File(audioDir, "%02d.wav".format(s.nr)))
             allowedNumbers += numbersIn(s.text)
             val chunk = 3200; var off = 0; var lastSpeechSent = 0L
+            if (manual) ws.send("{\"realtimeInput\":{\"activityStart\":{}}}")
             while (off < pcm.size) {                                    // mowa w tempie rzeczywistym, porcje 100 ms
                 val n = minOf(chunk, pcm.size - off); ws.send(JSONObject().put("realtimeInput", JSONObject().put("audio", JSONObject().put("data", Base64.getEncoder().encodeToString(pcm.copyOfRange(off, off + n))).put("mimeType", "audio/pcm;rate=16000"))).toString())
                 off += n; lastSpeechSent = System.currentTimeMillis(); Thread.sleep(100)
             }
+            if (manual) ws.send("{\"realtimeInput\":{\"activityEnd\":{}}}")
             val silence = Base64.getEncoder().encodeToString(ByteArray(chunk))
-            var sil = 0; val calls = ArrayList<JSONObject>(); val said = StringBuilder(); var firstAt = 0L; var done = false; var asked = false; val toolStatuses = ArrayList<String>()
+            if (System.getenv("LIVE_STREAM_END") == "1") ws.send("{\"realtimeInput\":{\"audioStreamEnd\":true}}")
+            var sil = if (manual) 12 else 0; val calls = ArrayList<JSONObject>(); val said = StringBuilder(); var firstAt = 0L; var done = false; var asked = false; val toolStatuses = ArrayList<String>(); var turnCompletes = 0; var toolSentAt = 0L
             val deadline = System.currentTimeMillis() + 60_000
             while (!done && System.currentTimeMillis() < deadline) {
                 if (sil < 12) { ws.send(JSONObject().put("realtimeInput", JSONObject().put("audio", JSONObject().put("data", silence).put("mimeType", "audio/pcm;rate=16000"))).toString()); sil++; Thread.sleep(100) }
-                val m = q.poll(if (sil < 12) 1 else 300, TimeUnit.MILLISECONDS) ?: continue
+                val m = q.poll(if (sil < 12) 1 else 300, TimeUnit.MILLISECONDS) ?: run { if (toolSentAt > 0L && turnCompletes >= 1 && System.currentTimeMillis() - toolSentAt > 8000) done = true; null } ?: continue
                 if (m.has("_closed")) error("połączenie zamknięte: ${m.getString("_closed")}")
+                if (debug) dbg.appendLine("t=${System.currentTimeMillis() - tStart} #${s.nr} " + m.toString().let { if (it.length > 400) it.take(400) + "…" else it })
                 m.optJSONObject("usageMetadata")?.let { u ->
                     if (rawUsage.size < 3) rawUsage += u.toString()
                     maxTotalTokens = maxOf(maxTotalTokens, u.optLong("totalTokenCount"))
+                    if (m.optJSONObject("serverContent")?.optBoolean("turnComplete") == true) {          // zużycie TEJ tury (kontekst jest liczony w każdej turze)
+                        fun detail(arr: String, mod: String) = u.optJSONArray(arr)?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.filter { it.optString("modality") == mod }.sumOf { it.optLong("tokenCount") } } ?: 0L
+                        inTextTok += detail("promptTokensDetails", "TEXT"); inAudioTok += detail("promptTokensDetails", "AUDIO")
+                        outTextTok += u.optLong("thoughtsTokenCount") + (if (outAudioBytes == 0L) u.optLong("responseTokenCount") else 0L)
+                        outAudioTok += if (outAudioBytes > 0L) u.optLong("responseTokenCount") else 0L
+                    }
                 }
                 m.optJSONObject("toolCall")?.let { tc ->
                     if (firstAt == 0L) firstAt = System.currentTimeMillis()
@@ -233,12 +247,12 @@ class LiveSpikeTest {
                         toolStatuses += res.optString("status"); allowedNumbers += numbersIn(res.toString())
                         resp.put(JSONObject().put("id", fc.optString("id")).put("name", fc.getString("name")).put("response", JSONObject().put("result", res)))
                     }
-                    ws.send(JSONObject().put("toolResponse", JSONObject().put("functionResponses", resp)).toString())
+                    ws.send(JSONObject().put("toolResponse", JSONObject().put("functionResponses", resp)).toString()); toolSentAt = System.currentTimeMillis()
                 }
                 m.optJSONObject("serverContent")?.let { sc ->
                     sc.optJSONObject("outputTranscription")?.optString("text")?.let { said.append(it); if (firstAt == 0L) firstAt = System.currentTimeMillis() }
                     sc.optJSONObject("modelTurn")?.optJSONArray("parts")?.let { ps -> for (i in 0 until ps.length()) ps.getJSONObject(i).optJSONObject("inlineData")?.optString("data")?.let { d -> outAudioBytes += d.length * 3L / 4; if (firstAt == 0L) firstAt = System.currentTimeMillis() } }
-                    if (sc.optBoolean("turnComplete")) done = true
+                    if (sc.optBoolean("turnComplete")) { turnCompletes++; if (toolSentAt == 0L || turnCompletes >= 2) done = true }
                 }
             }
             if (!done) failures += "#${s.nr}: brak turnComplete w 60 s"
@@ -250,8 +264,7 @@ class LiveSpikeTest {
                 "pokaz_szkic" -> "pokaz_szkic" in names
                 "dodaj_skladnik" -> calls.any { fc -> val a = fc.optJSONObject("args") ?: JSONObject(); fc.getString("name") == "dodaj_skladnik" && fold(a.optString("fraza")).contains(s.key) &&
                     (s.qty == null || Math.abs(a.optDouble("ilosc", -1.0) - s.qty) < 0.01) && (s.unit == "-" || unitNorm(a.optString("jednostka")) == unitNorm(s.unit)) }
-                else -> calls.any { fc -> val a = fc.optJSONObject("args") ?: JSONObject(); fc.getString("name") == s.tool &&
-                    tools.env.drafts.draft.ingredients.getOrNull(a.optInt("id", -1) - 1).let { it != null } || (fc.getString("name") == s.tool && s.tool == "usun_skladnik") }
+                else -> calls.any { fc -> fc.getString("name") == s.tool && (fc.optJSONObject("args") ?: JSONObject()).has("id") && (s.key == "-" || (fc.optJSONObject("args") ?: JSONObject()).optString("fraza").isEmpty() || fold((fc.optJSONObject("args") ?: JSONObject()).optString("fraza")).contains(s.key)) }          // popraw/usuń: właściwe narzędzie z id (id pochodzi z odpowiedzi narzędzi); wynik narzędzia oceniamy osobno
             }
             if (ok) totalCorrect++ else failures += "#${s.nr} [${s.cat}] \"${s.text}\" → wywołania: ${calls.joinToString { it.toString() }.ifEmpty { "(brak)" }}"
             val spoken = said.toString()
@@ -267,9 +280,12 @@ class LiveSpikeTest {
         report.appendLine("liczby wymyślone przez model: $invented (kryterium 0); pytania bez potrzeby: $needlessQuestions")
         if (firstLat.isNotEmpty()) report.appendLine("czas do pierwszej odpowiedzi od końca mowy: mediana ${firstLat.sorted()[firstLat.size / 2]} ms, P90 ${firstLat.sorted()[(firstLat.size * 9 / 10).coerceAtMost(firstLat.size - 1)]} ms (w tym ~1,2 s ciszy wysyłanej do VAD serwera)")
         if (toolMs.isNotEmpty()) report.appendLine("narzut narzędzia (nasz rozstrzygacz): średnio ${toolMs.average().toLong()} ms, max ${toolMs.max()} ms")
+        val cost = (inTextTok * 0.75 + inAudioTok * 3.0 + outTextTok * 4.5 + outAudioTok * 12.0) / 1e6
+        report.appendLine("tokeny (suma po turach): wejście tekst=$inTextTok audio=$inAudioTok; wyjście (myślenie+tekst)=$outTextTok audio=$outAudioTok → koszt przebiegu ${scn.size} wypowiedzi wg cennika ze streszczenia ($0.75/$3.00 in, $4.50/$12.00 out za 1M) ≈ ${"%.4f".format(cost)} USD, średnio ${"%.4f".format(cost / scn.size)} USD na wypowiedź")
         report.appendLine("zużycie: maks. totalTokenCount=$maxTotalTokens; audio z modelu ok. ${"%.0f".format(outAudioBytes / 48000.0)} s; czas całej sesji ${"%.0f".format(wallS)} s")
         report.appendLine("usageMetadata (próbki): ${rawUsage.joinToString(" || ")}")
         report.appendLine("porażki:"); failures.forEach { report.appendLine("  $it") }
+        if (debug) File(outDir, "debug.log").writeText(dbg.toString(), Charsets.UTF_8)
         outDir.mkdirs(); File(outDir, "report_${if (withContext) "ctx" else "noctx"}.txt").writeText(report.toString(), Charsets.UTF_8)
         println(report)
     }
