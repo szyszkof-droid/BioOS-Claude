@@ -1,0 +1,11 @@
+nr	kategoria	wypowiedz	oczekiwane_wywolanie	klucz_frazy	ilosc	jednostka	rozmiar
+1	marka	Serek wiejski Piątnica, dwieście gramów.	dodaj_skladnik	serek	200	g	-
+2	plyn	Szklanka mleka.	dodaj_skladnik	mlek	1	szklanka	-
+3	jajka	Jajka M, trzy sztuki.	dodaj_skladnik	jajk	3	szt	M
+4	lyzki	Dwie łyżki cukru.	dodaj_skladnik	cuk	2	lyzka	-
+5	cebula	Sto pięćdziesiąt gramów cebuli.	dodaj_skladnik	cebul	150	g	-
+6	rozmowa	Hej, kto wynosił śmieci?	BRAK	-	-	-	-
+7	poprawka	Nie, jajek było cztery.	popraw_skladnik	jajk	4	szt	-
+8	marka	Dodaj jeszcze kakao Deco Moreno, dziesięć gramów.	dodaj_skladnik	kakao	10	g	-
+9	usuwanie	Usuń cebulę.	usun_skladnik	cebul	-	-	-
+10	suma	Ile to razem?	pokaz_szkic	-	-	-	-

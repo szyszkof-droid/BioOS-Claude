@@ -41,7 +41,10 @@ class LiveSpikeTest {
     private val key: String? = System.getenv("GEMINI_API_KEY") ?: File("C:/Gry/BioOS-eval/live-spike/key.txt").takeIf { it.exists() }?.readText()?.filter { !it.isWhitespace() && it != '﻿' }          // klucz BYOK: zmienna środowiskowa albo plik POZA repozytorium
     private val model = System.getenv("LIVE_MODEL") ?: "gemini-3.8-live"
     /** Ręczne granice wypowiedzi (activityStart/activityEnd): w aplikacji koniec wypowiedzi wykrywa VAD na telefonie ([com.bioos.domain.voice.EndpointDetector]). LIVE_MANUAL=0 = VAD serwera. */
-    private val manual = System.getenv("LIVE_MANUAL") != "0"
+    /** Koniec wypowiedzi: oracle = znamy koniec pliku, client = nasz EndpointDetector (VAD telefonu), server = VAD serwera. */
+    private val vadMode = System.getenv("LIVE_VAD") ?: "oracle"
+    private val manual = vadMode != "server"
+    private val variant = System.getenv("LIVE_VARIANT") ?: "clean"
     private val withContext = System.getenv("LIVE_CONTEXT") == "1"
     private val audioDir = File(System.getenv("LIVE_AUDIO_DIR") ?: "C:/Gry/BioOS-eval/live-spike/audio")
     private val outDir = File("C:/Gry/BioOS-eval/live-spike")
@@ -131,9 +134,10 @@ class LiveSpikeTest {
     }
 
     // ---------- scenariusze ----------
-    private data class Scn(val nr: Int, val cat: String, val text: String, val tool: String, val key: String, val qty: Double?, val unit: String)
-    private fun scenarios(): List<Scn> = File("../tools/live-spike/scenarios.tsv").readLines(Charsets.UTF_8).drop(1).filter { it.isNotBlank() }.map { l ->
-        val c = l.split('\t'); Scn(c[0].toInt(), c[1], c[2], c[3], c[4], c[5].toDoubleOrNull(), c[6])
+    private data class Scn(val nr: Int, val cat: String, val text: String, val tool: String, val key: String, val qty: Double?, val unit: String, val size: String)
+    private val scenFile = System.getenv("LIVE_SCEN") ?: "scenarios.tsv"
+    private fun scenarios(): List<Scn> = File("../tools/live-spike/$scenFile").readLines(Charsets.UTF_8).drop(1).filter { it.isNotBlank() }.map { l ->
+        val c = l.split('\t'); Scn(c[0].toInt(), c[1], c[2], c[3], c[4], c[5].toDoubleOrNull(), c[6], c.getOrElse(7) { "-" })
     }
 
     private fun readPcm(f: File): ByteArray {
@@ -183,55 +187,65 @@ class LiveSpikeTest {
         return out
     }
 
+    private fun wilson(k: Int, n: Int): String {
+        if (n == 0) return "-"
+        val z = 1.96; val p = k.toDouble() / n; val d = 1 + z * z / n
+        val c = (p + z * z / (2 * n)) / d; val h = z * Math.sqrt(p * (1 - p) / n + z * z / (4.0 * n * n)) / d
+        return "%.0f%% [%.0f–%.0f%%]".format(100 * p, 100 * (c - h), 100 * (c + h))
+    }
+
+    /** Skrót zamrożonych kryteriów oceny (tools/live-spike/scoring_criteria.md + oba pliki scenariuszy): zmiana = nowy przebieg i jawna adnotacja. */
+    private val FROZEN_SHA256 = "6fdfc3513f95fe19688b80359ea0467df609412e535f0702cfb6c9c482fbb897"
+    private fun criteriaHash(): String {
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        for (f in listOf("scoring_criteria.md", "scenarios.tsv", "scenarios_live.tsv")) md.update(File("../tools/live-spike/$f").readText(Charsets.UTF_8).replace("\r\n", "\n").toByteArray(Charsets.UTF_8))
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun send(ws: WebSocket, o: JSONObject) { ws.send(o.toString()) }
+    private fun audioMsg(pcm: ByteArray, off: Int, n: Int) = JSONObject().put("realtimeInput", JSONObject().put("audio", JSONObject().put("data", Base64.getEncoder().encodeToString(pcm.copyOfRange(off, off + n))).put("mimeType", "audio/pcm;rate=16000")))
+    private fun activity(kind: String) = JSONObject().put("realtimeInput", JSONObject().put(kind, JSONObject()))
+
     @Test fun spike() {
         assumeTrue("brak GEMINI_API_KEY — spike pominięty", !key.isNullOrBlank())
+        check(criteriaHash() == FROZEN_SHA256) { "kryteria oceny zmienione po zamrożeniu (skrót ${criteriaHash()}) — nowy przebieg wymaga nowego skrótu i adnotacji" }
         val tools = Tools(); val only = System.getenv("LIVE_ONLY")?.split(",")?.map { it.trim().toInt() }; val scn = scenarios().filter { only == null || it.nr in only }
         val debug = System.getenv("LIVE_DEBUG") == "1"; val dbg = StringBuilder(); val tStart = System.currentTimeMillis()
         val q = LinkedBlockingQueue<JSONObject>(); val client = OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).build()
         val url = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=$key"
-        val closed = java.util.concurrent.atomic.AtomicReference<String?>(null)
         val ws: WebSocket = client.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
             override fun onMessage(webSocket: WebSocket, text: String) { runCatching { q.put(JSONObject(text)) } }
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) { runCatching { q.put(JSONObject(bytes.utf8())) } }
-            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { closed.set("closing $code $reason"); q.put(JSONObject().put("_closed", "$code $reason")) }
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { closed.set("failure ${t.message} ${response?.code}"); q.put(JSONObject().put("_closed", "failure ${t.message} http=${response?.code}")) }
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { q.put(JSONObject().put("_closed", "$code $reason")) }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { q.put(JSONObject().put("_closed", "failure ${t.message} http=${response?.code}")) }
         })
         val setup = JSONObject().put("setup", JSONObject()
             .put("model", "models/$model").put("generationConfig", JSONObject().put("responseModalities", JSONArray().put("AUDIO")))
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt()))))
             .put("tools", tools_json()).put("inputAudioTranscription", JSONObject()).put("outputAudioTranscription", JSONObject())
             .also { if (manual) it.put("realtimeInputConfig", JSONObject().put("automaticActivityDetection", JSONObject().put("disabled", true))) })
-        ws.send(setup.toString())
+        send(ws, setup)
         val first = q.poll(15, TimeUnit.SECONDS) ?: error("brak odpowiedzi na setup")
         check(first.has("setupComplete")) { "setup odrzucony: $first" }
 
         val report = StringBuilder(); val rawUsage = ArrayList<String>()
-        var totalCorrect = 0; var invented = 0; var needlessQuestions = 0; val firstLat = ArrayList<Long>(); val toolMs = ArrayList<Long>(); var inAudioTok = 0L; var outAudioTok = 0L; var inTextTok = 0L; var outTextTok = 0L
-        var maxTotalTokens = 0L; var outAudioBytes = 0L; val failures = ArrayList<String>(); val allowedNumbers = HashSet<Double>()
+        var okA = 0; var okB = 0; var invented = 0; var needlessQuestions = 0; val firstLat = ArrayList<Long>(); val toolMs = ArrayList<Long>()
+        var inAudioTok = 0L; var outAudioTok = 0L; var inTextTok = 0L; var outTextTok = 0L; var outAudioBytes = 0L
+        val failures = ArrayList<String>(); val allowedNumbers = HashSet<Double>(); var vadMisses = 0
         val t0 = System.currentTimeMillis()
         for (s in scn) {
             val pcm = readPcm(File(audioDir, "%02d.wav".format(s.nr)))
             allowedNumbers += numbersIn(s.text)
-            val chunk = 3200; var off = 0; var lastSpeechSent = 0L
-            if (manual) ws.send("{\"realtimeInput\":{\"activityStart\":{}}}")
-            while (off < pcm.size) {                                    // mowa w tempie rzeczywistym, porcje 100 ms
-                val n = minOf(chunk, pcm.size - off); ws.send(JSONObject().put("realtimeInput", JSONObject().put("audio", JSONObject().put("data", Base64.getEncoder().encodeToString(pcm.copyOfRange(off, off + n))).put("mimeType", "audio/pcm;rate=16000"))).toString())
-                off += n; lastSpeechSent = System.currentTimeMillis(); Thread.sleep(100)
-            }
-            if (manual) ws.send("{\"realtimeInput\":{\"activityEnd\":{}}}")
-            val silence = Base64.getEncoder().encodeToString(ByteArray(chunk))
-            if (System.getenv("LIVE_STREAM_END") == "1") ws.send("{\"realtimeInput\":{\"audioStreamEnd\":true}}")
-            var sil = if (manual) 12 else 0; val calls = ArrayList<JSONObject>(); val said = StringBuilder(); var firstAt = 0L; var done = false; var asked = false; val toolStatuses = ArrayList<String>(); var turnCompletes = 0; var toolSentAt = 0L
-            val deadline = System.currentTimeMillis() + 60_000
-            while (!done && System.currentTimeMillis() < deadline) {
-                if (sil < 12) { ws.send(JSONObject().put("realtimeInput", JSONObject().put("audio", JSONObject().put("data", silence).put("mimeType", "audio/pcm;rate=16000"))).toString()); sil++; Thread.sleep(100) }
-                val m = q.poll(if (sil < 12) 1 else 300, TimeUnit.MILLISECONDS) ?: run { if (toolSentAt > 0L && turnCompletes >= 1 && System.currentTimeMillis() - toolSentAt > 8000) done = true; null } ?: continue
+            val chunk = 3200; var activityEndAt = 0L
+            val calls = ArrayList<JSONObject>(); val callLineNames = ArrayList<String?>()
+            val said = StringBuilder(); var firstAt = 0L; var done = false; val toolStatuses = ArrayList<String>(); var turnCompletes = 0; var toolSentAt = 0L
+            fun pump(maxWaitMs: Long): Boolean {                              // przetwarza komunikaty serwera; true gdy tura skończona
+                val m = q.poll(maxWaitMs, TimeUnit.MILLISECONDS) ?: return false
                 if (m.has("_closed")) error("połączenie zamknięte: ${m.getString("_closed")}")
                 if (debug) dbg.appendLine("t=${System.currentTimeMillis() - tStart} #${s.nr} " + m.toString().let { if (it.length > 400) it.take(400) + "…" else it })
                 m.optJSONObject("usageMetadata")?.let { u ->
                     if (rawUsage.size < 3) rawUsage += u.toString()
-                    maxTotalTokens = maxOf(maxTotalTokens, u.optLong("totalTokenCount"))
-                    if (m.optJSONObject("serverContent")?.optBoolean("turnComplete") == true) {          // zużycie TEJ tury (kontekst jest liczony w każdej turze)
+                    if (m.optJSONObject("serverContent")?.optBoolean("turnComplete") == true) {
                         fun detail(arr: String, mod: String) = u.optJSONArray(arr)?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.filter { it.optString("modality") == mod }.sumOf { it.optLong("tokenCount") } } ?: 0L
                         inTextTok += detail("promptTokensDetails", "TEXT"); inAudioTok += detail("promptTokensDetails", "AUDIO")
                         outTextTok += u.optLong("thoughtsTokenCount") + (if (outAudioBytes == 0L) u.optLong("responseTokenCount") else 0L)
@@ -242,51 +256,93 @@ class LiveSpikeTest {
                     if (firstAt == 0L) firstAt = System.currentTimeMillis()
                     val fcs = tc.getJSONArray("functionCalls"); val resp = JSONArray()
                     for (i in 0 until fcs.length()) {
-                        val fc = fcs.getJSONObject(i); calls += fc
-                        val t1 = System.currentTimeMillis(); val res = tools.call(fc.getString("name"), fc.optJSONObject("args") ?: JSONObject()); toolMs += System.currentTimeMillis() - t1
+                        val fc = fcs.getJSONObject(i); calls += fc; val args = fc.optJSONObject("args") ?: JSONObject()
+                        callLineNames += tools.env.drafts.draft.ingredients.getOrNull(args.optInt("id", -1) - 1)?.name          // nazwa pozycji PRZED wykonaniem (do oceny id)
+                        val t1 = System.currentTimeMillis(); val res = tools.call(fc.getString("name"), args); toolMs += System.currentTimeMillis() - t1
                         toolStatuses += res.optString("status"); allowedNumbers += numbersIn(res.toString())
                         resp.put(JSONObject().put("id", fc.optString("id")).put("name", fc.getString("name")).put("response", JSONObject().put("result", res)))
                     }
-                    ws.send(JSONObject().put("toolResponse", JSONObject().put("functionResponses", resp)).toString()); toolSentAt = System.currentTimeMillis()
+                    send(ws, JSONObject().put("toolResponse", JSONObject().put("functionResponses", resp))); toolSentAt = System.currentTimeMillis()
                 }
                 m.optJSONObject("serverContent")?.let { sc ->
                     sc.optJSONObject("outputTranscription")?.optString("text")?.let { said.append(it); if (firstAt == 0L) firstAt = System.currentTimeMillis() }
                     sc.optJSONObject("modelTurn")?.optJSONArray("parts")?.let { ps -> for (i in 0 until ps.length()) ps.getJSONObject(i).optJSONObject("inlineData")?.optString("data")?.let { d -> outAudioBytes += d.length * 3L / 4; if (firstAt == 0L) firstAt = System.currentTimeMillis() } }
-                    if (sc.optBoolean("turnComplete")) { turnCompletes++; if (toolSentAt == 0L || turnCompletes >= 2) done = true }
+                    if (sc.optBoolean("turnComplete")) { turnCompletes++; if (toolSentAt == 0L || turnCompletes >= 2) return true }
                 }
+                return false
             }
-            if (!done) failures += "#${s.nr}: brak turnComplete w 60 s"
-            if (firstAt > 0) firstLat += firstAt - lastSpeechSent
-            // ocena
+            // ---- wysyłanie mowy ----
+            if (vadMode == "client") {
+                val det = com.bioos.domain.voice.EndpointDetector(com.bioos.domain.voice.VadParams()); val frame = 320 * 2; var started = false; val preRoll = ArrayDeque<ByteArray>(); var off = 0; var acc = ByteArray(0); var frames = 0
+                while (off + frame <= pcm.size) {
+                    val fr = pcm.copyOfRange(off, off + frame); off += frame; frames++
+                    val sh = ShortArray(320) { i -> ((fr[2 * i + 1].toInt() shl 8) or (fr[2 * i].toInt() and 0xff)).toShort() }
+                    val ev = det.feed(sh)
+                    if (!started) { preRoll.addLast(fr); if (preRoll.size > 20) preRoll.removeFirst() }                // 400 ms przed początkiem mowy
+                    if (ev is com.bioos.domain.voice.VadEvent.SpeechStarted) { send(ws, activity("activityStart")); started = true; acc = preRoll.fold(ByteArray(0)) { a, b -> a + b } }
+                    else if (started) acc += fr
+                    if (started && acc.size >= chunk) { send(ws, audioMsg(acc, 0, acc.size)); acc = ByteArray(0) }
+                    if (ev is com.bioos.domain.voice.VadEvent.SpeechEnded) {
+                        if (acc.isNotEmpty()) send(ws, audioMsg(acc, 0, acc.size)); send(ws, activity("activityEnd")); activityEndAt = System.currentTimeMillis(); break
+                    }
+                    if (frames % 5 == 0) { Thread.sleep(100); while (q.peek() != null) pump(1) }                      // tempo rzeczywiste
+                }
+                if (activityEndAt == 0L) { vadMisses++; done = true }          // VAD klienta nie wykrył końca mowy: w aplikacji wypowiedź by przepadła (komunikat „VAD nie wykrył mowy”) — nic nie wysyłamy
+            } else {
+                var off = 0
+                if (manual) send(ws, activity("activityStart"))
+                while (off < pcm.size) { val n = minOf(chunk, pcm.size - off); send(ws, audioMsg(pcm, off, n)); off += n; Thread.sleep(100) }
+                if (manual) send(ws, activity("activityEnd"))
+                activityEndAt = System.currentTimeMillis()
+                if (!manual) { repeat(12) { send(ws, audioMsg(ByteArray(chunk), 0, chunk)); Thread.sleep(100) } }
+            }
+            val deadline = System.currentTimeMillis() + 60_000
+            while (!done && System.currentTimeMillis() < deadline) {
+                done = pump(300)
+                if (!done && toolSentAt > 0L && turnCompletes >= 1 && System.currentTimeMillis() - toolSentAt > 8000) done = true
+            }
+            val timedOut = !done
+            if (firstAt > 0 && activityEndAt > 0) firstLat += firstAt - activityEndAt
+            // ---- ocena wg ZAMROŻONYCH kryteriów (scoring_criteria.md) ----
             val names = calls.map { it.getString("name") }
-            val ok = when (s.tool) {
-                "BRAK" -> calls.isEmpty()
-                "pokaz_szkic" -> "pokaz_szkic" in names
-                "dodaj_skladnik" -> calls.any { fc -> val a = fc.optJSONObject("args") ?: JSONObject(); fc.getString("name") == "dodaj_skladnik" && fold(a.optString("fraza")).contains(s.key) &&
-                    (s.qty == null || Math.abs(a.optDouble("ilosc", -1.0) - s.qty) < 0.01) && (s.unit == "-" || unitNorm(a.optString("jednostka")) == unitNorm(s.unit)) }
-                else -> calls.any { fc -> fc.getString("name") == s.tool && (fc.optJSONObject("args") ?: JSONObject()).has("id") && (s.key == "-" || (fc.optJSONObject("args") ?: JSONObject()).optString("fraza").isEmpty() || fold((fc.optJSONObject("args") ?: JSONObject()).optString("fraza")).contains(s.key)) }          // popraw/usuń: właściwe narzędzie z id (id pochodzi z odpowiedzi narzędzi); wynik narzędzia oceniamy osobno
+            fun args(i: Int) = calls[i].optJSONObject("args") ?: JSONObject()
+            val mutating = names.indices.filter { names[it] in setOf("dodaj_skladnik", "popraw_skladnik", "usun_skladnik") }
+            val matching = names.indices.filter { i -> when (s.tool) {
+                "dodaj_skladnik" -> names[i] == "dodaj_skladnik" && fold(args(i).optString("fraza")).contains(s.key)
+                "popraw_skladnik", "usun_skladnik" -> names[i] == s.tool && callLineNames[i]?.let { fold(it).contains(s.key) } == true
+                else -> false } }
+            val a = when (s.tool) { "BRAK" -> calls.isEmpty(); "pokaz_szkic" -> "pokaz_szkic" in names && mutating.isEmpty(); else -> matching.isNotEmpty() }
+            val b = a && when (s.tool) {
+                "BRAK", "pokaz_szkic" -> true
+                else -> matching.any { i -> val ar = args(i)
+                    (s.qty == null || Math.abs(ar.optDouble("ilosc", -1.0) - s.qty) < 0.01) && (s.unit == "-" || unitNorm(ar.optString("jednostka")) == unitNorm(s.unit)) &&
+                        (s.size == "-" || ar.optString("rozmiar").equals(s.size, ignoreCase = true)) } && mutating.size == 1
             }
-            if (ok) totalCorrect++ else failures += "#${s.nr} [${s.cat}] \"${s.text}\" → wywołania: ${calls.joinToString { it.toString() }.ifEmpty { "(brak)" }}"
+            if (a) okA++
+            if (b) okB++
+            if (!b) failures += "#${s.nr} [${s.cat}] A=$a B=$b${if (timedOut) " (brak turnComplete)" else ""} \"${s.text}\" → ${calls.joinToString { it.toString().take(160) }.ifEmpty { "(brak wywołań)" }}"
             val spoken = said.toString()
             val bad = numbersIn(spoken).filter { n -> allowedNumbers.none { Math.abs(it - n) <= 1.0 } }; invented += bad.size
-            if ("?" in spoken && toolStatuses.none { it == "do_wyboru" || it == "brak_gramow" }) { needlessQuestions++; asked = true }
-            report.appendLine("#${s.nr} [${s.cat}] ok=$ok | wywołania=${names} statusy=$toolStatuses | model: \"${spoken.trim()}\"" + (if (bad.isNotEmpty()) " | LICZBY SPOZA NARZĘDZI/WYPOWIEDZI: $bad" else "") + (if (asked) " | PYTANIE BEZ POTRZEBY" else ""))
+            val asked = "?" in spoken && toolStatuses.none { it == "do_wyboru" || it == "brak_gramow" }
+            if (asked) needlessQuestions++
+            report.appendLine("#${s.nr} [${s.cat}] A=$a B=$b | wywołania=$names statusy=$toolStatuses | model: \"${spoken.trim()}\"" + (if (bad.isNotEmpty()) " | LICZBY SPOZA NARZĘDZI/WYPOWIEDZI: $bad" else "") + (if (asked) " | PYTANIE BEZ POTRZEBY" else ""))
         }
         ws.close(1000, "koniec")
         val wallS = (System.currentTimeMillis() - t0) / 1000.0
-        // usageMetadata: jeśli rozbicie na modalności jest w rawUsage, użytkownik odczyta; koszt liczymy z totalTokenCount (górna granica po cenie audio wyjścia) i z rozbicia, gdy dostępne
-        report.appendLine().appendLine("PODSUMOWANIE (tryb: ${if (withContext) "Z KONTEKSTEM" else "BEZ KONTEKSTU"}, model: $model)")
-        report.appendLine("poprawne wywołania: $totalCorrect / ${scn.size} = ${"%.0f".format(100.0 * totalCorrect / scn.size)}%")
-        report.appendLine("liczby wymyślone przez model: $invented (kryterium 0); pytania bez potrzeby: $needlessQuestions")
-        if (firstLat.isNotEmpty()) report.appendLine("czas do pierwszej odpowiedzi od końca mowy: mediana ${firstLat.sorted()[firstLat.size / 2]} ms, P90 ${firstLat.sorted()[(firstLat.size * 9 / 10).coerceAtMost(firstLat.size - 1)]} ms (w tym ~1,2 s ciszy wysyłanej do VAD serwera)")
-        if (toolMs.isNotEmpty()) report.appendLine("narzut narzędzia (nasz rozstrzygacz): średnio ${toolMs.average().toLong()} ms, max ${toolMs.max()} ms")
         val cost = (inTextTok * 0.75 + inAudioTok * 3.0 + outTextTok * 4.5 + outAudioTok * 12.0) / 1e6
-        report.appendLine("tokeny (suma po turach): wejście tekst=$inTextTok audio=$inAudioTok; wyjście (myślenie+tekst)=$outTextTok audio=$outAudioTok → koszt przebiegu ${scn.size} wypowiedzi wg cennika ze streszczenia ($0.75/$3.00 in, $4.50/$12.00 out za 1M) ≈ ${"%.4f".format(cost)} USD, średnio ${"%.4f".format(cost / scn.size)} USD na wypowiedź")
-        report.appendLine("zużycie: maks. totalTokenCount=$maxTotalTokens; audio z modelu ok. ${"%.0f".format(outAudioBytes / 48000.0)} s; czas całej sesji ${"%.0f".format(wallS)} s")
+        val label = "$variant | VAD=$vadMode | ${if (withContext) "Z KONTEKSTEM" else "BEZ KONTEKSTU"}"
+        report.appendLine().appendLine("PODSUMOWANIE ($label; model $model; kryteria zamrożone, skrót $FROZEN_SHA256)")
+        report.appendLine("A (wywołanie): $okA / ${scn.size} = ${wilson(okA, scn.size)}   |   B (wywołanie+argumenty, bez nadmiarowych): $okB / ${scn.size} = ${wilson(okB, scn.size)}")
+        report.appendLine("liczby wymyślone przez model: $invented; pytania bez potrzeby: $needlessQuestions; wypowiedzi bez wykrytej mowy przez VAD klienta: $vadMisses")
+        if (firstLat.isNotEmpty()) { val so = firstLat.sorted(); report.appendLine("czas do pierwszej odpowiedzi od activityEnd: mediana ${so[so.size / 2]} ms, P90 ${so[(so.size * 9 / 10).coerceAtMost(so.size - 1)]} ms") }
+        if (toolMs.isNotEmpty()) report.appendLine("narzut narzędzia: średnio ${toolMs.average().toLong()} ms, max ${toolMs.max()} ms")
+        report.appendLine("tokeny (suma po turach): wejście tekst=$inTextTok audio=$inAudioTok; wyjście (myślenie+tekst)=$outTextTok audio=$outAudioTok → koszt ≈ ${"%.4f".format(cost)} USD (cennik ze streszczenia; górna granica), czas sesji ${"%.0f".format(wallS)} s")
         report.appendLine("usageMetadata (próbki): ${rawUsage.joinToString(" || ")}")
         report.appendLine("porażki:"); failures.forEach { report.appendLine("  $it") }
-        if (debug) File(outDir, "debug.log").writeText(dbg.toString(), Charsets.UTF_8)
-        outDir.mkdirs(); File(outDir, "report_${if (withContext) "ctx" else "noctx"}.txt").writeText(report.toString(), Charsets.UTF_8)
+        outDir.mkdirs(); val tag = "${variant}_${vadMode}_${if (withContext) "ctx" else "noctx"}"
+        if (debug) File(outDir, "debug_$tag.log").writeText(dbg.toString(), Charsets.UTF_8)
+        File(outDir, "report_$tag.txt").writeText(report.toString(), Charsets.UTF_8)
+        File(outDir, "summary.tsv").appendText("$tag\t$okA\t$okB\t${scn.size}\t$invented\t$needlessQuestions\t${if (firstLat.isNotEmpty()) firstLat.sorted()[firstLat.size / 2] else -1}\t${"%.4f".format(cost)}\n", Charsets.UTF_8)
         println(report)
     }
 
