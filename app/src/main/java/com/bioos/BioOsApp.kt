@@ -106,7 +106,7 @@ class BioOsApp : Application() {
                 fun crc(name: String): Long = java.util.zip.CRC32().also { c -> assets.open(name).use { s -> val buf = ByteArray(65536); while (true) { val n = s.read(buf); if (n < 0) break; c.update(buf, 0, n) } } }.value
                 "alg${com.bioos.domain.ingredients.IngredientRecognizer.ALGORITHM_VERSION}|lex${crc("lexicon_pl.tsv")}|words${crc("words_pl.txt")}|dict${crc("ingredient_dict.tsv")}|usda${crc("usda_sr_legacy.tsv")}|pl${communityImport.store0.count()}|usdaRows${database.bioDao().usdaFoodCount()}|nonGeneric${usdaPrefs.showNonGeneric.value}"
             },
-            loadMorphology = { nativeLog("przed leksykonem"); morphology.await().also { nativeLog("po leksykonie") } },
+            loadMorphology = { nativeLog("przed leksykonem"); morphology.await().also { recognizerRef = com.bioos.domain.ingredients.IngredientRecognizer(it); nativeLog("po leksykonie") } },
             loadProducts = {
                 nativeLog("przed wczytaniem baz")
                 val dict = com.bioos.domain.ingredients.IngredientDict.parse(assets.open("ingredient_dict.tsv").bufferedReader(Charsets.UTF_8).lineSequence().toList().asSequence())
@@ -124,6 +124,12 @@ class BioOsApp : Application() {
             log = { com.bioos.core.log.BioLog.i(it) }
         )
     }
+    /** Rozpoznawacz (klucze pamięci wyborów używają jego normalizacji); ustawiany po załadowaniu leksykonu. */
+    @Volatile private var recognizerRef: com.bioos.domain.ingredients.IngredientRecognizer? = null
+    /** Pamięć wyborów składników (fraza → produkt), lokalna, edytowalna w Ustawieniach. */
+    val choiceMemory: com.bioos.domain.ingredients.ChoiceMemory by lazy {
+        com.bioos.domain.ingredients.ChoiceMemory(com.bioos.data.ingredients.SharedChoiceStore(this)) { phrase -> recognizerRef?.phraseKey(phrase) ?: phrase.lowercase().trim() }
+    }
     /** Diagnostyka pamięci (logcat, tag BioOS): sterta natywna i Java w KB w danej fazie startu indeksu. */
     private fun nativeLog(phase: String) {
         val rt = Runtime.getRuntime()
@@ -137,12 +143,16 @@ class BioOsApp : Application() {
     val recipeImport: com.bioos.data.dishes.RecipeImportService by lazy {
         val llm = com.bioos.data.kitchen.ProviderKitchenLlm(aiBridge, configRepository)
         val dao = database.bioDao()
+        val store = com.bioos.data.products.RoomProductStore(dao)
+        // TRYB ŚCISŁY (część B): rozpoznawacz z indeksu (cache na dysku), pamięć wyborów, wykluczenia z Profilu; bez szacunku AI i bez szukania w internecie bez kliknięcia
         com.bioos.data.dishes.RecipeImportService(
             llm,
-            com.bioos.data.kitchen.RecipeWiring.matcher(
-                llm, com.bioos.data.products.RoomProductStore(dao), productRepository, dishService, dao,
-                { com.bioos.domain.kitchen.ProfileExclusions.of((profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile) },
-                productSearch, communityImport.store0, microFill, appScope
+            com.bioos.data.dishes.StrictIngredientMatcher(
+                index = { ingredientIndex.await() },
+                memory = choiceMemory,
+                adopt = { p -> when (val r = productRepository.adoptOnline(p)) { is com.bioos.data.products.AdoptResult.Added -> r.product; is com.bioos.data.products.AdoptResult.Existing -> r.product; is com.bioos.data.products.AdoptResult.Rejected -> null } },
+                savedLookup = { src, name -> store.findByNameSource(name, src) },
+                exclusions = { com.bioos.domain.kitchen.ProfileExclusions.of((profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile) }
             )
         )
     }

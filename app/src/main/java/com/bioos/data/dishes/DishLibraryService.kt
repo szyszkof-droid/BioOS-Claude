@@ -138,7 +138,12 @@ data class MatchedLine(
     /** Miara z przepisu („2 łyżki słonecznika”) — pokazywana z gramaturą w nawiasie. */
     val measure: String? = null,
     /** Inne warianty tego samego produktu (np. ten sam twaróg innych marek), gdy wybrano środkowy: do zamiany jednym stuknięciem (mogą nie być jeszcze zapisane w bazie, id = 0). */
-    val variants: List<ProductData> = emptyList()
+    val variants: List<ProductData> = emptyList(),
+    /** Fraza składnika dopasowywana do bazy (klucz pamięci wyborów) i ilość odczytana z linii (do przeliczenia gramów po wyborze produktu). */
+    val phrase: String? = null,
+    val qty: com.bioos.domain.dishes.LineQuantity? = null,
+    /** true = produkt przypisano z pamięci wyborów użytkownika (widoczne oznaczenie, zmiana jednym stuknięciem). */
+    val remembered: Boolean = false
 ) {
     /** Linia gotowa do zapisu: ma produkt z bazy i gramy. */
     val ready: Boolean get() = product != null && grams != null && grams > 0.0 && status != LineStatus.EXCLUDED

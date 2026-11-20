@@ -100,4 +100,50 @@ class RecipesFlowTests {
         rule.setContent { RecipeFormScreen(RecipeFormState.fromImport(draft), g.deps, onDone = {}) }
         rule.onNode(hasText("Szkic importu jest zapisany na liście przepisów", substring = true)).assertIsDisplayed()
     }
+
+    // ---- część (B): lista przeglądu składników w podglądzie importu ----
+
+    private fun reviewState(g: TestGraph): RecipeFormState {
+        val mouka = g.product("Mąka pszenna", 350.0, 10.0, 1.0, 72.0); val maslo = g.product("Masło", 740.0, 0.6, 82.0, 0.6)
+        val lines = listOf(
+            com.bioos.ui.dishes.FormLine(mouka.id, mouka.displayName, "250", phrase = "mąki pszennej"),                                                    // pewne: widoczny produkt
+            com.bioos.ui.dishes.FormLine(null, "budyń", "40", candidates = listOf(maslo.copy(id = 0L, name = "Pudding A"), maslo.copy(id = 0L, name = "Pudding B")), phrase = "budyń", kind = "CHOOSE"),
+            com.bioos.ui.dishes.FormLine(null, "kajmak", "100", phrase = "kajmak", kind = "UNKNOWN")
+        )
+        return RecipeFormState(null, name = "Test przeglądu", steps = "Krok 1.", lines = lines, recipeMode = true, recipe = true, origin = "PASTE")
+    }
+
+    @Test fun listaPrzegladuWyroznia_DoWyboruINieznaneIBlokujeZapisDoDecyzji() {
+        val g = TestGraph(context, KitchenLlm { _, _ -> Result.success("{}") }).also { graph = it }
+        var done: String? = "nie"
+        rule.setContent { RecipeFormScreen(reviewState(g), g.deps, onDone = { done = it }) }
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("DO WYBORU", substring = true))
+        rule.onNodeWithText("DO WYBORU — wybierz jeden produkt, wyszukaj inny albo pomiń składnik").assertIsDisplayed()
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("NIEZNANE", substring = true))
+        rule.onNodeWithText("NIEZNANE", substring = true).assertIsDisplayed()
+        // pewne dopasowanie też widoczne z produktem i podpowiedzią zmiany jednym stuknięciem
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("przypisano automatycznie", substring = true))
+        assertTrue(rule.onAllNodes(hasText("Mąka pszenna", substring = true)).fetchSemanticsNodes().isNotEmpty())
+        // do wyboru: najwyżej 3 kandydatów jako chipy
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Pudding A"))
+        rule.onNodeWithText("Pudding A").assertIsDisplayed(); rule.onNodeWithText("Pudding B").assertExists()
+        // zapis zablokowany do decyzji
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Zapisz"))
+        rule.onNodeWithText("Zapisz").performClick()
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Zdecyduj o składnikach", substring = true))
+        rule.onNodeWithText("Zdecyduj o składnikach", substring = true).assertIsDisplayed()
+        assertTrue("zapis nie może przejść przy niezdecydowanych składnikach", done == "nie")
+    }
+
+    @Test fun pominieciePrzeniesieSkladnikZStanuDoWyboruDoPominietych() {
+        val g = TestGraph(context, KitchenLlm { _, _ -> Result.success("{}") }).also { graph = it }
+        rule.setContent { RecipeFormScreen(reviewState(g), g.deps, onDone = {}) }
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("NIEZNANE", substring = true))
+        val skipButtons = rule.onAllNodes(hasText("Pomiń składnik"))
+        assertTrue("przyciski „Pomiń składnik” przy składnikach bez produktu: ${skipButtons.fetchSemanticsNodes().size}", skipButtons.fetchSemanticsNodes().size == 2)
+        skipButtons[0].performScrollTo().performClick()
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("POMINIĘTY", substring = true))
+        assertTrue(rule.onAllNodes(hasText("POMINIĘTY", substring = true)).fetchSemanticsNodes().size == 1)
+        assertTrue("przycisk Przywróć", rule.onAllNodes(hasText("Przywróć")).fetchSemanticsNodes().size == 1)
+    }
 }

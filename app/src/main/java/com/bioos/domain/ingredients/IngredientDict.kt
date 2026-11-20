@@ -1,8 +1,6 @@
 package com.bioos.domain.ingredients
 
-import com.bioos.domain.products.Nutrients100
 import com.bioos.domain.products.ProductData
-import com.bioos.domain.products.ProductSource
 import com.bioos.domain.products.UsdaFood
 import com.bioos.domain.products.UsdaNameMap
 
@@ -34,7 +32,7 @@ object IngredientDict {
             val names = ArrayList<String>(f.commonNames)
             byId[f.fdcId]?.forEach { names += it.pl; names += it.en }
             rules[f.description]?.let { names += it.name; names += it.aliases }
-            ProductData(f.fdcId, f.description, null, null, names.distinct(), Nutrients100(f.kcal, f.proteinG, f.fatG, f.carbsG), ProductSource.USDA, confirmed = true)
+            UsdaProductBuilder.toProduct(f, names)
         }
     }
 }

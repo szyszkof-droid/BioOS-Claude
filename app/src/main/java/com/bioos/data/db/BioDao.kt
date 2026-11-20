@@ -316,6 +316,9 @@ interface BioDao {
     @Query("SELECT * FROM products WHERE id = :id")
     suspend fun getProduct(id: Long): ProductEntity?
 
+    @Query("SELECT * FROM products WHERE name = :name AND source = :source LIMIT 1")
+    suspend fun getProductByNameSource(name: String, source: String): ProductEntity?
+
     @Insert
     suspend fun insertProduct(product: ProductEntity): Long
 

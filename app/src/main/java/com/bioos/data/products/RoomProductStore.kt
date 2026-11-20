@@ -76,6 +76,7 @@ class RoomProductStore(private val dao: BioDao) : ProductStore {
         if (product.micro.isNotEmpty()) dao.upsertProductMicro(MicroRowMapper.toRows(product.id, product.micro))
     }
     override suspend fun delete(id: Long) = dao.deleteProduct(id)
+    override suspend fun findByNameSource(name: String, source: String) = dao.getProductByNameSource(name, source)?.let { withMicro(ProductMapper.toData(it)) }
 
     private suspend fun withMicro(d: ProductData): ProductData = dao.getProductMicro(d.id).takeIf { it.isNotEmpty() }?.let { d.copy(micro = MicroRowMapper.toMap(it)) } ?: d
 }

@@ -17,6 +17,8 @@ interface ProductStore {
     suspend fun insert(product: ProductData, nowMs: Long): Long
     suspend fun update(product: ProductData, nowMs: Long)
     suspend fun delete(id: Long)
+    /** Produkt o danej nazwie i źródle (np. pozycja USDA już zapisana po wcześniejszym użyciu); null = nie ma. Domyślnie przez pełną listę — Room ma własne zapytanie. */
+    suspend fun findByNameSource(name: String, source: String): ProductData? = observeAll().first().firstOrNull { it.source == source && it.name == name }
 }
 
 /** Źródło danych Open Food Facts: surowy JSON albo błąd sieci. */
@@ -110,11 +112,25 @@ class ProductRepository(
      * NIGDY nie nadpisuje istniejących produktów: gdy kod kreskowy już jest w bazie, zwracamy istniejący wiersz bez zmian.
      */
     suspend fun adoptOnline(found: ProductData): AdoptResult {
+        if (found.source == ProductSource.USDA) return adoptCatalog(found)
         val check = ProductValidation.check(found.name, found.nutrients)
         if (com.bioos.domain.dishes.Alternatives.isComposite(found.name)) return AdoptResult.Rejected("Nazwa „${found.name}” zawiera alternatywę (lub / albo / „/”) — to dwa różne produkty. Dodaj każdy osobno.")
         if (!check.ok) return AdoptResult.Rejected("Dane „${found.name}” z internetu są niespójne — nie zapisuję: ${check.errors.joinToString(" ")}")
         found.barcode?.takeIf { it.isNotBlank() }?.let { code -> store.byBarcode(Ean.clean(code))?.let { return AdoptResult.Existing(it) } }
         val clean = found.copy(id = 0L, source = ProductSource.OFF, confirmed = false, pieceWeightG = null)
+        val id = store.insert(clean, clock())
+        return AdoptResult.Added(clean.copy(id = id))
+    }
+
+    /**
+     * Pozycja z katalogu USDA (SR Legacy, pełne dane z pliku: makro, mikro, miary, waga sztuki) użyta w przepisie: zapis do bazy produktów jako USDA (potwierdzone — to dane referencyjne, nie szacunek).
+     * Ta sama nazwa nie jest dublowana (zwracamy istniejący wiersz, bez zmian — waga sztuki ustawiona przez użytkownika zostaje).
+     */
+    suspend fun adoptCatalog(found: ProductData): AdoptResult {
+        val check = ProductValidation.check(found.name, found.nutrients)
+        if (!check.ok) return AdoptResult.Rejected("Dane „${found.name}” z USDA są niespójne — nie zapisuję: ${check.errors.joinToString(" ")}")
+        store.findByNameSource(found.name, ProductSource.USDA)?.let { return AdoptResult.Existing(it) }
+        val clean = found.copy(id = 0L, source = ProductSource.USDA, confirmed = true)
         val id = store.insert(clean, clock())
         return AdoptResult.Added(clean.copy(id = id))
     }

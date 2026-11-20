@@ -258,7 +258,7 @@ fun BioOsMainApp(app: BioOsApp) {
                 selectedTab == modules.size -> AiCoachScreen(app.database.bioDao(), app.configRepository, app.profileRepository, app.calorieTargets, app.bodyRepository, app.eventBus, app.readinessRepository)
                 selectedTab == modules.size + 2 -> com.bioos.ui.products.ProductsHubScreen(
                     products = { com.bioos.ui.products.ProductsScreen(app.productRepository, app.configRepository, app.productSearch, app.starterImport, app.communityImport, app.microFill, app.productsBackup, app.dishService) },
-                    deps = com.bioos.ui.dishes.DishUiDeps(app.dishLibrary, app.dishService, app.productRepository, app.recipeImport, app.recipeKitchen, app.recipeService, app.productCatalog, { app.configRepository }, app.recipeLink, app.sharedRecipeText) { convId -> app.kitchenOpenRequest.value = convId; navTarget.value = "kitchen" }
+                    deps = com.bioos.ui.dishes.DishUiDeps(app.dishLibrary, app.dishService, app.productRepository, app.recipeImport, app.recipeKitchen, app.recipeService, app.productCatalog, { app.configRepository }, app.recipeLink, app.sharedRecipeText, app.choiceMemory, app.ingredientIndex.state) { convId -> app.kitchenOpenRequest.value = convId; navTarget.value = "kitchen" }
                 )
                 else -> SettingsScreen(app.configRepository, app.profileRepository, app.productSearch)
             }
@@ -461,6 +461,9 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository,
                 Button(onClick = { ttsTester.testSpeakNow() }, modifier = Modifier.fillMaxWidth()) { Text("Testuj polski glos") }
             }
         }
+
+        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+        com.bioos.ui.dishes.ChoiceMemorySettings((context.applicationContext as BioOsApp).choiceMemory)
 
         if (profile.sex != null) {
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))

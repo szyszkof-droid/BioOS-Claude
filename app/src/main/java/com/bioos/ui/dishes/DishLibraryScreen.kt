@@ -67,7 +67,10 @@ import kotlinx.coroutines.launch
 class DishUiDeps(
     val library: DishLibraryService, val dishService: DishService, val products: ProductRepository, val importService: RecipeImportService,
     val recipeKitchen: com.bioos.data.dishes.RecipeKitchenService,
-    val recipes: com.bioos.data.dishes.RecipeService, val catalog: com.bioos.domain.kitchen.ProductCatalog, val configProvider: () -> com.bioos.core.config.ConfigRepository, val linkImport: com.bioos.data.dishes.RecipeLinkService, val shared: kotlinx.coroutines.flow.MutableStateFlow<String?>, val openKitchen: (Long) -> Unit
+    val recipes: com.bioos.data.dishes.RecipeService, val catalog: com.bioos.domain.kitchen.ProductCatalog, val configProvider: () -> com.bioos.core.config.ConfigRepository, val linkImport: com.bioos.data.dishes.RecipeLinkService, val shared: kotlinx.coroutines.flow.MutableStateFlow<String?>,
+    /** Pamięć wyborów składników (zapis po wyborze produktu) i stan indeksu rozpoznawania („indeks w budowie” przy próbie importu). */
+    val choiceMemory: com.bioos.domain.ingredients.ChoiceMemory? = null, val indexState: kotlinx.coroutines.flow.StateFlow<com.bioos.data.ingredients.IndexState>? = null,
+    val openKitchen: (Long) -> Unit
 )
 
 /** Jedna lista „Moje dania” (danie z krokami = przepis; filtr „z krokami”). Import z tekstu i z linku zapisuje się jako danie z krokami. */
@@ -317,6 +320,7 @@ internal fun PasteRecipeScreen(deps: DishUiDeps, onDraft: (RecipeFormState) -> U
                 )
             }
         }
+        IndexBuildingNote(deps, busy)
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, maxLines = 4) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Button(
@@ -387,6 +391,7 @@ internal fun LinkRecipeScreen(deps: DishUiDeps, initial: String, onDraft: (Recip
             }
         }
         }
+        IndexBuildingNote(deps, busy)
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, maxLines = 6) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Button(enabled = !busy && input.isNotBlank(), modifier = Modifier.heightIn(min = 48.dp).weight(1f), onClick = { fetch() }) { Text(if (busy) "Pobieram…" else "Pobierz przepis") }

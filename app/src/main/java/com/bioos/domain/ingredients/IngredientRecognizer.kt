@@ -95,6 +95,9 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
         return toks
     }
 
+    /** Klucz frazy do pamięci wyborów: te same lematy i klasy przymiotników co przy rozpoznawaniu, kolejność słów nieistotna. */
+    fun phraseKey(phrase: String): String = normalize(phrase, query = true).sorted().joinToString(" ")
+
     /** Postać frazy do porównań „ten sam rodzaj produktu” (nazwa produktu zredukowana jak fraza). */
     fun typeKey(name: String): String = normalize(name, query = true).filter { it !in allowedExtras }.sorted().joinToString(" ")
 
@@ -109,6 +112,16 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
             val texts = (listOf(p.name) + p.aliases + enNames(p)).filter { normalize(it, query = false).isNotEmpty() }
             Entry(p, texts.map { normalize(it, query = false) }, texts.map { headOf(p, it) })
         }
+
+        private val byProductKey: Map<String, ProductData> by lazy { entries.associate { IndexCacheFormat.key(it.product) to it.product } }
+
+        private val byProductRef: Map<String, ProductData> by lazy { entries.associate { ProductRefs.of(it.product) to it.product } }
+
+        /** Produkt po odwołaniu z pamięci wyborów ([ProductRefs]); null = nie ma w indeksie (np. produkt własny — wtedy szuka go zapisana baza). */
+        fun byRef(ref: String): ProductData? = byProductRef[ref]
+
+        /** Produkt po kluczu (`U<fdcId>` / `P<kod>`), np. z pamięci wyborów; null = nie ma w indeksie. */
+        fun byKey(key: String): ProductData? = byProductKey[key]
 
         /** Postaci znormalizowane do zapisu w cache na dysku ([IndexCacheFormat]). */
         fun exportNorms(): Map<String, CachedNorms> = LinkedHashMap<String, CachedNorms>(entries.size * 2).also { m -> entries.forEach { m[IndexCacheFormat.key(it.product)] = CachedNorms(it.norms, it.heads) } }
