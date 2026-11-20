@@ -6005,6 +6005,7 @@ koktajl
 koktajlowe
 kol
 kola
+kolacja
 kolagen
 kolagenem
 kolanka
@@ -7524,6 +7525,7 @@ mezzelune
 mhammas
 mia
 miami
+miarka
 miary
 miastem
 miasto
@@ -8185,6 +8187,7 @@ namdong
 name
 nami
 namieszane
+namoczenie
 namoczyć
 nano
 napa
@@ -8562,6 +8565,7 @@ oats
 oaza
 obcinki
 obejmuje
+obiad
 obiadek
 obiadowa
 obierać
@@ -8585,6 +8589,7 @@ obst
 obstriegel
 obsybce
 obsypce
+obtoczenie
 obuol
 obwarzanki
 obłędny
@@ -9053,6 +9058,7 @@ panierka
 panierowan
 panierowana
 panierowane
+panierowanie
 panierowany
 panierowanym
 panini
@@ -9934,6 +9940,8 @@ poppets
 popping
 poppy
 poprostu
+poprzedni
+poprzedniego
 pops
 popsicle
 popsy
@@ -10158,6 +10166,7 @@ promo
 pronutra
 pronuts
 propolis
+proporcja
 propriu
 proputinowska
 prosciutto
@@ -10387,6 +10396,7 @@ półtusty
 półtwardy
 półtłusta
 półtłusty
+później
 pølser
 pączek
 pączka
@@ -12010,6 +12020,7 @@ stopcafe
 stor
 storck
 stormy
+stosunek
 stout
 stovit
 stowarzyszenie
@@ -13479,6 +13490,7 @@ wawel
 wawelu
 wawrzyniec
 way
+wcześniej
 wedel
 wedges
 wedlin

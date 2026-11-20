@@ -10,7 +10,7 @@ Wejście:
   --words-extra lista znanych słów bez odmiany (zapożyczenia: mascarpone, amaretto…) — trafia tylko do pliku znanych słów
   --out-words  plik znanych słów (słowa z nazw produktów + listy własne), do bezpiecznej odmiany spoza leksykonu
   --usda       (opcjonalnie) UsdaImport.kt — polskie nazwy bazy startowej
-Wyjście: app/src/main/assets/lexicon_pl.tsv (UWAGA: assety .gz są przez AGP rozpakowywane i tracą rozszerzenie — dlatego zwykły tekst; APK i tak kompresuje) (forma<TAB>lemat; formy i lematy małymi literami; tylko rzeczowniki, przymiotniki, imiesłowy).
+Wyjście: app/src/main/assets/lexicon_pl.tsv (forma<TAB>lemat<TAB>s|a: s = rzeczownik, a = przymiotnik/imiesłów; UWAGA: assety .gz są przez AGP rozpakowywane i tracą rozszerzenie — dlatego zwykły tekst; APK i tak kompresuje) (forma<TAB>lemat; formy i lematy małymi literami; tylko rzeczowniki, przymiotniki, imiesłowy).
 Do pliku trafiają WSZYSTKIE formy tych lematów, które mają jakąkolwiek formę w słownictwie wejściowym.
 Uzycie: python tools/build_lexicon.py --dump polimorf_dump.tsv --products tools/out/off_pl_v2.tsv.gz --extra tools/lexicon/culinary_extra.txt --out app/src/main/assets/lexicon_pl.tsv
 """
@@ -77,13 +77,13 @@ def main():
             if not (pos & KEEP_POS) or not lemma.islower():
                 continue
             fl = form.lower()
-            rows.append((fl, lemma))
+            rows.append((fl, lemma, "s" if any(t.startswith("subst") or t.startswith("ger") or t.startswith("depr") for t in tags.split("+")) else "a"))
             if fl in need or lemma in need:
                 lemma_of_need.add(lemma)
-    out = sorted({(f, l) for f, l in rows if l in lemma_of_need})
+    out = sorted({(f, l, p) for f, l, p in rows if l in lemma_of_need})
     with (gzip.open(a.out, "wt", encoding="utf-8", newline="\n", compresslevel=9) if a.out.endswith(".gz") else io.open(a.out, "w", encoding="utf-8", newline="\n")) as w:
-        for f, l in out:
-            w.write(f"{f}\t{l}\n")
+        for f, l, p in out:
+            w.write(f"{f}\t{l}\t{p}\n")
     import os
     if a.out_words:
         known_words = sorted(set(vocab) | extra | loan)
