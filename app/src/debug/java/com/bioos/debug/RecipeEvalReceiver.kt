@@ -28,6 +28,29 @@ class RecipeEvalReceiver : BroadcastReceiver() {
             }
             return
         }
+        // pomiar indeksu rozpoznawania składników: ładowanie PL (cała polska baza) + USDA (z tabeli usda_food) i budowa indeksu; pamięć z GC przed i po; wynik w logcat (tag BioOS)
+        if (intent.getBooleanExtra("indexbench", false)) {
+            CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+                fun used(): Long { System.gc(); Thread.sleep(300); System.gc(); val r = Runtime.getRuntime(); return (r.totalMemory() - r.freeMemory()) / 1024 }
+                val app = context.applicationContext as BioOsApp
+                runCatching {
+                    val morph = app.morphology.await()
+                    val dict = com.bioos.domain.ingredients.IngredientDict.parse(context.assets.open("ingredient_dict.tsv").bufferedReader(Charsets.UTF_8).lineSequence().toList().asSequence())
+                    repeat(3) { n ->
+                        val m0 = used(); val t0 = System.nanoTime()
+                        val pl = app.communityImport.store0.all().map { it.toProductData() }
+                        val t1 = System.nanoTime()
+                        val usda = com.bioos.domain.ingredients.IngredientDict.catalog(app.usdaCatalog.foods(false), dict)
+                        val t2 = System.nanoTime(); val m1 = used()
+                        val idx = com.bioos.domain.ingredients.IngredientRecognizer(morph).index(pl + usda)
+                        val t3 = System.nanoTime(); val m2 = used()
+                        val d0 = System.nanoTime(); val probe = listOf("mąki pszennej", "masła", "chuck roast", "ząbki czosnku").map { idx.decide(it)::class.simpleName }; val d1 = System.nanoTime()
+                        BioLog.i("indexbench #${n + 1}: PL ${pl.size} (${(t1 - t0) / 1_000_000} ms), USDA ${usda.size} (${(t2 - t1) / 1_000_000} ms), indeks ${(t3 - t2) / 1_000_000} ms, razem ${(t3 - t0) / 1_000_000} ms; pamiec: dane +${m1 - m0} KB, indeks +${m2 - m1} KB; 4 frazy w ${(d1 - d0) / 1_000_000} ms $probe")
+                    }
+                }.onFailure { BioLog.e("indexbench: blad", it) }
+            }
+            return
+        }
         // pomiar leksykonu fleksji: czas ładowania i zajętość pamięci (3 ładowania, GC przed i po); wynik w logcat (tag BioOS)
         if (intent.getBooleanExtra("lexicon", false)) {
             CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {

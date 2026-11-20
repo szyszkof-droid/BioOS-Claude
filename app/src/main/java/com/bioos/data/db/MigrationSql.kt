@@ -332,6 +332,15 @@ object MigrationSql {
      * 31 → 32: przepisy osobno od dań. Nowa tabela `recipes` + `saved_dishes.sourceRecipeId`. Dania Z KROKAMI (oraz dania, z którymi powiązano rozmowy w Kuchni) są KOPIOWANE do przepisów
      * (nic nie jest usuwane ani zmieniane w daniach poza nową kolumną), dania dostają `sourceRecipeId`, a rozmowy powiązane z przepisem wskazują na kopię (`recipes.id`). Definicja tabeli identyczna z `32.json`.
      */
+    /**
+     * 32→33: pełny USDA SR Legacy jako tabela referencyjna `usda_food` (kategoria, flaga ukrycia `hidden`, opis, oryginalny wiersz assetu). Tylko CREATE: nic w istniejących tabelach się nie zmienia;
+     * zawartość wypełnia import w tle przy pierwszym uruchomieniu ([com.bioos.data.products.UsdaCatalogImporter]).
+     */
+    val V32_TO_V33: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `usda_food` (`fdcId` INTEGER NOT NULL, `categoryId` INTEGER NOT NULL, `category` TEXT NOT NULL, `hidden` INTEGER NOT NULL, `description` TEXT NOT NULL, `row` TEXT NOT NULL, PRIMARY KEY(`fdcId`))",
+        "CREATE INDEX IF NOT EXISTS `index_usda_food_hidden` ON `usda_food` (`hidden`)"
+    )
+
     val V31_TO_V32: List<String> = listOf(
         "CREATE TABLE IF NOT EXISTS `recipes` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `ingredientsJson` TEXT NOT NULL DEFAULT '[]', `steps` TEXT NOT NULL DEFAULT '', " +
             "`prepMinutes` INTEGER, `tempC` INTEGER, `portions` INTEGER, `pieces` INTEGER, `sourceUrl` TEXT, `notes` TEXT NOT NULL DEFAULT '', `tags` TEXT NOT NULL DEFAULT '', " +

@@ -385,6 +385,21 @@ data class TrainingBlockEntity(
 )
 
 /**
+ * Pełny USDA SR Legacy (v33): tabela REFERENCYJNA (tylko do odczytu dla użytkownika), osobno od `products`, żeby 7,8 tys. pozycji nie trafiało do każdej emisji listy produktów.
+ * [row] to oryginalny wiersz zwartego assetu `usda_sr_legacy.tsv` (wszystkie wartości, nic nie jest przeliczane); [hidden] = kategoria nieogólna (dania sieciowe, żywność dla niemowląt…):
+ * ukryta w wynikach, dopóki użytkownik nie włączy „pokaż też” w Ustawieniach; wiersze nie są usuwane.
+ */
+@Entity(tableName = "usda_food", indices = [Index("hidden")])
+data class UsdaFoodEntity(
+    @PrimaryKey val fdcId: Long,
+    val categoryId: Int,
+    val category: String,
+    val hidden: Boolean,
+    val description: String,
+    val row: String
+)
+
+/**
  * Baza produktów (V2-1): wartości na 100 g. Własne, z etykiety i bufor Open Food Facts w jednej tabeli.
  * Mikro opcjonalne (NULL = brak danych, nie zero). Aliasy rozdzielone znakiem `|`. Kod kreskowy unikalny (wielokrotny NULL dozwolony).
  * Nie jest powiązana z dziennikiem (`nutrition_logs`) — ten jest bez zmian.

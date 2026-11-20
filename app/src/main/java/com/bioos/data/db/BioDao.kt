@@ -286,6 +286,19 @@ interface BioDao {
     @Query("DELETE FROM cycle_period")
     suspend fun deleteAllCyclePeriods()
 
+    // ---------- pełny USDA SR Legacy (v33, tabela referencyjna) ----------
+    @Query("SELECT COUNT(*) FROM usda_food")
+    suspend fun usdaFoodCount(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertUsdaFoods(rows: List<UsdaFoodEntity>)
+
+    @Query("SELECT * FROM usda_food WHERE hidden = 0 OR :includeHidden = 1 ORDER BY fdcId")
+    suspend fun usdaFoods(includeHidden: Boolean): List<UsdaFoodEntity>
+
+    @Query("DELETE FROM usda_food")
+    suspend fun clearUsdaFoods()
+
     @Query("SELECT * FROM products ORDER BY name COLLATE NOCASE ASC")
     fun observeProducts(): Flow<List<ProductEntity>>
 

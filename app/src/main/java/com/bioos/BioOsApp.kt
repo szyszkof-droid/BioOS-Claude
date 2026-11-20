@@ -93,6 +93,10 @@ class BioOsApp : Application() {
     fun prewarmMorphology() { appScope.launch { kotlinx.coroutines.delay(2_000); morphology.start() } }
     /** Własna lista wyróżnionych mikro (Ustawienia); tylko informacja, nie wpływa na obliczenia. */
     val microHighlight: com.bioos.data.micro.SharedHighlightPrefs by lazy { com.bioos.data.micro.SharedHighlightPrefs(this) }
+    /** Pełne USDA SR Legacy (tabela referencyjna `usda_food`, v33): ustawienie „pokaż też” i odczyt katalogu dla rozpoznawania składników. */
+    val usdaPrefs: com.bioos.data.products.SharedUsdaPrefs by lazy { com.bioos.data.products.SharedUsdaPrefs(this) }
+    val usdaCatalog: com.bioos.data.products.UsdaCatalog by lazy { com.bioos.data.products.UsdaCatalog(com.bioos.data.products.RoomUsdaStore(database.bioDao()), usdaPrefs) }
+    @Volatile var lastUsdaImport: com.bioos.data.products.UsdaImportStats? = null
     private val dishLibraryStore: com.bioos.data.dishes.DishLibraryStore by lazy { com.bioos.data.dishes.RoomDishLibraryStore(database.bioDao()) }
     /** Lista „Moje dania / Moje przepisy”: ulubione, duplikowanie, usuwanie (ta sama tabela `saved_dishes`). */
     val dishLibrary: com.bioos.data.dishes.DishLibraryService by lazy { com.bioos.data.dishes.DishLibraryService(dishLibraryStore) }
@@ -273,6 +277,18 @@ class BioOsApp : Application() {
             runCatching {
                 com.bioos.data.products.StarterRefresh(com.bioos.data.products.RoomProductStore(database.bioDao()), starterImport, com.bioos.data.products.PrefsRefreshFlag(this@BioOsApp)).refreshIfNeeded()
             }
+        }
+        // pełny USDA (asset 1,2 MB → tabela usda_food): przy pierwszym uruchomieniu, w tle i wsadowo; pomiar czasu i sterty w logcat (tag BioOS)
+        appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            kotlinx.coroutines.delay(3_000)
+            runCatching {
+                val importer = com.bioos.data.products.UsdaCatalogImporter(
+                    com.bioos.data.products.RoomUsdaStore(database.bioDao()), { assets.open("usda_sr_legacy.tsv") }, com.bioos.data.products.PrefsRefreshFlag(this@BioOsApp, "usda_catalog")
+                )
+                val st = importer.importIfNeeded()
+                lastUsdaImport = st
+                com.bioos.core.log.BioLog.i("USDA katalog: ${if (st.skipped) "już zaimportowany" else "zaimportowano"} ${st.rows} pozycji, ${st.millis} ms, przyrost sterty ${st.heapDeltaKb} KB")
+            }.onFailure { com.bioos.core.log.BioLog.e("USDA katalog: import nieudany (ponowienie przy następnym starcie)", it) }
         }
         dishService = com.bioos.data.dishes.DishService(com.bioos.data.dishes.RoomDishStore(database.bioDao()), com.bioos.data.products.RoomProductStore(database.bioDao()))
         heartRateSource = PolarH9Manager(this, appScope)

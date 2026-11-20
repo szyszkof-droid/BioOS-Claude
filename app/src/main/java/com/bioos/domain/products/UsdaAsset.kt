@@ -19,26 +19,34 @@ object UsdaAsset {
     const val SOURCE = "USDA FoodData Central, SR Legacy (wydanie kwiecień 2018), domena publiczna (CC0 1.0)"
     val NON_GENERIC = setOf("Baby Foods", "Fast Foods", "Restaurant Foods", "American Indian/Alaska Native Foods", "Meals, Entrees, and Side Dishes")
 
-    fun parse(lines: Sequence<String>): List<UsdaFood> {
-        val cats = HashMap<Int, String>(); val out = ArrayList<UsdaFood>()
+    fun parse(lines: Sequence<String>): List<UsdaFood> = parseWithRows(lines).map { it.first }
+
+    /** Jak [parse], ale z oryginalnym wierszem assetu przy każdej pozycji (do zapisu w tabeli referencyjnej `usda_food`). */
+    fun parseWithRows(lines: Sequence<String>): List<Pair<UsdaFood, String>> {
+        val cats = HashMap<Int, String>(); val out = ArrayList<Pair<UsdaFood, String>>()
         for (line in lines) {
             if (line.isBlank()) continue
             if (line.startsWith("#cat\t")) { val c = line.split('\t'); c.getOrNull(1)?.toIntOrNull()?.let { id -> cats[id] = c.getOrElse(2) { "" } }; continue }
             if (line.startsWith("#")) continue
-            val c = line.split('\t')
-            if (c.size < 22) continue
-            fun d(i: Int) = c.getOrNull(i)?.takeIf { it.isNotEmpty() }?.toDoubleOrNull()
-            val kcal = d(4) ?: continue; val p = d(5) ?: continue; val f = d(6) ?: continue; val ch = d(7) ?: continue
-            val household = (c.getOrNull(22) ?: "").split(';').mapNotNull { kv -> kv.split('=').takeIf { it.size == 2 }?.let { it[0] to it[1].toDoubleOrNull() } }.toMap()
-            val portions = (c.getOrNull(23) ?: "").split('|').mapNotNull { kv -> kv.split('=').takeIf { it.size == 2 }?.let { s -> s[1].toDoubleOrNull()?.let { s[0] to it } } }
-            val cat = c[1].toIntOrNull() ?: 0
-            out += UsdaFood(
-                fdcId = c[0].toLongOrNull() ?: continue, categoryId = cat, category = cats[cat] ?: "?", description = c[2], commonNames = c[3].split('|').filter { it.isNotBlank() },
-                kcal = kcal, proteinG = p, fatG = f, carbsG = ch, fiberG = d(8), sodiumMg = d(9), potassiumMg = d(10), magnesiumMg = d(11), zincMg = d(12), seleniumMcg = d(13), vitaminDIu = d(14),
-                calciumMg = d(15), ironMg = d(16), phosphorusMg = d(17), vitaminCMg = d(18), vitaminEMg = d(19), folateDfeMcg = d(20), b12Mcg = d(21),
-                cupG = household["cup"], tbspG = household["tbsp"], tspG = household["tsp"], portions = portions
-            )
+            parseRow(line, cats)?.let { out += it to line }
         }
         return out
+    }
+
+    /** Jeden wiersz assetu → pozycja; null, gdy wiersz jest niekompletny (brak kcal/białka/tłuszczu/węglowodanów — nie zgadujemy). [categories]: id → nazwa. */
+    fun parseRow(line: String, categories: Map<Int, String>): UsdaFood? {
+        val c = line.split('\t')
+        if (c.size < 22) return null
+        fun d(i: Int) = c.getOrNull(i)?.takeIf { it.isNotEmpty() }?.toDoubleOrNull()
+        val kcal = d(4) ?: return null; val p = d(5) ?: return null; val f = d(6) ?: return null; val ch = d(7) ?: return null
+        val household = (c.getOrNull(22) ?: "").split(';').mapNotNull { kv -> kv.split('=').takeIf { it.size == 2 }?.let { it[0] to it[1].toDoubleOrNull() } }.toMap()
+        val portions = (c.getOrNull(23) ?: "").split('|').mapNotNull { kv -> kv.split('=').takeIf { it.size == 2 }?.let { s -> s[1].toDoubleOrNull()?.let { s[0] to it } } }
+        val cat = c[1].toIntOrNull() ?: 0
+        return UsdaFood(
+            fdcId = c[0].toLongOrNull() ?: return null, categoryId = cat, category = categories[cat] ?: "?", description = c[2], commonNames = c[3].split('|').filter { it.isNotBlank() },
+            kcal = kcal, proteinG = p, fatG = f, carbsG = ch, fiberG = d(8), sodiumMg = d(9), potassiumMg = d(10), magnesiumMg = d(11), zincMg = d(12), seleniumMcg = d(13), vitaminDIu = d(14),
+            calciumMg = d(15), ironMg = d(16), phosphorusMg = d(17), vitaminCMg = d(18), vitaminEMg = d(19), folateDfeMcg = d(20), b12Mcg = d(21),
+            cupG = household["cup"], tbspG = household["tbsp"], tspG = household["tsp"], portions = portions
+        )
     }
 }

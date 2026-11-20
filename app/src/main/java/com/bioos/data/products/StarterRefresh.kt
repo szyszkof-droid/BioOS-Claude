@@ -34,8 +34,8 @@ class StarterRefresh(private val store: ProductStore, private val importer: Star
     }
 }
 
-class PrefsRefreshFlag(context: android.content.Context) : RefreshFlag {
-    private val prefs = context.applicationContext.getSharedPreferences("starter_refresh", android.content.Context.MODE_PRIVATE)
+class PrefsRefreshFlag(context: android.content.Context, name: String = "starter_refresh") : RefreshFlag {
+    private val prefs = context.applicationContext.getSharedPreferences(name, android.content.Context.MODE_PRIVATE)
     override fun done(version: Int) = prefs.getBoolean("v$version", false)
     override fun markDone(version: Int) { prefs.edit().putBoolean("v$version", true).apply() }
 }

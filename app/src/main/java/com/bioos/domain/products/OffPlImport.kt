@@ -83,6 +83,8 @@ interface CommunityStore {
     suspend fun byCode(code: String): CommunityProduct? = null
     /** Najczęstsze marki w polskiej bazie (do podpowiedzi słownikowej i dopasowania fonetycznego przy głosie); pusta lista = baza niezaimportowana. */
     suspend fun topBrands(limit: Int): List<String> = emptyList()
+    /** Wszystkie produkty (do pomiaru indeksu rozpoznawania w trybie debug; zwykłe wyszukiwanie używa [candidates]). */
+    suspend fun all(): List<CommunityProduct> = emptyList()
     /** Odciski treści produktów (kod → odcisk) — do bilansu „nowych / zmienionych / bez zmian” przy aktualizacji; pusta mapa = brak danych. */
     suspend fun fingerprints(): Map<String, Int> = emptyMap()
     /** Trwałe metadane importu (źródło, odcisk pliku, ostatni wynik); null = brak. */

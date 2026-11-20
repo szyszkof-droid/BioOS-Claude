@@ -57,6 +57,17 @@ class SqliteCommunityStore(context: Context) : CommunityStore {
         }.getOrDefault(emptyList())
     }
 
+    override suspend fun all(): List<CommunityProduct> = withContext(Dispatchers.IO) {
+        db().use { d ->
+            d.rawQuery("SELECT code,name,brand,kcal,protein,fat,carbs,fiber,sugars,saltG,sodiumMg FROM pl_product", null).use { c ->
+                buildList(c.count) {
+                    fun dbl(i: Int) = if (c.isNull(i)) null else c.getDouble(i)
+                    while (c.moveToNext()) add(CommunityProduct(c.getString(0), c.getString(1), c.getString(2), c.getDouble(3), c.getDouble(4), c.getDouble(5), c.getDouble(6), dbl(7), dbl(8), dbl(9), dbl(10)))
+                }
+            }
+        }
+    }
+
     override suspend fun fingerprints(): Map<String, Int> = withContext(Dispatchers.IO) {
         runCatching {
             db().use { d ->
