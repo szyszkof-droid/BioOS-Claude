@@ -9,6 +9,8 @@ import com.bioos.domain.ingredients.IngredientRecognizer
 import com.bioos.domain.ingredients.ProductRefs
 import com.bioos.domain.kitchen.ExclusionFilter
 import com.bioos.domain.kitchen.FoodExclusion
+import com.bioos.domain.kitchen.SharedResolution
+import com.bioos.domain.kitchen.SharedResolver
 import com.bioos.domain.products.ProductData
 import com.bioos.domain.products.ProductSource
 
@@ -27,7 +29,7 @@ class StrictIngredientMatcher(
     private val adopt: suspend (ProductData) -> ProductData?,
     private val savedLookup: suspend (source: String, name: String) -> ProductData?,
     private val exclusions: () -> List<FoodExclusion>
-) : IngredientMatcher {
+) : IngredientMatcher, SharedResolver {
     companion object { const val MAX_OPTIONS = 3 }
 
     override suspend fun match(p: ParsedIngredient): MatchedLine {
@@ -43,13 +45,13 @@ class StrictIngredientMatcher(
 
     private fun asCandidate(p: ProductData) = if (ProductSource.isReference(p.source)) p.copy(id = 0L) else p
 
-    private fun decide(idx: IngredientRecognizer.Index, p: ParsedIngredient, phrase: String, en: String?): Decision {
+    private fun decide(idx: IngredientRecognizer.Index, p: ParsedIngredient?, phrase: String, en: String?): Decision {
         // stan „z puszki” z ilości (np. „1 puszka”, „1 (14-oz) can”), gdy fraza go nie zawiera
-        val canned = p.qty.pieceUnit == PieceUnit.CAN && !Regex("puszk|canned|\\bcan\\b", RegexOption.IGNORE_CASE).containsMatchIn(phrase)
+        val canned = p?.qty?.pieceUnit == PieceUnit.CAN && !Regex("puszk|canned|\\bcan\\b", RegexOption.IGNORE_CASE).containsMatchIn(phrase)
         if (canned) for (variant in listOf("$phrase w puszce", "canned $phrase")) idx.decide(variant).let { if (it !is Decision.Unknown) return it }
         val d = idx.decide(phrase)
         if (d is Decision.Unknown && en != null) {
-            if (p.qty.pieceUnit == PieceUnit.CAN && !Regex("canned", RegexOption.IGNORE_CASE).containsMatchIn(en)) idx.decide("canned $en").let { if (it !is Decision.Unknown) return it }
+            if (p?.qty?.pieceUnit == PieceUnit.CAN && !Regex("canned", RegexOption.IGNORE_CASE).containsMatchIn(en)) idx.decide("canned $en").let { if (it !is Decision.Unknown) return it }
             return idx.decide(en)
         }
         return d
@@ -60,25 +62,52 @@ class StrictIngredientMatcher(
         return idx.byRef(ref) ?: savedLookup(ProductRefs.source(ref), ProductRefs.key(ref))
     }
 
-    private suspend fun single(idx: IngredientRecognizer.Index, p: ParsedIngredient): MatchedLine {
+    /** Wynik wspólnego rdzenia (import i czat): jedno miejsce na pamięć wyborów, rozpoznawacz, wykluczenia i zapis produktu z katalogu. */
+    private sealed class Core {
+        data class Remembered(val product: ProductData) : Core()
+        data class Sure(val product: ProductData) : Core()
+        data class Choose(val options: List<ProductData>) : Core()
+        data class Excluded(val reason: String) : Core()
+        data class Rejected(val name: String) : Core()
+        object Unknown : Core()
+    }
+
+    private suspend fun core(idx: IngredientRecognizer.Index, phrase: String, p: ParsedIngredient?, en: String?): Core {
         val ex = exclusions()
-        rememberedProduct(idx, p.name)?.let { prod ->
-            ExclusionFilter.matchProduct(prod, ex)?.let { return MatchedLine(p.name, p.grams, null, LineStatus.EXCLUDED, "wykluczenie: ${it.term}", optional = p.optional) }
-            adopt(prod)?.let { return matched(p, it, remembered = true) }
+        rememberedProduct(idx, phrase)?.let { prod ->
+            ExclusionFilter.matchProduct(prod, ex)?.let { return Core.Excluded("wykluczenie: ${it.term}") }
+            adopt(prod)?.let { return Core.Remembered(it) }
         }
-        return when (val d = decide(idx, p, p.name, p.originalName)) {
+        return when (val d = decide(idx, p, phrase, en)) {
             is Decision.Sure -> {
-                ExclusionFilter.matchProduct(d.product, ex)?.let { return MatchedLine(p.name, p.grams, null, LineStatus.EXCLUDED, "wykluczenie: ${it.term}", optional = p.optional) }
-                val saved = adopt(d.product) ?: return MatchedLine(p.name, p.grams, null, LineStatus.UNKNOWN, "dane produktu „${d.product.name}” są niespójne — wybierz inny", optional = p.optional)
-                matched(p, saved, remembered = false)
+                ExclusionFilter.matchProduct(d.product, ex)?.let { return Core.Excluded("wykluczenie: ${it.term}") }
+                adopt(d.product)?.let { Core.Sure(it) } ?: Core.Rejected(d.product.name)
             }
             is Decision.Choose -> {
                 val options = d.options.filter { ExclusionFilter.matchProduct(it, ex) == null }.take(MAX_OPTIONS).map(::asCandidate)
-                if (options.isEmpty()) MatchedLine(p.name, p.grams, null, LineStatus.EXCLUDED, "wszystkie pasujące produkty są wykluczone w profilu", optional = p.optional)
-                else MatchedLine(p.name, p.grams, null, LineStatus.AMBIGUOUS, "do wyboru — bez domyślnego produktu", options, p.optional)
+                if (options.isEmpty()) Core.Excluded("wszystkie pasujące produkty są wykluczone w profilu") else Core.Choose(options)
             }
-            Decision.Unknown -> MatchedLine(p.name, p.grams, null, LineStatus.UNKNOWN, "nieznany — wyszukaj produkt albo pomiń składnik", optional = p.optional)
+            Decision.Unknown -> Core.Unknown
         }
+    }
+
+    /** Ten sam rozstrzygacz dla czatu Kuchni ([SharedResolver]): fraza → produkt (zapisany w bazie), wybór z kandydatów, wykluczenie albo „nieznane”. */
+    override suspend fun resolve(phrase: String): SharedResolution = when (val c = core(index(), phrase, null, null)) {
+        is Core.Remembered -> SharedResolution.Sure(c.product)
+        is Core.Sure -> SharedResolution.Sure(c.product)
+        is Core.Choose -> SharedResolution.Choose(c.options)
+        is Core.Excluded -> SharedResolution.Excluded(c.reason)
+        is Core.Rejected -> SharedResolution.Unknown
+        Core.Unknown -> SharedResolution.Unknown
+    }
+
+    private suspend fun single(idx: IngredientRecognizer.Index, p: ParsedIngredient): MatchedLine = when (val c = core(idx, p.name, p, p.originalName)) {
+        is Core.Remembered -> matched(p, c.product, remembered = true)
+        is Core.Sure -> matched(p, c.product, remembered = false)
+        is Core.Excluded -> MatchedLine(p.name, p.grams, null, LineStatus.EXCLUDED, c.reason, optional = p.optional)
+        is Core.Rejected -> MatchedLine(p.name, p.grams, null, LineStatus.UNKNOWN, "dane produktu „${c.name}” są niespójne — wybierz inny", optional = p.optional)
+        is Core.Choose -> MatchedLine(p.name, p.grams, null, LineStatus.AMBIGUOUS, "do wyboru — bez domyślnego produktu", c.options, p.optional)
+        Core.Unknown -> MatchedLine(p.name, p.grams, null, LineStatus.UNKNOWN, "nieznany — wyszukaj produkt albo pomiń składnik", optional = p.optional)
     }
 
     /** „A lub B”: jedna pozycja, kandydaci ze wszystkich opcji, żaden nie jest domyślny. Opcja bez kandydata nie znika (zostaje jako „brak w bazie”). */

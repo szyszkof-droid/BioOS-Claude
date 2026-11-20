@@ -104,4 +104,10 @@ class MeasureAndIgnoredTest {
             assertTrue("$line → „$n”", n.equals(expected, ignoreCase = true) || (expected == "jajka" && n.lowercase().startsWith("jajka")))
         }
     }
+
+    @Test fun `z puszki i w puszce to stan, nie ilosc - zostaja w nazwie`() {
+        assertEquals("pomidory z puszki", ProductPhrase.split("pomidory z puszki").name)
+        assertEquals("ciecierzyca w puszce", ProductPhrase.split("ciecierzyca w puszce").name)
+        assertEquals("kukurydzy", ProductPhrase.split("puszka kukurydzy").name)            // „puszka kukurydzy” = jedna puszka (ilość)
+    }
 }

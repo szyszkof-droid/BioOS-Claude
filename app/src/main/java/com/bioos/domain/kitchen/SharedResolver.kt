@@ -1,0 +1,14 @@
+package com.bioos.domain.kitchen
+
+import com.bioos.domain.products.ProductData
+
+/** Wynik wspólnego rozstrzygacza składników (słownik + rozpoznawacz + pamięć wyborów + wykluczenia). Produkty w [Sure] i [Choose] mają id (zapisane w bazie produktów) albo 0 dla kandydatów z katalogu. */
+sealed class SharedResolution {
+    data class Sure(val product: ProductData) : SharedResolution()
+    data class Choose(val options: List<ProductData>) : SharedResolution()
+    data class Excluded(val reason: String) : SharedResolution()
+    object Unknown : SharedResolution()
+}
+
+/** JEDEN rozstrzygacz nazw składników dla czatu Kuchni i importu przepisu (implementacja: StrictIngredientMatcher). Słownik jest nadrzędny w obu ścieżkach. */
+fun interface SharedResolver { suspend fun resolve(phrase: String): SharedResolution }

@@ -143,21 +143,22 @@ class BioOsApp : Application() {
     /** Lista „Moje dania / Moje przepisy”: ulubione, duplikowanie, usuwanie (ta sama tabela `saved_dishes`). */
     val dishLibrary: com.bioos.data.dishes.DishLibraryService by lazy { com.bioos.data.dishes.DishLibraryService(dishLibraryStore) }
     /** Wklejony tekst przepisu: AI porządkuje, składniki dopasowuje ta sama drabina co czat. Nic nie jest zapisywane bez potwierdzenia. */
-    val recipeImport: com.bioos.data.dishes.RecipeImportService by lazy {
-        val llm = com.bioos.data.kitchen.ProviderKitchenLlm(aiBridge, configRepository)
-        val dao = database.bioDao()
-        val store = com.bioos.data.products.RoomProductStore(dao)
-        // TRYB ŚCISŁY (część B): rozpoznawacz z indeksu (cache na dysku), pamięć wyborów, wykluczenia z Profilu; bez szacunku AI i bez szukania w internecie bez kliknięcia
-        com.bioos.data.dishes.RecipeImportService(
-            llm,
-            com.bioos.data.dishes.StrictIngredientMatcher(
-                index = { ingredientIndex.await() },
-                memory = choiceMemory,
-                adopt = { p -> when (val r = productRepository.adoptOnline(p)) { is com.bioos.data.products.AdoptResult.Added -> r.product; is com.bioos.data.products.AdoptResult.Existing -> r.product; is com.bioos.data.products.AdoptResult.Rejected -> null } },
-                savedLookup = { src, name -> store.findByNameSource(name, src) },
-                exclusions = { com.bioos.domain.kitchen.ProfileExclusions.of((profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile) }
-            )
+    /**
+     * JEDEN rozstrzygacz składników: import przepisu i czat Kuchni używają tej samej instancji (słownik nadrzędny, reguły stanu, pamięć wyborów, wykluczenia z Profilu).
+     * TRYB ŚCISŁY: rozpoznawacz z indeksu (cache na dysku); bez szacunku AI i bez szukania w internecie bez kliknięcia.
+     */
+    val strictMatcher: com.bioos.data.dishes.StrictIngredientMatcher by lazy {
+        val store = com.bioos.data.products.RoomProductStore(database.bioDao())
+        com.bioos.data.dishes.StrictIngredientMatcher(
+            index = { ingredientIndex.await() },
+            memory = choiceMemory,
+            adopt = { p -> when (val r = productRepository.adoptOnline(p)) { is com.bioos.data.products.AdoptResult.Added -> r.product; is com.bioos.data.products.AdoptResult.Existing -> r.product; is com.bioos.data.products.AdoptResult.Rejected -> null } },
+            savedLookup = { src, name -> store.findByNameSource(name, src) },
+            exclusions = { com.bioos.domain.kitchen.ProfileExclusions.of((profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile) }
         )
+    }
+    val recipeImport: com.bioos.data.dishes.RecipeImportService by lazy {
+        com.bioos.data.dishes.RecipeImportService(com.bioos.data.kitchen.ProviderKitchenLlm(aiBridge, configRepository), strictMatcher)
     }
     /** Katalog produktów (ta sama drabina co czat Kuchni i import): wspólny pasek wyboru produktu wyszukuje i zapisuje przez niego. */
     val productCatalog: com.bioos.domain.kitchen.ProductCatalog by lazy {
@@ -200,7 +201,7 @@ class BioOsApp : Application() {
             llm = com.bioos.data.kitchen.ProviderKitchenLlm(aiBridge, configRepository),
             repo = kitchenRepository, productStore = com.bioos.data.products.RoomProductStore(dao), productRepo = productRepository,
             dishService = dishService, dao = dao, online = productSearch, community = communityImport.store0,
-            microFill = microFill, microScope = appScope,
+            microFill = microFill, microScope = appScope, shared = strictMatcher,
             exclusions = { com.bioos.domain.kitchen.ProfileExclusions.of((profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile) },
             // tryb „zaproponuj przepis”: dopasowanie składników tą samą drabiną co wklejony przepis, wartości liczy DishCalc, cel dnia z DailyTargets (jedno źródło prawdy)
             proposalTools = com.bioos.data.kitchen.DefaultProposalTools(recipeImport, dishService, com.bioos.data.kitchen.DaoDiaryReader(dao)) {

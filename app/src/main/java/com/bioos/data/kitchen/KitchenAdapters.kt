@@ -56,8 +56,12 @@ class RoomProductCatalog(
     private val estimator: KitchenLlm? = null,
     /** Uzupełnianie mikro w tle po dodaniu produktu do szkicu (null = wyłączone). */
     private val microFill: com.bioos.data.micro.MicroFillService? = null,
-    private val microScope: kotlinx.coroutines.CoroutineScope? = null
+    private val microScope: kotlinx.coroutines.CoroutineScope? = null,
+    /** Wspólny rozstrzygacz składników (ten sam co import przepisu); null = tylko dotychczasowa drabina. */
+    private val shared: com.bioos.domain.kitchen.SharedResolver? = null
 ) : ProductCatalog {
+    override suspend fun resolveShared(phrase: String): com.bioos.domain.kitchen.SharedResolution = shared?.resolve(phrase) ?: com.bioos.domain.kitchen.SharedResolution.Unknown
+
     override fun requestMicroFill(productId: Long) {
         val svc = microFill ?: return; val scope = microScope ?: return
         scope.launch { runCatching { svc.fill(productId) } } // wynik widać przy produkcie (mikro: X/15); błędy nie przerywają czatu
@@ -248,9 +252,10 @@ object KitchenWiring {
         dishService: DishService, dao: BioDao, exclusions: () -> List<FoodExclusion>, online: ProductSearchService? = null,
         community: com.bioos.domain.products.CommunityStore? = null,
         microFill: com.bioos.data.micro.MicroFillService? = null, microScope: CoroutineScope? = null,
-        proposalTools: ProposalTools? = null
+        proposalTools: ProposalTools? = null,
+        shared: com.bioos.domain.kitchen.SharedResolver? = null
     ): KitchenBrain {
-        val catalog = RoomProductCatalog(productStore, productRepo, online, community, estimator = llm, microFill = microFill, microScope = microScope)
+        val catalog = RoomProductCatalog(productStore, productRepo, online, community, estimator = llm, microFill = microFill, microScope = microScope, shared = shared)
         val writer = ServiceDishWriter(dishService)
         val diary = DaoDiaryReader(dao)
         return KitchenBrain(llm, repo, { id ->

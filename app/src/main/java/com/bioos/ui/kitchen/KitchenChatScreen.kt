@@ -282,7 +282,7 @@ private const val AI_WARNING = "Wiadomości, które tu piszesz, oraz bieżąca l
     "Do dziennika nic nie trafia bez Twojego potwierdzenia."
 
 @Composable
-private fun MessageBubble(m: ChatMessage) {
+internal fun MessageBubble(m: ChatMessage) {
     if (m.role == ChatRole.USER) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer), modifier = Modifier.fillMaxWidth(0.85f)) {

@@ -35,6 +35,7 @@ object ProductPhrase {
     private val NUMBER = Regex("""^\d+(?:[.,]\d+)?$|^\d+/\d+$""")
     private val NUMBER_WORDS = setOf("jeden", "jedna", "jedno", "dwa", "dwie", "trzy", "cztery", "piec", "szesc", "siedem", "osiem", "pol", "poltorej", "poltora", "one", "two", "three", "four", "five", "half")
     private val SINGULAR_UNITS = setOf("lyzka", "lyzeczka", "szklanka", "szczypta", "garsc", "puszka", "kubek", "kubeczek", "cup", "glass", "pinch", "tbsp", "tsp")
+    private val STATE_CONNECT = setOf("z", "ze", "w", "we", "from", "in")
     private val CONNECT = setOf("z", "ze", "of")
     private val SIZE_PREFIX = setOf("rozmiar", "rozmiaru", "size", "klasa", "klasy")
 
@@ -56,7 +57,7 @@ object ProductPhrase {
                 isEggPhrase && size == null && bare in setOf("s", "m", "l", "xl") -> { size = EggSize.ofEu(bare); keep[i] = false }
                 isEggPhrase && size == null && EggSize.ofWord(bare) != null -> { size = EggSize.ofWord(bare); keep[i] = false }
                 numberLike -> { measure += toks[i]; keep[i] = false }
-                UNIT.matches(bare) -> {
+                UNIT.matches(bare) && !(i > 0 && folded[i - 1] in STATE_CONNECT) -> {          // „z puszki”, „w puszce” to stan/opakowanie, nie ilość: zostaje w nazwie
                     measure += toks[i]; keep[i] = false
                     if (i + 1 < toks.size && folded[i + 1] in CONNECT) { keep[i + 1] = false; i++ }
                 }

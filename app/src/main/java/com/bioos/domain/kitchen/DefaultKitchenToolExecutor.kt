@@ -260,7 +260,25 @@ class DefaultKitchenToolExecutor(
         val draft = drafts.load()
         // niepotwierdzone szacunki AI zapisane wcześniej to ostatnia deska ratunku: wartości z bazy PL, USDA i internetu mają pierwszeństwo (drabina ponownie użyje szacunku, jeśli niczego nie ma)
         val preferred = all.filter { !(it.source == com.bioos.domain.products.ProductSource.AI_ESTIMATE && !it.confirmed) }
-        when (val r = resolveWith(call.product, call.productId, if (call.productId != null) all else preferred)) {
+        val first = resolveWith(call.product, call.productId, if (call.productId != null) all else preferred)
+        // JEDEN rozstrzygacz: produkt użytkownika (własne/z etykiety) i fraza z marką wygrywają; w pozostałych przypadkach decyduje ten sam rozstrzygacz co w imporcie przepisu (słownik nadrzędny)
+        val userOwned = first is Resolution.Resolved && (first.product.source == com.bioos.domain.products.ProductSource.OWN || first.product.source == com.bioos.domain.products.ProductSource.LABEL || first.product.source == com.bioos.domain.products.ProductSource.LABEL_PHOTO)
+        if (call.productId == null && first !is Resolution.Excluded && !userOwned && !catalog.mentionsKnownBrand(call.product)) {
+            when (val sh = catalog.resolveShared(call.product)) {
+                is SharedResolution.Sure -> return addResolved(sh.product, call, draft, AddOrigin.LOCAL)
+                is SharedResolution.Choose -> {
+                    val cands = sh.options.mapNotNull { if (it.id != 0L) it else catalog.adopt(it) }.filter { ExclusionFilter.matchProduct(it, exclusions()) == null }
+                    if (cands.size >= 2) {
+                        val parked = parkUnresolved(draft, call)
+                        return ToolResult.Ambiguous("„${call.product}”: pasuje kilka produktów (${cands.size} opcji) — ${cands.joinToString { disp(it) }}. Który dodać?" + if (parked) " Składnik czeka w szkicu jako „do wyboru”." else " Nic jeszcze nie zostało dodane.", cands)
+                    }
+                    if (cands.size == 1) return addResolved(cands.single(), call, draft, AddOrigin.LOCAL)
+                }
+                is SharedResolution.Excluded -> return ToolResult.Rejected("„${call.product}”: ${sh.reason}.")
+                SharedResolution.Unknown -> Unit
+            }
+        }
+        when (val r = first) {
             is Resolution.Excluded -> return ToolResult.Excluded(ExclusionFilter.message(r.name, r.exclusion), r.exclusion)
             is Resolution.Ambiguous -> {
                 brandedFromCommunity(call, r.candidates)?.let { return addResolved(it, call, draft, AddOrigin.COMMUNITY) }

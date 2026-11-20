@@ -40,6 +40,8 @@ interface ProductCatalog {
     suspend fun estimateAi(name: String): AiEstimateOutcome = AiEstimateOutcome.Off
     /** „Potwierdzone z opakowaniem” — oznacza produkt jako sprawdzony. */
     suspend fun confirmProduct(id: Long): Boolean = false
+    /** Wspólny rozstrzygacz (ten sam co import przepisu): słownik, rozpoznawacz, pamięć wyborów, wykluczenia. Domyślnie „nieznane” (wtedy działa dotychczasowa drabina). */
+    suspend fun resolveShared(phrase: String): SharedResolution = SharedResolution.Unknown
 }
 
 sealed class PieceWeightOutcome {
