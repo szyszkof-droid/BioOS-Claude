@@ -56,6 +56,13 @@ sealed class Question {
     data class Unknown(val name: String, override val text: String) : Question()
 }
 
+/** Nazwa składnika, którego dotyczy wybór (null = pytanie bez konkretnej linii szkicu). */
+fun Question.targetName(): String? = when (this) {
+    is Question.Choose -> (call as? ToolCall.AddIngredient)?.product
+    is Question.ChooseOnline -> name
+    else -> null
+}
+
 enum class NoticeLevel { INFO, OK, WARN, ERROR }
 data class Notice(val text: String, val level: NoticeLevel)
 
@@ -225,8 +232,11 @@ class KitchenChatController(
         val pending = session.executor.pending()
         val linked = recipeKitchen != null && repo.conversation(conversationId)?.recipeId != null
         val diff = if (linked) recipeKitchen?.diff(conversationId)?.takeUnless { it.isEmpty } else null
+        // wybór nie ma sensu, gdy linia o tej nazwie nie jest już nieznana (wybrano produkt, usunięto linię, nowy szkic)
+        val unknownNames = ev.lines.filter { !it.known }.map { it.name.lowercase() }.toSet()
         _state.update { s ->
             s.copy(
+                questions = s.questions.filter { q -> (q !is Question.Choose && q !is Question.ChooseOnline) || q.targetName()?.lowercase()?.let { it in unknownNames } != false },
                 recipeLinked = linked, recipeDiff = diff,
                 title = title, messages = messages, draft = draft, evaluation = ev, saved = session.executor.savedMealState(),
                 onlineEnabled = session.catalog.onlineEnabled(),
@@ -311,7 +321,8 @@ class KitchenChatController(
 
     /** @return wynik tury albo null, gdy tura się nie powiodła (błąd jest już w stanie czatu). */
     private suspend fun runTurn(label: String, block: suspend () -> TurnResult): TurnResult? {
-        _state.update { it.copy(busy = true, busyLabel = label, error = null, notices = emptyList(), questions = emptyList(), lastActions = emptyList(), lastIgnored = emptyList()) }
+        // wybory czekające na odpowiedź (kilka pasujących produktów) przeżywają kolejne wiadomości: linia „do wyboru” nie może po cichu zamienić się w „nie znaleziono”
+        _state.update { it.copy(busy = true, busyLabel = label, error = null, notices = emptyList(), questions = it.questions.filter { q -> q is Question.Choose || q is Question.ChooseOnline }, lastActions = emptyList(), lastIgnored = emptyList()) }
         try {
             val r = block()
             applyTurn(r)
@@ -331,7 +342,8 @@ class KitchenChatController(
 
     private suspend fun applyTurn(r: TurnResult) {
         val notes = buildList {
-            if (r.usedFallback) add(Notice("Odpowiedź AI miała zły format (po ponowieniu), więc użyto prostych reguł: rozpoznawana jest tylko lista składników z ilościami. Sprawdź szkic.", NoticeLevel.WARN))
+            // tryb offline też ustawia usedFallback, ale przyczyną jest brak sieci (baner „Tryb offline”), nie zły format odpowiedzi
+            if (r.usedFallback && !r.offline) add(Notice("Odpowiedź AI miała zły format (po ponowieniu), więc użyto prostych reguł: rozpoznawana jest tylko lista składników z ilościami. Sprawdź szkic.", NoticeLevel.WARN))
             if (r.numbersRemoved > 0) add(Notice("Model podał liczby odżywcze — usunięto je z odpowiedzi. Prawdziwe wartości są w szkicu obok (liczy je aplikacja z bazy produktów).", NoticeLevel.INFO))
         }
         _state.update {
@@ -342,7 +354,7 @@ class KitchenChatController(
                 notices = notes, lastActions = r.actions, lastIgnored = r.ignored, rawResponses = r.rawResponses,
                 searchPanel = r.actions.mapNotNull { a -> a.result as? ToolResult.SearchResults }.lastOrNull()?.let { SearchPanel(it.query, it.brand, it.items) } ?: it.searchPanel,
                 checkedSources = r.actions.mapNotNull { a -> (a.result as? ToolResult.UnknownProduct)?.checked?.takeIf { c -> c.isNotEmpty() } }.firstOrNull() ?: it.checkedSources,
-                questions = questionsOf(r.actions)
+                questions = questionsOf(r.actions).let { fresh -> fresh + it.questions.filter { old -> (old is Question.Choose || old is Question.ChooseOnline) && fresh.none { n -> n.targetName() != null && n.targetName().equals(old.targetName(), ignoreCase = true) } } }
             )
         }
         refresh()

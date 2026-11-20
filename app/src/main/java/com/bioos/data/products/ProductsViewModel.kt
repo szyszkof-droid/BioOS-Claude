@@ -32,8 +32,13 @@ data class ProductEditor(
     val confirmed: Boolean = false,
     val errors: List<String> = emptyList(),
     /** Ostrzeżenia z odczytu etykiety i walidacji (nie blokują). */
-    val warnings: List<String> = emptyList()
+    val warnings: List<String> = emptyList(),
+    /** Podgląd „Przelicz na 100 g”: pola formularza pokazują wartości na 100 g, NIC nie jest zapisane do „Zapisz”. Null = brak podglądu. */
+    val preview: ConversionPreview? = null
 )
+
+/** Stan sprzed podglądu przeliczenia (do cofnięcia) i waga porcji, z której policzono wartości. */
+data class ConversionPreview(val originalForm: ProductForm, val portionWeightG: Double)
 
 data class ProductsUiState(
     val all: List<ProductData> = emptyList(),
@@ -244,6 +249,17 @@ class ProductsViewModel(
 
     fun save() {
         val ed = _state.value.editor ?: return
+        // podgląd przeliczenia na 100 g: zapis dopiero tutaj, tym samym mechanizmem co dotychczas (waga porcji + potwierdzenie z opakowaniem)
+        ed.preview?.let { pv ->
+            if (!ed.confirmed) { editor { it.copy(errors = listOf("Zaznacz, że wartości na porcję są sprawdzone z opakowaniem — zapis przeliczenia wymaga potwierdzenia.")) }; return }
+            viewModelScope.launch {
+                when (val r = repo.convertPortionTo100g(ed.form.id, pv.portionWeightG)) {
+                    is SaveResult.Rejected -> editor { it.copy(errors = r.messages) }
+                    is SaveResult.Saved -> _state.update { it.copy(editor = null, message = "Zapisano przeliczenie na 100 g (porcja ${fmtG(pv.portionWeightG)} g): ${ed.form.name}.") }
+                }
+            }
+            return
+        }
         when (val built = ed.form.build()) {
             is FormResult.Errors -> editor { it.copy(errors = built.messages) }
             is FormResult.Ok -> viewModelScope.launch {
@@ -257,19 +273,25 @@ class ProductsViewModel(
         }
     }
 
-    /** „Przelicz na 100 g” (tylko produkt liczony w porcjach, tylko z podaną wagą porcji): zapisuje przeliczony produkt i zamyka edytor. */
+    private fun fmtG(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(java.util.Locale.US, v)
+
+    /**
+     * „Przelicz na 100 g” (tylko produkt liczony w porcjach, tylko z podaną wagą porcji): PODGLĄD — pola formularza pokazują wartości na 100 g, nic nie jest zapisane.
+     * Zapis dopiero po „Zapisz” (z potwierdzeniem z opakowaniem); [cancelConversionPreview] przywraca wartości na porcję.
+     */
     fun convertToPer100() {
         val ed = _state.value.editor ?: return
         if (ed.form.id == 0L) { editor { it.copy(errors = listOf("Najpierw zapisz produkt, potem możesz przeliczyć go na 100 g.")) }; return }
-        if (!ed.confirmed) { editor { it.copy(errors = listOf("Zaznacz, że wartości na porcję są sprawdzone z opakowaniem — przeliczenie zapisuje produkt.")) }; return }
         val weight = ed.form.portionWeight.trim().replace(',', '.').toDoubleOrNull()
         viewModelScope.launch {
-            when (val r = repo.convertPortionTo100g(ed.form.id, weight)) {
-                is SaveResult.Rejected -> editor { it.copy(errors = r.messages) }
-                is SaveResult.Saved -> _state.update { it.copy(editor = null, message = "Przeliczono na 100 g (porcja ${ed.form.portionWeight.trim()} g): ${ed.form.name}.") }
-            }
+            val stored = repo.get(ed.form.id) ?: run { editor { it.copy(errors = listOf("Nie ma już takiego produktu.")) }; return@launch }
+            val converted = com.bioos.domain.products.PortionConversion.toPer100(stored, weight)
+                ?: run { editor { it.copy(errors = listOf("Podaj wagę porcji w gramach (do ${com.bioos.domain.products.PortionConversion.MAX_PORTION_WEIGHT_G.toInt()} g) — bez niej nie ma przeliczenia.")) }; return@launch }
+            editor { it.copy(form = ProductForm.from(converted).copy(portionWeight = ed.form.portionWeight), preview = ConversionPreview(ed.form, weight!!), errors = emptyList(), confirmed = false) }
         }
     }
+
+    fun cancelConversionPreview() = editor { ed -> ed.preview?.let { ed.copy(form = it.originalForm, preview = null, errors = emptyList()) } ?: ed }
 
     fun delete(p: ProductData) = viewModelScope.launch {
         repo.delete(p.id)

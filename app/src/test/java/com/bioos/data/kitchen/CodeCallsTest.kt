@@ -1,0 +1,82 @@
+package com.bioos.data.kitchen
+
+import com.bioos.data.products.LookupResult
+import com.bioos.domain.kitchen.CodeCalls
+import com.bioos.domain.kitchen.DefaultKitchenToolExecutor
+import com.bioos.domain.kitchen.Kit
+import com.bioos.domain.kitchen.ToolResult
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Model odpowiada samym tekstem (pytaniem): kod sam tworzy „brak ilości” dla znanego produktu i dodaje listę składników z ilością (z alternatywami); tryb offline i wybór „do wyboru”. */
+class CodeCallsTest {
+    private class Fixture {
+        val store = FakeKitchenStore(); val catalog = Kit.FakeCatalog(Kit.catalogProducts()); val writer = Kit.FakeWriter(); val diary = Kit.FakeDiary(); val llm = FakeLlm()
+        private var clock = 1_000L
+        val scope = CoroutineScope(Job() + Dispatchers.Unconfined)
+        fun repo() = KitchenRepository(store) { clock++ }
+        fun brain(): KitchenBrain {
+            val repo = repo()
+            return KitchenBrain(llm, repo, { id ->
+                val drafts = RepoDraftStore(repo, id)
+                KitchenSession(id, DefaultKitchenToolExecutor(catalog, drafts, writer, diary) { emptyList() }, drafts, catalog)
+            }, { emptyList() })
+        }
+        suspend fun controller(): KitchenChatController { val id = repo().newConversation(); return KitchenChatController(id, brain(), repo(), { emptyList() }, { LookupResult.Failed("atrapa") }, scope) }
+    }
+
+    private fun textOnly(reply: String) = """{"reply":"$reply","actions":[],"ignored":[]}"""
+
+    @Test fun `bareProduct - tylko nazwa znanego produktu bez liczb i pytan`() {
+        val known = Kit.catalogProducts()
+        assertEquals("kakao Deco moreno", CodeCalls.bareProduct("kakao Deco moreno", known))
+        assertNull(CodeCalls.bareProduct("czesc jak sie masz", known))
+        assertNull(CodeCalls.bareProduct("ile kcal ma kakao?", known))
+        assertNull(CodeCalls.bareProduct("200 g kakao", known))
+        assertNull(CodeCalls.bareProduct("tak", known))
+        assertNull(CodeCalls.bareProduct("tajemniczy produkt", known))
+    }
+
+    @Test fun `kakao bez ilosci - model tylko pyta, kod dodaje brak ilosci i karte Podaj ilosc`() = runBlocking {
+        val f = Fixture(); val c = f.controller()
+        f.llm.reply(textOnly("Ile gramów kakao Deco Moreno dodać do szkicu?"))
+        f.llm.reply("Podaj ilość kakao.")                                               // odpowiedź końcowa (faza 2)
+        c.send("kakao Deco moreno"); c.join()
+        val ev = c.state.value.evaluation!!
+        assertEquals(1, ev.lines.size); assertTrue(ev.lines.single().needsAmount); assertFalse(ev.savable)
+        assertTrue(c.state.value.lastActions.single().result is ToolResult.NeedAmount)
+        c.setAmount(1, 10.0, null)
+        assertTrue(c.state.value.evaluation!!.calculation!!.totals.macros.kcal > 0.0)
+    }
+
+    @Test fun `alternatywa w czacie - model tylko pyta, kod dodaje pierwsza alternatywe z Zamien na`() = runBlocking {
+        val f = Fixture(); val c = f.controller()
+        f.llm.reply(textOnly("Wolisz ryż czy majonez?"))
+        f.llm.reply("Dodano ryż.")
+        c.send("50 g ryż lub majonez"); c.join()
+        val ev = c.state.value.evaluation!!
+        assertEquals(listOf("Ryż"), ev.lines.map { it.name }); assertEquals(50.0, ev.lines.single().grams, 0.0)
+        val q = c.state.value.questions.filterIsInstance<Question.Alternatives>().single()
+        assertEquals(listOf("Majonez"), q.alternatives.map { it.name })
+    }
+
+    @Test fun `brak sieci - baner offline bez komunikatu o zlym formacie, a wybor czeka mimo kolejnej wiadomosci`() = runBlocking {
+        val f = Fixture(); val c = f.controller()
+        f.llm.fail("brak sieci")
+        c.send("200 g mleka"); c.join()
+        assertTrue(c.state.value.offline)
+        assertTrue(c.state.value.notices.toString(), c.state.value.notices.none { it.text.contains("zły format") })
+        assertTrue(c.state.value.questions.any { it is Question.Choose })
+        f.llm.fail("brak sieci")
+        c.send("czesc jak sie masz"); c.join()                                             // kolejna wiadomość: wybór „mleko” nadal czeka
+        assertTrue("linia do wyboru nie jest „nie znaleziono”", c.state.value.missing.isEmpty())
+        assertTrue(c.state.value.questions.any { it is Question.Choose })
+    }
+}

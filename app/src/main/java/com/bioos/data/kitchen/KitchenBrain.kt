@@ -11,6 +11,8 @@ import com.bioos.domain.kitchen.DraftEvaluator
 import com.bioos.domain.kitchen.DraftStore
 import com.bioos.domain.kitchen.FoodExclusion
 import com.bioos.domain.kitchen.KitchenPrompts
+import com.bioos.domain.kitchen.CodeCalls
+import com.bioos.domain.kitchen.Quantity
 import com.bioos.domain.kitchen.KitchenReplyParser
 import com.bioos.domain.kitchen.KitchenSummary
 import com.bioos.domain.kitchen.KitchenToolExecutor
@@ -221,6 +223,18 @@ class KitchenBrain(
 
         // model sam rozpoznał prośbę o przepis (pole intent) — przełączamy na tryb propozycji
         if (parsed is ReplyParse.Ok && parsed.reply.wantsRecipe && parsed.reply.calls.isEmpty() && !linkedToRecipe(conversationId)) return recipeTurn(conversationId, history, userText)
+
+        // model odpowiedział samym tekstem (pytanie o ilość / wybór) i nic nie wywołał: kod sam tworzy polecenia z tego, co użytkownik napisał
+        // (lista składników z ilością; sam produkt bez ilości → „brak ilości” z kartą „Podaj ilość”)
+        if (parsed is ReplyParse.Ok && parsed.reply.calls.isEmpty() && !parsed.reply.wantsRecipe && !linkedToRecipe(conversationId)) {
+            val fromRules = CodeCalls.fromRules(userText)
+            val synthesized: List<ToolCall> = when {
+                fromRules.isNotEmpty() -> fromRules
+                else -> CodeCalls.bareProduct(userText, session.catalog.all() + runCatching { session.catalog.searchCommunityAll(userText, 8) }.getOrDefault(emptyList()))
+                    ?.let { listOf(ToolCall.AddIngredient(it, Quantity())) }.orEmpty()
+            }
+            if (synthesized.isNotEmpty()) parsed = ReplyParse.Ok(parsed.reply.copy(reply = "", calls = synthesized.map { ParsedCall.Ok(it) }))
+        }
 
         val usedFallback = parsed !is ReplyParse.Ok
         val reply: ModelReply = when (parsed) {

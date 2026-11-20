@@ -401,6 +401,10 @@ private fun ProductEditorScreen(vm: ProductsViewModel, ed: com.bioos.data.produc
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(if (f.id == 0L) "Nowy produkt" else "Edycja produktu", style = MaterialTheme.typography.titleLarge)
+        ed.preview?.let { pv ->
+            Text("PODGLĄD: wartości poniżej to przeliczenie na 100 g z wagi porcji ${if (pv.portionWeightG == Math.floor(pv.portionWeightG)) pv.portionWeightG.toLong().toString() else pv.portionWeightG.toString()} g. Nic nie jest zapisane do kliknięcia „Zapisz produkt”.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            OutlinedButton(onClick = vm::cancelConversionPreview, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cofnij podgląd (wróć do wartości na porcję)") }
+        }
         if (f.portionBased) Text("Produkt liczony w porcjach: wartości poniżej są NA PORCJĘ (${f.portionLabel.ifBlank { "porcja" }}), nie na 100 g.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
 
         Card(Modifier.fillMaxWidth()) {
@@ -458,7 +462,7 @@ private fun ProductEditorScreen(vm: ProductsViewModel, ed: com.bioos.data.produc
                     value = f.portionWeight, onValueChange = { v -> change { it.copy(portionWeight = v) } }, label = { Text("Waga porcji (g) — tylko do przeliczenia na 100 g") },
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedButton(onClick = vm::convertToPer100, enabled = f.portionWeight.isNotBlank()) { Text("Przelicz na 100 g (zapisuje produkt)") }
+                OutlinedButton(onClick = vm::convertToPer100, enabled = f.portionWeight.isNotBlank() && ed.preview == null) { Text("Przelicz na 100 g (podgląd)") }
                 Text("Bez wagi porcji przeliczenia nie ma — produkt zostaje liczony w porcjach.", style = MaterialTheme.typography.bodySmall)
             }
         } else {

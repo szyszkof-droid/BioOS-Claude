@@ -346,12 +346,20 @@ internal fun LinkRecipeScreen(deps: DishUiDeps, initial: String, onDraft: (Recip
     var error by remember { mutableStateOf<String?>(null) }
     var needsAi by remember { mutableStateOf<com.bioos.data.dishes.LinkImportResult.NeedsAi?>(null) }
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     fun handle(r: com.bioos.data.dishes.LinkImportResult) {
         when (r) {
             is com.bioos.data.dishes.LinkImportResult.Draft -> onDraft(RecipeFormState.fromImport(r.draft))
             is com.bioos.data.dishes.LinkImportResult.NeedsAi -> needsAi = r
             is com.bioos.data.dishes.LinkImportResult.Failed -> error = r.message
         }
+    }
+    // „Pobierz” działa tak samo z przycisku i z akcji IME (klawisz „Przejdź” na klawiaturze) — bez potrzeby zamykania klawiatury
+    fun fetch() {
+        if (busy || input.isBlank()) return
+        keyboard?.hide()
+        busy = true; error = null; needsAi = null
+        scope.launch { handle(deps.linkImport.fetchAndParse(input)); busy = false }
     }
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Importuj przepis z linku", style = MaterialTheme.typography.titleLarge)
@@ -362,7 +370,9 @@ internal fun LinkRecipeScreen(deps: DishUiDeps, initial: String, onDraft: (Recip
                 "W przeciwnym razie zapytam, czy wysłać tekst strony do dostawcy AI. Instagram, TikTok i Facebook wymagają logowania — tam wklej opis albo tekst przepisu.",
             style = MaterialTheme.typography.bodySmall
         )
-        OutlinedTextField(input, { input = it; error = null; needsAi = null }, label = { Text("Adres strony (https://…)") }, modifier = Modifier.fillMaxWidth(), minLines = 1, maxLines = 4)
+        OutlinedTextField(input, { input = it; error = null; needsAi = null }, label = { Text("Adres strony (https://…)") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = androidx.compose.ui.text.input.ImeAction.Go),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onGo = { fetch() }))
         TextButton(onClick = { clipboard.getText()?.text?.let { input = it; error = null; needsAi = null } }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Wklej ze schowka") }
         needsAi?.let { n ->
             Card(Modifier.fillMaxWidth()) {
@@ -379,10 +389,7 @@ internal fun LinkRecipeScreen(deps: DishUiDeps, initial: String, onDraft: (Recip
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, maxLines = 6) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Button(enabled = !busy && input.isNotBlank(), modifier = Modifier.heightIn(min = 48.dp).weight(1f), onClick = {
-                busy = true; error = null; needsAi = null
-                scope.launch { handle(deps.linkImport.fetchAndParse(input)); busy = false }
-            }) { Text(if (busy) "Pobieram…" else "Pobierz przepis") }
+            Button(enabled = !busy && input.isNotBlank(), modifier = Modifier.heightIn(min = 48.dp).weight(1f), onClick = { fetch() }) { Text(if (busy) "Pobieram…" else "Pobierz przepis") }
             OutlinedButton(onClick = onBack, modifier = Modifier.heightIn(min = 48.dp)) { Text("Wstecz") }
         }
     }
