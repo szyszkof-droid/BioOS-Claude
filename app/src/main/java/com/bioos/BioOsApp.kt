@@ -102,6 +102,14 @@ class BioOsApp : Application() {
             )
         )
     }
+    /** Katalog produktów (ta sama drabina co czat Kuchni i import): wspólny pasek wyboru produktu wyszukuje i zapisuje przez niego. */
+    val productCatalog: com.bioos.domain.kitchen.ProductCatalog by lazy {
+        val dao = database.bioDao()
+        com.bioos.data.kitchen.RoomProductCatalog(
+            com.bioos.data.products.RoomProductStore(dao), productRepository, productSearch, communityImport.store0,
+            estimator = com.bioos.data.kitchen.ProviderKitchenLlm(aiBridge, configRepository), microFill = microFill, microScope = appScope
+        )
+    }
     /** Przepisy (tabela `recipes`, osobna od dań): zapis, szkice importu, „Zrobiłem” → danie. */
     val recipeService: com.bioos.data.dishes.RecipeService by lazy { com.bioos.data.dishes.RecipeService(com.bioos.data.dishes.RoomRecipeStore(database.bioDao()), dishService) }
     /** Import przepisu z linku (pobieranie na polecenie, JSON-LD w kodzie, AI tylko po potwierdzeniu). */

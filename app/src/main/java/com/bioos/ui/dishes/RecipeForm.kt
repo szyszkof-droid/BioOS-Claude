@@ -2,6 +2,10 @@ package com.bioos.ui.dishes
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -165,8 +169,28 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
     val scope = rememberCoroutineScope()
     var st by remember { mutableStateOf(initial) }
     var error by remember { mutableStateOf<String?>(null) }
-    var query by remember { mutableStateOf("") }
-    var pickTarget by remember { mutableStateOf<Int?>(null) }      // indeks składnika, któremu zmieniamy produkt; null = dodajemy nowy
+    // pasek wyboru produktu (wspólny komponent): stan (wpisany tekst, wybrany składnik) przeżywa obrót ekranu, okno uprawnień i powrót z aparatu
+    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var pickTarget by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(PICK_NONE) }   // PICK_NONE = zamknięty, PICK_NEW = nowy składnik, ≥ 0 = indeks składnika
+    val picker = remember { com.bioos.data.products.ProductPickerController(deps.catalog, scope) }
+    var scanning by remember { mutableStateOf(false) }
+    var photos by remember { mutableStateOf<com.bioos.ui.products.LabelStart?>(null) }
+    val cameraGate = com.bioos.ui.permissions.rememberPermissionGate(listOf(android.Manifest.permission.CAMERA), "Bez zgody na aparat nie zeskanuję kodu — wpisz nazwę albo zrób zdjęcia etykiety.") { error = it }
+    fun startPick(target: Int) {
+        pickTarget = target
+        picker.open(if (target >= 0) st.lines.getOrNull(target)?.label ?: "składnik" else "nowy składnik", query)
+    }
+    fun closePick() { picker.close(); pickTarget = PICK_NONE; query = "" }
+    /** Podstawienie wybranego produktu: ILOŚĆ (gramy, miara z przepisu) zostaje; zmienia się tylko produkt. */
+    fun applyPick(p: com.bioos.domain.products.ProductData) {
+        val flag = if (p.source == com.bioos.domain.products.ProductSource.AI_ESTIMATE) "szacunek AI !" else if (!p.confirmed) "do potwierdzenia !" else null
+        val t = pickTarget
+        st = if (t < 0 || t >= st.lines.size) st.copy(lines = st.lines + FormLine(p.id, p.displayName, "", note = flag, warn = flag != null))
+        else st.copy(lines = st.lines.mapIndexed { k, x -> if (k == t) FormLines.withProduct(x, p) else x })
+        closePick()
+    }
+    // po obrocie ekranu kontroler jest nowy, a zapisany cel i tekst zostają: otwieramy pasek ponownie
+    LaunchedEffect(Unit) { if (pickTarget != PICK_NONE && !picker.state.value.open) picker.open(if (pickTarget >= 0) st.lines.getOrNull(pickTarget)?.label ?: "składnik" else "nowy składnik", query) }
     var preview by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     val products by deps.products.observeAll().map { l -> l.filter { !it.portionBased } }.collectAsState(initial = emptyList())
@@ -178,7 +202,8 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
             onDone(if (r is com.bioos.data.dishes.RecipeSaveResult.Saved) "Szkic importu zostaje na liście przepisów — dokończ go i kliknij „Zapisz”." else (r as com.bioos.data.dishes.RecipeSaveResult.Rejected).message)
         } else onDone(null)
     }
-    BackHandler { leave() }
+    BackHandler(enabled = pickTarget == PICK_NONE) { leave() }
+    BackHandler(enabled = pickTarget != PICK_NONE) { closePick() }
 
     LaunchedEffect(initial.editId) {
         if (initial.needsLoad && initial.editId != null) {
@@ -250,7 +275,30 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
         }
     }
 
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (scanning) {
+        com.bioos.ui.products.BarcodeScanner(
+            onCode = { code ->
+                scanning = false
+                scope.launch {
+                    when (val r = deps.products.lookupBarcode(code)) {
+                        is com.bioos.data.products.LookupResult.Local -> applyPick(r.product)
+                        is com.bioos.data.products.LookupResult.Fetched -> applyPick(r.product)
+                        is com.bioos.data.products.LookupResult.NotFound -> { error = "Kodu $code nie ma w bazach — dodaj produkt (plus) albo zrób zdjęcia etykiety."; picker.showMessage("Kodu $code nie ma w bazach.") }
+                        is com.bioos.data.products.LookupResult.Incomplete -> { error = "Produkt „${r.name}” z kodu $code ma niepełne dane — zrób zdjęcia etykiety."; picker.showMessage("Niepełne dane dla kodu $code.") }
+                        is com.bioos.data.products.LookupResult.Failed -> { error = r.message; picker.showMessage(r.message) }
+                    }
+                }
+            },
+            onClose = { scanning = false }
+        )
+        return
+    }
+    photos?.let { start ->
+        com.bioos.ui.products.LabelPhotosScreen(deps.products, deps.config, start, onSaved = { id -> scope.launch { deps.products.get(id)?.let { applyPick(it) } } }) { msg -> photos = null; msg?.let { error = it } }
+        return
+    }
+    Box(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(bottom = if (pickTarget != PICK_NONE) 360.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Text(if (st.draftSaved) "Szkic importu" else if (st.editId == null) (if (st.recipeMode) "Nowy przepis" else "Nowe danie") else "Edycja: ${initial.name}", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp)) }
         st.banner?.let { b -> item { Text(b, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) } }
         if (st.warnings.isNotEmpty()) item {
@@ -293,8 +341,13 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
         if (st.needsLoad) item { Text("Wczytuję składniki…", style = MaterialTheme.typography.bodySmall) }
         if (st.ingredientsEditable) {
             itemsIndexed(st.lines) { i, l ->
-                Card(Modifier.fillMaxWidth()) {
+                // edytowany składnik: kolorowa ramka i etykieta, pozostałe przygaszone
+                val editing = pickTarget == i
+                Card(
+                    Modifier.fillMaxWidth().then(if (editing) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium) else if (pickTarget != PICK_NONE) Modifier.alpha(0.45f) else Modifier)
+                ) {
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (editing) Text("Edytujesz: ${l.label}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                         if (st.recipe && l.measure != null) {
                             val g = l.grams.trim().replace(',', '.').toDoubleOrNull()
                             Text(com.bioos.domain.dishes.RecipeIngredient(l.productId, l.label, g ?: 0.0, l.measure, l.estimated, l.optional, l.included, l.role).display(), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
@@ -354,29 +407,13 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             OutlinedTextField(l.grams, { v -> st = st.copy(lines = st.lines.mapIndexed { k, x -> if (k == i) x.copy(grams = v) else x }) }, label = { Text("Gramy") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
-                            TextButton(onClick = { pickTarget = i; query = "" }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Zmień produkt") }
+                            TextButton(onClick = { query = ""; startPick(i) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Zmień produkt") }
                             TextButton(onClick = { st = st.copy(lines = st.lines.filterIndexed { k, _ -> k != i }) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Usuń") }
                         }
                     }
                 }
             }
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    OutlinedTextField(query, { query = it }, label = { Text(if (pickTarget == null) "Dodaj składnik: szukaj produktu" else "Zmień produkt: szukaj") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    if (query.trim().length >= 2) {
-                        val hits = ProductSearch.search(query, products, 6)
-                        if (hits.isEmpty()) Text("Nie znaleziono w Twoich produktach — dodaj produkt w zakładce Produkty.", style = MaterialTheme.typography.bodySmall)
-                        hits.forEach { h ->
-                            TextButton(onClick = {
-                                val p = h.product
-                                st = if (pickTarget == null) st.copy(lines = st.lines + FormLine(p.id, p.displayName, ""))
-                                else st.copy(lines = st.lines.mapIndexed { k, x -> if (k == pickTarget) x.copy(productId = p.id, label = p.displayName, note = null, warn = false, candidates = emptyList()) else x })
-                                query = ""; pickTarget = null
-                            }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("${h.product.displayName} • ${"%.0f".format(h.product.nutrients.kcal)} kcal/100 g", modifier = Modifier.fillMaxWidth()) }
-                        }
-                    }
-                }
-            }
+            item { OutlinedButton(onClick = { query = ""; startPick(PICK_NEW) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Dodaj składnik") } }
             preview?.let { p -> item { Text(p, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary) } }
         }
 
@@ -391,5 +428,22 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
             }
         }
         item { androidx.compose.foundation.layout.Spacer(Modifier.padding(8.dp)) }
+    }
+    com.bioos.ui.products.ProductPickerBar(
+        controller = picker, repo = deps.products, query = query, onQueryChange = { query = it }, onPicked = { applyPick(it) }, onClose = { closePick() },
+        onScan = { cameraGate { scanning = true } }, onPhotos = { photos = com.bioos.ui.products.LabelStart(name = query.trim()) },
+        modifier = Modifier.align(Alignment.BottomCenter)
+    )
+    }
+}
+
+internal const val PICK_NONE = -2
+internal const val PICK_NEW = -1
+
+/** Podstawianie produktu w składniku formularza (czysta funkcja, testowana): ilość i miara zostają, zmienia się produkt i jego oznaczenia. */
+object FormLines {
+    fun withProduct(l: FormLine, p: com.bioos.domain.products.ProductData): FormLine {
+        val flag = if (p.source == com.bioos.domain.products.ProductSource.AI_ESTIMATE) "szacunek AI !" else if (!p.confirmed) "do potwierdzenia !" else null
+        return l.copy(productId = p.id, label = p.displayName, note = flag, warn = flag != null, candidates = emptyList())
     }
 }

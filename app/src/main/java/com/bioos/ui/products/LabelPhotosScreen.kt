@@ -106,7 +106,7 @@ private suspend fun <T> com.google.android.gms.tasks.Task<T>.await(): Result<T> 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun LabelPhotosScreen(repo: ProductRepository, configRepo: ConfigRepository, start: LabelStart, onDone: (String?) -> Unit) {
+fun LabelPhotosScreen(repo: ProductRepository, configRepo: ConfigRepository, start: LabelStart, onSaved: (Long) -> Unit = {}, onDone: (String?) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val bitmaps = remember { SessionBitmaps() }
@@ -348,7 +348,7 @@ fun LabelPhotosScreen(repo: ProductRepository, configRepo: ConfigRepository, sta
                         is LabelBuild.Ok -> { saving = true; scope.launch {
                             when (val r = repo.save(b.product, edit.checkedWithPackage)) {
                                 is SaveResult.Rejected -> error = r.messages.joinToString(" ")
-                                is SaveResult.Saved -> onDone("Zapisano: ${b.product.displayName}." + r.warnings.joinToString("") { w -> "\n⚠ $w" })
+                                is SaveResult.Saved -> { onSaved(r.id); onDone("Zapisano: ${b.product.displayName}." + r.warnings.joinToString("") { w -> "\n⚠ $w" }) }
                             }
                             saving = false
                         } }

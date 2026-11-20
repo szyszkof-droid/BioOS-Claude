@@ -90,6 +90,12 @@ private fun fmt(v: Double): String = if (Math.abs(v - Math.round(v)) < 0.05) Mat
 fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onBack: () -> Unit, navigate: (String) -> Unit) {
     val ui by c.state.collectAsState()
     val scope = rememberCoroutineScope()
+    // wspólny pasek wyboru produktu („Zmień produkt” przy linii szkicu): linia i tekst przeżywają obrót ekranu, okno uprawnień i powrót z aparatu
+    var pickLine by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(-1) }
+    var pickName by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var pickQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    val picker = remember(c) { com.bioos.data.products.ProductPickerController(c.catalog, scope) }
+    androidx.compose.runtime.LaunchedEffect(c) { if (pickLine >= 0 && !picker.state.value.open) picker.open(pickName, pickQuery) }
     var showWarning by remember { mutableStateOf(list.needsAiWarning()) }
     var showInfo by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
@@ -200,7 +206,7 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
                     ui.scanPrompt?.let { p -> ScanPromptCard(p, c, scope, navigate) }
                     RawResponseSection(ui, c)
                 }
-                Box(Modifier.onGloballyPositioned { draftTopPx = it.positionInParent().y.toInt() }) { DraftPanel(ui, c, scope, navigate) }
+                Box(Modifier.onGloballyPositioned { draftTopPx = it.positionInParent().y.toInt() }) { DraftPanel(ui, c, scope, navigate, onChangeProduct = { l -> pickLine = l.index; pickName = l.name; pickQuery = ""; picker.open(l.name, "") }) }
             }
         }
 
@@ -233,6 +239,20 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
         }
 
         // ---------- pole wiadomości: przypięte do dołu ekranu (imePadding na całej kolumnie) ----------
+        if (pickLine >= 0) androidx.activity.compose.BackHandler { picker.close(); pickLine = -1; pickQuery = "" }
+        if (pickLine >= 0) com.bioos.ui.products.ProductPickerBar(
+            controller = picker, repo = null, query = pickQuery, onQueryChange = { pickQuery = it },
+            onPicked = { p ->
+                val line = ui.evaluation?.lines?.firstOrNull { it.index == pickLine }
+                val idx = pickLine; val nm = pickName
+                pickLine = -1; pickQuery = ""
+                scope.launch { c.replaceProduct(idx, nm, line?.product != null, p) }
+            },
+            onClose = { picker.close(); pickLine = -1; pickQuery = "" },
+            onScan = { c.scanForLine(pickLine, pickName); cameraGate { scanning = true } },
+            onPhotos = { navigate("products:photos:$pickName") },
+            onNew = { navigate("products:newname:${pickQuery.ifBlank { pickName }}") }
+        )
         VoiceIndicator(voice)
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
@@ -450,7 +470,7 @@ private fun RawResponseSection(ui: ChatUiState, c: KitchenChatController) {
 }
 
 @Composable
-private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx.coroutines.CoroutineScope, navigate: (String) -> Unit) {
+private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx.coroutines.CoroutineScope, navigate: (String) -> Unit, onChangeProduct: (com.bioos.domain.kitchen.DraftLine) -> Unit) {
     Card(Modifier.fillMaxWidth().padding(8.dp)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -479,6 +499,7 @@ private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx
                                     Button(onClick = { scope.launch { c.setPieceWeight(l.product.id, gramsText) }; fix = false }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Zapisz") }
                                 }
                             }
+                            TextButton(onClick = { onChangeProduct(l) }, enabled = !ui.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("Zmień produkt") }
                             if (l.product != null) TextButton(onClick = { scope.launch { if (ui.variants?.lineIndex == l.index) c.closeVariants() else c.openVariants(l.index) } }, enabled = !ui.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (ui.variants?.lineIndex == l.index) "Zamknij warianty" else "Inny wariant") }
                             ui.variants?.takeIf { it.lineIndex == l.index }?.let { v ->
                                 if (v.items.isEmpty()) Text("Brak innych wariantów tego produktu (sprawdzono: ${v.checked.joinToString()}).", style = MaterialTheme.typography.labelSmall)

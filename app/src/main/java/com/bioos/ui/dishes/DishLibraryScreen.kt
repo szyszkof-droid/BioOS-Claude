@@ -65,7 +65,7 @@ import kotlinx.coroutines.launch
 class DishUiDeps(
     val library: DishLibraryService, val dishService: DishService, val products: ProductRepository, val importService: RecipeImportService,
     val recipeKitchen: com.bioos.data.dishes.RecipeKitchenService,
-    val recipes: com.bioos.data.dishes.RecipeService, val linkImport: com.bioos.data.dishes.RecipeLinkService, val shared: kotlinx.coroutines.flow.MutableStateFlow<String?>, val openKitchen: (Long) -> Unit
+    val recipes: com.bioos.data.dishes.RecipeService, val catalog: com.bioos.domain.kitchen.ProductCatalog, val config: com.bioos.core.config.ConfigRepository, val linkImport: com.bioos.data.dishes.RecipeLinkService, val shared: kotlinx.coroutines.flow.MutableStateFlow<String?>, val openKitchen: (Long) -> Unit
 )
 
 /** Jedna lista „Moje dania” (danie z krokami = przepis; filtr „z krokami”). Import z tekstu i z linku zapisuje się jako danie z krokami. */

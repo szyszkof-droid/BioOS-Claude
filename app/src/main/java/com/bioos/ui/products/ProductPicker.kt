@@ -1,0 +1,197 @@
+package com.bioos.ui.products
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.bioos.data.products.PickerHit
+import com.bioos.data.products.ProductPickerController
+import com.bioos.data.products.ProductRepository
+import com.bioos.data.products.SaveResult
+import com.bioos.domain.products.Nutrients100
+import com.bioos.domain.products.ProductData
+import com.bioos.domain.products.ProductSource
+import kotlinx.coroutines.launch
+
+/**
+ * Wspólny pasek wyboru produktu, przypięty nad klawiaturą (imePadding): nagłówek „Edytujesz: …” z X, lista wyników tuż nad polem, pole wyszukiwania i trzy ikony
+ * (aparat → skan kodu / zdjęcia etykiety, plus → nowy produkt, AI → szacunek dla wpisanej nazwy). Pola dotykowe ≥ 48 dp. Cała logika siedzi w [ProductPickerController].
+ * [onPicked] dostaje zapisany w bazie produkt — podstawienie zachowuje ilość składnika (po stronie wywołującego). Brak cichych zmian: nic nie jest podmieniane bez dotknięcia wyniku.
+ *
+ * [query]/[onQueryChange] pozwalają wywołującemu trzymać wpisany tekst w `rememberSaveable` (przeżywa obrót ekranu, okno uprawnień i powrót z aparatu).
+ * [onScan] / [onPhotos] = null ukrywają pozycję menu aparatu (wywołujący sam obsługuje skan i zdjęcia).
+ */
+@Composable
+fun ProductPickerBar(
+    controller: ProductPickerController,
+    repo: ProductRepository?,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onPicked: (ProductData) -> Unit,
+    onClose: () -> Unit,
+    onScan: (() -> Unit)? = null,
+    onPhotos: (() -> Unit)? = null,
+    /** Własny przepływ „nowy produkt” (np. formularz Produktów w Kuchni); null = wbudowane okno z repozytorium. */
+    onNew: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val ui by controller.state.collectAsState()
+    if (!ui.open) return
+    val scope = rememberCoroutineScope()
+    var menu by remember { mutableStateOf(false) }
+    var newDialog by remember { mutableStateOf(false) }
+
+    if (newDialog && repo != null) NewProductDialog(
+        initialName = query, repo = repo, onDismiss = { newDialog = false },
+        onCreated = { p -> newDialog = false; onPicked(controller.pickCreated(p)) }
+    )
+    if (ui.askOnlineConsent) AlertDialog(
+        onDismissRequest = { scope.launch { controller.confirmOnline(false) } },
+        title = { Text("Szukać w internecie?") },
+        text = { Text("Wyślę samą wpisaną nazwę „${ui.query}” do Open Food Facts (bez Twoich danych osobowych). Wyniki zapiszę jako „do potwierdzenia”. Włączyć szukanie w internecie?") },
+        confirmButton = { TextButton(onClick = { scope.launch { controller.confirmOnline(true) } }) { Text("Włącz i szukaj") } },
+        dismissButton = { TextButton(onClick = { scope.launch { controller.confirmOnline(false) } }) { Text("Nie teraz") } }
+    )
+
+    Surface(modifier.fillMaxWidth().imePadding(), tonalElevation = 6.dp, shadowElevation = 8.dp, border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary)) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Edytujesz: ${ui.targetLabel}", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, maxLines = 2)
+                IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.Close, contentDescription = "Zamknij wybór produktu") }
+            }
+            // lista wyników tuż nad paskiem pola
+            if (ui.hits.isNotEmpty()) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 260.dp)) {
+                items(ui.hits, key = { (it.product.barcode ?: "") + "|" + it.product.id + "|" + it.product.name + "|" + it.product.brand }) { h ->
+                    HitRow(h) { scope.launch { controller.pick(h)?.let { onPicked(it) } } }
+                }
+            }
+            if (ui.busy) Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Text("  Szukam…", style = MaterialTheme.typography.bodySmall) }
+            if (ui.noResults && !ui.busy) Text("Nie znaleziono „${ui.query.trim()}”. Zmień wpis, dodaj produkt (plus) albo poproś o szacunek AI.", style = MaterialTheme.typography.bodySmall)
+            if (ui.offerOnline && !ui.busy) TextButton(onClick = { scope.launch { controller.searchOnline() } }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Szukaj w internecie") }
+            ui.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                OutlinedTextField(
+                    value = query, onValueChange = { onQueryChange(it); controller.setQuery(it) }, singleLine = true, label = { Text("Szukaj produktu") },
+                    modifier = Modifier.weight(1f).heightIn(min = 56.dp)
+                )
+                if (onScan != null || onPhotos != null) {
+                    Column {
+                        IconButton(onClick = { menu = true }, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.PhotoCamera, contentDescription = "Aparat: skan kodu albo zdjęcia etykiety") }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            onScan?.let { DropdownMenuItem(text = { Text("Skanuj kod") }, onClick = { menu = false; it() }) }
+                            onPhotos?.let { DropdownMenuItem(text = { Text("Zdjęcia etykiety") }, onClick = { menu = false; it() }) }
+                        }
+                    }
+                }
+                if (repo != null || onNew != null) IconButton(onClick = { if (onNew != null) onNew() else newDialog = true }, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.Add, contentDescription = "Dodaj jako nowy produkt") }
+                IconButton(onClick = { scope.launch { controller.estimateAi()?.let { onPicked(it) } } }, enabled = !ui.aiBusy, modifier = Modifier.size(48.dp)) {
+                    if (ui.aiBusy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Default.AutoAwesome, contentDescription = "Szacunek AI dla wpisanej nazwy")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HitRow(h: PickerHit, onClick: () -> Unit) {
+    val p = h.product
+    Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick).padding(vertical = 6.dp)) {
+        Text(p.displayName, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+        Text(
+            "${"%.0f".format(p.nutrients.kcal)} kcal/100 g • ${h.sourceLabel}" + h.flags.joinToString("") { " • $it" },
+            style = MaterialTheme.typography.labelSmall, color = if (h.flags.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+/** „Dodaj jako nowy produkt”: nazwa z paska jako punkt wyjścia, liczby na 100 g (kcal, białko, tłuszcz, węglowodany) i potwierdzenie z opakowaniem; zapis przez [ProductRepository.save] (walidacja w kodzie). */
+@Composable
+private fun NewProductDialog(initialName: String, repo: ProductRepository, onDismiss: () -> Unit, onCreated: (ProductData) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var name by remember { mutableStateOf(initialName.trim()) }
+    var brand by remember { mutableStateOf("") }
+    var kcal by remember { mutableStateOf("") }
+    var protein by remember { mutableStateOf("") }
+    var fat by remember { mutableStateOf("") }
+    var carbs by remember { mutableStateOf("") }
+    var checked by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    fun num(s: String) = s.trim().replace(',', '.').toDoubleOrNull()
+    AlertDialog(
+        onDismissRequest = onDismiss, title = { Text("Nowy produkt (na 100 g)") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Nazwa") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(brand, { brand = it }, label = { Text("Marka (opcjonalnie)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(kcal, { kcal = it }, label = { Text("kcal") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+                    OutlinedTextField(protein, { protein = it }, label = { Text("Białko g") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(fat, { fat = it }, label = { Text("Tłuszcz g") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+                    OutlinedTextField(carbs, { carbs = it }, label = { Text("Węgle g") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked, { checked = it })
+                    Text("Liczby sprawdzone z opakowaniem", style = MaterialTheme.typography.bodySmall)
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !saving, onClick = {
+                val n = Nutrients100(num(kcal) ?: Double.NaN, num(protein) ?: Double.NaN, num(fat) ?: Double.NaN, num(carbs) ?: Double.NaN)
+                if (name.trim().length < 2) { error = "Podaj nazwę (min. 2 znaki)."; return@TextButton }
+                if (listOf(n.kcal, n.proteinG, n.fatG, n.carbsG).any { it.isNaN() }) { error = "Wpisz kcal, białko, tłuszcz i węglowodany (na 100 g)."; return@TextButton }
+                saving = true; error = null
+                scope.launch {
+                    val draft = ProductData(0L, name.trim(), brand.trim().takeIf { it.isNotEmpty() }, null, emptyList(), n, ProductSource.OWN, confirmed = checked)
+                    when (val r = repo.save(draft, userConfirmed = checked)) {
+                        is SaveResult.Rejected -> { error = r.messages.joinToString(" "); saving = false }
+                        is SaveResult.Saved -> repo.get(r.id)?.let(onCreated) ?: run { error = "Zapisano, ale nie udało się odczytać produktu."; saving = false }
+                    }
+                }
+            }) { Text(if (saving) "Zapisuję…" else "Zapisz i użyj") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } }
+    )
+}

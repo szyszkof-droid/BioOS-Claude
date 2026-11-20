@@ -18,6 +18,16 @@ import kotlinx.coroutines.launch
  */
 class RecipeEvalReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        // stan bazy po migracji: liczba przepisów, dań, dań z odwołaniem do przepisu (dbstat=true)
+        if (intent.getBooleanExtra("dbstat", false)) {
+            val dao = (context.applicationContext as BioOsApp).database.bioDao()
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                val r = dao.getAllRecipes(); val d = dao.getAllSavedDishes()
+                BioLog.i("dbstat: przepisow=${r.size} (szkiców=${r.count { it.status == "DRAFT" }}), dan=${d.size}, dan z krokami=${d.count { it.steps.isNotBlank() }}, dan z sourceRecipeId=${d.count { it.sourceRecipeId != null }}")
+                r.take(8).forEach { BioLog.i("dbstat: przepis #${it.id} „${it.name}” skladnikow=${com.bioos.domain.dishes.RecipeIngredientsJson.decode(it.ingredientsJson).size} krokow=${it.steps.lines().count { l -> l.isNotBlank() }} legacyDish=${it.legacyDishId}") }
+            }
+            return
+        }
         // test dopasowania na prawdziwej bazie telefonu: --es lines "250 g twarogu;2 jajka" (linie rozdzielone średnikiem) — wynik w logcat
         intent.getStringExtra("lines")?.let { raw ->
             val appForMatch = context.applicationContext as BioOsApp

@@ -547,6 +547,20 @@ class KitchenChatController(
 
     fun closeVariants() = _state.update { it.copy(variants = null) }
 
+    /** Katalog produktów rozmowy (ten sam co w czacie) — dla wspólnego paska wyboru produktu. */
+    val catalog: com.bioos.domain.kitchen.ProductCatalog get() = session.catalog
+
+    /**
+     * „Zmień produkt” (pasek wyboru): zapis wybranego produktu (z bazy PL / internetu jako „do potwierdzenia”) i podstawienie w linii szkicu; gramatura zostaje.
+     * Linia z produktem → zamiana wariantu, linia nieznana → przypisanie. Wykluczenia i zgodność nazwy sprawdza wykonawca.
+     */
+    suspend fun replaceProduct(lineIndex: Int, lineName: String, hasProduct: Boolean, product: ProductData) {
+        val saved = if (product.id == 0L) session.catalog.adopt(product) else product
+        if (saved == null) { notice("Nie udało się zapisać produktu „${product.name}”.", NoticeLevel.ERROR); return }
+        runCall(if (hasProduct) ToolCall.SwapVariant(lineIndex, saved.id, lineName) else ToolCall.AssignProduct(lineIndex, saved.id, lineName))
+        refresh()
+    }
+
     /** Wybór wariantu: zapis w bazie (jeśli z bazy PL, jako „do potwierdzenia”) i zamiana w szkicu jednym stuknięciem. */
     suspend fun swapVariant(product: ProductData) {
         val panel = _state.value.variants ?: return
