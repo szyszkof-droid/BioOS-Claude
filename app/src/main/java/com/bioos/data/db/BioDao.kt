@@ -110,6 +110,31 @@ interface BioDao {
     @Query("SELECT * FROM saved_dishes ORDER BY id DESC")
     suspend fun getAllSavedDishes(): List<SavedDishEntity>
 
+    // Przepisy (v32) — osobna tabela od dań
+    @Insert
+    suspend fun insertRecipe(r: RecipeEntity): Long
+
+    @Update
+    suspend fun updateRecipe(r: RecipeEntity)
+
+    @Query("DELETE FROM recipes WHERE id = :id")
+    suspend fun deleteRecipe(id: Long)
+
+    @Query("SELECT * FROM recipes WHERE id = :id")
+    suspend fun getRecipe(id: Long): RecipeEntity?
+
+    @Query("SELECT * FROM recipes ORDER BY updatedAtMs DESC, id DESC")
+    fun observeRecipes(): Flow<List<RecipeEntity>>
+
+    @Query("SELECT * FROM recipes ORDER BY id")
+    suspend fun getAllRecipes(): List<RecipeEntity>
+
+    @Query("UPDATE recipes SET lastOpenedAtMs = :ms WHERE id = :id")
+    suspend fun markRecipeOpened(id: Long, ms: Long)
+
+    @Query("UPDATE recipes SET lastUsedAtMs = :ms WHERE id = :id")
+    suspend fun markRecipeUsed(id: Long, ms: Long)
+
     // Pomiary obwodów (jedno źródło: body_measurements; `body_metrics` to archiwum po migracji, bez zapisów i odczytów)
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertMeasurement(entry: BodyMeasurementRowEntity): Long

@@ -327,4 +327,23 @@ object MigrationSql {
     val V21_TO_V22: List<String> = listOf(
         "CREATE TABLE IF NOT EXISTS `cycle_period` (`startDayKey` TEXT NOT NULL, `endDayKey` TEXT, `createdAtMs` INTEGER NOT NULL, PRIMARY KEY(`startDayKey`))"
     )
+
+    /**
+     * 31 → 32: przepisy osobno od dań. Nowa tabela `recipes` + `saved_dishes.sourceRecipeId`. Dania Z KROKAMI (oraz dania, z którymi powiązano rozmowy w Kuchni) są KOPIOWANE do przepisów
+     * (nic nie jest usuwane ani zmieniane w daniach poza nową kolumną), dania dostają `sourceRecipeId`, a rozmowy powiązane z przepisem wskazują na kopię (`recipes.id`). Definicja tabeli identyczna z `32.json`.
+     */
+    val V31_TO_V32: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `recipes` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `ingredientsJson` TEXT NOT NULL DEFAULT '[]', `steps` TEXT NOT NULL DEFAULT '', " +
+            "`prepMinutes` INTEGER, `tempC` INTEGER, `portions` INTEGER, `pieces` INTEGER, `sourceUrl` TEXT, `notes` TEXT NOT NULL DEFAULT '', `tags` TEXT NOT NULL DEFAULT '', " +
+            "`origin` TEXT NOT NULL DEFAULT 'MANUAL', `favorite` INTEGER NOT NULL DEFAULT 0, `lastUsedAtMs` INTEGER, `lastOpenedAtMs` INTEGER, `status` TEXT NOT NULL DEFAULT 'READY', " +
+            "`createdAtMs` INTEGER NOT NULL, `updatedAtMs` INTEGER NOT NULL, `legacyDishId` INTEGER)",
+        "CREATE INDEX IF NOT EXISTS `index_recipes_updatedAtMs` ON `recipes` (`updatedAtMs`)",
+        "ALTER TABLE `saved_dishes` ADD COLUMN `sourceRecipeId` INTEGER",
+        "INSERT INTO `recipes` (`name`, `ingredientsJson`, `steps`, `prepMinutes`, `portions`, `notes`, `tags`, `origin`, `favorite`, `lastUsedAtMs`, `lastOpenedAtMs`, `status`, `createdAtMs`, `updatedAtMs`, `legacyDishId`) " +
+            "SELECT `dishName`, COALESCE(`ingredientsJson`, '[]'), `steps`, `prepMinutes`, `portions`, `notes`, `tags`, `origin`, `favorite`, `lastUsedAtMs`, `lastOpenedAtMs`, 'READY', " +
+            "CAST(strftime('%s','now') AS INTEGER) * 1000, CAST(strftime('%s','now') AS INTEGER) * 1000, `id` FROM `saved_dishes` " +
+            "WHERE `steps` <> '' OR `id` IN (SELECT `recipeId` FROM `kitchen_conversation` WHERE `recipeId` IS NOT NULL)",
+        "UPDATE `saved_dishes` SET `sourceRecipeId` = (SELECT r.`id` FROM `recipes` r WHERE r.`legacyDishId` = `saved_dishes`.`id`) WHERE `id` IN (SELECT `legacyDishId` FROM `recipes` WHERE `legacyDishId` IS NOT NULL)",
+        "UPDATE `kitchen_conversation` SET `recipeId` = (SELECT r.`id` FROM `recipes` r WHERE r.`legacyDishId` = `kitchen_conversation`.`recipeId`) WHERE `recipeId` IS NOT NULL"
+    )
 }

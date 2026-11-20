@@ -152,7 +152,9 @@ data class SavedDishEntity(
     /** v28: kiedy ostatnio dodano porcję do dziennika; NULL = nigdy. */
     val lastUsedAtMs: Long? = null,
     /** v29: kiedy ostatnio otwarto przepis w Kuchni albo w trybie gotowania. */
-    val lastOpenedAtMs: Long? = null
+    val lastOpenedAtMs: Long? = null,
+    /** v32: przepis, z którego danie powstało („Zrobiłem”) albo z którego skopiowano je w migracji; NULL = danie samodzielne. */
+    val sourceRecipeId: Long? = null
 )
 
 @Entity(tableName = "body_metrics", indices = [Index("timestampMs")])
@@ -518,3 +520,34 @@ data class MicroFillLogEntity(
     val aiAsked: Boolean
 )
 
+
+/**
+ * v32: PRZEPIS osobno od dania. Składniki w mierze z przepisu („2 łyżki słonecznika”) z gramaturą w nawiasie i odwołaniem do produktu (`RecipeIngredientsJson`;
+ * format zgodny wstecz z `saved_dishes.ingredientsJson`), kroki, czas, temperatura, porcje lub liczba sztuk, źródło. Danie powstaje z przepisu dopiero po „Zrobiłem”.
+ * [status] READY / DRAFT (szkic importu: trwały od pierwszego podglądu, widoczny na liście). [legacyDishId] = danie z krokami, z którego przepis skopiowano w migracji 31→32.
+ */
+@Entity(tableName = "recipes", indices = [Index("updatedAtMs")])
+data class RecipeEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    @ColumnInfo(defaultValue = "'[]'") val ingredientsJson: String = "[]",
+    /** Jedna linia = jeden krok (jak `saved_dishes.steps`). */
+    @ColumnInfo(defaultValue = "''") val steps: String = "",
+    val prepMinutes: Int? = null,
+    /** Temperatura piekarnika / gotowania w °C, jeśli przepis ją podaje. */
+    val tempC: Int? = null,
+    val portions: Int? = null,
+    /** Liczba sztuk (np. „6 bułek”), jeśli przepis podaje sztuki zamiast porcji. */
+    val pieces: Int? = null,
+    val sourceUrl: String? = null,
+    @ColumnInfo(defaultValue = "''") val notes: String = "",
+    @ColumnInfo(defaultValue = "''") val tags: String = "",
+    @ColumnInfo(defaultValue = "'MANUAL'") val origin: String = "MANUAL",
+    @ColumnInfo(defaultValue = "0") val favorite: Boolean = false,
+    val lastUsedAtMs: Long? = null,
+    val lastOpenedAtMs: Long? = null,
+    @ColumnInfo(defaultValue = "'READY'") val status: String = "READY",
+    val createdAtMs: Long = 0L,
+    val updatedAtMs: Long = 0L,
+    val legacyDishId: Long? = null
+)
