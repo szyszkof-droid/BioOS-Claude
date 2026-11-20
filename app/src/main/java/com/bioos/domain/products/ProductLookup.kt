@@ -8,13 +8,16 @@ enum class SearchTier(val label: String) {
     OWN("własne produkty"),
     STARTER("baza startowa (USDA)"),
     CACHED("zapisane wcześniej z internetu"),
+    /** Niepotwierdzony szacunek AI: ostatnia deska ratunku, zawsze za potwierdzonymi, USDA i danymi z internetu o tej samej nazwie. */
+    ESTIMATE("szacunek AI (niepotwierdzony)"),
     ONLINE("internet (Open Food Facts)"),
     MANUAL("ręczne dodanie");
 
     companion object {
-        fun of(p: ProductData): SearchTier = when (p.source) {
-            ProductSource.USDA -> STARTER
-            ProductSource.OFF -> CACHED
+        fun of(p: ProductData): SearchTier = when {
+            p.source == ProductSource.AI_ESTIMATE && !p.confirmed -> ESTIMATE
+            p.source == ProductSource.USDA -> STARTER
+            p.source == ProductSource.OFF -> CACHED
             else -> OWN // OWN, LABEL i nieznane źródła traktujemy jak dane użytkownika
         }
     }
@@ -24,7 +27,7 @@ data class LadderHits(val tier: SearchTier, val hits: List<ProductHit>)
 
 object ProductLadder {
     /** Poziomy lokalne w kolejności: własne → baza startowa → zapisane z internetu. */
-    val localTiers = listOf(SearchTier.OWN, SearchTier.STARTER, SearchTier.CACHED)
+    val localTiers = listOf(SearchTier.OWN, SearchTier.STARTER, SearchTier.CACHED, SearchTier.ESTIMATE)
 
     /** Trafienia z PIERWSZEGO poziomu lokalnego, który coś zwraca; null = nic lokalnie (dalej: internet, potem ręcznie). */
     fun searchLocal(query: String, products: List<ProductData>, limit: Int = 8, qualified: Boolean = true): LadderHits? {

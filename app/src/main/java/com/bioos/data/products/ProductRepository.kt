@@ -75,6 +75,7 @@ class ProductRepository(
         val check = if (draft.portionBased) ProductValidation.checkPortion(draft.name, draft.portionLabel, draft.nutrients) else ProductValidation.check(draft.name, draft.nutrients)
         val errors = check.errors.toMutableList()
         ProductValidation.pieceWeightError(draft.pieceWeightG)?.let { errors += it }
+        if (com.bioos.domain.dishes.Alternatives.isComposite(draft.name)) errors += "Nazwa „${draft.name.trim()}” zawiera alternatywę (lub / albo / „/”) — to dwa różne produkty. Dodaj każdy osobno."
 
         val barcode = draft.barcode?.takeIf { it.isNotBlank() }?.let { Ean.clean(it) }
         if (barcode != null) {
@@ -110,6 +111,7 @@ class ProductRepository(
      */
     suspend fun adoptOnline(found: ProductData): AdoptResult {
         val check = ProductValidation.check(found.name, found.nutrients)
+        if (com.bioos.domain.dishes.Alternatives.isComposite(found.name)) return AdoptResult.Rejected("Nazwa „${found.name}” zawiera alternatywę (lub / albo / „/”) — to dwa różne produkty. Dodaj każdy osobno.")
         if (!check.ok) return AdoptResult.Rejected("Dane „${found.name}” z internetu są niespójne — nie zapisuję: ${check.errors.joinToString(" ")}")
         found.barcode?.takeIf { it.isNotBlank() }?.let { code -> store.byBarcode(Ean.clean(code))?.let { return AdoptResult.Existing(it) } }
         val clean = found.copy(id = 0L, source = ProductSource.OFF, confirmed = false, pieceWeightG = null)
@@ -123,6 +125,7 @@ class ProductRepository(
      */
     suspend fun addAiEstimate(e: com.bioos.domain.products.AiEstimate): AdoptResult {
         val check = ProductValidation.check(e.name, e.nutrients)
+        if (com.bioos.domain.dishes.Alternatives.isComposite(e.name)) return AdoptResult.Rejected("Nazwa „${e.name}” zawiera alternatywę (lub / albo / „/”) — to dwa różne produkty. Dodaj każdy osobno.")
         if (!check.ok) return AdoptResult.Rejected("Szacunek AI dla „${e.name}” jest niespójny — nie zapisuję.")
         val key = com.bioos.domain.products.PolishText.tokens(e.name + " " + e.brand.orEmpty())
         store.observeAll().first().firstOrNull {

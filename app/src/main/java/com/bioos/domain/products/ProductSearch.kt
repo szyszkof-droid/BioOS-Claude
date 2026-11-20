@@ -8,6 +8,8 @@ data class ProductHit(val product: ProductData, val score: Double)
  */
 object ProductSearch {
     private const val MIN_TOKEN_SCORE = 0.6
+    /** Przymiotniki rozmiaru/świeżości, które nie wybierają produktu („duże jajka” = „jajka”); pomijane w zapytaniu, jeśli zostaje inne słowo. */
+    private val SOFT_WORDS = setOf("duze", "duzy", "duza", "duzych", "male", "maly", "mala", "srednie", "sredni", "swieze", "swiezy", "swieza")
     private val STOP_WORDS = setOf("do", "z", "ze", "na", "w", "we", "i", "oraz", "lub", "albo", "po", "bez", "dla", "od", "u", "o", "a")
     /** Słowa zapytania od tej długości mogą być dopasowane do SKLEJONYCH sąsiednich słów kandydata. */
     private const val JOIN_MIN_LEN = 6
@@ -31,13 +33,18 @@ object ProductSearch {
     fun search(query: String, products: List<ProductData>, limit: Int = 30): List<ProductHit> {
         // spójniki i przyimki („do”, „z”, „na”…) nie wybierają produktu: „proszek do pieczenia” nie może pasować do „mieszanka nasion do pieczywa” przez samo „do”
         val all = PolishText.tokens(query)
-        val qTokens = all.filter { it !in STOP_WORDS }.ifEmpty { all }
+        val qTokens = all.filter { it !in STOP_WORDS }.let { t -> t.filter { PolishText.fold(it) !in SOFT_WORDS }.ifEmpty { t } }.ifEmpty { all }
         if (qTokens.isEmpty()) return emptyList()
+        // zapytanie, w którym sam użytkownik użył „w” („sardynki w oleju”), dopasowuje całą nazwę; inaczej słowa po „w” w nazwie produktu to dopowiedzenie (nie rzeczownik główny)
+        val queryHasW = all.any { it == "w" || it == "we" }
         val allowedMisses = if (qTokens.size >= 3) 1 else 0
         val hits = ArrayList<ProductHit>()
         for (p in products) {
+            // nazwa złożona z alternatyw („olej lub roztopione masło”) nie jest produktem: nigdy nie jest dopasowywana
+            if (com.bioos.domain.dishes.Alternatives.isComposite(p.name)) continue
             // słowa po polach (nazwa, marka, aliasy); sklejone sąsiednie słowa pozwalają znaleźć „decomoreno” w „Deco Moreno”
-            val fields = (listOf(p.name, p.brand.orEmpty()) + p.aliases).map { PolishText.tokens(it) }
+            val nameTokens = PolishText.tokens(p.name).let { t -> if (queryHasW) t else headNoun(t) }
+            val fields = (listOf(p.brand.orEmpty()) + p.aliases).map { PolishText.tokens(it) } + listOf(nameTokens)
             val cTokens = fields.flatten().distinct()
             if (cTokens.isEmpty()) continue
             val cJoined = fields.flatMap { f -> f.zipWithNext { a, b -> a + b } }
@@ -60,6 +67,12 @@ object ProductSearch {
             hits += ProductHit(p, score)
         }
         return hits.sortedWith(compareByDescending<ProductHit> { it.score }.thenBy { it.product.name.length }).take(limit)
+    }
+
+    /** Rzeczownik główny nazwy: słowa od „w”/„we” (poza pierwszym) to dopowiedzenie: „Szprot w oleju roślinnym” → „szprot”. */
+    internal fun headNoun(tokens: List<String>): List<String> {
+        val i = tokens.indexOfFirst { it == "w" || it == "we" }
+        return if (i > 0) tokens.subList(0, i) else tokens
     }
 
     /** Dokładny kod kreskowy (lokalnie). */

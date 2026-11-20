@@ -36,7 +36,28 @@ object RecipeText {
     }
 
     /** „na ok. 8-10 sztuk” → 8 (dolna wartość); „na 4 porcje” → 4. Czas („na 2-3 minuty”) i pojedyncza liczba bez jednostki porcji są pomijane. */
+    private val EN_YIELD = Regex("""(?i)\b(?:serves|servings?|makes|yields?)\s*[:\-]?\s*(?:about\s+|approx\.?\s*)?(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?""")
+    private val PL_LABEL = Regex("""(?i)(?:liczba\s+porcji|ilo[sś][cć]\s+porcji|porcji|porcje|porcja|wydajno[sś][cć])\s*[:\-]\s*(?:ok\.?\s*|około\s+)?(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?""")
+    private val PL_COUNT = Regex("""(?i)\b(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?\s+(?:porcji|porcje|porcja)\b|\bdla\s+(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?\s+os[oó]b""")
+
     fun portionsFrom(text: String): Int? {
+        portionsFromLabels(text)?.let { return it }
+        return portionsFromPhrases(text)
+    }
+
+    /** „Serves 4”, „Liczba porcji: 4”, „4 porcje”, „dla 6 osób” (zakres → dolna wartość). */
+    private fun portionsFromLabels(text: String): Int? {
+        for (m in EN_YIELD.findAll(text)) { val v = minOf(m.groupValues[1].toInt(), m.groupValues[2].toIntOrNull() ?: Int.MAX_VALUE); if (v in 1..50) return v }
+        for (m in PL_LABEL.findAll(text)) { val v = minOf(m.groupValues[1].toInt(), m.groupValues[2].toIntOrNull() ?: Int.MAX_VALUE); if (v in 1..50) return v }
+        for (m in PL_COUNT.findAll(text)) {
+            val a = m.groupValues[1].ifEmpty { m.groupValues[3] }.toIntOrNull() ?: continue
+            val b = m.groupValues[2].ifEmpty { m.groupValues[4] }.toIntOrNull()
+            val v = minOf(a, b ?: Int.MAX_VALUE); if (v in 1..50) return v
+        }
+        return null
+    }
+
+    private fun portionsFromPhrases(text: String): Int? {
         for (m in PORTIONS.findAll(text)) {
             val word = PolishText.fold(m.groupValues[3])
             if (TIME_WORDS.containsMatchIn(word)) continue
@@ -74,10 +95,34 @@ data class LineQuantity(
     val needsProduct: Boolean get() = grams == null && (ml != null || house != null || smallAmount)
 }
 
+/**
+ * Zapisy ilości słowami i liczby mieszane sprowadzone do postaci, którą rozumie [QuantityParser]: „2 i 1/2” → „2 1/2”, „dwie i pół” → „2 1/2”, „półtorej” → „1 1/2”,
+ * „jeden i pół” → „1 1/2”, „dwie szklanki” → „2 szklanki”. Wejście: tekst po [PolishText.fold] (małe litery, bez ogonków). Samo „pół” (bez liczby) zostaje — czyta je parser miar.
+ */
+object QuantityText {
+    private val WORDS = mapOf("jeden" to 1, "jedna" to 1, "jedno" to 1, "dwa" to 2, "dwie" to 2, "trzy" to 3, "cztery" to 4, "piec" to 5, "szesc" to 6, "siedem" to 7, "osiem" to 8, "dziewiec" to 9, "dziesiec" to 10)
+    private const val W = "jeden|jedna|jedno|dwa|dwie|trzy|cztery|piec|szesc|siedem|osiem|dziewiec|dziesiec"
+    private val MIXED = Regex("""(?<![\d/.,])(\d+)\s+i\s+(\d+/\d+)""")
+    private val DIGIT_HALF = Regex("""(?<![\d/.,])(\d+)\s+i\s+pol(?:owa|owy|owe)?(?![a-z])""")
+    private val WORD_HALF = Regex("""(?<![a-z])($W)\s+i\s+pol(?:owa|owy|owe)?(?![a-z])""")
+    private val ONE_HALF = Regex("""(?<![a-z])polto(?:ra|rej|rej|ry|re)(?![a-z])""")
+    private val WORD_UNIT = Regex("""(?<![a-z])($W)\s+(?=szklank|lyzk|lyzeczk|cups?|tablespoon|teaspoon|kg\b|g\b|dag\b|ml\b|l\b|sztuk|opakowan|kostk|plast|zab)""")
+
+    fun normalize(folded: String): String {
+        var t = folded
+        t = MIXED.replace(t) { "${it.groupValues[1]} ${it.groupValues[2]}" }
+        t = DIGIT_HALF.replace(t) { "${it.groupValues[1]} 1/2" }
+        t = WORD_HALF.replace(t) { "${WORDS[it.groupValues[1]]} 1/2" }
+        t = ONE_HALF.replace(t, "1 1/2")
+        t = WORD_UNIT.replace(t) { "${WORDS[it.groupValues[1]]} " }
+        return t
+    }
+}
+
 /** Odczyt ilości z linii składnika po polsku i po angielsku (g/kg/oz/lb, ml/l/fl oz, cup/tbsp/tsp, stick, puszka z wagą, ułamki, zakresy, pinch/dash/to taste). */
 object QuantityParser {
     private const val FR = "½¼¾⅓⅔⅛"
-    private const val N = """(?:\d+\s+\d+/\d+|\d+/\d+|\d+(?:[.,]\d+)?[$FR]?|[$FR])"""
+    private const val N = """(?:\d+\s+\d+/\d+|\d+/\d+|\d+(?:[.,]\d+)?\s*[$FR]|\d+(?:[.,]\d+)?|[$FR])"""
     private const val SEP = """(?:\s*[-–—]\s*|\s+(?:to|do)\s+)"""
     private const val RANGE = """($N)(?:$SEP($N))?"""
     private val GRAMS = Regex("""(?<![a-z0-9])$RANGE\s*\(?\s*(?<!fl\s)(kg|dag|dkg|g|gram\w*|ounces?|oz|lbs?|pounds?)(?![a-z0-9])""")
@@ -100,7 +145,7 @@ object QuantityParser {
     }
 
     fun parse(line: String): LineQuantity {
-        val f = PolishText.fold(line).trim()
+        val f = QuantityText.normalize(PolishText.fold(line).trim())
         val optional = OPTIONAL.containsMatchIn(f)
         // puszka/słoik z wagą: „1 (14 oz) can”, „2 14-oz cans” → liczba × waga
         CAN.find(f)?.let { m ->

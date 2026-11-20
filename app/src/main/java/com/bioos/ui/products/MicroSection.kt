@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -75,6 +77,11 @@ fun MicroAndBackupSection(vm: ProductsViewModel, ui: ProductsUiState) {
                 style = MaterialTheme.typography.labelSmall
             )
         }
+        OutlinedButton(onClick = vm::runAudit, enabled = ui.busy == null, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Przegląd bazy produktów") }
+        Text(
+            "Szuka produktów o nazwie z „lub / albo” (to dwa różne produkty) oraz niepotwierdzonych szacunków AI, które przesłaniają lepsze dane (USDA, baza PL). Nic nie jest usuwane bez Twojego kliknięcia.",
+            style = MaterialTheme.typography.labelSmall
+        )
         if (vm.backupAvailable) {
             OutlinedButton(onClick = { exportPassword = ""; exportDialog = true }, enabled = ui.busy == null, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Eksportuj bazę produktów") }
             OutlinedButton(onClick = { openDoc.launch(arrayOf("*/*")) }, enabled = ui.busy == null, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Importuj bazę produktów") }
@@ -84,6 +91,27 @@ fun MicroAndBackupSection(vm: ProductsViewModel, ui: ProductsUiState) {
                 style = MaterialTheme.typography.labelSmall
             )
         }
+    }
+
+    ui.audit?.let { found ->
+        AlertDialog(
+            onDismissRequest = vm::closeAudit,
+            title = { Text(if (found.isEmpty()) "Przegląd bazy" else "Przegląd bazy: ${found.size}") },
+            text = {
+                if (found.isEmpty()) Text("Nic do poprawy: brak nazw z alternatywami i szacunków AI przesłaniających lepsze dane.")
+                else Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    found.forEach { f ->
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(f.product.displayName, style = MaterialTheme.typography.titleSmall)
+                            Text(f.kind.label, style = MaterialTheme.typography.labelMedium)
+                            Text(f.reason, style = MaterialTheme.typography.bodySmall)
+                            OutlinedButton(onClick = { vm.deleteAudited(f.product) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Usuń ten produkt") }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = vm::closeAudit) { Text("Zamknij") } }
+        )
     }
 
     ui.microEstimate?.let { e ->

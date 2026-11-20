@@ -16,6 +16,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -61,7 +62,9 @@ data class ProductsUiState(
     /** Import zaszyfrowanego pliku czeka na hasło. */
     val askImportPassword: Boolean = false,
     /** Kod kreskowy, którego nie ma w żadnej bazie (albo ma niekompletne dane): proponujemy „Zrób zdjęcia etykiety”. */
-    val labelOffer: String? = null
+    val labelOffer: String? = null,
+    /** Wynik przeglądu bazy (nazwy z „lub/albo”, szacunki AI przesłaniające lepsze dane); null = przegląd nie był uruchomiony. */
+    val audit: List<com.bioos.domain.products.ProductAudit.Finding>? = null
 )
 
 /** Cała logika ekranu produktów poza Composable. Każdy zapis kończy się widocznym komunikatem. */
@@ -276,6 +279,29 @@ class ProductsViewModel(
     fun confirmOff(p: ProductData) = viewModelScope.launch {
         val ok = repo.confirmOff(p.id)
         _state.update { it.copy(message = if (ok) "Oznaczono jako sprawdzone: ${p.name}." else "Nie ma już takiego produktu.") }
+    }
+
+    // ---------- przegląd bazy (jednorazowe narzędzie): nic nie jest usuwane bez kliknięcia przy konkretnej pozycji ----------
+    fun runAudit() {
+        viewModelScope.launch {
+            val all = repo.observeAll().first()
+            // lepsze źródło z polskiej bazy: sprawdzamy tylko nazwy niepotwierdzonych szacunków AI
+            val communityByName = HashMap<String, ProductData>()
+            community?.let { svc ->
+                for (p in all.filter { it.isUnconfirmedAiEstimate }) {
+                    runCatching { com.bioos.domain.products.CommunitySearch.search(svc.store0, p.name, 3) }.getOrDefault(emptyList()).firstOrNull()?.let { communityByName[p.name] = it }
+                }
+            }
+            val found = com.bioos.domain.products.ProductAudit.audit(all) { communityByName[it] }
+            _state.update { it.copy(audit = found, message = if (found.isEmpty()) "Przegląd bazy: nic do poprawy." else "Przegląd bazy: ${found.size} pozycji do sprawdzenia.") }
+        }
+    }
+
+    fun closeAudit() = _state.update { it.copy(audit = null) }
+
+    fun deleteAudited(p: ProductData) = viewModelScope.launch {
+        repo.delete(p.id)
+        _state.update { s -> s.copy(audit = s.audit?.filter { it.product.id != p.id }, message = "Usunięto produkt: ${p.name}. Wpisy w dzienniku i zapisane dania zostają bez zmian.") }
     }
 
     fun startScan() = _state.update { it.copy(scanning = true, message = null) }

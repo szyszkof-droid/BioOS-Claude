@@ -66,14 +66,14 @@ class ImportRobustnessTest {
         val r = RecipeImportService(llm, noMatch).structure(page) as RecipeImportResult.Draft
         assertEquals(listOf(false, true), llm.largeFlags)
         assertEquals(8, r.draft.lines.size)                       // 7 pozycji + „do podsypania”
-        assertTrue(r.draft.recipe.warnings.isEmpty())
+        assertTrue(r.draft.recipe.warnings.toString(), r.draft.recipe.warnings.all { it.startsWith("Liczby porcji") })   // jedyne ostrzeżenie: strona nie podaje porcji
     }
 
     @Test fun `niepelna odpowiedz 1 skladnik - ponowienie, a przy dalszej niepelnosci ostrzezenie N z M`() = runBlocking {
         val partial = json(listOf(fullIngredients[0]), listOf("Rozgnieć twaróg."))
         val retry = ScriptedLlm(mutableListOf(Result.success(partial), Result.success(json(fullIngredients, fullSteps))))
         val ok = RecipeImportService(retry, noMatch).structure(page) as RecipeImportResult.Draft
-        assertEquals(listOf(false, true), retry.largeFlags); assertEquals(8, ok.draft.lines.size); assertTrue(ok.draft.recipe.warnings.isEmpty())
+        assertEquals(listOf(false, true), retry.largeFlags); assertEquals(8, ok.draft.lines.size); assertTrue(ok.draft.recipe.warnings.all { it.startsWith("Liczby porcji") })
 
         val stuck = ScriptedLlm(mutableListOf(Result.success(partial)))
         val d = (RecipeImportService(stuck, noMatch).structure(page) as RecipeImportResult.Draft).draft

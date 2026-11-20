@@ -49,11 +49,11 @@ object RecipeLanguage {
 /** Liczby w kroku (do strażnika po tłumaczeniu): całkowite, dziesiętne, ułamki („1/2”, „1 1/2”, „½”). Znormalizowane do tekstu. */
 object StepNumbers {
     private val FR = mapOf('½' to 0.5, '¼' to 0.25, '¾' to 0.75, '⅓' to 1.0 / 3, '⅔' to 2.0 / 3, '⅛' to 0.125)
-    private val NUM = Regex("""\d+\s+\d+/\d+|\d+/\d+|\d+(?:[.,]\d+)?[½¼¾⅓⅔⅛]?|[½¼¾⅓⅔⅛]""")
+    private val NUM = Regex("""\d+\s+\d+/\d+|\d+/\d+|\d+(?:[.,]\d+)?\s*[½¼¾⅓⅔⅛]|\d+(?:[.,]\d+)?|[½¼¾⅓⅔⅛]""")
 
     fun value(token: String): Double? {
         var t = token.trim(); var total = 0.0
-        t.lastOrNull()?.let { c -> FR[c]?.let { total += it; t = t.dropLast(1) } }
+        t.lastOrNull()?.let { c -> FR[c]?.let { total += it; t = t.dropLast(1).trim() } }
         if (t.isEmpty()) return total
         for (part in t.split(Regex("\\s+"))) {
             if ('/' in part) { val (x, y) = part.split('/'); val d = y.toDoubleOrNull() ?: return null; if (d == 0.0) return null; total += (x.toDoubleOrNull() ?: return null) / d }
@@ -82,6 +82,20 @@ object TranslationGuard {
         return out
     }
 
+    /**
+     * Gdy model nie zwrócił oryginału kroków: każda liczba w krokach (po tłumaczeniu, PRZED przeliczeniem jednostek) musi występować w tekście źródłowym.
+     * Kontrola nie wymaga oryginału kroków, więc ostrzeżenie „liczb nie sprawdzono” nie jest potrzebne, gdy znamy tekst źródłowy.
+     */
+    fun checkAgainstSource(translated: List<String>, source: String): List<String> {
+        val inSource = StepNumbers.extract(source).toSet()
+        val out = ArrayList<String>()
+        for (i in translated.indices) {
+            val missing = StepNumbers.extract(translated[i]).filter { it !in inSource }.distinct()
+            if (missing.isNotEmpty()) out += "Krok ${i + 1}: liczby ${missing.joinToString { fmt(it) }} nie ma w tekście źródłowym — sprawdź."
+        }
+        return out
+    }
+
     private fun fmt(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.2f".format(Locale.US, v)
 }
 
@@ -89,7 +103,7 @@ object TranslationGuard {
 object StepUnits {
     private const val N = """(?:\d+\s+\d+/\d+|\d+/\d+|\d+(?:[.,]\d+)?[½¼¾⅓⅔⅛]?|[½¼¾⅓⅔⅛])"""
     private val F_WITH_C = Regex("""($N)\s*(?:°|º|˚)\s*F\b\s*\(\s*($N)\s*(?:°|º|˚)?\s*C\s*\)""")
-    private val F_ONLY = Regex("""($N)\s*(?:°|º|˚)\s*F\b|($N)\s+degrees\s+F(?:ahrenheit)?\b|($N)\s+stopni\s+F(?:ahrenheita)?\b""")
+    private val F_ONLY = Regex("""($N)\s*(?:°|º|˚)\s*F\b|($N)\s+degrees\s+F(?:ahrenheit)?\b|($N)\s+stopni\s+F(?:ahrenheita)?\b|(?<![\d.,/])($N)\s*F\b(?!\w)""")
     private val INCH = Regex("""($N)[\s-]?(?:inch(?:es)?\b|″|")""")
     private val OUNCE = Regex("""(?<![a-z])($N)\s*(?:oz|ounces?)\b(?!\s*\.?\s*can)""")
     private val POUND = Regex("""(?<![a-z])($N)\s*(?:lbs?|pounds?)\b""")
@@ -104,8 +118,10 @@ object StepUnits {
         // „350°F (175°C)” → zostaje podana wartość °C; samo „350°F” → przeliczone
         s = F_WITH_C.replace(s) { m -> "${fmtNum(StepNumbers.value(m.groupValues[2]) ?: 0.0)}°C" }
         s = F_ONLY.replace(s) { m ->
-            val raw = m.groupValues[1].ifEmpty { m.groupValues[2].ifEmpty { m.groupValues[3] } }
+            val bare = m.groupValues[4]   // „350 F” bez znaku stopnia: tylko wartości sensowne dla piekarnika (100–600), żeby nie ruszać innych „F”
+            val raw = bare.ifEmpty { m.groupValues[1].ifEmpty { m.groupValues[2].ifEmpty { m.groupValues[3] } } }
             val f = StepNumbers.value(raw) ?: return@replace m.value
+            if (bare.isNotEmpty() && f !in 100.0..600.0) return@replace m.value
             "${UnitConv.fToCRounded(f)}°C"
         }
         s = INCH.replace(s) { m -> val v = StepNumbers.value(m.groupValues[1]) ?: return@replace m.value; "${fmtNum(Math.round(v * UnitConv.INCH_CM * 2) / 2.0)} cm" }

@@ -278,7 +278,7 @@ class RecipeImportService(private val llm: KitchenLlm?, private val matcher: Ing
             val raw = res.getOrElse {
                 return RecipeImportResult.Failed("Połączenie z AI nie powiodło się (${it.message ?: "błąd"}). Spróbuj ponownie.")
             }
-            when (val p = RecipeParser.parse(raw, foreign)) {
+            when (val p = RecipeParser.parse(raw, foreign, cleaned.text)) {
                 is RecipeParse.Ok -> {
                     // pokrycie w tekście (kod, niezależnie od modelu): składnik bez fragmentu w źródle jest odrzucany i pokazany użytkownikowi
                     val cov = SourceCoverage.check(cleaned.text, p.recipe.ingredients, checkNames = !foreign)
@@ -288,9 +288,13 @@ class RecipeImportService(private val llm: KitchenLlm?, private val matcher: Ing
                             "[${cov.rejected.joinToString("; ") { it.reason }}]; krokow ${p.recipe.steps.size}; w tekscie widac ok. ${report.ingredientsExpected} skladnikow i ${report.stepsExpected} krokow; niepelna=${report.incomplete}"
                     )
                     if (cov.kept.isEmpty()) { reason = "żaden składnik zwrócony przez model nie występuje w tekście"; large = true; continue }
+                    // porcje: z tekstu (kod); liczba od modelu liczy się tylko gdy > 1 — pojedyncza „1” bywa cichym domyślnym. Brak = ostrzeżenie i puste pole, nie „1”
+                    val textPortions = RecipeText.portionsFrom(cleaned.text)
+                    val portions = textPortions ?: p.recipe.portions?.takeIf { it > 1 }
+                    val portionWarning = if (portions == null) listOf("Liczby porcji nie ma w tekście przepisu — podaj ją w polu „Porcje” (bez niej nie liczę wartości na porcję).") else emptyList()
                     val recipe = p.recipe.copy(
-                        ingredients = cov.kept, portions = RecipeText.portionsFrom(cleaned.text) ?: p.recipe.portions, source = sourceUrl ?: cleaned.sourceUrl,
-                        language = lang, originalText = if (foreign) cleaned.text else null
+                        ingredients = cov.kept, portions = portions, source = sourceUrl ?: cleaned.sourceUrl,
+                        language = lang, originalText = if (foreign) cleaned.text else null, warnings = p.recipe.warnings + portionWarning
                     )
                     val score = cov.kept.size + recipe.steps.size
                     if (best == null || score > best.first.ingredients.size + best.first.steps.size) { best = recipe to cov; bestReport = report }

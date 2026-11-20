@@ -13,6 +13,9 @@ object Alternatives {
         return if (parts.size >= 2) parts else listOf(name.trim())
     }
 
+    /** Czy nazwa jest ZŁOŻONA z alternatyw („olej lub roztopione masło”, „masło/olej”) — taka nazwa nie może być produktem ani być dopasowywana. */
+    fun isComposite(name: String): Boolean = split(name).size >= 2
+
     /** Składnik z rozdzieloną nazwą: [ParsedIngredient.name] = pierwsza alternatywa, reszta w [ParsedIngredient.alternatives]. */
     fun apply(p: ParsedIngredient): ParsedIngredient {
         val parts = split(p.name)

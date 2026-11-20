@@ -102,7 +102,8 @@ object RecipeParser {
     const val MAX_GRAMS = 5000.0
     const val MAX_PIECES = 100.0
 
-    fun parse(raw: String, foreign: Boolean = false): RecipeParse {
+    /** [source] = tekst źródłowy przepisu (do kontroli liczb w krokach, gdy model nie zwrócił oryginału kroków). */
+    fun parse(raw: String, foreign: Boolean = false, source: String? = null): RecipeParse {
         val a = raw.indexOf('{'); val b = raw.lastIndexOf('}')
         if (a < 0 || b <= a) return RecipeParse.Bad("odpowiedź nie jest JSON-em")
         val o = runCatching { JSONObject(raw.substring(a, b + 1)) }.getOrNull() ?: return RecipeParse.Bad("odpowiedź nie jest poprawnym JSON-em")
@@ -143,9 +144,15 @@ object RecipeParser {
         var warnings = emptyList<String>()
         var finalSteps = steps
         if (foreign) {
-            warnings = if (originalSteps.isEmpty() && steps.isNotEmpty()) listOf("Brak oryginału kroków — liczb po tłumaczeniu nie sprawdzono, sprawdź je ręcznie.") else TranslationGuard.check(originalSteps, steps)
-            finalSteps = steps.map { StepUnits.convert(it) }
+            warnings = when {
+                originalSteps.isNotEmpty() -> TranslationGuard.check(originalSteps, steps)
+                source != null -> TranslationGuard.checkAgainstSource(steps, source)
+                steps.isNotEmpty() -> listOf("Brak oryginału kroków — liczb po tłumaczeniu nie sprawdzono, sprawdź je ręcznie.")
+                else -> emptyList()
+            }
         }
+        // jednostki angielskie w krokach (°F → °C, cale → cm, oz/lb → g) przelicza KOD niezależnie od tłumaczenia i od języka
+        finalSteps = steps.map { StepUnits.convert(it) }
         val tagsArr = o.optJSONArray("tagi")
         val tags = RecipeMetaCodec.parseTags((0 until (tagsArr?.length() ?: 0)).joinToString(",") { tagsArr!!.optString(it) })
         fun intOrNull(key: String, range: IntRange): Int? = if (o.has(key) && !o.isNull(key)) o.optDouble(key, Double.NaN).takeIf { it.isFinite() }?.toInt()?.takeIf { it in range } else null
