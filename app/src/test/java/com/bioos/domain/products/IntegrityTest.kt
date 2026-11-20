@@ -81,6 +81,12 @@ class IntegrityTest {
         assertEquals("Szprot w oleju roślinnym", ProductSearch.search("szprot", listOf(szprot, sardynki, oil)).first().product.name)
     }
 
+    @Test fun `przeglad bazy nie zglasza luznych podobienstw`() {
+        val mix = p(1, "mieszanka nasion do pieczywa", ProductSource.AI_ESTIMATE, confirmed = false)
+        val bread = p(2, "Chleb z mąką krojony - pieczywo mieszane", ProductSource.OFF)
+        assertTrue(ProductAudit.audit(listOf(mix, bread)).isEmpty())
+    }
+
     @Test fun `przeglad bazy znajduje zlozone nazwy i szacunki przeslaniajace lepsze dane`() {
         val composite = p(1, "olej lub roztopione masło", ProductSource.AI_ESTIMATE, confirmed = false)
         val aiEgg = p(2, "duże jajka", ProductSource.AI_ESTIMATE, confirmed = false)

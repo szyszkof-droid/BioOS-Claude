@@ -30,14 +30,14 @@ object ProductSearch {
     }
 
     /** Wyniki od najlepszego; pusty tekst zwraca pustą listę. Przy ≥ 3 słowach wolno jednego nie trafić. */
-    fun search(query: String, products: List<ProductData>, limit: Int = 30): List<ProductHit> {
+    fun search(query: String, products: List<ProductData>, limit: Int = 30, strict: Boolean = false): List<ProductHit> {
         // spójniki i przyimki („do”, „z”, „na”…) nie wybierają produktu: „proszek do pieczenia” nie może pasować do „mieszanka nasion do pieczywa” przez samo „do”
         val all = PolishText.tokens(query)
         val qTokens = all.filter { it !in STOP_WORDS }.let { t -> t.filter { PolishText.fold(it) !in SOFT_WORDS }.ifEmpty { t } }.ifEmpty { all }
         if (qTokens.isEmpty()) return emptyList()
         // zapytanie, w którym sam użytkownik użył „w” („sardynki w oleju”), dopasowuje całą nazwę; inaczej słowa po „w” w nazwie produktu to dopowiedzenie (nie rzeczownik główny)
         val queryHasW = all.any { it == "w" || it == "we" }
-        val allowedMisses = if (qTokens.size >= 3) 1 else 0
+        val allowedMisses = if (qTokens.size >= 3 && !strict) 1 else 0
         val hits = ArrayList<ProductHit>()
         for (p in products) {
             // nazwa złożona z alternatyw („olej lub roztopione masło”) nie jest produktem: nigdy nie jest dopasowywana

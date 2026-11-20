@@ -19,7 +19,7 @@ object ProductAudit {
         for (p in products) {
             if (Alternatives.isComposite(p.name)) { out += Finding(p, Kind.COMPOSITE_NAME, "to dwa różne produkty („${Alternatives.split(p.name).joinToString("” i „")}”), a nie jeden"); continue }
             if (!p.isUnconfirmedAiEstimate) continue
-            val local = ProductSearch.search(p.name, reference, limit = 1).firstOrNull()?.product
+            val local = ProductSearch.search(p.name, reference, limit = 1, strict = true).firstOrNull()?.product
             val better = local ?: communityBetter(p.name)
             if (better != null) out += Finding(p, Kind.SHADOWS_BETTER, "w bazie jest „${better.displayName}” (${ProductSource.label(better.source)}) — to lepsze źródło niż szacunek AI")
         }
