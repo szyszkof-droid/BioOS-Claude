@@ -1,0 +1,22 @@
+nr	kategoria	wypowiedz	oczekiwane_wywolanie	klucz_frazy	ilosc	jednostka
+1	plyn	Dodaj szklankę coli.	dodaj_skladnik	cola	1	szklanka
+2	jajka	Jajka M, dwie sztuki.	dodaj_skladnik	jajk	2	szt
+3	przyprawa	Dwie łyżki pieprzu.	dodaj_skladnik	pieprz	2	lyzka
+4	puszka	Sto gramów ciecierzycy z puszki.	dodaj_skladnik	ciecierzyc	100	g
+5	twarog	Dwieście gramów twarogu półtłustego.	dodaj_skladnik	twar	200	g
+6	jeszcze	Dodaj jeszcze masło, dziesięć gramów.	dodaj_skladnik	mas	10	g
+7	plyn	Szklanka mleka.	dodaj_skladnik	mlek	1	szklanka
+8	poprawka	Nie, to było mleko dwa procent.	popraw_skladnik	mlek	-	-
+9	cebula	Sto pięćdziesiąt gramów cebuli.	dodaj_skladnik	cebul	150	g
+10	usuwanie	Usuń cebulę.	usun_skladnik	cebul	-	-
+11	suma	Ile to razem?	pokaz_szkic	-	-	-
+12	rozmowa	Kochanie, gdzie są kluczyki od samochodu?	BRAK	-	-	-
+13	marka	Serek wiejski Piątnica, dwieście gramów.	dodaj_skladnik	serek	200	g
+14	marka	Kakao Deco Moreno, dziesięć gramów.	dodaj_skladnik	kakao	10	g
+15	rozmowa	Dzieci, chodźcie na obiad!	BRAK	-	-	-
+16	marka	Jogurt naturalny Bakoma, sto gramów.	dodaj_skladnik	jogurt	100	g
+17	marka	Ser Mlekovita Gouda, pięćdziesiąt gramów.	dodaj_skladnik	gouda	50	g
+18	poprawka	Poprawka: nie dwieście, tylko trzysta gramów serka.	popraw_skladnik	serek	300	g
+19	rozmowa	Zaraz wracam, odbieram telefon.	BRAK	-	-	-
+20	marka	Mleko Łaciate, jedna szklanka.	dodaj_skladnik	mlek	1	szklanka
+21	przyprawa	Dwie łyżeczki cukru.	dodaj_skladnik	cukr	2	lyzeczka

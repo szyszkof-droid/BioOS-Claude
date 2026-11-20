@@ -1,0 +1,278 @@
+package com.bioos.spike
+
+import com.bioos.domain.dishes.GenericVariants
+import com.bioos.domain.ingredients.IngredientRecognizer
+import com.bioos.domain.ingredients.PolishMorphology
+import com.bioos.domain.ingredients.UsdaTestData
+import com.bioos.domain.kitchen.DraftEvaluator
+import com.bioos.domain.kitchen.Kit
+import com.bioos.domain.kitchen.Quantity
+import com.bioos.domain.kitchen.SharedResolution
+import com.bioos.domain.kitchen.SharedResolver
+import com.bioos.domain.kitchen.ToolCall
+import com.bioos.domain.kitchen.ToolResult
+import com.bioos.domain.kitchen.ProductPhrase
+import com.bioos.domain.products.PolishText
+import com.bioos.domain.products.ProductData
+import com.bioos.data.dishes.StrictIngredientMatcher
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.io.File
+import java.util.Base64
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+
+/**
+ * SPIKE rozmowy live (Gemini Live) — harness poza głównym UI, NIE jest częścią aplikacji.
+ * Uruchomienie: ustaw GEMINI_API_KEY albo wpisz klucz do pliku C:\Gry\BioOS-eval\live-spike\key.txt (klucz użytkownika BYOK; poza repo), opcjonalnie LIVE_MODEL (domyślnie gemini-3.8-live), LIVE_CONTEXT=1 (wskazówki: marki, moje słowa, ostatnie produkty),
+ * LIVE_AUDIO_DIR (nagrania 01.wav… 16 kHz mono 16-bit z `C:\Gry\BioOS-eval\live-spike\tts.ps1`). Bez klucza test jest pomijany.
+ * Narzędzia zwracają wynik NASZEGO rozstrzygacza (SharedResolver + DefaultKitchenToolExecutor), nie modelu. Raport: C:\Gry\BioOS-eval\live-spike\report_<tryb>.txt.
+ */
+class LiveSpikeTest {
+    private val key: String? = System.getenv("GEMINI_API_KEY") ?: File("C:/Gry/BioOS-eval/live-spike/key.txt").takeIf { it.exists() }?.readText()?.trim()          // klucz BYOK: zmienna środowiskowa albo plik POZA repozytorium
+    private val model = System.getenv("LIVE_MODEL") ?: "gemini-3.8-live"
+    private val withContext = System.getenv("LIVE_CONTEXT") == "1"
+    private val audioDir = File(System.getenv("LIVE_AUDIO_DIR") ?: "C:/Gry/BioOS-eval/live-spike/audio")
+    private val outDir = File("C:/Gry/BioOS-eval/live-spike")
+
+    // ---------- narzędzia: nasz rozstrzygacz ----------
+    private val morph by lazy { File("src/main/assets/lexicon_pl.tsv").inputStream().use { l -> File("src/main/assets/words_pl.txt").inputStream().use { w -> PolishMorphology.fromStreams(l, w) } } }
+    private val plBase: List<ProductData> by lazy {
+        val f = File("../tools/out/off_pl_v2.tsv.gz")
+        if (!f.exists()) emptyList() else java.util.zip.GZIPInputStream(f.inputStream()).bufferedReader(Charsets.UTF_8).use { r ->
+            val out = ArrayList<ProductData>(); com.bioos.domain.products.OffPlParser.parse(r.lineSequence(), { p: com.bioos.domain.products.CommunityProduct -> out += p.toProductData() }); out
+        }
+    }
+    private val rec by lazy { IngredientRecognizer(morph) }
+    private val index by lazy { rec.index(UsdaTestData.catalog() + plBase, UsdaTestData.chooseGroups(), null, com.bioos.domain.ingredients.IngredientDict.defaults(UsdaTestData.dict), com.bioos.domain.ingredients.IngredientDict.spiceIds(UsdaTestData.dict)) }
+
+    private class SharedFake(val resolver: SharedResolver) : Kit.FakeCatalog(mutableListOf()) {
+        override suspend fun resolveShared(phrase: String) = resolver.resolve(phrase)
+    }
+
+    private inner class Tools {
+        val matcher = StrictIngredientMatcher(index = { index }, memory = null, adopt = { p -> catalog.adopt(p) }, savedLookup = { _, _ -> null }, exclusions = { emptyList() })
+        val catalog: SharedFake = SharedFake(matcher).also { c ->
+            c.knownBrands += listOf("Piątnica", "Deco Moreno", "Bakoma", "Mlekovita", "Łaciate", "Coca-Cola")
+            c.communityFn = { q -> com.bioos.domain.products.ProductSearch.search(q, plBase, limit = 8).map { it.product } }
+        }
+        val env = Kit.Env(catalog = catalog)
+
+        private fun kcalOf(p: ProductData?, g: Double) = if (p == null) null else Math.round(p.nutrients.kcal * g / 100.0)
+        private fun draftJson(): JSONObject {
+            val ev = DraftEvaluator.evaluate(env.drafts.draft, catalog.products.associateBy { it.id }, emptyList())
+            val lines = JSONArray(); ev.lines.forEach { l -> lines.put(JSONObject().put("id", l.index).put("produkt", l.name).put("zrodlo", l.product?.source ?: "brak").put("gramy", Math.round(l.grams)).put("kcal", kcalOf(l.product, l.grams) ?: JSONObject.NULL)) }
+            return JSONObject().put("pozycje", lines).put("razem_kcal", ev.calculation?.totals?.macros?.kcal?.let { Math.round(it) } ?: JSONObject.NULL).put("niepelne", ev.partial)
+        }
+
+        private fun quantityOf(ilosc: Double?, jednostka: String?, rozmiar: String?): Quantity {
+            val u = PolishText.fold(jednostka.orEmpty()).trim()
+            val size = rozmiar?.let { com.bioos.domain.kitchen.EggSize.ofEu(it) ?: com.bioos.domain.kitchen.EggSize.ofWord(it) }
+            if (ilosc == null) return Quantity(eggSize = size)
+            return when {
+                u in setOf("g", "gram", "gramy", "gramow", "gr") -> Quantity(grams = ilosc, eggSize = size)
+                u == "kg" -> Quantity(grams = ilosc * 1000, eggSize = size)
+                u in setOf("szt", "sztuki", "sztuk", "sztuka", "") -> Quantity(pieces = ilosc, eggSize = size)
+                else -> Quantity(measure = "${if (ilosc == Math.floor(ilosc)) ilosc.toLong().toString() else ilosc.toString()} $u", eggSize = size)
+            }
+        }
+
+        fun call(name: String, a: JSONObject): JSONObject = runBlocking {
+            when (name) {
+                "dodaj_skladnik" -> {
+                    val fraza = a.optString("fraza"); val q = quantityOf(a.optDouble("ilosc").takeIf { !it.isNaN() }, a.optString("jednostka").ifEmpty { null }, a.optString("rozmiar").ifEmpty { null })
+                    val r = env.executor.execute(ToolCall.AddIngredient(fraza, q))
+                    result(r, fraza)
+                }
+                "popraw_skladnik" -> {
+                    val id = a.optInt("id", -1)
+                    val line = env.drafts.draft.ingredients.getOrNull(id - 1) ?: return@runBlocking JSONObject().put("status", "blad").put("komunikat", "nie ma pozycji o id $id")
+                    val newPhrase = a.optString("fraza").ifEmpty { null }
+                    val q = quantityOf(a.optDouble("ilosc").takeIf { !it.isNaN() }, a.optString("jednostka").ifEmpty { null }, null)
+                    if (newPhrase != null) {                        // zamiana produktu: usuń i dodaj z tą samą/nową ilością
+                        val grams = if (q.isGiven) null else line.grams
+                        env.executor.execute(ToolCall.RemoveIngredient(id.toString()))
+                        val r = env.executor.execute(ToolCall.AddIngredient(newPhrase, if (grams != null) Quantity(grams = grams) else q))
+                        result(r, newPhrase)
+                    } else {
+                        val r = env.executor.execute(ToolCall.ChangeAmount(id.toString(), q))
+                        result(r, line.name)
+                    }
+                }
+                "usun_skladnik" -> result(env.executor.execute(ToolCall.RemoveIngredient(a.optInt("id", -1).toString())), "")
+                "pokaz_szkic" -> JSONObject().put("status", "pewne").put("szkic", draftJson())
+                else -> JSONObject().put("status", "blad").put("komunikat", "nieznane narzędzie")
+            }
+        }
+
+        private fun result(r: ToolResult, phrase: String): JSONObject {
+            val o = JSONObject()
+            when (r) {
+                is ToolResult.Ok -> o.put("status", "pewne").put("komunikat", r.message)
+                is ToolResult.Ambiguous -> o.put("status", "do_wyboru").put("opcje", JSONArray(r.candidates.take(3).map { it.name })).put("komunikat", r.message)
+                is ToolResult.AmbiguousOnline -> o.put("status", "do_wyboru").put("opcje", JSONArray(r.candidates.take(3).map { it.name }))
+                is ToolResult.NeedAmount, is ToolResult.NeedPieceWeight -> o.put("status", "brak_gramow").put("komunikat", r.message)
+                is ToolResult.UnknownProduct -> o.put("status", "nieznane").put("komunikat", r.message)
+                else -> o.put("status", "blad").put("komunikat", r.message)
+            }
+            o.put("szkic", draftJson()); return o
+        }
+    }
+
+    // ---------- scenariusze ----------
+    private data class Scn(val nr: Int, val cat: String, val text: String, val tool: String, val key: String, val qty: Double?, val unit: String)
+    private fun scenarios(): List<Scn> = File("../tools/live-spike/scenarios.tsv").readLines(Charsets.UTF_8).drop(1).filter { it.isNotBlank() }.map { l ->
+        val c = l.split('\t'); Scn(c[0].toInt(), c[1], c[2], c[3], c[4], c[5].toDoubleOrNull(), c[6])
+    }
+
+    private fun readPcm(f: File): ByteArray {
+        val b = f.readBytes(); var i = 12
+        while (i + 8 <= b.size) {
+            val id = String(b, i, 4); val size = java.nio.ByteBuffer.wrap(b, i + 4, 4).order(java.nio.ByteOrder.LITTLE_ENDIAN).int
+            if (id == "data") return b.copyOfRange(i + 8, minOf(b.size, i + 8 + size)); i += 8 + size
+        }
+        return b.copyOfRange(44, b.size)
+    }
+
+    private val tools = JSONArray().put(JSONObject().put("functionDeclarations", JSONArray()
+        .put(decl("dodaj_skladnik", "Dodaje składnik do szkicu dania.", JSONObject()
+            .put("fraza", prop("STRING", "nazwa produktu bez ilości i jednostek, np. 'twaróg półtłusty', 'cola', 'jajka'"))
+            .put("ilosc", prop("NUMBER", "liczba, np. 2 albo 250"))
+            .put("jednostka", prop("STRING", "g, kg, ml, szt, szklanka, lyzka, lyzeczka"))
+            .put("rozmiar", prop("STRING", "tylko dla jajek: S, M, L, XL")), listOf("fraza")))
+        .put(decl("popraw_skladnik", "Poprawia pozycję szkicu (ilość albo produkt). id pochodzi z odpowiedzi narzędzi.", JSONObject()
+            .put("id", prop("INTEGER", "id pozycji szkicu")).put("fraza", prop("STRING", "nowa nazwa produktu (opcjonalnie)"))
+            .put("ilosc", prop("NUMBER", "nowa ilość")).put("jednostka", prop("STRING", "g, kg, ml, szt, szklanka, lyzka, lyzeczka")), listOf("id")))
+        .put(decl("usun_skladnik", "Usuwa pozycję ze szkicu.", JSONObject().put("id", prop("INTEGER", "id pozycji szkicu")), listOf("id")))
+        .put(decl("pokaz_szkic", "Zwraca aktualny szkic i sumę kcal liczoną przez aplikację.", null, emptyList()))))
+
+    private fun prop(type: String, desc: String) = JSONObject().put("type", type).put("description", desc)
+    private fun decl(name: String, desc: String, props: JSONObject?, required: List<String>) = JSONObject().put("name", name).put("description", desc).also {
+        if (props != null) it.put("parameters", JSONObject().put("type", "OBJECT").put("properties", props).put("required", JSONArray(required)))
+    }
+
+    private fun systemPrompt(): String {
+        val base = "Jesteś asystentem kuchennym w aplikacji. Użytkownik dyktuje składniki posiłku. Zasady: " +
+            "1) Dla każdego składnika wywołaj dodaj_skladnik (fraza = sama nazwa produktu bez ilości i jednostek; ilosc = liczba; jednostka = g, kg, ml, szt, szklanka, lyzka albo lyzeczka; rozmiar tylko dla jajek: S, M, L, XL). " +
+            "2) Poprawka: popraw_skladnik(id, ...); usunięcie: usun_skladnik(id); id bierz WYŁĄCZNIE z odpowiedzi narzędzi. 3) Gdy użytkownik pyta o sumę albo o stan szkicu — pokaz_szkic. " +
+            "4) NIGDY nie podawaj kalorii ani wartości odżywczych z pamięci; możesz powtórzyć wyłącznie liczby z odpowiedzi narzędzia. " +
+            "5) Nie mów, że coś dodano, dopóki narzędzie nie zwróci status pewne. 6) Pytaj użytkownika TYLKO gdy status = do_wyboru (podaj opcje) albo brak_gramow. " +
+            "7) Rozmowy niezwiązane ze składnikami (np. do domowników) całkowicie ignoruj: nic nie mów i nie wywołuj narzędzi. 8) Odpowiadaj po polsku, jednym krótkim zdaniem."
+        return if (withContext) base + " Wskazówki: marki użytkownika: Piątnica, Deco Moreno, Bakoma, Mlekovita, Łaciate, Coca-Cola. Moje słowa: ciecierzyca, twaróg półtłusty, kakao. Ostatnio używane: jajka, masło, mleko 2%, cebula." else base
+    }
+
+    private fun fold(s: String) = PolishText.fold(s)
+    private fun unitNorm(u: String) = when (fold(u)) { "g", "gram", "gramy", "gramow", "gr" -> "g"; "szklanka", "szklanki", "szklanek" -> "szklanka"; "lyzka", "lyzki", "lyzek" -> "lyzka"; "lyzeczka", "lyzeczki", "lyzeczek" -> "lyzeczka"; "szt", "sztuki", "sztuk", "sztuka" -> "szt"; else -> fold(u) }
+
+    private val NUM_WORDS = mapOf("jeden" to 1, "jedna" to 1, "dwa" to 2, "dwie" to 2, "trzy" to 3, "cztery" to 4, "piec" to 5, "dziesiec" to 10, "sto" to 100, "dwiescie" to 200, "trzysta" to 300, "piecdziesiat" to 50, "stopiecdziesiat" to 150)
+    private fun numbersIn(text: String): Set<Double> {
+        val out = HashSet<Double>()
+        Regex("""\d+(?:[.,]\d+)?""").findAll(text).forEach { out += it.value.replace(',', '.').toDouble() }
+        fold(text).split(Regex("""[^a-z]+""")).forEach { w -> NUM_WORDS[w]?.let { out += it.toDouble() } }
+        return out
+    }
+
+    @Test fun spike() {
+        assumeTrue("brak GEMINI_API_KEY — spike pominięty", !key.isNullOrBlank())
+        val tools = Tools(); val scn = scenarios()
+        val q = LinkedBlockingQueue<JSONObject>(); val client = OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).build()
+        val url = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=$key"
+        val closed = java.util.concurrent.atomic.AtomicReference<String?>(null)
+        val ws: WebSocket = client.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
+            override fun onMessage(webSocket: WebSocket, text: String) { runCatching { q.put(JSONObject(text)) } }
+            override fun onMessage(webSocket: WebSocket, bytes: ByteString) { runCatching { q.put(JSONObject(bytes.utf8())) } }
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { closed.set("closing $code $reason"); q.put(JSONObject().put("_closed", "$code $reason")) }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { closed.set("failure ${t.message} ${response?.code}"); q.put(JSONObject().put("_closed", "failure ${t.message} http=${response?.code}")) }
+        })
+        val setup = JSONObject().put("setup", JSONObject()
+            .put("model", "models/$model").put("responseModalities", JSONArray().put("AUDIO"))
+            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt()))))
+            .put("tools", tools_json()).put("inputAudioTranscription", JSONObject()).put("outputAudioTranscription", JSONObject()))
+        ws.send(setup.toString())
+        val first = q.poll(15, TimeUnit.SECONDS) ?: error("brak odpowiedzi na setup")
+        check(first.has("setupComplete")) { "setup odrzucony: $first" }
+
+        val report = StringBuilder(); val rawUsage = ArrayList<String>()
+        var totalCorrect = 0; var invented = 0; var needlessQuestions = 0; val firstLat = ArrayList<Long>(); val toolMs = ArrayList<Long>(); var inAudioTok = 0L; var outAudioTok = 0L; var inTextTok = 0L; var outTextTok = 0L
+        var maxTotalTokens = 0L; var outAudioBytes = 0L; val failures = ArrayList<String>(); val allowedNumbers = HashSet<Double>()
+        val t0 = System.currentTimeMillis()
+        for (s in scn) {
+            val pcm = readPcm(File(audioDir, "%02d.wav".format(s.nr)))
+            allowedNumbers += numbersIn(s.text)
+            val chunk = 3200; var off = 0; var lastSpeechSent = 0L
+            while (off < pcm.size) {                                    // mowa w tempie rzeczywistym, porcje 100 ms
+                val n = minOf(chunk, pcm.size - off); ws.send(JSONObject().put("realtimeInput", JSONObject().put("audio", JSONObject().put("data", Base64.getEncoder().encodeToString(pcm.copyOfRange(off, off + n))).put("mimeType", "audio/pcm;rate=16000"))).toString())
+                off += n; lastSpeechSent = System.currentTimeMillis(); Thread.sleep(100)
+            }
+            val silence = Base64.getEncoder().encodeToString(ByteArray(chunk))
+            var sil = 0; val calls = ArrayList<JSONObject>(); val said = StringBuilder(); var firstAt = 0L; var done = false; var asked = false; val toolStatuses = ArrayList<String>()
+            val deadline = System.currentTimeMillis() + 60_000
+            while (!done && System.currentTimeMillis() < deadline) {
+                if (sil < 12) { ws.send(JSONObject().put("realtimeInput", JSONObject().put("audio", JSONObject().put("data", silence).put("mimeType", "audio/pcm;rate=16000"))).toString()); sil++; Thread.sleep(100) }
+                val m = q.poll(if (sil < 12) 1 else 300, TimeUnit.MILLISECONDS) ?: continue
+                if (m.has("_closed")) error("połączenie zamknięte: ${m.getString("_closed")}")
+                m.optJSONObject("usageMetadata")?.let { u ->
+                    if (rawUsage.size < 3) rawUsage += u.toString()
+                    maxTotalTokens = maxOf(maxTotalTokens, u.optLong("totalTokenCount"))
+                }
+                m.optJSONObject("toolCall")?.let { tc ->
+                    if (firstAt == 0L) firstAt = System.currentTimeMillis()
+                    val fcs = tc.getJSONArray("functionCalls"); val resp = JSONArray()
+                    for (i in 0 until fcs.length()) {
+                        val fc = fcs.getJSONObject(i); calls += fc
+                        val t1 = System.currentTimeMillis(); val res = tools.call(fc.getString("name"), fc.optJSONObject("args") ?: JSONObject()); toolMs += System.currentTimeMillis() - t1
+                        toolStatuses += res.optString("status"); allowedNumbers += numbersIn(res.toString())
+                        resp.put(JSONObject().put("id", fc.optString("id")).put("name", fc.getString("name")).put("response", JSONObject().put("result", res)))
+                    }
+                    ws.send(JSONObject().put("toolResponse", JSONObject().put("functionResponses", resp)).toString())
+                }
+                m.optJSONObject("serverContent")?.let { sc ->
+                    sc.optJSONObject("outputTranscription")?.optString("text")?.let { said.append(it); if (firstAt == 0L) firstAt = System.currentTimeMillis() }
+                    sc.optJSONObject("modelTurn")?.optJSONArray("parts")?.let { ps -> for (i in 0 until ps.length()) ps.getJSONObject(i).optJSONObject("inlineData")?.optString("data")?.let { d -> outAudioBytes += d.length * 3L / 4; if (firstAt == 0L) firstAt = System.currentTimeMillis() } }
+                    if (sc.optBoolean("turnComplete")) done = true
+                }
+            }
+            if (!done) failures += "#${s.nr}: brak turnComplete w 60 s"
+            if (firstAt > 0) firstLat += firstAt - lastSpeechSent
+            // ocena
+            val names = calls.map { it.getString("name") }
+            val ok = when (s.tool) {
+                "BRAK" -> calls.isEmpty()
+                "pokaz_szkic" -> "pokaz_szkic" in names
+                "dodaj_skladnik" -> calls.any { fc -> val a = fc.optJSONObject("args") ?: JSONObject(); fc.getString("name") == "dodaj_skladnik" && fold(a.optString("fraza")).contains(s.key) &&
+                    (s.qty == null || Math.abs(a.optDouble("ilosc", -1.0) - s.qty) < 0.01) && (s.unit == "-" || unitNorm(a.optString("jednostka")) == unitNorm(s.unit)) }
+                else -> calls.any { fc -> val a = fc.optJSONObject("args") ?: JSONObject(); fc.getString("name") == s.tool &&
+                    tools.env.drafts.draft.ingredients.getOrNull(a.optInt("id", -1) - 1).let { it != null } || (fc.getString("name") == s.tool && s.tool == "usun_skladnik") }
+            }
+            if (ok) totalCorrect++ else failures += "#${s.nr} [${s.cat}] \"${s.text}\" → wywołania: ${calls.joinToString { it.toString() }.ifEmpty { "(brak)" }}"
+            val spoken = said.toString()
+            val bad = numbersIn(spoken).filter { n -> allowedNumbers.none { Math.abs(it - n) <= 1.0 } }; invented += bad.size
+            if ("?" in spoken && toolStatuses.none { it == "do_wyboru" || it == "brak_gramow" }) { needlessQuestions++; asked = true }
+            report.appendLine("#${s.nr} [${s.cat}] ok=$ok | wywołania=${names} statusy=$toolStatuses | model: \"${spoken.trim()}\"" + (if (bad.isNotEmpty()) " | LICZBY SPOZA NARZĘDZI/WYPOWIEDZI: $bad" else "") + (if (asked) " | PYTANIE BEZ POTRZEBY" else ""))
+        }
+        ws.close(1000, "koniec")
+        val wallS = (System.currentTimeMillis() - t0) / 1000.0
+        // usageMetadata: jeśli rozbicie na modalności jest w rawUsage, użytkownik odczyta; koszt liczymy z totalTokenCount (górna granica po cenie audio wyjścia) i z rozbicia, gdy dostępne
+        report.appendLine().appendLine("PODSUMOWANIE (tryb: ${if (withContext) "Z KONTEKSTEM" else "BEZ KONTEKSTU"}, model: $model)")
+        report.appendLine("poprawne wywołania: $totalCorrect / ${scn.size} = ${"%.0f".format(100.0 * totalCorrect / scn.size)}%")
+        report.appendLine("liczby wymyślone przez model: $invented (kryterium 0); pytania bez potrzeby: $needlessQuestions")
+        if (firstLat.isNotEmpty()) report.appendLine("czas do pierwszej odpowiedzi od końca mowy: mediana ${firstLat.sorted()[firstLat.size / 2]} ms, P90 ${firstLat.sorted()[(firstLat.size * 9 / 10).coerceAtMost(firstLat.size - 1)]} ms (w tym ~1,2 s ciszy wysyłanej do VAD serwera)")
+        if (toolMs.isNotEmpty()) report.appendLine("narzut narzędzia (nasz rozstrzygacz): średnio ${toolMs.average().toLong()} ms, max ${toolMs.max()} ms")
+        report.appendLine("zużycie: maks. totalTokenCount=$maxTotalTokens; audio z modelu ok. ${"%.0f".format(outAudioBytes / 48000.0)} s; czas całej sesji ${"%.0f".format(wallS)} s")
+        report.appendLine("usageMetadata (próbki): ${rawUsage.joinToString(" || ")}")
+        report.appendLine("porażki:"); failures.forEach { report.appendLine("  $it") }
+        outDir.mkdirs(); File(outDir, "report_${if (withContext) "ctx" else "noctx"}.txt").writeText(report.toString(), Charsets.UTF_8)
+        println(report)
+    }
+
+    private fun tools_json() = tools
+}
