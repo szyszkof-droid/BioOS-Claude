@@ -4,6 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -206,7 +208,7 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
                     ui.scanPrompt?.let { p -> ScanPromptCard(p, c, scope, navigate) }
                     RawResponseSection(ui, c)
                 }
-                Box(Modifier.onGloballyPositioned { draftTopPx = it.positionInParent().y.toInt() }) { DraftPanel(ui, c, scope, navigate, onChangeProduct = { l -> pickLine = l.index; pickName = l.name; pickQuery = ""; picker.open(l.name, "") }) }
+                Box(Modifier.onGloballyPositioned { draftTopPx = it.positionInParent().y.toInt() }) { DraftPanel(ui, c, scope, navigate, editingLine = pickLine, onChangeProduct = { l -> pickLine = l.index; pickName = l.name; pickQuery = ""; picker.open(l.name, "") }) }
             }
         }
 
@@ -470,7 +472,7 @@ private fun RawResponseSection(ui: ChatUiState, c: KitchenChatController) {
 }
 
 @Composable
-private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx.coroutines.CoroutineScope, navigate: (String) -> Unit, onChangeProduct: (com.bioos.domain.kitchen.DraftLine) -> Unit) {
+private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx.coroutines.CoroutineScope, navigate: (String) -> Unit, editingLine: Int = -1, onChangeProduct: (com.bioos.domain.kitchen.DraftLine) -> Unit) {
     Card(Modifier.fillMaxWidth().padding(8.dp)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -482,8 +484,14 @@ private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx
                 Text("Szkic jest pusty — napisz, co dodajesz.", style = MaterialTheme.typography.bodySmall)
             } else {
                 ev.lines.forEach { l ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    // „Zmień produkt”: edytowana linia ma ramkę i etykietę, pozostałe są przygaszone
+                    val editing = editingLine == l.index
+                    Row(
+                        Modifier.then(if (editing) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium).padding(6.dp) else if (editingLine >= 0) Modifier.alpha(0.45f) else Modifier),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Column(Modifier.weight(1f)) {
+                            if (editing) Text("Edytujesz: ${l.product?.displayName ?: l.name}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                             Text("${l.index}. ${l.product?.displayName ?: l.name} — ${fmt(l.grams)} g", style = MaterialTheme.typography.bodyMedium)
                             if (l.product != null) Text(com.bioos.domain.micro.MicroProfile.summary(l.product), style = MaterialTheme.typography.labelSmall, color = if (com.bioos.domain.micro.MicroProfile.aiCount(l.product) > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                             if (l.product != null) com.bioos.domain.products.UsdaSourceInfo.text(l.product)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }

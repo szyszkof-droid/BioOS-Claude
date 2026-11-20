@@ -2,6 +2,8 @@ package com.bioos.ui.dishes
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -65,7 +67,7 @@ import kotlinx.coroutines.launch
 class DishUiDeps(
     val library: DishLibraryService, val dishService: DishService, val products: ProductRepository, val importService: RecipeImportService,
     val recipeKitchen: com.bioos.data.dishes.RecipeKitchenService,
-    val recipes: com.bioos.data.dishes.RecipeService, val catalog: com.bioos.domain.kitchen.ProductCatalog, val config: com.bioos.core.config.ConfigRepository, val linkImport: com.bioos.data.dishes.RecipeLinkService, val shared: kotlinx.coroutines.flow.MutableStateFlow<String?>, val openKitchen: (Long) -> Unit
+    val recipes: com.bioos.data.dishes.RecipeService, val catalog: com.bioos.domain.kitchen.ProductCatalog, val configProvider: () -> com.bioos.core.config.ConfigRepository, val linkImport: com.bioos.data.dishes.RecipeLinkService, val shared: kotlinx.coroutines.flow.MutableStateFlow<String?>, val openKitchen: (Long) -> Unit
 )
 
 /** Jedna lista „Moje dania” (danie z krokami = przepis; filtr „z krokami”). Import z tekstu i z linku zapisuje się jako danie z krokami. */
@@ -353,6 +355,8 @@ internal fun LinkRecipeScreen(deps: DishUiDeps, initial: String, onDraft: (Recip
     }
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Importuj przepis z linku", style = MaterialTheme.typography.titleLarge)
+        // treść przewijana (karta „Wyślij tekst do AI” zawsze osiągalna, także z klawiaturą); przyciski „Pobierz” i „Wstecz” zostają przypięte u dołu
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             "Pobieram jedną stronę, tylko po kliknięciu (https, do ok. 2 MB). Jeśli strona ma dane przepisu (schema.org), układam je w kodzie — nic nie idzie do AI. " +
                 "W przeciwnym razie zapytam, czy wysłać tekst strony do dostawcy AI. Instagram, TikTok i Facebook wymagają logowania — tam wklej opis albo tekst przepisu.",
@@ -372,7 +376,7 @@ internal fun LinkRecipeScreen(deps: DishUiDeps, initial: String, onDraft: (Recip
                 }
             }
         }
-        Spacer(Modifier.weight(1f))
+        }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, maxLines = 6) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Button(enabled = !busy && input.isNotBlank(), modifier = Modifier.heightIn(min = 48.dp).weight(1f), onClick = {

@@ -155,7 +155,7 @@ data class RecipeFormState(
                 )
             },
             source = d.recipe.source.orEmpty(), original = d.recipe.originalText.orEmpty(), warnings = d.recipe.warnings, rejected = d.rejected.map { it.message },
-            banner = (if (d.via.isNotEmpty()) d.via + " " else "") + "Szkic do poprawki — sprawdź składniki i gramatury. Niczego jeszcze nie zapisano."
+            banner = (if (d.via.isNotEmpty()) d.via + " " else "") + "Szkic importu jest zapisany na liście przepisów — sprawdź składniki i gramatury, a potem kliknij „Zapisz”."
         )
 
         private fun fmt(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(java.util.Locale.US, v)
@@ -294,7 +294,7 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
         return
     }
     photos?.let { start ->
-        com.bioos.ui.products.LabelPhotosScreen(deps.products, deps.config, start, onSaved = { id -> scope.launch { deps.products.get(id)?.let { applyPick(it) } } }) { msg -> photos = null; msg?.let { error = it } }
+        com.bioos.ui.products.LabelPhotosScreen(deps.products, deps.configProvider(), start, onSaved = { id -> scope.launch { deps.products.get(id)?.let { applyPick(it) } } }) { msg -> photos = null; msg?.let { error = it } }
         return
     }
     Box(Modifier.fillMaxSize()) {

@@ -91,14 +91,16 @@ fun ProductPickerBar(
         dismissButton = { TextButton(onClick = { scope.launch { controller.confirmOnline(false) } }) { Text("Nie teraz") } }
     )
 
+    // wysokość paska ≤ 35% ekranu: przy otwartej klawiaturze zostaje miejsce na pole wiadomości pod nim (Kuchnia) i pasek nie wjeżdża pod pasek statusu; lista wyników się kurczy, pole i ikony zostają
+    val maxBarHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.35f).dp
     Surface(modifier.fillMaxWidth().imePadding(), tonalElevation = 6.dp, shadowElevation = 8.dp, border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary)) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.heightIn(max = maxBarHeight).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Edytujesz: ${ui.targetLabel}", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, maxLines = 2)
                 IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.Close, contentDescription = "Zamknij wybór produktu") }
             }
             // lista wyników tuż nad paskiem pola
-            if (ui.hits.isNotEmpty()) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 260.dp)) {
+            if (ui.hits.isNotEmpty()) LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
                 items(ui.hits, key = { (it.product.barcode ?: "") + "|" + it.product.id + "|" + it.product.name + "|" + it.product.brand }) { h ->
                     HitRow(h) { scope.launch { controller.pick(h)?.let { onPicked(it) } } }
                 }

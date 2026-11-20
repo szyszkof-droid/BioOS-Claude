@@ -39,7 +39,7 @@ data class NavItem(val title: String, val icon: ImageVector)
 fun BioBottomBar(items: List<NavItem>, selected: Int, onSelect: (Int) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (usesScrollableBar(maxWidth, items.size)) {
-            ScrollableBar(items, selected, onSelect)
+            ScrollableBar(items, selected, onSelect, itemWidth = scrollItemWidth(maxWidth))
         } else {
             NavigationBar {
                 items.forEachIndexed { i, item ->
@@ -56,18 +56,21 @@ fun BioBottomBar(items: List<NavItem>, selected: Int, onSelect: (Int) -> Unit) {
 
 val MIN_ITEM_WIDTH: Dp = 64.dp
 val SCROLL_ITEM_WIDTH: Dp = 76.dp
+/** Widocznych zakładek ≈ 4,5: ostatnia jest widocznie ucięta w połowie, więc nie wygląda to na błąd, tylko na przewijany pasek. */
+const val VISIBLE_SCROLL_ITEMS = 4.5f
+fun scrollItemWidth(totalWidth: Dp): Dp = (totalWidth / VISIBLE_SCROLL_ITEMS).coerceAtLeast(MIN_ITEM_WIDTH)
 
 /** Czy zwykły pasek by się nie zmieścił (czysta funkcja, żeby dało się ją sprawdzić testem). */
 fun usesScrollableBar(totalWidth: Dp, itemCount: Int): Boolean = itemCount > 0 && totalWidth / itemCount < MIN_ITEM_WIDTH
 
 @Composable
-private fun ScrollableBar(items: List<NavItem>, selected: Int, onSelect: (Int) -> Unit) {
+private fun ScrollableBar(items: List<NavItem>, selected: Int, onSelect: (Int) -> Unit, itemWidth: Dp) {
     Surface(tonalElevation = 3.dp, color = MaterialTheme.colorScheme.surface) {
         Row(Modifier.windowInsetsPadding(WindowInsets.navigationBars).horizontalScroll(rememberScrollState())) {
             items.forEachIndexed { i, item ->
                 val on = selected == i
                 Column(
-                    modifier = Modifier.width(SCROLL_ITEM_WIDTH).heightIn(min = 64.dp)
+                    modifier = Modifier.width(itemWidth).heightIn(min = 64.dp)
                         .selectable(selected = on, role = Role.Tab, onClick = { onSelect(i) })
                         .padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
