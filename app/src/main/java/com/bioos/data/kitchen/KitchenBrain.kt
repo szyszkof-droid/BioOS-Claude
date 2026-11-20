@@ -340,6 +340,8 @@ class KitchenBrain(
         val rest = shown.filterNot { it in missing || it in added }
         val blockLines = buildList {
             AddSummary.of(added.map { (it.result as ToolResult.Ok).origin!! })?.let { add("• $it") }
+            // jawny wpis domyślny przyprawy („pieprz” = czarny) i inne założenia z „!” w komunikacie dodania muszą być widoczne
+            added.mapNotNull { Regex("""(Domyślny wybór przyprawy:[^!]*!|Ilość:[^!]*!|Rozmiar jaja[^!]*!)""").find(it.message)?.value }.forEach { add("• $it") }
             rest.forEach { add("• ${it.message}") }
             if (missing.isNotEmpty()) {
                 val checked = missing.map { it.result as ToolResult.UnknownProduct }.firstOrNull { it.checked.isNotEmpty() }?.checked.orEmpty()

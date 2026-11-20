@@ -64,4 +64,13 @@ class NoSilentIgnoreTest {
         assertEquals(100.0, byName.getValue("Jajka").grams, 1e-9)
         assertEquals(260.0, byName.getValue("Cola").grams, 0.5)
     }
+
+    @Test fun `zalozenia z wykrzyknikiem sa widoczne w komunikacie dodania`() = runBlocking {
+        val f = Fixture(); val c = f.controller()
+        f.llm.reply("""{"reply":"","actions":[{"tool":"dodaj_skladnik","args":{"produkt":"cola","miara":"1 szklanka"}}],"ignored":[]}""")
+        f.llm.reply("Zapisane.")
+        c.send("szklanka coli"); c.join()
+        val text = c.state.value.messages.last().text
+        assertTrue(text, text.contains("założenie") && text.contains("!"))
+    }
 }
