@@ -95,6 +95,7 @@ class StateAndPropertyTest {
         for (a in aliases) {
             val i = 2 + rnd.nextInt(a.length - 4); val typo = a.removeRange(i, i + 1)                         // usunięcie jednej litery w środku słowa
             if (morph.known(typo) || typo.lowercase() == a.lowercase()) continue                              // typo będące prawdziwym słowem to nie literówka
+            val rn = IngredientRecognizer(morph); if (rn.normalize(typo, true) == rn.normalize(a, true)) continue   // po normalizacji (np. angielska liczba mnoga „imps” → „imp”) to ta sama forma, nie literówka
             tested++
             val x = d(typo); if (x is Decision.Sure) bad += "$a → '$typo' → ${describe(x)}"
         }

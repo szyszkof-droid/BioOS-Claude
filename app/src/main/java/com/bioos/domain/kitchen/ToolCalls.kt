@@ -5,8 +5,16 @@ import com.bioos.domain.products.PolishText
 import org.json.JSONObject
 
 /** Ilość składnika: gramy albo sztuki (sztuki przelicza kod z wagi sztuki zapisanej przy produkcie — model niczego nie przelicza). */
-data class Quantity(val grams: Double? = null, val pieces: Double? = null) {
-    val isGiven: Boolean get() = grams != null || pieces != null
+data class Quantity(
+    val grams: Double? = null, val pieces: Double? = null,
+    /** Ilość „jak powiedziano”, gdy nie w gramach ani sztukach („1 szklanka”, „2 łyżki”, „250 ml”) — gramy liczy KOD ([MeasureResolver]). */
+    val measure: String? = null,
+    /** Rozmiar jaja (S/M/L/XL albo small/large…) — waga sztuki z danych USDA ([EggSize]). */
+    val eggSize: EggSize? = null,
+    /** Jednostka bez liczby („łyżki pieprzu”): nie jest ilością, aplikacja pyta o liczbę. */
+    val unitOnly: String? = null
+) {
+    val isGiven: Boolean get() = grams != null || pieces != null || measure != null
 }
 
 /** Polecenie od modelu (albo, później, od silnika głosowego z natywnym wywoływaniem narzędzi). */
@@ -50,7 +58,7 @@ data class ToolSpec(val name: String, val description: String, val params: Strin
 object ToolSpecs {
     val ALL: List<ToolSpec> = listOf(
         ToolSpec("szukaj_produktu", "Szuka produktu w bazie użytkownika (bez liczb odżywczych).", "zapytanie"),
-        ToolSpec("dodaj_skladnik", "Dodaje składnik do szkicu dania. Podaj gramy ALBO sztuki.", "produkt, gramy?, sztuki?"),
+        ToolSpec("dodaj_skladnik", "Dodaje składnik do szkicu dania. Podaj gramy ALBO sztuki ALBO miarę (tekst dokładnie jak powiedział użytkownik: „1 szklanka”, „2 łyżki”, „250 ml”) — przeliczy aplikacja.", "produkt, gramy?, sztuki?, miara?, rozmiar? (jajka: S/M/L/XL)"),
         ToolSpec("usun_skladnik", "Usuwa składnik ze szkicu (nazwa albo numer z listy).", "skladnik"),
         ToolSpec("zmien_ilosc", "Zmienia ilość składnika w szkicu.", "skladnik, gramy?, sztuki?"),
         ToolSpec("podmien_skladnik", "Symuluje zamianę składnika i zwraca różnicę liczoną przez aplikację; zastosuj=true tylko gdy użytkownik zdecydował.", "skladnik, nowy_produkt, gramy?, sztuki?, zastosuj?"),
@@ -82,7 +90,7 @@ object ToolCallParser {
             }
         }
         fun bool(k: String): Boolean = a.keys().asSequence().firstOrNull { norm(it) == k }?.let { a.optBoolean(it, false) } ?: false
-        fun qty() = Quantity(num("gramy", "gram", "g"), num("sztuki", "sztuk", "ilosc_sztuk"))
+        fun qty() = Quantity(num("gramy", "gram", "g"), num("sztuki", "sztuk", "ilosc_sztuk"), measure = str("miara", "ilosc", "ilosc_tekst"), eggSize = str("rozmiar")?.let { EggSize.ofEu(it) ?: EggSize.ofWord(it) })
         fun bad(reason: String) = ParsedCall.Invalid(rawName, reason)
 
         return when (name) {

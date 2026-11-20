@@ -61,14 +61,14 @@ antrykot|rostbef	ribeye|ribeye steak|rib eye steak	beef rib eye small end separa
 udziec wołowy|wołowina gulaszowa|wołowina	stew beef|beef round	beef round top round separable lean only trimmed 0 fat choice raw	Beef Products
 łopatka wołowa|karkówka wołowa	chuck roast|beef chuck|chuck steak	beef chuck arm pot roast separable lean and fat trimmed fat choice raw	Beef Products
 mostek wołowy	beef brisket|brisket	beef brisket flat half separable lean and fat trimmed 1/8 fat choice raw	Beef Products
-żeberka wołowe	beef short ribs|short ribs	beef short ribs separable lean only trimmed 0 fat choice raw	Beef Products
+żeberka wołowe	beef short ribs|short ribs	-	U:169439
 schab|schab wieprzowy|schab surowy	pork loin	pork fresh loin whole separable lean and fat raw	Pork Products
 karkówka|karczek|karkówka wieprzowa	pork shoulder|pork neck|pork butt	pork fresh shoulder whole separable lean and fat raw	Pork Products
 szynka wieprzowa|szynka surowa|udziec wieprzowy	pork leg|fresh ham	pork fresh leg ham whole separable lean and fat raw	Pork Products
 polędwiczka wieprzowa|polędwiczki	pork tenderloin	pork fresh tenderloin separable lean and fat raw	Pork Products
 mięso mielone wieprzowe|wieprzowina mielona|mielona wieprzowina	ground pork	pork ground raw	Pork Products
 żeberka wieprzowe|żeberka	pork ribs|spareribs|spare ribs	pork fresh spareribs separable lean and fat raw	Pork Products
-boczek surowy|boczek wieprzowy	pork belly	pork fresh belly raw	Pork Products
+boczek surowy|boczek świeży	pork belly|raw pork belly	pork fresh belly raw	Pork Products
 ?boczek wędzony|bekon|boczek	bacon|smoked bacon	pork cured bacon unprepared	Pork Products
 ?boczek wędzony|bekon|boczek	bacon|smoked bacon	pork cured bacon pre-sliced cooked pan-fried	Pork Products
 szynka gotowana|szynka	cooked ham|ham|deli ham	ham sliced regular	Sausages and Luncheon Meats
@@ -229,7 +229,7 @@ mąka żytnia	rye flour	rye	M:05.027
 mąka kukurydziana	corn flour|cornmeal	cornmeal whole-grain yellow	Cereal Grains and Pasta
 skrobia kukurydziana|mąka kukurydziana skrobia	cornstarch|corn starch	cornstarch	Cereal Grains and Pasta
 mąka ryżowa	rice flour	rice flour white	Cereal Grains and Pasta
-mąka migdałowa	almond flour|almond meal	nuts almonds	Nut and Seed Products
+mąka migdałowa	almond flour|almond meal	-	M:05.420
 mąka gryczana	buckwheat flour	buckwheat flour whole-groat	Cereal Grains and Pasta
 ryż biały|ryż|ryż długoziarnisty|ryż jaśminowy|ryż basmati	white rice|rice|long grain rice|jasmine rice|basmati rice|uncooked rice	rice white long-grain regular raw enriched	Cereal Grains and Pasta
 ryż brązowy|ryż pełnoziarnisty	brown rice	rice brown long-grain raw	Cereal Grains and Pasta
@@ -380,8 +380,8 @@ musztarda|musztarda sarepska|musztarda dijon	mustard|dijon mustard|yellow mustar
 nasiona gorczycy|gorczyca	mustard seeds	spices mustard seed ground	Spices and Herbs
 proszek do pieczenia	baking powder	leavening agents baking powder double-acting sodium aluminum sulfate	Baked Products
 soda oczyszczona|soda	baking soda|bicarbonate of soda	leavening agents baking soda	Baked Products
-drożdże świeże|drożdże	fresh yeast|yeast|compressed yeast	leavening agents yeast baker's compressed	Baked Products
-drożdże suszone|drożdże instant	active dry yeast|dry yeast|instant yeast	leavening agents yeast baker's active dry	Baked Products
+drożdże świeże|drożdże prasowane	fresh yeast|compressed yeast	leavening agents yeast baker's compressed	Baked Products
+drożdże suszone|drożdże instant|drożdże suche	active dry yeast|dry yeast|instant yeast	leavening agents yeast baker's active dry	Baked Products
 ocet|ocet spirytusowy|ocet jabłkowy|ocet winny	vinegar|white vinegar|apple cider vinegar|wine vinegar|red wine vinegar	vinegar distilled	Spices and Herbs
 ocet balsamiczny	balsamic vinegar	vinegar balsamic	Spices and Herbs
 ketchup|keczup	ketchup|catsup|tomato ketchup	catsup	Vegetables and Vegetable Products
@@ -449,3 +449,7 @@ zielona soczewica|soczewica zielona	dry green lentils|green lentils	-	M:06.104
 gałązka rozmarynu|gałązki rozmarynu	rosemary sprigs|fresh rosemary sprigs	-	U:173473
 liście bazylii|liść bazylii|listki bazylii	basil leaves|fresh basil leaves	-	U:172232
 ekstrakt z wanilii|ekstrakt waniliowy z wanilii	vanilla extract	-	U:173471
+?drożdże	yeast|bakers yeast	-	U:175042
+?drożdże	yeast|bakers yeast	-	U:175043
+?boczek wieprzowy	pork belly|pork bacon	-	U:167812
+?boczek wieprzowy	pork belly|pork bacon	-	U:168277

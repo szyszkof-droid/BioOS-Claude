@@ -127,7 +127,7 @@ class ToolLoopAndSearchTest {
         assertEquals("Jasne.", brain.send(id, "a?").assistantText)
         w.llm.reply("{\"reply\":\"Jasne.\",\"actions\":[],\"ignored\":[\"umyłeś łazienkę?\"]}")
         val t = brain.send(id, "b").assistantText
-        assertTrue(t, t.contains("Z aplikacji:") && t.contains("Zignorowane: „umyłeś łazienkę?”") && !t.contains("nic"))
+        assertTrue(t, t.contains("Z aplikacji:") && t.contains("Pominięte (to nie jest składnik z ilością — rozmowa/komentarz): „umyłeś łazienkę?”") && !t.contains("nic"))
     }
 
     @Test fun `wyszukiwanie samo nie tworzy bloku z aplikacji - wynik pokazuje lista`() = runBlocking {

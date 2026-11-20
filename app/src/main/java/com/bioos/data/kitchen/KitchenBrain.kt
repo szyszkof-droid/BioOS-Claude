@@ -16,6 +16,7 @@ import com.bioos.domain.kitchen.Quantity
 import com.bioos.domain.kitchen.KitchenReplyParser
 import com.bioos.domain.kitchen.KitchenSummary
 import com.bioos.domain.kitchen.KitchenToolExecutor
+import com.bioos.domain.kitchen.IgnoredGuard
 import com.bioos.domain.kitchen.ModelReply
 import com.bioos.domain.kitchen.NumberGuard
 import com.bioos.domain.kitchen.ParsedCall
@@ -236,6 +237,12 @@ class KitchenBrain(
             if (synthesized.isNotEmpty()) parsed = ReplyParse.Ok(parsed.reply.copy(reply = "", calls = synthesized.map { ParsedCall.Ok(it) }))
         }
 
+        // nic nie jest ignorowane po cichu: fragmenty „zignorowane” przez model, które są składnikiem z ilością/miarą, wracają jako polecenia dodania
+        (parsed as? ReplyParse.Ok)?.let { ok ->
+            val g = IgnoredGuard.reclassify(ok.reply.ignored)
+            if (g.recovered.isNotEmpty() || g.ignored.size != ok.reply.ignored.size)
+                parsed = ReplyParse.Ok(ok.reply.copy(calls = ok.reply.calls + g.recovered.map { ParsedCall.Ok(it) }, ignored = g.ignored))
+        }
         val usedFallback = parsed !is ReplyParse.Ok
         val reply: ModelReply = when (parsed) {
             is ReplyParse.Ok -> parsed.reply
@@ -346,7 +353,7 @@ class KitchenBrain(
                 if (isNotEmpty()) appendLine()
                 appendLine("Z aplikacji:")
                 blockLines.forEach { appendLine(it) }
-                if (ignored.isNotEmpty()) append("Zignorowane: " + ignored.joinToString("; ") { "„$it”" })
+                if (ignored.isNotEmpty()) append("Pominięte (to nie jest składnik z ilością — rozmowa/komentarz): " + ignored.joinToString("; ") { "„$it”" })
             }
         }.trimEnd()
     }

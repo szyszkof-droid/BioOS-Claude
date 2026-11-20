@@ -86,7 +86,7 @@ class KitchenBrainTest {
         val draft = w.draft(id)
         assertEquals(listOf(4L to 200.0, 6L to 10.0, 7L to 100.0), draft.ingredients.map { it.productId to it.grams }) // jajek jeszcze nie ma
         assertTrue(draft.ingredients.none { it.name.contains("łazienk", ignoreCase = true) })
-        assertTrue(r.assistantText, "Zignorowane: „Umyłeś już łazienkę?”" in r.assistantText)
+        assertTrue(r.assistantText, "Pominięte (to nie jest składnik z ilością — rozmowa/komentarz): „Umyłeś już łazienkę?”" in r.assistantText)
         assertTrue(r.assistantText, "Dodano 3 składniki (3 z bazy)" in r.assistantText)
         assertTrue(r.assistantText, "Ile gramów waży jedna sztuka" in r.assistantText)
         assertTrue(w.writer.meals.isEmpty() && w.writer.dishes.isEmpty())

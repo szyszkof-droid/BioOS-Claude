@@ -1,0 +1,36 @@
+package com.bioos.domain.kitchen
+
+import com.bioos.domain.dishes.QuantityParser
+
+/** Wynik kontroli listy „zignorowane” od modelu: fragmenty, które wyglądają na składnik z ilością, wracają jako polecenia; reszta zostaje z powodem. */
+data class IgnoredSplit(val recovered: List<ToolCall.AddIngredient>, val ignored: List<String>)
+
+/**
+ * ZASADA: żaden element wypowiedzi nie jest ignorowany bez widocznego powodu. „Zignorowane” mogą być tylko fragmenty, które nie są składnikiem z ilością
+ * (rozmowa, komentarz). Fragment z liczbą/jednostką i nazwą („szklanka coli”, „jajka M 2 szt”) wraca jako polecenie dodania — resztę (gęstość, waga sztuki, brak danych → „do uzupełnienia”) robi wykonawca.
+ */
+object IgnoredGuard {
+    private val QUESTION = Regex("""\?\s*$""")
+
+    fun reclassify(ignored: List<String>): IgnoredSplit {
+        val recovered = ArrayList<ToolCall.AddIngredient>(); val kept = ArrayList<String>()
+        for (f in ignored) {
+            val text = f.trim()
+            if (text.isEmpty()) continue
+            val s = ProductPhrase.split(text)
+            val q = QuantityParser.parse(text)
+            // składnik = jest nazwa ORAZ ilość (liczba+jednostka, sztuki) albo sama jednostka miary; pytania i zdania z dużą liczbą słów to rozmowa
+            val looksLikeIngredient = !QUESTION.containsMatchIn(text) && s.name.isNotEmpty() && s.name.split(' ').size <= 5 &&
+                (q.hasAmount || s.measure != null || s.unitOnly != null)
+            if (!looksLikeIngredient) { kept += text; continue }
+            val quantity = when {
+                q.grams != null -> Quantity(grams = q.grams, eggSize = s.eggSize)
+                q.pieces != null && q.house == null && q.ml == null -> Quantity(pieces = q.pieces, eggSize = s.eggSize)
+                s.measure != null -> Quantity(measure = s.measure, eggSize = s.eggSize)
+                else -> Quantity(eggSize = s.eggSize, unitOnly = s.unitOnly)
+            }
+            recovered += ToolCall.AddIngredient(s.name, quantity)
+        }
+        return IgnoredSplit(recovered, kept)
+    }
+}

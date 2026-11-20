@@ -58,14 +58,14 @@ M:01.263	mascarpone	mascarpone|mascarpone cheese	Cheese, Mascarpone	Matvaretabel
 171758	udziec wołowy|wołowina gulaszowa|wołowina	stew beef|beef round	Beef, round, top round steak, boneless, separable lean only, trimmed to 0" fat, choice, raw	Beef Products	0	0	
 168668	łopatka wołowa|karkówka wołowa	chuck roast|beef chuck|chuck steak	Beef, chuck, arm pot roast, separable lean and fat, trimmed to 1/8" fat, choice, raw	Beef Products	0	0	
 173128	mostek wołowy	beef brisket|brisket	Beef, brisket, flat half, separable lean and fat, trimmed to 1/8" fat, choice, raw	Beef Products	0	0	
-170783	żeberka wołowe	beef short ribs|short ribs	Beef, chuck, short ribs, boneless, separable lean only, trimmed to 0" fat, choice, raw	Beef Products	0	0	
+169439	żeberka wołowe	beef short ribs|short ribs	Beef, rib, shortribs, separable lean and fat, choice, raw	Beef Products	0	0	
 167818	schab|schab wieprzowy|schab surowy	pork loin	Pork, fresh, loin, whole, separable lean and fat, raw	Pork Products	0	0	
 167843	karkówka|karczek|karkówka wieprzowa	pork shoulder|pork neck|pork butt	Pork, fresh, shoulder, whole, separable lean and fat, raw	Pork Products	0	0	
 168222	szynka wieprzowa|szynka surowa|udziec wieprzowy	pork leg|fresh ham	Pork, fresh, leg (ham), whole, separable lean and fat, raw	Pork Products	0	0	
 168312	polędwiczka wieprzowa|polędwiczki	pork tenderloin	Pork, fresh, loin, tenderloin, separable lean and fat, raw	Pork Products	0	0	
 167902	mięso mielone wieprzowe|wieprzowina mielona|mielona wieprzowina	ground pork	Pork, fresh, ground, raw	Pork Products	0	0	
 167853	żeberka wieprzowe|żeberka	pork ribs|spareribs|spare ribs	Pork, fresh, spareribs, separable lean and fat, raw	Pork Products	0	0	
-167812	boczek surowy|boczek wieprzowy	pork belly	Pork, fresh, belly, raw	Pork Products	0	0	
+167812	boczek surowy|boczek świeży	pork belly|raw pork belly	Pork, fresh, belly, raw	Pork Products	0	0	
 168277	boczek wędzony|bekon|boczek	bacon|smoked bacon	Pork, cured, bacon, unprepared	Pork Products	0	1	
 168322	boczek wędzony|bekon|boczek	bacon|smoked bacon	Pork, cured, bacon, pre-sliced, cooked, pan-fried	Pork Products	0	1	
 173864	szynka	ham|deli ham	Ham, sliced, regular (approximately 11% fat)	Sausages and Luncheon Meats	0	0	
@@ -222,7 +222,7 @@ M:05.027	mąka żytnia	rye flour	Rye flour	Matvaretabellen	0	0
 169697	mąka kukurydziana	corn flour|cornmeal	Cornmeal, whole-grain, yellow	Cereal Grains and Pasta	0	0	
 169698	skrobia kukurydziana|mąka kukurydziana skrobia	cornstarch|corn starch	Cornstarch	Cereal Grains and Pasta	0	0	
 169714	mąka ryżowa	rice flour	Rice flour, white, unenriched	Cereal Grains and Pasta	0	0	
-170567	mąka migdałowa	almond flour|almond meal	Nuts, almonds	Nut and Seed Products	0	0	
+M:05.420	mąka migdałowa	almond flour|almond meal	Almond flour	Matvaretabellen	0	0	
 170687	mąka gryczana	buckwheat flour	Buckwheat flour, whole-groat	Cereal Grains and Pasta	0	0	
 168877	ryż biały|ryż|ryż długoziarnisty|ryż jaśminowy|ryż basmati	white rice|rice|long grain rice|jasmine rice|basmati rice	Rice, white, long-grain, regular, raw, enriched	Cereal Grains and Pasta	0	0	
 169703	ryż brązowy	brown rice	Rice, brown, long-grain, raw (Includes foods for USDA's Food Distribution Program)	Cereal Grains and Pasta	0	0	
@@ -368,8 +368,8 @@ M:05.027	mąka żytnia	rye flour	Rye flour	Matvaretabellen	0	0
 170929	nasiona gorczycy|gorczyca	mustard seeds	Spices, mustard seed, ground	Spices and Herbs	0	0	
 172803	proszek do pieczenia	baking powder	Leavening agents, baking powder, double-acting, sodium aluminum sulfate	Baked Products	0	0	
 175040	soda oczyszczona|soda	baking soda|bicarbonate of soda	Leavening agents, baking soda	Baked Products	0	0	
-175042	drożdże	yeast|compressed yeast	Leavening agents, yeast, baker's, compressed	Baked Products	0	0	
-175043	drożdże suszone|drożdże instant	active dry yeast|dry yeast|instant yeast	Leavening agents, yeast, baker's, active dry	Baked Products	0	0	
+175042	drożdże prasowane	compressed yeast	Leavening agents, yeast, baker's, compressed	Baked Products	0	0	
+175043	drożdże suszone|drożdże instant|drożdże suche	active dry yeast|dry yeast|instant yeast	Leavening agents, yeast, baker's, active dry	Baked Products	0	0	
 172237	ocet|ocet spirytusowy|ocet jabłkowy|ocet winny	vinegar|white vinegar|apple cider vinegar|wine vinegar|red wine vinegar	Vinegar, distilled	Spices and Herbs	0	0	
 172241	ocet balsamiczny	balsamic vinegar	Vinegar, balsamic	Spices and Herbs	0	0	
 168556	ketchup|keczup	ketchup|catsup|tomato ketchup	Catsup	Vegetables and Vegetable Products	0	0	
@@ -435,3 +435,7 @@ M:06.104	zielona soczewica|soczewica zielona	dry green lentils|green lentils	Len
 173473	gałązka rozmarynu|gałązki rozmarynu	rosemary sprigs|fresh rosemary sprigs	Rosemary, fresh	Spices and Herbs	0	0	
 172232	liście bazylii|liść bazylii|listki bazylii	basil leaves|fresh basil leaves	Basil, fresh	Spices and Herbs	0	0	
 173471	ekstrakt z wanilii|ekstrakt waniliowy z wanilii	vanilla extract	Vanilla extract	Spices and Herbs	0	0	
+175042	drożdże	yeast|bakers yeast	Leavening agents, yeast, baker's, compressed	Baked Products	0	1	
+175043	drożdże	yeast|bakers yeast	Leavening agents, yeast, baker's, active dry	Baked Products	0	1	
+167812	boczek wieprzowy	pork belly|pork bacon	Pork, fresh, belly, raw	Pork Products	0	1	
+168277	boczek wieprzowy	pork belly|pork bacon	Pork, cured, bacon, unprepared	Pork Products	0	1	

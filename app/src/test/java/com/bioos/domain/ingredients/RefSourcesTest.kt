@@ -58,4 +58,13 @@ class RefSourcesTest {
         assertEquals(m.vitDUg?.times(40.0), p.nutrients.vitaminDIu)
         assertTrue(p.confirmed)
     }
+
+    @Test fun `poprawki z arkusza slownika - zeberka, drozdze, boczek, ciecierzyca w puszce, maka migdalowa`() {
+        assertTrue(sureName("żeberka wołowe")!!, sureName("żeberka wołowe")!!.contains("separable lean and fat"))       // z tłuszczem (nie „lean only”)
+        assertTrue(idx.decide("drożdże") is Decision.Choose)                                                           // świeże vs suche
+        assertTrue(idx.decide("boczek wieprzowy") is Decision.Choose)                                                  // surowy vs wędzony/bekon
+        assertTrue(sureName("boczek surowy")!!.contains("belly"))
+        assertTrue(sureName("ciecierzyca w puszce")!!, sureName("ciecierzyca w puszce")!!.contains("canned"))
+        assertEquals("MATVARE:Almond flour", sureName("mąka migdałowa"))                                               // nie całe migdały
+    }
 }

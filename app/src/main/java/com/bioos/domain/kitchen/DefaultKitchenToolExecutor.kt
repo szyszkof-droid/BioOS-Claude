@@ -98,8 +98,15 @@ class DefaultKitchenToolExecutor(
     private suspend fun gramsOf(q: Quantity, product: ProductData?, label: String): Pair<Double?, ToolResult?> {
         val g: Double? = when {
             q.grams != null -> q.grams
+            q.measure != null && q.pieces == null && product != null -> when (val m = MeasureResolver.resolve(q.measure, product, label)) {
+                is MeasureOutcome.Grams -> { pieceNote += " ${m.note}"; m.grams }
+                is MeasureOutcome.Unresolved -> return null to ToolResult.Rejected(m.question)
+            }
             q.pieces != null -> {
                 if (!q.pieces.isFinite() || q.pieces <= 0.0) return null to ToolResult.Rejected("Liczba sztuk dla „$label” musi być większa od 0.")
+                // jajko z rozmiarem (S/M/L/XL, small/large…): waga sztuki z danych USDA (przybliżenie klas), nie z produktu
+                val eggPw = q.eggSize?.takeIf { product != null && (product.name.contains("egg", true) || product.name.contains("jaj", true)) }
+                if (eggPw != null) { pieceNote = " Rozmiar jaja ${eggPw.label}: ok. ${fmt(eggPw.grams)} g/szt (dane USDA, klasy przybliżone) !"; return (q.pieces * eggPw.grams) to null }
                 // kolejność: Twoja waga → domyślna z USDA (obie w produkcie) → szacunek AI (zapis ze znacznikiem „!”) → dopiero wtedy pytanie
                 var pw = product?.pieceWeightG
                 if (pw == null && product != null) {
@@ -187,7 +194,25 @@ class DefaultKitchenToolExecutor(
 
     private fun unknownText(name: String) = "Nie znaleziono produktu „$name” w bazach — nie zgaduję wartości."
 
-    private suspend fun add(call: ToolCall.AddIngredient): ToolResult {
+    /** Z nazwy składnika znikają formy jednostek i liczby („łyżki pieprzu”, „jajka M 2 szt”); ilość i rozmiar jaja wędrują do [Quantity]. Nic nie jest zgadywane. */
+    private fun normalizeAdd(call: ToolCall.AddIngredient): ToolCall.AddIngredient {
+        if (call.productId != null) return call
+        val s = ProductPhrase.split(call.product)
+        if (s.name == call.product.trim() && s.measure == null && s.eggSize == null && s.unitOnly == null) return call
+        var q = call.quantity
+        if (q.grams == null && q.pieces == null && q.measure == null && s.measure != null) {
+            val lq = com.bioos.domain.dishes.QuantityParser.parse(s.measure)
+            q = when {
+                lq.grams != null -> q.copy(grams = lq.grams)
+                lq.pieces != null && lq.house == null && lq.ml == null -> q.copy(pieces = lq.pieces)
+                else -> q.copy(measure = s.measure)
+            }
+        }
+        return call.copy(product = s.name, quantity = q.copy(eggSize = q.eggSize ?: s.eggSize, unitOnly = q.unitOnly ?: s.unitOnly))
+    }
+
+    private suspend fun add(rawCall: ToolCall.AddIngredient): ToolResult {
+        val call = normalizeAdd(rawCall)
         // „X lub Y” to wybór między RÓŻNYMI produktami (nie jeden produkt z połączonej nazwy): dodajemy pierwszą alternatywę, pozostałe — jako propozycje do zamiany
         if (call.productId == null) {
             val rawParts = com.bioos.domain.dishes.Alternatives.split(call.product)
@@ -264,7 +289,7 @@ class DefaultKitchenToolExecutor(
                     }
                 }
                 // nic nie znaleziono (albo szacunek odrzucony): składnik zostaje „nieznany” — karta z akcjami pojawia się tylko w tym przypadku
-                val q = call.quantity
+                val q = call.quantity.let { qq -> if (qq.grams == null && qq.measure != null) MeasureResolver.gramsWithoutProduct(qq.measure, call.product)?.let { qq.copy(grams = it, measure = null) } ?: qq else qq }
                 val (g, problem) = gramsOf(q.copy(pieces = null), null, call.product)
                 if (q.grams == null) return ToolResult.UnknownProduct(unknownText(call.product) + " Sprawdzono: ${checkedNote.joinToString()}. Podaj też gramaturę, a dodam go do szkicu jako nieznany.", call.product, addedAsUnknown = false, checked = checkedNote)
                 if (problem != null) return problem
@@ -286,7 +311,7 @@ class DefaultKitchenToolExecutor(
      * a wybór kandydata przypisuje produkt do tej linii (bez duplikatu). Bez ilości w gramach (np. sztuki) nic nie jest zapisywane, pytanie zostaje w czacie. @return czy linia została zapisana.
      */
     private suspend fun parkUnresolved(draft: KitchenDraft, call: ToolCall.AddIngredient): Boolean {
-        val g = call.quantity.grams?.takeIf { it.isFinite() && it > 0.0 && it <= MAX_GRAMS } ?: return false
+        val g = (call.quantity.grams ?: call.quantity.measure?.let { MeasureResolver.gramsWithoutProduct(it, call.product) })?.takeIf { it.isFinite() && it > 0.0 && it <= MAX_GRAMS } ?: return false
         if (draft.ingredients.any { it.productId == null && matchesName(it.name, call.product) && matchesName(call.product, it.name) }) return true
         drafts.save(draft.copy(ingredients = draft.ingredients + IngredientRef(null, call.product.trim(), g)))
         return true
@@ -299,7 +324,15 @@ class DefaultKitchenToolExecutor(
     private suspend fun addResolved(p: ProductData, call: ToolCall.AddIngredient, draft: KitchenDraft, origin: AddOrigin): ToolResult {
         // nieznany składnik czekający w szkicu pod tą samą nazwą zostaje uzupełniony produktem (bez duplikatu)
         val waiting = draft.ingredients.indexOfFirst { it.productId == null && matchesName(it.name, call.product) }
-        val q = call.quantity
+        var q = call.quantity
+        var amountQuestion: String? = null
+        if (q.grams == null && q.pieces == null && q.measure != null) {
+            when (val r = MeasureResolver.resolve(q.measure, p, call.product)) {
+                is MeasureOutcome.Grams -> { q = q.copy(grams = r.grams, measure = null); pieceNote += " Ilość: ${r.note}." }
+                is MeasureOutcome.Unresolved -> { amountQuestion = r.question; q = q.copy(measure = null) }
+            }
+        }
+        if (amountQuestion == null && q.unitOnly != null && !q.isGiven) amountQuestion = "Ile ${q.unitOnly} „${p.name}”? Podaj liczbę (albo gramy)."
         if (!q.isGiven && waiting < 0) {
             // brak ilości w wypowiedzi: składnik trafia do szkicu jako „brak ilości” (0 g); UI pokazuje kartę z polem na ilość
             val existingNoAmount = draft.ingredients.indexOfFirst { it.productId == p.id && it.grams <= 0.0 }
@@ -307,7 +340,7 @@ class DefaultKitchenToolExecutor(
             val idx = if (existingNoAmount >= 0) existingNoAmount else { list0 += IngredientRef(p.id, p.name, 0.0); list0.size - 1 }
             drafts.save(draft.copy(ingredients = list0))
             if (p.id != 0L) catalog.requestMicroFill(p.id)
-            return ToolResult.NeedAmount("„${disp(p)}” dodany do szkicu BEZ ILOŚCI. Podaj ilość (gramy albo sztuki).${originNote(origin)}", idx + 1, p.name, p)
+            return ToolResult.NeedAmount("„${disp(p)}” dodany do szkicu BEZ ILOŚCI. ${amountQuestion ?: "Podaj ilość (gramy albo sztuki)."}${originNote(origin)}", idx + 1, p.name, p)
         }
         val (g, problem) = if (waiting >= 0 && !q.isGiven) draft.ingredients[waiting].grams to null else gramsOf(q, p, p.name)
         if (problem != null) return problem
