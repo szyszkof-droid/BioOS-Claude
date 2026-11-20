@@ -33,7 +33,10 @@ class RecognizerEvalTest {
             out
         }
     }
-    private val universe: List<ProductData> by lazy { usda + plBase }
+    private val usdaFull: List<com.bioos.domain.products.UsdaFood> by lazy { com.bioos.domain.products.UsdaAsset.parse(File("src/main/assets/usda_sr_legacy.tsv").readLines(Charsets.UTF_8).asSequence()) }
+    private val dict: List<DictEntry> by lazy { IngredientDict.parse(File("src/main/assets/ingredient_dict.tsv").readLines(Charsets.UTF_8).asSequence()) }
+    /** Kandydaci jak w aplikacji: pełne USDA (kategorie ogólne) z aliasami ze słownika + polska baza społeczności. */
+    private val universe: List<ProductData> by lazy { IngredientDict.catalog(usdaFull, dict) + plBase }
 
     private fun recognizer(p: MatchParams = MatchParams()) = IngredientRecognizer(morph, p) { UsdaSourceInfo.description(it)?.let { d -> listOf(d) }.orEmpty() }
     private val indexCache = HashMap<MatchParams, IngredientRecognizer.Index>()
@@ -56,7 +59,8 @@ class RecognizerEvalTest {
         if (d !is Decision.Sure) return false
         val names = allNames(d.product)
         val okMust = g.must.any { alt -> alt.all { it in names } }
-        val bad = g.forbid.any { it in names }
+        val ownNames = " " + PolishText.fold(d.product.name + " | " + (UsdaSourceInfo.description(d.product) ?: "")) + " "   // zakazy: tylko nazwa i opis pozycji, nie aliasy (rejestr zmian: gold/CHANGES.md)
+        val bad = g.forbid.any { it in ownNames }
         return !okMust || bad
     }
 
@@ -164,7 +168,7 @@ class RecognizerEvalTest {
             for ((x, y) in listOf(a to b, b to a)) {
                 val d = idx.decide(x)
                 if (d is Decision.Sure) {
-                    val toks = rec.normalize(d.product.name, false)
+                    val toks = (listOf(d.product.name) + d.product.aliases).flatMap { rec.normalize(it, false) }
                     if (x !in toks && synonymOf[x]?.let { s -> PolishText.fold(d.product.name).contains(s) } != true) { violations++; println("PARA MYLONA: '$x' → ${d.product.name} (pomylone z '$y')") }
                 }
             }
@@ -178,6 +182,6 @@ class RecognizerEvalTest {
         val idx = index(MatchParams())
         val known = listOf("masła" to listOf("masala", "gram"), "chuck roast" to listOf("karkowka", "pork"), "black beans" to listOf("tunczyk"), "allspice" to listOf("chilli", "papryka"),
             "cilantro leaves" to listOf("sledz"), "pico de gallo" to listOf("chips"), "żółta cebula" to listOf("zoltko"), "olej roślinny" to listOf("szprot", "sardynk"), "chili w proszku" to listOf("groszek"))
-        for ((q, bad) in known) { val d = idx.decide(q); if (d is Decision.Sure) { val n = allNames(d.product); assertTrue("$q → ${d.product.name}", bad.none { it in n }) } }
+        for ((q, bad) in known) { val d = idx.decide(q); if (d is Decision.Sure) { val n = " " + PolishText.fold(d.product.name + " | " + (UsdaSourceInfo.description(d.product) ?: "")) + " "; assertTrue("$q → ${d.product.name}", bad.none { it in n }) } }
     }
 }

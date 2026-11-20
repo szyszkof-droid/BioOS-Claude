@@ -2,6 +2,7 @@ package com.bioos.domain.ingredients
 
 import com.bioos.domain.products.PolishText
 import com.bioos.domain.products.ProductData
+import com.bioos.domain.products.ProductSource
 
 /**
  * Rozpoznawanie składnika z przepisu: fraza (bez ilości) → [Decision] z pewnością. ZASADA NADRZĘDNA: przy niepewności „do wyboru” albo „nieznany”, NIGDY po cichu produkt o niskiej pewności.
@@ -57,7 +58,7 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
     private fun canon(w: String): String {
         val f = PolishText.fold(w)
         if (f.any { it.isDigit() }) return f
-        morph.lemmas(f).firstOrNull()?.let { return PolishText.fold(it) }
+        morph.lemmas(w).firstOrNull()?.let { return PolishText.fold(it) }
         return enSingular(f)
     }
 
@@ -68,11 +69,12 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
         val noParens = text.replace(Regex("""\([^)]*\)"""), " ")
         val segment = noParens                                                            // człony po przecinku ZOSTAJĄ: niosą stan („…, pieczony”), opisowe odpadają jako przymiotniki
         val toks = ArrayList<String>()
-        for (m in WORD.findAll(PolishText.fold(segment))) {
+        for (m in WORD.findAll(segment.lowercase())) {                                    // oryginalne ogonki do lematyzacji; porównania na formach złożonych
             val w = m.value.replace(Regex("\\s+"), "").replace(',', '.')
-            if (w in functionWords) continue
+            val fw = PolishText.fold(w)
+            if (fw in functionWords) continue
             val c = canon(w)
-            if (query && (c in descriptors || w in descriptors || c in synonymsToDrop)) continue
+            if (query && (c in descriptors || fw in descriptors || c in synonymsToDrop)) continue
             toks += c
         }
         return toks
@@ -81,12 +83,16 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
     /** Postać frazy do porównań „ten sam rodzaj produktu” (nazwa produktu zredukowana jak fraza). */
     fun typeKey(name: String): String = normalize(name, query = true).filter { it !in allowedExtras }.sorted().joinToString(" ")
 
-    private class Entry(val product: ProductData, val norms: List<List<String>>)
+    /** [heads] równoległa do [norms]: dla opisów USDA (odwrócona konwencja „Beans, black, mature seeds, raw”) zbiór słów dwóch pierwszych członów; null = brak reguły. */
+    private class Entry(val product: ProductData, val norms: List<List<String>>, val heads: List<Set<String>?>)
     private class Cand(val product: ProductData, val extras: Int, val type: String)
 
     /** Indeks produktów: nazwy znormalizowane raz, wyszukiwanie kandydatów po tokenie. */
     inner class Index(products: List<ProductData>) {
-        private val entries = products.map { p -> Entry(p, (listOf(p.name) + p.aliases + enNames(p)).map { normalize(it, query = false) }.filter { it.isNotEmpty() }) }
+        private val entries = products.map { p ->
+            val texts = (listOf(p.name) + p.aliases + enNames(p)).filter { normalize(it, query = false).isNotEmpty() }
+            Entry(p, texts.map { normalize(it, query = false) }, texts.map { headOf(p, it) })
+        }
         private val byToken = HashMap<String, MutableList<Int>>()
         init { entries.forEachIndexed { i, e -> e.norms.flatten().toSet().forEach { byToken.getOrPut(it) { ArrayList() } += i } } }
 
@@ -106,6 +112,13 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
         }
     }
 
+    /** Rzeczownik główny opisu USDA stoi na początku (pierwszy człon przed przecinkiem), modyfikatory po przecinkach; fraza „black beans” ma głowę „beans” (ostatnie słowo). */
+    private fun headOf(p: ProductData, text: String): Set<String>? {
+        if (p.source != ProductSource.USDA || ',' !in text) return null
+        val segs = text.split(',').take(2).joinToString(" ")
+        return normalize(segs, query = false).toSet()
+    }
+
     fun index(products: List<ProductData>) = Index(products)
 
     /** Wygodny wariant bez indeksu (małe listy). */
@@ -113,8 +126,10 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
 
     private fun score(q: List<String>, e: Entry): Cand? {
         var best: Cand? = null
-        for (n in e.norms) {
+        for ((ni, n) in e.norms.withIndex()) {
             val have = n.toHashSet()
+            val headSet = e.heads[ni]
+            if (headSet != null && q.last() !in headSet) continue                          // głowa frazy (ostatnie słowo) musi stać w pierwszych dwóch członach opisu USDA
             if (!q.all { it in have }) continue                                           // 1. pełne pokrycie frazy
             val head = n.firstOrNull { morph.isNoun(it) == true }                           // 2. rzeczownik główny nazwy kandydata musi być we frazie
             if (head != null && head !in q) continue

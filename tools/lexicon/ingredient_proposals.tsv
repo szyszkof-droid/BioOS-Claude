@@ -1,0 +1,370 @@
+# Propozycje słownika składników PL/EN -> pozycja USDA SR Legacy. Kolumny (TAB): nazwy polskie (|) ; nazwy angielskie (|) ; słowa kluczowe opisu USDA (spacja; "!słowo" = wykluczone) ; oczekiwana kategoria USDA.
+# To są PROPOZYCJE: skrypt `tools/build_ingredient_dict.py` wybiera pozycję z pliku USDA i sprawdza ją kodem (kategoria, kcal ≈ 4B+4W+9T, nieogólna kategoria). Liczby zawsze z USDA, nigdy stąd.
+# --- nabiał i jajka ---
+mleko|mleko krowie|mleko 3,2%|mleko pełnotłuste	whole milk|milk whole|milk	milk whole 3.25% milkfat	Dairy and Egg Products
+mleko 2%|mleko półtłuste	2% milk|reduced fat milk	milk reduced fat fluid 2% milkfat	Dairy and Egg Products
+mleko chude|mleko 0,5%	skim milk|nonfat milk	milk nonfat fluid	Dairy and Egg Products
+mleko w proszku	powdered milk|dry milk|milk powder	milk dry whole	Dairy and Egg Products
+mleko skondensowane niesłodzone|mleko zagęszczone	evaporated milk	milk canned evaporated	Dairy and Egg Products
+mleko skondensowane słodzone	sweetened condensed milk|condensed milk	milk canned condensed sweetened	Dairy and Egg Products
+maślanka	buttermilk	buttermilk fluid cultured lowfat	Dairy and Egg Products
+śmietanka 30%|śmietanka 36%|śmietana kremówka|śmietanka kremówka|śmietanka do ubijania	heavy cream|heavy whipping cream|whipping cream	cream fluid heavy whipping	Dairy and Egg Products
+śmietanka 18%|śmietanka do kawy	light cream|half and half|single cream	cream fluid light coffee	Dairy and Egg Products
+śmietana kwaśna|śmietana 18%|śmietana 12%	sour cream	cream sour cultured	Dairy and Egg Products
+jogurt naturalny|jogurt	plain yogurt|yogurt|natural yogurt	yogurt plain whole milk	Dairy and Egg Products
+jogurt grecki	greek yogurt	yogurt greek plain	Dairy and Egg Products
+kefir	kefir	yogurt plain low fat	Dairy and Egg Products
+masło|masło extra	butter|salted butter	butter salted	Dairy and Egg Products
+masło niesolone	unsalted butter|sweet butter|butter without salt	butter without salt	Dairy and Egg Products
+masło klarowane	ghee|clarified butter	butter oil anhydrous	Dairy and Egg Products
+ser żółty|ser gouda|ser edam	gouda cheese|edam cheese|yellow cheese	cheese gouda	Dairy and Egg Products
+ser cheddar	cheddar|cheddar cheese|shredded cheddar cheese	cheese cheddar	Dairy and Egg Products
+ser mozzarella|mozzarella	mozzarella|mozzarella cheese	cheese mozzarella whole milk	Dairy and Egg Products
+ser parmezan|parmezan	parmesan|parmesan cheese|grated parmesan	cheese parmesan hard	Dairy and Egg Products
+ser feta|feta	feta|feta cheese	cheese feta	Dairy and Egg Products
+ser pleśniowy|gorgonzola	blue cheese|gorgonzola	cheese blue	Dairy and Egg Products
+ser camembert|camembert	camembert	cheese camembert	Dairy and Egg Products
+ser brie|brie	brie	cheese brie	Dairy and Egg Products
+ser ricotta|ricotta	ricotta|ricotta cheese	cheese ricotta whole milk	Dairy and Egg Products
+mascarpone	mascarpone	cheese cream	Dairy and Egg Products
+serek śmietankowy|serek kremowy|serek twarogowy	cream cheese	cheese cream	Dairy and Egg Products
+twaróg|twaróg półtłusty|twaróg chudy|ser biały	cottage cheese|farmer cheese|quark	cheese cottage creamed	Dairy and Egg Products
+jajko|jajka|jajko kurze|jajko całe	egg|eggs|large egg|whole egg|egg whole	egg whole raw fresh	Dairy and Egg Products
+białko jaja|białka jaj|białko jajka	egg white|egg whites	egg white raw fresh	Dairy and Egg Products
+żółtko|żółtka|żółtko jaja	egg yolk|egg yolks	egg yolk raw fresh	Dairy and Egg Products
+jajko na twardo|jajka ugotowane	hard boiled egg|hard-boiled eggs	egg whole cooked hard-boiled	Dairy and Egg Products
+lody waniliowe	vanilla ice cream	ice cream vanilla	Dairy and Egg Products
+# --- tłuszcze ---
+olej rzepakowy|olej	canola oil|rapeseed oil|vegetable oil	oil canola	Fats and Oils
+olej słonecznikowy	sunflower oil	oil sunflower linoleic	Fats and Oils
+olej kokosowy	coconut oil	oil coconut	Fats and Oils
+olej sezamowy	sesame oil	oil sesame salad or cooking	Fats and Oils
+olej lniany	flaxseed oil|linseed oil	oil flaxseed	Fats and Oils
+oliwa z oliwek|oliwa|oliwa extra virgin	olive oil|extra virgin olive oil|extra-virgin olive oil|evoo	oil olive salad or cooking	Fats and Oils
+smalec	lard	lard	Fats and Oils
+margaryna	margarine	margarine regular	Fats and Oils
+majonez	mayonnaise|mayo	salad dressing mayonnaise regular	Fats and Oils
+# --- mięso ---
+pierś z kurczaka|filet z kurczaka|pierś kurczaka	chicken breast|boneless skinless chicken breast	chicken broilers or fryers breast meat only raw	Poultry Products
+udko z kurczaka|udo z kurczaka|udka z kurczaka	chicken thigh|chicken thighs|chicken drumstick	chicken broilers or fryers thigh meat only raw	Poultry Products
+skrzydełka z kurczaka|skrzydełka	chicken wings	chicken broilers or fryers wing meat and skin raw	Poultry Products
+kurczak cały|kurczak	whole chicken|chicken	chicken broilers or fryers meat and skin raw	Poultry Products
+pierś z indyka|indyk	turkey breast|turkey	turkey breast meat only raw	Poultry Products
+mięso mielone z indyka	ground turkey	turkey ground raw	Poultry Products
+kaczka	duck	duck domesticated meat and skin raw	Poultry Products
+mięso mielone wołowe|wołowina mielona|mielona wołowina	ground beef|minced beef	beef ground 85% lean meat 15% fat raw	Beef Products
+polędwica wołowa|polędwica	beef tenderloin|filet mignon	beef tenderloin steak separable lean only trimmed 0 fat raw	Beef Products
+antrykot|rostbef	ribeye|ribeye steak|rib eye steak	beef rib eye small end separable lean only trimmed 0 fat select raw	Beef Products
+udziec wołowy|wołowina gulaszowa|wołowina	stew beef|beef round	beef round top round separable lean only trimmed 0 fat choice raw	Beef Products
+łopatka wołowa|karkówka wołowa	chuck roast|beef chuck|chuck steak	beef chuck arm pot roast separable lean and fat trimmed fat choice raw	Beef Products
+mostek wołowy	beef brisket|brisket	beef brisket flat half separable lean only trimmed 0 fat choice raw	Beef Products
+żeberka wołowe	beef short ribs|short ribs	beef short ribs separable lean only trimmed 0 fat choice raw	Beef Products
+schab|schab wieprzowy|schab surowy	pork loin	pork fresh loin whole separable lean and fat raw	Pork Products
+karkówka|karczek|karkówka wieprzowa	pork shoulder|pork neck|pork butt	pork fresh shoulder whole separable lean and fat raw	Pork Products
+szynka wieprzowa|szynka surowa|udziec wieprzowy	pork leg|fresh ham	pork fresh leg ham whole separable lean and fat raw	Pork Products
+polędwiczka wieprzowa|polędwiczki	pork tenderloin	pork fresh tenderloin separable lean and fat raw	Pork Products
+mięso mielone wieprzowe|wieprzowina mielona|mielona wieprzowina	ground pork	pork ground raw	Pork Products
+żeberka wieprzowe|żeberka	pork ribs|spareribs|spare ribs	pork fresh spareribs separable lean and fat raw	Pork Products
+boczek surowy|boczek wieprzowy	pork belly|raw bacon	pork fresh belly raw	Pork Products
+boczek wędzony|bekon|boczek	bacon|smoked bacon	pork cured bacon unprepared	Pork Products
+szynka gotowana|szynka	cooked ham|ham|deli ham	ham sliced regular	Sausages and Luncheon Meats
+kiełbasa|kiełbasa wieprzowa	sausage|pork sausage|kielbasa	sausage pork	Sausages and Luncheon Meats
+kabanosy|kiełbasa wędzona	smoked sausage|polish sausage	sausage polish pork and beef smoked	Sausages and Luncheon Meats
+parówki|parówka	hot dog|hot dogs|frankfurter|wiener	frankfurter beef	Sausages and Luncheon Meats
+salami	salami	salami pork beef dry or hard	Sausages and Luncheon Meats
+pepperoni	pepperoni	pepperoni beef and pork sliced	Sausages and Luncheon Meats
+wątróbka drobiowa|wątróbka z kurczaka	chicken liver	chicken liver all classes raw	Poultry Products
+wątróbka wołowa	beef liver	beef variety meats and by-products liver raw	Beef Products
+cielęcina	veal	veal leg top round separable lean only raw	Lamb, Veal, and Game Products
+jagnięcina|udziec jagnięcy	lamb|leg of lamb	lamb cubed for stew or kabob leg and shoulder separable lean only trimmed fat raw	Lamb, Veal, and Game Products
+mięso mielone jagnięce	ground lamb	lamb ground raw	Lamb, Veal, and Game Products
+dziczyzna|jeleń	venison|deer	game meat deer raw	Lamb, Veal, and Game Products
+królik	rabbit	game meat rabbit domesticated composite of cuts raw	Lamb, Veal, and Game Products
+# --- ryby ---
+łosoś|łosoś atlantycki|filet z łososia	salmon|atlantic salmon|salmon fillet	fish salmon atlantic farmed raw	Finfish and Shellfish Products
+łosoś wędzony	smoked salmon|lox	fish salmon chinook smoked	Finfish and Shellfish Products
+dorsz|filet z dorsza	cod|cod fillet|atlantic cod	fish cod atlantic raw	Finfish and Shellfish Products
+mintaj	pollock|alaska pollock	fish pollock alaska raw	Finfish and Shellfish Products
+śledź	herring	fish herring atlantic raw	Finfish and Shellfish Products
+makrela	mackerel	fish mackerel atlantic raw	Finfish and Shellfish Products
+pstrąg	trout|rainbow trout	fish trout rainbow farmed raw	Finfish and Shellfish Products
+tuńczyk w wodzie|tuńczyk z puszki|tuńczyk	canned tuna|tuna in water|tuna	fish tuna light canned in water drained solids	Finfish and Shellfish Products
+tuńczyk świeży|tuńczyk surowy	fresh tuna|tuna steak	fish tuna yellowfin raw	Finfish and Shellfish Products
+sardynki w puszce|sardynki	sardines|canned sardines	fish sardine atlantic canned in oil drained solids with bone	Finfish and Shellfish Products
+sandacz	zander|pike-perch	fish perch mixed species raw	Finfish and Shellfish Products
+karp	carp	fish carp raw	Finfish and Shellfish Products
+halibut|flądra	halibut|flounder	fish halibut atlantic and pacific raw	Finfish and Shellfish Products
+krewetki|krewetki surowe	shrimp|prawns|raw shrimp	crustaceans shrimp mixed species raw	Finfish and Shellfish Products
+kalmary	squid|calamari	mollusks squid mixed species raw	Finfish and Shellfish Products
+małże	mussels|clams	mollusks mussel blue raw	Finfish and Shellfish Products
+krab|paluszki krabowe	crab|imitation crab|crab sticks	fish surimi	Finfish and Shellfish Products
+# --- warzywa ---
+cebula|cebula żółta|cebula biała|cebula zwykła	onion|yellow onion|white onion|onions	onions raw	Vegetables and Vegetable Products
+cebula czerwona	red onion	onions raw	Vegetables and Vegetable Products
+szalotka|szalotki	shallot|shallots	shallots raw	Vegetables and Vegetable Products
+czosnek|ząbek czosnku|ząbki czosnku	garlic|garlic clove|garlic cloves|clove garlic|cloves garlic	garlic raw	Vegetables and Vegetable Products
+por|pory	leek|leeks	leeks bulb and lower leaf-portion raw	Vegetables and Vegetable Products
+szczypiorek|dymka|zielona cebula	green onion|scallion|scallions|spring onion	onions spring or scallions includes tops and bulb raw	Vegetables and Vegetable Products
+marchew|marchewka|marchewki	carrot|carrots	carrots raw	Vegetables and Vegetable Products
+seler korzeń|seler	celeriac|celery root	celeriac raw	Vegetables and Vegetable Products
+seler naciowy|seler łodygowy|łodyga selera	celery|celery stalk|celery stalks	celery raw	Vegetables and Vegetable Products
+pasternak	parsnip|parsnips	parsnips raw	Vegetables and Vegetable Products
+ziemniak|ziemniaki|kartofle|ziemniaki surowe	potato|potatoes|russet potato|yukon gold potato	potatoes flesh and skin raw	Vegetables and Vegetable Products
+bataty|batat|słodki ziemniak	sweet potato|sweet potatoes|yam	sweet potato raw unprepared	Vegetables and Vegetable Products
+burak|buraki|burak ćwikłowy	beet|beets|beetroot	beets raw	Vegetables and Vegetable Products
+buraki gotowane|burak gotowany	cooked beets|boiled beets	beets cooked boiled drained without salt	Vegetables and Vegetable Products
+rzodkiewka|rzodkiewki	radish|radishes	radishes raw	Vegetables and Vegetable Products
+rzodkiew biała|rzodkiew	daikon|white radish	radishes oriental raw	Vegetables and Vegetable Products
+kalarepa	kohlrabi	kohlrabi raw	Vegetables and Vegetable Products
+brukiew	rutabaga|swede	rutabagas raw	Vegetables and Vegetable Products
+rzepa	turnip|turnips	turnips raw	Vegetables and Vegetable Products
+kapusta biała|kapusta	cabbage|white cabbage|green cabbage	cabbage raw	Vegetables and Vegetable Products
+kapusta czerwona	red cabbage	cabbage red raw	Vegetables and Vegetable Products
+kapusta pekińska|kapusta chińska	napa cabbage|chinese cabbage	cabbage chinese pe-tsai raw	Vegetables and Vegetable Products
+kapusta włoska	savoy cabbage	cabbage savoy raw	Vegetables and Vegetable Products
+kapusta kiszona|kiszona kapusta	sauerkraut	sauerkraut canned solids and liquids	Vegetables and Vegetable Products
+brokuł|brokuły	broccoli|broccoli florets	broccoli raw	Vegetables and Vegetable Products
+kalafior	cauliflower	cauliflower raw	Vegetables and Vegetable Products
+brukselka	brussels sprouts|brussel sprouts	brussels sprouts raw	Vegetables and Vegetable Products
+jarmuż	kale	kale raw	Vegetables and Vegetable Products
+szpinak|świeży szpinak	spinach|fresh spinach|baby spinach	spinach raw	Vegetables and Vegetable Products
+sałata masłowa|sałata zielona|sałata	lettuce|butterhead lettuce|green leaf lettuce	lettuce butterhead includes boston and bibb types raw	Vegetables and Vegetable Products
+sałata lodowa	iceberg lettuce	lettuce iceberg includes crisphead types raw	Vegetables and Vegetable Products
+sałata rzymska	romaine lettuce|romaine	lettuce cos or romaine raw	Vegetables and Vegetable Products
+rukola	arugula|rocket	arugula raw	Vegetables and Vegetable Products
+botwina|botwinka	beet greens	beet greens raw	Vegetables and Vegetable Products
+szczaw	sorrel	dock raw	Vegetables and Vegetable Products
+pomidor|pomidory|pomidor świeży	tomato|tomatoes|fresh tomatoes|ripe tomato|roma tomato	tomatoes red ripe raw year round average	Vegetables and Vegetable Products
+pomidorki koktajlowe|pomidorki cherry	cherry tomatoes|grape tomatoes	tomatoes red ripe raw year round average	Vegetables and Vegetable Products
+pomidory suszone	sun-dried tomatoes|sundried tomatoes|dried tomatoes	tomatoes sun-dried	Vegetables and Vegetable Products
+pomidory w puszce|pomidory krojone|pomidory pelati	canned tomatoes|diced tomatoes|crushed tomatoes	tomatoes red ripe canned packed in tomato juice	Vegetables and Vegetable Products
+passata|przecier pomidorowy|sos pomidorowy	tomato puree|tomato sauce|passata	tomato products canned sauce	Vegetables and Vegetable Products
+koncentrat pomidorowy|koncentrat	tomato paste	tomato products canned paste without salt added	Vegetables and Vegetable Products
+papryka czerwona|papryka	red bell pepper|red pepper|bell pepper|red capsicum	peppers sweet red raw	Vegetables and Vegetable Products
+papryka żółta	yellow bell pepper|yellow pepper	peppers sweet yellow raw	Vegetables and Vegetable Products
+papryka zielona	green bell pepper|green pepper	peppers sweet green raw	Vegetables and Vegetable Products
+papryczka chili|chili świeże|papryczka	chili pepper|red chili|fresh chili|hot chili pepper	peppers hot chili red raw	Vegetables and Vegetable Products
+jalapeño|papryczka jalapeño	jalapeno|jalapeño|jalapeno pepper	peppers jalapeno raw	Vegetables and Vegetable Products
+ogórek|ogórki|ogórek świeży|ogórek gruntowy	cucumber|cucumbers	cucumber with peel raw	Vegetables and Vegetable Products
+ogórek kiszony|ogórki kiszone	pickled cucumber|dill pickle|dill pickles|pickles	pickles cucumber dill or kosher dill	Vegetables and Vegetable Products
+ogórek konserwowy|korniszony|ogórki konserwowe	sweet pickle|gherkins|gherkin	pickles cucumber sweet	Vegetables and Vegetable Products
+cukinia	zucchini|courgette	squash summer zucchini includes skin raw	Vegetables and Vegetable Products
+kabaczek	summer squash|squash	squash summer all varieties raw	Vegetables and Vegetable Products
+dynia|dynia hokkaido|dynia piżmowa	pumpkin|butternut squash|winter squash	squash winter butternut raw	Vegetables and Vegetable Products
+bakłażan	eggplant|aubergine	eggplant raw	Vegetables and Vegetable Products
+kukurydza|kukurydza w puszce|kukurydza konserwowa	corn|sweet corn|canned corn	corn sweet yellow canned whole kernel drained solids	Vegetables and Vegetable Products
+kukurydza świeża|kolba kukurydzy	corn on the cob|fresh corn	corn sweet yellow raw	Vegetables and Vegetable Products
+groszek zielony|groszek	green peas|peas	peas green raw	Vegetables and Vegetable Products
+groszek mrożony	frozen peas	peas green frozen unprepared	Vegetables and Vegetable Products
+fasolka szparagowa|fasolka zielona	green beans|string beans	beans snap green raw	Vegetables and Vegetable Products
+szparagi	asparagus	asparagus raw	Vegetables and Vegetable Products
+pieczarki|pieczarka|grzyby	mushroom|mushrooms|white mushrooms|button mushrooms	mushrooms white raw	Vegetables and Vegetable Products
+boczniaki|boczniak	oyster mushrooms	mushrooms oyster raw	Vegetables and Vegetable Products
+borowiki|grzyby leśne	porcini|wild mushrooms	mushrooms shiitake raw	Vegetables and Vegetable Products
+awokado	avocado	avocados raw all commercial varieties	Fruits and Fruit Juices
+oliwki zielone|oliwki	olives|green olives|black olives	olives ripe canned small-extra large	Fruits and Fruit Juices
+koper|koperek	dill|fresh dill	dill weed fresh	Spices and Herbs
+natka pietruszki|pietruszka natka|pietruszka zielona	parsley|fresh parsley|flat-leaf parsley	parsley fresh	Vegetables and Vegetable Products
+kolendra świeża|kolendra liście|kolendra	cilantro|fresh cilantro|cilantro leaves|coriander leaves	coriander cilantro leaves raw	Vegetables and Vegetable Products
+bazylia świeża|bazylia	basil|fresh basil|basil leaves	basil fresh	Spices and Herbs
+mięta świeża|mięta	mint|fresh mint|spearmint	spearmint fresh	Spices and Herbs
+imbir świeży|imbir korzeń|imbir	ginger|fresh ginger|ginger root	ginger root raw	Vegetables and Vegetable Products
+chrzan	horseradish	horseradish prepared	Spices and Herbs
+# --- owoce ---
+jabłko|jabłka	apple|apples	apples raw with skin	Fruits and Fruit Juices
+gruszka|gruszki	pear|pears	pears raw	Fruits and Fruit Juices
+banan|banany	banana|bananas	bananas raw	Fruits and Fruit Juices
+pomarańcza|pomarańcze	orange|oranges	oranges raw all commercial varieties	Fruits and Fruit Juices
+mandarynka|mandarynki	mandarin|tangerine|clementine	tangerines mandarin oranges raw	Fruits and Fruit Juices
+cytryna|cytryny	lemon|lemons	lemons raw without peel	Fruits and Fruit Juices
+sok z cytryny	lemon juice	lemon juice raw	Fruits and Fruit Juices
+limonka|limonki	lime|limes	limes raw	Fruits and Fruit Juices
+sok z limonki	lime juice	lime juice raw	Fruits and Fruit Juices
+grejpfrut	grapefruit	grapefruit raw pink and red and white all areas	Fruits and Fruit Juices
+truskawki|truskawka	strawberry|strawberries	strawberries raw	Fruits and Fruit Juices
+maliny|malina	raspberry|raspberries	raspberries raw	Fruits and Fruit Juices
+borówki|borówka amerykańska|jagody	blueberry|blueberries	blueberries raw	Fruits and Fruit Juices
+jeżyny|jeżyna	blackberry|blackberries	blackberries raw	Fruits and Fruit Juices
+porzeczki czerwone|porzeczka	currants|red currants	currants european black raw	Fruits and Fruit Juices
+wiśnie|wiśnia	sour cherries|tart cherries	cherries sour red raw	Fruits and Fruit Juices
+czereśnie|czereśnia	sweet cherries|cherries	cherries sweet raw	Fruits and Fruit Juices
+śliwki|śliwka	plum|plums	plums raw	Fruits and Fruit Juices
+brzoskwinia|brzoskwinie	peach|peaches	peaches yellow raw	Fruits and Fruit Juices
+nektarynka|nektarynki	nectarine|nectarines	nectarines raw	Fruits and Fruit Juices
+morele|morela	apricot|apricots	apricots raw	Fruits and Fruit Juices
+morele suszone	dried apricots	apricots dried sulfured uncooked	Fruits and Fruit Juices
+winogrona|winogrono	grapes|grape	grapes red or green european type raw	Fruits and Fruit Juices
+arbuz	watermelon	watermelon raw	Fruits and Fruit Juices
+melon	melon|cantaloupe	melons cantaloupe raw	Fruits and Fruit Juices
+ananas	pineapple	pineapple raw all varieties	Fruits and Fruit Juices
+mango	mango	mangos raw	Fruits and Fruit Juices
+kiwi	kiwi|kiwifruit	kiwifruit green raw	Fruits and Fruit Juices
+granat	pomegranate	pomegranates raw	Fruits and Fruit Juices
+figi suszone	dried figs	figs dried uncooked	Fruits and Fruit Juices
+figi świeże|figi	figs|fresh figs	figs raw	Fruits and Fruit Juices
+daktyle|daktyle suszone	dates|medjool dates|dried dates	dates deglet noor	Fruits and Fruit Juices
+rodzynki|rodzynki suszone	raisins	raisins seedless	Fruits and Fruit Juices
+śliwki suszone|suszone śliwki	prunes|dried plums	plums dried prunes uncooked	Fruits and Fruit Juices
+żurawina suszona|żurawina	dried cranberries|cranberries|craisins	cranberries dried sweetened	Fruits and Fruit Juices
+żurawina świeża	fresh cranberries	cranberries raw	Fruits and Fruit Juices
+rabarbar	rhubarb	rhubarb raw	Fruits and Fruit Juices
+sok pomarańczowy	orange juice	orange juice raw	Fruits and Fruit Juices
+sok jabłkowy	apple juice	apple juice canned or bottled unsweetened without added ascorbic acid	Fruits and Fruit Juices
+kokos wiórki|wiórki kokosowe	shredded coconut|desiccated coconut|coconut flakes	nuts coconut meat dried sweetened shredded	Nut and Seed Products
+mleko kokosowe|mleczko kokosowe	coconut milk	nuts coconut milk canned liquid expressed from grated meat and water	Nut and Seed Products
+# --- zboża, mąki, makarony ---
+mąka pszenna|mąka|mąka tortowa|mąka krupczatka|mąka wrocławska	flour|wheat flour|all-purpose flour|plain flour|all purpose flour	wheat flour white all-purpose enriched bleached	Cereal Grains and Pasta
+mąka pełnoziarnista|mąka razowa	whole wheat flour|wholemeal flour	wheat flour whole-grain	Cereal Grains and Pasta
+mąka żytnia	rye flour	rye flour medium	Cereal Grains and Pasta
+mąka kukurydziana	corn flour|cornmeal	cornmeal whole-grain yellow	Cereal Grains and Pasta
+skrobia kukurydziana|mąka kukurydziana skrobia	cornstarch|corn starch	cornstarch	Cereal Grains and Pasta
+mąka ryżowa	rice flour	rice flour white	Cereal Grains and Pasta
+mąka migdałowa	almond flour|almond meal	nuts almonds	Nut and Seed Products
+mąka kokosowa	coconut flour	nuts coconut meat dried sweetened shredded	Nut and Seed Products
+mąka gryczana	buckwheat flour	buckwheat flour whole-groat	Cereal Grains and Pasta
+mąka orkiszowa	spelt flour	spelt uncooked	Cereal Grains and Pasta
+ryż biały|ryż|ryż długoziarnisty|ryż jaśminowy|ryż basmati	white rice|rice|long grain rice|jasmine rice|basmati rice|uncooked rice	rice white long-grain regular raw enriched	Cereal Grains and Pasta
+ryż brązowy|ryż pełnoziarnisty	brown rice	rice brown long-grain raw	Cereal Grains and Pasta
+ryż do sushi|ryż okrągłoziarnisty	sushi rice|short grain rice|arborio rice	rice white short-grain enriched uncooked	Cereal Grains and Pasta
+ryż ugotowany	cooked rice	rice white long-grain regular enriched cooked	Cereal Grains and Pasta
+kasza gryczana|kasza gryczana niepalona|kasza gryczana palona	buckwheat groats|buckwheat	buckwheat groats roasted dry	Cereal Grains and Pasta
+kasza jaglana|jaglanka	millet|millet groats	millet raw	Cereal Grains and Pasta
+kasza jęczmienna|kasza pęczak|pęczak|kasza perłowa	pearl barley|barley	barley pearled raw	Cereal Grains and Pasta
+kasza manna|manna	semolina|cream of wheat	semolina enriched	Cereal Grains and Pasta
+kasza kuskus|kuskus	couscous	couscous dry	Cereal Grains and Pasta
+kasza bulgur|bulgur	bulgur	bulgur dry	Cereal Grains and Pasta
+komosa ryżowa|quinoa	quinoa	quinoa uncooked	Cereal Grains and Pasta
+płatki owsiane|płatki owsiane górskie|płatki owsiane błyskawiczne	rolled oats|oats|oatmeal|old-fashioned oats|quick oats	cereals oats regular and quick not fortified dry	Breakfast Cereals
+otręby owsiane	oat bran	oat bran raw	Cereal Grains and Pasta
+otręby pszenne	wheat bran	wheat bran crude	Cereal Grains and Pasta
+płatki kukurydziane	corn flakes|cornflakes	cereals ready-to-eat corn flakes	Breakfast Cereals
+musli	muesli|granola	cereals ready-to-eat granola homemade	Breakfast Cereals
+makaron|makaron pszenny|makaron spaghetti|spaghetti|makaron penne|penne|makaron świderki|makaron rurki	pasta|spaghetti|penne|dry pasta|uncooked pasta|macaroni	pasta dry enriched	Cereal Grains and Pasta
+makaron jajeczny|makaron nitki|makaron wstążki|tagliatelle	egg noodles|noodles|tagliatelle	noodles egg dry enriched	Cereal Grains and Pasta
+makaron pełnoziarnisty|makaron razowy	whole wheat pasta	pasta whole-wheat dry	Cereal Grains and Pasta
+makaron ryżowy	rice noodles	rice noodles dry	Cereal Grains and Pasta
+makaron ugotowany	cooked pasta	pasta cooked enriched without added salt	Cereal Grains and Pasta
+bułka tarta|tarta bułka|panko	breadcrumbs|bread crumbs|panko	bread crumbs dry grated plain	Baked Products
+# --- pieczywo ---
+chleb pszenny|chleb biały|chleb	white bread|bread	bread white commercially prepared	Baked Products
+chleb razowy|chleb żytni|chleb pełnoziarnisty	whole wheat bread|rye bread|wholemeal bread	bread whole-wheat commercially prepared	Baked Products
+bułka pszenna|bułka|bułki	bun|bread roll|roll|dinner roll	rolls dinner plain commercially prepared	Baked Products
+bagietka	baguette|french bread	bread french or vienna	Baked Products
+tortilla|tortille|placki tortilla	tortilla|flour tortilla|tortillas	tortillas ready-to-bake or -fry flour	Baked Products
+chleb tostowy|tosty	toast bread|sandwich bread	bread white commercially prepared toasted	Baked Products
+pita	pita bread|pita	bread pita white enriched	Baked Products
+herbatniki|biszkopty	cookies|biscuits|ladyfingers	cookies butter commercially prepared enriched	Baked Products
+ciasto francuskie	puff pastry	pastry puff	Baked Products
+ciasto drożdżowe	yeast dough	pastry	Baked Products
+# --- rośliny strączkowe ---
+fasola biała|fasola jaś|fasola	white beans|navy beans|cannellini beans|beans	beans white mature seeds raw	Legumes and Legume Products
+fasola czerwona|fasola czerwona w puszce	kidney beans|red kidney beans	beans kidney red mature seeds raw	Legumes and Legume Products
+fasola czarna	black beans	beans black mature seeds raw	Legumes and Legume Products
+fasola pinto	pinto beans	beans pinto mature seeds raw	Legumes and Legume Products
+fasola w puszce|fasola konserwowa	canned beans	beans baked canned plain or vegetarian	Legumes and Legume Products
+ciecierzyca|cieciorka|ciecierzyca w puszce	chickpeas|garbanzo beans|garbanzo	chickpeas garbanzo beans bengal gram mature seeds raw	Legumes and Legume Products
+soczewica zielona|soczewica brązowa|soczewica	lentils|green lentils|brown lentils	lentils raw	Legumes and Legume Products
+soczewica czerwona	red lentils	lentils pink or red raw	Legumes and Legume Products
+groch|groch łuskany	split peas|dried peas	peas split mature seeds raw	Legumes and Legume Products
+bób	broad beans|fava beans	broadbeans fava beans mature seeds raw	Legumes and Legume Products
+soja|nasiona soi	soybeans	soybeans mature seeds raw	Legumes and Legume Products
+tofu	tofu	tofu raw firm prepared with calcium sulfate	Legumes and Legume Products
+mleko sojowe|napój sojowy	soy milk|soymilk	soymilk original and vanilla unfortified	Legumes and Legume Products
+sos sojowy	soy sauce	soy sauce made from soy and wheat shoyu	Legumes and Legume Products
+hummus	hummus	hummus commercial	Legumes and Legume Products
+masło orzechowe|masło orzechowe kremowe	peanut butter|smooth peanut butter	peanut butter smooth style with salt	Legumes and Legume Products
+orzeszki ziemne|orzeszki arachidowe|arachidy	peanuts|roasted peanuts	peanuts all types raw	Legumes and Legume Products
+# --- orzechy i nasiona ---
+orzechy włoskie|orzech włoski	walnuts|walnut	nuts walnuts english	Nut and Seed Products
+migdały|migdały całe|płatki migdałowe	almonds|sliced almonds|whole almonds	nuts almonds	Nut and Seed Products
+orzechy laskowe|orzech laskowy	hazelnuts|filberts	nuts hazelnuts or filberts	Nut and Seed Products
+orzechy nerkowca|nerkowce	cashews|cashew nuts	nuts cashew nuts raw	Nut and Seed Products
+pistacje	pistachios	nuts pistachio nuts raw	Nut and Seed Products
+orzechy pekan|pekan	pecans	nuts pecans	Nut and Seed Products
+orzechy brazylijskie	brazil nuts	nuts brazilnuts dried unblanched	Nut and Seed Products
+orzechy makadamia|makadamia	macadamia nuts|macadamias	nuts macadamia nuts raw	Nut and Seed Products
+pestki słonecznika|słonecznik|nasiona słonecznika	sunflower seeds	seeds sunflower seed kernels dried	Nut and Seed Products
+pestki dyni|pestki z dyni	pumpkin seeds|pepitas	seeds pumpkin and squash seed kernels dried	Nut and Seed Products
+sezam|nasiona sezamu|ziarna sezamu	sesame seeds|sesame	seeds sesame seeds whole dried	Nut and Seed Products
+siemię lniane|len|nasiona lnu	flaxseed|flax seeds|linseed	seeds flaxseed	Nut and Seed Products
+chia|nasiona chia	chia seeds|chia	seeds chia seeds dried	Nut and Seed Products
+mak|mak niebieski	poppy seeds|poppy seed	spices poppy seed	Spices and Herbs
+tahini|pasta sezamowa	tahini|sesame paste	seeds sesame butter tahini from roasted and toasted kernels	Nut and Seed Products
+# --- słodkie ---
+cukier|cukier biały|cukier kryształ|cukier kryształ biały|cukier zwykły	sugar|granulated sugar|white sugar|caster sugar|superfine sugar	sugars granulated	Sweets
+cukier puder|cukier pudru	powdered sugar|confectioners sugar|confectioners' sugar|icing sugar	sugars powdered	Sweets
+cukier brązowy|cukier trzcinowy	brown sugar|light brown sugar|dark brown sugar|packed brown sugar	sugars brown	Sweets
+miód|miód pszczeli	honey	honey	Sweets
+syrop klonowy	maple syrup	syrups maple	Sweets
+syrop glukozowy|syrop kukurydziany	corn syrup|light corn syrup	syrups corn light	Sweets
+melasa	molasses	molasses	Sweets
+dżem|dżem truskawkowy|konfitura	jam|strawberry jam|jelly|preserves	jams and preserves	Sweets
+powidła śliwkowe|powidła	plum jam	jams and preserves	Sweets
+nutella|krem czekoladowo-orzechowy	chocolate hazelnut spread|nutella	chocolate-flavored hazelnut spread	Sweets
+czekolada gorzka|czekolada ciemna	dark chocolate|bittersweet chocolate|semisweet chocolate	chocolate dark 70-85% cacao solids	Sweets
+czekolada mleczna	milk chocolate	candies milk chocolate	Sweets
+czekolada biała	white chocolate	candies white chocolate	Sweets
+kropelki czekoladowe|chipsy czekoladowe|czekolada do pieczenia	chocolate chips|semi-sweet chocolate chips|semisweet chocolate chips|chocolate chunks	candies semisweet chocolate	Sweets
+kakao|kakao ciemne|kakao naturalne|kakao w proszku	cocoa|cocoa powder|unsweetened cocoa|unsweetened cocoa powder|cacao powder	cocoa dry powder unsweetened	Sweets
+galaretka|żelatyna	gelatin|jello|gelatin dessert	gelatins dry powder unsweetened	Sweets
+budyń waniliowy|budyń	pudding|vanilla pudding	puddings vanilla dry mix regular	Sweets
+cukierki|żelki	candy|gummy candy|gummy bears	candies gumdrops starch jelly pieces	Sweets
+wafle|wafelki	wafers	cookies vanilla wafers lower fat	Baked Products
+ciastka maślane|ciasteczka	butter cookies|cookies	cookies butter commercially prepared enriched	Baked Products
+chipsy ziemniaczane|chipsy	potato chips|chips	snacks potato chips plain salted	Snacks
+popcorn|prażona kukurydza	popcorn|popped corn	snacks popcorn air-popped	Snacks
+paluszki|precle	pretzels|breadsticks	snacks pretzels hard plain salted	Snacks
+# --- przyprawy, dodatki ---
+sól|sól kuchenna|sól morska|sól jodowana|sól kamienna|sól himalajska	salt|table salt|kosher salt|sea salt|coarse salt|fine salt	salt table	Spices and Herbs
+pieprz czarny|pieprz czarny mielony|pieprz mielony|pieprz	black pepper|pepper|ground pepper|ground black pepper|coarse black pepper|freshly ground black pepper	spices pepper black	Spices and Herbs
+pieprz biały	white pepper	spices pepper white	Spices and Herbs
+papryka słodka|papryka słodka mielona|papryka mielona|papryka w proszku	paprika|sweet paprika|smoked paprika	spices paprika	Spices and Herbs
+papryka ostra|chilli w proszku|chili w proszku|papryczka chili mielona|płatki chili|chilli	chili powder|cayenne|cayenne pepper|red pepper flakes|crushed red pepper	spices pepper red or cayenne	Spices and Herbs
+cynamon|cynamon mielony	cinnamon|ground cinnamon	spices cinnamon ground	Spices and Herbs
+kmin rzymski|kumin|kmin	cumin|ground cumin|cumin seeds	spices cumin seed	Spices and Herbs
+kminek	caraway|caraway seeds	spices caraway seed	Spices and Herbs
+kurkuma	turmeric|ground turmeric	spices turmeric ground	Spices and Herbs
+curry|przyprawa curry|curry w proszku	curry powder|curry	spices curry powder	Spices and Herbs
+oregano|oregano suszone	oregano|dried oregano	spices oregano dried	Spices and Herbs
+bazylia suszona	dried basil	spices basil dried	Spices and Herbs
+tymianek|tymianek suszony	thyme|dried thyme|fresh thyme	spices thyme dried	Spices and Herbs
+rozmaryn	rosemary|dried rosemary|fresh rosemary	spices rosemary dried	Spices and Herbs
+majeranek	marjoram	spices marjoram dried	Spices and Herbs
+liście laurowe|liść laurowy	bay leaf|bay leaves	spices bay leaf	Spices and Herbs
+ziele angielskie	allspice|ground allspice|whole allspice	spices allspice ground	Spices and Herbs
+goździki|goździk	cloves|ground cloves|whole cloves	spices cloves ground	Spices and Herbs
+gałka muszkatołowa	nutmeg|ground nutmeg	spices nutmeg ground	Spices and Herbs
+kardamon	cardamom	spices cardamom	Spices and Herbs
+imbir mielony|imbir w proszku	ground ginger|dried ginger	spices ginger ground	Spices and Herbs
+czosnek granulowany|czosnek w proszku|granulowany czosnek	garlic powder|granulated garlic	spices garlic powder	Spices and Herbs
+cebula w proszku|cebula granulowana	onion powder|granulated onion	spices onion powder	Spices and Herbs
+szafran	saffron	spices saffron	Spices and Herbs
+wanilia|aromat waniliowy|ekstrakt waniliowy|esencja waniliowa|laska wanilii	vanilla|vanilla extract|vanilla essence|pure vanilla extract	vanilla extract	Spices and Herbs
+musztarda|musztarda sarepska|musztarda dijon	mustard|dijon mustard|yellow mustard	mustard prepared yellow	Spices and Herbs
+nasiona gorczycy|gorczyca	mustard seeds	spices mustard seed ground	Spices and Herbs
+proszek do pieczenia	baking powder	leavening agents baking powder double-acting sodium aluminum sulfate	Baked Products
+soda oczyszczona|soda	baking soda|bicarbonate of soda	leavening agents baking soda	Baked Products
+drożdże świeże|drożdże	fresh yeast|yeast|compressed yeast	leavening agents yeast baker's compressed	Baked Products
+drożdże suszone|drożdże instant	active dry yeast|dry yeast|instant yeast	leavening agents yeast baker's active dry	Baked Products
+ocet|ocet spirytusowy|ocet jabłkowy|ocet winny	vinegar|white vinegar|apple cider vinegar|wine vinegar|red wine vinegar	vinegar distilled	Spices and Herbs
+ocet balsamiczny	balsamic vinegar	vinegar balsamic	Spices and Herbs
+ketchup|keczup	ketchup|catsup|tomato ketchup	catsup	Vegetables and Vegetable Products
+sos sojowy jasny	light soy sauce	soy sauce made from soy and wheat shoyu	Legumes and Legume Products
+sos rybny	fish sauce	sauce fish ready-to-serve	Soups, Sauces, and Gravies
+sos worcestershire|worcestershire	worcestershire sauce	sauce worcestershire	Soups, Sauces, and Gravies
+sos tabasco|tabasco	hot sauce|tabasco	sauce hot chile sriracha	Soups, Sauces, and Gravies
+pesto	pesto	sauce pesto ready-to-serve	Soups, Sauces, and Gravies
+sos barbecue|barbecue	barbecue sauce|bbq sauce	sauce barbecue	Soups, Sauces, and Gravies
+bulion drobiowy|rosół|bulion	chicken broth|chicken stock|broth|stock	soup chicken broth ready-to-serve	Soups, Sauces, and Gravies
+bulion wołowy	beef broth|beef stock	soup beef broth bouillon and consomme	Soups, Sauces, and Gravies
+bulion warzywny	vegetable broth|vegetable stock	soup	Soups, Sauces, and Gravies
+kostka rosołowa|kostka bulionowa	bouillon cube|stock cube	soup chicken broth cubes dry	Soups, Sauces, and Gravies
+# --- napoje ---
+woda|woda mineralna|woda kranowa	water|cold water|warm water|hot water|boiling water	beverages water tap drinking	Beverages
+kawa|kawa czarna|kawa parzona|kawa rozpuszczalna	coffee|brewed coffee|black coffee|instant coffee	beverages coffee brewed prepared with tap water	Beverages
+herbata|herbata czarna|herbata zielona	tea|black tea|green tea	beverages tea black brewed prepared with tap water	Beverages
+wino białe|wino czerwone|wino	wine|white wine|red wine|dry white wine|dry red wine	alcoholic beverage wine table red	Beverages
+piwo	beer|lager	alcoholic beverage beer regular all	Beverages
+wódka|rum|whisky|koniak|brandy	vodka|rum|whiskey|cognac|brandy	alcoholic beverage distilled all 80 proof	Beverages
+cola|napój gazowany	cola|soda|soft drink	carbonated beverage cola	Beverages
+mleko migdałowe|napój migdałowy	almond milk	beverages almond milk unsweetened shelf stable	Beverages
