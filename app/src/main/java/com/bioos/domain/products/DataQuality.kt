@@ -1,0 +1,53 @@
+package com.bioos.domain.products
+
+import kotlin.math.abs
+
+/** Progi kontroli jakości danych (jedno miejsce, bez liczb w kodzie). */
+data class QualityParams(
+    /** Spójność energii z makroskładnikami: |kcal − (4·B + 4·W + 9·T)| ≤ max([atwaterTolerancePct] × obliczone, [atwaterToleranceKcal]). Luźna, bo alkohol, polialkohole i błonnik zaniżają/zawyżają obliczenie. */
+    val atwaterTolerancePct: Double = 0.30,
+    val atwaterToleranceKcal: Double = 40.0,
+    /** Odchylenie kcal od mediany produktów o TEJ SAMEJ nazwie, od którego wartość jest „nietypowa” (0,5 = ±50%). */
+    val medianDeviationPct: Double = 0.50,
+    /** Minimalna liczba produktów o tej nazwie, żeby mediana coś znaczyła. */
+    val minPeers: Int = 3
+)
+
+/**
+ * Jakość danych z polskiej bazy społeczności: (1) energia niezgodna z makroskładnikami, (2) wartość odbiegająca od typowej dla tej nazwy (np. „Mleko” 298 i 126 kcal przy medianie ok. 60).
+ * Nic nie jest usuwane — wpisy dostają adnotację [ProductData.qualityNote], a w wynikach są sortowane na koniec. Czyste funkcje.
+ */
+object DataQuality {
+    const val NOTE_ATWATER = "kcal nie zgadza się z makroskładnikami"
+    const val NOTE_ATYPICAL = "wartość odbiega od typowej"
+
+    fun atwaterConsistent(n: Nutrients100, params: QualityParams = QualityParams()): Boolean {
+        val calc = 4 * n.proteinG + 4 * n.carbsG + 9 * n.fatG
+        return abs(n.kcal - calc) <= maxOf(params.atwaterTolerancePct * calc, params.atwaterToleranceKcal)
+    }
+
+    private fun nameKey(p: ProductData) = PolishText.tokens(p.name).joinToString(" ")
+
+    private fun median(values: List<Double>): Double {
+        val s = values.sorted()
+        return if (s.size % 2 == 1) s[s.size / 2] else (s[s.size / 2 - 1] + s[s.size / 2]) / 2
+    }
+
+    /** Adnotuje [products] (np. wszystkie trafienia o tej samej nazwie) i zwraca je z oznaczonymi na końcu (kolejność wewnątrz grup bez zmian). */
+    fun annotate(products: List<ProductData>, params: QualityParams = QualityParams()): List<ProductData> {
+        val medians = products.groupBy(::nameKey).filter { it.key.isNotEmpty() && it.value.size >= params.minPeers }.mapValues { median(it.value.map { p -> p.nutrients.kcal }) }
+        val marked = products.map { p ->
+            val m = medians[nameKey(p)]
+            val note = when {
+                !atwaterConsistent(p.nutrients, params) -> NOTE_ATWATER
+                m != null && m > 0.0 && abs(p.nutrients.kcal - m) / m > params.medianDeviationPct -> NOTE_ATYPICAL
+                else -> null
+            }
+            if (note == null) p else p.copy(qualityNote = note)
+        }
+        return marked.filter { it.qualityNote == null } + marked.filter { it.qualityNote != null }
+    }
+
+    /** Dopisek do wiersza z wartościami (UI): pusty, gdy brak uwag. */
+    fun suffix(p: ProductData): String = p.qualityNote?.let { " • ⚠ $it" }.orEmpty()
+}

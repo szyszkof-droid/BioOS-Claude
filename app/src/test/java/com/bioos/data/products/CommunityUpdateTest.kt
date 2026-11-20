@@ -28,7 +28,7 @@ class CommunityUpdateTest {
     }
 
     private val header = "code\tproduct_name\tbrands\tcountries_tags\tenergy-kcal_100g\tproteins_100g\tfat_100g\tcarbohydrates_100g\tfiber_100g\tsugars_100g\tsalt_100g\tsodium_100g"
-    private fun row(code: String, name: String, kcal: Int, country: String = "en:poland") = "$code\t$name\tMarka\t$country\t$kcal\t10\t5\t20\t1\t2\t0.5\t0.2"
+    private fun row(code: String, name: String, kcal: Int, country: String = "en:poland") = "$code\t$name\tMarka\t$country\t$kcal\t0\t${"%.2f".format(java.util.Locale.US, kcal / 18.0)}\t${"%.2f".format(java.util.Locale.US, kcal / 8.0)}\t1\t2\t0.5\t0.2"   // makro spójne z kcal (4B+4W+9T), bo import odrzuca niespójne
     private fun file(vararg rows: String) = (listOf(header) + rows).joinToString("\n")
 
     private val a = "4006381333931"; private val b = "5901234123457"; private val c = "5000159484695"; private val d = "8000500310427"

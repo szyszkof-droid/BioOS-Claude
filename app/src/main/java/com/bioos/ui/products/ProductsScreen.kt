@@ -325,7 +325,7 @@ private fun CommunityProductCard(p: ProductData, onAdd: () -> Unit) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(p.displayName, style = MaterialTheme.typography.titleSmall)
-            Text("${fmt(n.kcal)} kcal • B ${fmt(n.proteinG)} • T ${fmt(n.fatG)} • W ${fmt(n.carbsG)}  (na 100 g)", style = MaterialTheme.typography.bodySmall)
+            Text("${fmt(n.kcal)} kcal • B ${fmt(n.proteinG)} • T ${fmt(n.fatG)} • W ${fmt(n.carbsG)}  (na 100 g)" + com.bioos.domain.products.DataQuality.suffix(p), style = MaterialTheme.typography.bodySmall)
             Button(onClick = onAdd, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Dodaj do moich produktów") }
         }
     }

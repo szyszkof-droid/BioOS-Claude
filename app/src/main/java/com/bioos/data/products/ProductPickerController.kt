@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 data class PickerHit(val product: ProductData, val sourceLabel: String) {
     val flags: List<String> get() = buildList {
         if (product.source == ProductSource.AI_ESTIMATE) add("szacunek AI !") else if (!product.confirmed) add("do potwierdzenia !")
+        product.qualityNote?.let { add("⚠ $it") }
     }
 }
 

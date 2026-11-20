@@ -24,7 +24,7 @@ data class CommunityProduct(
     fun indexTerms(): String = PolishText.tokens("$name ${brand.orEmpty()}").map { PolishText.canon(it) }.distinct().joinToString(" ")
 }
 
-data class OffPlStats(val rowsRead: Long, val kept: Int, val skippedIncomplete: Int, val skippedOtherCountry: Long)
+data class OffPlStats(val rowsRead: Long, val kept: Int, val skippedIncomplete: Int, val skippedOtherCountry: Long, val skippedInconsistent: Int = 0)
 
 object OffPlParser {
     const val COUNTRY_TAG = "en:poland"
@@ -36,7 +36,7 @@ object OffPlParser {
      */
     fun parse(lines: Sequence<String>, onProduct: (CommunityProduct) -> Unit, onProgress: (rows: Long) -> Unit = {}): OffPlStats {
         var header: Map<String, Int>? = null
-        var rows = 0L; var kept = 0; var incomplete = 0; var other = 0L
+        var rows = 0L; var kept = 0; var incomplete = 0; var other = 0L; var inconsistent = 0
         for (line in lines) {
             if (line.isEmpty()) continue
             val f = line.split('\t')
@@ -57,6 +57,8 @@ object OffPlParser {
             if (Ean.error(code) != null || name.length < 2 || kcal == null || p == null || fat == null || c == null) { incomplete++; continue }
             val n = Nutrients100(kcal, p, fat, c, fiberG = num("fiber_100g"))
             if (!ProductValidation.check(name, n).ok) { incomplete++; continue }
+            // energia niezgodna z makroskładnikami (4·B + 4·W + 9·T, tolerancja w QualityParams) = błąd wpisu w bazie społeczności: odrzucamy przy budowie bazy PL
+            if (!DataQuality.atwaterConsistent(n)) { inconsistent++; continue }
             kept++
             onProduct(
                 CommunityProduct(
@@ -65,7 +67,7 @@ object OffPlParser {
                 )
             )
         }
-        return OffPlStats(rows, kept, incomplete, other)
+        return OffPlStats(rows, kept, incomplete, other, inconsistent)
     }
 
     const val PROGRESS_EVERY = 20_000L
@@ -118,7 +120,9 @@ object CommunitySearch {
         if (terms.isEmpty()) return emptyList()
         val cands = store.candidates(terms, CANDIDATE_LIMIT)
         val data = cands.map { it.toProductData() }
-        // ranking: ten sam silnik co reszta wyszukiwania (odmiany, literówki, marka); produkty bez ocen odpadają
-        return ProductSearch.search(query, data, limit).map { it.product }
+        // ranking: ten sam silnik co reszta wyszukiwania (odmiany, literówki, marka); produkty bez ocen odpadają.
+        // Adnotacja jakości liczona na WSZYSTKICH trafieniach (mediana kcal dla nazwy wspólnej, np. „Mleko”), potem oznaczone idą na koniec i dopiero wtedy ucinamy do limitu
+        val ranked = ProductSearch.search(query, data, limit = maxOf(limit, data.size)).map { it.product }
+        return DataQuality.annotate(ranked).take(limit)
     }
 }

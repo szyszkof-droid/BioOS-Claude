@@ -69,7 +69,9 @@ data class ProductData(
     /** true = produkt liczony w PORCJACH/sztukach (suplementy: saszetka, tabletki): [nutrients] i mikro to wartości NA JEDNĄ PORCJĘ, bez przeliczania na 100 g. */
     val portionBased: Boolean = false,
     /** Etykieta porcji z opakowania, np. „1 saszetka (8 tabletek)”; tylko dla [portionBased]. */
-    val portionLabel: String? = null
+    val portionLabel: String? = null,
+    /** Adnotacja jakości danych z polskiej bazy ([DataQuality]): „wartość odbiega od typowej” / „kcal nie zgadza się z makroskładnikami”. Nie jest zapisywana; null = brak uwag. */
+    val qualityNote: String? = null
 ) {
     /** Szacunek AI jeszcze niepotwierdzony przez użytkownika — w UI oznaczany „!”. */
     val isUnconfirmedAiEstimate: Boolean get() = source == ProductSource.AI_ESTIMATE && !confirmed

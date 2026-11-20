@@ -54,12 +54,22 @@ def clean_opt(s):
     return "" if v is None or v < 0 or v > 100 else ("%.3f" % v).rstrip("0").rstrip(".")
 
 
+# spojnosc energii z makroskladnikami (te same progi co QualityParams w aplikacji): |kcal - (4B + 4W + 9T)| <= max(PCT * obliczone, ABS)
+ATWATER_PCT = 0.30
+ATWATER_ABS_KCAL = 40.0
+
+
+def atwater_consistent(kcal, p, f, c):
+    calc = 4 * p + 4 * c + 9 * f
+    return abs(kcal - calc) <= max(ATWATER_PCT * calc, ATWATER_ABS_KCAL)
+
+
 def ok_nutrition(kcal, p, f, c):
     if None in (kcal, p, f, c):
         return False
     if not (0 <= kcal <= MAX_KCAL) or any(not (0 <= x <= 100) for x in (p, f, c)):
         return False
-    return p + f + c <= 102.0
+    return p + f + c <= 102.0 and atwater_consistent(kcal, p, f, c)
 
 
 class Stream:

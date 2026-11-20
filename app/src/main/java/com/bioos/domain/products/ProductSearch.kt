@@ -64,6 +64,7 @@ object ProductSearch {
             // dokładna nazwa (po normalizacji) wygrywa; potwierdzone przed niepotwierdzonymi
             if (PolishText.tokens(p.name) == qTokens) score += 0.2
             if (!p.confirmed) score -= 0.05
+            if (p.qualityNote != null) score -= 0.1   // wartości odbiegające od typowych (baza PL) zawsze za zwykłymi wariantami tej samej nazwy
             hits += ProductHit(p, score)
         }
         return hits.sortedWith(compareByDescending<ProductHit> { it.score }.thenBy { it.product.name.length }).take(limit)

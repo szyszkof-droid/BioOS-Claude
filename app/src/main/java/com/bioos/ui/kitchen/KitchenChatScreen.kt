@@ -308,7 +308,7 @@ private fun MessageBubble(m: ChatMessage) {
 
 /** Kandydat na karcie wyboru: nazwa, marka, kcal/100 g i źródło (własny, baza startowa, baza PL, internet). */
 private fun candidateLabel(p: com.bioos.domain.products.ProductData): String =
-    "${p.displayName} — ${fmt(p.nutrients.kcal)} kcal/100 g • ${com.bioos.domain.products.ProductSource.label(p.source)}" + (com.bioos.domain.products.UsdaSourceInfo.description(p)?.let { " ($it)" } ?: "")
+    "${p.displayName} — ${fmt(p.nutrients.kcal)} kcal/100 g • ${com.bioos.domain.products.ProductSource.label(p.source)}" + (com.bioos.domain.products.UsdaSourceInfo.description(p)?.let { " ($it)" } ?: "") + com.bioos.domain.products.DataQuality.suffix(p)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -414,7 +414,7 @@ private fun SearchResultsCard(p: com.bioos.data.kitchen.SearchPanel, c: KitchenC
                 var grams by remember(prod.barcode, prod.id, prod.name) { mutableStateOf("") }
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(prod.displayName, style = MaterialTheme.typography.bodyMedium)
-                    Text("${fmt(prod.nutrients.kcal)} kcal/100 g • ${item.originLabel}" + if (!prod.confirmed) " • do potwierdzenia" else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${fmt(prod.nutrients.kcal)} kcal/100 g • ${item.originLabel}" + (if (!prod.confirmed) " • do potwierdzenia" else "") + com.bioos.domain.products.DataQuality.suffix(prod), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (!adding) OutlinedButton(onClick = { adding = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Dodaj") }
                     else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(value = grams, onValueChange = { grams = it }, label = { Text("Ilość (g)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
