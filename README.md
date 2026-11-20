@@ -192,3 +192,6 @@ naprawdę dochodzi na Twoim telefonie.
 - Norma HRV: 3 dni pomiarów. Reguła deloadu (HRV + sen): ≥ 2 pomiary HRV w każdym z 3 tygodni i ≥ 3 wpisy snu w 7 dniach.
 - Trend siły: min. 2 ćwiczenia z katalogu, każde z 2 sesjami w obu 4-tygodniowych oknach.
 - Kroki: gdy aplikacja nie działała o północy, podział kroków między dni jest szacunkiem (oznaczony „~”).
+
+## Fleksja polska (rozpoznawanie składników w przepisach)
+Odmiany słów (mąka/mąki/mące, masło/masła/maśle, puder/pudru, jajko/jajek, drożdże/drożdży…) rozpoznaje zamknięty leksykon `app/src/main/assets/lexicon_pl.tsv.gz` (forma → lemat), zbudowany offline skryptem `tools/build_lexicon.py` z **PoliMorf/Morfologik** (BSD 2-clause, © 2016 Marcin Miłkowski; oryginalna licencja w `app/src/main/assets/LEXICON_NOTICE.txt`), słownictwa z nazw produktów bazy PL, słownika USDA i własnej listy kulinarnej (`tools/lexicon/culinary_extra.txt`). Zrzut słownika: `tools/lexicon/Dump.java`.

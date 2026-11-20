@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""
+Buduje zamknięty leksykon kulinarny PL (forma -> lemat) dla aplikacji z PoliMorf/Morfologik (BSD 2-clause, Marcin Miłkowski 2016; patrz app/src/main/assets/LEXICON_NOTICE.txt).
+
+Wejście:
+  --dump       TSV „forma<TAB>lemat<TAB>znaczniki” (zrzut słownika Morfologik: tools/lexicon/Dump.java, patrz README w tym folderze)
+  --products   plik bazy PL (off_pl*.tsv.gz z tools/build_off_pl.py) — słowa z nazw produktów
+  --extra      tools/lexicon/culinary_extra.txt — własna lista kulinarna
+  --usda       (opcjonalnie) UsdaImport.kt — polskie nazwy bazy startowej
+Wyjście: app/src/main/assets/lexicon_pl.tsv.gz (forma<TAB>lemat; formy i lematy małymi literami; tylko rzeczowniki, przymiotniki, imiesłowy).
+Do pliku trafiają WSZYSTKIE formy tych lematów, które mają jakąkolwiek formę w słownictwie wejściowym.
+Uzycie: python tools/build_lexicon.py --dump polimorf_dump.tsv --products tools/out/off_pl_v2.tsv.gz --extra tools/lexicon/culinary_extra.txt --out app/src/main/assets/lexicon_pl.tsv.gz
+"""
+import argparse, collections, gzip, io, re, sys
+
+KEEP_POS = {"subst", "adj", "ppas", "pact", "ger", "depr", "adja", "adjp"}
+WORD = re.compile(r"[^\W\d_]{3,}", re.UNICODE)
+
+
+def words(text):
+    return {w.lower() for w in WORD.findall(text)}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dump", required=True)
+    ap.add_argument("--products", default="")
+    ap.add_argument("--extra", default="")
+    ap.add_argument("--usda", default="")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--min-freq", type=int, default=2, help="minimalna liczba wystąpień słowa w nazwach produktów")
+    a = ap.parse_args()
+
+    vocab = collections.Counter()
+    if a.products:
+        with gzip.open(a.products, "rt", encoding="utf-8") as f:
+            next(f)
+            for line in f:
+                cols = line.split("\t")
+                if len(cols) > 2:
+                    for w in words(cols[1] + " " + cols[2]):
+                        vocab[w] += 1
+    for w in list(vocab):
+        if vocab[w] < a.min_freq:
+            del vocab[w]
+    extra = set()
+    if a.extra:
+        for line in io.open(a.extra, encoding="utf-8"):
+            if not line.startswith("#"):
+                extra |= words(line)
+    if a.usda:
+        extra |= words(io.open(a.usda, encoding="utf-8").read())
+    need = set(vocab) | extra
+    print(f"słownictwo wejściowe: {len(vocab)} słów z bazy PL (>= {a.min_freq}x) + {len(extra)} słów własnych/USDA = {len(need)}", file=sys.stderr)
+
+    rows = []                                          # (forma, lemat) tylko wybrane części mowy
+    lemma_of_need = set()
+    with io.open(a.dump, encoding="utf-8") as f:
+        for line in f:
+            form, lemma, tags = line.rstrip("\n").split("\t")
+            pos = {t.split(":")[0] for t in tags.split("+")}
+            if not (pos & KEEP_POS) or not lemma.islower():
+                continue
+            fl = form.lower()
+            rows.append((fl, lemma))
+            if fl in need or lemma in need:
+                lemma_of_need.add(lemma)
+    out = sorted({(f, l) for f, l in rows if l in lemma_of_need})
+    with gzip.open(a.out, "wt", encoding="utf-8", newline="\n", compresslevel=9) as w:
+        for f, l in out:
+            w.write(f"{f}\t{l}\n")
+    import os
+    print(f"lematów: {len(lemma_of_need)}, par forma-lemat: {len(out)}, plik: {os.path.getsize(a.out) / 1e6:.2f} MB", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

@@ -33,6 +33,7 @@ fun AboutSection(info: BuildInfo = BuildInfo.current()) {
         Text("Commit: ${info.commit}" + if (info.commit.endsWith("+zmiany")) " (build z niezacommitowanymi zmianami)" else "")
         Text("Data budowy: ${info.builtAt}")
         Text("Schemat bazy: v${info.dbVersion}", style = MaterialTheme.typography.bodySmall)
+        Text("Fleksja polska: PoliMorf / Morfologik (BSD 2-clause, © 2016 Marcin Miłkowski). Dane produktów: Open Food Facts (ODbL), USDA FoodData Central.", style = MaterialTheme.typography.bodySmall)
         LabelEvalSection()
         RecipeEvalSection()
     }

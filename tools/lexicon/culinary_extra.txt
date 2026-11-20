@@ -1,0 +1,16 @@
+# Dodatkowe słowa kulinarne (podstawowe formy) — wejście do build_lexicon.py obok nazw z bazy PL i słownika USDA.
+# Lista własna (niezależna od modelu i od bazy produktów); z PoliMorf wyciągane są wszystkie formy tych słów.
+mąka mąka pszenna mąka ziemniaczana mąka kukurydziana mąka żytnia mąka owsiana mąka ryżowa mąka migdałowa mąka kokosowa mąka tortowa mąka krupczatka mąka gryczana
+cukier puder cukier puder cukier waniliowy cukier wanilinowy cukier trzcinowy cukier brązowy cukier kryształ miód syrop klonowy syrop agawy melasa glukoza
+masło margaryna smalec oliwa olej olej rzepakowy olej słonecznikowy olej kokosowy oliwa z oliwek tłuszcz ghee
+mleko śmietana śmietanka kefir maślanka jogurt serwatka mascarpone ricotta mozzarella parmezan cheddar feta twaróg ser serek śmietankowy ser żółty ser biały skyr
+jajko jajo jaja jajka żółtko żółtka białko białka żółtek białek
+drożdże proszek do pieczenia soda oczyszczona soda żelatyna agar budyń kisiel skrobia ekstrakt wanilia wanilinowy aromat
+sól pieprz papryka cynamon kmin kminek kolendra oregano bazylia tymianek rozmaryn majeranek curry kurkuma imbir gałka muszkatołowa goździk kardamon ziele angielskie liść laurowy liście laurowe chili cząber estragon mięta szałwia pietruszka koperek szczypiorek natka
+cebula czosnek por seler marchew marchewka pietruszka burak ziemniak ziemniaki pomidor pomidory ogórek ogórki papryka cukinia bakłażan dynia kapusta brokuł kalafior szpinak sałata rukola grzyby pieczarki fasola ciecierzyca soczewica groch kukurydza awokado oliwki kapary
+jabłko jabłka gruszka banan banany pomarańcza pomarańcze cytryna cytryny limonka truskawka truskawki malina maliny borówka jagoda wiśnia wiśnie śliwka śliwki rodzynki rodzynek morela morele daktyle figi żurawina
+migdały orzechy orzech włoski orzechy laskowe pistacje nasiona słonecznik słonecznika sezam siemię lniane mak dynia pestki chia kokos wiórki kokosowe
+mięso wołowina wieprzowina kurczak indyk szynka boczek kiełbasa schab karkówka łopatka mięso mielone ryba łosoś dorsz tuńczyk krewetki
+makaron ryż kasza kasza gryczana kasza jaglana kasza jęczmienna kuskus płatki owsiane płatki chleb bułka bułki bułka tarta tortilla herbata kawa kakao czekolada czekolady gorzka czekolada trufle posypka
+woda wody bulion rosół wino ocet ocet jabłkowy sos sojowy sos rybny majonez musztarda keczup koncentrat pomidorowy passata dżem powidła konfitura nutella masło orzechowe
+ciepły zimny świeży suszony mrożony gotowany surowy pieczony smażony mielony drobno posiekany starty pokrojony roztopiony miękki twardy gorzki słodki kwaśny pełnotłusty odtłuszczony naturalny ekologiczny
