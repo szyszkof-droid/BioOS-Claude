@@ -57,5 +57,14 @@ class TestGraph(context: Context, llm: KitchenLlm = KitchenLlm { _, _ -> Result.
         d.copy(id = productStore.insert(d, System.currentTimeMillis()))
     }
 
-    fun close() = db.close()
+    /** Zamknięcie bazy PO opróżnieniu kolejek Room (zapytania z efektów Compose potrafią jeszcze lecieć w tle: wyścig „connection pool has been closed”). */
+    fun close() {
+        repeat(3) {
+            val q = java.util.concurrent.CountDownLatch(1); val t = java.util.concurrent.CountDownLatch(1)
+            runCatching { db.queryExecutor.execute { q.countDown() }; db.transactionExecutor.execute { t.countDown() } }
+            q.await(2, java.util.concurrent.TimeUnit.SECONDS); t.await(2, java.util.concurrent.TimeUnit.SECONDS)
+            Thread.sleep(40)
+        }
+        db.close()
+    }
 }

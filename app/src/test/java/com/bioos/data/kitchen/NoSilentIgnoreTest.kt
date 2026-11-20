@@ -35,7 +35,7 @@ class NoSilentIgnoreTest {
     }
 
     @Test fun `cztery frazy ze zgloszenia - zadna nie jest ignorowana po cichu`() = runBlocking {
-        val f = Fixture(); val c = f.controller()
+        val f = Fixture(); f.catalog.knownBrands += "Cola"; val c = f.controller()     // „cola” jest też marką w bazie PL: odzyskany składnik nie może zostać scalony z „jajka” w „jajka cola”
         f.llm.reply("""{"reply":"","actions":[{"tool":"dodaj_skladnik","args":{"produkt":"łyżki pieprzu"}}],"ignored":["jajka m 2 szt","szklanka coli","szklanka mleka","umyłeś już łazienkę?"]}""")
         f.llm.reply("Zapisane.")
         c.send("jajka M 2 szt, szklanka coli, szklanka mleka, 2 łyżki pieprzu"); c.join()
@@ -53,5 +53,15 @@ class NoSilentIgnoreTest {
         // tylko rozmowa jest pominięta i ma widoczny powód
         assertTrue(text, text.contains("Pominięte") && text.contains("umyłeś już łazienkę?"))
         assertFalse(text, text.contains("„szklanka coli”") || text.contains("„jajka m 2 szt”"))
+    }
+
+    @Test fun `cola jako marka nie skleja sie z jajkami gdy model zwraca oba skladniki z wlasna iloscia`() = runBlocking {
+        val f = Fixture(); f.catalog.knownBrands += "Cola"; val c = f.controller()
+        f.llm.reply("""{"reply":"","actions":[{"tool":"dodaj_skladnik","args":{"produkt":"jajka","sztuki":2,"rozmiar":"M"}},{"tool":"dodaj_skladnik","args":{"produkt":"cola","miara":"1 szklanka"}}],"ignored":[]}""")
+        f.llm.reply("Zapisane.")
+        c.send("jajka M 2 szt, szklanka coli"); c.join()
+        val byName = c.state.value.evaluation!!.lines.associateBy { it.name }
+        assertEquals(100.0, byName.getValue("Jajka").grams, 1e-9)
+        assertEquals(260.0, byName.getValue("Cola").grams, 0.5)
     }
 }

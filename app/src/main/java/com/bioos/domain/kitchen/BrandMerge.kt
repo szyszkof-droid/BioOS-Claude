@@ -16,7 +16,7 @@ object BrandMerge {
                 var j = -1
                 for (cand in listOf(i - 1, i + 1)) {
                     val n = add(cand) ?: continue
-                    if (n.productId == null && !catalog.isKnownBrand(n.product) && !catalog.mentionsKnownBrand(n.product)) { j = cand; break }
+                    if (n.productId == null && !catalog.isKnownBrand(n.product) && !catalog.mentionsKnownBrand(n.product) && !(n.quantity.isGiven && brand.quantity.isGiven && n.quantity != brand.quantity)) { j = cand; break }          // obie z własną ilością = dwa osobne składniki („jajka 2 szt” + „cola 1 szklanka”)
                 }
                 if (j >= 0) {
                     val n = add(j)!!

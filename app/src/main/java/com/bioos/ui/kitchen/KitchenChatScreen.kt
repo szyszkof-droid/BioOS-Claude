@@ -155,7 +155,7 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
             val chatMin = (maxHeight * 0.75f).coerceAtLeast(240.dp)
             Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
                 Column(Modifier.fillMaxWidth().heightIn(min = chatMin).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (ui.messages.isEmpty() && !ui.busy) Text("Napisz, co dodajesz, np. „200 g serka wiejskiego Piątnica, 2 jajka”. Wszystko inne asystent zignoruje.", style = MaterialTheme.typography.bodyMedium)
+                    if (ui.messages.isEmpty() && !ui.busy) Text("Napisz, co dodajesz, np. „200 g serka wiejskiego Piątnica, 2 jajka”. Pominięte zostają tylko rozmowy i komentarze (z widocznym powodem).", style = MaterialTheme.typography.bodyMedium)
                     ui.messages.forEach { m -> key(m.id) { MessageBubble(m) } }
                     ui.proposal?.let { ProposalCard(ui, c, scope) }
                     if (ui.busy) {

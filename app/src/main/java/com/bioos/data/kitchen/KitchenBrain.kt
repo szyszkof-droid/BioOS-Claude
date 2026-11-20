@@ -238,10 +238,14 @@ class KitchenBrain(
         }
 
         // nic nie jest ignorowane po cichu: fragmenty „zignorowane” przez model, które są składnikiem z ilością/miarą, wracają jako polecenia dodania
+        // (odzyskane polecenia NIE przechodzą przez scalanie marek: „cola” po „jajka” to osobny składnik, nie marka)
+        var recoveredCalls: List<ParsedCall> = emptyList()
         (parsed as? ReplyParse.Ok)?.let { ok ->
             val g = IgnoredGuard.reclassify(ok.reply.ignored)
-            if (g.recovered.isNotEmpty() || g.ignored.size != ok.reply.ignored.size)
-                parsed = ReplyParse.Ok(ok.reply.copy(calls = ok.reply.calls + g.recovered.map { ParsedCall.Ok(it) }, ignored = g.ignored))
+            if (g.recovered.isNotEmpty() || g.ignored.size != ok.reply.ignored.size) {
+                recoveredCalls = g.recovered.map { ParsedCall.Ok(it) }
+                parsed = ReplyParse.Ok(ok.reply.copy(ignored = g.ignored))
+            }
         }
         val usedFallback = parsed !is ReplyParse.Ok
         val reply: ModelReply = when (parsed) {
@@ -259,7 +263,7 @@ class KitchenBrain(
         // wykonanie i zapis odpowiedzi nie są przerywane w połowie (szkic i rozmowa zostają spójne)
         return withContext(NonCancellable) {
             // marka rozdzielona przez model od produktu („serek wiejski” + „piątnica”) wraca do jednego składnika
-            val lines = BrandMerge.merge(reply.calls, session.catalog).map { call ->
+            val lines = (BrandMerge.merge(reply.calls, session.catalog) + recoveredCalls).map { call ->
                 when (call) {
                     is ParsedCall.Invalid -> ActionLine("pominięte", "Invalid", "Pominięto polecenie „${call.name}”: ${call.reason}.")
                     is ParsedCall.Ok -> runCatching { session.executor.execute(call.call) }.fold(

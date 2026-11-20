@@ -251,7 +251,7 @@ class DefaultKitchenToolExecutor(
     private suspend fun addOne(call: ToolCall.AddIngredient): ToolResult {
         webNote = ""; pieceNote = ""
         // sama marka (np. „piątnica”) to nie składnik: pytamy o produkt tej marki zamiast szukać marki w bazach
-        if (call.productId == null && catalog.isKnownBrand(call.product) && !isCommonProductWord(call.product)) {
+        if (call.productId == null && catalog.isKnownBrand(call.product) && !isCommonProductWord(call.product) && LiquidDensity.of(call.product) == null) {          // „cola”, „mleko”… to napoje, nie sama marka
             val brand = call.product.trim().replaceFirstChar { it.uppercase() }
             val suggestions = catalog.searchCommunity(call.product).map { it.name }.distinctBy { PolishText.fold(it) }.take(4)
             return ToolResult.NeedProductName("Który produkt marki $brand? Np. ${if (suggestions.isEmpty()) "serek wiejski, skyr, jogurt" else suggestions.joinToString(", ")}.", brand, call.quantity, suggestions)
