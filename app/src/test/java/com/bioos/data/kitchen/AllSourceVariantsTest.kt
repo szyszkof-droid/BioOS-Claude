@@ -116,4 +116,17 @@ class AllSourceVariantsTest {
         assertEquals("jogurt", com.bioos.domain.products.VariantCategory.genericFor(p("Jogurt naturalny", "Bakoma")))
         assertEquals(null, com.bioos.domain.products.VariantCategory.genericFor(p("Kasza gryczana")))
     }
+
+    @Test fun `warianty mleka nie obejmuja czekolad Milka ani batonow z mlekiem w nazwie`() {
+        val milk = Kit.product(30, "Milk, whole, 3.25% milkfat, with added vitamin D", n = Nutrients100(61.0, 3.2, 3.3, 4.8))
+        val found = listOf(
+            Kit.product(31, "Milka Toffee Wholenut", "Milka", Nutrients100(560.0, 6.0, 33.0, 55.0)),
+            Kit.product(32, "Whole Almonds Milk Chocolate No Sugar Added", "Meltie Chocolatier", Nutrients100(535.0, 9.0, 40.0, 30.0)),
+            Kit.product(33, "Milk, reduced fat, fluid, 2% milkfat", n = Nutrients100(50.0, 3.3, 2.0, 4.8)),
+            Kit.product(34, "Milk, whole, UHT", n = Nutrients100(62.0, 3.1, 3.5, 4.7))
+        )
+        val names = com.bioos.domain.products.VariantRank.otherVariants(milk, found).map { it.name }
+        assertTrue(names.toString(), names.none { it.contains("Milka") || it.contains("Chocolate") })
+        assertTrue(names.toString(), "Milk, whole, UHT" in names)
+    }
 }

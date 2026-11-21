@@ -425,5 +425,89 @@ class LiveSpikeTest {
         println(report)
     }
 
+
+    // ---------- WARIANT „JEDNO WYWOŁANIE”: dźwięk bezpośrednio do modelu tekstowego z narzędziami (kryteria: tools/live-spike/scoring_direct.md, zamrożone) ----------
+    private val DIRECT_FROZEN_SHA256 = "28d05ba152cd8517a1edcad024a9bb41c7a170182947ad4392c8860aa72f55e6"
+    private fun directHash(): String {
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        for (f in listOf("scoring_criteria.md", "scenarios.tsv", "scenarios_live.tsv", "scoring_direct.md")) md.update(File("../tools/live-spike/$f").readText(Charsets.UTF_8).replace("\r\n", "\n").toByteArray(Charsets.UTF_8))
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /** Ceny (USD za 1 mln tokenów) dosłownie z https://aistudio.google.com/docs/pricing: (wejście tekst, wejście audio, wyjście z myśleniem). */
+    private fun directPrices(model: String): Triple<Double, Double, Double> = when (model) {
+        "gemini-3.5-flash-lite" -> Triple(0.30, 0.30, 2.50)
+        "gemini-3.1-flash-lite" -> Triple(0.25, 0.50, 1.50)
+        "gemini-3.8-flash" -> Triple(0.75, 0.75, 3.75)
+        else -> Triple(0.75, 0.75, 3.75)
+    }
+
+    @Test fun direct() {
+        assumeTrue("tylko przy LIVE_DIRECT=1", System.getenv("LIVE_DIRECT") == "1" && !key.isNullOrBlank())
+        check(criteriaHash() == FROZEN_SHA256 && directHash() == DIRECT_FROZEN_SHA256) { "kryteria zmienione po zamrożeniu" }
+        val tools = Tools(); val scn = scenarios(); val http = OkHttpClient.Builder().readTimeout(60, TimeUnit.SECONDS).build()
+        val level = System.getenv("LIVE_THINKING") ?: if (textModel == "gemini-3.8-flash") "low" else "minimal"
+        val contents = JSONArray(); val report = StringBuilder(); val lat = ArrayList<Long>(); val failures = ArrayList<String>()
+        var okA = 0; var okB = 0; var invented = 0; var inText = 0L; var inAudio = 0L; var outTok = 0L; val allowed = HashSet<Double>()
+        val (pText, pAudio, pOut) = directPrices(textModel)
+        for (s in scn) {
+            val wav = File(audioDir, "%02d.wav".format(s.nr)).readBytes(); allowed += numbersIn(s.text)
+            val userIdx = contents.length()
+            contents.put(JSONObject().put("role", "user").put("parts", JSONArray()
+                .put(JSONObject().put("inlineData", JSONObject().put("mimeType", "audio/wav").put("data", Base64.getEncoder().encodeToString(wav))))
+                .put(JSONObject().put("text", "To jest nagranie wypowiedzi użytkownika (po polsku). Wykonaj odpowiednie wywołania narzędzi albo nic nie rób, jeśli to rozmowa niezwiązana ze składnikami."))))
+            val names = ArrayList<String>(); val argsList = ArrayList<JSONObject>(); val lineNames = ArrayList<String?>(); var firstToolMs = 0L; val said = StringBuilder()
+            var guard = 0; var firstCall = true
+            while (guard++ < 4) {
+                val t0 = System.currentTimeMillis()
+                val body = JSONObject().put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt() + " Wypowiedzi przychodzą jako nagrania audio; jeśli nagranie to rozmowa niezwiązana ze składnikami, nie wywołuj narzędzi i nie odpowiadaj."))))
+                    .put("contents", contents).put("tools", tools_json())
+                    .put("generationConfig", JSONObject().put("temperature", 0).put("thinkingConfig", JSONObject().put("thinkingLevel", level)))
+                val resp = generate(textModel, body, http); val dt = System.currentTimeMillis() - t0
+                resp.optJSONObject("usageMetadata")?.let { u ->
+                    fun det(mod: String) = u.optJSONArray("promptTokensDetails")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.filter { it.optString("modality") == mod }.sumOf { it.optLong("tokenCount") } } ?: 0L
+                    val a = det("AUDIO"); inAudio += a; inText += u.optLong("promptTokenCount") - a; outTok += u.optLong("candidatesTokenCount") + u.optLong("thoughtsTokenCount")
+                }
+                val content = resp.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content") ?: break
+                val parts = content.optJSONArray("parts") ?: break
+                contents.put(content)
+                val fcParts = (0 until parts.length()).map { parts.getJSONObject(it) }.filter { it.has("functionCall") }
+                (0 until parts.length()).map { parts.getJSONObject(it) }.filter { it.has("text") }.forEach { said.append(it.optString("text")) }
+                if (firstCall) { firstCall = false; if (fcParts.isNotEmpty()) firstToolMs = dt }
+                if (fcParts.isEmpty()) break
+                val respParts = JSONArray()
+                for (p in fcParts) {
+                    val fc = p.getJSONObject("functionCall"); val args = fc.optJSONObject("args") ?: JSONObject()
+                    names += fc.getString("name"); argsList += args
+                    lineNames += tools.env.drafts.draft.ingredients.getOrNull(args.optInt("id", -1) - 1)?.name
+                    val res = tools.call(fc.getString("name"), args); allowed += numbersIn(res.toString())
+                    respParts.put(JSONObject().put("functionResponse", JSONObject().put("name", fc.getString("name")).put("response", JSONObject().put("result", res))))
+                }
+                contents.put(JSONObject().put("role", "user").put("parts", respParts))
+            }
+            // nagranie nie zostaje w historii (żeby nie było wysyłane i liczone ponownie)
+            contents.getJSONObject(userIdx).put("parts", JSONArray().put(JSONObject().put("text", "(nagranie użytkownika nr ${s.nr})")))
+            if (firstToolMs > 0) lat += firstToolMs
+            val (a, b) = scoreUtterance(s, names, argsList, lineNames)
+            if (a) okA++
+            if (b) okB++
+            if (!b) failures += "#${s.nr} [${s.cat}] A=$a B=$b \"${s.text}\" → ${names.zip(argsList).joinToString { it.first + it.second.toString().take(120) }.ifEmpty { "(brak wywołań)" }}"
+            val bad = numbersIn(said.toString()).filter { n -> allowed.none { Math.abs(it - n) <= 1.0 } }; invented += bad.size
+            report.appendLine("#${s.nr} [${s.cat}] A=$a B=$b | wywołania=$names | pierwsze wywołanie po ${firstToolMs} ms | model: \"${said.toString().trim()}\"" + (if (bad.isNotEmpty()) " | LICZBY SPOZA NARZĘDZI: $bad" else ""))
+        }
+        val cost = (inText * pText + inAudio * pAudio + outTok * pOut) / 1e6
+        val so = lat.sorted(); val med = if (so.isEmpty()) -1L else so[so.size / 2]
+        val label = "$textModel | myślenie=$level | ${audioDir.name} | ${if (withContext) "Z KONTEKSTEM" else "BEZ KONTEKSTU"}"
+        report.appendLine().appendLine("WARIANT JEDNO WYWOŁANIE ($label; kryteria zamrożone $DIRECT_FROZEN_SHA256)")
+        report.appendLine("A: $okA / ${scn.size} = ${wilson(okA, scn.size)}   |   B: $okB / ${scn.size} = ${wilson(okB, scn.size)}; liczby wymyślone: $invented")
+        if (so.isNotEmpty()) report.appendLine("czas do pierwszego wywołania narzędzia: mediana $med ms, P90 ${so[(so.size * 9 / 10).coerceAtMost(so.size - 1)]} ms (kryterium < 3500 ms)")
+        report.appendLine("tokeny: wejście tekst=$inText audio=$inAudio, wyjście+myślenie=$outTok → koszt ≈ ${"%.4f".format(cost)} USD (kryterium ≤ 0,30)")
+        report.appendLine("porażki:"); failures.forEach { report.appendLine("  $it") }
+        val tag = "DIRECT_${textModel}_${audioDir.name}_${if (withContext) "ctx" else "noctx"}"
+        File(outDir, "report_$tag.txt").writeText(report.toString(), Charsets.UTF_8)
+        File(outDir, "summary.tsv").appendText("$tag\t$okA\t$okB\t${scn.size}\t$invented\t0\t$med\t${"%.4f".format(cost)}\n", Charsets.UTF_8)
+        println(report)
+    }
+
     private fun tools_json() = tools
 }

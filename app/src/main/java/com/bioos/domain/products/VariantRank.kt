@@ -75,7 +75,11 @@ object VariantRank {
         val q = PolishText.tokens(coreQuery(current))
         val brand = PolishText.tokens(current.brand.orEmpty())
         fun sameBrand(p: ProductData) = brand.isNotEmpty() && PolishText.tokens(p.brand.orEmpty()).any { b -> brand.any { it == b } }
-        fun sameFamily(p: ProductData): Boolean { val t = PolishText.tokens(p.name); return core.all { c -> t.any { ProductSearch.tokenScore(c, it) >= 0.8 } } }
+        // rodzina = wszystkie słowa rdzenia występują (prawie dosłownie: „milk” ≠ „Milka”) ORAZ nazwa zaczyna się od słowa głównego („Milk, whole…” nie obejmuje „Whole Almonds Milk Chocolate”)
+        fun sameFamily(p: ProductData): Boolean {
+            val t = PolishText.tokens(p.name)
+            return core.isNotEmpty() && t.isNotEmpty() && ProductSearch.tokenScore(core.first(), t.first()) >= 0.95 && core.all { c -> t.any { ProductSearch.tokenScore(c, it) >= 0.95 } }
+        }
         return found.filter { sameFamily(it) && id(it) != id(current) && (it.id == 0L || it.id != current.id) }.distinctBy { id(it) }
             .sortedWith(compareBy({ if (sameBrand(it)) 0 else 1 }, { key(it, q) }, { it.name.length })).take(limit)
     }
