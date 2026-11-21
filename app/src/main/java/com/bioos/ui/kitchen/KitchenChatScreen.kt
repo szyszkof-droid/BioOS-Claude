@@ -477,8 +477,28 @@ private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Szkic dania", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                if (ui.evaluation?.lines?.isNotEmpty() == true) TextButton(onClick = { if (ui.showReview) c.closeReview() else c.openReview() }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(if (ui.pendingOpen > 0) "Koniec / podsumuj (${ui.pendingOpen})" else "Koniec / podsumuj")
+                }
                 TextButton(onClick = { scope.launch { c.newDraft() } }, enabled = !ui.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("Nowy szkic") }
             }
+            // tryb dopytywania: „na koniec” (domyślny) albo „na bieżąco”
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Pytania: ${if (ui.askMode == com.bioos.domain.kitchen.AskMode.END) "na koniec" else "na bieżąco"}", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+                TextButton(onClick = { c.setAskMode(if (ui.askMode == com.bioos.domain.kitchen.AskMode.END) com.bioos.domain.kitchen.AskMode.NOW else com.bioos.domain.kitchen.AskMode.END) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(if (ui.askMode == com.bioos.domain.kitchen.AskMode.END) "Zmień na „na bieżąco”" else "Zmień na „na koniec”")
+                }
+            }
+            if (ui.showReview) PendingReview(
+                items = ui.pending, label = { candidateLabel(it) },
+                onResolve = { item, p -> scope.launch { c.resolvePending(item.id, p) } },
+                onAmount = { item, g -> scope.launch { c.setAmount(item.id, g, null) } },
+                onSkip = { item -> scope.launch { c.skipPending(item.id) } },
+                onRestore = { item -> scope.launch { c.restorePending(item.id) } },
+                onRemove = { item -> scope.launch { c.removeIngredient(item.id) } },
+                onRemoveSkipped = { scope.launch { c.removeSkipped() } },
+                onClose = { c.closeReview() }
+            )
             val ev = ui.evaluation
             if (ev == null || ev.lines.isEmpty()) {
                 Text("Szkic jest pusty — napisz, co dodajesz.", style = MaterialTheme.typography.bodySmall)

@@ -105,7 +105,9 @@ class KitchenBrain(
     private val sessionFactory: (Long) -> KitchenSession,
     private val exclusions: () -> List<FoodExclusion>,
     /** Dopasowanie składników propozycji i liczenie wartości (null = tryb propozycji pokazuje sam tekst, bez dopasowania). */
-    private val tools: ProposalTools? = null
+    private val tools: ProposalTools? = null,
+    /** Tryb dopytywania (ustawienie użytkownika); domyślnie „na koniec”. */
+    private val askMode: () -> com.bioos.domain.kitchen.AskMode = { com.bioos.domain.kitchen.AskMode.END }
 ) {
     private val sessions = mutableMapOf<Long, KitchenSession>()
 
@@ -202,7 +204,7 @@ class KitchenBrain(
 
         val ev = DraftEvaluator.evaluate(session.drafts.load(), session.catalog.all().associateBy { it.id }, exclusions())
         val draftLines = ev.lines.map { "${it.index}. ${it.name} — ${if (it.needsAmount) "BRAK ILOŚCI" else DefaultFmt.grams(it.grams) + " g"}" + if (!it.known) " [NIEZNANY PRODUKT]" else "" }
-        val system = KitchenPrompts.system(exclusions())
+        val system = KitchenPrompts.system(exclusions(), askMode())
         val draftNow = session.drafts.load()
         val prompt = KitchenPrompts.user(plan, draftLines, userText, draftNow.steps.mapIndexed { i, s -> "${i + 1}. $s" }, draftNow.name.takeIf { draftNow.steps.isNotEmpty() && it.isNotBlank() })
 
@@ -275,9 +277,10 @@ class KitchenBrain(
             // FAZA 2: wyniki narzędzi wracają do modelu na krótką końcową odpowiedź; „reply” z fazy 1 nie jest pokazywane, gdy były wywołane narzędzia
             val fallbackNotice = if (usedFallback) reply.reply else "" // komunikat kodu o użyciu prostych reguł jest zawsze widoczny
             val modelText: String = if (lines.isEmpty()) (if (usedFallback) "" else reply.reply) else {
+                val queueNow = queueDescription(session)
                 val final = llm.complete(
-                    KitchenPrompts.FINAL_SYSTEM,
-                    KitchenPrompts.finalPrompt(userText, lines.map { it.tool to KitchenPrompts.statusOf(it.result) })
+                    KitchenPrompts.finalSystem(askMode()),
+                    KitchenPrompts.finalPrompt(userText, lines.map { it.tool to KitchenPrompts.statusOf(it.result) }, queueNow)
                 ).getOrNull()
                 final?.let { raw += it }
                 val cleaned = final?.let { FinalReply.clean(it) }.orEmpty()
@@ -310,6 +313,14 @@ class KitchenBrain(
         val text = compose(OFFLINE_NOTICE, lines, plan.ignored)
         repo.append(conversationId, ChatRole.ASSISTANT, text, details(lines, plan.ignored, true))
         TurnResult(text, lines, plan.ignored, session.executor.pending(), null, null, true, raw, 0, null, null, offline = true)
+    }
+
+    /** Stan kolejki „do uzupełnienia” jako tekst dla modelu (liczy kod); null gdy wykonawca nie ma kolejki. */
+    private suspend fun queueDescription(session: KitchenSession): String? {
+        val state = session.executor.queueState() ?: return null
+        val catalog = session.catalog.all().associateBy { it.id }
+        val ev = DraftEvaluator.evaluate(session.drafts.load(), catalog, exclusions())
+        return com.bioos.domain.kitchen.PendingQueue.describe(com.bioos.domain.kitchen.PendingQueue.items(ev, state, catalog))
     }
 
     /** Błąd po polsku, bez surowego JSON-a; surowa treść w [TurnResult.errorDetails] (UI: „Szczegóły”). Błąd do naprawy w Ustawieniach = CONFIG (bez „Ponów”). */

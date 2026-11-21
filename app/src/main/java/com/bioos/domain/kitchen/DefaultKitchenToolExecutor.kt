@@ -38,6 +38,8 @@ class DefaultKitchenToolExecutor(
 ) : KitchenToolExecutor {
 
     private var pending: PendingAction? = null
+    private val queue = PendingState()
+    override fun queueState(): PendingState = queue
     private var lastCommitted: SavedMealInfo? = null
 
     override fun pending(): PendingAction? = pending
@@ -72,6 +74,9 @@ class DefaultKitchenToolExecutor(
             is ToolCall.SaveMeal -> requestSaveMeal(call)
             ToolCall.ShowDaySums -> daySums()
             is ToolCall.AssignProduct -> assign(call)
+            is ToolCall.PendingSkip -> pendingSkip(call)
+            is ToolCall.PendingResolve -> pendingResolve(call)
+            ToolCall.PendingShow -> pendingShow()
             is ToolCall.SwapVariant -> swapVariant(call)
             is ToolCall.ResolveMissing -> resolveMissing(call)
         }
@@ -230,7 +235,7 @@ class DefaultKitchenToolExecutor(
                     val withCandidates = perPart.filter { it.second.isNotEmpty() }
                     val all = withCandidates.flatMap { it.second }.distinctBy { it.id }.filter { ExclusionFilter.matchProduct(it, exclusions()) == null }
                     if (withCandidates.isNotEmpty() && all.size >= 2) {
-                        val parked = parkUnresolved(drafts.load(), call)
+                        val parked = parkUnresolved(drafts.load(), call, all)
                         val listing = withCandidates.joinToString(" — ") { (part, c) -> "$part: ${c.joinToString(" / ") { disp(it) }}" }
                         return ToolResult.Ambiguous("„${call.product}”: wybierz produkt — $listing." + if (parked) " Składnik czeka w szkicu jako „do wyboru”." else " Nic jeszcze nie zostało dodane.", all)
                     }
@@ -269,7 +274,7 @@ class DefaultKitchenToolExecutor(
                 is SharedResolution.Choose -> {
                     val cands = sh.options.mapNotNull { if (it.id != 0L) it else catalog.adopt(it) }.filter { ExclusionFilter.matchProduct(it, exclusions()) == null }
                     if (cands.size >= 2) {
-                        val parked = parkUnresolved(draft, call)
+                        val parked = parkUnresolved(draft, call, cands)
                         return ToolResult.Ambiguous("„${call.product}”: pasuje kilka produktów (${cands.size} opcji) — ${cands.joinToString { disp(it) }}. Który dodać?" + if (parked) " Składnik czeka w szkicu jako „do wyboru”." else " Nic jeszcze nie zostało dodane.", cands)
                     }
                     if (cands.size == 1) return addResolved(cands.single(), call, draft, AddOrigin.LOCAL)
@@ -282,7 +287,7 @@ class DefaultKitchenToolExecutor(
             is Resolution.Excluded -> return ToolResult.Excluded(ExclusionFilter.message(r.name, r.exclusion), r.exclusion)
             is Resolution.Ambiguous -> {
                 brandedFromCommunity(call, r.candidates)?.let { return addResolved(it, call, draft, AddOrigin.COMMUNITY) }
-                val parked = parkUnresolved(draft, call)
+                val parked = parkUnresolved(draft, call, r.candidates)
                 return ToolResult.Ambiguous("„${call.product}”: pasuje kilka produktów (${r.candidates.size} opcji) — ${r.candidates.joinToString { disp(it) }}. Który dodać?" + if (parked) " Składnik czeka w szkicu jako „do wyboru”." else " Nic jeszcze nie zostało dodane.", r.candidates)
             }
             Resolution.Unknown -> {
@@ -312,7 +317,11 @@ class DefaultKitchenToolExecutor(
                 // nic nie znaleziono (albo szacunek odrzucony): składnik zostaje „nieznany” — karta z akcjami pojawia się tylko w tym przypadku
                 val q = call.quantity.let { qq -> if (qq.grams == null && qq.measure != null) MeasureResolver.gramsWithoutProduct(qq.measure, call.product)?.let { qq.copy(grams = it, measure = null) } ?: qq else qq }
                 val (g, problem) = gramsOf(q.copy(pieces = null), null, call.product)
-                if (q.grams == null) return ToolResult.UnknownProduct(unknownText(call.product) + " Sprawdzono: ${checkedNote.joinToString()}. Podaj też gramaturę, a dodam go do szkicu jako nieznany.", call.product, addedAsUnknown = false, checked = checkedNote)
+                if (q.grams == null) {
+                    // brak produktu I gramów: pozycja i tak trafia do szkicu jako „do uzupełnienia” (rozmowa się nie blokuje; rozstrzygnięcie później)
+                    parkUnresolved(draft, call)
+                    return ToolResult.UnknownProduct(unknownText(call.product) + " Sprawdzono: ${checkedNote.joinToString()}. Pozycja czeka w szkicu jako „do uzupełnienia” (brak produktu i gramów).", call.product, addedAsUnknown = true, checked = checkedNote)
+                }
                 if (problem != null) return problem
                 drafts.save(draft.copy(ingredients = draft.ingredients + IngredientRef(null, call.product.trim(), g!!)))
                 return ToolResult.UnknownProduct(
@@ -331,11 +340,44 @@ class DefaultKitchenToolExecutor(
      * Nierozstrzygnięty składnik (kilka pasujących produktów) z podaną ilością w gramach czeka w szkicu jako nieznany z nazwą z wypowiedzi — widać go w szkicu jako „do wyboru”,
      * a wybór kandydata przypisuje produkt do tej linii (bez duplikatu). Bez ilości w gramach (np. sztuki) nic nie jest zapisywane, pytanie zostaje w czacie. @return czy linia została zapisana.
      */
-    private suspend fun parkUnresolved(draft: KitchenDraft, call: ToolCall.AddIngredient): Boolean {
-        val g = (call.quantity.grams ?: call.quantity.measure?.let { MeasureResolver.gramsWithoutProduct(it, call.product) })?.takeIf { it.isFinite() && it > 0.0 && it <= MAX_GRAMS } ?: return false
+    private suspend fun parkUnresolved(draft: KitchenDraft, call: ToolCall.AddIngredient, candidates: List<ProductData> = emptyList()): Boolean {
+        // pozycja ZAWSZE trafia do szkicu jako „do uzupełnienia” (także bez gramów): rozmowa nie blokuje się na pytaniu, pytanie zostaje widoczne i można je pominąć
+        val g = (call.quantity.grams ?: call.quantity.measure?.let { MeasureResolver.gramsWithoutProduct(it, call.product) })?.takeIf { it.isFinite() && it > 0.0 && it <= MAX_GRAMS } ?: 0.0
+        val key = PendingState.key(call.product)
+        if (candidates.isNotEmpty()) queue.options[key] = candidates.filter { it.id != 0L }.map { it.id }.take(3)
+        queue.current = key
         if (draft.ingredients.any { it.productId == null && matchesName(it.name, call.product) && matchesName(call.product, it.name) }) return true
         drafts.save(draft.copy(ingredients = draft.ingredients + IngredientRef(null, call.product.trim(), g)))
         return true
+    }
+
+    // ---------- kolejka „do uzupełnienia” (stan liczy kod; model dostaje go w odpowiedziach narzędzi) ----------
+
+    private suspend fun queueItems(): List<PendingItem> {
+        val all = products().associateBy { it.id }
+        return PendingQueue.items(evalNow(drafts.load(), products()), queue, all)
+    }
+
+    private suspend fun pendingShow(): ToolResult = ToolResult.Ok(PendingQueue.describe(queueItems()))
+
+    private suspend fun pendingSkip(call: ToolCall.PendingSkip): ToolResult {
+        val items = queueItems(); val item = items.firstOrNull { it.id == call.id } ?: return ToolResult.Rejected("Nie ma pozycji numer ${call.id} w szkicu.")
+        if (!item.open) return ToolResult.Rejected("Pozycja ${call.id} (${item.name}) nie czeka na rozstrzygnięcie.")
+        queue.skipped += PendingState.key(item.name)
+        return ToolResult.Ok("Pominięto pozycję ${item.id}: ${item.name} (wróci na liście przeglądu na końcu rozmowy). " + PendingQueue.describe(queueItems()), draftChanged = false)
+    }
+
+    private suspend fun pendingResolve(call: ToolCall.PendingResolve): ToolResult {
+        val items = queueItems(); val item = items.firstOrNull { it.id == call.id } ?: return ToolResult.Rejected("Nie ma pozycji numer ${call.id} w szkicu.")
+        queue.skipped -= PendingState.key(item.name)
+        call.choice?.let { n ->
+            val p = item.options.getOrNull(n - 1) ?: return ToolResult.Rejected("Pozycja ${item.id} nie ma opcji numer $n.")
+            val r = if (item.status == PendingStatus.NEEDS_AMOUNT) swapVariant(ToolCall.SwapVariant(item.id, p.id, item.name)) else assign(ToolCall.AssignProduct(item.id, p.id, item.name))
+            return if (r is ToolResult.Ok) ToolResult.Ok(r.message + " " + PendingQueue.describe(queueItems()), draftChanged = true) else r
+        }
+        val g = call.grams ?: return ToolResult.Rejected("Podaj numer opcji albo gramy.")
+        val r = change(ToolCall.ChangeAmount(item.id.toString(), Quantity(grams = g)))
+        return if (r is ToolResult.Ok) ToolResult.Ok(r.message + " " + PendingQueue.describe(queueItems()), draftChanged = true) else r
     }
 
     /**

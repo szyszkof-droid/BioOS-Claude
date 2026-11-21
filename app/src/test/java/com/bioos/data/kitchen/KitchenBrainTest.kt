@@ -104,11 +104,13 @@ class KitchenBrainTest {
         assertEquals(55.0, w.catalog.products.first { it.id == 1L }.pieceWeightG!!, 0.0)
     }
 
-    @Test fun `model dodaje cos bez ilosci albo smieciowa nazwe - nic nie trafia do szkicu`() = runBlocking {
+    @Test fun `model dodaje cos bez ilosci albo smieciowa nazwe - jedna pozycja do uzupelnienia bez produktu i gramow (nic po cichu)`() = runBlocking {
         val w = World(); val brain = w.newBrain(); val id = w.newConversation()
         w.llm.reply(json("OK", listOf(act("dodaj_skladnik", """{"produkt":"łazienka"}"""), act("dodaj_skladnik", """{"produkt":"łazienka","sztuki":1}"""))))
         val r = brain.send(id, "umyłeś już łazienkę?")
-        assertTrue(w.draft(id).ingredients.isEmpty()); assertEquals(2, r.actions.size)
+        // pozycja nieznana trafia do szkicu jako „do uzupełnienia” (0 g, bez produktu), bez duplikatu; użytkownik ją pominie albo usunie na liście przeglądu
+        val ing = w.draft(id).ingredients
+        assertEquals(1, ing.size); assertEquals(0.0, ing.single().grams, 0.0); assertEquals(null, ing.single().productId); assertEquals(2, r.actions.size)
     }
 
     // ---------- nieznany produkt ----------

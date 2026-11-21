@@ -167,6 +167,9 @@ interface KitchenToolExecutor {
 
     /** Nowy, pusty szkic (zapis w dzienniku i zapisane dania zostają). */
     suspend fun newDraft(): ToolResult
+
+    /** Stan kolejki „do uzupełnienia” (pominięte pozycje, opcje wyboru) — po stronie kodu; null = wykonawca bez kolejki. */
+    fun queueState(): PendingState? = null
 }
 
 data class SavedMealInfo(val mealType: MealType, val logId: Long?, val fingerprint: Int)

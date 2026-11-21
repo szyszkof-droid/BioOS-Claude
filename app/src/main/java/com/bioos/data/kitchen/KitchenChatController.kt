@@ -87,7 +87,7 @@ data class SearchPanel(val query: String, val brand: String?, val items: List<Se
 
 /** Pozostałe warianty produktu składnika (z kcal/100 g w UI). [items] puste = brak innych wariantów. */
 /** Dane paska podsumowania szkicu. [aiEstimates] > 0 → wykrzyknik „!”; [kcal] null = nie da się policzyć (brak znanych składników). */
-data class SummaryBar(val ingredients: Int, val kcal: Int?, val partial: Boolean, val aiEstimates: Int, val unconfirmed: Int, val missing: Int) {
+data class SummaryBar(val ingredients: Int, val kcal: Int?, val partial: Boolean, val aiEstimates: Int, val unconfirmed: Int, val missing: Int, val pendingOpen: Int = 0) {
     /** Krótki tekst paska: „Szkic: 4 skł. • 530 kcal • ! szacunek AI • brak: 1”. */
     fun text(): String = buildString {
         append("Szkic: $ingredients skł.")
@@ -95,6 +95,7 @@ data class SummaryBar(val ingredients: Int, val kcal: Int?, val partial: Boolean
         if (aiEstimates > 0) append(" • ! szacunek AI")
         if (unconfirmed > 0) append(" • do potwierdzenia: $unconfirmed")
         if (missing > 0) append(" • brak: $missing")
+        if (pendingOpen > 0) append(" • do uzupełnienia: $pendingOpen")
     }
 }
 
@@ -144,11 +145,16 @@ data class ChatUiState(
     /** Ostatnia tura poszła trybem offline (proste reguły z kodu, bez AI) — baner. */
     val offline: Boolean = false,
     /** Transkrypt z mikrofonu do sprawdzenia PRZED wysłaniem do asystenta (niepewne słowa, pytania „Czy chodziło o: …?”); null = nic do sprawdzenia. */
-    val voiceReview: VoiceReviewState? = null
+    val voiceReview: VoiceReviewState? = null,
+    /** Kolejka „do uzupełnienia” (stan liczy kod): wszystkie pozycje szkicu ze statusem; [showReview] = lista przeglądu na końcu rozmowy. */
+    val pending: List<com.bioos.domain.kitchen.PendingItem> = emptyList(),
+    val showReview: Boolean = false,
+    val askMode: com.bioos.domain.kitchen.AskMode = com.bioos.domain.kitchen.AskMode.END
 ) {
+    val pendingOpen: Int get() = pending.count { it.open }
     /** Wąski pasek podsumowania szkicu nad polem wpisywania (null = szkic pusty). */
     val summaryBar: SummaryBar? get() = evaluation?.takeIf { it.lines.isNotEmpty() }?.let { ev ->
-        SummaryBar(ev.lines.size, ev.calculation?.totals?.macros?.kcal?.let { Math.round(it).toInt() }, ev.partial, ev.aiEstimateNames.size, unconfirmed.count { it.product?.isUnconfirmedAiEstimate != true }, missing.size)
+        SummaryBar(ev.lines.size, ev.calculation?.totals?.macros?.kcal?.let { Math.round(it).toInt() }, ev.partial, ev.aiEstimateNames.size, unconfirmed.count { it.product?.isUnconfirmedAiEstimate != true }, missing.size, pendingOpen)
     }
 
     /** Nieznane składniki szkicu — karta „Brakujące produkty” (jedna zamiast osobnych komunikatów). */
@@ -186,7 +192,9 @@ class KitchenChatController(
     /** Praca nad przepisem: różnica względem oryginału i zapis po potwierdzeniu (null = rozmowy nie są powiązane z przepisami). */
     private val recipeKitchen: com.bioos.data.dishes.RecipeKitchenService? = null,
     /** Marki i nazwy do sprawdzenia transkryptu z mikrofonu (niepewne słowa, podpowiedzi fonetyczne); null = bez sprawdzania. */
-    private val voiceTerms: (suspend () -> com.bioos.domain.voice.VoiceTerms)? = null
+    private val voiceTerms: (suspend () -> com.bioos.domain.voice.VoiceTerms)? = null,
+    /** Tryb dopytywania („na koniec”/„na bieżąco”); null = zawsze „na koniec”. */
+    private val askModeSetting: AskModeSetting? = null
 ) {
     val canSaveRecipe: Boolean get() = recipeSaver != null
     private val session get() = brain.session(conversationId)
@@ -236,8 +244,14 @@ class KitchenChatController(
         val diff = if (linked) recipeKitchen?.diff(conversationId)?.takeUnless { it.isEmpty } else null
         // wybór nie ma sensu, gdy linia o tej nazwie nie jest już nieznana (wybrano produkt, usunięto linię, nowy szkic)
         val unknownNames = ev.lines.filter { !it.known }.map { it.name.lowercase() }.toSet()
+        val queued = session.executor.queueState()?.let { qs ->
+            com.bioos.domain.kitchen.PendingQueue.items(ev, qs, catalog) { key ->
+                _state.value.questions.flatMap { q -> when (q) { is Question.Choose -> if (q.targetNames().any { com.bioos.domain.kitchen.PendingState.key(it) == key }) q.candidates else emptyList(); is Question.ChooseOnline -> if (com.bioos.domain.kitchen.PendingState.key(q.name) == key) q.candidates else emptyList(); else -> emptyList() } }
+            }
+        }.orEmpty()
         _state.update { s ->
             s.copy(
+                pending = queued, askMode = askModeSetting?.get() ?: com.bioos.domain.kitchen.AskMode.END,
                 questions = s.questions.filter { q -> (q !is Question.Choose && q !is Question.ChooseOnline) || q.targetNames().let { names -> names.isEmpty() || names.any { it.lowercase() in unknownNames } } },
                 recipeLinked = linked, recipeDiff = diff,
                 title = title, messages = messages, draft = draft, evaluation = ev, saved = session.executor.savedMealState(),
@@ -257,7 +271,7 @@ class KitchenChatController(
 
     fun send(text: String) {
         if (_state.value.busy) return
-        turnJob = scope.launch { runTurn("AI przygotowuje odpowiedź…") { brain.send(conversationId, text) } }
+        turnJob = scope.launch { if (tryAnswerOpenQuestion(text) == null) runTurn("AI przygotowuje odpowiedź…") { brain.send(conversationId, text) } }
     }
 
     /**
@@ -275,11 +289,72 @@ class KitchenChatController(
                 return com.bioos.domain.voice.BrainReply("Sprawdź transkrypt na ekranie.")
             }
         }
+        tryAnswerOpenQuestion(text)?.let { return com.bioos.domain.voice.BrainReply(it) }
         val r = runTurn("AI przygotowuje odpowiedź…") { brain.send(conversationId, text) }
             ?: return com.bioos.domain.voice.BrainReply("", _state.value.error?.message ?: "Nie udało się przetworzyć wypowiedzi (szczegóły w czacie).")
         if (r.error != null) return com.bioos.domain.voice.BrainReply("", r.error)
         return com.bioos.domain.voice.BrainReply(VoiceSummary.of(r))
     }
+
+    // ---------- kolejka „do uzupełnienia” ----------
+
+    /** Pytanie, na które odpowiada kolejna wypowiedź: ostatnio otwarte, a jeśli go już nie ma — ostatnia otwarta pozycja. */
+    private fun currentQuestion(): com.bioos.domain.kitchen.PendingItem? {
+        val open = _state.value.pending.filter { it.open }
+        val cur = session.executor.queueState()?.current
+        return open.firstOrNull { com.bioos.domain.kitchen.PendingState.key(it.name) == cur } ?: open.lastOrNull()
+    }
+
+    /**
+     * Wypowiedź przy otwartym pytaniu: najpierw próba odpowiedzi na TO pytanie („tak”, „pierwszy”, „200 gramów”, „potem”…) — tylko przy jednoznacznym dopasowaniu;
+     * inaczej null = nowy składnik (idzie do asystenta), a pytanie zostaje otwarte. Zwraca krótki tekst potwierdzenia (do czytania głosem) albo null.
+     */
+    suspend fun tryAnswerOpenQuestion(text: String): String? {
+        refresh()
+        val item = currentQuestion() ?: return null
+        val ans = com.bioos.domain.kitchen.AnswerMatcher.match(text, item) ?: return null
+        val reply = when (ans) {
+            is com.bioos.domain.kitchen.PendingAnswer.Pick -> { resolvePending(item.id, item.options[ans.index]); "Wybrano: ${item.options[ans.index].displayName}." }
+            is com.bioos.domain.kitchen.PendingAnswer.Grams -> { setAmount(item.id, ans.grams, null); "Ustawiono ${item.name}: ${Math.round(ans.grams)} g." }
+            com.bioos.domain.kitchen.PendingAnswer.Skip -> { skipPending(item.id); "Pominięto: ${item.name}." }
+        }
+        // ślad w transkrypcie (odpowiedź kodu, bez modelu)
+        repo.append(conversationId, com.bioos.domain.kitchen.ChatRole.USER, text)
+        repo.append(conversationId, com.bioos.domain.kitchen.ChatRole.ASSISTANT, reply + " " + com.bioos.domain.kitchen.PendingQueue.counter(_state.value.pending).let { c -> if (c.isEmpty()) "Nic nie czeka na uzupełnienie." else c.replaceFirstChar { it.uppercase() } + "." })
+        refresh()
+        return reply
+    }
+
+    suspend fun skipPending(id: Int) { runCall(ToolCall.PendingSkip(id)); refresh() }
+
+    /** „Przywróć”: pominięta pozycja wraca do otwartych. */
+    suspend fun restorePending(id: Int) {
+        val item = _state.value.pending.firstOrNull { it.id == id } ?: return
+        session.executor.queueState()?.skipped?.remove(com.bioos.domain.kitchen.PendingState.key(item.name))
+        refresh()
+    }
+
+    /** Rozstrzygnięcie pozycji kolejki wybranym produktem (zapis produktu z bazy PL/internetu i podstawienie z zachowaną gramaturą). */
+    suspend fun resolvePending(id: Int, product: ProductData) {
+        val item = _state.value.pending.firstOrNull { it.id == id } ?: return
+        session.executor.queueState()?.skipped?.remove(com.bioos.domain.kitchen.PendingState.key(item.name))
+        // pozycja ze znanym produktem (brak gramów / rozstrzygnięta) = zamiana wariantu; nieznana albo „do wyboru” = przypisanie produktu
+        replaceProduct(id, item.name, item.status == com.bioos.domain.kitchen.PendingStatus.NEEDS_AMOUNT || item.status == com.bioos.domain.kitchen.PendingStatus.RESOLVED, product)
+    }
+
+    /** Koniec rozmowy: lista przeglądu (ten sam komponent co po „Koniec / podsumuj”). */
+    fun openReview() { scope.launch { refresh(); _state.update { it.copy(showReview = true) } } }
+    fun closeReview() = _state.update { it.copy(showReview = false) }
+
+    /** Usuwa pominięte pozycje ze szkicu (jawnie, na polecenie użytkownika) — dopiero wtedy szkic może zostać zapisany. */
+    suspend fun removeSkipped() {
+        val skipped = _state.value.pending.filter { it.status == com.bioos.domain.kitchen.PendingStatus.SKIPPED }.map { it.id }.sortedDescending()
+        skipped.forEach { runCall(ToolCall.RemoveIngredient(it.toString())) }
+        if (skipped.isNotEmpty()) notice("Usunięto pominięte pozycje (${skipped.size}).", NoticeLevel.OK)
+        refresh()
+    }
+
+    fun setAskMode(mode: com.bioos.domain.kitchen.AskMode) { askModeSetting?.set(mode); _state.update { it.copy(askMode = mode) } }
 
     /** Karta „brak ilości”: ustawia ilość składnika czekającego w szkicu (gramy albo sztuki; sztuki przelicza kod z wagi sztuki). */
     suspend fun setAmount(lineIndex: Int, grams: Double?, pieces: Double?) {

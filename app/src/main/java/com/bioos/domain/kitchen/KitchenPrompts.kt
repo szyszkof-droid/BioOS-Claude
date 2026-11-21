@@ -30,14 +30,25 @@ object KitchenPrompts {
         is ToolResult.Committed -> "ZAPISANO"
     }
 
-    fun finalPrompt(userText: String, lines: List<Pair<String, String>>): String = buildString {
+    fun finalPrompt(userText: String, lines: List<Pair<String, String>>, queue: String? = null): String = buildString {
         appendLine("Wiadomość użytkownika: $userText")
         appendLine()
         appendLine("WYNIKI WYKONANIA (z aplikacji):")
         lines.forEachIndexed { i, (tool, status) -> appendLine("${i + 1}. $tool: $status") }
+        if (!queue.isNullOrBlank()) { appendLine(); appendLine("$queue (liczy aplikacja — nie zmieniaj ani nie zgaduj tych numerów)") }
     }
 
-    fun system(exclusions: List<FoodExclusion>): String = buildString {
+    /** Zasada dopytywania zależna od trybu (ustawienie użytkownika); stan KOLEJKI liczy aplikacja. */
+    fun askRule(mode: AskMode): String = when (mode) {
+        AskMode.END -> "TRYB „NA KONIEC”: NIE zadawaj pytań o wybór produktu ani o gramy. Pozycje do wyboru, nieznane albo bez gramów aplikacja zapisuje sama jako „do uzupełnienia” i pokaże na liście na końcu rozmowy. Po wypowiedzi tylko krótko potwierdź, co dodano, i podaj liczbę pozycji z KOLEJKI."
+        AskMode.NOW -> "TRYB „NA BIEŻĄCO”: gdy KOLEJKA ma otwartą pozycję, zadaj JEDNO krótkie pytanie o ostatnią z nich (użytkownik może je pominąć słowami „potem”, „pomiń”, „zostaw”). Nie zadawaj kilku pytań naraz."
+    }
+
+    fun finalSystem(mode: AskMode): String = FINAL_SYSTEM + " " + askRule(mode)
+
+    fun system(exclusions: List<FoodExclusion>, askMode: AskMode = AskMode.END): String = buildString {
+        appendLine(askRule(askMode))
+        appendLine("KOLEJKA „do uzupełnienia” jest liczona przez aplikację: nie wymyślaj numerów pozycji ani jej stanu; używaj narzędzi pomin_pytanie(id), rozstrzygnij(id, wybor|gramy), pokaz_oczekujace().")
         appendLine("Jesteś asystentem kuchennym w aplikacji BioOS. Rozmawiasz po polsku, krótko i konkretnie. Pomagasz układać szkic dania z produktów, które użytkownik ma w swojej bazie.")
         appendLine()
         appendLine("ZASADY (obowiązują bezwzględnie):")

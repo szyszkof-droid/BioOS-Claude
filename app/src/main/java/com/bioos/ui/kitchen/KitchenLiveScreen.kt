@@ -65,6 +65,13 @@ class SharedKitchenPrefs(context: Context) : KitchenPrefs {
     override fun acknowledgeAiWarning() { runCatching { prefs.edit().putBoolean("ai_warning_ack", true).apply() } }
 }
 
+/** Tryb dopytywania w kuchni (SharedPreferences): „na koniec” domyślnie. */
+class SharedAskModeSetting(context: Context) : com.bioos.data.kitchen.AskModeSetting {
+    private val prefs = context.applicationContext.getSharedPreferences("kitchen_live", Context.MODE_PRIVATE)
+    override fun get() = runCatching { com.bioos.domain.kitchen.AskMode.valueOf(prefs.getString("ask_mode", null) ?: "END") }.getOrDefault(com.bioos.domain.kitchen.AskMode.END)
+    override fun set(mode: com.bioos.domain.kitchen.AskMode) { runCatching { prefs.edit().putString("ask_mode", mode.name).apply() } }
+}
+
 class KitchenChatViewModel(create: (CoroutineScope) -> KitchenChatController) : ViewModel() {
     val controller: KitchenChatController = create(viewModelScope)
 
@@ -100,7 +107,7 @@ fun KitchenLiveScreen(app: BioOsApp, navigate: (String) -> Unit) {
                         { ProfileExclusions.of((app.profileRepository.state.value as? ProfileState.Ready)?.profile) },
                         { app.productRepository.lookupBarcode(it) }, scope,
                         { spec -> app.dishService.saveDish(spec) }, app.recipeKitchen,
-                        voiceTerms = { app.voiceTerms() }
+                        voiceTerms = { app.voiceTerms() }, askModeSetting = app.askModeSetting
                     )
                 }
             )["kitchen_$id", KitchenChatViewModel::class.java]

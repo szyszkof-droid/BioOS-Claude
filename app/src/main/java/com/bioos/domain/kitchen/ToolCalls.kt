@@ -45,6 +45,12 @@ sealed class ToolCall {
     /** Wywołanie WEWNĘTRZNE (przycisk „Inny wariant”): zamienia produkt ZNANEGO składnika na wybrany wariant, gramatura zostaje. [name] = nazwa składnika w chwili wyboru. */
     data class SwapVariant(val lineIndex: Int, val productId: Long, val name: String) : ToolCall()
     data class AssignProduct(val lineIndex: Int, val productId: Long, val name: String = "") : ToolCall()
+    /** Kolejka „do uzupełnienia”: pominięcie pytania o pozycję szkicu (numer od 1) — wraca na liście przeglądu na końcu rozmowy. */
+    data class PendingSkip(val id: Int) : ToolCall()
+    /** Rozstrzygnięcie pozycji z kolejki: [choice] = numer opcji (od 1) z kolejki albo [grams]. */
+    data class PendingResolve(val id: Int, val choice: Int?, val grams: Double?) : ToolCall()
+    /** Pokazuje oczekujące pozycje (stan liczy kod). */
+    object PendingShow : ToolCall()
 }
 
 sealed class ParsedCall {
@@ -70,7 +76,10 @@ object ToolSpecs {
         ToolSpec("usun_krok", "Usuwa krok przepisu (numer od 1).", "numer"),
         ToolSpec("zapisz_danie", "Prosi użytkownika o potwierdzenie zapisu dania (nie zapisuje samo).", "nazwa?"),
         ToolSpec("zapisz_posilek", "Prosi użytkownika o potwierdzenie zapisu posiłku do dziennika (nie zapisuje samo).", "typ: sniadanie|obiad|kolacja|przekaska, zjedzone_gramy?, zjedzone_porcje?"),
-        ToolSpec("pokaz_sumy_dnia", "Pokazuje dzisiejsze sumy z dziennika.", "")
+        ToolSpec("pokaz_sumy_dnia", "Pokazuje dzisiejsze sumy z dziennika.", ""),
+        ToolSpec("pomin_pytanie", "Pomija pytanie o pozycję szkicu (numer z KOLEJKI); pozycja wróci na liście przeglądu na końcu rozmowy.", "id"),
+        ToolSpec("rozstrzygnij", "Rozstrzyga pozycję z KOLEJKI: wybor = numer opcji z kolejki ALBO gramy.", "id, wybor?, gramy?"),
+        ToolSpec("pokaz_oczekujace", "Pokazuje pozycje czekające na rozstrzygnięcie (stan liczy aplikacja).", "")
     )
 }
 
@@ -129,6 +138,14 @@ object ToolCallParser {
                 ParsedCall.Ok(ToolCall.SaveMeal(type, num("zjedzone_gramy", "gramy"), num("zjedzone_porcje", "porcje")))
             }
             "pokaz_sumy_dnia" -> ParsedCall.Ok(ToolCall.ShowDaySums)
+            "pomin_pytanie" -> num("id", "numer")?.toInt()?.let { ParsedCall.Ok(ToolCall.PendingSkip(it)) } ?: bad("brak pola „id”")
+            "rozstrzygnij" -> {
+                val id = num("id", "numer")?.toInt() ?: return bad("brak pola „id”")
+                val choice = num("wybor", "opcja")?.toInt(); val grams = num("gramy", "gram", "g")
+                if (choice == null && grams == null) return bad("podaj „wybor” albo „gramy”")
+                ParsedCall.Ok(ToolCall.PendingResolve(id, choice, grams))
+            }
+            "pokaz_oczekujace" -> ParsedCall.Ok(ToolCall.PendingShow)
             else -> bad("nieznane narzędzie")
         }
     }

@@ -253,7 +253,8 @@ object KitchenWiring {
         community: com.bioos.domain.products.CommunityStore? = null,
         microFill: com.bioos.data.micro.MicroFillService? = null, microScope: CoroutineScope? = null,
         proposalTools: ProposalTools? = null,
-        shared: com.bioos.domain.kitchen.SharedResolver? = null
+        shared: com.bioos.domain.kitchen.SharedResolver? = null,
+        askMode: () -> com.bioos.domain.kitchen.AskMode = { com.bioos.domain.kitchen.AskMode.END }
     ): KitchenBrain {
         val catalog = RoomProductCatalog(productStore, productRepo, online, community, estimator = llm, microFill = microFill, microScope = microScope, shared = shared)
         val writer = ServiceDishWriter(dishService)
@@ -261,6 +262,6 @@ object KitchenWiring {
         return KitchenBrain(llm, repo, { id ->
             val drafts = RepoDraftStore(repo, id)
             KitchenSession(id, DefaultKitchenToolExecutor(catalog, drafts, writer, diary, exclusions = exclusions), drafts, catalog)
-        }, exclusions, proposalTools)
+        }, exclusions, proposalTools, askMode)
     }
 }

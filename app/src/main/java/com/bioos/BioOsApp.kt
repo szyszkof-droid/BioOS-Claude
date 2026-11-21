@@ -195,13 +195,15 @@ class BioOsApp : Application() {
     val kitchenRepository: com.bioos.data.kitchen.KitchenRepository by lazy {
         com.bioos.data.kitchen.KitchenRepository(com.bioos.data.kitchen.RoomKitchenStore(database.bioDao()))
     }
+    /** Tryb dopytywania w kuchni (na koniec / na bieżąco). */
+    val askModeSetting: com.bioos.data.kitchen.AskModeSetting by lazy { com.bioos.ui.kitchen.SharedAskModeSetting(this) }
     val kitchenBrain: com.bioos.data.kitchen.KitchenBrain by lazy {
         val dao = database.bioDao()
         com.bioos.data.kitchen.KitchenWiring.create(
             llm = com.bioos.data.kitchen.ProviderKitchenLlm(aiBridge, configRepository),
             repo = kitchenRepository, productStore = com.bioos.data.products.RoomProductStore(dao), productRepo = productRepository,
             dishService = dishService, dao = dao, online = productSearch, community = communityImport.store0,
-            microFill = microFill, microScope = appScope, shared = strictMatcher,
+            microFill = microFill, microScope = appScope, shared = strictMatcher, askMode = { askModeSetting.get() },
             exclusions = { com.bioos.domain.kitchen.ProfileExclusions.of((profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile) },
             // tryb „zaproponuj przepis”: dopasowanie składników tą samą drabiną co wklejony przepis, wartości liczy DishCalc, cel dnia z DailyTargets (jedno źródło prawdy)
             proposalTools = com.bioos.data.kitchen.DefaultProposalTools(recipeImport, dishService, com.bioos.data.kitchen.DaoDiaryReader(dao)) {

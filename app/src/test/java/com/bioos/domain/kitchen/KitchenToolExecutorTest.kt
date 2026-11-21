@@ -42,10 +42,10 @@ class KitchenToolExecutorTest {
         assertNull(ev.calculation) // żadnych wartości dla nieznanego produktu
     }
 
-    @Test fun `nieznany produkt bez gramatury - niczego nie dodaje`() = runBlocking {
+    @Test fun `nieznany produkt bez gramatury - trafia do szkicu jako do uzupelnienia (0 g, bez produktu)`() = runBlocking {
         val e = Kit.Env()
         val r = e.executor.execute(ToolCall.AddIngredient("tajemniczy twarożek", Quantity())) as ToolResult.UnknownProduct
-        assertFalse(r.addedAsUnknown); assertTrue(e.drafts.draft.ingredients.isEmpty())
+        assertTrue(r.addedAsUnknown); assertEquals(0.0, e.drafts.draft.ingredients.single().grams, 0.0); assertNull(e.drafts.draft.ingredients.single().productId)
     }
 
     @Test fun `nieznany skladnik czekajacy w szkicu dostaje produkt po dodaniu go do bazy`() = runBlocking {
