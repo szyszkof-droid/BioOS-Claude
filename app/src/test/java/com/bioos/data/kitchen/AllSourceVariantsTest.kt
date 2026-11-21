@@ -93,4 +93,27 @@ class AllSourceVariantsTest {
         c.openVariants(1)
         assertTrue(c.state.value.variants!!.items.isEmpty())
     }
+
+    @Test fun `markowy napoj - Inny wariant dodaje kandydatow tej samej kategorii z innych zrodel, bez siebie`() = runBlocking {
+        val coke = Kit.product(20, "CocaCola 1.5 l", "Coca-cola", Nutrients100(42.0, 0.0, 0.0, 10.6))
+        val f = Fixture(mutableListOf(coke))
+        f.catalog.communityFn = { q -> if (q.contains("cola", true)) listOf(
+            ProductData(0, "Pepsi Cola", "Pepsi", null, emptyList(), Nutrients100(41.0, 0.0, 0.0, 10.4), ProductSource.OFF, false),
+            ProductData(0, "CocaCola 1.5 l", "Coca-cola", null, emptyList(), Nutrients100(42.0, 0.0, 0.0, 10.6), ProductSource.OFF, false)) else emptyList() }
+        val c = f.controller(f.conversation())
+        f.llm.reply(json(add("CocaCola 1.5 l", 250))); c.send("x"); c.join()
+        c.openVariants(1)
+        val v = c.state.value.variants!!
+        assertEquals("cola", v.category)
+        assertTrue(v.categoryItems.any { it.name == "Pepsi Cola" })
+        assertTrue("produkt wybrany nie wraca na liste", v.categoryItems.none { it.name == "CocaCola 1.5 l" })
+    }
+
+    @Test fun `kategoria produktu - tabela jawna, bez zgadywania spoza niej`() {
+        fun p(n: String, b: String? = null) = Kit.product(1, n, b, Nutrients100(1.0, 0.0, 0.0, 0.0))
+        assertEquals("cola", com.bioos.domain.products.VariantCategory.genericFor(p("Napój gazowany", "Coca-cola")))
+        assertEquals("mleko", com.bioos.domain.products.VariantCategory.genericFor(p("Mleko UHT 3,2%", "Łaciate")))
+        assertEquals("jogurt", com.bioos.domain.products.VariantCategory.genericFor(p("Jogurt naturalny", "Bakoma")))
+        assertEquals(null, com.bioos.domain.products.VariantCategory.genericFor(p("Kasza gryczana")))
+    }
 }

@@ -107,7 +107,19 @@ class StrictIngredientMatcher(
         is Core.Excluded -> MatchedLine(p.name, p.grams, null, LineStatus.EXCLUDED, c.reason, optional = p.optional)
         is Core.Rejected -> MatchedLine(p.name, p.grams, null, LineStatus.UNKNOWN, "dane produktu „${c.name}” są niespójne — wybierz inny", optional = p.optional)
         is Core.Choose -> MatchedLine(p.name, p.grams, null, LineStatus.AMBIGUOUS, "do wyboru — bez domyślnego produktu", c.options, p.optional)
-        Core.Unknown -> MatchedLine(p.name, p.grams, null, LineStatus.UNKNOWN, "nieznany — wyszukaj produkt albo pomiń składnik", optional = p.optional)
+        Core.Unknown -> rescue(idx, p) ?: MatchedLine(p.name, p.grams, null, LineStatus.UNKNOWN, "nieznany — wyszukaj produkt albo pomiń składnik", optional = p.optional)
+    }
+
+    /** Fraza ze słowami spoza produktu: znane rzeczowniki z frazy (ten sam rozpoznawacz) jako „do wyboru” bez domyślnego (nigdy „pewne”); brak trafień = null → „nieznany”. */
+    private suspend fun rescue(idx: IngredientRecognizer.Index, p: ParsedIngredient): MatchedLine? {
+        if (!com.bioos.domain.kitchen.NoisePhrase.worthRescuing(p.name)) return null
+        val ex = exclusions(); val found = LinkedHashMap<String, ProductData>()
+        for (term in com.bioos.domain.kitchen.NoisePhrase.candidates(p.name)) {
+            val cands = when (val d = idx.decide(term)) { is Decision.Sure -> listOf(d.product); is Decision.Choose -> d.options.take(2); Decision.Unknown -> emptyList() }
+            for (c in cands) if (ExclusionFilter.matchProduct(c, ex) == null) found.putIfAbsent(c.name.lowercase(), asCandidate(c))
+        }
+        if (found.isEmpty()) return null
+        return MatchedLine(p.name, p.grams, null, LineStatus.AMBIGUOUS, "w frazie rozpoznano znane produkty — wybierz właściwy (reszta słów to szum)", found.values.take(MAX_OPTIONS), p.optional)
     }
 
     /** „A lub B”: jedna pozycja, kandydaci ze wszystkich opcji, żaden nie jest domyślny. Opcja bez kandydata nie znika (zostaje jako „brak w bazie”). */

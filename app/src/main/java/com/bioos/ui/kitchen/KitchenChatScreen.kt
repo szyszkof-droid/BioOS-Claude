@@ -510,9 +510,16 @@ private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx
                             TextButton(onClick = { onChangeProduct(l) }, enabled = !ui.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("Zmień produkt") }
                             if (l.product != null) TextButton(onClick = { scope.launch { if (ui.variants?.lineIndex == l.index) c.closeVariants() else c.openVariants(l.index) } }, enabled = !ui.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (ui.variants?.lineIndex == l.index) "Zamknij warianty" else "Inny wariant") }
                             ui.variants?.takeIf { it.lineIndex == l.index }?.let { v ->
-                                if (v.items.isEmpty()) Text("Brak innych wariantów tego produktu (sprawdzono: ${v.checked.joinToString()}).", style = MaterialTheme.typography.labelSmall)
+                                // pusta lista = jedno krótkie zdanie (bez wyliczania źródeł); „Zmień produkt” zostaje jedyną akcją
+                                if (v.items.isEmpty() && v.categoryItems.isEmpty()) Text("Brak wariantów w grupie tego produktu.", style = MaterialTheme.typography.labelSmall)
                                 v.items.forEach { it2 ->
                                     OutlinedButton(onClick = { scope.launch { c.swapVariant(it2) } }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(candidateLabel(it2)) }
+                                }
+                                if (v.categoryItems.isNotEmpty()) {
+                                    Text("Inne produkty z kategorii „${v.category}”:", style = MaterialTheme.typography.labelSmall)
+                                    v.categoryItems.forEach { it2 ->
+                                        OutlinedButton(onClick = { scope.launch { c.swapVariant(it2) } }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(candidateLabel(it2)) }
+                                    }
                                 }
                             }
                             if (!l.known) {

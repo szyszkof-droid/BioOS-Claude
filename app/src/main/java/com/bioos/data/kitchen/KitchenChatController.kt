@@ -98,7 +98,8 @@ data class SummaryBar(val ingredients: Int, val kcal: Int?, val partial: Boolean
     }
 }
 
-data class VariantsPanel(val lineIndex: Int, val lineName: String, val items: List<ProductData>, val checked: List<String> = emptyList())
+/** Lista „Inny wariant”: [items] = warianty tej samej rodziny (nazwa + marka), [categoryItems] = kandydaci tej samej KATEGORII (napoje, nabiał) z innych źródeł — tylko na prośbę użytkownika. */
+data class VariantsPanel(val lineIndex: Int, val lineName: String, val items: List<ProductData>, val checked: List<String> = emptyList(), val category: String? = null, val categoryItems: List<ProductData> = emptyList())
 
 data class ChatUiState(
     val conversationId: Long,
@@ -555,7 +556,16 @@ class KitchenChatController(
             val pending = _state.value.questions.flatMap { q -> when (q) { is Question.Choose -> q.candidates; is Question.ChooseOnline -> q.candidates; else -> emptyList() } }
             others = pending.filter { it.id != p.id }.distinctBy { it.id to it.name }
         }
-        _state.update { it.copy(variants = VariantsPanel(lineIndex, line.name, others, checked = checked)) }
+        // kandydaci tej samej kategorii z różnych źródeł (rozpoznawacz + baza PL), np. inne coli, mleka, jogurty — bez tego produktu i bez już pokazanych wariantów
+        val category = com.bioos.domain.products.VariantCategory.genericFor(p)
+        val categoryItems = if (category == null) emptyList() else {
+            val fromResolver = when (val r = session.catalog.resolveShared(category)) { is com.bioos.domain.kitchen.SharedResolution.Sure -> listOf(r.product); is com.bioos.domain.kitchen.SharedResolution.Choose -> r.options; else -> emptyList() }
+            val fromCommunity = session.catalog.searchCommunityAll(category, 8)
+            fun key(x: ProductData) = com.bioos.domain.products.PolishText.fold(x.name) + "|" + com.bioos.domain.products.PolishText.fold(x.brand.orEmpty())
+            val shown = (others + p).map { key(it) }.toSet()
+            (fromResolver + fromCommunity).filter { ExclusionFilter.matchProduct(it, exclusions()) == null && key(it) !in shown }.distinctBy { key(it) }.take(8)
+        }
+        _state.update { it.copy(variants = VariantsPanel(lineIndex, line.name, others, checked = checked, category = category, categoryItems = categoryItems)) }
     }
 
     fun closeVariants() = _state.update { it.copy(variants = null) }

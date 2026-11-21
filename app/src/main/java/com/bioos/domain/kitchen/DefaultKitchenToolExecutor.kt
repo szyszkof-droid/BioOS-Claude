@@ -286,6 +286,7 @@ class DefaultKitchenToolExecutor(
                 return ToolResult.Ambiguous("„${call.product}”: pasuje kilka produktów (${r.candidates.size} opcji) — ${r.candidates.joinToString { disp(it) }}. Który dodać?" + if (parked) " Składnik czeka w szkicu jako „do wyboru”." else " Nic jeszcze nie zostało dodane.", r.candidates)
             }
             Resolution.Unknown -> {
+                if (NoisePhrase.hasNoise(call.product)) rescueNoisy(call, draft)?.let { return it }
                 // drabina bez pytań: (własne, baza startowa, zapisane z internetu — sprawdził resolver) → baza społeczności PL → internet → szacunek AI → ręcznie
                 when (val l = ladder(call.product)) {
                     is Ladder.One -> return addResolved(l.product, call, draft, l.origin)
@@ -306,6 +307,8 @@ class DefaultKitchenToolExecutor(
                         return ToolResult.Ambiguous("Nie mam wersji $what „${call.product}” (sprawdzono: ${checkedNote.joinToString()}). Użyć wersji $have — ${disp(near.first())} (wartości przybliżone)? Nic jeszcze nie zostało dodane.", near)
                     }
                 }
+                // fraza z szumem („Coca-cola test jajka być może tak”): z pasujących rzeczowników robimy „do wyboru” (NIGDY „pewne”) z pytaniem o ilość; reszta słów to szum
+                rescueNoisy(call, draft)?.let { return it }
                 // nic nie znaleziono (albo szacunek odrzucony): składnik zostaje „nieznany” — karta z akcjami pojawia się tylko w tym przypadku
                 val q = call.quantity.let { qq -> if (qq.grams == null && qq.measure != null) MeasureResolver.gramsWithoutProduct(qq.measure, call.product)?.let { qq.copy(grams = it, measure = null) } ?: qq else qq }
                 val (g, problem) = gramsOf(q.copy(pieces = null), null, call.product)
@@ -333,6 +336,27 @@ class DefaultKitchenToolExecutor(
         if (draft.ingredients.any { it.productId == null && matchesName(it.name, call.product) && matchesName(call.product, it.name) }) return true
         drafts.save(draft.copy(ingredients = draft.ingredients + IngredientRef(null, call.product.trim(), g)))
         return true
+    }
+
+    /**
+     * Ratunek dla frazy ze słowami spoza produktu: kandydaci ([NoisePhrase.candidates]) idą do tego samego rozstrzygacza ([ProductCatalog.resolveShared]); znane rzeczowniki
+     * (pewne albo do wyboru) wracają jako lista „do wyboru” z pytaniem o ilość. Brak trafienia = null (wtedy „nieznane”, jak dotąd). Nic nie jest dodawane bez wyboru użytkownika.
+     */
+    private suspend fun rescueNoisy(call: ToolCall.AddIngredient, draft: KitchenDraft): ToolResult? {
+        if (call.productId != null || !NoisePhrase.worthRescuing(call.product)) return null
+        val found = LinkedHashMap<String, Pair<String, ProductData>>()          // klucz = nazwa produktu; wartość = (słowo z frazy, produkt)
+        for (term in NoisePhrase.candidates(call.product)) {
+            val cands = when (val r = catalog.resolveShared(term)) { is SharedResolution.Sure -> listOf(r.product); is SharedResolution.Choose -> r.options.take(2); else -> emptyList() }
+            for (c in cands) if (ExclusionFilter.matchProduct(c, exclusions()) == null) found.putIfAbsent(c.name.lowercase(), term to c)
+        }
+        if (found.isEmpty()) return null
+        val saved = found.values.mapNotNull { (_, p) -> if (p.id != 0L) p else catalog.adopt(p) }.take(6)
+        if (saved.isEmpty()) return null
+        val words = found.values.map { it.first }.distinct().take(4).joinToString(", ")
+        return ToolResult.Ambiguous(
+            "W „${call.product}” rozpoznano: $words — wybierz, co dodać (nic nie zostało dodane), i podaj ilość. Pozostałe słowa potraktowano jako szum.",
+            saved
+        )
     }
 
     private var webNote = ""
