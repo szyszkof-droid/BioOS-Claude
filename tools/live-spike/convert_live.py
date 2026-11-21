@@ -8,8 +8,13 @@ ff = imageio_ffmpeg.get_ffmpeg_exe()
 src, dst = sys.argv[1], sys.argv[2]; os.makedirs(dst, exist_ok=True)
 for f in sorted(os.listdir(src)):
     base, ext = os.path.splitext(f)
-    if not base.upper().startswith("L") or ext.lower() in (".txt", ".tsv"): continue
-    nr = int("".join(ch for ch in base if ch.isdigit()))
-    out = os.path.join(dst, "%02d.wav" % nr)
-    subprocess.run([ff, "-y", "-loglevel", "error", "-i", os.path.join(src, f), "-ac", "1", "-ar", "16000", "-sample_fmt", "s16", "-af", "adelay=500:all=1,apad=pad_dur=1.5", out], check=True)
+    prefix = base[:1].upper()
+    if prefix not in ("L", "C", "W", "N") or ext.lower() in (".txt", ".tsv", ".md"): continue
+    digits = "".join(ch for ch in base if ch.isdigit())
+    if not digits: continue
+    nr = int(digits)
+    # L: nazwa liczbowa jak w harnessie (01.wav) i dopełnienie ciszą (0,5 s z przodu, 1,5 s z tyłu); C/W/N: nazwa z prefiksem, bez dopełnienia
+    out = os.path.join(dst, ("%02d.wav" % nr) if prefix == "L" else ("%s%02d.wav" % (prefix, nr)))
+    af = ["-af", "adelay=500:all=1,apad=pad_dur=1.5"] if prefix == "L" else []
+    subprocess.run([ff, "-y", "-loglevel", "error", "-i", os.path.join(src, f), "-ac", "1", "-ar", "16000", "-sample_fmt", "s16"] + af + [out], check=True)
     print(f, "->", out)
