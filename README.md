@@ -195,3 +195,14 @@ naprawdę dochodzi na Twoim telefonie.
 
 ## Fleksja polska (rozpoznawanie składników w przepisach)
 Odmiany słów (mąka/mąki/mące, masło/masła/maśle, puder/pudru, jajko/jajek, drożdże/drożdży…) rozpoznaje zamknięty leksykon `app/src/main/assets/lexicon_pl.tsv` (forma → lemat), zbudowany offline skryptem `tools/build_lexicon.py` z **PoliMorf/Morfologik** (BSD 2-clause, © 2016 Marcin Miłkowski; oryginalna licencja w `app/src/main/assets/LEXICON_NOTICE.txt`), słownictwa z nazw produktów bazy PL, słownika USDA i własnej listy kulinarnej (`tools/lexicon/culinary_extra.txt`). Zrzut słownika: `tools/lexicon/Dump.java`.
+
+## Dla programisty: budowa i testy
+
+- Wymagania: JDK z Android Studio (obecnie 25), Android SDK 36, plik `local.properties` z `sdk.dir=...` (nie jest w repo).
+- Budowa i testy: `./gradlew assembleDebug test --rerun-tasks`. NIE zmieniać wersji Gradle/AGP (patrz `CLAUDE.md`).
+- Decyzje projektowe i stan prac: `CLAUDE.md` (decyzje 1–73), plan V2: `BioOS-V2-PLAN.md`.
+- Klucze AI: wpisywane w ustawieniach aplikacji (BYOK), nigdy w repo ani w kodzie.
+- Poza repozytorium (nie ma ich tu): nagrania i raporty spike'a głosowego, klucze, baza polskiej społeczności `off_pl.db`
+  (budowana `tools/build_off_pl.py` z eksportu Open Food Facts), PDF-y norm żywienia (`docs/`).
+- Testy BLE (Polar H9), mikrofon/VAD, alarmy i ustawienia vivo wymagają fizycznego telefonu (vivo X100 Ultra, Android 16).
+- Dane źródłowe w assetach: USDA FoodData Central (domena publiczna), Matvaretabellen (CC BY 4.0), CIQUAL (CC BY 4.0) — pliki `*_NOTICE.txt`.
