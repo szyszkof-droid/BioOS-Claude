@@ -137,3 +137,46 @@ Do decyzji użytkownika: inna nazwa wiersza tabeli albo jedna definicja.
 1. T1: `assertEquals(129, m.avgBpm)` i komentarz 645 uderzeń / 1,55 m.
 2. Pełny przebieg `./gradlew assembleGpt testDebugUnitTest --rerun-tasks`: oczekiwane **2655 / 2637 / 0 / 18**. Jeżeli T2 znów nie przejdzie, zdiagnozować.
 3. F1–F3 (P2): naprawić teraz albo wpisać jawnie do Etapu 2. F3 przynajmniej usunąć z opisu jako „zrobione”.
+
+## 6. Po poprawce `c8b9831` (T1–T2, F1–F5)
+
+### Bramka JVM **[uruchomione]**
+
+| Komenda | Wynik |
+|---|---|
+| `./gradlew assembleGpt testDebugUnitTest --rerun-tasks --continue` (lint pominięty, JDK 25) | BUILD SUCCESSFUL, 2 min 54 s. **2655 uruchomionych / 2637 zaliczonych / 0 nieudanych / 18 pominiętych** |
+| `./gradlew testGptUnitTest --tests com.bioos.data.products.GptCatalogTest` | 1 / 1 / 0 |
+
+| Klasa | Testy | Nieudane |
+|---|---:|---:|
+| `CardioIndicatorsTest` | 5 | 0 |
+| `StrengthTrendTest` | 2 | 0 |
+| `CardioSessionTextTest` | 7 | 0 |
+| `WeeklyCorrectionTest` | 37 | 0 |
+| `SquatHistoryTest` | 2 | 0 |
+
+**Bramka Etapu 1 jest w 100% zielona.**
+
+### Ocena poprawek **[kod]**
+
+| Punkt | Ocena |
+|---|---|
+| T1 | **OK.** `avgBpm` = 129 i 1,55 m/skurcz z poprawnym rachunkiem w komentarzu. |
+| T2 | **OK.** Testowa baza `allowMainThreadQueries()` i opróżnianie kolejki głównego wątku Robolectric w `waitUntil`. Asercje bez zmian. Jeden zielony pełny przebieg nie dowodzi stabilności; do obserwacji w kolejnych bramkach. |
+| F1 | **OK.** Wskaźniki zakończonych sesji są w pamięci podręcznej po (`sessionId`, próg dolny, próg górny). Sesja trwająca jest pomijana. `flowOn(Dispatchers.Default)` przenosi analizę z wątku UI. Pamięć jest czyszczona przy usunięciu sesji. |
+| F2 | **OK.** Nadmiar ponad 10 serii na sesję przechodzi na dni z zapasem. Pętla się kończy, bo nadmiar maleje o 1 w każdym kroku. Test: dzień A 2 ćwiczenia i dzień B 1 → 10 + 6 = 16. |
+| F3 | **Opisane, nie zrobione.** `computeHrr60` jest wołane w `analyze`, ale zapis tętna sesji GPS kończy się w chwili „Zakończ”, więc w prawdziwej sesji `hrr60DropBpm` zawsze będzie `null`. Test podaje próbki po `endedAtMs`, których aplikacja nie zbiera. **Do Etapu 2:** zapis tętna jeszcze przez ok. 75 s po „Zakończ” (H9 jest połączony). |
+| F4 | **OK.** `DriftKind` PA_HR / HR_ONLY, etykieta „Pa:HR” albo „dryf”. Postoje poniżej 0,5 m/s są pomijane w Pa:HR. Pa:HR liczy się, gdy ≥ 50% próbek po rozgrzewce jest w ruchu; inaczej sam dryf tętna. |
+| F5 | **OK.**<br>• `STEADY` dla 1–2 sesji bez poprawy, `STAGNANT` od 3 sesji.<br>• Nieużywane stałe usunięte.<br>• „m/skurcz” wyświetlane na liście.<br>• `analyzeExercises` nadal bez użycia w interfejsie (zapowiedziane na Etap 2). |
+
+**Telefon:** nie sprawdzano ponownie. Zmiany F1, F2 i F4 dotyczą listy sesji cardio (pusta po resecie, wskaźniki wymagają H9) i rozkładu serii (w obecnym planie żadna grupa nie przekracza 5 serii na sesję, więc F2 go nie zmienia). Sekcja 4 („NIE sprawdzono na telefonie”) pozostaje aktualna.
+
+### Decyzja
+
+Etap 1 można zamknąć i przejść do Etapu 2 (`work/phase2-autopilot`).
+
+Na liście Etapu 2:
+- HRR60 cardio (F3);
+- `analyzeExercises` w interfejsie;
+- dwie „strefy 2” na ekranie tętna (F6, do decyzji użytkownika);
+- jedna sesja testowa z H9 (spacer ≥ 12 min), żeby na telefonie potwierdzić Z2 %, Pa:HR, m/skurcz i filtr postoju GPS.
