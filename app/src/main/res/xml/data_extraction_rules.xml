@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Dane zdrowotne i nagrania głosu zostają na telefonie: nic nie trafia do kopii w chmurze ani do przeniesienia między urządzeniami (backup = eksport JSON z aplikacji).
+  Katalog buforu nagrań (cache/voice_queue) nigdy nie jest kopiowany przez system, a reguły poniżej wyłączają kopię całej aplikacji jawnie (Android 12+).
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" path="." />
+    </device-transfer>
+</data-extraction-rules>

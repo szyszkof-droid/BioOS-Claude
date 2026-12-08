@@ -69,23 +69,32 @@ class AlternativesTest {
 
     // ---------- czat: „olej lub roztopione masło” ----------
 
-    @Test fun `czat - dodaje pierwsza alternatywe i proponuje zamiane na druga, bez laczenia w jeden produkt`() = runBlocking {
+    @Test fun `czat - lub to pytanie ktory - oba warianty do wyboru, nic nie dodane po cichu, wybor dodaje dokladnie wskazany produkt (decyzja 2026-11-25)`() = runBlocking {
         val e = Kit.Env(Kit.FakeCatalog(all.toMutableList()))
-        val r = e.executor.execute(ToolCall.AddIngredient("olej lub roztopione masło", Quantity(grams = 30.0))) as ToolResult.Ok
-        assertEquals(1, e.drafts.draft.ingredients.size); assertEquals(oil.id, e.drafts.draft.ingredients.single().productId)
-        assertEquals(listOf(butter.id), r.alternatives.map { it.id }); assertEquals(oil.id, r.alternativeFor)
-        assertTrue(r.message.contains("Alternatywa"))
-        // zamiana jednym stuknięciem: gramatura zostaje
-        val swapped = e.executor.execute(ToolCall.SwapVariant(1, butter.id, oil.name)) as ToolResult.Ok
-        assertEquals(butter.id, e.drafts.draft.ingredients.single().productId); assertEquals(30.0, e.drafts.draft.ingredients.single().grams, 0.0)
-        assertFalse(swapped.message.isBlank())
+        val r = e.executor.execute(ToolCall.AddIngredient("olej lub roztopione masło", Quantity(grams = 30.0))) as ToolResult.Ambiguous
+        assertEquals(setOf(oil.id, butter.id), r.candidates.map { it.id }.toSet())
+        assertTrue("żaden produkt nie został dodany sam", e.drafts.draft.ingredients.none { it.productId != null })
+        // wybór: dokładnie ten produkt, gramatura z wypowiedzi
+        e.executor.execute(ToolCall.AddIngredient("olej lub roztopione masło", Quantity(grams = 30.0), productId = butter.id))
+        assertTrue(e.drafts.draft.ingredients.any { it.productId == butter.id && it.grams == 30.0 })
     }
 
-    @Test fun `czat - alternatywy bez ilosci i nieznana alternatywa nie psuja dodania pierwszej`() = runBlocking {
-        val e = Kit.Env(Kit.FakeCatalog(all.toMutableList()))
-        val r = e.executor.execute(ToolCall.AddIngredient("olej lub smalec gęsi", Quantity(grams = 20.0)))
-        assertTrue(r is ToolResult.Ok); assertTrue((r as ToolResult.Ok).alternatives.isEmpty())
-        assertEquals(oil.id, e.drafts.draft.ingredients.single().productId)
+    @Test fun `czat - olej lub maslo - zawsze pytanie ktory, bez wyjatkow (obie w bazie, tylko jedna, zadna)`() = runBlocking {
+        // obie w bazie: dwie opcje
+        val both = Kit.Env(Kit.FakeCatalog(all.toMutableList()))
+        val r1 = both.executor.execute(ToolCall.AddIngredient("olej lub masło", Quantity(grams = 20.0))) as ToolResult.Ambiguous
+        assertEquals(setOf(oil.id, butter.id), r1.candidates.map { it.id }.toSet())
+        assertTrue(both.drafts.draft.ingredients.none { it.productId != null })
+        // tylko jedna w bazie: nadal pytanie (jedna opcja + informacja, że drugiej brak), nic dodane po cichu
+        val one = Kit.Env(Kit.FakeCatalog(all.filter { it.id != butter.id }.toMutableList()))
+        val r2 = one.executor.execute(ToolCall.AddIngredient("olej lub masło", Quantity(grams = 20.0))) as ToolResult.Ambiguous
+        assertEquals(listOf(oil.id), r2.candidates.map { it.id }); assertTrue(r2.message, r2.message.contains("Nie znaleziono w bazach"))
+        assertTrue(one.drafts.draft.ingredients.none { it.productId != null })
+        // żadna w bazie: pytanie bez opcji (pole „Wpisz inny produkt”), pozycja czeka „do wyboru”
+        val none = Kit.Env(Kit.FakeCatalog(all.filter { it.id != butter.id && it.id != oil.id }.toMutableList()))
+        val r3 = none.executor.execute(ToolCall.AddIngredient("olej lub masło", Quantity(grams = 20.0))) as ToolResult.Ambiguous
+        assertTrue(r3.candidates.isEmpty()); assertTrue(none.drafts.draft.ingredients.none { it.productId != null })
+        assertEquals("pozycja czeka w szkicu", 1, none.drafts.draft.ingredients.size)
     }
 
     @Test fun `nie ma sztywnego mapowania maslo i olej w jeden produkt - slowniki i aliasy`() {

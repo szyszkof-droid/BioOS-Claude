@@ -11,12 +11,17 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.toArgb
+import com.bioos.ui.newui.BioTokens
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -32,11 +37,11 @@ import com.bioos.data.db.BioDao
 import com.bioos.data.db.SessionType
 import com.bioos.data.db.TelemetryPointEntity
 import com.bioos.data.db.WorkoutSessionEntity
-import com.bioos.data.nutrition.CalorieTargetService
+import com.bioos.data.readiness.ReadinessRepository
 import com.bioos.data.profile.ProfileRepository
-import com.bioos.data.strength.TrainingService
+import com.bioos.domain.readiness.ReadinessMath
 import com.bioos.domain.cardio.HeartRateZones
-import com.bioos.ui.profile.WeeklySplitCard
+import com.bioos.domain.cardio.effectiveMaxHr
 import com.bioos.ui.profile.collectProfile
 import com.bioos.sensors.GpsForegroundService
 import com.bioos.sensors.H9Control
@@ -60,13 +65,16 @@ class CardioGpsModule : BioModule {
     private lateinit var configRepo: ConfigRepository
     private lateinit var profileRepo: ProfileRepository
 
-    override fun bind(deps: ModuleDeps) = attach(deps.bus, deps.dao, deps.configRepo, deps.profileRepo, deps.calorieTargets, deps.trainingService)
+    private lateinit var readiness: ReadinessRepository
+    private lateinit var navigateTo: (String) -> Unit
 
-    private fun attach(bus: BioEventBus, dao: BioDao, configRepo: ConfigRepository, profileRepo: ProfileRepository, calorieTargets: CalorieTargetService, trainingService: TrainingService) {
-        this.bus = bus
-        this.dao = dao
-        this.configRepo = configRepo
-        this.profileRepo = profileRepo
+    override fun bind(deps: ModuleDeps) {
+        bus = deps.bus
+        dao = deps.dao
+        configRepo = deps.configRepo
+        profileRepo = deps.profileRepo
+        readiness = deps.readiness
+        navigateTo = deps.navigateTo
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -82,8 +90,17 @@ class CardioGpsModule : BioModule {
         val config by configRepo.config.collectAsState()
         val profile = profileRepo.collectProfile() ?: return
 
-        var activeSessionId by remember { mutableStateOf<Long?>(null) }
+        val redesigned = com.bioos.ui.newui.defaultNewUi()
+        var session by remember { mutableStateOf<WorkoutSessionEntity?>(null) }
+        val activeSessionId = session?.id
+        var loaded by remember { mutableStateOf(false) }
+        var changing by remember { mutableStateOf(false) }
         var followGps by remember { mutableStateOf(true) }
+        // „Ostatnie sesje” (3.7b): lista zakończonych sesji cardio z usuwaniem (sesja i jej ślad GPS); sesja trwająca nie ma „Usuń”
+        val sessionService = remember { com.bioos.data.cardio.CardioSessionService(dao) }
+        val recentSessions by remember { sessionService.observeRecent() }.collectAsState(initial = emptyList())
+        var showSessions by rememberSaveable { mutableStateOf(false) }
+        var sessionsMessage by remember { mutableStateOf<String?>(null) }
         val locationGate = rememberPermissionGate(
             Perms.location(), "GPS potrzebuje dokładnej lokalizacji.", required = listOf(android.Manifest.permission.ACCESS_FINE_LOCATION)
         ) { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_LONG).show() }
@@ -93,22 +110,24 @@ class CardioGpsModule : BioModule {
         var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
         LaunchedEffect(Unit) {
-            activeSessionId = dao.getActiveSession(SessionType.CARDIO_GPS)?.id
+            session = dao.getActiveSession(SessionType.CARDIO_GPS)
+            loaded = true
             while (true) {
                 delay(1000L)
                 nowMs = System.currentTimeMillis()
             }
         }
 
-        val points by remember(activeSessionId) {
-            val sid = activeSessionId
-            if (sid != null) dao.observeTelemetryForSession(sid) else flowOf(emptyList())
-        }.collectAsState(initial = emptyList())
+        val points by key(activeSessionId) {
+            remember(activeSessionId) {
+                if (activeSessionId != null) dao.observeTelemetryForSession(activeSessionId) else flowOf(emptyList())
+            }.collectAsState(initial = emptyList())
+        }
 
         val totalDistanceMeters = remember(points) { computeTotalDistance(points) }
         val isFresh = hr.isFresh(nowMs)
         val liveBpm = if (isFresh) hr.bpm else null
-        val (karvonenMin, karvonenMax) = HeartRateZones.zone2Karvonen(profile.ageYears, config.restingBpm, profile.hrMaxBpm, profile.sex)
+        val (karvonenMin, karvonenMax) = HeartRateZones.zone2Karvonen(profile.ageYears, config.restingBpm, profile.effectiveMaxHr(config.hrMaxFormula), profile.sex)
 
         val mapView = remember {
             MapView(context).apply {
@@ -144,7 +163,7 @@ class CardioGpsModule : BioModule {
             }
         }
 
-        LaunchedEffect(points.size, config.zone2MinBpm, config.zone2MaxBpm) {
+        LaunchedEffect(points, config.zone2MinBpm, config.zone2MaxBpm, redesigned) {
             mapView.overlays.clear()
             val gpsPoints = points.filter { it.latitude != null && it.longitude != null }
             for (i in 1 until gpsPoints.size) {
@@ -153,7 +172,11 @@ class CardioGpsModule : BioModule {
                 val seg = Polyline(mapView).apply {
                     setPoints(listOf(GeoPoint(a.latitude!!, a.longitude!!), GeoPoint(b.latitude!!, b.longitude!!)))
                     outlinePaint.strokeWidth = 11f
-                    outlinePaint.color = when (val bpm = b.bpm) {
+                    outlinePaint.color = if (redesigned) when (val bpm = b.bpm) {
+                        null -> BioTokens.TextSecondary.toArgb()
+                        in config.zone2MinBpm..config.zone2MaxBpm -> BioTokens.DataBlue.toArgb()
+                        else -> if (bpm > config.zone2MaxBpm) BioTokens.Warn.toArgb() else BioTokens.Accent.toArgb()
+                    } else when (val bpm = b.bpm) {
                         null -> AndroidColor.GRAY
                         in config.zone2MinBpm..config.zone2MaxBpm -> AndroidColor.GREEN
                         else -> if (bpm > config.zone2MaxBpm) AndroidColor.RED else AndroidColor.CYAN
@@ -189,11 +212,111 @@ class CardioGpsModule : BioModule {
             onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
         }
 
+        fun changeSession() {
+            if (!loaded || changing) return
+            val sid = session?.id
+            if (sid != null) {
+                scope.launch {
+                    if (session?.id != sid || changing) return@launch
+                    changing = true
+                    try {
+                        GpsForegroundService.stop(context)
+                        dao.finishSession(sid, System.currentTimeMillis(), totalDistanceMeters)
+                        session = null
+                    } finally { changing = false }
+                }
+                return
+            }
+            locationGate {
+                scope.launch {
+                    if (session != null || changing) return@launch
+                    changing = true
+                    try {
+                        val row = WorkoutSessionEntity(type = SessionType.CARDIO_GPS, startedAtMs = System.currentTimeMillis())
+                        val id = dao.insertSession(row)
+                        if (!GpsForegroundService.start(context, id)) {
+                            dao.finishSession(id, System.currentTimeMillis(), 0.0)
+                            android.widget.Toast.makeText(context, "Nie uruchomiono GPS: brak zgody na dokładną lokalizację.", android.widget.Toast.LENGTH_LONG).show()
+                            return@launch
+                        }
+                        session = row.copy(id = id)
+                        followGps = true
+                        bleGate {
+                            if (!H9Control.start(context)) android.widget.Toast.makeText(context, "Pas H9 nie został połączony (brak zgody Bluetooth).", android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    } finally { changing = false }
+                }
+            }
+        }
+        fun applyZone() {
+            configRepo.updateConfig(configRepo.config.value.copy(zone2MinBpm = karvonenMin, zone2MaxBpm = karvonenMax))
+        }
+        val sessions: @Composable (Boolean) -> Unit = { inline ->
+            com.bioos.ui.cardio.CardioSessionsView(
+                rows = recentSessions, message = sessionsMessage, embedded = inline,
+                onDelete = { id ->
+                    scope.launch {
+                        sessionsMessage = if (sessionService.delete(id)) null else com.bioos.domain.cardio.CardioSessionText.NOT_DELETED
+                    }
+                }
+            )
+        }
+        val routeMap: @Composable () -> Unit = {
+            Box(Modifier.fillMaxSize()) {
+                AndroidView(
+                    factory = { mapContainer },
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    SmallFloatingActionButton(
+                        onClick = { mapView.controller.zoomIn() },
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).semantics { contentDescription = "Przybliż mapę" }
+                    ) { Text("+") }
+                    SmallFloatingActionButton(
+                        onClick = { mapView.controller.zoomOut() },
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).semantics { contentDescription = "Oddal mapę" }
+                    ) { Text("−") }
+                }
+            }
+        }
+        if (redesigned) {
+            val hasTrack = remember(points) { points.any { it.latitude != null && it.longitude != null } }
+            val records by readiness.records.collectAsState()
+            val today = com.bioos.ui.newui.rememberDayKey()
+            val maximum = profile.effectiveMaxHr(config.hrMaxFormula)
+            val (days, measuredRest) = remember(records, today, maximum) { ReadinessMath.cardioResting(records, today, maximum) }
+            val resting = measuredRest ?: config.restingBpm
+            val suggested = com.bioos.ui.newui.calculatedZone2(profile, resting, config.hrMaxFormula)?.let { it.first..it.second }
+            val maxSource = config.hrMaxFormula?.let { "wzór ${it.label}" } ?: if (profile.hrMaxBpm != null) "z profilu" else "oszacowanie z wieku"
+            com.bioos.ui.newui.NewCardioScreen(
+                startedAt = session?.startedAtMs, now = nowMs, ready = loaded && !changing,
+                distance = totalDistanceMeters.takeIf { hasTrack }, gps = gps, steps = steps, bpm = liveBpm,
+                target = config.zone2MinBpm..config.zone2MaxBpm,
+                calculated = suggested,
+                onApply = {
+                    suggested?.let { range ->
+                        configRepo.updateConfig(configRepo.config.value.copy(restingBpm = resting, zone2MinBpm = range.first, zone2MaxBpm = range.last))
+                    }
+                }, follow = followGps, onFollow = { followGps = !followGps },
+                restingSource = if (measuredRest != null) "Tętno spoczynkowe $resting bpm · mediana z porannych pomiarów ($days w ostatnich 7 dniach)."
+                    else "Tętno spoczynkowe $resting bpm z ustawień. Poranki z pasem w ostatnich 7 dniach: $days z 3 potrzebnych do wyliczenia mediany.",
+                maximumSource = "HRmax $maximum bpm · $maxSource", updateRest = measuredRest != null && resting != config.restingBpm,
+                onMorning = { navigateTo(com.bioos.ui.nav.AppRoute.HRV.id) },
+                sessionCount = recentSessions.size, showSessions = showSessions, onToggleSessions = { showSessions = !showSessions },
+                onSessionAction = ::changeSession, routeMap = routeMap, sessions = { sessions(true) }
+            )
+            return
+        }
         Column(
             modifier = Modifier.fillMaxSize().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            WeeklySplitCard(profile)
             // 4 czytelne wiersze o stałej wysokości — brak ucinania tekstu i brak skakania mapy
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -240,44 +363,9 @@ class CardioGpsModule : BioModule {
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                if (activeSessionId == null) {
-                    Button(
-                        onClick = {
-                            // zgoda na dokładną lokalizację jest proszona dopiero tutaj; bez niej sesja nie startuje (z komunikatem)
-                            locationGate {
-                                scope.launch {
-                                    val sid = dao.insertSession(
-                                        WorkoutSessionEntity(type = SessionType.CARDIO_GPS, startedAtMs = System.currentTimeMillis())
-                                    )
-                                    if (!GpsForegroundService.start(context, sid)) {
-                                        dao.finishSession(sid, System.currentTimeMillis(), 0.0)
-                                        android.widget.Toast.makeText(context, "Nie uruchomiono GPS: brak zgody na dokładną lokalizację.", android.widget.Toast.LENGTH_LONG).show()
-                                        return@launch
-                                    }
-                                    activeSessionId = sid
-                                    followGps = true
-                                    // tętno z H9 jest dodatkiem: bez zgody Bluetooth GPS działa, a użytkownik dostaje wyjaśnienie
-                                    bleGate {
-                                        if (!H9Control.start(context)) android.widget.Toast.makeText(context, "Pas H9 nie został połączony (brak zgody Bluetooth).", android.widget.Toast.LENGTH_LONG).show()
-                                    }
-                                }
-                            }
-                        },
-                        modifier = Modifier.weight(1f)
-                    ) { Text("Start GPS") }
-                } else {
-                    Button(
-                        onClick = {
-                            val sid = activeSessionId ?: return@Button
-                            scope.launch {
-                                GpsForegroundService.stop(context)
-                                dao.finishSession(sid, System.currentTimeMillis(), totalDistanceMeters)
-                                activeSessionId = null
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                        modifier = Modifier.weight(1f)
-                    ) { Text("Zakończ GPS") }
+                Button(onClick = ::changeSession, enabled = loaded && !changing, modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(containerColor = if (session == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary)) {
+                    Text(if (session == null) "Start GPS" else "Zakończ GPS")
                 }
 
                 FilterChip(
@@ -288,38 +376,25 @@ class CardioGpsModule : BioModule {
 
                 if (config.zone2MinBpm != karvonenMin || config.zone2MaxBpm != karvonenMax) {
                     OutlinedButton(
-                        onClick = {
-                            configRepo.updateConfig(config.copy(zone2MinBpm = karvonenMin, zone2MaxBpm = karvonenMax))
-                        }
+                        onClick = ::applyZone
                     ) { Text("Ustaw $karvonenMin-$karvonenMax") }
                 }
             }
 
+            OutlinedButton(onClick = { showSessions = !showSessions }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text(if (showSessions) "← Wróć do mapy" else "Ostatnie sesje (${recentSessions.size})")
+            }
+            if (showSessions) Box(Modifier.fillMaxWidth().weight(1f)) {
+                sessions(false)
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
+                    .then(if (showSessions) Modifier.height(0.dp) else Modifier.weight(1f))
                     .clip(RoundedCornerShape(12.dp))
                     .clipToBounds()
             ) {
-                AndroidView(
-                    factory = { mapContainer },
-                    modifier = Modifier.fillMaxSize()
-                )
-
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    SmallFloatingActionButton(
-                        onClick = { mapView.controller.zoomIn() }
-                    ) { Text("+") }
-                    SmallFloatingActionButton(
-                        onClick = { mapView.controller.zoomOut() }
-                    ) { Text("−") }
-                }
+                routeMap()
             }
         }
     }

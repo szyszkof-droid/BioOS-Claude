@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="pl"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_stack" name="shell-type"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{width:100%;margin:0;padding:0;background-color:#10141a;}body{overscroll-behavior-y:none;font-feature-settings:"tnum" on,"cv05" on;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { colors: { "outline-variant": "#3c4a44", "surface-container": "#1c2026", "error-container": "#93000a", "secondary-container": "#03569c", "surface-container-high": "#262a31", "tertiary": "#ffd185", "on-primary": "#00382a", "on-surface": "#dfe2eb", "on-surface-variant": "#bbcac2", "secondary-fixed-dim": "#a5c8ff", "tertiary-fixed-dim": "#f9bc4e", "on-primary-fixed": "#002117", "inverse-surface": "#dfe2eb", "primary-fixed-dim": "#4eddb3", "surface-container-lowest": "#0a0e14", "on-tertiary-fixed-variant": "#5f4100", "on-tertiary-fixed": "#271900", "secondary": "#a5c8ff", "on-tertiary": "#422c00", "on-background": "#dfe2eb", "primary-fixed": "#6ffacf", "on-error-container": "#ffdad6", "surface-container-highest": "#31353c", "inverse-primary": "#006c53", "on-primary-fixed-variant": "#00513e", "surface": "#10141a", "inverse-on-surface": "#2d3137", "on-secondary": "#00315e", "on-primary-container": "#005642", "on-secondary-fixed": "#001c3a", "on-secondary-fixed-variant": "#004785", "outline": "#86948d", "primary": "#62efc4", "surface-container-low": "#181c22", "surface-dim": "#10141a", "on-tertiary-container": "#654600", "surface-bright": "#353940", "error": "#ffb4ab", "on-error": "#690005", "surface-tint": "#4eddb3", "primary-container": "#3fd2a9", "tertiary-fixed": "#ffdeab", "secondary-fixed": "#d4e3ff", "background": "#10141a", "surface-variant": "#31353c", "tertiary-container": "edb245", "on-secondary-container": "#aaccff" }, borderRadius: { DEFAULT: "0.25rem", lg: "0.5rem", xl: "0.75rem", full: "9999px" }, spacing: { gutter: "0.75rem", "space-lg": "1rem", "space-xs": "0.25rem", margin: "1.25rem", "space-md": "0.75rem", "space-xl": "1.25rem", "space-sm": "0.5rem" }, fontFamily: { "headline-md": ["Inter"], "body-lg": ["Inter"], "headline-lg-mobile": ["Inter"], "headline-sm": ["Inter"], "body-md": ["Inter"], "metric-display": ["Inter"], "label-md": ["Inter"], "metric-lg": ["Inter"], "label-sm": ["Inter"], "metric-md": ["Inter"], "label-lg": ["Inter"], "headline-lg": ["Inter"] }, fontSize: { "headline-md": ["20px", { lineHeight: "26px", letterSpacing: "-0.01em", fontWeight: "600" }], "body-lg": ["15px", { lineHeight: "22px", letterSpacing: "0em", fontWeight: "400" }], "headline-lg-mobile": ["26px", { lineHeight: "32px", letterSpacing: "-0.02em", fontWeight: "700" }], "headline-sm": ["16px", { lineHeight: "22px", letterSpacing: "0em", fontWeight: "600" }], "body-md": ["13px", { lineHeight: "18px", letterSpacing: "0em", fontWeight: "400" }], "metric-display": ["40px", { lineHeight: "44px", letterSpacing: "-0.03em", fontWeight: "700" }], "label-md": ["12px", { lineHeight: "16px", letterSpacing: "0.02em", fontWeight: "500" }], "metric-lg": ["28px", { lineHeight: "32px", letterSpacing: "-0.02em", fontWeight: "700" }], "label-sm": ["10px", { lineHeight: "12px", letterSpacing: "0.04em", fontWeight: "600" }], "metric-md": ["20px", { lineHeight: "24px", letterSpacing: "-0.01em", fontWeight: "600" }], "label-lg": ["14px", { lineHeight: "18px", letterSpacing: "0.01em", fontWeight: "600" }], "headline-lg": ["32px", { lineHeight: "38px", letterSpacing: "-0.02em", fontWeight: "700" }] } } } };</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head><body class="bg-surface text-on-surface antialiased flex flex-col min-h-screen selection:bg-primary-container selection:text-on-primary-container"><header class="fixed top-0 w-full z-50 pt-safe bg-surface/85 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.45)]"><div class="h-16 px-margin flex items-center justify-between"><div class="flex items-center gap-space-sm"><button aria-label="Wstecz" class="min-w-[48px] min-h-[48px] flex items-center justify-center rounded-lg text-on-surface hover:text-primary transition-colors" onclick="history.back()" type="button"><span class="material-symbols-outlined text-[24px]">arrow_back</span></button><div class="flex flex-col justify-center"><div class="flex items-center gap-space-xs"><span class="font-label-sm text-label-sm uppercase tracking-wider text-outline">Ustawienia // Strefy tętna</span></div><h1 class="font-headline-sm text-headline-sm text-on-surface tracking-tight truncate max-w-[200px]">Edycja Hrmax I Test Wysiłkowy</h1></div></div><div class="flex items-center gap-space-xs"><button aria-label="Zamknij" class="min-w-[48px] min-h-[48px] flex items-center justify-center rounded-lg text-on-surface-variant hover:text-on-surface transition-colors" onclick="history.back()" type="button"><span class="material-symbols-outlined text-[24px]">close</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex flex-col relative w-full pt-16 pb-safe bg-surface min-h-screen px-margin"><div class="flex flex-col w-full pb-8 space-y-gutter">
+<!-- Contextual Status Bar / Badge -->
+<div class="flex flex-col gap-space-xs">
+<div class="flex items-center justify-between">
+<div class="inline-flex items-center gap-space-xs bg-surface-container-high px-space-sm py-1 rounded-full">
+<span class="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-primary">Polar H9 • Zarejestrowano 187 BPM</span>
+</div>
+<span class="font-label-sm text-label-sm text-outline uppercase tracking-wider">Metryka: HRmax</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant">
+      Wartość HRmax jest kluczowym parametrem do wyznaczania stref wysiłkowych oraz progu alertu przeciążenia sercowego.
+    </p>
+</div>
+<!-- Segmented Method Selector (BioSegmentedTabs) -->
+<div class="bg-surface-container-low p-1 rounded-xl flex items-center gap-1 shadow-sm">
+<button class="flex-1 min-h-[48px] py-2 px-space-xs rounded-lg bg-surface-container-high text-primary font-label-md text-label-md transition-all flex items-center justify-center gap-1" id="tab-test" onclick="switchMethod('test')" type="button">
+<span class="material-symbols-outlined text-[18px]">ecg_heart</span>
+<span>Test wysiłkowy</span>
+</button>
+<button class="flex-1 min-h-[48px] py-2 px-space-xs rounded-lg text-outline font-label-md text-label-md transition-all flex items-center justify-center gap-1 hover:text-on-surface" id="tab-formula" onclick="switchMethod('formula')" type="button">
+<span class="material-symbols-outlined text-[18px]">calculate</span>
+<span>Formuła</span>
+</button>
+<button class="flex-1 min-h-[48px] py-2 px-space-xs rounded-lg text-outline font-label-md text-label-md transition-all flex items-center justify-center gap-1 hover:text-on-surface" id="tab-manual" onclick="switchMethod('manual')" type="button">
+<span class="material-symbols-outlined text-[18px]">edit</span>
+<span>Ręcznie</span>
+</button>
+</div>
+<!-- Section A: Wynik testu wysiłkowego (Active Tab View) -->
+<section class="flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Protokół empiryczny</h2>
+<span class="font-label-sm text-label-sm text-primary uppercase tracking-wider">Tryb precyzyjny</span>
+</div>
+<!-- Chips: Typ testu -->
+<div class="flex flex-wrap gap-space-xs">
+<button class="min-h-[48px] py-2 px-space-md rounded-full bg-surface-container-high text-primary font-label-md text-label-md flex items-center gap-space-xs shadow-sm" type="button">
+<span class="material-symbols-outlined text-[16px]">check</span>
+<span>Biegowy test schodkowy (Ramp)</span>
+</button>
+<button class="min-h-[48px] py-2 px-space-md rounded-full bg-surface-container-low text-outline font-label-md text-label-md flex items-center gap-space-xs hover:text-on-surface" type="button">
+<span>Badanie CPET / Ergospirometria</span>
+</button>
+<button class="min-h-[48px] py-2 px-space-md rounded-full bg-surface-container-low text-outline font-label-md text-label-md flex items-center gap-space-xs hover:text-on-surface" type="button">
+<span>Maksymalny finisz interwałowy</span>
+</button>
+</div>
+<!-- Main Data Input BioCard -->
+<div class="bg-surface-container rounded-xl p-space-lg flex flex-col gap-space-lg shadow-md">
+<!-- Input Header & Stepper -->
+<div class="flex flex-col gap-space-xs">
+<div class="flex justify-between items-center">
+<label class="font-label-md text-label-md text-outline uppercase tracking-wider" for="hrmax-input">
+            Zarejestrowane tętno szczytowe (HRmax)
+          </label>
+<span class="font-label-sm text-label-sm text-secondary bg-surface-container-high px-2 py-0.5 rounded">RHR: 52 BPM</span>
+</div>
+<div class="flex items-center justify-between bg-surface-container-lowest rounded-xl p-space-sm">
+<button aria-label="Zmniejsz HRmax" class="min-w-[48px] min-h-[48px] w-12 h-12 flex items-center justify-center rounded-lg bg-surface-container-high text-on-surface active:scale-95 transition-all" onclick="adjustHR(-1)" type="button">
+<span class="material-symbols-outlined text-[24px]">remove</span>
+</button>
+<div class="flex items-baseline gap-space-xs">
+<span class="font-metric-display text-metric-display text-on-surface tracking-tight" id="hrmax-display">189</span>
+<span class="font-body-md text-body-md text-outline">BPM</span>
+</div>
+<button aria-label="Zwiększ HRmax" class="min-w-[48px] min-h-[48px] w-12 h-12 flex items-center justify-center rounded-lg bg-surface-container-high text-on-surface active:scale-95 transition-all" onclick="adjustHR(1)" type="button">
+<span class="material-symbols-outlined text-[24px]">add</span>
+</button>
+</div>
+</div>
+<!-- Test Metadata Rows -->
+<div class="grid grid-cols-1 gap-space-sm pt-space-xs">
+<!-- Date -->
+<div class="flex items-center justify-between p-space-md bg-surface-container-low rounded-lg">
+<div class="flex items-center gap-space-sm text-outline">
+<span class="material-symbols-outlined text-[20px]">calendar_today</span>
+<span class="font-label-md text-label-md text-on-surface">Data wykonania próby</span>
+</div>
+<span class="font-label-md text-label-md text-on-surface font-semibold">14.04.2026</span>
+</div>
+<!-- Sensor Verification -->
+<div class="flex items-center justify-between p-space-md bg-surface-container-low rounded-lg">
+<div class="flex items-center gap-space-sm text-outline">
+<span class="material-symbols-outlined text-[20px] text-primary">sensors</span>
+<span class="font-label-md text-label-md text-on-surface">Urządzenie pomiarowe</span>
+</div>
+<div class="flex items-center gap-1 text-primary">
+<span class="font-label-md text-label-md">Polar H9 (Pas EKG)</span>
+<span class="material-symbols-outlined text-[16px]">verified</span>
+</div>
+</div>
+<!-- RHR linkage note -->
+<div class="p-space-sm px-space-md bg-surface-container-lowest rounded-lg flex items-start gap-space-sm">
+<span class="material-symbols-outlined text-[18px] text-outline mt-0.5">info</span>
+<p class="font-body-md text-body-md text-outline">
+            Średnie RHR z 7 dni: <span class="text-on-surface font-medium">52 BPM</span>. Obliczenia stref bazują na pełnej rezerwie tętna (Formuła Karvonena / %HRR).
+          </p>
+</div>
+</div>
+<!-- Verification Status Badge -->
+<div class="p-space-md bg-surface-container-high rounded-xl flex items-center gap-space-sm">
+<div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[18px] text-on-primary">check_circle</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface">
+<span class="text-primary font-semibold">Protokół spełniony:</span> Osiągnięto plateau częstości skurczów przy submaksymalnym obciążeniu. Brak artefaktów odczytu optycznego.
+        </p>
+</div>
+</div>
+</section>
+<!-- Section B: Alternatywne formuły estymacyjne (Comparison Matrix) -->
+<section class="flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Estymacje statystyczne</h2>
+<span class="font-label-sm text-label-sm text-outline">Wiek profilu: 38 lat</span>
+</div>
+<div class="bg-surface-container rounded-xl p-space-md flex flex-col gap-space-sm shadow-md">
+<!-- Tanaka -->
+<div class="flex items-center justify-between p-space-sm rounded-lg bg-surface-container-low">
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface">Tanaka (208 - 0.7 × wiek)</span>
+<span class="font-label-sm text-label-sm text-outline">Rekomendowana dla dorosłych</span>
+</div>
+<div class="flex flex-col items-end">
+<span class="font-metric-md text-metric-md text-on-surface font-semibold">181 <span class="font-label-sm text-label-sm text-outline font-normal">BPM</span></span>
+<span class="font-label-sm text-label-sm text-tertiary font-medium">-8 BPM względem testu</span>
+</div>
+</div>
+<!-- Gellish -->
+<div class="flex items-center justify-between p-space-sm rounded-lg bg-surface-container-low">
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface">Gellish (207 - 0.7 × wiek)</span>
+<span class="font-label-sm text-label-sm text-outline">Korygowana klinicznie</span>
+</div>
+<div class="flex flex-col items-end">
+<span class="font-metric-md text-metric-md text-on-surface font-semibold">180 <span class="font-label-sm text-label-sm text-outline font-normal">BPM</span></span>
+<span class="font-label-sm text-label-sm text-tertiary font-medium">-9 BPM względem testu</span>
+</div>
+</div>
+<!-- Fox / Haskell -->
+<div class="flex items-center justify-between p-space-sm rounded-lg bg-surface-container-low">
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface">Fox / Haskell (220 - wiek)</span>
+<span class="font-label-sm text-label-sm text-outline">Wzór klasyczny</span>
+</div>
+<div class="flex flex-col items-end">
+<span class="font-metric-md text-metric-md text-on-surface font-semibold">182 <span class="font-label-sm text-label-sm text-outline font-normal">BPM</span></span>
+<span class="font-label-sm text-label-sm text-tertiary font-medium">-7 BPM względem testu</span>
+</div>
+</div>
+<div class="flex items-start gap-space-xs p-space-xs pt-space-sm">
+<span class="material-symbols-outlined text-[16px] text-tertiary shrink-0 mt-0.5">warning</span>
+<p class="font-body-md text-body-md text-outline">
+          Estymacje statystyczne wykazują błąd standardowy ±10–12 BPM. Pomiary pasem Polar H9 gwarantują optymalną kalibrację progów metabolicznych.
+        </p>
+</div>
+</div>
+</section>
+<!-- Section C: Przeliczenie stref na żywo (Karvonen %HRR) -->
+<section class="flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Przeliczenie stref na żywo</h2>
+<span class="font-label-sm text-label-sm text-primary uppercase tracking-wider">Model: Karvonen %HRR</span>
+</div>
+<div class="bg-surface-container rounded-xl p-space-md flex flex-col gap-space-xs shadow-md">
+<!-- Zone 1 -->
+<div class="flex items-center justify-between p-space-sm rounded-lg bg-surface-container-low">
+<div class="flex items-center gap-space-sm">
+<div class="w-2.5 h-8 rounded-full bg-outline"></div>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface">Z1 Regeneracja aktywna</span>
+<span class="font-label-sm text-label-sm text-outline">50% – 60% HRR</span>
+</div>
+</div>
+<span class="font-headline-sm text-headline-sm text-on-surface" id="z1-range">121–134 <span class="font-label-sm text-label-sm text-outline font-normal">BPM</span></span>
+</div>
+<!-- Zone 2 -->
+<div class="flex items-center justify-between p-space-sm rounded-lg bg-surface-container-high">
+<div class="flex items-center gap-space-sm">
+<div class="w-2.5 h-8 rounded-full bg-secondary"></div>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-secondary">Z2 Tlenowa (Baza aerobowa)</span>
+<span class="font-label-sm text-label-sm text-secondary/80">60% – 70% HRR</span>
+</div>
+</div>
+<span class="font-headline-sm text-headline-sm text-secondary" id="z2-range">134–148 <span class="font-label-sm text-label-sm text-secondary/80 font-normal">BPM</span></span>
+</div>
+<!-- Zone 3 -->
+<div class="flex items-center justify-between p-space-sm rounded-lg bg-surface-container-low">
+<div class="flex items-center gap-space-sm">
+<div class="w-2.5 h-8 rounded-full bg-primary"></div>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface">Z3 Tempo (Steady-State)</span>
+<span class="font-label-sm text-label-sm text-outline">70% – 80% HRR</span>
+</div>
+</div>
+<span class="font-headline-sm text-headline-sm text-primary" id="z3-range">148–162 <span class="font-label-sm text-label-sm text-outline font-normal">BPM</span></span>
+</div>
+<!-- Zone 4 -->
+<div class="flex items-center justify-between p-space-sm rounded-lg bg-surface-container-low">
+<div class="flex items-center gap-space-sm">
+<div class="w-2.5 h-8 rounded-full bg-tertiary"></div>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface">Z4 Próg beztlenowy (LT)</span>
+<span class="font-label-sm text-label-sm text-outline">80% – 90% HRR</span>
+</div>
+</div>
+<span class="font-headline-sm text-headline-sm text-tertiary" id="z4-range">162–175 <span class="font-label-sm text-label-sm text-outline font-normal">BPM</span></span>
+</div>
+<!-- Zone 5 -->
+<div class="flex items-center justify-between p-space-sm rounded-lg bg-surface-container-low">
+<div class="flex items-center gap-space-sm">
+<div class="w-2.5 h-8 rounded-full bg-error"></div>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface">Z5 Pułap tlenowy (VO2max)</span>
+<span class="font-label-sm text-label-sm text-error">Alert przeciążenia &gt; 175 BPM</span>
+</div>
+</div>
+<span class="font-headline-sm text-headline-sm text-error" id="z5-range">175–189 <span class="font-label-sm text-label-sm text-outline font-normal">BPM</span></span>
+</div>
+</div>
+</section>
+<!-- Medical Disclaimer Card -->
+<div class="bg-surface-container-lowest p-space-md rounded-xl flex items-start gap-space-sm">
+<span class="material-symbols-outlined text-[20px] text-outline shrink-0 mt-0.5">health_and_safety</span>
+<p class="font-body-md text-body-md text-outline">
+      Testy wysiłkowe do odmowy należy wykonywać wyłącznie przy braku przeciwwskazań zdrowotnych. Aplikacja nie jest wyrobem medycznym i nie służy do orzekania o zdolności wysiłkowej.
+    </p>
+</div>
+<!-- Pinned / Docked Bottom Action Zone (Thumb Zone) -->
+<div class="sticky bottom-0 left-0 right-0 pt-space-sm pb-space-lg bg-surface/95 backdrop-blur-md flex flex-col gap-space-sm mt-space-md z-40">
+<!-- Primary CTA (64px ergonomic height) -->
+<button class="w-full h-16 min-h-[64px] bg-primary rounded-xl flex items-center justify-center gap-space-sm text-on-primary font-headline-sm text-headline-sm active:bg-primary-container transition-transform active:scale-[0.99] shadow-lg" onclick="saveHRmax()" type="button">
+<span class="material-symbols-outlined text-[24px]">check</span>
+<span id="save-btn-text">Zapisz HRmax 189 BPM i zaktualizuj strefy</span>
+</button>
+<!-- Secondary CTA (48px height) -->
+<button class="w-full h-12 min-h-[48px] bg-surface-container rounded-xl flex items-center justify-center text-on-surface font-label-lg text-label-lg active:bg-surface-container-high transition-colors" onclick="history.back()" type="button">
+<span>Anuluj bez zmian</span>
+</button>
+</div>
+</div>
+<script>
+  let currentHR = 189;
+  const restingHR = 52;
+
+  function adjustHR(delta) {
+    currentHR = Math.max(140, Math.min(225, currentHR + delta));
+    updateUI();
+  }
+
+  function updateUI() {
+    document.getElementById('hrmax-display').textContent = currentHR;
+    document.getElementById('save-btn-text').textContent = `Zapisz HRmax ${currentHR} BPM i zaktualizuj strefy`;
+
+    const hrr = currentHR - restingHR;
+    const z1Low = Math.round(restingHR + (hrr * 0.50));
+    const z1High = Math.round(restingHR + (hrr * 0.60));
+    const z2High = Math.round(restingHR + (hrr * 0.70));
+    const z3High = Math.round(restingHR + (hrr * 0.80));
+    const z4High = Math.round(restingHR + (hrr * 0.90));
+    const z5High = currentHR;
+
+    document.getElementById('z1-range').innerHTML = `${z1Low}–${z1High} <span class="font-label-sm text-label-sm text-outline font-normal">BPM</span>`;
+    document.getElementById('z2-range').innerHTML = `${z1High}–${z2High} <span class="font-label-sm text-label-sm text-secondary/80 font-normal">BPM</span>`;
+    document.getElementById('z3-range').innerHTML = `${z2High}–${z3High} <span class="font-label-sm text-label-sm text-outline font-normal">BPM</span>`;
+    document.getElementById('z4-range').innerHTML = `${z3High}–${z4High} <span class="font-label-sm text-label-sm text-outline font-normal">BPM</span>`;
+    document.getElementById('z5-range').innerHTML = `${z4High}–${z5High} <span class="font-label-sm text-label-sm text-outline font-normal">BPM</span>`;
+  }
+
+  function switchMethod(method) {
+    const tabs = ['tab-test', 'tab-formula', 'tab-manual'];
+    tabs.forEach(id => {
+      const el = document.getElementById(id);
+      if (id === `tab-${method}`) {
+        el.className = "flex-1 min-h-[48px] py-2 px-space-xs rounded-lg bg-surface-container-high text-primary font-label-md text-label-md transition-all flex items-center justify-center gap-1 shadow-sm";
+      } else {
+        el.className = "flex-1 min-h-[48px] py-2 px-space-xs rounded-lg text-outline font-label-md text-label-md transition-all flex items-center justify-center gap-1 hover:text-on-surface";
+      }
+    });
+
+    if (method === 'formula') {
+      currentHR = 181;
+      updateUI();
+    } else if (method === 'test') {
+      currentHR = 189;
+      updateUI();
+    }
+  }
+
+  function saveHRmax() {
+    const btn = document.getElementById('save-btn-text');
+    btn.textContent = "Zapisano!";
+    setTimeout(() => {
+      history.back();
+    }, 400);
+  }
+</script></main></body></html>

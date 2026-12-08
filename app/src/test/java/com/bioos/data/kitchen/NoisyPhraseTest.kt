@@ -27,9 +27,9 @@ class NoisyPhraseTest {
 
     private val phrases = listOf(
         "Coca-cola test jajka być może tak być może nie" to listOf("cola", "egg"),
-        "no yyy chyba mleko" to listOf("milk"),
+        "no yyy chyba mleko" to listOf("mleko"),    // „mleko” = grupa typowych rekordów OFF (warianty 1,5% i 2% z rekordem), decyzja 76
         "jajka jajka jajka test" to listOf("egg"),
-        "eee masło i jajka" to listOf("butter", "egg"),
+        "eee masło i jajka" to listOf("masło", "egg"),    // „masło” = rekord typowy OFF (decyzja 76); angielskie „butter” nadal z USDA
         "um maybe butter and eggs" to listOf("butter", "egg"),
         "test test cukier hmm" to listOf("sugar"),
         "yeah well rice please" to listOf("rice")
@@ -52,6 +52,25 @@ class NoisyPhraseTest {
             assertTrue("$phrase: nic nie wolno dodać bez wyboru", e.drafts.draft.ingredients.isEmpty())
             assertTrue(r.message.contains("wybierz") && r.message.contains("ilość"))
         }
+    }
+
+    @Test fun `czesciowa nazwa w trybie skladnikow zachowuje wybor po otwarciu szkicu`() = runBlocking {
+        val catalog = Kit.FakeCatalog(mutableListOf())
+        val resolver = StrictIngredientMatcher(index = { index }, memory = null, adopt = catalog::adopt, savedLookup = { _, _ -> null }, exclusions = { emptyList() })
+        catalog.sharedFn = resolver::resolve
+        val e = Kit.Env(catalog = catalog)
+        val name = "toxic waste greensower candy"
+        val result = e.executor.execute(ToolCall.AddIngredient(name, Quantity(grams = 12.0), localOnly = true))
+        assertTrue(result.message, result is ToolResult.Ambiguous)
+        val line = e.drafts.draft.ingredients.single()
+        assertEquals(name, line.name)
+        assertEquals(null, line.productId)
+        val reopened = Kit.Env(catalog = e.catalog, drafts = e.drafts)
+        reopened.executor.hydrateQueue()
+        assertTrue(reopened.executor.queueState().options.getValue(name).isNotEmpty())
+        reopened.executor.execute(ToolCall.PendingResolve(1, choice = 1, grams = null))
+        assertTrue(e.drafts.draft.ingredients.single().productId != null)
+        assertEquals(12.0, e.drafts.draft.ingredients.single().grams, 0.0)
     }
 
     @Test fun `czat - fraza bez zadnego znanego rzeczownika zostaje nieznana`() = runBlocking {

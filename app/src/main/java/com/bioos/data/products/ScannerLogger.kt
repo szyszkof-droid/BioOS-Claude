@@ -1,0 +1,35 @@
+package com.bioos.data.products
+
+import com.bioos.data.dishes.DishService
+import com.bioos.data.dishes.LogMealResult
+import com.bioos.domain.dishes.MealType
+import com.bioos.domain.products.DiaryDecision
+import com.bioos.domain.products.ProductData
+import com.bioos.domain.products.ScannerDiary
+
+sealed class ScanLogResult {
+    /** [todayKcal] = suma dnia po zapisie (null = nie udało się odczytać; wtedy UI nie pokazuje sumy). */
+    data class Added(val logId: Long, val description: String, val kcal: Int, val todayKcal: Int?, val estimate: Boolean) : ScanLogResult()
+    data class Rejected(val message: String) : ScanLogResult()
+}
+
+/**
+ * „Dodaj do dziennika” ze skanera/wyszukiwania (2f3): jedna droga zapisu = silnik dań ([DishService.logProductGrams] → `logDraft`, produkt porcjowy → `logProductPortions`),
+ * czas wpisu = teraz (tylko dziś), cofnięcie = [DishService.undoLog]. Niczego nie liczy sam.
+ */
+class ScannerLogger(private val dishes: DishService, private val todayKcal: suspend () -> Int?) {
+    suspend fun add(p: ProductData, ready: DiaryDecision.Ready, meal: MealType): ScanLogResult {
+        val r = when {
+            ready.portions != null -> dishes.logProductPortions(p.id, ready.portions, meal)
+            ready.grams != null -> dishes.logProductGrams(p.id, ready.grams, meal)
+            else -> return ScanLogResult.Rejected("Podaj ilość.")
+        }
+        return when (r) {
+            is LogMealResult.Rejected -> ScanLogResult.Rejected(r.message)
+            is LogMealResult.Logged -> ScanLogResult.Added(r.logId, r.entry.description, r.entry.kcal, runCatching { todayKcal() }.getOrNull(), !ScannerDiary.confirmedEntry(p))
+        }
+    }
+
+    /** Cofnięcie dopiero co dodanego wpisu (okno 8 s pilnuje UI); false = wpisu już nie ma. */
+    suspend fun undo(logId: Long): Boolean = dishes.undoLog(logId)
+}

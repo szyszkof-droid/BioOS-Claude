@@ -42,6 +42,11 @@ interface ProductCatalog {
     suspend fun confirmProduct(id: Long): Boolean = false
     /** Wspólny rozstrzygacz (ten sam co import przepisu): słownik, rozpoznawacz, pamięć wyborów, wykluczenia. Domyślnie „nieznane” (wtedy działa dotychczasowa drabina). */
     suspend fun resolveShared(phrase: String): SharedResolution = SharedResolution.Unknown
+    /** Kolejność opcji w wyborze produktu wg użycia („Moje domyślne” → ostatnio użyte → najczęstsze); tylko kolejność, nic nie jest wybierane. Domyślnie bez zmian. */
+    suspend fun orderByUsage(candidates: List<ProductData>, phrase: String): List<ProductData> = candidates
+    suspend fun usageForDictation(): Map<Long, com.bioos.domain.products.UsageStat> = emptyMap()
+    /** Odwołanie do produktu z „Moich domyślnych” dla frazy (null = brak); służy tylko do oznaczenia ★ w wynikach wyszukiwania. */
+    fun defaultRefFor(phrase: String): String? = null
 }
 
 sealed class PieceWeightOutcome {
@@ -170,6 +175,9 @@ interface KitchenToolExecutor {
 
     /** Stan kolejki „do uzupełnienia” (pominięte pozycje, opcje wyboru) — po stronie kodu; null = wykonawca bez kolejki. */
     fun queueState(): PendingState? = null
+
+    /** Wczytuje opcje kolejki zapisane ze szkicem (po restarcie); wołane przed odczytem kolejki. */
+    suspend fun hydrateQueue() {}
 }
 
 data class SavedMealInfo(val mealType: MealType, val logId: Long?, val fingerprint: Int)

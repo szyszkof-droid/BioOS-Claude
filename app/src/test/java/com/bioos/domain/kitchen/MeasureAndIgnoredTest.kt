@@ -99,7 +99,7 @@ class MeasureAndIgnoredTest {
     }
 
     @Test fun `import przepisu - nazwa skladnika bez jednostek w kazdej formie`() {
-        for ((line, expected) in listOf("2 łyżki pieprzu" to "pieprzu", "3 łyżek cukru" to "cukru", "1 szklanka mleka" to "mleka", "2 szklanki mąki" to "mąki", "szczypta soli" to "soli", "1 puszka kukurydzy" to "kukurydzy", "2 jajka M" to "jajka")) {
+        for ((line, expected) in listOf("2 łyżki pieprzu" to "pieprzu", "3 łyżek cukru" to "cukru", "1 szklanka mleka" to "mleka", "2 szklanki mąki" to "mąki", "szczypta soli" to "soli", "1 puszka kukurydzy" to "kukurydzy z puszki" /* decyzja 88: opakowanie puszka to STAN produktu (pomidory z puszki ≠ świeże), nie tylko jednostka */, "2 jajka M" to "jajka")) {
             val n = com.bioos.domain.dishes.IngredientLine.nameOf(line)
             assertTrue("$line → „$n”", n.equals(expected, ignoreCase = true) || (expected == "jajka" && n.lowercase().startsWith("jajka")))
         }

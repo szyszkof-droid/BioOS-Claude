@@ -110,6 +110,19 @@ object DishLibrary {
     /** „Ostatnio użyte”: do [n] dań faktycznie użytych (dodanych do dziennika), od najnowszego. */
     fun recent(cards: List<DishCard>, n: Int = 3): List<DishCard> = cards.filter { it.lastUsedAtMs != null }.sortedByDescending { it.lastUsedAtMs }.take(n)
 
+    /** Sekcje listy bez duplikatów: „Ostatnio otwierane”, „Ostatnio użyte” (bez dań już wyżej) i „pozostałe” (bez dań z obu sekcji); przy filtrowaniu sekcji nie ma. */
+    data class Sections(val opened: List<DishCard>, val recent: List<DishCard>, val rest: List<DishCard>) {
+        val hasPreview: Boolean get() = opened.isNotEmpty() || recent.isNotEmpty()
+    }
+
+    fun sections(opened: List<DishCard>, recent: List<DishCard>, shown: List<DishCard>, filtering: Boolean): Sections {
+        if (filtering) return Sections(emptyList(), emptyList(), shown)
+        val openedIds = opened.map { it.id }.toSet()
+        val recentOnly = recent.filter { it.id !in openedIds }
+        val used = openedIds + recentOnly.map { it.id }
+        return Sections(opened, recentOnly, shown.filter { it.id !in used })
+    }
+
     /** Nazwa kopii: „Zupa (kopia)”, a gdy taka jest — „Zupa (kopia 2)” itd. */
     fun copyName(name: String, existing: Collection<String>): String {
         val base = name.trim().replace(Regex("\\s*\\(kopia( \\d+)?\\)$"), "")

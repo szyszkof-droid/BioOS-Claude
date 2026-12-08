@@ -49,6 +49,14 @@ sealed interface VoiceEvent {
     data class AudioLost(val reason: AudioLossReason) : VoiceEvent
     /** Wymuszone zatrzymanie (np. zamknięcie ekranu). */
     data object Cancel : VoiceEvent
+    /** Jawne odrzucenie nagrania/pracy („Anuluj”, „Usuń nagranie”) — jedyna droga do utraty nagrania poza sukcesem rozpoznawania. */
+    data object Discard : VoiceEvent
+    /** Nagranie trafiło do kolejki zamiast do żywej próby (starsze nagrania jeszcze czekają) — mikrofon wolny, [message] mówi, ile czeka. */
+    data class ClipQueued(val message: String) : VoiceEvent
+    /** Start mikrofonu odrzucony (zgoda, zajęty, rozmowa) — nic nie nagrano. */
+    data class StartRefused(val reason: AudioLossReason) : VoiceEvent
+    /** Nagranie po „Stop”/utracie dźwięku jest za krótkie albo ciche — komunikat zamiast pustego wyniku, nic nie wysłano. */
+    data class ClipRejected(val message: String) : VoiceEvent
 }
 
 sealed interface VoiceEffect {
@@ -56,6 +64,10 @@ sealed interface VoiceEffect {
     data object StopCapture : VoiceEffect
     /** Wyślij nagranie do rozpoznawania mowy. */
     data object Transcribe : VoiceEffect
+    /** Zatrzymaj mikrofon i weź to, co dotąd nagrano (flush); [note] = komunikat dla użytkownika (np. powód utraty dźwięku). */
+    data class StopAndTranscribe(val note: String? = null) : VoiceEffect
+    /** Jawne odrzucenie nagrania będącego w żywej próbie rozpoznawania: skasuj plik z kolejki. */
+    data object DiscardLive : VoiceEffect
     data class SendToBrain(val text: String) : VoiceEffect
     data class Speak(val text: String) : VoiceEffect
     data object StopSpeaking : VoiceEffect
@@ -78,8 +90,9 @@ object VoiceMachine {
     fun reduce(phase: VoicePhase, event: VoiceEvent): VoiceStep {
         // zdarzenia „twarde” działają w każdej fazie
         when (event) {
-            is VoiceEvent.AudioLost -> return if (phase == VoicePhase.IDLE) VoiceStep(phase) else abort(phase, event.reason.message, error = true)
+            is VoiceEvent.AudioLost -> return lost(phase, event.reason)
             VoiceEvent.Cancel -> return if (phase == VoicePhase.IDLE) VoiceStep(phase) else abort(phase, null, error = false)
+            VoiceEvent.Discard -> return discard(phase)
             else -> Unit
         }
         return when (phase) {
@@ -90,12 +103,14 @@ object VoiceMachine {
             VoicePhase.LISTENING -> when (event) {
                 VoiceEvent.SpeechStarted -> VoiceStep(VoicePhase.CAPTURING)
                 is VoiceEvent.NoSpeech -> VoiceStep(VoicePhase.IDLE, listOf(VoiceEffect.StopCapture, VoiceEffect.Notify(Messages.vadNoSpeech(event.detail), false)))
-                VoiceEvent.Tap -> VoiceStep(VoicePhase.IDLE, listOf(VoiceEffect.StopCapture))
+                is VoiceEvent.StartRefused -> VoiceStep(VoicePhase.IDLE, listOf(VoiceEffect.Notify(event.reason.message, true)))
+                // „Stop” = zakończ i wyślij to, co jest (także bez wykrytej mowy: VAD mógł nie zadziałać przy cichym głosie); za krótkie/cisza → komunikat
+                VoiceEvent.Tap -> VoiceStep(VoicePhase.TRANSCRIBING, listOf(VoiceEffect.Vibrate, VoiceEffect.StopAndTranscribe()))
                 else -> VoiceStep(phase)
             }
             VoicePhase.CAPTURING -> when (event) {
                 VoiceEvent.SpeechEnded -> VoiceStep(VoicePhase.TRANSCRIBING, listOf(VoiceEffect.StopCapture, VoiceEffect.Vibrate, VoiceEffect.Transcribe))
-                VoiceEvent.Tap -> VoiceStep(VoicePhase.IDLE, listOf(VoiceEffect.StopCapture)) // anulowanie bez wysyłania dźwięku
+                VoiceEvent.Tap -> VoiceStep(VoicePhase.TRANSCRIBING, listOf(VoiceEffect.Vibrate, VoiceEffect.StopAndTranscribe())) // „Stop” w trakcie mowy: wyślij dotychczasowe nagranie
                 else -> VoiceStep(phase)
             }
             VoicePhase.TRANSCRIBING -> when (event) {
@@ -105,8 +120,11 @@ object VoiceMachine {
                     else VoiceStep(VoicePhase.THINKING, listOf(VoiceEffect.SendToBrain(t)))
                 }
                 VoiceEvent.TranscriptEmpty -> VoiceStep(VoicePhase.IDLE, listOf(VoiceEffect.Notify(Messages.EMPTY_TRANSCRIPT, false)))
+                // sieć/API: nagranie jest już w kolejce (ponawianie samo albo decyzja użytkownika) — mikrofon wolny, nic nie blokuje
                 is VoiceEvent.TranscriptFailed -> VoiceStep(VoicePhase.IDLE, listOf(VoiceEffect.Notify(event.message, true)))
-                VoiceEvent.Tap -> VoiceStep(VoicePhase.IDLE, listOf(VoiceEffect.CancelWork))
+                is VoiceEvent.ClipQueued -> VoiceStep(VoicePhase.IDLE, listOf(VoiceEffect.Notify(event.message, false)))
+                is VoiceEvent.ClipRejected -> VoiceStep(VoicePhase.IDLE, listOf(VoiceEffect.Notify(event.message, false)))
+                // dotknięcie mikrofonu nie odrzuca już nagrania w trakcie rozpoznawania: do tego służy jawne „Anuluj” (Discard)
                 else -> VoiceStep(phase)
             }
             VoicePhase.THINKING -> when (event) {
@@ -123,6 +141,24 @@ object VoiceMachine {
                 else -> VoiceStep(phase)
             }
         }
+    }
+
+    /** Utrata dźwięku: w trakcie nagrywania NIE odrzucamy tego, co jest — flush do rozpoznawania; poza nagrywaniem mikrofon nie jest używany, więc trwające rozpoznawanie biegnie dalej. */
+    private fun lost(phase: VoicePhase, reason: AudioLossReason): VoiceStep = when (phase) {
+        VoicePhase.IDLE, VoicePhase.TRANSCRIBING, VoicePhase.THINKING -> VoiceStep(phase)
+        VoicePhase.LISTENING, VoicePhase.CAPTURING ->
+            if (reason == AudioLossReason.NO_PERMISSION) abort(phase, reason.message, error = true)
+            else VoiceStep(VoicePhase.TRANSCRIBING, listOf(VoiceEffect.StopAndTranscribe(note = reason.message)))
+        VoicePhase.SPEAKING -> abort(phase, reason.message, error = true)
+    }
+
+    /** Jawne odrzucenie („Anuluj”): nagrywanie lub żywa próba rozpoznawania. Potwierdzenie przy dłuższym nagraniu robi UI. Nagrania w kolejce usuwa osobne „Usuń nagranie”. */
+    private fun discard(phase: VoicePhase): VoiceStep = when (phase) {
+        VoicePhase.IDLE -> VoiceStep(phase)
+        VoicePhase.LISTENING, VoicePhase.CAPTURING -> VoiceStep(VoicePhase.IDLE, listOf(VoiceEffect.StopCapture))
+        VoicePhase.TRANSCRIBING -> VoiceStep(VoicePhase.IDLE, listOf(VoiceEffect.CancelWork, VoiceEffect.DiscardLive))
+        VoicePhase.THINKING -> VoiceStep(VoicePhase.IDLE, listOf(VoiceEffect.CancelWork))
+        VoicePhase.SPEAKING -> VoiceStep(VoicePhase.IDLE, listOf(VoiceEffect.StopSpeaking))
     }
 
     private fun abort(phase: VoicePhase, message: String?, error: Boolean): VoiceStep {

@@ -1,6 +1,9 @@
 package com.bioos.data.products
 
 import com.bioos.domain.products.Ean
+import com.bioos.domain.products.CaptureChoice
+import com.bioos.domain.products.CaptureValue
+import com.bioos.domain.products.withViewfinder
 import com.bioos.domain.products.LabelField
 import com.bioos.domain.products.LabelMerge
 import com.bioos.domain.products.LabelParams
@@ -9,6 +12,8 @@ import com.bioos.domain.products.LabelReading
 import com.bioos.domain.products.LabelRows
 import com.bioos.domain.products.LabelRowsResult
 import com.bioos.domain.products.LabelTable
+import com.bioos.domain.products.PosLine
+import com.bioos.domain.products.SplitLabelRows
 import com.bioos.domain.products.MergedLabel
 import com.bioos.domain.products.OcrLine
 import com.bioos.domain.products.PhotoReading
@@ -21,10 +26,16 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-data class OcrOutput(val text: String, val lines: List<OcrLine> = emptyList())
+/** [boxes] = linie z pozycjami na zdjęciu (do wyznaczenia kafelków drugiego przejścia); puste = bez drugiego przejścia. */
+data class OcrOutput(val text: String, val lines: List<OcrLine> = emptyList(), val boxes: List<com.bioos.domain.products.PosLine> = emptyList())
 
 /** OCR na telefonie (ML Kit, offline). Zdjęcie wskazuje numer — platforma trzyma bitmapy, a ta klasa nie zna Androida (testy z atrapą). */
 fun interface LabelOcr { suspend fun recognize(photo: Int): Result<OcrOutput> }
+/**
+ * Drugie przejście OCR po kafelkach w powiększeniu 2× (platforma: wycina kafelki wg [com.bioos.domain.products.TileOcr.plan], powiększa i czyta); zwraca tekst wierszy tabeli. Wynik służy tylko
+ * jako PODPOWIEDŹ przy rozbieżności z pierwszym odczytem (nie zastępuje go).
+ */
+fun interface LabelTileOcr { suspend fun recognize(photo: Int, boxes: List<com.bioos.domain.products.PosLine>): Result<String> }
 /** Kod kreskowy ze zdjęcia (ML Kit przyjmuje bitmapę); null = brak kodu na zdjęciu. */
 fun interface LabelBarcodeReader { suspend fun read(photo: Int): String? }
 /** AI ze zdjęcia — wołane TYLKO po wyraźnym poleceniu użytkownika i tylko dla zdjęć, na których OCR nie ustalił wszystkich pól. */
@@ -46,7 +57,13 @@ data class PhotoState(
     val aiSent: Boolean = false,
     val error: String? = null,
     /** Tekst z OCR (do dopasowania po kolejności między zdjęciami). */
-    val text: String = ""
+    val text: String = "",
+    /** Podpowiedzi z drugiego przejścia OCR (kafelki 2×): pole → wartość z przecinkiem tam, gdzie pierwszy odczyt go zgubił; czasy w ms (diagnostyka, null = nie wykonano). */
+    val tileAlts: Map<LabelField, Double> = emptyMap(),
+    val firstPassMs: Long? = null,
+    val tileMs: Long? = null,
+    val boxes: List<PosLine> = emptyList(),
+    val atShutter: List<CaptureValue> = emptyList()
 )
 
 data class SessionState(
@@ -75,7 +92,8 @@ class LabelSession(
     private val barcode: LabelBarcodeReader,
     private val ai: LabelAiReader?,
     private val maxPhotos: Int = LabelParams.MAX_PHOTOS,
-    private val aiAllReader: LabelMultiAiReader? = null
+    private val aiAllReader: LabelMultiAiReader? = null,
+    private val tile: LabelTileOcr? = null
 ) {
     private val _state = MutableStateFlow(SessionState())
     val state: StateFlow<SessionState> = _state.asStateFlow()
@@ -84,22 +102,39 @@ class LabelSession(
     companion object { const val MIN_READABLE_CHARS = 15 }
 
     /** Dodaje i odczytuje zdjęcie lokalnie. Zwraca false, gdy przekroczono limit zdjęć. */
-    suspend fun add(id: Int): Boolean {
+    suspend fun add(id: Int, atShutter: List<CaptureValue> = emptyList()): Boolean {
         if (_state.value.photos.size >= maxPhotos) { _state.update { it.copy(message = "Limit to $maxPhotos zdjęć w jednej sesji — usuń któreś, żeby dodać nowe.") }; return false }
         if (_state.value.photos.any { it.id == id }) return false
-        _state.update { it.copy(photos = it.photos + PhotoState(id, PhotoStatus.READING), busy = true, message = null) }
+        _state.update { recompute(it.copy(photos = it.photos + PhotoState(id, PhotoStatus.READING, atShutter = atShutter), busy = true, message = null)) }
         val code = runCatching { barcode.read(id) }.getOrNull()?.let { Ean.clean(it) }?.takeIf { Ean.error(it) == null }
+        val t0 = com.bioos.domain.diag.Timing.now()
         val res = runCatching { ocr.recognize(id) }.getOrElse { Result.failure(it) }
+        val firstMs = com.bioos.domain.diag.Timing.ms(t0)
+        com.bioos.domain.diag.Timing.log("etykieta", "ocr_pierwsze_przejscie", firstMs)
+        var primary: LabelReading? = null
         lock.withLock {
             res.fold(
                 onSuccess = { o ->
                     val table = LabelTable.parse(o.text)
-                    val reading = if (table.per100.isEmpty() && table.perPortion.isEmpty()) table.copy(name = LabelTable.guessName(o.lines)) else table
+                    val front = table.per100.isEmpty() && table.perPortion.isEmpty() &&
+                        table.columns.isEmpty() && table.pairProblems.isEmpty()
+                    val reading = if (front) table.copy(name = LabelTable.guessName(o.lines)) else table
+                    primary = reading
                     val unreadable = o.text.filter { it.isLetterOrDigit() }.length < MIN_READABLE_CHARS
-                    update(id) { it.copy(status = PhotoStatus.DONE, local = reading, barcode = code, unreadable = unreadable, text = o.text) }
+                    update(id) { it.copy(status = PhotoStatus.DONE, local = reading, barcode = code, unreadable = unreadable, text = o.text, boxes = o.boxes, firstPassMs = firstMs) }
                 },
                 onFailure = { e -> update(id) { it.copy(status = PhotoStatus.FAILED, barcode = code, error = e.message ?: "Nie udało się odczytać zdjęcia.") } }
             )
+        }
+        // drugie przejście (kafelki 2×): tylko PODPOWIEDŹ przy rozbieżności, po zakończeniu pierwszego odczytu; błąd drugiego przejścia nie psuje pierwszego
+        val reader = tile; val first = primary; val boxes = res.getOrNull()?.boxes.orEmpty()
+        if (reader != null && first != null && boxes.isNotEmpty()) {
+            val t1 = com.bioos.domain.diag.Timing.now()
+            val tr = runCatching { reader.recognize(id, boxes) }.getOrElse { Result.failure(it) }
+            val ms = com.bioos.domain.diag.Timing.ms(t1)
+            com.bioos.domain.diag.Timing.log("etykieta", "ocr_kafelki", ms)
+            val alts = tr.getOrNull()?.let { com.bioos.domain.products.TileOcr.compare(first, LabelTable.parse(it)) }.orEmpty()
+            lock.withLock { update(id) { it.copy(tileAlts = alts, tileMs = ms) } }
         }
         return true
     }
@@ -129,6 +164,13 @@ class LabelSession(
         }
         _state.update { it.copy(busy = false) }
         return ok
+    }
+
+    /** Jeden przycisk „Wyślij do AI”: zakres wybiera [AiSendPlan.of] (wszystkie w jednym zapytaniu albo tylko niekompletne); wołane po zgodzie użytkownika. */
+    suspend fun runAiPlanned(): Int = when (AiSendPlan.of(_state.value)) {
+        is AiSendPlan.AllInOne, is AiSendPlan.All -> runAiAll()
+        is AiSendPlan.Incomplete -> runAi()
+        AiSendPlan.None -> 0
     }
 
     /**
@@ -167,17 +209,27 @@ class LabelSession(
         }
         // dopasowanie po kolejności MIĘDZY zdjęciami: nazwy na jednym zdjęciu, wartości na innym — liczymy na tekście wszystkich zdjęć, ale bierzemy tylko to, czego pojedyncze zdjęcia nie ustaliły
         val done = s.photos.filter { it.status == PhotoStatus.DONE }.sortedBy { it.id }
+        val directFields = done.flatMap { p -> p.local?.let { it.per100.keys + it.perPortion.keys }.orEmpty() }.toSet()
+        val aligned = done.flatMap { names ->
+            done.filter { it.id != names.id && (it.barcode == null || names.barcode == null || names.barcode == it.barcode) }.mapNotNull { amounts ->
+                val match = SplitLabelRows.match(names.boxes, amounts.boxes) ?: return@mapNotNull null
+                val reading = match.copy(per100 = match.per100 - directFields, perPortion = match.perPortion - directFields,
+                    pairs = match.pairs.filterNot { it.field in directFields })
+                if (reading.pairs.isEmpty()) null else PhotoReading(amounts.id, ReadOrigin.LOCAL, reading)
+            }
+        }
         val combined = if (done.size >= 2) LabelTable.parse(done.joinToString("\n") { it.text }) else null
-        val own = s.photos.mapNotNull { it.local }
+        val knownFields = directFields + aligned.flatMap { it.reading.per100.keys + it.reading.perPortion.keys }
         val extra = combined?.let { c ->
-            val known100 = own.flatMap { it.per100.keys + it.perPortion.keys }.toSet()
-            c.copy(per100 = c.per100.filterKeys { it !in known100 }, perPortion = c.perPortion.filterKeys { it !in known100 }, name = null, brand = null)
+            c.copy(per100 = c.per100 - knownFields, perPortion = c.perPortion - knownFields, name = null, brand = null)
         }?.takeIf { !it.isEmpty || it.pairProblems.isNotEmpty() }
-        val allReadings = readings + listOfNotNull(
+        val allReadings = readings + aligned + listOfNotNull(
             extra?.let { PhotoReading(0, ReadOrigin.LOCAL, it, null) },
             s.aiAll?.let { PhotoReading(0, ReadOrigin.AI, it, null) }
         )
-        val merged = LabelMerge.merge(allReadings)
+        val tileAlts = s.photos.flatMap { it.tileAlts.entries }.associate { it.key to it.value }
+        val captures = s.photos.flatMap { p -> p.atShutter.map { CaptureChoice(it, ReadOrigin.VIEWFINDER, p.id) } }
+        val merged = LabelMerge.merge(allReadings).withViewfinder(captures, allReadings).let { m -> m.copy(altReadings = tileAlts + m.altReadings) }
         val suggested = s.aiAll == null && done.size >= 2 && s.photos.none { it.status == PhotoStatus.READING } && (merged.values.size < 2 || merged.pairProblems.isNotEmpty())
         val candidates = if (merged.missingRequired.isEmpty() || merged.portionMode) emptyList() else s.photos.filter { p ->
             p.status != PhotoStatus.READING && p.ai == null && (p.unreadable || (p.local != null && !p.local.isEmpty && !p.local.hasCore) || p.status == PhotoStatus.FAILED)

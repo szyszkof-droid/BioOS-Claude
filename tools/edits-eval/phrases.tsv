@@ -1,0 +1,11 @@
+id	kind	say	target
+E01	replace	Nie, to było mleko dwa procent.	mleko 2%
+E02	remove	Usuń jajka.	jajka
+E03	replace_qty	Nie, to było trzy jajka.	jajka
+E04	remove	Skasuj masło.	masło
+E05	remove	Wyrzuć cebulę.	cebula
+E06	replace	Nie, chodziło o jogurt naturalny.	jogurt naturalny
+E07	replace	Poprawka: ser żółty.	ser żółty
+E08	remove	Usuń twaróg.	twaróg
+E09	replace	Nie, miało być mleko trzy i dwie dziesiąte procent.	mleko 3,2%
+E10	remove	Usuń mąkę.	mąka

@@ -22,12 +22,49 @@ data class KitchenDraft(
     val cookedWeightG: Double? = null,
     val portions: Int? = null,
     /** Kroki przepisu (rozmowa o przepisie); puste dla zwykłego szkicu dania. */
-    val steps: List<String> = emptyList()
+    val steps: List<String> = emptyList(),
+    /** Opcje pozycji „do wyboru” (klucz = [PendingState.key] nazwy linii): id produktów z bazy i etykiety. Zapisywane razem ze szkicem, żeby przeżyły restart. */
+    val options: Map<String, List<OptionRef>> = emptyMap()
 )
+
+/** Kandydat pozycji „do wyboru”: [id] produktu w bazie i [label] (nazwa pokazana użytkownikowi w chwili zapisu). */
+data class OptionRef(val id: Long, val label: String)
+
+/** Kodek opcji szkicu (JSON: {"klucz":[{"id":1,"l":"nazwa"}]}); uszkodzony tekst = brak opcji (pozycje wracają jako „nieznane”, nic nie jest zgadywane). */
+object DraftOptionsJson {
+    fun encode(m: Map<String, List<OptionRef>>): String {
+        if (m.isEmpty()) return ""
+        val o = org.json.JSONObject()
+        for ((k, v) in m) o.put(k, org.json.JSONArray().also { a -> v.forEach { a.put(org.json.JSONObject().put("id", it.id).put("l", it.label)) } })
+        return o.toString()
+    }
+
+    fun decode(s: String?): Map<String, List<OptionRef>> {
+        if (s.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val o = org.json.JSONObject(s); val out = LinkedHashMap<String, List<OptionRef>>()
+            for (k in o.keys()) {
+                val a = o.getJSONArray(k)
+                out[k] = (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { OptionRef(it.getLong("id"), it.optString("l")) } }
+            }
+            out
+        }.getOrDefault(emptyMap())
+    }
+}
 
 /** Tytuł rozmowy tworzony automatycznie z pierwszej wiadomości użytkownika. */
 object ConversationTitle {
     const val DEFAULT = "Nowa rozmowa"
+    /** Tytuł do pokazania, gdy rozmowa nie ma jawnej nazwy. */
+    const val UNNAMED_LABEL = "Nowy szkic"
+    /** Tytuł do pokazania: jawna nazwa albo „Nowy szkic · 26 lis, 13:41” (data i godzina utworzenia, gdy znana) — rozmowy bez nazwy da się odróżnić. */
+    fun display(title: String, createdAtMs: Long = 0L, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): String {
+        if (title.isNotBlank() && title != DEFAULT) return title
+        if (createdAtMs <= 0L) return UNNAMED_LABEL
+        val c = java.util.Calendar.getInstance(zone).apply { timeInMillis = createdAtMs }
+        return "$UNNAMED_LABEL · ${c.get(java.util.Calendar.DAY_OF_MONTH)} ${MONTHS[c.get(java.util.Calendar.MONTH)]}, %02d:%02d".format(c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE))
+    }
+    private val MONTHS = listOf("sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru")
     private const val MAX = 40
 
     fun from(firstUserText: String): String {

@@ -118,11 +118,11 @@ data class ResolvedAmount(val grams: Double, val note: String, val warn: Boolean
 object QuantityResolver {
     private fun fmt(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(java.util.Locale.US, v)
 
-    fun grams(q: LineQuantity, p: ProductData): ResolvedAmount? {
+    fun grams(q: LineQuantity, p: ProductData, ingredientText: String = ""): ResolvedAmount? {
         q.grams?.let { g -> return ResolvedAmount(g, if (q.range) "zakres w tekście — przyjęto środek" else "z tekstu", q.range) }
         if (q.smallAmount) {
             val g = if (q.toTaste) RecipeQtyParams.TO_TASTE_G else RecipeQtyParams.PINCH_G
-            return ResolvedAmount(g, "„${if (q.toTaste) "do smaku" else "szczypta"}” = umowna mała ilość ${fmt(g)} g !", true)
+            return ResolvedAmount(g, "„${if (q.toTaste) "do smaku" else "szczypta"}” = przybliżone: umowna mała ilość ${fmt(g)} g !", true)
         }
         q.ml?.let { ml -> return fromMl(ml, p, q.range, "${fmt(ml)} ml") }
         val h = q.house ?: return null
@@ -137,7 +137,24 @@ object QuantityResolver {
         }
         if (perUnit != null) return ResolvedAmount(perUnit * n, "${fmt(n)} × $label (waga z danych USDA)" + if (q.range) ", zakres — przyjęto środek" else "", q.range)
         val mlEach = when (h) { HouseUnit.GLASS -> RecipeQtyParams.ML_GLASS; HouseUnit.TBSP -> RecipeQtyParams.ML_TBSP; HouseUnit.TSP -> RecipeQtyParams.ML_TSP; HouseUnit.CUP -> UnitConv.CUP_ML }
-        return fromMl(mlEach * n, p, q.range, "${fmt(n)} × $label")
+        val ml = mlEach * n
+        fromMl(ml, p, q.range, "${fmt(ml)} ml")?.let { return it }
+        // Qualified USDA SR Legacy measures, including products saved before those measures were available.
+        val name = PolishText.fold(p.name.trim())
+        val gramsPerUnit = when (name) {
+            "spices, pepper, black", "black pepper", "pieprz", "pieprz czarny", "pieprz czarny mielony", "pieprz mielony", "pieprz czarny ziarnisty" -> {
+                val whole = Regex("ziarn|ziaren|whole").containsMatchIn(PolishText.fold("$ingredientText $name"))
+                when (h) {
+                    HouseUnit.TSP -> if (whole) 2.9 else 2.3
+                    HouseUnit.TBSP -> if (whole) null else 6.9
+                    else -> null
+                }
+            }
+            "smalec", "smalec wieprzowy", "lard" -> if (h == HouseUnit.TBSP) 12.8 else null
+            "olej", "olej roslinny", "olej rzepakowy", "oil, canola" -> if (h == HouseUnit.TBSP) 14.0 else null
+            else -> null
+        } ?: return null
+        return ResolvedAmount(n * gramsPerUnit, "${fmt(ml)} ml · orientacyjna masa z miary domowej USDA !", true)
     }
 
     /**

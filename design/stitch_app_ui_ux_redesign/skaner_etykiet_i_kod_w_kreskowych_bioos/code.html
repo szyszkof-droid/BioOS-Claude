@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="pl"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_stack" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{width:100vw;margin:0;padding:0;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "on-tertiary": "#422c00", "surface-bright": "#353940", "primary-fixed": "#6ffacf", "secondary-container": "#03569c", "on-primary": "#00382a", "inverse-primary": "#006c53", "secondary": "#a5c8ff", "primary": "#62efc4", "secondary-fixed": "#d4e3ff", "inverse-on-surface": "#2d3137", "surface-container-low": "#181c22", "on-secondary-fixed-variant": "#004785", "primary-container": "#3fd2a9", "surface-variant": "#31353c", "on-primary-fixed": "#002117", "on-error-container": "#ffdad6", "surface-container-high": "#262a31", "outline-variant": "#3c4a44", "error-container": "#93000a", "on-secondary-container": "#aaccff", "on-surface-variant": "#bbcac2", "surface-container": "#1c2026", "on-secondary-fixed": "#001c3a", "surface-tint": "#4eddb3", "on-tertiary-container": "#654600", "on-primary-container": "#005642", "primary-fixed-dim": "#4eddb3", "on-background": "#dfe2eb", "tertiary-fixed-dim": "#f9bc4e", "surface": "#10141a", "on-error": "#690005", "on-surface": "#dfe2eb", "error": "#ffb4ab", "tertiary": "#ffd185", "surface-dim": "#10141a", "tertiary-fixed": "#ffdeab", "tertiary-container": "#edb245", "on-secondary": "#00315e", "on-primary-fixed-variant": "#00513e", "inverse-surface": "#dfe2eb", "surface-container-lowest": "#0a0e14", "on-tertiary-fixed-variant": "#5f4100", "surface-container-highest": "#31353c", "secondary-fixed-dim": "#a5c8ff", "background": "#10141a", "on-tertiary-fixed": "#271900", "outline": "#86948d" }, "borderRadius": { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, "spacing": { "space-xs": "0.25rem", "space-lg": "1rem", "space-xl": "1.25rem", "space-sm": "0.5rem", "space-md": "0.75rem", "gutter": "0.75rem", "margin": "1.25rem" }, "fontFamily": { "headline-sm": ["Inter"], "body-lg": ["Inter"], "headline-lg": ["Inter"], "body-md": ["Inter"], "headline-lg-mobile": ["Inter"], "label-sm": ["Inter"], "metric-md": ["Inter"], "metric-lg": ["Inter"], "headline-md": ["Inter"], "label-md": ["Inter"], "metric-display": ["Inter"], "label-lg": ["Inter"] }, "fontSize": { "headline-sm": ["16px", { "lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "600" }], "body-lg": ["15px", { "lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "400" }], "headline-lg": ["32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "body-md": ["13px", { "lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400" }], "headline-lg-mobile": ["26px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "label-sm": ["10px", { "lineHeight": "12px", "letterSpacing": "0.04em", "fontWeight": "600" }], "metric-md": ["20px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "metric-lg": ["28px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "headline-md": ["20px", { "lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }], "metric-display": ["40px", { "lineHeight": "44px", "letterSpacing": "-0.03em", "fontWeight": "700" }], "label-lg": ["14px", { "lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "600" }] } } } }</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head><body class="bg-surface font-body-lg text-body-lg text-on-surface flex flex-col min-h-screen antialiased selection:bg-primary-container selection:text-on-primary-container"><header class="fixed top-0 inset-x-0 z-50 bg-surface-container-lowest/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.45)] pt-safe"><div class="h-16 px-margin flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-xs"><button aria-label="Wstecz" class="w-12 h-12 flex items-center justify-center text-on-surface-variant hover:text-on-surface active:text-primary transition-colors" onclick="history.back()" type="button"><span class="material-symbols-outlined text-[24px]">arrow_back</span></button><h1 class="font-headline-sm text-headline-sm text-on-surface tracking-tight uppercase truncate">Pomiar Hrv</h1></div><div class="flex items-center gap-space-sm"><div class="flex items-center gap-1.5 px-space-sm py-1 rounded-full bg-surface-container-high"><span class="w-2 h-2 rounded-full bg-primary-container animate-pulse"></span><span class="font-label-sm text-label-sm text-on-surface-variant font-mono uppercase tracking-wider">BLE Połączono</span></div><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center shrink-0"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex-1 flex flex-col relative w-full px-margin pt-16 pb-safe bg-surface"><div class="flex flex-col w-full gap-space-md pb-space-xl">
+<!-- Top App Bar (Local Context) -->
+<div class="flex items-center justify-between gap-space-sm py-space-xs">
+<div class="flex items-center gap-space-xs min-w-0">
+<button aria-label="Wstecz" class="w-12 h-12 rounded-xl bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-on-surface active:bg-surface-container-high transition-colors shrink-0" onclick="history.back()" type="button">
+<span class="material-symbols-outlined text-[24px]">arrow_back</span>
+</button>
+<h2 class="font-headline-md text-headline-md text-on-surface truncate">Skaner</h2>
+</div>
+<button aria-label="Latarka" aria-pressed="false" class="w-12 h-12 rounded-xl bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-on-surface active:bg-surface-container-high transition-colors shrink-0" id="flashToggle" type="button">
+<span class="material-symbols-outlined text-[24px]" id="flashIcon">flashlight_off</span>
+</button>
+</div>
+<!-- BioSegmentedTabs -->
+<div class="grid grid-cols-2 gap-space-xs p-1 rounded-xl bg-surface-container-lowest">
+<button class="min-h-[48px] rounded-lg bg-primary-container/15 text-primary-container font-label-lg text-label-lg flex items-center justify-center gap-space-xs transition-colors" id="tabBarcode" type="button">
+<span class="material-symbols-outlined text-[20px]">barcode_scanner</span>
+<span>Kod kreskowy</span>
+</button>
+<button class="min-h-[48px] rounded-lg bg-transparent text-on-surface-variant hover:text-on-surface font-label-lg text-label-lg flex items-center justify-center gap-space-xs transition-colors" id="tabLabel" type="button">
+<span class="material-symbols-outlined text-[20px]">document_scanner</span>
+<span>Etykieta</span>
+</button>
+</div>
+<!-- Camera Preview Window -->
+<div class="relative w-full h-52 rounded-xl bg-surface-container-lowest overflow-hidden flex flex-col items-center justify-center p-space-lg shadow-md">
+<!-- Subtle ambient camera feed placeholder -->
+<div class="absolute inset-0 bg-cover bg-center opacity-25" data-alt="Dark moody close-up of a matte white skyr yogurt cup nutrition label and EAN barcode on a dark slate kitchen counter, low-key studio lighting, subtle emerald rim light, high contrast technical instrumentation aesthetic" style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuBhq8ugdn8kGsWGAwFXtd3CS8Y2LpaPaNqdNX9M6UgXA2DM0eR3sezIo79H9igKRCGEtNw-gBw81D7E2setu7Wc0oB9rND3b1Tx0iUSCkQZYcDh1BLao5BcIiSGm9f9K-pSymMjQT8YzLoJKD7v451QV1zxnPgykWclhSps8o2Zt61yfXc8Dn4cYKW0PfBfYIBWOOq6ZFyclcDPH35bflA4kZLLB4gOZWR-9_RKOyE')"></div>
+<!-- Reticle Frame -->
+<div class="relative z-10 w-64 h-28 flex flex-col items-center justify-center">
+<!-- Corner brackets -->
+<div class="absolute top-0 left-0 w-5 h-5 rounded-tl-lg bg-primary-container/20"></div>
+<div class="absolute top-0 right-0 w-5 h-5 rounded-tr-lg bg-primary-container/20"></div>
+<div class="absolute bottom-0 left-0 w-5 h-5 rounded-bl-lg bg-primary-container/20"></div>
+<div class="absolute bottom-0 right-0 w-5 h-5 rounded-br-lg bg-primary-container/20"></div>
+<!-- Subtle Scan Line -->
+<div class="w-56 h-0.5 bg-primary-container shadow-sm opacity-90"></div>
+<!-- Sample Barcode Readout -->
+<span class="mt-space-sm px-space-sm py-0.5 rounded-full bg-surface-container/90 font-label-md text-label-md text-on-surface tabular-nums tracking-wider">
+        5900512320145
+      </span>
+</div>
+<!-- Status under frame -->
+<p class="relative z-10 mt-space-sm font-body-md text-body-md text-on-surface-variant text-center" id="scannerStatus">
+      Skieruj aparat na kod kreskowy (EAN)
+    </p>
+</div>
+<!-- Product Result Card (BioCard) -->
+<div class="w-full rounded-xl bg-surface-container p-space-lg flex flex-col gap-space-md shadow-sm">
+<!-- Header + Source Chips -->
+<div class="flex flex-col gap-space-sm">
+<div class="flex items-start justify-between gap-space-sm">
+<h3 class="font-headline-sm text-headline-sm text-on-surface">
+          Skyr naturalny (przykładowy)
+        </h3>
+</div>
+<div class="flex flex-wrap items-center gap-space-xs">
+<span class="inline-flex items-center h-6 px-space-sm rounded-full bg-secondary-container/40 text-secondary font-label-sm text-label-sm uppercase">
+          Open Food Facts
+        </span>
+<span class="inline-flex items-center gap-1 h-6 px-space-sm rounded-full bg-tertiary-container/20 text-tertiary font-label-sm text-label-sm uppercase">
+<span class="material-symbols-outlined text-[14px]">error</span>
+<span>OFF !</span>
+</span>
+</div>
+</div>
+<!-- Warning Info -->
+<div class="rounded-lg bg-tertiary-container/10 px-space-md py-space-sm flex items-start gap-space-sm">
+<span class="material-symbols-outlined text-[18px] text-tertiary shrink-0 mt-0.5">warning</span>
+<p class="font-body-md text-body-md text-tertiary">
+        Dane społeczności — sprawdź wartości z etykietą na opakowaniu.
+      </p>
+</div>
+<!-- Macro Grid per 100 g -->
+<div class="flex flex-col gap-space-xs">
+<span class="font-label-md text-label-md text-on-surface-variant uppercase">
+        Wartości na 100 g
+      </span>
+<div class="grid grid-cols-4 gap-space-xs">
+<div class="rounded-lg bg-surface-container-high p-space-sm flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Energia</span>
+<span class="font-metric-md text-metric-md text-on-surface tabular-nums mt-0.5">64</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">kcal</span>
+</div>
+<div class="rounded-lg bg-surface-container-high p-space-sm flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Białko</span>
+<span class="font-metric-md text-metric-md text-secondary tabular-nums mt-0.5">12,0</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">g</span>
+</div>
+<div class="rounded-lg bg-surface-container-high p-space-sm flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Tłuszcz</span>
+<span class="font-metric-md text-metric-md text-tertiary tabular-nums mt-0.5">0,2</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">g</span>
+</div>
+<div class="rounded-lg bg-surface-container-high p-space-sm flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Węgle</span>
+<span class="font-metric-md text-metric-md text-primary-container tabular-nums mt-0.5">3,5</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">g</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Quantity & Units Section -->
+<div class="w-full rounded-xl bg-surface-container p-space-lg flex flex-col gap-space-md shadow-sm">
+<div class="flex flex-col gap-space-sm">
+<label class="font-label-md text-label-md text-on-surface-variant uppercase" for="qtyInput">
+        Ilość i jednostka
+      </label>
+<div class="flex items-center gap-space-sm">
+<div class="relative flex-1 min-w-0">
+<input class="w-full h-[52px] rounded-xl bg-surface-container-high px-space-lg pr-12 font-metric-md text-metric-md text-on-surface tabular-nums focus:outline-none" id="qtyInput" inputmode="decimal" min="1" type="number" value="150"/>
+<span class="absolute right-space-md top-1/2 -translate-y-1/2 font-label-md text-label-md text-on-surface-variant" id="activeUnitLabel">
+            g
+          </span>
+</div>
+</div>
+<!-- Unit Chips (min 48px touch target) -->
+<div class="grid grid-cols-4 gap-space-xs">
+<button class="unit-chip min-h-[48px] rounded-full bg-primary-container/15 text-primary-container font-label-lg text-label-lg flex items-center justify-center transition-colors" data-mult="1" data-unit="g" type="button">
+          g
+        </button>
+<button class="unit-chip min-h-[48px] rounded-full bg-surface-container-high text-on-surface-variant hover:text-on-surface font-label-lg text-label-lg flex items-center justify-center transition-colors" data-mult="1" data-unit="ml" type="button">
+          ml
+        </button>
+<button class="unit-chip min-h-[48px] rounded-full bg-surface-container-high text-on-surface-variant hover:text-on-surface font-label-lg text-label-lg flex items-center justify-center transition-colors" data-mult="150" data-unit="szt." type="button">
+          szt.
+        </button>
+<button class="unit-chip min-h-[48px] rounded-full bg-surface-container-high text-on-surface-variant hover:text-on-surface font-label-lg text-label-lg flex items-center justify-center transition-colors" data-mult="150" data-unit="opak." type="button">
+          opak.
+        </button>
+</div>
+</div>
+<!-- Calculated Summary -->
+<div class="rounded-lg bg-surface-container-high px-space-md py-space-sm flex items-center justify-between">
+<p class="font-body-md text-body-md text-on-surface tabular-nums" id="macroSummary">
+        Razem: 96 kcal · B: 18,0 g · T: 0,3 g · W: 5,3 g
+      </p>
+</div>
+</div>
+<!-- Bottom Action Bar (Thumb Zone) -->
+<div class="flex flex-col gap-space-sm pt-space-xs">
+<button class="w-full h-16 rounded-xl bg-primary-container text-on-primary font-label-lg text-label-lg flex items-center justify-center gap-space-sm active:opacity-90 transition-opacity shadow-md" id="addDiaryBtn" type="button">
+<span class="material-symbols-outlined text-[24px]">add_circle</span>
+<span>Dodaj do dziennika</span>
+</button>
+<button class="w-full h-12 rounded-xl bg-surface-container text-on-surface font-label-lg text-label-lg flex items-center justify-center gap-space-sm active:bg-surface-container-high transition-colors" type="button">
+<span class="material-symbols-outlined text-[24px]">skillet</span>
+<span>Użyj w Kuchni</span>
+</button>
+</div>
+</div>
+<script>
+  (function () {
+    const flashBtn = document.getElementById('flashToggle');
+    const flashIcon = document.getElementById('flashIcon');
+    let flashOn = false;
+
+    flashBtn.addEventListener('click', function () {
+      flashOn = !flashOn;
+      flashBtn.setAttribute('aria-pressed', String(flashOn));
+      flashIcon.textContent = flashOn ? 'flashlight_on' : 'flashlight_off';
+      flashBtn.classList.toggle('text-primary-container', flashOn);
+      flashBtn.classList.toggle('text-on-surface-variant', !flashOn);
+    });
+
+    const tabBarcode = document.getElementById('tabBarcode');
+    const tabLabel = document.getElementById('tabLabel');
+    const scannerStatus = document.getElementById('scannerStatus');
+
+    function setTab(mode) {
+      const isBarcode = mode === 'barcode';
+      tabBarcode.classList.toggle('bg-primary-container/15', isBarcode);
+      tabBarcode.classList.toggle('text-primary-container', isBarcode);
+      tabBarcode.classList.toggle('bg-transparent', !isBarcode);
+      tabBarcode.classList.toggle('text-on-surface-variant', !isBarcode);
+
+      tabLabel.classList.toggle('bg-primary-container/15', !isBarcode);
+      tabLabel.classList.toggle('text-primary-container', !isBarcode);
+      tabLabel.classList.toggle('bg-transparent', isBarcode);
+      tabLabel.classList.toggle('text-on-surface-variant', isBarcode);
+
+      scannerStatus.textContent = isBarcode
+        ? 'Skieruj aparat na kod kreskowy (EAN)'
+        : 'Skieruj aparat na tabelę wartości odżywczych';
+    }
+
+    tabBarcode.addEventListener('click', () => setTab('barcode'));
+    tabLabel.addEventListener('click', () => setTab('label'));
+
+    const qtyInput = document.getElementById('qtyInput');
+    const activeUnitLabel = document.getElementById('activeUnitLabel');
+    const macroSummary = document.getElementById('macroSummary');
+    const unitChips = document.querySelectorAll('.unit-chip');
+
+    let currentMult = 1;
+
+    function formatPl(num, decimals) {
+      return num.toFixed(decimals).replace('.', ',');
+    }
+
+    function updateSummary() {
+      const raw = parseFloat(qtyInput.value) || 0;
+      const grams = raw * currentMult;
+      const factor = grams / 100;
+      const kcal = Math.round(64 * factor);
+      const protein = formatPl(12.0 * factor, 1);
+      const fat = formatPl(0.2 * factor, 1);
+      const carbs = formatPl(3.5 * factor, 1);
+
+      macroSummary.textContent = `Razem: ${kcal} kcal · B: ${protein} g · T: ${fat} g · W: ${carbs} g`;
+    }
+
+    unitChips.forEach((chip) => {
+      chip.addEventListener('click', () => {
+        unitChips.forEach((c) => {
+          c.classList.remove('bg-primary-container/15', 'text-primary-container');
+          c.classList.add('bg-surface-container-high', 'text-on-surface-variant');
+        });
+        chip.classList.add('bg-primary-container/15', 'text-primary-container');
+        chip.classList.remove('bg-surface-container-high', 'text-on-surface-variant');
+
+        const unit = chip.getAttribute('data-unit');
+        currentMult = parseFloat(chip.getAttribute('data-mult')) || 1;
+        activeUnitLabel.textContent = unit;
+        if (currentMult > 1 && parseFloat(qtyInput.value) > 10) {
+          qtyInput.value = '1';
+        } else if (currentMult === 1 && parseFloat(qtyInput.value) <= 5) {
+          qtyInput.value = '150';
+        }
+        updateSummary();
+      });
+    });
+
+    qtyInput.addEventListener('input', updateSummary);
+  })();
+</script></main></body></html>

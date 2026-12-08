@@ -1,5 +1,7 @@
 package com.bioos.core.config
 
+import com.bioos.domain.cardio.HrMaxFormula
+
 enum class AiProvider(val displayName: String) {
     GEMINI("Google Gemini"),
     GROQ("Groq (Darmowy)"),
@@ -31,7 +33,13 @@ data class UserProfileConfig(
     val voiceModelLists: Map<AiProvider, List<String>> = emptyMap(),
     val voiceModels: Map<AiProvider, String> = emptyMap(),
     /** „Model do przepisów” (import, tłumaczenie, propozycja) per dostawca; pusty = ten sam co czat. Wybór z listy modeli tekstowych dostawcy. */
-    val recipeModels: Map<AiProvider, String> = emptyMap()
+    val recipeModels: Map<AiProvider, String> = emptyMap(),
+    val lastHrTest: com.bioos.domain.cardio.HrTestResult? = null,
+    val hrMaxFormula: HrMaxFormula? = null,
+    val referenceZonesUseReserve: Boolean = true,
+    val zone5AlertEnabled: Boolean = false,
+    val cardioZone2PulseEnabled: Boolean = false,
+    val zoneAlertDelaySeconds: Int = 5
 ) {
     fun recipeModelFor(provider: AiProvider): String = recipeModels[provider].orEmpty().trim().ifBlank { modelFor(provider) }
     fun recipeModelChoice(provider: AiProvider): String = recipeModels[provider].orEmpty()

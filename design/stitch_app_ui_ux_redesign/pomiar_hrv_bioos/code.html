@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="pl"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_stack" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{width:100vw;margin:0;padding:0;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "on-tertiary": "#422c00", "surface-bright": "#353940", "primary-fixed": "#6ffacf", "secondary-container": "#03569c", "on-primary": "#00382a", "inverse-primary": "#006c53", "secondary": "#a5c8ff", "primary": "#62efc4", "secondary-fixed": "#d4e3ff", "inverse-on-surface": "#2d3137", "surface-container-low": "#181c22", "on-secondary-fixed-variant": "#004785", "primary-container": "#3fd2a9", "surface-variant": "#31353c", "on-primary-fixed": "#002117", "on-error-container": "#ffdad6", "surface-container-high": "#262a31", "outline-variant": "#3c4a44", "error-container": "#93000a", "on-secondary-container": "#aaccff", "on-surface-variant": "#bbcac2", "surface-container": "#1c2026", "on-secondary-fixed": "#001c3a", "surface-tint": "#4eddb3", "on-tertiary-container": "#654600", "on-primary-container": "#005642", "primary-fixed-dim": "#4eddb3", "on-background": "#dfe2eb", "tertiary-fixed-dim": "#f9bc4e", "surface": "#10141a", "on-error": "#690005", "on-surface": "#dfe2eb", "error": "#ffb4ab", "tertiary": "#ffd185", "surface-dim": "#10141a", "tertiary-fixed": "#ffdeab", "tertiary-container": "#edb245", "on-secondary": "#00315e", "on-primary-fixed-variant": "#00513e", "inverse-surface": "#dfe2eb", "surface-container-lowest": "#0a0e14", "on-tertiary-fixed-variant": "#5f4100", "surface-container-highest": "#31353c", "secondary-fixed-dim": "#a5c8ff", "background": "#10141a", "on-tertiary-fixed": "#271900", "outline": "#86948d" }, "borderRadius": { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, "spacing": { "space-xs": "0.25rem", "space-lg": "1rem", "space-xl": "1.25rem", "space-sm": "0.5rem", "space-md": "0.75rem", "gutter": "0.75rem", "margin": "1.25rem" }, "fontFamily": { "headline-sm": ["Inter"], "body-lg": ["Inter"], "headline-lg": ["Inter"], "body-md": ["Inter"], "headline-lg-mobile": ["Inter"], "label-sm": ["Inter"], "metric-md": ["Inter"], "metric-lg": ["Inter"], "headline-md": ["Inter"], "label-md": ["Inter"], "metric-display": ["Inter"], "label-lg": ["Inter"] }, "fontSize": { "headline-sm": ["16px", { "lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "600" }], "body-lg": ["15px", { "lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "400" }], "headline-lg": ["32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "body-md": ["13px", { "lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400" }], "headline-lg-mobile": ["26px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "label-sm": ["10px", { "lineHeight": "12px", "letterSpacing": "0.04em", "fontWeight": "600" }], "metric-md": ["20px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "metric-lg": ["28px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "headline-md": ["20px", { "lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }], "metric-display": ["40px", { "lineHeight": "44px", "letterSpacing": "-0.03em", "fontWeight": "700" }], "label-lg": ["14px", { "lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "600" }] } } } }</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head><body class="bg-surface font-body-lg text-body-lg text-on-surface flex flex-col min-h-screen antialiased selection:bg-primary-container selection:text-on-primary-container"><header class="fixed top-0 inset-x-0 z-50 bg-surface-container-lowest/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.45)] pt-safe"><div class="h-16 px-margin flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-xs"><button aria-label="Wstecz" class="w-12 h-12 flex items-center justify-center text-on-surface-variant hover:text-on-surface active:text-primary transition-colors" onclick="history.back()" type="button"><span class="material-symbols-outlined text-[24px]">arrow_back</span></button><h1 class="font-headline-sm text-headline-sm text-on-surface tracking-tight uppercase truncate">Pomiar Hrv</h1></div><div class="flex items-center gap-space-sm"><div class="flex items-center gap-1.5 px-space-sm py-1 rounded-full bg-surface-container-high"><span class="w-2 h-2 rounded-full bg-primary-container animate-pulse"></span><span class="font-label-sm text-label-sm text-on-surface-variant font-mono uppercase tracking-wider">BLE Połączono</span></div><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center shrink-0"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex-1 flex flex-col relative w-full px-margin pt-16 pb-safe bg-surface"><div class="flex flex-col w-full pb-8 space-y-gutter">
+<!-- 1. Karta stanu urządzenia Polar H9 (Status telemetryczny BLE) -->
+<div class="w-full bg-surface-container rounded-xl p-space-lg flex flex-col gap-space-md shadow-sm">
+<div class="flex items-center justify-between gap-space-sm">
+<div class="flex items-center gap-space-sm min-w-0">
+<div class="w-10 h-10 rounded-lg bg-surface-container-high flex items-center justify-center shrink-0 text-primary">
+<span class="material-symbols-outlined text-[22px]">bluetooth_connected</span>
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
+<span class="font-headline-sm text-headline-sm text-on-surface truncate">Polar H9 · Połączono</span>
+</div>
+<span class="font-label-md text-label-md text-on-surface-variant truncate">Sygnał: Stabilny (1000 Hz RR)</span>
+</div>
+</div>
+<button class="h-10 px-space-md rounded-lg bg-surface-container-high text-on-surface-variant font-label-lg text-label-lg active:bg-surface-variant transition-colors shrink-0" id="disconnect-btn" type="button">
+        Rozłącz
+      </button>
+</div>
+<!-- Metadane baterii i ogniwa -->
+<div class="flex items-center justify-between py-1 px-space-sm rounded-lg bg-surface-container-low font-label-md text-label-md text-on-surface-variant">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[16px] text-primary">battery_5_bar</span>
+<span>Bateria CR2025: 88% (~320 dni)</span>
+</div>
+<span class="font-mono text-primary">2,98 V</span>
+</div>
+<!-- Ostrzeżenie techniczne dot. pamięci Polar H9 -->
+<div class="p-space-md rounded-lg bg-[#281e0b] flex items-start gap-space-sm text-tertiary">
+<span class="material-symbols-outlined text-[18px] shrink-0 mt-0.5">warning</span>
+<p class="font-body-md text-body-md leading-snug">
+        H9 nie ma pamięci wewnętrznej i obsługuje jedno aktywne połączenie: trzymaj telefon w odległości do 2 m.
+      </p>
+</div>
+</div>
+<!-- 2. Główny moduł aktywnego pomiaru (Live Measurement Ring) -->
+<div class="w-full bg-surface-container rounded-xl p-space-lg flex flex-col items-center shadow-sm">
+<div class="w-full flex items-center justify-between pb-space-sm">
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">Pomiar w toku</span>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-high font-mono font-label-sm text-label-sm text-primary">KROK 2/2</span>
+</div>
+<!-- Pierścień postępu SVG (210px) -->
+<div class="relative w-[210px] h-[210px] my-2 flex items-center justify-center">
+<svg class="w-full h-full transform -rotate-90" viewbox="0 0 220 220">
+<!-- Tło ścieżki -->
+<circle cx="110" cy="110" fill="transparent" r="92" stroke="#262a31" stroke-width="10"></circle>
+<!-- Pasek postępu: 46 sek z 180 sek (ok. 26% wykonane) -> obwód = 2 * PI * 92 ≈ 578 -->
+<circle class="transition-all duration-1000 ease-linear" cx="110" cy="110" fill="transparent" id="progress-circle" r="92" stroke="#3fd2a9" stroke-dasharray="578" stroke-dashoffset="428" stroke-linecap="round" stroke-width="10"></circle>
+</svg>
+<!-- Cyfrowy licznik odliczania -->
+<div class="absolute inset-0 flex flex-col items-center justify-center text-center select-none">
+<div class="flex items-center gap-1.5 text-primary mb-0.5">
+<span class="material-symbols-outlined text-[18px] animate-pulse" style="font-variation-settings: 'FILL' 1;">favorite</span>
+<span class="font-label-sm text-label-sm font-semibold uppercase tracking-wider">Rejestracja RR</span>
+</div>
+<div class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface font-mono tracking-tight font-bold" id="timer-display">
+          02:14
+        </div>
+<span class="font-label-sm text-label-sm text-on-surface-variant mt-0.5">Pozostało</span>
+</div>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant text-center pb-space-md">
+      Zapisze się automatycznie po 3 minutach
+    </p>
+<!-- Siatka telemetryczna na żywo (2x2) -->
+<div class="w-full grid grid-cols-2 gap-space-sm pt-space-xs">
+<!-- Tętno chwilowe -->
+<div class="p-space-md rounded-lg bg-surface-container-low flex flex-col">
+<span class="font-label-md text-label-md text-on-surface-variant">Tętno chwilowe</span>
+<div class="flex items-baseline gap-1 mt-1">
+<span class="font-metric-md text-metric-md font-mono text-on-surface" id="live-hr">54</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">BPM</span>
+</div>
+<div class="flex items-center gap-1 mt-1.5">
+<span class="w-1.5 h-1.5 rounded-full bg-primary animate-ping"></span>
+<span class="font-label-sm text-label-sm text-primary font-mono">Rytm miarowy</span>
+</div>
+</div>
+<!-- R-R Interwał -->
+<div class="p-space-md rounded-lg bg-surface-container-low flex flex-col">
+<span class="font-label-md text-label-md text-on-surface-variant">R-R Interwał</span>
+<div class="flex items-baseline gap-1 mt-1">
+<span class="font-metric-md text-metric-md font-mono text-on-surface" id="live-rr">1 112</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">ms</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant mt-1.5 font-mono">1000 Hz BLE</span>
+</div>
+<!-- Bieżący rMSSD -->
+<div class="p-space-md rounded-lg bg-surface-container-low flex flex-col">
+<span class="font-label-md text-label-md text-on-surface-variant">rMSSD bieżące</span>
+<div class="flex items-baseline gap-1 mt-1">
+<span class="font-metric-md text-metric-md font-mono text-primary" id="live-rmssd">~68</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">ms</span>
+</div>
+<span class="font-label-sm text-label-sm text-primary-container mt-1.5 font-mono">Estymacja n=42</span>
+</div>
+<!-- Wykryte artefakty -->
+<div class="p-space-md rounded-lg bg-surface-container-low flex flex-col">
+<span class="font-label-md text-label-md text-on-surface-variant">Artefakty / ektopia</span>
+<div class="flex items-baseline gap-1 mt-1">
+<span class="font-metric-md text-metric-md font-mono text-on-surface">0</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">zdarzeń</span>
+</div>
+<div class="flex items-center gap-1 mt-1.5 text-primary">
+<span class="material-symbols-outlined text-[14px]">check_circle</span>
+<span class="font-label-sm text-label-sm font-mono">Czysty sygnał</span>
+</div>
+</div>
+</div>
+</div>
+<!-- 3. Karta protokołu i przygotowania (Instrukcja w punktach) -->
+<div class="w-full bg-surface-container rounded-xl p-space-lg flex flex-col gap-space-md shadow-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-primary text-[20px]">assignment</span>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Protokół standaryzacji (3 min)</h2>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase font-mono">ISO/BioOS</span>
+</div>
+<ol class="space-y-space-sm text-on-surface-variant font-body-md text-body-md">
+<li class="flex items-start gap-space-sm">
+<span class="w-5 h-5 rounded-full bg-surface-container-high text-primary flex items-center justify-center shrink-0 font-label-sm font-mono mt-0.5">1</span>
+<span>Zwilż elektrody pasa wodą i załóż pas na klatkę piersiową tuż pod mięśniami piersiowymi.</span>
+</li>
+<li class="flex items-start gap-space-sm">
+<span class="w-5 h-5 rounded-full bg-surface-container-high text-primary flex items-center justify-center shrink-0 font-label-sm font-mono mt-0.5">2</span>
+<span>Połóż się na plecach rano, po toalecie, przed jedzeniem i kawą. Oddychaj spokojnie własnym rytmem, bez mówienia i poruszania się.</span>
+</li>
+<li class="flex items-start gap-space-sm">
+<span class="w-5 h-5 rounded-full bg-surface-container-high text-primary flex items-center justify-center shrink-0 font-label-sm font-mono mt-0.5">3</span>
+<span>30 s fazy stabilizacji tętna spoczynkowego → 150 s czystego zapisu interwałów RR.</span>
+</li>
+</ol>
+</div>
+<!-- 4. Karta trendu i ostatniego odczytu (Kontekst odniesienia) -->
+<div class="w-full bg-surface-container rounded-xl p-space-lg flex flex-col gap-space-md shadow-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-secondary text-[20px]">query_stats</span>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">Ostatni zaakceptowany odczyt</h3>
+</div>
+<span class="px-2 py-0.5 rounded-full bg-[#10241f] text-primary font-label-sm text-label-sm font-mono">W normie</span>
+</div>
+<div class="flex items-center justify-between py-1 border-b border-surface-container-high">
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface-variant">Wczoraj rano (07:12)</span>
+<div class="flex items-baseline gap-space-sm mt-0.5">
+<span class="font-metric-md text-metric-md font-mono text-on-surface">64 ms</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">rMSSD</span>
+</div>
+</div>
+<div class="flex flex-col items-end">
+<span class="font-label-md text-label-md text-on-surface-variant">Tętno spocz.</span>
+<span class="font-metric-md text-metric-md font-mono text-on-surface mt-0.5">52 BPM</span>
+</div>
+</div>
+<!-- 7-dniowa linia bazowa HRV (dyskretny sparkline) -->
+<div class="flex flex-col gap-1.5 pt-1">
+<div class="flex items-center justify-between font-label-sm text-label-sm text-on-surface-variant">
+<span>7-dniowa linia bazowa (rMSSD)</span>
+<span class="font-mono text-on-surface">Śr: 62 ms</span>
+</div>
+<!-- Sparkline SVG -->
+<div class="w-full h-9 bg-surface-container-low rounded-lg px-2 flex items-center">
+<svg class="w-full h-6" preserveaspectratio="none" viewbox="0 0 280 24">
+<!-- Zakres normy bazowej (pasmo) -->
+<rect fill="#3fd2a9" fill-opacity="0.08" height="12" width="280" x="0" y="5"></rect>
+<line stroke="#3fd2a9" stroke-dasharray="2,2" stroke-opacity="0.25" stroke-width="1" x1="0" x2="280" y1="11" y2="11"></line>
+<!-- Przebieg z 7 dni: 58, 61, 60, 65, 62, 64, 68 -->
+<polyline fill="none" points="10,15 50,12 95,13 140,8 185,11 230,9 270,4" stroke="#3fd2a9" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></polyline>
+<!-- Ostatni punkt -->
+<circle cx="270" cy="4" fill="#3fd2a9" r="3"></circle>
+</svg>
+</div>
+</div>
+</div>
+<!-- 5. Dolna strefa sterowania kciukiem (CTA) -->
+<div class="w-full flex flex-col gap-space-sm pt-space-xs">
+<div class="flex items-center justify-center gap-1.5 text-on-surface-variant">
+<span class="material-symbols-outlined text-[16px]">screen_lock_portrait</span>
+<span class="font-label-sm text-label-sm">Ekran pozostaje włączony do zakończenia procedury</span>
+</div>
+<button class="w-full h-14 rounded-xl bg-error-container text-on-error font-headline-sm text-headline-sm flex items-center justify-center gap-2 active:brightness-90 transition-all select-none" id="abort-btn" type="button">
+<span class="material-symbols-outlined text-[20px]">stop_circle</span>
+      Przerwij pomiar
+    </button>
+</div>
+</div>
+<script>
+  (function() {
+    let remainingSeconds = 134; // 2:14
+    const totalSeconds = 180;
+    const perimeter = 578;
+    
+    const timerDisplay = document.getElementById('timer-display');
+    const progressCircle = document.getElementById('progress-circle');
+    const hrDisplay = document.getElementById('live-hr');
+    const rrDisplay = document.getElementById('live-rr');
+    const rmssdDisplay = document.getElementById('live-rmssd');
+    const abortBtn = document.getElementById('abort-btn');
+    const disconnectBtn = document.getElementById('disconnect-btn');
+
+    // Aktualizacja zegara i telemetrii z symulacją drobnych fluktuacji oddechowych
+    const interval = setInterval(function() {
+      if (remainingSeconds <= 0) {
+        clearInterval(interval);
+        if (timerDisplay) timerDisplay.textContent = "00:00";
+        if (abortBtn) {
+          abortBtn.classList.remove('bg-error-container', 'text-on-error');
+          abortBtn.classList.add('bg-primary', 'text-on-primary');
+          abortBtn.innerHTML = '<span class="material-symbols-outlined text-[20px]">check</span> Pomiar zapisany';
+        }
+        return;
+      }
+      remainingSeconds--;
+      
+      const m = Math.floor(remainingSeconds / 60);
+      const s = remainingSeconds % 60;
+      if (timerDisplay) {
+        timerDisplay.textContent = (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+      }
+
+      if (progressCircle) {
+        const completedRatio = (totalSeconds - remainingSeconds) / totalSeconds;
+        const newOffset = perimeter - (completedRatio * perimeter);
+        progressCircle.setAttribute('stroke-dashoffset', newOffset.toFixed(1));
+      }
+
+      // Lekka symulacja naturalnej arytmii oddechowej RSA w odczycie
+      if (remainingSeconds % 3 === 0) {
+        const delta = Math.floor(Math.random() * 3) - 1;
+        const currentHr = 54 + delta;
+        if (hrDisplay) hrDisplay.textContent = currentHr;
+        if (rrDisplay) {
+          const rrVal = Math.round(60000 / currentHr);
+          rrDisplay.textContent = rrVal.toLocaleString('pl-PL');
+        }
+      }
+    }, 1000);
+
+    if (abortBtn) {
+      abortBtn.addEventListener('click', function() {
+        if (confirm("Czy na pewno chcesz przerwać pomiar HRV? Zarejestrowane dane zostaną odrzucone.")) {
+          clearInterval(interval);
+          abortBtn.textContent = "Pomiar przerwany";
+          abortBtn.disabled = true;
+          abortBtn.classList.add('opacity-50');
+        }
+      });
+    }
+
+    if (disconnectBtn) {
+      disconnectBtn.addEventListener('click', function() {
+        alert("Rozłączono sensor Polar H9.");
+      });
+    }
+  })();
+</script></main></body></html>

@@ -51,7 +51,7 @@ object DbBackup {
         }
     }
 
-    private fun writeJson(db: SQLiteDatabase, version: Int, out: File, includeCycle: Boolean) {
+    internal fun writeJson(db: SQLiteDatabase, version: Int, out: File, includeCycle: Boolean) {
         JsonWriter(out.bufferedWriter(Charsets.UTF_8)).use { w ->
             w.setIndent("")
             w.beginObject()

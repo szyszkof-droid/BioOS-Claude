@@ -7,10 +7,14 @@ import com.bioos.domain.dishes.Ingredient
 import com.bioos.domain.products.ProductData
 
 /** Linia szkicu do pokazania na ekranie. [product] = null → „nieznany produkt” (nie ma w bazie albo został usunięty). */
-data class DraftLine(val index: Int, val name: String, val grams: Double, val product: ProductData?, val excludedBy: FoodExclusion?) {
+data class DraftLine(val index: Int, val name: String, val grams: Double, val product: ProductData?, val excludedBy: FoodExclusion?,
+    /** Produkt OFF „do potwierdzenia” z kcal/100 g daleko od typowej wartości ([com.bioos.domain.ingredients.TypicalDeviation]): ostrzeżenie, poza sumami do czasu potwierdzenia. */
+    val deviation: com.bioos.domain.ingredients.TypicalDeviation.Result? = null) {
     val known: Boolean get() = product != null
     /** Brak ilości (0 g): składnik czeka w szkicu na ilość — nie wchodzi do sum i blokuje zapis. */
     val needsAmount: Boolean get() = grams <= 0.0
+    /** Pozycja liczona do sum: znana, z ilością i bez niepotwierdzonego odchylenia od typowej wartości. */
+    val counted: Boolean get() = known && !needsAmount && deviation == null
 }
 
 /**
@@ -25,7 +29,9 @@ data class DraftEvaluation(
 ) {
     val unknownNames: List<String> get() = lines.filter { !it.known }.map { it.name }
     val missingAmount: List<DraftLine> get() = lines.filter { it.needsAmount }
-    val partial: Boolean get() = unknownNames.isNotEmpty() || missingAmount.isNotEmpty()
+    /** Pozycje z niepotwierdzonym odchyleniem od typowej wartości: poza sumami („bez N niepotwierdzonej pozycji”), blokują zapis do potwierdzenia. */
+    val deviating: List<DraftLine> get() = lines.filter { it.known && !it.needsAmount && it.deviation != null }
+    val partial: Boolean get() = unknownNames.isNotEmpty() || missingAmount.isNotEmpty() || deviating.isNotEmpty()
     val microIncomplete: Boolean get() = calculation?.totals?.micros?.incomplete ?: false
     val excluded: List<DraftLine> get() = lines.filter { it.excludedBy != null }
     /** Składniki ze szacunku AI jeszcze niepotwierdzone („!”) — sumy szkicu dostają adnotację „zawiera szacunki AI”. */
@@ -38,9 +44,10 @@ object DraftEvaluator {
     fun evaluate(draft: KitchenDraft, catalog: Map<Long, ProductData>, exclusions: List<FoodExclusion>): DraftEvaluation {
         val lines = draft.ingredients.mapIndexed { i, ref ->
             val p = ref.productId?.let { catalog[it] }
-            DraftLine(i + 1, p?.name ?: ref.name, ref.grams, p, p?.let { ExclusionFilter.matchProduct(it, exclusions) } ?: ExclusionFilter.matchName(ref.name, exclusions))
+            DraftLine(i + 1, p?.name ?: ref.name, ref.grams, p, p?.let { ExclusionFilter.matchProduct(it, exclusions) } ?: ExclusionFilter.matchName(ref.name, exclusions),
+                p?.let { com.bioos.domain.ingredients.TypicalDeviation.check(it) })
         }
-        val known = lines.filter { it.known && !it.needsAmount }.map { Ingredient(it.product!!.id, it.product.name, it.grams, it.product.nutrients, it.product.confirmed, it.product.micro, it.product.source) }
+        val known = lines.filter { it.counted }.map { Ingredient(it.product!!.id, it.product.name, it.grams, it.product.nutrients, it.product.confirmed, it.product.micro, it.product.source) }
         if (known.isEmpty()) return DraftEvaluation(lines, null, emptyList())
         val calc = DishCalc.compute(DishDraft(draft.name, known, if (known.size == lines.size) draft.cookedWeightG else null, portions = draft.portions))
         return when (calc) {

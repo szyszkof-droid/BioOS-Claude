@@ -39,6 +39,17 @@ class FakeLlm : KitchenLlm {
 
 class KitchenBrainTest {
 
+    @Test fun dictationCorrectsPreviousTurnAcrossReopenWithoutLoggingMeal() = runBlocking {
+        val w = World()
+        val id = w.newConversation()
+        w.newBrain().dictate(id, "50 gram masła")
+        val corrected = w.newBrain().dictate(id, "a nie jednak 100 gram")
+        assertTrue(corrected.assistantText, corrected.ignored.isEmpty())
+        assertEquals(listOf(100.0), w.draft(id).ingredients.map { it.grams })
+        assertTrue(w.writer.meals.isEmpty())
+        assertTrue(w.llm.calls.isEmpty())
+    }
+
     private fun act(tool: String, args: String = "{}") = """{"tool":"$tool","args":$args}"""
     private fun json(reply: String, actions: List<String> = emptyList(), ignored: List<String> = emptyList()) =
         """{"reply":"$reply","actions":[${actions.joinToString(",")}],"ignored":[${ignored.joinToString(",") { "\"$it\"" }}]}"""
@@ -58,7 +69,7 @@ class KitchenBrainTest {
             return KitchenBrain(l, repo, { id ->
                 val drafts = RepoDraftStore(repo, id)
                 KitchenSession(id, com.bioos.domain.kitchen.DefaultKitchenToolExecutor(catalog, drafts, writer, diary) { exclusions }, drafts, catalog)
-            }, { exclusions })
+            }, { exclusions }, bgScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined))   // streszczenie w tle: w testach bez wątku, deterministycznie
         }
         fun repo() = KitchenRepository(store) { clock++ }
         suspend fun newConversation(): Long = repo().newConversation()
@@ -164,11 +175,12 @@ class KitchenBrainTest {
 
     @Test fun `liczby odzywcze w tekscie modelu sa usuwane, ilosci skladnikow zostaja`() = runBlocking {
         val w = World(); val brain = w.newBrain(); val id = w.newConversation()
-        w.llm.reply(json("Dodaję.", listOf(act("dodaj_skladnik", """{"produkt":"ryż","gramy":100}"""))))
-        w.llm.reply("Dodano 100 g ryżu. To będzie około 450 kcal i 30 g białka.")   // końcowa odpowiedź (faza 2) też przechodzi przez NumberGuard
-        val r = brain.send(id, "100 g ryżu")
+        // wynik niejednoznaczny (ryż bez ilości → „brak ilości”) = odpowiada MODEL (faza 2), a jego tekst przechodzi przez NumberGuard; jednoznaczne dodanie składa odpowiedź kod (CodeReply)
+        w.llm.reply(json("Dodaję.", listOf(act("dodaj_skladnik", """{"produkt":"ryż"}"""))))
+        w.llm.reply("Ryż jest w szkicu. To będzie około 450 kcal i 30 g białka.")   // końcowa odpowiedź (faza 2) też przechodzi przez NumberGuard
+        val r = brain.send(id, "ryż")
         assertFalse(r.assistantText, "450" in r.assistantText || "30 g białka" in r.assistantText)
-        assertTrue(r.assistantText, "Dodano 100 g ryżu" in r.assistantText && "Dodano 1 składnik (1 z bazy)" in r.assistantText)
+        assertTrue(r.assistantText, "Ryż jest w szkicu" in r.assistantText && "BEZ ILOŚCI" in r.assistantText)
     }
 
     @Test fun `nieznane narzedzie od modelu jest pominiete i zgloszone`() = runBlocking {
@@ -268,29 +280,70 @@ class KitchenBrainTest {
         assertEquals(4, w.repo().messages(id).size)
     }
 
-    @Test fun `dluga rozmowa - starsze wiadomosci sa streszczane, streszczenie trafia do kolejnych promptow`() = runBlocking {
+    @Test fun `dluga rozmowa - streszczenie powstaje W TLE po odpowiedzi, tura na nie nie czeka, streszczenie trafia do kolejnych promptow`() = runBlocking {
         val w = World(); val id = w.newConversation()
         val repo = w.repo()
-        repeat(14) { i -> repo.append(id, if (i % 2 == 0) ChatRole.USER else ChatRole.ASSISTANT, "wiadomość $i") }
+        repeat(20) { i -> repo.append(id, if (i % 2 == 0) ChatRole.USER else ChatRole.ASSISTANT, "wiadomość $i") }
         val brain = w.newBrain()
-        w.llm.reply("Użytkownik układa szkic obiadu.")            // streszczenie
-        w.llm.reply(json("Cześć."))                                // tura
+        w.llm.reply(json("Cześć."))                                // tura: PIERWSZE wywołanie (bez czekania na streszczenie)
+        w.llm.reply("Użytkownik układa szkic obiadu.")            // streszczenie w tle, po odpowiedzi
         brain.send(id, "dalej")
+        assertFalse("pierwsze wywołanie to tura, nie streszczenie", w.llm.calls.first().first.contains("STRESZCZENIE_ROZMOWY"))
         assertEquals(1, w.llm.calls.count { it.first.contains("STRESZCZENIE_ROZMOWY") })
         val saved = repo.summary(id)!!
-        assertEquals("Użytkownik układa szkic obiadu.", saved.text); assertEquals(2L, saved.coversUpToMessageId) // historia: 14 wiadomości; okno = ostatnie 12 (id 3..14), starsze (id 1..2) streszczone
-        w.llm.reply("Użytkownik układa szkic obiadu.")            // starsze wiadomości znów wypadły z okna — kolejne streszczenie
+        assertEquals("Użytkownik układa szkic obiadu.", saved.text); assertEquals(10L, saved.coversUpToMessageId)   // 22 wiadomości po turze; okno = ostatnie 12, starsze (id 1..10) streszczone
         w.llm.reply(json("Jasne."))
         brain.send(id, "i jeszcze")
         assertTrue(w.llm.chatCalls.last().second.contains("Streszczenie wcześniejszej części rozmowy: Użytkownik układa szkic obiadu."))
+        assertEquals("poniżej progu paczki: bez drugiego streszczenia", 1, w.llm.calls.count { it.first.contains("STRESZCZENIE_ROZMOWY") })
     }
 
-    @Test fun `blad streszczenia nie blokuje tury`() = runBlocking {
+    @Test fun `streszczenie w tle - wiadomosci jeszcze nieobjete trafiaja do modelu wprost, nic nie ginie`() = runBlocking {
         val w = World(); val id = w.newConversation(); val repo = w.repo()
-        repeat(14) { repo.append(id, ChatRole.USER, "m$it") }
-        w.llm.fail(); w.llm.reply(json("OK"))
+        repeat(14) { i -> repo.append(id, if (i % 2 == 0) ChatRole.USER else ChatRole.ASSISTANT, "treść numer $i") }   // 2 starsze poza oknem (po turze 4 < paczki 6): bez streszczenia
+        w.llm.reply(json("OK."))
+        w.newBrain().send(id, "dalej")
+        assertEquals(0, w.llm.calls.count { it.first.contains("STRESZCZENIE_ROZMOWY") })
+        val prompt = w.llm.chatCalls.last().second
+        assertTrue("najstarsza wiadomość jest w prompcie wprost", prompt.contains("treść numer 0") && prompt.contains("treść numer 13"))
+    }
+
+    @Test fun `blad streszczenia w tle nie psuje tury ani odpowiedzi`() = runBlocking {
+        val w = World(); val id = w.newConversation(); val repo = w.repo()
+        repeat(20) { repo.append(id, ChatRole.USER, "m$it") }
+        w.llm.reply(json("OK")); w.llm.fail()          // tura OK, streszczenie w tle kończy się błędem
         assertNull(w.newBrain().send(id, "dalej").error)
         assertNull(repo.summary(id))
+    }
+
+    @Test fun `wspolbieznosc streszczenia - jedno naraz, tura nie czeka, zapis monotoniczny, szkic nietkniety`() = runBlocking {
+        val w = World(); val id = w.newConversation(); val repo = w.repo()
+        repeat(20) { repo.append(id, ChatRole.USER, "m$it") }
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var summaryCalls = 0
+        val llm = KitchenLlm { system, _ ->
+            if (system.contains("STRESZCZENIE_ROZMOWY")) { summaryCalls++; gate.await(); Result.success("Streszczenie A.") } else Result.success(json("OK."))
+        }
+        val bg = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Job() + kotlinx.coroutines.Dispatchers.Default)
+        val repo2 = w.repo()
+        val brain = KitchenBrain(llm, repo2, { cid -> val d = RepoDraftStore(repo2, cid); KitchenSession(cid, com.bioos.domain.kitchen.DefaultKitchenToolExecutor(w.catalog, d, w.writer, w.diary) { emptyList() }, d, w.catalog) }, { emptyList() }, bgScope = bg)
+        val before = repo.draft(id)
+        val r1 = kotlinx.coroutines.withTimeout(5_000) { brain.send(id, "pierwsza") }    // odpowiedź wraca, mimo że streszczenie wisi na bramce
+        assertNull(r1.error)
+        repeat(5) { brain.summarizeLater(id) }                                            // kolejne próby (np. prefetch z mowy) nie startują drugiego streszczenia
+        val r2 = kotlinx.coroutines.withTimeout(5_000) { brain.send(id, "druga") }
+        assertNull(r2.error)
+        kotlinx.coroutines.delay(100)
+        assertEquals("tylko jedno streszczenie naraz", 1, summaryCalls)
+        gate.complete(Unit)
+        kotlinx.coroutines.withTimeout(5_000) { while (repo.summary(id) == null) kotlinx.coroutines.delay(20) }
+        val s = repo.summary(id)!!
+        assertEquals("Streszczenie A.", s.text)
+        repo.saveSummary(id, KitchenSummary("nowsze", s.coversUpToMessageId + 5))
+        brain.summarizeLater(id); kotlinx.coroutines.delay(200)
+        assertTrue("zapis nie cofa pokrycia", repo.summary(id)!!.coversUpToMessageId >= s.coversUpToMessageId + 5)
+        assertEquals("szkic nietknięty przez streszczenie", before, repo.draft(id))
+        bg.coroutineContext[kotlinx.coroutines.Job]?.cancel(); Unit
     }
 
     @Test fun `pusta wiadomosc i nieistniejaca rozmowa`() = runBlocking {

@@ -124,7 +124,7 @@ class ReadinessTest {
         assertTrue(none.title, "brak danych" in none.title)
         val noBase = decide(hrv = 20.0, base = null)
         assertEquals(DayPlan.FULL, noBase.plan); assertEquals(0, noBase.factors)
-        assertTrue(noBase.reasons.joinToString(), noBase.reasons.any { "zbieram normę" in it })
+        assertTrue(noBase.reasons.joinToString(), noBase.reasons.any { "Do wyznaczenia normy" in it })
     }
 
     @Test fun `decyzja - uzasadnienie HRV zawiera liczby, procent normy i prog`() {

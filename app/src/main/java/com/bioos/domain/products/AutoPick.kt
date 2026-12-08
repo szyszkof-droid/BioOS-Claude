@@ -17,7 +17,10 @@ object AutoPick {
      * [candidates] w kolejności źródła (np. produkty z Polski najpierw). Ocena = [ProductSearch] względem zapytania (nazwa + marka); przy remisie rozstrzyga
      * kolejność źródła, więc remis dotyczy tylko produktów o IDENTYCZNEJ ocenie i różnych nazwach (albo markach) — wtedy [Pick.Ambiguous].
      */
-    fun best(query: String, candidates: List<ProductData>, medianOfSameName: Boolean = false): Pick {
+    fun best(query: String, candidates0: List<ProductData>, medianOfSameName: Boolean = false): Pick {
+        if (candidates0.isEmpty()) return Pick.None
+        // złożone danie z bazy społeczności nie odpowiada frazie z jednym składnikiem („jajka pieczone” ≠ „Pieczony bekon, sałata, jajko”): odpada, drabina idzie dalej (internet, szacunek AI z „!”)
+        val candidates = CompositeGuard.filter(query, candidates0)
         if (candidates.isEmpty()) return Pick.None
         // kwalifikatory zapytania (stan, tłuszcz %): kandydat bez pasującego wariantu nie jest „najlepszy” — wynik None pozwala drabinie iść do następnego źródła
         val qual = Qualifiers.parse(query)

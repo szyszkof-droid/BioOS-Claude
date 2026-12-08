@@ -164,7 +164,7 @@ object Mesocycle {
         val txt = when (left) {
             0 -> "to ostatni tydzień narastania, od przyszłego tygodnia deload"
             1 -> "deload za 1 tydzień"
-            else -> "deload za $left tyg."
+            else -> "deload za $left ${com.bioos.domain.nutrition.HistoryView.plural(left, "tydzień", "tygodnie", "tygodni")}"
         }
         return WeekInfo(WeekPhase.ACCUMULATION, w, b.accumulationWeeks, "Tydzień $w z ${b.accumulationWeeks} bloku (objętość rośnie od dolnej granicy), $txt.")
     }

@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="pl"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_stack" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{width:100%;margin:0;padding:0;background-color:#10141a;color:#dfe2eb;}body{overscroll-behavior-y:none;font-family:'Inter',sans-serif;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { colors: { "surface-bright": "#353940", "primary": "#62efc4", "surface": "#10141a", "on-error": "#690005", "on-primary-fixed-variant": "#00513e", "outline-variant": "#3c4a44", "on-primary-fixed": "#002117", "secondary": "#a5c8ff", "secondary-fixed": "#d4e3ff", "background": "#10141a", "on-tertiary-fixed": "#271900", "primary-fixed-dim": "#4eddb3", "on-secondary-fixed-variant": "#004785", "primary-fixed": "#6ffacf", "on-secondary": "#00315e", "surface-container-lowest": "#0a0e14", "on-error-container": "#ffdad6", "tertiary-fixed": "#ffdeab", "on-surface": "#dfe2eb", "inverse-primary": "#006c53", "tertiary-fixed-dim": "#f9bc4e", "on-secondary-fixed": "#001c3a", "on-tertiary": "#422c00", "surface-container": "#1c2026", "on-surface-variant": "#bbcac2", "tertiary-container": "#edb245", "inverse-surface": "#dfe2eb", "surface-container-highest": "#31353c", "error-container": "#93000a", "secondary-fixed-dim": "#a5c8ff", "on-tertiary-fixed-variant": "#5f4100", "primary-container": "#3fd2a9", "surface-container-low": "#181c22", "surface-variant": "#31353c", "tertiary": "#ffd185", "on-secondary-container": "#aaccff", "on-primary-container": "#005642", "surface-container-high": "#262a31", "inverse-on-surface": "#2d3137", "on-tertiary-container": "#654600", "secondary-container": "#03569c", "outline": "#86948d", "error": "#ffb4ab", "surface-tint": "#4eddb3", "on-background": "#dfe2eb", "on-primary": "#00382a", "surface-dim": "#10141a" }, borderRadius: { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, spacing: { "gutter": "0.75rem", "space-xs": "0.25rem", "space-xl": "1.25rem", "space-lg": "1rem", "space-sm": "0.5rem", "margin": "1.25rem", "space-md": "0.75rem" }, fontFamily: { "body-lg": ["Inter"], "headline-md": ["Inter"], "headline-lg": ["Inter"], "body-md": ["Inter"], "headline-sm": ["Inter"], "label-md": ["Inter"], "headline-lg-mobile": ["Inter"], "label-sm": ["Inter"], "metric-md": ["Inter"], "metric-display": ["Inter"], "label-lg": ["Inter"], "metric-lg": ["Inter"] }, fontSize: { "body-lg": ["15px", { "lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "400" }], "headline-md": ["20px", { "lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "headline-lg": ["32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "body-md": ["13px", { "lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400" }], "headline-sm": ["16px", { "lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "600" }], "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }], "headline-lg-mobile": ["26px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "label-sm": ["10px", { "lineHeight": "12px", "letterSpacing": "0.04em", "fontWeight": "600" }], "metric-md": ["20px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "metric-display": ["40px", { "lineHeight": "44px", "letterSpacing": "-0.03em", "fontWeight": "700" }], "label-lg": ["14px", { "lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "600" }], "metric-lg": ["28px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700" }] } } } }</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head><body class="bg-surface min-h-screen text-on-surface font-body-lg text-body-lg antialiased flex flex-col selection:bg-primary-container selection:text-on-primary-container"><header class="fixed top-0 inset-x-0 z-50 bg-surface/85 backdrop-blur-xl pt-safe shadow-[0_1px_8px_rgba(0,0,0,0.45)]"><div class="h-20 px-margin flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm min-w-0"><button aria-label="Wstecz" class="w-12 h-12 flex items-center justify-center rounded-lg text-on-surface hover:text-primary transition-colors active:scale-95" onclick="history.back()" type="button"><span class="material-symbols-outlined text-[24px]">arrow_back</span></button><div class="flex flex-col min-w-0 justify-center"><h1 class="text-headline-sm font-headline-sm text-on-surface truncate tracking-tight">Nowe Ćwiczenie</h1><div class="flex items-center gap-1 mt-0.5"><span class="material-symbols-outlined text-[14px] text-primary">database</span><span class="text-label-sm font-label-sm text-on-surface-variant uppercase tracking-wider truncate">Baza prywatna użytkownika</span></div></div></div><div class="flex items-center gap-space-xs"><button aria-label="Zamknij" class="w-12 h-12 flex items-center justify-center rounded-lg text-on-surface hover:text-error transition-colors active:scale-95" onclick="history.back()" type="button"><span class="material-symbols-outlined text-[22px]">close</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center shrink-0 ml-1"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex-1 flex flex-col relative w-full px-margin pt-20 pb-safe bg-surface"><div class="flex flex-col w-full pb-8 space-y-gutter">
+<!-- Status / Integrity Notice Banner -->
+<section class="bg-surface-container rounded-xl p-space-lg flex items-start gap-space-md shadow-sm">
+<div class="w-10 h-10 rounded-lg bg-surface-container-high flex items-center justify-center shrink-0 text-primary">
+<span class="material-symbols-outlined text-[22px]">link</span>
+</div>
+<div class="flex flex-col min-w-0 flex-1">
+<div class="flex items-center justify-between gap-space-xs">
+<span class="text-label-md font-label-md text-on-surface-variant uppercase tracking-wider">Integralność danych</span>
+<span class="text-label-sm font-label-sm bg-surface-container-high text-primary px-2 py-0.5 rounded-full font-medium">EX-PRIV-084</span>
+</div>
+<p class="text-body-md font-body-md text-on-surface mt-1">
+        Ćwiczenie powiązane z <span class="font-semibold text-primary">1 zrealizowaną sesją</span> oraz planem <span class="font-semibold text-on-surface">Full Body A</span>.
+      </p>
+<p class="text-label-md font-label-md text-on-surface-variant mt-1">
+        Modyfikacja parametrów zachowa integralność archiwalnych serii w historii treningowej.
+      </p>
+</div>
+</section>
+<!-- Photo / Visual Reference Card -->
+<section class="relative w-full rounded-xl overflow-hidden bg-surface-container shadow-sm">
+<div class="relative w-full h-36 bg-cover bg-center" data-alt="Close up athletic male lifter performing an incline dumbbell chest press on a 30-degree adjustable bench inside a high-end minimalist dark mode gym setting, cold ambient directional lighting, deep carbon background, teal and mint secondary highlights on equipment plates" style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuCsd8THKXBCAyVi87MH2yBL6qYEPz7LeYjgWtMWA9SdOnTUF-clN-sb6CqCOSKKamEPI6XV5Sg7caxcxsnVRlNaVrC-mIkqenUYnr7wRXxG4pJUt4CznztP7YssDSpwLYhj3DKEAfvrhXfb6Q6BJV4SwZaEgeFHOw2zcU9WNwlwlWS23RhFgrWbhLVlymnVi5QFisxhfve7Z9qXLm-S9fc4kSTnaAjzdirnk-QmVVQ')">
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container via-surface-container/60 to-transparent"></div>
+<div class="absolute bottom-3 left-3 right-3 flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="px-2.5 py-1 rounded-full bg-surface-container-highest/90 text-label-sm font-label-sm text-primary flex items-center gap-1 backdrop-blur-md">
+<span class="material-symbols-outlined text-[14px]">fitness_center</span>
+            Klatka piersiowa
+          </span>
+<span class="px-2.5 py-1 rounded-full bg-surface-container-highest/90 text-label-sm font-label-sm text-on-surface-variant backdrop-blur-md">
+            Wielostawowe
+          </span>
+</div>
+<button aria-label="Zmień zdjęcie ćwiczenia" class="h-8 px-2.5 rounded-lg bg-surface-container-high/90 text-on-surface hover:text-primary text-label-sm font-label-sm flex items-center gap-1.5 transition-colors" type="button">
+<span class="material-symbols-outlined text-[16px]">add_a_photo</span>
+          Zmień kadr
+        </button>
+</div>
+</div>
+</section>
+<!-- Section: Identification & Naming -->
+<section class="bg-surface-container rounded-xl p-space-lg flex flex-col space-y-space-md shadow-sm">
+<div class="flex items-center justify-between">
+<h2 class="text-headline-sm font-headline-sm text-on-surface flex items-center gap-2">
+<span class="material-symbols-outlined text-[20px] text-primary">badge</span>
+        Identyfikacja ćwiczenia
+      </h2>
+<span class="text-label-sm font-label-sm text-on-surface-variant uppercase">Wymagane</span>
+</div>
+<!-- Nazwa PL -->
+<div class="flex flex-col space-y-1">
+<label class="text-label-md font-label-md text-on-surface-variant" for="exercise-name-pl">Nazwa ćwiczenia (PL)</label>
+<div class="relative flex items-center">
+<input class="w-full h-[52px] bg-surface-container-high rounded-lg px-space-md text-body-lg font-body-lg text-on-surface focus:outline-none focus:bg-surface-container-highest transition-colors pr-10" id="exercise-name-pl" type="text" value="Wyciskanie hantli na skosie 30°"/>
+<span class="material-symbols-outlined absolute right-3 text-primary text-[20px] pointer-events-none">check_circle</span>
+</div>
+</div>
+<!-- Nazwa EN -->
+<div class="flex flex-col space-y-1">
+<div class="flex items-center justify-between">
+<label class="text-label-md font-label-md text-on-surface-variant" for="exercise-name-en">Nazwa angielska</label>
+<span class="text-label-sm font-label-sm text-outline">Opcjonalnie</span>
+</div>
+<input class="w-full h-[52px] bg-surface-container-high rounded-lg px-space-md text-body-lg font-body-lg text-on-surface focus:outline-none focus:bg-surface-container-highest transition-colors" id="exercise-name-en" type="text" value="Incline Dumbbell Press"/>
+</div>
+</section>
+<!-- Section: Biomechanics & Anatomy -->
+<section class="bg-surface-container rounded-xl p-space-lg flex flex-col space-y-space-lg shadow-sm">
+<div class="flex items-center justify-between">
+<h2 class="text-headline-sm font-headline-sm text-on-surface flex items-center gap-2">
+<span class="material-symbols-outlined text-[20px] text-primary">accessibility_new</span>
+        Biomechanika i partia
+      </h2>
+<span class="text-label-sm font-label-sm text-on-surface-variant">Agonista</span>
+</div>
+<!-- Partia główna -->
+<div class="flex flex-col space-y-2">
+<label class="text-label-md font-label-md text-on-surface-variant">Główna partia mięśniowa (Agonista)</label>
+<div aria-label="Główna partia mięśniowa" class="flex flex-wrap gap-2" role="radiogroup">
+<button aria-checked="true" class="h-9 px-3.5 rounded-full bg-primary-container text-on-primary-container text-label-md font-label-md flex items-center gap-1.5 transition-all" role="radio" type="button">
+<span class="material-symbols-outlined text-[16px]">check</span>
+          Klatka piersiowa
+        </button>
+<button aria-checked="false" class="h-9 px-3.5 rounded-full bg-surface-container-high text-on-surface-variant hover:text-on-surface text-label-md font-label-md transition-colors" role="radio" type="button">
+          Nogi
+        </button>
+<button aria-checked="false" class="h-9 px-3.5 rounded-full bg-surface-container-high text-on-surface-variant hover:text-on-surface text-label-md font-label-md transition-colors" role="radio" type="button">
+          Plecy
+        </button>
+<button aria-checked="false" class="h-9 px-3.5 rounded-full bg-surface-container-high text-on-surface-variant hover:text-on-surface text-label-md font-label-md transition-colors" role="radio" type="button">
+          Barki
+        </button>
+<button aria-checked="false" class="h-9 px-3.5 rounded-full bg-surface-container-high text-on-surface-variant hover:text-on-surface text-label-md font-label-md transition-colors" role="radio" type="button">
+          Ramiona
+        </button>
+<button aria-checked="false" class="h-9 px-3.5 rounded-full bg-surface-container-high text-on-surface-variant hover:text-on-surface text-label-md font-label-md transition-colors" role="radio" type="button">
+          Brzuch
+        </button>
+</div>
+</div>
+<!-- Typ ruchu -->
+<div class="flex flex-col space-y-2">
+<label class="text-label-md font-label-md text-on-surface-variant">Typ ruchu</label>
+<div class="grid grid-cols-2 p-1 rounded-xl bg-surface-container-low">
+<button class="h-10 rounded-lg bg-surface-container-high text-primary font-label-lg text-label-lg flex items-center justify-center gap-2 shadow-sm transition-all" type="button">
+<span class="material-symbols-outlined text-[18px]">group_work</span>
+          Wielostawowe
+        </button>
+<button class="h-10 rounded-lg bg-transparent text-on-surface-variant hover:text-on-surface font-label-lg text-label-lg flex items-center justify-center gap-2 transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">adjust</span>
+          Izolowane
+        </button>
+</div>
+</div>
+<!-- Wymagany sprzęt -->
+<div class="flex flex-col space-y-2">
+<div class="flex items-center justify-between">
+<label class="text-label-md font-label-md text-on-surface-variant">Wymagany sprzęt</label>
+<span class="text-label-sm font-label-sm text-outline">Multi-selekcja</span>
+</div>
+<div aria-label="Wybór sprzętu" class="flex flex-wrap gap-2" role="group">
+<button aria-pressed="true" class="h-9 px-3.5 rounded-full bg-primary-container text-on-primary-container text-label-md font-label-md flex items-center gap-1.5 transition-all" type="button">
+<span class="material-symbols-outlined text-[16px]">check</span>
+          Hantle (para)
+        </button>
+<button aria-pressed="true" class="h-9 px-3.5 rounded-full bg-primary-container text-on-primary-container text-label-md font-label-md flex items-center gap-1.5 transition-all" type="button">
+<span class="material-symbols-outlined text-[16px]">check</span>
+          Ławka regulowana
+        </button>
+<button aria-pressed="false" class="h-9 px-3.5 rounded-full bg-surface-container-high text-on-surface-variant hover:text-on-surface text-label-md font-label-md transition-colors" type="button">
+          Sztanga
+        </button>
+<button aria-pressed="false" class="h-9 px-3.5 rounded-full bg-surface-container-high text-on-surface-variant hover:text-on-surface text-label-md font-label-md transition-colors" type="button">
+          Maszyna
+        </button>
+<button aria-pressed="false" class="h-9 px-3.5 rounded-full bg-surface-container-high text-on-surface-variant hover:text-on-surface text-label-md font-label-md transition-colors" type="button">
+          Wyciąg
+        </button>
+<button aria-pressed="false" class="h-9 px-3.5 rounded-full bg-surface-container-high text-on-surface-variant hover:text-on-surface text-label-md font-label-md transition-colors" type="button">
+          Masa ciała
+        </button>
+</div>
+</div>
+</section>
+<!-- Section: Prescription Presets -->
+<section class="bg-surface-container rounded-xl p-space-lg flex flex-col space-y-space-md shadow-sm">
+<div class="flex items-center justify-between">
+<h2 class="text-headline-sm font-headline-sm text-on-surface flex items-center gap-2">
+<span class="material-symbols-outlined text-[20px] text-primary">tune</span>
+        Domyślne parametry serii
+      </h2>
+<span class="text-label-sm font-label-sm text-on-surface-variant uppercase">Sugestie</span>
+</div>
+<div class="grid grid-cols-3 gap-2">
+<!-- Target Reps -->
+<div class="flex flex-col space-y-1">
+<label class="text-label-sm font-label-sm text-on-surface-variant truncate" for="reps-range">Powtórzenia</label>
+<div class="h-[52px] bg-surface-container-high rounded-lg px-3 flex items-center justify-between">
+<input class="w-full bg-transparent text-headline-sm font-headline-sm text-on-surface text-center focus:outline-none tabular-nums" id="reps-range" type="text" value="8–12"/>
+</div>
+</div>
+<!-- Rest -->
+<div class="flex flex-col space-y-1">
+<label class="text-label-sm font-label-sm text-on-surface-variant truncate" for="rest-time">Przerwa</label>
+<div class="h-[52px] bg-surface-container-high rounded-lg px-2 flex items-center justify-between">
+<input class="w-8 bg-transparent text-headline-sm font-headline-sm text-on-surface text-right focus:outline-none tabular-nums" id="rest-time" type="text" value="90"/>
+<span class="text-label-sm font-label-sm text-outline pr-1">s</span>
+</div>
+</div>
+<!-- Tempo -->
+<div class="flex flex-col space-y-1">
+<label class="text-label-sm font-label-sm text-on-surface-variant truncate" for="tempo-preset">Tempo</label>
+<div class="h-[52px] bg-surface-container-high rounded-lg px-2 flex items-center justify-center">
+<input class="w-full bg-transparent text-headline-sm font-headline-sm text-on-surface text-center focus:outline-none tabular-nums" id="tempo-preset" type="text" value="3-1-1-0"/>
+</div>
+</div>
+</div>
+</section>
+<!-- Section: Technical Notes -->
+<section class="bg-surface-container rounded-xl p-space-lg flex flex-col space-y-space-md shadow-sm">
+<div class="flex items-center justify-between">
+<h2 class="text-headline-sm font-headline-sm text-on-surface flex items-center gap-2">
+<span class="material-symbols-outlined text-[20px] text-primary">menu_book</span>
+        Wskazówki techniczne
+      </h2>
+<span class="text-label-sm font-label-sm text-outline">Notatki</span>
+</div>
+<div class="flex flex-col space-y-1">
+<textarea class="w-full bg-surface-container-high rounded-lg p-space-md text-body-md font-body-md text-on-surface leading-relaxed focus:outline-none focus:bg-surface-container-highest transition-colors resize-none" id="technical-notes" rows="4">1. Kąt oparcia dokładnie 30° (nie 45° dla skupienia na obojczykowej części klatki).
+2. Pełny zakres, lekka pauza na dole, stabilne łopatki w retrakcji i depresji.
+3. Kontrola fazy ekscentrycznej (3 sekundy opuszczania ciężaru).</textarea>
+</div>
+</section>
+<!-- Section: Organization & Quick Access -->
+<section class="bg-surface-container rounded-xl p-space-lg flex flex-col space-y-space-md shadow-sm">
+<h2 class="text-headline-sm font-headline-sm text-on-surface flex items-center gap-2">
+<span class="material-symbols-outlined text-[20px] text-primary">settings</span>
+      Zarządzanie zaawansowane
+    </h2>
+<!-- Toggle 1: Favorites -->
+<div class="flex items-center justify-between py-1">
+<div class="flex items-center gap-3">
+<div class="w-9 h-9 rounded-lg bg-surface-container-high flex items-center justify-center text-tertiary">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">star</span>
+</div>
+<div class="flex flex-col">
+<span class="text-label-lg font-label-lg text-on-surface">Dodaj do Ulubionych</span>
+<span class="text-body-md font-body-md text-on-surface-variant">Priorytet na szczycie listy wyboru ćwiczeń</span>
+</div>
+</div>
+<button aria-checked="true" class="w-12 h-7 rounded-full bg-primary-container p-1 transition-colors relative flex items-center shrink-0 cursor-pointer" id="toggle-fav" onclick="this.setAttribute('aria-checked', this.getAttribute('aria-checked') === 'true' ? 'false' : 'true'); this.classList.toggle('bg-primary-container'); this.classList.toggle('bg-surface-container-highest'); this.querySelector('span').classList.toggle('translate-x-5');" role="switch" type="button">
+<span class="w-5 h-5 rounded-full bg-on-primary-container transform translate-x-5 transition-transform"></span>
+</button>
+</div>
+<div class="w-full h-px bg-surface-container-high"></div>
+<!-- Toggle 2: Quick add -->
+<div class="flex items-center justify-between py-1">
+<div class="flex items-center gap-3">
+<div class="w-9 h-9 rounded-lg bg-surface-container-high flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[20px]">bolt</span>
+</div>
+<div class="flex flex-col">
+<span class="text-label-lg font-label-lg text-on-surface">Szybkie dodawanie</span>
+<span class="text-body-md font-body-md text-on-surface-variant">Dostępne w panelu szybkiej podmiany serii</span>
+</div>
+</div>
+<button aria-checked="true" class="w-12 h-7 rounded-full bg-primary-container p-1 transition-colors relative flex items-center shrink-0 cursor-pointer" id="toggle-quick" onclick="this.setAttribute('aria-checked', this.getAttribute('aria-checked') === 'true' ? 'false' : 'true'); this.classList.toggle('bg-primary-container'); this.classList.toggle('bg-surface-container-highest'); this.querySelector('span').classList.toggle('translate-x-5');" role="switch" type="button">
+<span class="w-5 h-5 rounded-full bg-on-primary-container transform translate-x-5 transition-transform"></span>
+</button>
+</div>
+</section>
+<!-- Danger Zone -->
+<section class="bg-surface-container rounded-xl p-space-lg flex flex-col space-y-space-md shadow-sm">
+<div class="flex items-center gap-2 text-error">
+<span class="material-symbols-outlined text-[20px]">warning</span>
+<h2 class="text-headline-sm font-headline-sm">Strefa niebezpieczna</h2>
+</div>
+<p class="text-body-md font-body-md text-on-surface-variant">
+      Zrealizowane wpisy w historii treningowej zachowają kopię danych tego ćwiczenia.
+    </p>
+<button class="w-full h-12 rounded-lg bg-error-container text-error hover:bg-error/20 active:scale-[0.99] font-label-lg text-label-lg flex items-center justify-center gap-2 transition-all" id="delete-exercise-btn" type="button">
+<span class="material-symbols-outlined text-[20px]">delete_forever</span>
+      Usuń ćwiczenie z bazy
+    </button>
+</section>
+<!-- Primary Thumb-Zone Actions -->
+<footer class="pt-space-md flex flex-col space-y-space-sm">
+<button class="w-full h-16 rounded-xl bg-primary text-on-primary font-headline-sm text-headline-sm flex items-center justify-center gap-2 shadow-lg active:scale-[0.98] transition-transform" id="save-definition-btn" type="button">
+<span class="material-symbols-outlined text-[22px]">save</span>
+      Zapisz zmiany w definicji
+    </button>
+<button class="w-full h-12 rounded-xl bg-surface-container text-on-surface font-label-lg text-label-lg flex items-center justify-center hover:bg-surface-container-high active:scale-[0.98] transition-colors" onclick="history.back()" type="button">
+      Anuluj
+    </button>
+</footer>
+<!-- Micro-interaction for feedback confirmation -->
+<div class="hidden fixed bottom-6 inset-x-margin max-w-sm mx-auto p-space-md rounded-xl bg-surface-bright text-on-surface shadow-xl flex items-center gap-3 z-50 transition-opacity" id="save-toast">
+<span class="material-symbols-outlined text-primary text-[24px]">check_circle</span>
+<span class="text-body-md font-body-md flex-1">Definicja ćwiczenia zaktualizowana w BioOS.</span>
+</div>
+<script>
+    const saveBtn = document.getElementById('save-definition-btn');
+    const toast = document.getElementById('save-toast');
+
+    if (saveBtn && toast) {
+      saveBtn.addEventListener('click', () => {
+        saveBtn.classList.add('opacity-80');
+        toast.classList.remove('hidden');
+        setTimeout(() => {
+          toast.classList.add('hidden');
+          saveBtn.classList.remove('opacity-80');
+        }, 2200);
+      });
+    }
+
+    const deleteBtn = document.getElementById('delete-exercise-btn');
+    if (deleteBtn) {
+      deleteBtn.addEventListener('click', () => {
+        const confirmed = confirm('Czy na pewno chcesz usunąć ćwiczenie "Wyciskanie hantli na skosie 30°" z bazy prywatnej?');
+        if (confirmed) {
+          history.back();
+        }
+      });
+    }
+  </script>
+</div></main></body></html>

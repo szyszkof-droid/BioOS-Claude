@@ -149,17 +149,20 @@ object PlanEditor {
      * Następny zamiennik dla pozycji: najpierw z listy zamienników ćwiczenia, potem dowolne inne z tej grupy; musi pasować do sprzętu,
      * ograniczeń i wykluczeń i nie może już być w tym dniu. null = brak zamiennika.
      */
-    fun nextAlternative(plan: TrainingPlan, dayIndex: Int, position: Int, input: PlanInput): String? {
-        val day = plan.days.getOrNull(dayIndex) ?: return null
-        val item = day.items.getOrNull(position) ?: return null
-        val current = ExerciseCatalog.get(item.exerciseId) ?: return null
+    fun nextAlternative(plan: TrainingPlan, dayIndex: Int, position: Int, input: PlanInput): String? =
+        alternatives(plan, dayIndex, position, input).firstOrNull()?.id
+
+    fun alternatives(plan: TrainingPlan, dayIndex: Int, position: Int, input: PlanInput): List<Exercise> {
+        val day = plan.days.getOrNull(dayIndex) ?: return emptyList()
+        val item = day.items.getOrNull(position) ?: return emptyList()
+        val current = ExerciseCatalog.get(item.exerciseId) ?: return emptyList()
         val inDay = day.items.map { it.exerciseId }.toSet()
         val ok = { e: Exercise ->
             e.id != current.id && e.id !in inDay && e.tier <= input.tier &&
                 e.jointStress.none { it in input.blockedJoints } && !PlanGenerator.excludedByTerms(e, input.excludedTerms)
         }
-        current.alternatives.mapNotNull { ExerciseCatalog.get(it) }.firstOrNull(ok)?.let { return it.id }
-        return ExerciseCatalog.byGroup(current.group).firstOrNull(ok)?.id
+        return (AtlasList.alternativesOf(current) + ExerciseCatalog.byGroup(current.group))
+            .filter(ok).distinctBy { it.id }
     }
 
     fun swap(plan: TrainingPlan, dayIndex: Int, position: Int, newExerciseId: String): TrainingPlan {

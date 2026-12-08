@@ -12,19 +12,39 @@ data class CommunityProduct(
     val name: String,
     val brand: String?,
     val kcal: Double, val proteinG: Double, val fatG: Double, val carbsG: Double,
-    val fiberG: Double?, val sugarsG: Double?, val saltG: Double?, val sodiumMg: Double?
+    val fiberG: Double?, val sugarsG: Double?, val saltG: Double?, val sodiumMg: Double?,
+    /** Tagi kategorii OFF (`categories_tags`, po przecinku, np. „en:colas,en:carbonated-drinks”); pusty = brak (stary plik). Kategoria produktu idzie po tych tagach, nie po tekście nazwy. */
+    val categories: String = "",
+    /** Jakość rekordu z pliku v3: [QUALITY_OK], [QUALITY_DQ] (flaga błędu jakości w OFF) albo [QUALITY_INCONSISTENT] (nasza walidacja). Stary plik bez kolumny = ok. */
+    val quality: String = QUALITY_OK,
+    /** Liczba unikalnych skanów w OFF (rozstrzygacz rankingu; popularność NIGDY nie czyni dopasowania „pewnym”). */
+    val scans: Int = 0
 ) {
-    /** Postać domenowa do drabiny wyszukiwania: źródło OFF, „do potwierdzenia” (dane społeczności). */
+    val flagged: Boolean get() = quality != QUALITY_OK
+
+    /** Postać domenowa do drabiny wyszukiwania: źródło OFF, „do potwierdzenia” (dane społeczności). Rekord oznaczony jako niespójny dostaje ostrzeżenie [DataQuality.NOTE_OFF_FLAGGED]. */
     fun toProductData() = ProductData(
         name = name, brand = brand, barcode = code, nutrients = Nutrients100(kcal, proteinG, fatG, carbsG, fiberG = fiberG, sodiumMg = sodiumMg),
-        source = ProductSource.OFF, confirmed = false
+        source = ProductSource.OFF, confirmed = false,
+        categories = categories.split(',').map { it.trim() }.filter { it.isNotEmpty() },
+        qualityNote = if (flagged) DataQuality.NOTE_OFF_FLAGGED else null
     )
+
+    companion object {
+        const val QUALITY_OK = "ok"
+        const val QUALITY_DQ = "dq"
+        const val QUALITY_INCONSISTENT = "inconsistent"
+    }
 
     /** Tekst do indeksu pełnotekstowego: odmiany sprowadzone do rdzeni ([PolishText.tokens]) — nazwa + marka. */
     fun indexTerms(): String = PolishText.tokens("$name ${brand.orEmpty()}").map { PolishText.canon(it) }.distinct().joinToString(" ")
 }
 
-data class OffPlStats(val rowsRead: Long, val kept: Int, val skippedIncomplete: Int, val skippedOtherCountry: Long, val skippedInconsistent: Int = 0)
+/** [meta] = pary z wiersza metadanych pliku v3 (`#bioos-off-pl<TAB>klucz=wartość…`: data zrzutu, commit, liczby); [flagged] = zachowane rekordy z ostrzeżeniem (dq/niespójne). */
+data class OffPlStats(
+    val rowsRead: Long, val kept: Int, val skippedIncomplete: Int, val skippedOtherCountry: Long, val skippedInconsistent: Int = 0,
+    val meta: Map<String, String> = emptyMap(), val flagged: Int = 0
+)
 
 object OffPlParser {
     const val COUNTRY_TAG = "en:poland"
@@ -36,9 +56,14 @@ object OffPlParser {
      */
     fun parse(lines: Sequence<String>, onProduct: (CommunityProduct) -> Unit, onProgress: (rows: Long) -> Unit = {}): OffPlStats {
         var header: Map<String, Int>? = null
-        var rows = 0L; var kept = 0; var incomplete = 0; var other = 0L; var inconsistent = 0
+        var rows = 0L; var kept = 0; var incomplete = 0; var other = 0L; var inconsistent = 0; var flagged = 0
+        val meta = LinkedHashMap<String, String>()
         for (line in lines) {
             if (line.isEmpty()) continue
+            if (line.startsWith("#")) {                                   // wiersz metadanych pliku v3 (przed nagłówkiem): „#bioos-off-pl\tformat=3\tsnapshot_date=…”
+                line.split('\t').drop(1).forEach { kv -> kv.indexOf('=').takeIf { it > 0 }?.let { i -> meta[kv.substring(0, i)] = kv.substring(i + 1) } }
+                continue
+            }
             val f = line.split('\t')
             val h = header
             if (h == null) {
@@ -57,17 +82,23 @@ object OffPlParser {
             if (Ean.error(code) != null || name.length < 2 || kcal == null || p == null || fat == null || c == null) { incomplete++; continue }
             val n = Nutrients100(kcal, p, fat, c, fiberG = num("fiber_100g"))
             if (!ProductValidation.check(name, n).ok) { incomplete++; continue }
-            // energia niezgodna z makroskładnikami (4·B + 4·W + 9·T, tolerancja w QualityParams) = błąd wpisu w bazie społeczności: odrzucamy przy budowie bazy PL
-            if (!DataQuality.atwaterConsistent(n)) { inconsistent++; continue }
+            // Plik v3 (kolumna `quality`): jakość rozstrzygnął skrypt budujący (kJ, zakresy kategorii, kontrola energii 20%) — rekordy dq/niespójne ZOSTAJĄ z ostrzeżeniem
+            // i nigdy nie są „pewne”. Stary plik (bez kolumny): jak dotąd, energia niezgodna z makro (4·B + 4·W + 9·T, QualityParams) = odrzucenie.
+            val quality = if ("quality" in h) col("quality").ifEmpty { CommunityProduct.QUALITY_OK } else {
+                if (!DataQuality.atwaterConsistent(n)) { inconsistent++; continue }
+                CommunityProduct.QUALITY_OK
+            }
             kept++
+            if (quality != CommunityProduct.QUALITY_OK) flagged++
             onProduct(
                 CommunityProduct(
                     Ean.clean(code), name, col("brands").split(',').firstOrNull()?.trim()?.takeIf { it.isNotEmpty() },
-                    kcal, p, fat, c, num("fiber_100g"), num("sugars_100g"), num("salt_100g"), num("sodium_100g")?.let { it * 1000 }
+                    kcal, p, fat, c, num("fiber_100g"), num("sugars_100g"), num("salt_100g"), num("sodium_100g")?.let { it * 1000 },
+                    categories = col("categories_tags"), quality = quality, scans = col("unique_scans_n").toIntOrNull() ?: 0
                 )
             )
         }
-        return OffPlStats(rows, kept, incomplete, other, inconsistent)
+        return OffPlStats(rows, kept, incomplete, other, inconsistent, meta, flagged)
     }
 
     const val PROGRESS_EVERY = 20_000L

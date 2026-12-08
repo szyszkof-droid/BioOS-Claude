@@ -13,12 +13,26 @@ object Alternatives {
         return if (parts.size >= 2) parts else listOf(name.trim())
     }
 
+    /** Odczyt wyborów z zapisanej miary, także gdy starszy import zachował tylko nazwę wybranego produktu. */
+    fun ingredientOptions(text: String): List<String> =
+        split(text).takeIf { it.size > 1 }?.map(IngredientLine::nameOf)?.takeIf { choices ->
+            choices.all { choice -> choice.split(' ').any { word ->
+                word.any(Char::isLetter) && com.bioos.domain.products.PolishText.fold(word) !in IngredientLine.UNITS
+            } }
+        }.orEmpty()
+
     /** Czy nazwa jest ZŁOŻONA z alternatyw („olej lub roztopione masło”, „masło/olej”) — taka nazwa nie może być produktem ani być dopasowywana. */
     fun isComposite(name: String): Boolean = split(name).size >= 2
 
     /** Składnik z rozdzieloną nazwą: [ParsedIngredient.name] = pierwsza alternatywa, reszta w [ParsedIngredient.alternatives]. */
     fun apply(p: ParsedIngredient): ParsedIngredient {
-        val parts = split(p.name)
+        val named = split(p.name)
+        val fromMeasure = if (named.size < 2) ingredientOptions(p.text.orEmpty()) else emptyList()
+        val parts = when {
+            named.size >= 2 -> named
+            fromMeasure.size >= 2 && fromMeasure.first().startsWith(p.name, ignoreCase = true) -> listOf(p.name) + fromMeasure.drop(1)
+            else -> fromMeasure
+        }
         return if (parts.size < 2) p else p.copy(name = parts.first(), alternatives = parts.drop(1))
     }
 }

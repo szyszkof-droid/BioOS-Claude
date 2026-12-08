@@ -1,5 +1,7 @@
 package com.bioos.ui.kitchen
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,7 +37,7 @@ fun SaveRecipeDialog(initialName: String, c: KitchenChatController, scope: Corou
         onDismissRequest = onDismiss,
         title = { Text("Zapisz jako przepis") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it; error = null }, label = { Text("Nazwa") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(steps, { steps = it; error = null }, label = { Text("Kroki (jeden na linię)") }, minLines = 4, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

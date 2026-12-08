@@ -21,8 +21,11 @@ import com.bioos.data.readiness.ReadinessRepository
 import com.bioos.data.strength.PlanState
 import com.bioos.data.strength.TrainingService
 import com.bioos.domain.cardio.HeartRateZones
+import com.bioos.domain.cardio.effectiveMaxHr
 import com.bioos.domain.nutrition.DailyTargets
 import com.bioos.domain.nutrition.DayKeys
+import com.bioos.domain.nutrition.EstimateSource
+import com.bioos.domain.nutrition.Estimates
 import com.bioos.domain.readiness.DayDecider
 import com.bioos.domain.readiness.DayInputs
 import com.bioos.domain.readiness.DayPlan
@@ -58,10 +61,135 @@ class TodayModule : BioModule {
     private lateinit var readiness: ReadinessRepository
     private lateinit var morningHrv: MorningHrvService
     private lateinit var navigateTo: (String) -> Unit
+    private lateinit var dao: com.bioos.data.db.BioDao
 
     override fun bind(deps: ModuleDeps) {
         bus = deps.bus; configRepo = deps.configRepo; profileRepo = deps.profileRepo; calorieTargets = deps.calorieTargets
-        training = deps.trainingService; readiness = deps.readiness; morningHrv = deps.morningHrv; navigateTo = deps.navigateTo
+        training = deps.trainingService; readiness = deps.readiness; morningHrv = deps.morningHrv; navigateTo = deps.navigateTo; dao = deps.dao
+    }
+
+    /** Model poranka wspólny dla karty na Dziś i pełnego ekranu (2g1): szkic w [com.bioos.BioOsApp.morningDraft], zapis ISTNIEJĄCYMI mechanizmami ([com.bioos.domain.readiness.MorningSaver]). */
+    private class MorningBundle(val state: com.bioos.ui.newui.NewMorningState, val saved: Boolean, val dateText: String, val baseline: com.bioos.domain.readiness.HrvBaseline?)
+
+    @Composable
+    private fun rememberMorning(collapseWhenSaved: Boolean, prefillWeight: Boolean, onChange: (() -> Unit)?): MorningBundle {
+        val context = LocalContext.current
+        val app = context.applicationContext as com.bioos.BioOsApp
+        val draft = app.morningDraft
+        val scope = rememberCoroutineScope()
+        val records by readiness.records.collectAsState()
+        val weights by profileRepo.weights.collectAsState()
+        val todayKey = com.bioos.ui.newui.rememberDayKey()
+        val todayRecord = records.firstOrNull { it.dayKey == todayKey }
+        val baseline = ReadinessMath.baseline(records, todayKey)
+        val decision = DayDecider.decide(DayInputs(todayRecord?.rmssdMs, baseline?.meanMs, todayRecord?.sleepHours, todayRecord?.readiness))
+        val status = com.bioos.domain.readiness.MorningStatus.of(todayKey, todayRecord, weights)
+        val todayWeight = weights.firstOrNull { it.dayKey == todayKey }?.weightKg
+
+        // pola z dzisiejszego zapisu: wypełniane tylko gdy zmienił się dzień albo zapis (wpisany, a niezapisany tekst nie jest nadpisywany przy przejściu między widokami); po północy od nowa
+        LaunchedEffect(todayKey, todayRecord?.sleepHours, todayRecord?.readiness) {
+            val key = "$todayKey|${todayRecord?.sleepHours}|${todayRecord?.readiness}"
+            if (draft.seededDay != key) {
+                val newDay = draft.seededDay?.substringBefore('|') != todayKey
+                draft.sleep = todayRecord?.sleepHours?.let { com.bioos.domain.format.PolishNumbers.dec1(it) } ?: ""
+                draft.readiness = todayRecord?.readiness
+                if (newDay) { draft.weight = ""; draft.message = null }
+                draft.seededDay = key
+            }
+        }
+        // pełny ekran: dzisiejsza waga w polu (drugi check-in tego samego dnia = „Zaktualizuj poranek”, waga nadpisuje dzisiejszy wpis)
+        LaunchedEffect(todayKey, todayWeight, prefillWeight) { if (prefillWeight && todayWeight != null && draft.weight.isBlank()) draft.weight = com.bioos.domain.format.PolishNumbers.dec1(todayWeight.toDouble()) }
+
+        val saver = remember(profileRepo, readiness) {
+            com.bioos.domain.readiness.MorningSaver(
+                saveWeight = { kg -> if (profileRepo.recordWeight(kg)) null else com.bioos.domain.nutrition.WeightInput.FAILED_MESSAGE },
+                saveSleep = { h -> subjectiveError(readiness.recordSubjective(h, null)) },
+                saveReadiness = { r -> subjectiveError(readiness.recordSubjective(null, r)) }
+            )
+        }
+        val lastWeight = weights.lastOrNull()
+        val tone = when (decision.plan) {
+            DayPlan.FULL -> if (decision.factors == 0) com.bioos.ui.newui.BioTone.NEUTRAL else com.bioos.ui.newui.BioTone.OK
+            DayPlan.REDUCED -> com.bioos.ui.newui.BioTone.NEUTRAL
+            DayPlan.LIGHT -> com.bioos.ui.newui.BioTone.WARN; DayPlan.REST -> com.bioos.ui.newui.BioTone.DANGER
+        }
+        val state = com.bioos.ui.newui.NewMorningState(
+            weightText = draft.weight, onWeight = { draft.weight = it },
+            weightInfo = "Ostatnia waga: " + (lastWeight?.let { "${com.bioos.domain.format.PolishNumbers.kg(it.weightKg)} (${com.bioos.domain.format.PolishDates.formatDayKey(it.dayKey)})" } ?: "—"),
+            sleepText = draft.sleep, onSleep = { draft.sleep = it }, readiness = draft.readiness, onReadiness = { draft.readiness = it },
+            decisionTitle = decision.title, decisionTone = tone, decisionReasons = decision.reasons,
+            missingReadings = todayRecord?.rmssdMs == null && todayRecord?.sleepHours == null && todayRecord?.readiness == null,
+            saving = draft.saving, message = draft.message, messageIsError = draft.messageIsError,
+            onSave = {
+                scope.launch {
+                    draft.saving = true
+                    try {
+                        when (val o = saver.save(com.bioos.domain.readiness.MorningInput(draft.weight, draft.sleep, draft.readiness))) {
+                            is com.bioos.domain.readiness.MorningOutcome.Invalid -> draft.show(o.message, true)
+                            com.bioos.domain.readiness.MorningOutcome.NothingToSave -> draft.show("Wpisz wagę albo sen, albo wybierz gotowość.", true)
+                            is com.bioos.domain.readiness.MorningOutcome.Done -> {
+                                draft.show(o.message(), o.failed.isNotEmpty())
+                                if (com.bioos.domain.readiness.MorningStep.WEIGHT in o.saved) draft.weight = ""
+                            }
+                        }
+                    } finally { draft.saving = false }
+                }
+            },
+            saveLabel = status.saveLabel(), savedLine = if (collapseWhenSaved) status.line() else null, onChange = if (collapseWhenSaved) onChange else null
+        )
+        val dateText = DateTimeFormatter.ofPattern("EEEE, dd.MM.yyyy", Locale.forLanguageTag("pl-PL")).format(Instant.ofEpochMilli(System.currentTimeMillis()).atZone(ZoneId.systemDefault()))
+        return MorningBundle(state, status.saved, dateText, baseline)
+    }
+
+    /** Trasa `today:checkin` (nowy interfejs, 2g1): pełny ekran „Dziś: check-in poranny”; wstecz, „Pomiń dziś” i „Gotowe” wracają na Dziś (bez zapisu stanu). */
+    @Composable
+    fun RenderMorningCheckIn() {
+        val profile = profileRepo.collectProfile() ?: return
+        val bundle = rememberMorning(collapseWhenSaved = false, prefillWeight = true, onChange = null)
+        LaunchedEffect(profile) { readiness.refresh() }
+        com.bioos.ui.newui.NewMorningScreen(
+            dateText = bundle.dateText, state = bundle.state, saved = bundle.saved,
+            hrv = { HrvEntry(bundle.baseline) },
+            hrvExtras = { H9Card(bus) },
+            onClose = { navigateTo(com.bioos.ui.nav.AppRoute.TODAY.id) }
+        )
+    }
+
+    /** Karta wejścia w pomiar HRV (nowy interfejs): stan protokołu jedną linią + przejście do planszy „Pomiar HRV”. */
+    @Composable
+    private fun HrvEntry(baseline: com.bioos.domain.readiness.HrvBaseline?) {
+        val state by morningHrv.state.collectAsState()
+        val hr by bus.heartRate.collectAsState()
+        val records by readiness.records.collectAsState()
+        val ui = com.bioos.domain.hrv.HrvScreenModel.build(state, hr, baseline, records, com.bioos.ui.newui.rememberDayKey(), morningHrv.protocolParams, "")
+        val (summary, progress) = com.bioos.ui.newui.hrvEntrySummary(ui)
+        com.bioos.ui.newui.HrvEntryCard(summary, progress, isError = ui.messageIsError) { navigateTo(com.bioos.ui.nav.AppRoute.HRV.id) }
+    }
+
+    /** Trasa `today:hrv` (nowy interfejs, 3.1): plansza „Pomiar HRV” z TYM SAMYM [MorningHrvService]; wstecz wraca na poprzedni ekran. */
+    @Composable
+    fun RenderHrv(onBack: () -> Unit) {
+        val context = LocalContext.current
+        val state by morningHrv.state.collectAsState()
+        val hr by bus.heartRate.collectAsState()
+        val records by readiness.records.collectAsState()
+        val todayKey = com.bioos.ui.newui.rememberDayKey()
+        var message by remember { mutableStateOf<String?>(null) }
+        val gate = com.bioos.ui.permissions.rememberPermissionGate(com.bioos.ui.permissions.Perms.ble(), "Bez zgody na Bluetooth nie połączę się z paskiem H9.") { message = it }
+        val battery = com.bioos.domain.hrv.BatteryReminder.status(com.bioos.sensors.H9Battery.changedAtMs(context), System.currentTimeMillis())
+        val ui = com.bioos.domain.hrv.HrvScreenModel.build(state, hr, ReadinessMath.baseline(records, todayKey), records, todayKey, morningHrv.protocolParams, battery.message)
+        com.bioos.ui.newui.NewHrvScreen(
+            ui,
+            com.bioos.ui.newui.HrvActions(
+                onBack = onBack,
+                onStart = { morningHrv.reset(); morningHrv.start() },      // jak dotąd: odmowa startu kończy się stanem Failed z komunikatem
+                onCancel = { morningHrv.cancel() },
+                onClose = { morningHrv.reset() },
+                onConnect = { gate { com.bioos.sensors.H9Control.start(context); message = "Łączę z paskiem — zwilż elektrody i załóż pas." } },
+                onDisconnect = { com.bioos.sensors.H9Control.stop(context); message = "Rozłączono pas." }
+            ),
+            deviceMessage = message
+        )
     }
 
     private fun planColor(p: DayPlan) = when (p) {
@@ -72,7 +200,10 @@ class TodayModule : BioModule {
     }
 
     @Composable
-    override fun RenderScreen() {
+    override fun RenderScreen() = RenderScreen(header = {})
+
+    @Composable
+    fun RenderScreen(header: @Composable (String) -> Unit) {
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
         val profile = profileRepo.collectProfile() ?: return
@@ -85,7 +216,8 @@ class TodayModule : BioModule {
         val adjustments by training.adjustments.collectAsState()
 
         val nowMs = System.currentTimeMillis()
-        val todayKey = DayKeys.of(nowMs)
+        val newUiOn = com.bioos.ui.newui.rememberNewUi((context.applicationContext as com.bioos.BioOsApp).newUi)
+        val todayKey = if (newUiOn) com.bioos.ui.newui.rememberDayKey() else DayKeys.of(nowMs)
         val todayRecord = records.firstOrNull { it.dayKey == todayKey }
         val baseline = ReadinessMath.baseline(records, todayKey)
         val restingMedian = ReadinessMath.restingBaseline(records, todayKey)
@@ -95,7 +227,7 @@ class TodayModule : BioModule {
         LaunchedEffect(Unit) { readiness.refresh(); training.refreshBlock() }
 
         // pola wpisu snu i gotowości (podpowiedź z dzisiejszego zapisu)
-        var sleepText by remember(todayRecord?.sleepHours) { mutableStateOf(todayRecord?.sleepHours?.let { "%.1f".format(Locale.US, it) } ?: "") }
+        var sleepText by remember(todayRecord?.sleepHours, newUiOn) { mutableStateOf(todayRecord?.sleepHours?.let { if (newUiOn) com.bioos.domain.format.PolishNumbers.dec1(it) else "%.1f".format(Locale.US, it) } ?: "") }
         var readinessPick by remember(todayRecord?.readiness) { mutableStateOf(todayRecord?.readiness) }
         var message by remember { mutableStateOf<String?>(null) }
         var messageIsError by remember { mutableStateOf(false) }
@@ -104,8 +236,8 @@ class TodayModule : BioModule {
 
         // trening dnia z planu (ten sam silnik co ekran Siła)
         val readyPlan = (planState as? PlanState.Ready)?.stored
-        var workoutSets by remember { mutableStateOf<Int?>(null) }
-        var workoutExercises by remember { mutableIntStateOf(0) }
+        var workoutSets by remember(planState, week, adjustments) { mutableStateOf<Int?>(null) }
+        var workoutExercises by remember(planState, week, adjustments) { mutableIntStateOf(0) }
         LaunchedEffect(planState, week, adjustments) {
             val plan = (planState as? PlanState.Ready)?.stored
             if (plan == null) { workoutSets = null; workoutExercises = 0 }
@@ -117,6 +249,58 @@ class TodayModule : BioModule {
 
         val targets = DailyTargets.forToday(profile, calorieDecision, steps.stepsToday, config.calorieAdjustmentKcal)
         val dateText = DateTimeFormatter.ofPattern("EEEE, dd.MM.yyyy", Locale.forLanguageTag("pl-PL")).format(Instant.ofEpochMilli(nowMs).atZone(ZoneId.systemDefault()))
+
+        // NOWY INTERFEJS (flaga w Ustawieniach, domyślnie wyłączona): plansza „Dziś” (2b) — te same dane i silniki co poniżej; stary układ bez zmian.
+        if (newUiOn) {
+            val logs by dao.observeNutritionForDay(todayKey).collectAsState(initial = emptyList())
+            // brak wpisów dziennika = brak danych („—”), nie 0
+            val eaten = if (logs.isEmpty()) null else com.bioos.domain.nutrition.DietaSums.eaten(logs.map { com.bioos.domain.nutrition.LogMacros(it.dayKey, it.calories, it.proteinG, it.fatG, it.carbsG) })
+            // karta „Poranek” i pełny ekran „Dziś: check-in poranny” (2g1) dzielą jeden model (szkic, zapis, status); po zapisie karta zwija się do „Poranek zapisany ✓ · Zmień”
+            val morningBundle = rememberMorning(collapseWhenSaved = true, prefillWeight = false, onChange = { navigateTo(com.bioos.ui.nav.AppRoute.MORNING.id) })
+            val morning = morningBundle.state
+            val day = readyPlan?.plan?.days?.getOrNull(readyPlan.nextDayIndex)
+            val sets = workoutSets
+            val hintPair: Pair<String?, com.bioos.ui.newui.BioTone> = if (readyPlan == null) null to com.bioos.ui.newui.BioTone.NEUTRAL else when (decision.plan) {
+                DayPlan.FULL -> "Decyzja dnia: pełny plan." to com.bioos.ui.newui.BioTone.OK
+                DayPlan.REDUCED -> ("Decyzja dnia: ok. 80% objętości" + (sets?.let { " (≈ ${(it * 0.8).roundToInt()} z $it serii)" } ?: "") + " — ciężary jak w planie, mniej serii.") to com.bioos.ui.newui.BioTone.NEUTRAL
+                DayPlan.LIGHT -> "Decyzja dnia: lekki dzień — spacer, mobilność albo strefa 2 do 30 min zamiast pełnego treningu." to com.bioos.ui.newui.BioTone.WARN
+                DayPlan.REST -> "Decyzja dnia: odpoczynek — bez treningu, sen i nawodnienie." to com.bioos.ui.newui.BioTone.DANGER
+            }
+            val trainingState = com.bioos.ui.newui.NewTrainingState(
+                summary = readyPlan?.let { "${day?.name ?: "Dzień planu"} (dzień ${it.nextDayIndex + 1} z ${it.plan.days.size}) • $workoutExercises ćwiczeń, ${workoutSets ?: "—"} serii" },
+                weekNote = week?.let { if (it.isDeload) "Tydzień deload — ${it.reason}" else "Tydzień ${it.weekInBlock} z ${it.accumulationWeeks} bloku" },
+                hint = hintPair.first, hintTone = hintPair.second, loading = planState is PlanState.Loading || (readyPlan != null && sets == null), onOpen = { navigateTo("strength") }
+            )
+            // karta „Serie” (2h): dzień aktywacji zapisany przy pierwszym pokazaniu; dane z day_status (strumień Room), bieżący dzień nieoceniany
+            val appCtx = androidx.compose.ui.platform.LocalContext.current
+            val activation = remember { com.bioos.data.history.SeriesActivation.ensure(appCtx, todayKey) }
+            val statuses by dao.observeDayStatusSince(activation.minusDays(1).toString()).collectAsState(initial = emptyList())
+            val seriesRows = com.bioos.domain.history.SeriesCard.build(
+                activation, java.time.LocalDate.parse(todayKey),
+                statuses.associate { java.time.LocalDate.parse(it.dayKey) to it.weightLogged },
+                statuses.associate { java.time.LocalDate.parse(it.dayKey) to it.entriesComplete }
+            )
+            com.bioos.ui.newui.NewTodayScreen(
+                header = { header(dateText) },
+                series = seriesRows,
+                estimateNote = when {
+                    logs.any { Estimates.needsConfirmation(it.estimateSource, it.estimateConfirmed) } -> "Suma obejmuje wpisy do potwierdzenia."
+                    logs.any { it.estimateSource == EstimateSource.AI || it.estimateSource == EstimateSource.OFFLINE } -> "Suma obejmuje wartości szacunkowe."
+                    else -> null
+                },
+                targetKcal = targets.kcal, eatenKcal = eaten?.kcal,
+                macros = listOf(
+                    com.bioos.ui.newui.MacroBar("Białko", eaten?.proteinG, targets.proteinG, com.bioos.ui.newui.BioTokens.DataBlue),
+                    com.bioos.ui.newui.MacroBar("Tłuszcz", eaten?.fatG, targets.fatG, com.bioos.ui.newui.BioTokens.Warn),
+                    com.bioos.ui.newui.MacroBar("Węgle", eaten?.carbsG, targets.carbsG, com.bioos.ui.newui.BioTokens.Accent)
+                ),
+                goalLabel = profile.goal.label, morning = morning,
+                hrv = { HrvEntry(baseline) },
+                training = trainingState,
+                more = { H9Card(bus); RemindersStatus(onOpenCheckIn = { navigateTo("checkin") }) }
+            )
+            return
+        }
 
         LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
@@ -140,7 +324,7 @@ class TodayModule : BioModule {
                             if (med != null && med != config.restingBpm) {
                                 TextButton(onClick = {
                                     val updated = config.copy(restingBpm = med)
-                                    val (z2Min, z2Max) = HeartRateZones.zone2Karvonen(profile.ageYears, med, profile.hrMaxBpm, profile.sex)
+                                    val (z2Min, z2Max) = HeartRateZones.zone2Karvonen(profile.ageYears, med, profile.effectiveMaxHr(config.hrMaxFormula), profile.sex)
                                     configRepo.updateConfig(updated.copy(zone2MinBpm = z2Min, zone2MaxBpm = z2Max))
                                     show("Tętno spoczynkowe w ustawieniach: $med BPM, strefa 2 przeliczona ($z2Min–$z2Max).", false)
                                 }) { Text("Użyj $med BPM w strefach (teraz: ${config.restingBpm})") }
@@ -156,14 +340,7 @@ class TodayModule : BioModule {
                             modifier = Modifier.fillMaxWidth()
                         )
                         Text("Gotowość (1 = wyczerpany, 10 = pełen sił):", style = MaterialTheme.typography.bodySmall)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                            (1..10).forEach { n ->
-                                FilterChip(
-                                    selected = readinessPick == n, onClick = { readinessPick = n },
-                                    label = { Text("$n") }, modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
+                        ReadinessPicker(selected = readinessPick, onPick = { readinessPick = it })
                         Button(
                             enabled = !saving,
                             onClick = {
@@ -221,7 +398,7 @@ class TodayModule : BioModule {
                             }
                         }
                         Text("Decyzja dnia jest podpowiedzią — plan w zakładce Siła nie zmienia się sam.", style = MaterialTheme.typography.labelSmall, color = GRAY)
-                        Button(onClick = { navigateTo("strength") }, modifier = Modifier.fillMaxWidth()) { Text("Otwórz Siłę") }
+                        Button(onClick = { navigateTo("strength") }, modifier = Modifier.fillMaxWidth()) { Text("Otwórz trening") }
                     }
                 }
             }
@@ -232,7 +409,7 @@ class TodayModule : BioModule {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Cel żywieniowy na dziś (${profile.goal.label})", style = MaterialTheme.typography.titleSmall)
                         Text("${targets.kcal} kcal", style = MaterialTheme.typography.titleLarge)
-                        Text("Białko ${targets.proteinG} g • tłuszcze ${targets.fatG} g • węglowodany ${targets.carbsG} g", style = MaterialTheme.typography.bodyMedium)
+                        Text("Białko ${targets.proteinG} g • tłuszcze ${targets.fatG} g • węglowodanów ${targets.carbsG} g", style = MaterialTheme.typography.bodyMedium)
                         Text("Te same liczby, co na ekranie Dieta (silnik adaptacyjnego TDEE).", style = MaterialTheme.typography.labelSmall, color = GRAY)
                         OutlinedButton(onClick = { navigateTo("nutrition") }, modifier = Modifier.fillMaxWidth()) { Text("Otwórz Dietę") }
                     }
@@ -245,6 +422,13 @@ class TodayModule : BioModule {
             // ---------- przypomnienia ----------
             item { RemindersStatus(onOpenCheckIn = { navigateTo("checkin") }) }
         }
+    }
+
+    /** Wynik `ReadinessRepository.recordSubjective` na port „zapisano = null, inaczej komunikat błędu” ([com.bioos.domain.readiness.MorningSaver]). */
+    private fun subjectiveError(r: ReadinessRepository.SubjectiveOutcome): String? = when (r) {
+        ReadinessRepository.SubjectiveOutcome.Saved -> null
+        is ReadinessRepository.SubjectiveOutcome.Invalid -> r.message
+        is ReadinessRepository.SubjectiveOutcome.Failed -> r.message
     }
 
     @Composable

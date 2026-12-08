@@ -30,7 +30,10 @@ class StrictIngredientMatcher(
     private val savedLookup: suspend (source: String, name: String) -> ProductData?,
     private val exclusions: () -> List<FoodExclusion>
 ) : IngredientMatcher, SharedResolver {
-    companion object { const val MAX_OPTIONS = 3 }
+    companion object {
+        const val MAX_OPTIONS = 3
+        const val COMPOSITE_NOTE = "Uwaga ! — to gotowe danie złożone z kilku składników, nie pojedynczy produkt:"
+    }
 
     override suspend fun match(p: ParsedIngredient): MatchedLine {
         val idx = index()
@@ -65,11 +68,20 @@ class StrictIngredientMatcher(
     /** Wynik wspólnego rdzenia (import i czat): jedno miejsce na pamięć wyborów, rozpoznawacz, wykluczenia i zapis produktu z katalogu. */
     private sealed class Core {
         data class Remembered(val product: ProductData) : Core()
-        data class Sure(val product: ProductData, val isDefault: Boolean = false) : Core()
-        data class Choose(val options: List<ProductData>) : Core()
+        /** [typicalNote] = proweniencja rekordu „typowy produkt z OFF” (N produktów, rozrzut) — do pokazania przy składniku; null dla zwykłych produktów. */
+        data class Sure(val product: ProductData, val isDefault: Boolean = false, val typicalNote: String? = null) : Core()
+        data class Choose(val options: List<ProductData>, val note: String? = null) : Core()
         data class Excluded(val reason: String) : Core()
         data class Rejected(val name: String) : Core()
         object Unknown : Core()
+    }
+
+    /** Czy fraza prosi o stan przetworzony (nie surowy), a produkt nie ma żadnego stanu albo jest surowy. */
+    private fun cookedStateConflict(phrase: String, product: ProductData): Boolean {
+        val want = com.bioos.domain.products.Qualifiers.stateIn(com.bioos.domain.ingredients.IngredientRecognizer.Doneness.rewrite(phrase)) ?: return false
+        if (want == com.bioos.domain.products.CookState.RAW) return false
+        val have = com.bioos.domain.products.Qualifiers.stateOf(product)
+        return have == null || have == com.bioos.domain.products.CookState.RAW
     }
 
     private suspend fun core(idx: IngredientRecognizer.Index, phrase: String, p: ParsedIngredient?, en: String?): Core {
@@ -81,11 +93,23 @@ class StrictIngredientMatcher(
         return when (val d = decide(idx, p, phrase, en)) {
             is Decision.Sure -> {
                 ExclusionFilter.matchProduct(d.product, ex)?.let { return Core.Excluded("wykluczenie: ${it.term}") }
-                adopt(d.product)?.let { Core.Sure(it, d.isDefault) } ?: Core.Rejected(d.product.name)
+                // STAN Z FRAZY JAKO TWARDY WARUNEK: fraza z jawnym stanem przetworzenia (ugotowane, smażone, na twardo…) nie może dać produktu SUROWEGO/bez stanu po cichu
+                if (cookedStateConflict(phrase, d.product)) return Core.Unknown
+                // złożone danie nie jest dopasowaniem automatycznym ani JEDYNĄ opcją: gdy to jedyny kandydat, wynik to „nieznane” (drabina: internet, szacunek AI z „!”, stan zachowany w nazwie)
+                if (com.bioos.domain.products.CompositeGuard.isComposite(phrase, d.product)) return Core.Unknown
+                adopt(d.product)?.let { Core.Sure(it, d.isDefault, d.product.qualityNote.takeIf { d.product.source == ProductSource.OFF_TYPICAL }) } ?: Core.Rejected(d.product.name)
             }
             is Decision.Choose -> {
-                val options = d.options.filter { ExclusionFilter.matchProduct(it, ex) == null }.take(MAX_OPTIONS).map(::asCandidate)
-                if (options.isEmpty()) Core.Excluded("wszystkie pasujące produkty są wykluczone w profilu") else Core.Choose(options)
+                // złożone danie z bazy społeczności nie jest opcją dla frazy z jednym składnikiem (CompositeGuard); gdy zostały same takie — „nieznane”
+                // złożone dania wolno pokazać jako DODATKOWE opcje (z oznaczeniem, na końcu) tylko obok co najmniej jednego zwykłego kandydata; same złożone = „nieznane”
+                val noComposite = com.bioos.domain.products.CompositeGuard.filter(phrase, d.options)
+                if (noComposite.isEmpty() && d.options.isNotEmpty()) return Core.Unknown
+                val composites = d.options.filter { it !in noComposite }
+                val pool = noComposite + composites
+                val options = pool.filter { ExclusionFilter.matchProduct(it, ex) == null }.take(MAX_OPTIONS).map(::asCandidate)
+                val compositeNote = composites.filter { c -> options.any { it.name == c.name } }.takeIf { it.isNotEmpty() }?.let { COMPOSITE_NOTE + " " + it.joinToString { c -> "„${c.name}”" } + "." }
+                val note = listOfNotNull(d.note, compositeNote).joinToString(" ").ifBlank { null }
+                if (options.isEmpty()) (if (d.options.isNotEmpty() && pool.isEmpty()) Core.Unknown else Core.Excluded("wszystkie pasujące produkty są wykluczone w profilu")) else Core.Choose(options, note)
             }
             Decision.Unknown -> Core.Unknown
         }
@@ -93,9 +117,9 @@ class StrictIngredientMatcher(
 
     /** Ten sam rozstrzygacz dla czatu Kuchni ([SharedResolver]): fraza → produkt (zapisany w bazie), wybór z kandydatów, wykluczenie albo „nieznane”. */
     override suspend fun resolve(phrase: String): SharedResolution = when (val c = core(index(), phrase, null, null)) {
-        is Core.Remembered -> SharedResolution.Sure(c.product)
-        is Core.Sure -> SharedResolution.Sure(c.product, c.isDefault)
-        is Core.Choose -> SharedResolution.Choose(c.options)
+        is Core.Remembered -> SharedResolution.Sure(c.product, note = "twoje domyślne")
+        is Core.Sure -> SharedResolution.Sure(c.product, c.isDefault, c.typicalNote)
+        is Core.Choose -> SharedResolution.Choose(c.options, c.note)
         is Core.Excluded -> SharedResolution.Excluded(c.reason)
         is Core.Rejected -> SharedResolution.Unknown
         Core.Unknown -> SharedResolution.Unknown
@@ -103,10 +127,10 @@ class StrictIngredientMatcher(
 
     private suspend fun single(idx: IngredientRecognizer.Index, p: ParsedIngredient): MatchedLine = when (val c = core(idx, p.name, p, p.originalName)) {
         is Core.Remembered -> matched(p, c.product, remembered = true)
-        is Core.Sure -> matched(p, c.product, remembered = false, isDefault = c.isDefault)
+        is Core.Sure -> matched(p, c.product, remembered = false, isDefault = c.isDefault, typicalNote = c.typicalNote)
         is Core.Excluded -> MatchedLine(p.name, p.grams, null, LineStatus.EXCLUDED, c.reason, optional = p.optional)
         is Core.Rejected -> MatchedLine(p.name, p.grams, null, LineStatus.UNKNOWN, "dane produktu „${c.name}” są niespójne — wybierz inny", optional = p.optional)
-        is Core.Choose -> MatchedLine(p.name, p.grams, null, LineStatus.AMBIGUOUS, "do wyboru — bez domyślnego produktu", c.options, p.optional)
+        is Core.Choose -> MatchedLine(p.name, p.grams, null, LineStatus.AMBIGUOUS, listOfNotNull("do wyboru — bez domyślnego produktu", c.note).joinToString(" "), c.options, p.optional)
         Core.Unknown -> rescue(idx, p) ?: MatchedLine(p.name, p.grams, null, LineStatus.UNKNOWN, "nieznany — wyszukaj produkt albo pomiń składnik", optional = p.optional)
     }
 
@@ -140,19 +164,19 @@ class StrictIngredientMatcher(
         else MatchedLine(label, p.grams, null, LineStatus.AMBIGUOUS, "wybierz JEDNĄ opcję: $label — bez domyślnej; ilość wspólna dla opcji", distinct, p.optional, alternatives = without, phrase = p.name, altGroup = true)
     }
 
-    private fun matched(p: ParsedIngredient, prod: ProductData, remembered: Boolean, isDefault: Boolean = false): MatchedLine {
+    private fun matched(p: ParsedIngredient, prod: ProductData, remembered: Boolean, isDefault: Boolean = false, typicalNote: String? = null): MatchedLine {
         val q = p.qty
         val hasMeasure = p.grams == null && p.pieces == null && q.needsProduct
         val noAmount = p.grams == null && p.pieces == null && !hasMeasure
         val status = if (prod.source == ProductSource.AI_ESTIMATE) LineStatus.AI_ESTIMATE else if (!prod.confirmed) LineStatus.UNCONFIRMED else LineStatus.MATCHED
-        val tag = if (remembered) "zapamiętany wybór" else if (isDefault) "domyślny wybór przyprawy (zwykle czarny/zwykły) !" else null
+        val tag = if (remembered) "twoje domyślne (zmień w razie potrzeby)" else if (isDefault) "domyślny wybór przyprawy (zwykle czarny/zwykły) !" else typicalNote
         fun line(grams: Double?, st: LineStatus, note: String?) = MatchedLine(p.name, grams, prod, st, listOfNotNull(tag, note).joinToString("; ").ifEmpty { null }, optional = p.optional, remembered = remembered)
         return when {
             noAmount -> line(null, LineStatus.NO_AMOUNT, "brak ilości w tekście — uzupełnij gramy (produkt: ${prod.displayName})")
             p.grams != null -> line(p.grams, status, null)
             p.pieces != null -> prod.pieceWeightG?.let { w -> line(w * p.pieces!!, if (status == LineStatus.MATCHED) LineStatus.APPROX else status, "waga sztuki ${"%.0f".format(w)} g z danych produktu") }
                 ?: line(null, LineStatus.NO_AMOUNT, "podano sztuki, a nie znam wagi sztuki — wpisz gramy")
-            else -> QuantityResolver.grams(q, prod)?.let { r -> line(r.grams, if (r.warn && status == LineStatus.MATCHED) LineStatus.APPROX else status, r.note) }
+            else -> QuantityResolver.grams(q, prod, p.text ?: p.sourceFragment ?: p.name)?.let { r -> line(r.grams, if (r.warn && status == LineStatus.MATCHED) LineStatus.APPROX else status, r.note) }
                 ?: line(null, LineStatus.NO_AMOUNT, "nie znam gęstości produktu — wpisz gramy")
         }
     }

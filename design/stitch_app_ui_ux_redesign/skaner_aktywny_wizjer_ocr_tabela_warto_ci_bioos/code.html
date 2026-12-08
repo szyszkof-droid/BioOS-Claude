@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="pl"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_stack" name="shell-type"/><style>@layer base{html,body{width:100vw;margin:0;padding:0;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet"/><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "tertiary-container": "#edb245", "secondary-fixed-dim": "#a5c8ff", "primary-container": "#3fd2a9", "tertiary-fixed": "#ffdeab", "tertiary-fixed-dim": "#f9bc4e", "on-tertiary": "#422c00", "on-tertiary-fixed": "#271900", "on-error-container": "#ffdad6", "background": "#10141a", "inverse-primary": "#006c53", "on-secondary-fixed-variant": "#004785", "surface-dim": "#10141a", "surface": "#10141a", "outline": "#86948d", "surface-container-low": "#181c22", "on-primary-container": "#005642", "on-surface-variant": "#bbcac2", "error": "#ffb4ab", "primary-fixed": "#6ffacf", "tertiary": "#ffd185", "on-secondary": "#00315e", "on-primary-fixed": "#002117", "secondary-fixed": "#d4e3ff", "on-background": "#dfe2eb", "surface-tint": "#4eddb3", "surface-container-highest": "#31353c", "on-error": "#690005", "surface-container-high": "#262a31", "on-secondary-fixed": "#001c3a", "surface-variant": "#31353c", "on-tertiary-container": "#654600", "outline-variant": "#3c4a44", "surface-bright": "#353940", "secondary": "#a5c8ff", "on-surface": "#dfe2eb", "on-tertiary-fixed-variant": "#5f4100", "on-secondary-container": "#aaccff", "primary-fixed-dim": "#4eddb3", "surface-container": "#1c2026", "on-primary-fixed-variant": "#00513e", "error-container": "#93000a", "inverse-surface": "#dfe2eb", "on-primary": "#00382a", "surface-container-lowest": "#0a0e14", "primary": "#62efc4", "inverse-on-surface": "#2d3137", "secondary-container": "#03569c" }, "borderRadius": { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, "spacing": { "space-lg": "1rem", "space-sm": "0.5rem", "margin": "1.25rem", "gutter": "0.75rem", "space-xs": "0.25rem", "space-md": "0.75rem", "space-xl": "1.25rem" }, "fontFamily": { "headline-lg": ["Inter"], "body-lg": ["Inter"], "metric-lg": ["Inter"], "metric-display": ["Inter"], "label-md": ["Inter"], "label-lg": ["Inter"], "headline-sm": ["Inter"], "label-sm": ["Inter"], "body-md": ["Inter"], "headline-md": ["Inter"], "metric-md": ["Inter"], "headline-lg-mobile": ["Inter"] }, "fontSize": { "headline-lg": ["32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "body-lg": ["15px", { "lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "400" }], "metric-lg": ["28px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "metric-display": ["40px", { "lineHeight": "44px", "letterSpacing": "-0.03em", "fontWeight": "700" }], "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }], "label-lg": ["14px", { "lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "600" }], "headline-sm": ["16px", { "lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "600" }], "label-sm": ["10px", { "lineHeight": "12px", "letterSpacing": "0.04em", "fontWeight": "600" }], "body-md": ["13px", { "lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400" }], "headline-md": ["20px", { "lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "metric-md": ["20px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "headline-lg-mobile": ["26px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700" }] } } } }</script></head><body class="bg-surface font-body-md text-body-md text-on-surface antialiased flex flex-col min-h-screen"><header class="fixed top-0 w-full z-50 pt-safe bg-surface-container-lowest/90 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.45)]"><div class="h-28 px-margin flex flex-col justify-between py-space-sm"><div class="flex items-center justify-between w-full h-12"><button aria-label="Zamknij" class="w-12 h-12 flex items-center justify-center rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container active:bg-surface-container-high transition-colors" onclick="history.back()" type="button"><span class="material-symbols-outlined text-[24px]">close</span></button><h1 class="font-headline-sm text-headline-sm text-on-surface tracking-tight truncate max-w-[200px]">Skaner Etykiety I Ocr</h1><div class="flex items-center gap-space-xs"><button aria-label="Latarka" class="w-12 h-12 flex items-center justify-center rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container active:bg-surface-container-high transition-colors" type="button"><span class="material-symbols-outlined text-[22px]">flash_on</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div><div class="flex items-center justify-center w-full pb-space-xs"><div class="flex items-center p-space-xs bg-surface-container rounded-full max-w-xs w-full"><button class="flex-1 py-1.5 px-space-md text-center rounded-full bg-primary text-on-primary font-label-md text-label-md transition-colors" type="button">Kod kreskowy (EAN)</button><button class="flex-1 py-1.5 px-space-md text-center rounded-full text-on-surface-variant hover:text-on-surface font-label-md text-label-md transition-colors" type="button">Tabela OCR</button></div></div></div></header><main class="flex flex-col relative w-full pt-28 bg-surface min-h-screen"><div class="flex flex-col w-full relative select-none pb-space-xl">
+<!-- HUD / STAN WIZJERA KAMERY -->
+<div class="px-margin pt-space-xs pb-space-sm flex flex-col gap-space-xs">
+<!-- Przełącznik segmentowy trybu skanowania (aktualizacja stanu na Tabela OCR) -->
+<div class="flex items-center justify-between gap-space-xs bg-surface-container rounded-full p-space-xs max-w-sm mx-auto w-full">
+<button class="flex-1 py-1.5 px-space-md text-center rounded-full text-on-surface-variant hover:text-on-surface font-label-md text-label-md transition-colors" type="button">
+        Kod kreskowy (EAN)
+      </button>
+<button class="flex-1 py-1.5 px-space-md text-center rounded-full bg-primary text-on-primary font-label-md text-label-md shadow-sm transition-colors flex items-center justify-center gap-1" type="button">
+<span class="material-symbols-outlined text-[16px]">document_scanner</span>
+        Tabela OCR
+      </button>
+</div>
+<!-- Status aparatury ML Kit & Sensory -->
+<div class="flex items-center justify-between mt-space-xs">
+<div class="flex items-center gap-space-xs">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-container-low text-primary font-label-sm text-label-sm uppercase tracking-wider">
+<span class="w-1.5 h-1.5 rounded-full bg-primary animate-pulse"></span>
+          Oświetlenie: Dobre
+        </span>
+<span class="inline-flex items-center px-2 py-1 rounded-full bg-surface-container-low text-on-surface-variant font-label-sm text-label-sm">
+          ML Kit v2.8
+        </span>
+</div>
+<div class="flex items-center gap-1.5">
+<!-- Przełącznik Zoom -->
+<div class="flex items-center bg-surface-container-low rounded-full p-0.5">
+<button class="px-2 py-0.5 rounded-full text-on-surface font-label-sm text-label-sm bg-surface-container-highest" id="zoom-1x" type="button">1x</button>
+<button class="px-2 py-0.5 rounded-full text-on-surface-variant font-label-sm text-label-sm hover:text-on-surface" id="zoom-2x" type="button">2x</button>
+</div>
+<!-- Sygnalizator latarki -->
+<div class="w-7 h-7 rounded-full bg-primary/20 text-primary flex items-center justify-center">
+<span class="material-symbols-outlined text-[16px]">flash_on</span>
+</div>
+</div>
+</div>
+</div>
+<!-- WIZJER KAMERY Z ROZPOZNANYMI WIERSZAMI (BOUNDING BOXES) -->
+<div class="px-margin my-space-xs">
+<div class="relative w-full aspect-[4/3] rounded-xl overflow-hidden bg-surface-container-lowest shadow-2xl flex items-center justify-center">
+<!-- Obraz z kamery na żywo: podgląd makro etykiety spożywczej -->
+<div class="absolute inset-0 bg-cover bg-center opacity-70" data-alt="Macro close-up overhead photography of a European dairy product nutritional table label printed on paper carton packaging. Clear dark typography displaying 'Wartość odżywcza w 100g' with numbers. Technical scanning ambiance, cinematic cold directional studio light, deep dark slate textures #0D1117, sharp clean focus on typography." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuC3QZ-PH1MUuExrKe3HYy4k8ykoxMBxycraNiA0Qd0qsn5BttMYa0v5lK9CBIA5uQAbDYnlhltj6_OtDf7ZGE7H6zJheb15K5v16EaFo_gSMH5H32jwqo4gSch4PwoISQ9hpdOYqNo--0CY4BtAj7_WA4DeoyRHjiCCoErKjLedw0fkXobHTlvmjmLO94er2oYyqHKTy0YPO4LRTsbXx9XdIpOUKkcmj-sgHyAylW0')">
+</div>
+<!-- Siatka celownicza i laser skanera -->
+<div class="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_40%,rgba(13,17,23,0.8)_100%)] pointer-events-none"></div>
+<!-- Animowana linia lasera OCR -->
+<div class="absolute left-4 right-4 h-0.5 bg-primary/80 shadow-[0_0_12px_#3FD2A9] animate-[bounce_2.5s_infinite] pointer-events-none"></div>
+<!-- Bounding Box 1: Wartość energetyczna (Sukces) -->
+<div class="absolute top-[18%] left-[8%] right-[8%] p-1.5 rounded-lg bg-primary-container/15 backdrop-blur-[2px] transition-transform active:scale-[0.98]">
+<div class="flex items-center justify-between">
+<span class="inline-flex items-center gap-1 text-[11px] font-semibold text-primary px-1.5 py-0.5 rounded bg-surface-container-lowest/80">
+<span class="material-symbols-outlined text-[13px]">check_circle</span>
+            Wartość energ. 86 kcal / 363 kJ
+          </span>
+<span class="text-[10px] font-mono font-medium text-primary px-1 rounded bg-surface-container-lowest/60">98%</span>
+</div>
+</div>
+<!-- Bounding Box 2: Białko (Sukces, Akcent niebieski) -->
+<div class="absolute top-[35%] left-[8%] right-[8%] p-1.5 rounded-lg bg-secondary-container/20 backdrop-blur-[2px]">
+<div class="flex items-center justify-between">
+<span class="inline-flex items-center gap-1 text-[11px] font-semibold text-secondary px-1.5 py-0.5 rounded bg-surface-container-lowest/80">
+<span class="material-symbols-outlined text-[13px]">check_circle</span>
+            Białko: 19,8 g
+          </span>
+<span class="text-[10px] font-mono font-medium text-secondary px-1 rounded bg-surface-container-lowest/60">99%</span>
+</div>
+</div>
+<!-- Bounding Box 3: Tłuszcz (Sukces) -->
+<div class="absolute top-[52%] left-[8%] right-[8%] p-1.5 rounded-lg bg-primary-container/15 backdrop-blur-[2px]">
+<div class="flex items-center justify-between">
+<span class="inline-flex items-center gap-1 text-[11px] font-semibold text-primary px-1.5 py-0.5 rounded bg-surface-container-lowest/80">
+<span class="material-symbols-outlined text-[13px]">check_circle</span>
+            Tłuszcz: 0,5 g
+          </span>
+<span class="text-[10px] font-mono font-medium text-primary px-1 rounded bg-surface-container-lowest/60">96%</span>
+</div>
+</div>
+<!-- Bounding Box 4: Węglowodany (Ostrzeżenie - niepewność przecinka) -->
+<div class="absolute top-[68%] left-[8%] right-[8%] p-1.5 rounded-lg bg-tertiary-container/25 backdrop-blur-[2px] animate-pulse">
+<div class="flex items-center justify-between">
+<span class="inline-flex items-center gap-1 text-[11px] font-semibold text-tertiary px-1.5 py-0.5 rounded bg-surface-container-lowest/90">
+<span class="material-symbols-outlined text-[13px] text-tertiary font-bold">warning</span>
+            Węglowodany: 3,5 g
+          </span>
+<span class="text-[10px] font-mono font-semibold text-tertiary px-1 rounded bg-surface-container-lowest/80">Sprawdź !</span>
+</div>
+</div>
+<!-- Narzuty narożne wizjera -->
+<div class="absolute top-2 left-2 w-4 h-4 bg-primary/40 rounded-tl pointer-events-none"></div>
+<div class="absolute top-2 right-2 w-4 h-4 bg-primary/40 rounded-tr pointer-events-none"></div>
+<div class="absolute bottom-2 left-2 w-4 h-4 bg-primary/40 rounded-bl pointer-events-none"></div>
+<div class="absolute bottom-2 right-2 w-4 h-4 bg-primary/40 rounded-br pointer-events-none"></div>
+</div>
+</div>
+<!-- PANEL WERYFIKACJI DANYCH PRZED ZAPISEM (BOTTOM SHEET INTEGRATION) -->
+<div class="px-margin flex flex-col gap-space-md mt-space-xs">
+<!-- Karta główna: Rozpoznana tabela -->
+<div class="bg-surface-container-low rounded-xl p-space-md shadow-md flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<div class="flex flex-col">
+<span class="font-headline-sm text-headline-sm text-on-surface">Rozpoznana tabela (w 100 g)</span>
+<span class="font-label-md text-label-md text-on-surface-variant">Źródło: OCR etykiety · 4/4 makro odczytane</span>
+</div>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-container text-primary font-label-sm text-label-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
+          Gotowe do zapisu
+        </span>
+</div>
+<!-- Siatka makroskładników w formacie numerycznym -->
+<div class="grid grid-cols-2 gap-space-sm pt-space-xs">
+<!-- Kalorie -->
+<div class="bg-surface-container rounded-lg p-space-sm flex flex-col justify-between min-h-[72px]">
+<div class="flex items-center justify-between text-on-surface-variant">
+<span class="font-label-md text-label-md">Kalorie</span>
+<span class="material-symbols-outlined text-primary text-[16px]">check</span>
+</div>
+<div class="flex items-baseline gap-1">
+<span class="font-metric-md text-metric-md text-on-surface tabular-nums">86</span>
+<span class="font-label-md text-label-md text-on-surface-variant">kcal</span>
+</div>
+</div>
+<!-- Białko (Niebieski akcent biologiczny) -->
+<div class="bg-surface-container rounded-lg p-space-sm flex flex-col justify-between min-h-[72px]">
+<div class="flex items-center justify-between text-secondary">
+<span class="font-label-md text-label-md font-semibold">Białko</span>
+<span class="material-symbols-outlined text-[16px]">verified</span>
+</div>
+<div class="flex items-baseline gap-1">
+<span class="font-metric-md text-metric-md text-secondary tabular-nums">19,8</span>
+<span class="font-label-md text-label-md text-secondary">g</span>
+</div>
+</div>
+<!-- Tłuszcz -->
+<div class="bg-surface-container rounded-lg p-space-sm flex flex-col justify-between min-h-[72px]">
+<div class="flex items-center justify-between text-on-surface-variant">
+<span class="font-label-md text-label-md">Tłuszcz</span>
+<span class="material-symbols-outlined text-primary text-[16px]">check</span>
+</div>
+<div class="flex items-baseline gap-1">
+<span class="font-metric-md text-metric-md text-on-surface tabular-nums">0,5</span>
+<span class="font-label-md text-label-md text-on-surface-variant">g</span>
+</div>
+</div>
+<!-- Węglowodany (Żółte ostrzeżenie o weryfikacji) -->
+<div class="bg-surface-container rounded-lg p-space-sm flex flex-col justify-between min-h-[72px] relative overflow-hidden">
+<div class="absolute top-0 right-0 left-0 h-1 bg-tertiary"></div>
+<div class="flex items-center justify-between text-tertiary">
+<span class="font-label-md text-label-md font-semibold">Węglowodany</span>
+<span class="material-symbols-outlined text-[18px]">priority_high</span>
+</div>
+<div class="flex items-baseline gap-1">
+<span class="font-metric-md text-metric-md text-tertiary tabular-nums">3,5</span>
+<span class="font-label-md text-label-md text-tertiary">g</span>
+</div>
+</div>
+</div>
+<!-- Komunikat ostrzegawczy z wezwaniem do weryfikacji (STITCH_04) -->
+<div class="p-space-sm rounded-lg bg-surface-container flex items-start gap-space-xs text-on-surface-variant">
+<span class="material-symbols-outlined text-tertiary text-[18px] mt-0.5">info</span>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-tertiary font-semibold">Wymaga uwagi: Węglowodany (3,5 g)</span>
+<span class="font-body-md text-body-md text-on-surface-variant">Przecinek rozpoznany heurystycznie na podstawie kontrastu etykiety. Dotknij, aby poprawić.</span>
+</div>
+</div>
+<!-- Wybór porcji / Mnożnik gramatury -->
+<div class="flex flex-col gap-1.5 pt-space-xs">
+<span class="font-label-md text-label-md text-on-surface-variant">Wybierz porcję do zalogowania:</span>
+<div class="flex items-center gap-space-xs overflow-x-auto pb-1" id="portion-selector">
+<button class="portion-btn h-9 px-3 rounded-full bg-surface-container hover:bg-surface-container-high text-on-surface font-label-md text-label-md whitespace-nowrap transition-colors" type="button">
+            100 g
+          </button>
+<button class="portion-btn h-9 px-3 rounded-full bg-surface-container hover:bg-surface-container-high text-on-surface font-label-md text-label-md whitespace-nowrap transition-colors" type="button">
+            200 g
+          </button>
+<button class="portion-btn active-portion h-9 px-3.5 rounded-full bg-primary-container text-on-primary-container font-label-md text-label-md font-semibold whitespace-nowrap shadow-sm" type="button">
+            250 g (opakowanie)
+          </button>
+<button class="portion-btn h-9 px-3 rounded-full bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface font-label-md text-label-md whitespace-nowrap transition-colors" type="button">
+            Inna...
+          </button>
+</div>
+</div>
+</div>
+<!-- STREFA KCIUKA (THUMB ZONE CTA) -->
+<div class="flex flex-col gap-space-sm pt-space-xs">
+<!-- Główny przycisk akcji: BioButton Primary 64px -->
+<button class="w-full h-16 rounded-xl bg-primary hover:bg-primary-container active:scale-[0.99] text-on-primary font-headline-sm text-headline-sm flex items-center justify-center gap-2 shadow-lg transition-all duration-150" id="submit-log-btn" type="button">
+<span class="material-symbols-outlined text-[24px]">check</span>
+<span>Zatwierdź i dodaj (215 kcal)</span>
+</button>
+<!-- Przyciski pomocnicze strefy kciuka (52px wysokości, touch targets ≥ 48px) -->
+<div class="grid grid-cols-2 gap-space-sm">
+<button class="h-[52px] rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface font-label-lg text-label-lg flex items-center justify-center gap-2 transition-colors" type="button">
+<span class="material-symbols-outlined text-[20px] text-on-surface-variant">edit</span>
+<span>Popraw ręcznie</span>
+</button>
+<button class="h-[52px] rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface font-label-lg text-label-lg flex items-center justify-center gap-2 transition-colors" type="button">
+<span class="material-symbols-outlined text-[20px] text-on-surface-variant">refresh</span>
+<span>Zrób ponownie</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<script>
+  (function() {
+    // Interakcja przełączania porcji w dolnym formularzu
+    const portionButtons = document.querySelectorAll('.portion-btn');
+    const submitBtnSpan = document.querySelector('#submit-log-btn span:last-child');
+
+    const calorieLookup = {
+      '100 g': '86 kcal',
+      '200 g': '172 kcal',
+      '250 g (opakowanie)': '215 kcal',
+      'Inna...': 'Kalkulator'
+    };
+
+    portionButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        portionButtons.forEach(b => {
+          b.className = 'portion-btn h-9 px-3 rounded-full bg-surface-container hover:bg-surface-container-high text-on-surface font-label-md text-label-md whitespace-nowrap transition-colors';
+        });
+        btn.className = 'portion-btn active-portion h-9 px-3.5 rounded-full bg-primary-container text-on-primary-container font-label-md text-label-md font-semibold whitespace-nowrap shadow-sm';
+        
+        const label = btn.textContent.trim();
+        if (calorieLookup[label]) {
+          if (label === 'Inna...') {
+            submitBtnSpan.textContent = 'Wprowadź gramaturę';
+          } else {
+            submitBtnSpan.textContent = `Zatwierdź i dodaj (${calorieLookup[label]})`;
+          }
+        }
+      });
+    });
+
+    // Kontrola Zoom 1x / 2x
+    const zoom1x = document.getElementById('zoom-1x');
+    const zoom2x = document.getElementById('zoom-2x');
+
+    if (zoom1x && zoom2x) {
+      zoom1x.addEventListener('click', () => {
+        zoom1x.className = 'px-2 py-0.5 rounded-full text-on-surface font-label-sm text-label-sm bg-surface-container-highest';
+        zoom2x.className = 'px-2 py-0.5 rounded-full text-on-surface-variant font-label-sm text-label-sm hover:text-on-surface';
+      });
+
+      zoom2x.addEventListener('click', () => {
+        zoom2x.className = 'px-2 py-0.5 rounded-full text-on-surface font-label-sm text-label-sm bg-surface-container-highest';
+        zoom1x.className = 'px-2 py-0.5 rounded-full text-on-surface-variant font-label-sm text-label-sm hover:text-on-surface';
+      });
+    }
+  })();
+</script></main></body></html>

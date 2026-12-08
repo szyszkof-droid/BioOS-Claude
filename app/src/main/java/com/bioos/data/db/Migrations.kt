@@ -215,6 +215,30 @@ object Migrations {
         }
     }
 
+    val MIG_33_34 = object : Migration(33, 34) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            MigrationSql.V33_TO_V34.forEach { db.execSQL(it) }
+        }
+    }
+
+    val MIG_34_35 = object : Migration(34, 35) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            MigrationSql.V34_TO_V35.forEach { db.execSQL(it) }
+        }
+    }
+
+    val MIG_35_36 = object : Migration(35, 36) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            MigrationSql.V35_TO_V36.forEach { db.execSQL(it) }
+        }
+    }
+
+    val MIG_36_37 = object : Migration(36, 37) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            MigrationSql.V36_TO_V37.forEach { db.execSQL(it) }
+        }
+    }
+
     // Starsze wersje (3..6) migrują do 7, a dalej łańcuchem 7→8→…→29 (Room składa ścieżkę sam).
-    val ALL: Array<Migration> = arrayOf(MIG_3_7, MIG_4_7, MIG_5_7, MIG_6_7, MIG_7_8, MIG_8_9, MIG_9_10, MIG_10_11, MIG_11_12, MIG_12_13, MIG_13_14, MIG_14_15, MIG_15_16, MIG_16_17, MIG_17_18, MIG_18_19, MIG_19_20, MIG_20_21, MIG_21_22, MIG_22_23, MIG_23_24, MIG_24_25, MIG_25_26, MIG_26_27, MIG_27_28, MIG_28_29, MIG_29_30, MIG_30_31, MIG_31_32, MIG_32_33)
+    val ALL: Array<Migration> = arrayOf(MIG_3_7, MIG_4_7, MIG_5_7, MIG_6_7, MIG_7_8, MIG_8_9, MIG_9_10, MIG_10_11, MIG_11_12, MIG_12_13, MIG_13_14, MIG_14_15, MIG_15_16, MIG_16_17, MIG_17_18, MIG_18_19, MIG_19_20, MIG_20_21, MIG_21_22, MIG_22_23, MIG_23_24, MIG_24_25, MIG_25_26, MIG_26_27, MIG_27_28, MIG_28_29, MIG_29_30, MIG_30_31, MIG_31_32, MIG_32_33, MIG_33_34, MIG_34_35, MIG_35_36, MIG_36_37)
 }

@@ -70,7 +70,8 @@ class KitchenToolExecutorTest {
         assertEquals(110.0, e.drafts.draft.ingredients.single().grams, 1e-9) // 2 × 55 g liczy kod
         val again = e.executor.execute(ToolCall.AddIngredient("jajko", Quantity(pieces = 1.0)))
         assertTrue(again is ToolResult.Ok) // nie pyta drugi raz
-        assertEquals(165.0, e.drafts.draft.ingredients.single().grams, 1e-9)
+        // decyzja 98: ta sama pozycja dodana drugi raz to NOWA pozycja (nie suma 165 g); zmiana ilości tylko jawną korektą
+        assertEquals(listOf(110.0, 55.0), e.drafts.draft.ingredients.map { it.grams })
     }
 
     @Test fun `zla waga sztuki i zla ilosc to odrzucenia`() = runBlocking {
@@ -181,6 +182,17 @@ class KitchenToolExecutorTest {
         assertEquals(1, e.writer.meals.size)
     }
 
+    @Test fun `ten sam szkic mozna zapisac jako inny posilek, ale nie drugi raz jako ten sam`() = runBlocking {
+        val e = withDraft()
+        val first = e.executor.execute(ToolCall.SaveMeal(MealType.DINNER, null, null)) as ToolResult.NeedsConfirmation
+        assertTrue(e.executor.confirm(first.pending) is ToolResult.Committed)
+        assertTrue(e.executor.execute(ToolCall.SaveMeal(MealType.DINNER, null, null)) is ToolResult.Rejected) // ten sam typ: blokada
+        val second = e.executor.execute(ToolCall.SaveMeal(MealType.SNACK, null, null))                    // inny typ (np. kolacja po obiedzie): wolno
+        assertTrue(second.toString(), second is ToolResult.NeedsConfirmation)
+        assertTrue(e.executor.confirm((second as ToolResult.NeedsConfirmation).pending) is ToolResult.Committed)
+        assertEquals(listOf(MealType.DINNER, MealType.SNACK), e.writer.meals.map { it.type })
+    }
+
     @Test fun `porcje - zjadlem 2 z 4 liczy gramy z wagi dania`() = runBlocking {
         val e = withDraft()
         val ask = e.executor.execute(ToolCall.SaveMeal(MealType.DINNER, null, 2.0)) as ToolResult.NeedsConfirmation
@@ -278,7 +290,8 @@ class KitchenToolExecutorTest {
         saveLunch(e)
         val st = e.executor.savedMealState()!!
         assertEquals(MealType.LUNCH, st.info.mealType); assertTrue(st.matchesDraft)
-        val again = e.executor.execute(ToolCall.SaveMeal(MealType.DINNER, null, null)) as ToolResult.Rejected
+        // blokada dotyczy tego samego typu posiłku; inny typ (obiad → kolacja) jest dozwolony (zgłoszenie z telefonu 2026-11-23)
+        val again = e.executor.execute(ToolCall.SaveMeal(MealType.LUNCH, null, null)) as ToolResult.Rejected
         assertTrue(again.message, "już zapisany" in again.message)
         assertEquals(1, e.writer.meals.size)
     }

@@ -1,0 +1,6 @@
+# Uzupełnienie katalogu startowego. Nazwa handlowa i sprzedaż w Polsce zweryfikowane po EAN. Wartości na 100 g z Open Food Facts (ODbL).
+# https://world.openfoodfacts.org/product/5900820000257 https://mlekpol.com.pl/index.php/produkt/maslo-extra-laciate-2/
+# https://world.openfoodfacts.org/product/5060045050311 https://sklep.kuchnieswiata.com.pl/product-pol-3679-Toxic-Waste-Green-Sour-Candy-kwasne-cukierki-42g-Candy-Dynamics.html
+code	product_name	brands	countries_tags	energy-kcal_100g	proteins_100g	fat_100g	carbohydrates_100g	fiber_100g	sugars_100g	salt_100g	sodium_100g
+5900820000257	Masło extra Łaciate	Łaciate	en:poland	753	0.6	83	0.8		0.8	0	0
+5060045050311	Toxic Waste Green Sour Candy	Candy Dynamics	en:poland	359	0	0	82.4	0	64.6		

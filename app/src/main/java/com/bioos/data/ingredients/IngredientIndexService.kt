@@ -19,7 +19,11 @@ sealed class IndexState {
 }
 
 /** Wejście indeksu: produkty, grupy „do wyboru”, jawne wpisy domyślne (przyprawy) i identyfikatory przypraw. */
-data class IndexInputs(val products: List<ProductData>, val groups: Map<String, List<Long>>, val defaults: Map<String, Long> = emptyMap(), val spiceIds: Set<Long> = emptySet())
+data class IndexInputs(
+    val products: List<ProductData>, val groups: Map<String, List<Long>>, val defaults: Map<String, Long> = emptyMap(), val spiceIds: Set<Long> = emptySet(),
+    /** Rekordy „typowy produkt z OFF” (asset `typical_off.tsv`): osobna warstwa decyzji, poza indeksem nazw. */
+    val typical: com.bioos.domain.ingredients.TypicalSet = com.bioos.domain.ingredients.TypicalSet.EMPTY
+)
 
 /** Wynik budowy: [fromCache] = indeks złożony z wstępnie policzonych norm (szybko); [loadMs] = czas wczytania cache, [buildMs] = czas pełnego budowania (0 przy trafieniu cache). */
 data class IndexBuildStats(val products: Int, val fromCache: Boolean, val totalMs: Long, val loadMs: Long, val buildMs: Long, val cacheBytes: Long)
@@ -61,7 +65,7 @@ class IngredientIndexService(
             val cached = if (cacheFile.exists()) runCatching { cacheFile.bufferedReader(Charsets.UTF_8).use { IndexCacheFormat.read(it, version) } }.getOrNull() else null
             log("indeks etap: cache ${if (cached != null) "odczytany (${cached.size})" else "MISS (brak/klucz/uszkodzony)"} ${ms(tRead)} ms; wersja=$version")
             val tIdx = nowNanos()
-            val index = rec.index(products, groups, cached, inputs.defaults, inputs.spiceIds)
+            val index = rec.index(products, groups, cached, inputs.defaults, inputs.spiceIds, inputs.typical)
             log("indeks etap: struktury ${ms(tIdx)} ms")
             val loadMs = (nowNanos() - tLoad0) / 1_000_000
             val hit = cached != null && products.all { IndexCacheFormat.key(it) in cached }

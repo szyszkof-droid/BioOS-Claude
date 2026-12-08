@@ -56,24 +56,28 @@ class CodeCallsTest {
         assertTrue(c.state.value.evaluation!!.calculation!!.totals.macros.kcal > 0.0)
     }
 
-    @Test fun `alternatywa w czacie - model tylko pyta, kod dodaje pierwsza alternatywe z Zamien na`() = runBlocking {
+    @Test fun `alternatywa w czacie - lub to pytanie ktory, oba warianty do wyboru, nic nie jest wybrane po cichu (decyzja 2026-11-25)`() = runBlocking {
         val f = Fixture(); val c = f.controller()
         f.llm.reply(textOnly("Wolisz ryż czy majonez?"))
-        f.llm.reply("Dodano ryż.")
+        f.llm.reply("Wybierz.")
         c.send("50 g ryż lub majonez"); c.join()
+        val q = c.state.value.questions.filterIsInstance<Question.Choose>().single()
+        assertEquals(setOf("Ryż", "Majonez"), q.candidates.map { it.name }.toSet())
         val ev = c.state.value.evaluation!!
-        assertEquals(listOf("Ryż"), ev.lines.map { it.name }); assertEquals(50.0, ev.lines.single().grams, 0.0)
-        val q = c.state.value.questions.filterIsInstance<Question.Alternatives>().single()
-        assertEquals(listOf("Majonez"), q.alternatives.map { it.name })
+        assertTrue("żaden produkt nie jest dodany sam: linia czeka jako do wyboru", ev.lines.none { it.known })
+        assertEquals(50.0, ev.lines.single().grams, 0.0)
     }
 
-    @Test fun `alternatywa - pierwsza rozpoznana w bazach jest domyslna, nieznana nie zostaje w szkicu jako brak`() = runBlocking {
+    @Test fun `alternatywa - gdy tylko jedna czesc jest w bazach, i tak pytanie ktory (bez cichego dodania), nieznana nie jest brakiem`() = runBlocking {
         val f = Fixture(); val c = f.controller()
         f.llm.reply(textOnly("Co dodać?"))
         f.llm.reply("Dodano.")
         c.send("50 g oleju lub ryż"); c.join()                                              // „olej” nie istnieje w bazach testowych, „ryż” tak
         val ev = c.state.value.evaluation!!
-        assertEquals(listOf("Ryż"), ev.lines.map { it.name }); assertTrue(ev.lines.single().known)
+        assertTrue("nic nie dodane po cichu", ev.lines.none { it.known })
+        val q = c.state.value.questions.filterIsInstance<Question.Choose>().single()
+        assertEquals(listOf("Ryż"), q.candidates.map { it.name })
+        assertTrue(q.text, q.text.contains("Nie znaleziono w bazach"))
         assertTrue(c.state.value.missing.isEmpty())
     }
 

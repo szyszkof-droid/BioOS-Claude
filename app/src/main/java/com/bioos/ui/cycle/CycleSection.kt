@@ -1,9 +1,13 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.bioos.ui.cycle
 
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -127,7 +131,7 @@ fun CycleSection(repo: CycleRepository) {
 
             Text("Przypomnienie o spodziewanym początku", style = MaterialTheme.typography.labelLarge)
             SwitchRow("Przypomnienie (opcja)", settings.reminderEnabled) { v -> repo.updateSettings { it.copy(reminderEnabled = v) } }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 CycleParams.DAYS_BEFORE_RANGE.forEach { d ->
                     FilterChip(selected = settings.reminderDaysBefore == d, onClick = { repo.updateSettings { it.copy(reminderDaysBefore = d) } }, label = { Text("$d dni przed") })
                 }
@@ -140,7 +144,7 @@ fun CycleSection(repo: CycleRepository) {
             ReminderTest(context)
 
             Text("Waga w Tygodniowej Korekcie", style = MaterialTheme.typography.labelLarge)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 UncertainWeightPolicy.entries.forEach { p ->
                     FilterChip(selected = settings.weightPolicy == p, onClick = { repo.updateSettings { it.copy(weightPolicy = p) } }, label = { Text(p.label) })
                 }
@@ -189,7 +193,7 @@ private fun EditEntryDialog(p: com.bioos.data.cycle.CyclePeriod, onDismiss: () -
     AlertDialog(
         onDismissRequest = onDismiss, title = { Text("Edytuj wpis") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 DateField(start, { start = it }, "Początek (dd.mm.rrrr)", Modifier.fillMaxWidth())
                 DateField(end, { end = it }, "Koniec (dd.mm.rrrr, opcjonalnie)", Modifier.fillMaxWidth())
             }

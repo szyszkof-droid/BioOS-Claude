@@ -26,14 +26,14 @@ class RecognizerEvalTest {
         UsdaNameMap.rules.map { r -> ProductData(0, r.name, null, null, r.aliases, Nutrients100(1.0, 0.0, 0.0, 0.0), ProductSource.USDA, confirmed = true) }
     }
     private val plBase: List<ProductData> by lazy {
-        val f = File("../tools/out/off_pl_v2.tsv.gz")
+        val f = com.bioos.domain.ingredients.TestPlFile.file()
         if (!f.exists()) emptyList() else {
             val out = ArrayList<ProductData>()
             GZIPInputStream(f.inputStream()).bufferedReader(Charsets.UTF_8).use { OffPlParser.parse(it.lineSequence(), { p: CommunityProduct -> out += p.toProductData() }) }
             out
         }
     }
-    private val usdaFull: List<com.bioos.domain.products.UsdaFood> by lazy { com.bioos.domain.products.UsdaAsset.parse(File("src/main/assets/usda_sr_legacy.tsv").readLines(Charsets.UTF_8).asSequence()) }
+    private val usdaFull: List<com.bioos.domain.products.UsdaFood> by lazy { UsdaTestData.foods }
     private val dict: List<DictEntry> by lazy { IngredientDict.parse(File("src/main/assets/ingredient_dict.tsv").readLines(Charsets.UTF_8).asSequence()) }
     /** Kandydaci jak w aplikacji: pełne USDA (kategorie ogólne) z aliasami ze słownika + polska baza społeczności. */
     private val universe: List<ProductData> by lazy { IngredientDict.catalog(usdaFull, dict, refs = UsdaTestData.refs) + plBase }
@@ -41,7 +41,7 @@ class RecognizerEvalTest {
     private fun recognizer(p: MatchParams = MatchParams()) = IngredientRecognizer(morph, p) { UsdaSourceInfo.description(it)?.let { d -> listOf(d) }.orEmpty() }
     private val indexCache = HashMap<MatchParams, IngredientRecognizer.Index>()
     private val recCache = HashMap<MatchParams, IngredientRecognizer>()
-    private fun index(p: MatchParams): IngredientRecognizer.Index = indexCache.getOrPut(p) { recCache.getOrPut(p) { recognizer(p) }.index(universe, IngredientDict.chooseGroups(dict)) }
+    private fun index(p: MatchParams): IngredientRecognizer.Index = indexCache.getOrPut(p) { recCache.getOrPut(p) { recognizer(p) }.index(universe, IngredientDict.chooseGroups(dict), typical = UsdaTestData.typical) }
 
     private fun allNames(p: ProductData) = " " + PolishText.fold((listOf(p.name) + p.aliases + listOfNotNull(UsdaSourceInfo.description(p))).joinToString(" | ")) + " "
 

@@ -69,7 +69,13 @@ data class LabelReading(
     val pairs: List<PairedRow> = emptyList(),
     val skipped: List<SkippedRow> = emptyList(),
     /** Komunikaty o sekcjach, których nie dało się sparować (niezgodna liczba nazw i wartości). */
-    val pairProblems: List<String> = emptyList()
+    val pairProblems: List<String> = emptyList(),
+    /** Jednostka kolumny „na 100”: „g” albo „ml” (etykiety płynów: „W 100 ml”). */
+    val per100Unit: String = "g",
+    /** Wielkość porcji z nagłówka/tekstu i jej jednostka („15” + „ml”); [portionG] zostaje tylko dla porcji w gramach. */
+    val portionSize: Double? = null,
+    val portionSizeUnit: String? = null,
+    val explicitPortionHeader: Boolean = false
 ) {
     val isEmpty: Boolean get() = per100.isEmpty() && perPortion.isEmpty() && portionG == null && packageG == null && pieceG == null && pairs.isEmpty()
     val hasCore: Boolean get() = LabelField.REQUIRED.all { it in per100 || it in perPortion }
@@ -85,11 +91,18 @@ data class OcrLine(val text: String, val height: Float)
 object LabelTable {
     private const val NUM = """(\d+(?:[.,]\d+)?)"""
     private val VALUE = Regex("""([<>≤]?)\s*$NUM\s*(kcal|kj|mg|mcg|ug|iu|g|ml|%)?""")
-    private val HEADER_100 = Regex("""(?:na|w|per|/)?\s*100\s*(?:g|ml)\b""")
+    private val HEADER_100 = Regex("""(?:na|w|per|/)?\s*100\s*(g|ml)\b""")
+    /** „1 porcja (15 ml)”, „porcja 15 ml” bez przyimka (nagłówek kolumny). */
+    private val HEADER_PORTION_D = Regex("""(?:^|\s)(?:1\s+)?porcj\w*\s*\(?\s*$NUM\s*(g|ml)\b""")
+    private val PORTION_SIZE = Regex("""(?:porcj\w*|portion\w*|serving\w*)[^0-9\n]{0,18}$NUM\s*(g|ml)""")
+    /** Typowe pomyłki OCR w nagłówkach (po złożeniu do małych liter): „l00 ml”, „1OO ml”, „100 mi”. */
+    private fun headerNorm(s: String): String = s
+        .replace(Regex("""\b[1li|][0o][0o]\s*(g|ml|m[1li|])\b"""), "100 $1")
+        .replace(Regex("""(\d)\s*m[1i|]\b"""), "$1 ml")
     private val HEADER_PORTION_A = Regex("""(?:na|w|per)\s+(?:1\s+)?(?:porcj\w*|portion\w*|serving\w*)(?:\s*\(?\s*$NUM\s*(g|ml))?""")
-    private val HEADER_PORTION_C = Regex("""(?:serving size|wielkosc porcji|rozmiar porcji|zalecana porcja dzienna)""")
+    private val HEADER_PORTION_C = Regex("""(?:serving size|amount per dose|wielkosc porcji|rozmiar porcji|zalecana porcja dzienna)""")
     private val SUPPLEMENT_UNITS = Regex("""tablet|capsule|saszet|sachet|kaps|softgel|tabletk|drazet""")
-    private val PORTION_LABEL = Regex("""(?i)(?:serving size|wielko[sś][cć] porcji|rozmiar porcji|porcja|w 1 porcji|na 1 porcj[eę])\s*[:=\-]?\s*(\d+(?:[.,]\d+)?\s*(?:saszetk\w*|sachets?|tabletk\w*|tablets?|kapsu[lł]k\w*|capsules?|softgels?|dra[zż]etk\w*|miark\w*|scoops?)(?:\s*\(([^)]{1,30})\))?)""")
+    private val PORTION_LABEL = Regex("""(?i)(?:serving size|wielko[sś][cć] porcji|rozmiar porcji|porcja|w 1 porcji|na 1 porcj[eę])\s*[:=\-]?\s*(\d+(?:[.,]\d+)?\s*(?:saszetk\w*|sachets?|packets?|tabletk\w*|tablets?|kapsu[lł]k\w*|capsules?|softgels?|dra[zż]etk\w*|miark\w*|scoops?)(?:\s*\(([^)]{1,30})\))?)""")
     private val PORTION_LABEL_BARE = Regex("""(?i)\b(\d+(?:[.,]\d+)?\s*(?:saszetk\w*|sachets?)(?:\s*\(([^)]{1,30})\))?)""")
     private val SKIP_NOISE = Regex("""netto|porcj|serving|opakowan|100 ?g|100 ?ml|kcal|kj\b|wartosc|nutrition|amount|zawarto|sztuk|waga|masa|gramatura""")
     private val SKIP_LINE = Regex("""^([a-z][a-z .()/-]{2,40}?)\s+([<>]?\d[\d.,]*\s*(?:mg|mcg|ug|g|iu))\b""")
@@ -173,13 +186,17 @@ object LabelTable {
         // kolumny: kolejność znaczników w wierszach nagłówka (bez słów kluczowych wierszy tabeli)
         val seen = ArrayList<LabelColumn>()
         var headerPortionG: Double? = null
-        for (line in lines) {
-            if (rowOf(line) != null) continue
+        var per100Unit: String? = null
+        var headerPortionSize: Double? = null; var headerPortionUnit: String? = null
+        for (rawLine in lines) {
+            if (rowOf(rawLine) != null) continue
+            val line = headerNorm(rawLine)
             val marks = ArrayList<Pair<Int, LabelColumn>>()
-            HEADER_100.findAll(line).forEach { marks += it.range.first to LabelColumn.PER_100 }
-            for (re in listOf(HEADER_PORTION_A, HEADER_PORTION_B)) re.findAll(line).forEach { m ->
+            HEADER_100.findAll(line).forEach { marks += it.range.first to LabelColumn.PER_100; if (per100Unit == null) per100Unit = it.groupValues[1] }
+            for (re in listOf(HEADER_PORTION_A, HEADER_PORTION_B, HEADER_PORTION_D)) re.findAll(line).forEach { m ->
                 marks += m.range.first to LabelColumn.PER_PORTION
                 if (headerPortionG == null) headerPortionG = number(m, 1)?.takeIf { m.groupValues[2] == "g" }
+                if (headerPortionSize == null) number(m, 1)?.let { headerPortionSize = it; headerPortionUnit = m.groupValues[2].takeIf { u -> u.isNotEmpty() } }
             }
             marks.sortedBy { it.first }.forEach { (_, c) -> if (seen.lastOrNull() != c && c !in seen) seen += c }
         }
@@ -187,9 +204,16 @@ object LabelTable {
         // suplementy (tabletki, saszetki) bez nagłówka „na 100 g”: wartości są na porcję
         var portionAssumed = false
         if (seen.isEmpty() && SUPPLEMENT_UNITS.containsMatchIn(t) && !HEADER_100.containsMatchIn(t)) { seen += LabelColumn.PER_PORTION; portionAssumed = true }
+        // brak rozpoznanych nagłówków, ale wiersz energii ma DWIE wartości w kcal (większa, mniejsza): tabela ma dwie kolumny — przyjmujemy [na 100, na porcję] i oznaczamy jako przyjęte (pewność niska)
+        var inferredTwo = false
+        if (seen.isEmpty() || (seen == listOf(LabelColumn.PER_PORTION) && !portionAssumed)) {
+            val kcalRow = lines.firstOrNull { l -> rowOf(l)?.field == LabelField.KCAL }
+            val kk = kcalRow?.let { l -> tokens(l.substring(rowOf(l)!!.keywordEnd.coerceAtMost(l.length))).filter { it.unit == "kcal" } }.orEmpty()
+            if (kk.size >= 2 && kk[0].v > kk[1].v) { seen.clear(); seen += LabelColumn.PER_100; seen += LabelColumn.PER_PORTION; inferredTwo = true }
+        }
         val columns = seen.take(2)
-        val assumed = columns.isEmpty()
-        val cols = if (assumed) listOf(LabelColumn.PER_100) else columns
+        val assumed = columns.isEmpty() || inferredTwo
+        val cols = if (columns.isEmpty()) listOf(LabelColumn.PER_100) else columns
 
         val per100 = LinkedHashMap<LabelField, Double>(); val perPortion = LinkedHashMap<LabelField, Double>()
         fun put(col: LabelColumn, f: LabelField, v: Double) { (if (col == LabelColumn.PER_100) per100 else perPortion).putIfAbsent(f, v) }
@@ -252,9 +276,15 @@ object LabelTable {
         val pieceG = PIECE_G.find(t)?.let { number(it, 1) }
         val plabel = PORTION_LABEL.find(raw)?.groupValues?.get(1)?.trim()?.replace(Regex("""\s+"""), " ") ?: PORTION_LABEL_BARE.find(raw)?.groupValues?.get(1)?.trim()?.replace(Regex("""\s+"""), " ")
         if (portionAssumed && perPortion.isNotEmpty()) warnings += "Brak nagłówka kolumn, ale to tabletki/saszetki — przyjęto, że wartości są na porcję. Sprawdź."
-        if (assumed && (per100.isNotEmpty())) warnings += "Nie znaleziono nagłówka kolumn („na 100 g” / „na porcję”) — przyjęto, że liczby są na 100 g. Sprawdź."
+        if (inferredTwo) warnings += "Nie rozpoznano nagłówków kolumn, ale wiersz energii ma dwie wartości — przyjęto: pierwsza (większa) = na 100, druga = na porcję. Sprawdź."
+        else if (assumed && (per100.isNotEmpty())) warnings += "Nie znaleziono nagłówka kolumn („na 100 g” / „na porcję”) — przyjęto, że liczby są na 100 g. Sprawdź."
         if (cols.contains(LabelColumn.PER_PORTION) && !cols.contains(LabelColumn.PER_100)) warnings += "W tabeli są tylko wartości na porcję — przeliczenie na 100 g wymaga wagi porcji."
-        return LabelReading(per100, perPortion, portionG, packageG, perPack, pieceG, columns, assumed && per100.isNotEmpty(), null, null, warnings.distinct(), plabel, pairs, skipped.distinctBy { it.name.lowercase() }, order.problems)
+        val reading = LabelReading(per100, perPortion, portionG, packageG, perPack, pieceG, columns, assumed && per100.isNotEmpty(), null, null, warnings.distinct(), plabel, pairs, skipped.distinctBy { it.name.lowercase() }, order.problems)
+        val sizeMatch = PORTION_SIZE.find(t)
+        val psize = headerPortionSize ?: sizeMatch?.let { number(it, 1) }
+        val punit = if (headerPortionSize != null) headerPortionUnit else sizeMatch?.groupValues?.get(2)
+        return reading.copy(per100Unit = per100Unit ?: "g", portionSize = psize, portionSizeUnit = punit,
+            explicitPortionHeader = !portionAssumed && LabelColumn.PER_PORTION in columns)
     }
 
     /** Zgadnięcie nazwy produktu z wysokości liter (przód opakowania): najwyższa linia bez cyfr i bez słów tabeli. Tylko propozycja — użytkownik potwierdza. */

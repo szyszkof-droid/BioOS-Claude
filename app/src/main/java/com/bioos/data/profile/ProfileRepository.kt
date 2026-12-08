@@ -120,6 +120,21 @@ class ProfileRepository(
         }
     }
 
+    suspend fun recordMaxHeartRate(bpm: Int): Boolean {
+        require(bpm in ProfileValidation.HR_MAX_RANGE)
+        return withContext(NonCancellable) {
+            mutex.withLock {
+                val saved = source.inTransaction {
+                    val profile = getProfile() ?: return@inTransaction false
+                    upsertProfile(profile.copy(hrMaxBpm = bpm, updatedAtMs = clock()))
+                    true
+                }
+                if (saved) reload("po zapisie HRmax")
+                saved
+            }
+        }
+    }
+
     companion object {
         fun firstError(errors: List<ValidationError>, field: ProfileField): String? =
             errors.firstOrNull { it.field == field }?.message

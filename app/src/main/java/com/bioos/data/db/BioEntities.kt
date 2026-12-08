@@ -97,7 +97,7 @@ data class NutritionLogEntity(
     @ColumnInfo(defaultValue = "'UNKNOWN'") val estimateSource: String = "UNKNOWN",
     /** false = szacunek czeka na potwierdzenie albo poprawkę użytkownika. */
     @ColumnInfo(defaultValue = "1") val estimateConfirmed: Boolean = true,
-    /** Typ posiłku (`MealType.id`: BREAKFAST/LUNCH/DINNER/SNACK); NULL = wpis bez typu (starsze wpisy, szybkie dodanie). */
+    /** Identyfikator z `MealType.id`. NULL oznacza wpis bez typu posiłku. */
     val mealType: String? = null,
     /** true: część wartości mikro/błonnika to brak danych (zapisane 0 ≠ zero). Dotyczy wpisów z silnika dań. */
     @ColumnInfo(defaultValue = "0") val microIncomplete: Boolean = false,
@@ -106,7 +106,12 @@ data class NutritionLogEntity(
     /** v26: klucze mikro (z 15) bez pełnych danych; dla starszych wpisów domyślnie 7 dodatkowych (nie mają tych sum). */
     @ColumnInfo(defaultValue = "'zelazo,wapn,fosfor,b12,wit_c,wit_e,foliany'") val microMissing: String = "zelazo,wapn,fosfor,b12,wit_c,wit_e,foliany",
     /** v26: klucze mikro, w których sumie są szacunki AI. */
-    @ColumnInfo(defaultValue = "''") val microAi: String = ""
+    @ColumnInfo(defaultValue = "''") val microAi: String = "",
+    /**
+     * v35: składniki zjedzonej porcji (`IngredientsJson`: productId, nazwa, gramy) — pozwalają edytować gramaturę i ponownie wybrać produkt bez wpisywania liczb. NULL = wpis bez składników
+     * (ręczny, szacunek AI, wpis sprzed v35): liczb nie da się wtedy przeliczyć, tylko poprawić ręcznie.
+     */
+    val ingredientsJson: String? = null
 )
 
 @Entity(tableName = "saved_dishes")
@@ -503,7 +508,9 @@ data class KitchenDraftEntity(
     val portions: Int?,
     val updatedAtMs: Long,
     /** v29: kroki przepisu (jedna linia = jeden krok). */
-    @ColumnInfo(defaultValue = "''") val steps: String = ""
+    @ColumnInfo(defaultValue = "''") val steps: String = "",
+    /** v37: opcje pozycji „do wyboru” (id produktów i etykiety, `DraftOptionsJson`); pusty = brak. */
+    @ColumnInfo(defaultValue = "''") val optionsJson: String = ""
 )
 
 /**
@@ -565,4 +572,102 @@ data class RecipeEntity(
     val createdAtMs: Long = 0L,
     val updatedAtMs: Long = 0L,
     val legacyDishId: Long? = null
+)
+
+/**
+ * Dzienna migawka celu (Room v34): cel kcal i makro obowiązujące danego dnia, zapisywany przy zmianie dnia i po zmianie celu (ostatnia wartość dnia zostaje).
+ * Bez niej nie da się policzyć „cel spełniony” dla dni z przeszłości (cel zmienia się co 7 dni, a makro nie były zapisywane). Dane zbierane od wersji 34 — wstecz nie odtwarzamy.
+ */
+@Entity(tableName = "daily_goal_snapshot")
+data class DailyGoalSnapshotEntity(
+    @PrimaryKey val dayKey: String,
+    val targetKcal: Int,
+    val proteinG: Int,
+    val fatG: Int,
+    val carbsG: Int,
+    /** ADAPTIVE (cel z adaptacyjnego TDEE) albo FORMULA (wzór). */
+    val mode: String,
+    /** MASS / CUT / MAINTAIN. */
+    val goal: String,
+    /** AUTO albo USER_OVERRIDE (ręczny naddatek/deficyt z ustawień przy trybie wzoru). */
+    val source: String,
+    val updatedAtMs: Long
+)
+
+/** Historia kroków (Room v34): jeden wiersz na dzień; brak wiersza = brak danych (nie 0). [goal] = cel kroków, jeśli ustawiony (dziś brak celu); [approximate] = szacunek „~”. */
+@Entity(tableName = "step_history")
+data class StepDayEntity(
+    @PrimaryKey val dayKey: String,
+    val steps: Int,
+    val goal: Int?,
+    val approximate: Boolean,
+    val updatedAtMs: Long
+)
+
+/**
+ * Dzienne wyniki celów (Room v34): dzień × typ celu (KCAL, PROTEIN, FAT, CARBS, STEPS) → cel, wartość, procent i status
+ * (MET w celu / MET_WITH_NOTE w celu z uwagą / MISSED wpadka / NO_DATA brak danych). Liczone dla dni zakończonych; odznak na razie nie ma.
+ */
+@Entity(tableName = "goal_result", primaryKeys = ["dayKey", "goalType"])
+data class GoalResultEntity(
+    val dayKey: String,
+    val goalType: String,
+    val target: Double?,
+    val actual: Double?,
+    val percent: Int?,
+    val status: String,
+    val note: String,
+    val updatedAtMs: Long
+)
+
+/**
+ * Scalenie zapisu kroków dnia ze zwykłym wierszem: w obrębie dnia kroki tylko rosną (zerowa publikacja po starcie ani spóźniony zapis nie zmniejszą dnia);
+ * cel zostaje, jeśli nowy jest pusty; flaga „~” pochodzi z większej wartości.
+ */
+fun mergeStepDay(old: StepDayEntity?, dayKey: String, steps: Int, goal: Int?, approximate: Boolean, nowMs: Long): StepDayEntity =
+    if (old == null) StepDayEntity(dayKey, steps, goal, approximate, nowMs)
+    else StepDayEntity(dayKey, maxOf(old.steps, steps), goal ?: old.goal, if (steps > old.steps) approximate else old.approximate, nowMs)
+
+/**
+ * Dzienny status zapisów (Room v35; zbieranie danych pod serie/odznaki, bez UI): [weightLogged] = jest wpis wagi z tego dnia, [entriesComplete] = zalogowane >= 1000 kcal
+ * (ta sama reguła co `AdaptiveCalories`/`GoalEvaluator`), [loggedKcal] = suma zalogowanych kcal w chwili zapisu. Brak wiersza = brak jakichkolwiek wpisów tego dnia (NIE „0”).
+ */
+@Entity(tableName = "day_status")
+data class DayStatusEntity(
+    @PrimaryKey val dayKey: String,
+    val weightLogged: Boolean,
+    val entriesComplete: Boolean,
+    val loggedKcal: Int,
+    val updatedAtMs: Long
+)
+
+/**
+ * Lokalny dziennik poprawek (Room v36): zdarzenie = użytkownik zmienił/usunął/pominął przypisanie produktu do frazy (albo „Dodaj jednak” przy niepewnej wypowiedzi z mowy). BEZ dźwięku, danych zdrowotnych i danych cyklu;
+ * tylko fraza kulinarna i identyfikatory produktów. Retencja 12 miesięcy, kasowanie i eksport na żądanie w Ustawieniach, dane nie opuszczają telefonu.
+ * [context]: IMPORT / CHAT / SPEECH / JOURNAL; [originalStatus]: SURE / CHOOSE / UNKNOWN; [chosenKind]: PRODUCT / REMOVED / SKIPPED / ADDED_ANYWAY; [risk]: FAT / DAIRY / STATE / MEASURE / OTHER.
+ */
+@Entity(tableName = "correction_event")
+data class CorrectionEventEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val timestampMs: Long,
+    val context: String,
+    val phraseKey: String,
+    val phrase: String,
+    val originalProductId: Long?,
+    val originalSource: String?,
+    val originalStatus: String,
+    val chosenKind: String,
+    val chosenProductId: Long?,
+    val chosenSource: String?,
+    /** Odwołanie do wybranego produktu (`ProductRefs`) i jego nazwa — do propozycji „zapamiętaj jako domyślne”; null dla usunięcia/pominięcia. */
+    val chosenRef: String?,
+    val chosenName: String?,
+    val risk: String
+)
+
+/** Licznik „Zatwierdź pewne” bez zmian (dzień → liczba zatwierdzonych bez poprawki); zdarzeń w takim przypadku NIE zapisujemy. */
+@Entity(tableName = "correction_counter")
+data class CorrectionCounterEntity(
+    @PrimaryKey val dayKey: String,
+    val confirmedUnchanged: Int
 )

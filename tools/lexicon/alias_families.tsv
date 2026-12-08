@@ -1,0 +1,14 @@
+# Rodziny aliasów (walidator aliasów, reguła użytkownika 2026-11-25): jeśli alias (po złożeniu znaków diakrytycznych) pasuje do wyrażenia z kolumny 1, opis pozycji USDA (angielski, małe litery) MUSI pasować do kolumny 2 i NIE MOŻE pasować do kolumny 3.
+# Cel: nie łączyć RÓŻNYCH produktów jednym aliasem (twaróg ≠ serek śmietankowy, jogurt ≠ kefir, masło ≠ margaryna, mleko ≠ napój roślinny, śmietana ≠ serek śmietankowy).
+# Kolumny (TAB): alias_regex  wymagane_w_opisie  zabronione_w_opisie (opcjonalne)   — wspólny plik dla skryptu tools/build_ingredient_dict.py i testu AliasFamilyTest.
+twarog|twarozek|twarogow	cottage|curd|quark|farmer
+jogurt	yogurt|yoghurt
+kefir	kefir|buttermilk|cultured
+maslank	buttermilk
+(?!.*(orzech|kakao|czosnk|migdal|shea|kokos))^.*(^|[ ])masl[oae]($|[ ])	butter	margarine|peanut|almond|nut butter
+margaryn	margarine
+(?!.*(kokos|migdal|soj|owsian|ryzow|roslinn))^.*(^|[ ])mleko($|[ ])	milk	coconut|almond|soy|oat|rice
+mleko (kokosow|migdalow|sojow|owsian|ryzow|roslinn)	coconut|almond|soy|oat|rice
+napoj (sojow|migdalow|owsian|kokosow|ryzow|roslinn)	soy|almond|oat|coconut|rice
+(?!.*serek)^.*smietan	cream	cream cheese|ice cream|cheese, cream
+serek (smietankow|kremow)|do smarowania	cheese, cream|cream cheese|cheese spread

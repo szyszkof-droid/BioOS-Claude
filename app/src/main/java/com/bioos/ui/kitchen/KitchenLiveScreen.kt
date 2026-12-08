@@ -88,7 +88,15 @@ fun KitchenLiveScreen(app: BioOsApp, navigate: (String) -> Unit) {
     val activity = remember(context) { context.findActivity() }
     var openId by rememberSaveable { mutableStateOf<Long?>(null) }
     val list = remember { KitchenListController(app.kitchenRepository, SharedKitchenPrefs(app)) }
-    BackHandler(enabled = openId != null) { openId = null }
+    val leaveScope = androidx.compose.runtime.rememberCoroutineScope()
+    /** Wyjście z rozmowy do listy: puste rozmowy (bez wiadomości) znikają od razu; rozmowy z treścią zostają. */
+    fun closeConversation() { openId = null; leaveScope.launch { runCatching { list.purgeEmpty(0L) } } }
+    BackHandler(enabled = openId != null) { closeConversation() }
+    // sprzątanie: puste rozmowy starsze niż 24 h (np. po zabiciu aplikacji w trakcie rozmowy) oraz puste przy wyjściu z całej zakładki Kuchnia
+    androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { list.purgeEmpty(24L * 3_600_000L) } }
+    // otwartej rozmowy nie ruszamy przy zniszczeniu ekranu (np. obrót): po przywróceniu nie może wskazywać na usunięty wpis; zniknie po wyjściu do listy albo po 24 h
+    val openNow = androidx.compose.runtime.rememberUpdatedState(openId)
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { app.purgeEmptyKitchenConversations(exceptId = openNow.value) } }
     // „Otwórz w Kuchni” z listy przepisów: otwiera rozmowę powiązaną z przepisem
     androidx.compose.runtime.LaunchedEffect(Unit) {
         app.kitchenOpenRequest.collect { req -> if (req != null) { openId = req; app.kitchenOpenRequest.value = null } }
@@ -112,7 +120,13 @@ fun KitchenLiveScreen(app: BioOsApp, navigate: (String) -> Unit) {
                 }
             )["kitchen_$id", KitchenChatViewModel::class.java]
         }
-        KitchenChatScreen(vm.controller, list, onBack = { openId = null }, navigate = navigate)
+        // produkt ze skanera (plansza poza rozmową → „Użyj w Kuchni”): do szkicu TEJ rozmowy
+        androidx.compose.runtime.LaunchedEffect(id) {
+            app.kitchenPendingAdd.collect { p ->
+                if (p != null && p.conversationId == id) { app.kitchenPendingAdd.value = null; vm.controller.addScannedProduct(p.productName, p.productId, p.grams) }
+            }
+        }
+        KitchenChatScreen(vm.controller, list, onBack = { closeConversation() }, navigate = navigate)
     }
 }
 
@@ -128,7 +142,7 @@ fun KitchenListScreen(list: KitchenListController, onOpen: (Long) -> Unit) {
         AlertDialog(
             onDismissRequest = { toDelete = null },
             title = { Text("Usunąć rozmowę?") },
-            text = { Text("„${c.title}” zniknie razem z transkryptami: wiadomościami, streszczeniem i szkicem dania. Wpisy w dzienniku i zapisane dania zostają.") },
+            text = { Text("„${com.bioos.domain.kitchen.ConversationTitle.display(c.title, c.createdAtMs)}” zniknie razem z transkryptami: wiadomościami, streszczeniem i szkicem dania. Wpisy w dzienniku i zapisane dania zostają.") },
             confirmButton = { TextButton(onClick = { scope.launch { list.delete(c.id) }; toDelete = null }) { Text("Usuń rozmowę") } },
             dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Anuluj") } }
         )
@@ -138,7 +152,8 @@ fun KitchenListScreen(list: KitchenListController, onOpen: (Long) -> Unit) {
         item { Text("Kuchnia", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp)) }
         item {
             Text(
-                "Rozmawiasz pisemnie z asystentem, a on układa szkic dania z Twoich produktów. Wiadomości i lista składników (bez wartości odżywczych) " +
+                if (com.bioos.BuildConfig.BUILD_TYPE == "gpt") "Wpisz lub podyktuj składniki. Kuchnia dobierze produkty z katalogu w telefonie. Ilości możesz uzupełnić w szkicu."
+                else "Rozmawiasz pisemnie z asystentem, a on układa szkic dania z Twoich produktów. Wiadomości i lista składników (bez wartości odżywczych) " +
                     "trafiają do dostawcy AI wybranego w Ustawieniach. Liczby kcal/makro zawsze liczy aplikacja z bazy produktów.",
                 style = MaterialTheme.typography.bodySmall
             )
@@ -151,7 +166,7 @@ fun KitchenListScreen(list: KitchenListController, onOpen: (Long) -> Unit) {
             Card(Modifier.fillMaxWidth().clickable { onOpen(c.id) }) {
                 Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(c.title, style = MaterialTheme.typography.titleMedium)
+                        Text(com.bioos.domain.kitchen.ConversationTitle.display(c.title, c.createdAtMs), style = MaterialTheme.typography.titleMedium)
                         Text(dateFormat.format(Date(c.updatedAtMs)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     IconButton(onClick = { toDelete = c }, modifier = Modifier.heightIn(min = 48.dp)) { Icon(Icons.Default.Delete, contentDescription = "Usuń rozmowę") }

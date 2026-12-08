@@ -14,6 +14,20 @@ class LabelMergeTest {
         LabelReading(per100 = p.toMap(), perPortion = portion, portionG = portionG, name = name, columnsAssumed = assumed)
     private fun photo(i: Int, reading: LabelReading, origin: ReadOrigin = ReadOrigin.LOCAL, code: String? = null) = PhotoReading(i, origin, reading, code)
 
+    @Test fun `nieczytelne wiersze zachowuja jednostke do recznego wpisu`() {
+        val portion = photo(1, LabelTable.parse("Serving Size 1 packet (8 pills)\nAmount Per Dose\nCalories\nTotal Fat"))
+        val blank = photo(2, LabelTable.parse("9\n1g"))
+        val label = LabelMerge.merge(listOf(portion, blank))
+        assertTrue(label.portionMode)
+        assertEquals("1 packet (8 pills)", label.portionLabel)
+        assertTrue(label.values.isEmpty())
+        val perMl = photo(3, LabelTable.parse("w 100 ml\nEnergia"))
+        val mixed = LabelMerge.merge(listOf(portion, perMl))
+        assertFalse(mixed.portionMode)
+        assertTrue(mixed.basisMl)
+        assertFalse(LabelMerge.merge(listOf(photo(1, LabelTable.parse("capsules")))).portionMode)
+    }
+
     @Test fun `pola z roznych zdjec uzupelniaja sie, zgodne odczyty daja wysoka pewnosc`() {
         val m = LabelMerge.merge(listOf(
             photo(1, r(LabelField.KCAL to 394.0, LabelField.PROTEIN to 10.0, LabelField.FAT to 12.0)),

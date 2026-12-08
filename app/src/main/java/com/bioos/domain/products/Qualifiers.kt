@@ -21,7 +21,7 @@ object Qualifiers {
         fun any(vararg prefixes: String) = w.any { t -> prefixes.any { t.startsWith(it) } }
         return when {
             "na twardo" in folded || (w.contains("hard") && w.contains("boiled")) -> CookState.HARD_BOILED
-            any("smaz", "sadzon", "fried") -> CookState.FRIED
+            any("smaz", "usmaz", "sadzon", "fried") -> CookState.FRIED
             // „prażona, sucha” / „dry roasted” (kasza, nasiona) to zwykły produkt handlowy, nie danie pieczone — bez stanu
             any("piecz", "roasted", "baked") && !(w.contains("dry") || any("such")) -> CookState.BAKED
             any("grill", "broiled") -> CookState.GRILLED

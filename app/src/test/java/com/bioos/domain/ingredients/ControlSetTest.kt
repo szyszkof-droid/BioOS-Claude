@@ -24,10 +24,10 @@ class ControlSetTest {
     companion object { const val FROZEN_SHA256 = "061bb2c924080652fa344dab104767e6d5041b7e2dd4d5ea92957878fddc2a52" }
 
     private val morph: PolishMorphology by lazy { File("src/main/assets/lexicon_pl.tsv").inputStream().use { l -> File("src/main/assets/words_pl.txt").inputStream().use { w -> PolishMorphology.fromStreams(l, w) } } }
-    private val usdaFull by lazy { UsdaAsset.parse(File("src/main/assets/usda_sr_legacy.tsv").readLines(Charsets.UTF_8).asSequence()) }
+    private val usdaFull by lazy { UsdaTestData.foods }
     private val dict by lazy { IngredientDict.parse(File("src/main/assets/ingredient_dict.tsv").readLines(Charsets.UTF_8).asSequence()) }
     private val plBase: List<ProductData> by lazy {
-        val f = File("../tools/out/off_pl_v2.tsv.gz")
+        val f = com.bioos.domain.ingredients.TestPlFile.file()
         if (!f.exists()) emptyList() else { val out = ArrayList<ProductData>(); GZIPInputStream(f.inputStream()).bufferedReader(Charsets.UTF_8).use { OffPlParser.parse(it.lineSequence(), { p: CommunityProduct -> out += p.toProductData() }) }; out }
     }
 
@@ -65,7 +65,7 @@ class ControlSetTest {
     @Test fun `pomiar na zbiorze kontrolnym`() {
         assumeTrue("brak bazy PL", plBase.isNotEmpty())
         val rec = IngredientRecognizer(morph)
-        val idx = rec.index(IngredientDict.catalog(usdaFull, dict, refs = UsdaTestData.refs) + plBase, IngredientDict.chooseGroups(dict))
+        val idx = rec.index(IngredientDict.catalog(usdaFull, dict, refs = UsdaTestData.refs) + plBase, IngredientDict.chooseGroups(dict), typical = UsdaTestData.typical)
         class T { var sure = 0; var wrong = 0; var chooseHit = 0; var chooseMiss = 0; var unkOk = 0; var unkMiss = 0; val n get() = sure + chooseHit + chooseMiss + unkOk + unkMiss }
         val by = mapOf("PL" to T(), "EN" to T(), "RAZEM" to T())
         val errors = ArrayList<String>(); val misses = ArrayList<String>()

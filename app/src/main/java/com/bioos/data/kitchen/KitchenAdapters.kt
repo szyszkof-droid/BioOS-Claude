@@ -58,8 +58,24 @@ class RoomProductCatalog(
     private val microFill: com.bioos.data.micro.MicroFillService? = null,
     private val microScope: kotlinx.coroutines.CoroutineScope? = null,
     /** Wspólny rozstrzygacz składników (ten sam co import przepisu); null = tylko dotychczasowa drabina. */
-    private val shared: com.bioos.domain.kitchen.SharedResolver? = null
+    private val shared: com.bioos.domain.kitchen.SharedResolver? = null,
+    /** Użycie produktów (dziennik, poprawki) do kolejności opcji wyboru; null = kolejność źródła. */
+    private val usage: (suspend () -> Map<Long, com.bioos.domain.products.UsageStat>)? = null,
+    /** Fraza → odwołanie do produktu z „Moich domyślnych” (pamięć wyborów); null = brak. */
+    private val defaultRef: ((String) -> String?)? = null
 ) : ProductCatalog {
+    override fun defaultRefFor(phrase: String): String? = defaultRef?.invoke(phrase)
+
+    override suspend fun orderByUsage(candidates: List<ProductData>, phrase: String): List<ProductData> {
+        val stats = runCatching { usage?.invoke() }.getOrNull().orEmpty()
+        if (com.bioos.BuildConfig.BUILD_TYPE == "gpt") {
+            return com.bioos.domain.products.CandidateOrder.order(candidates, stats, null) { "" }
+        }
+        return com.bioos.domain.products.CandidateOrder.order(candidates, stats, defaultRef?.invoke(phrase)) { com.bioos.domain.ingredients.ProductRefs.of(it) }
+    }
+
+    override suspend fun usageForDictation() = usage?.invoke().orEmpty()
+
     override suspend fun resolveShared(phrase: String): com.bioos.domain.kitchen.SharedResolution = shared?.resolve(phrase) ?: com.bioos.domain.kitchen.SharedResolution.Unknown
 
     override fun requestMicroFill(productId: Long) {
@@ -112,7 +128,7 @@ class RoomProductCatalog(
             return if (it is AiConfigException || (it as? com.bioos.core.ai.AiClassifiedException)?.error?.needsSettings == true) AiEstimateOutcome.Off
             else AiEstimateOutcome.Failed("połączenie z AI nie powiodło się")
         }
-        return when (val parsed = com.bioos.domain.products.AiEstimateParser.parse(name, null, raw)) {
+        return when (val parsed = com.bioos.domain.products.AiEstimateParser.parse(com.bioos.domain.products.StatedName.of(name), null, raw)) {
             com.bioos.domain.products.AiEstimateParse.Unknown -> AiEstimateOutcome.Unknown
             is com.bioos.domain.products.AiEstimateParse.Bad -> AiEstimateOutcome.Inconsistent(parsed.reason)
             is com.bioos.domain.products.AiEstimateParse.Ok -> when (val c = com.bioos.domain.products.AiEstimateValidator.validate(parsed.estimate)) {
@@ -203,8 +219,11 @@ class ProviderKitchenLlm(private val bridge: AiBridge, private val config: Confi
         val cfg = config.config.value
         val provider = cfg.aiProvider
         val model = if (task == LlmTask.RECIPE) (recipeModelOverride?.takeIf { it.isNotBlank() } ?: cfg.recipeModelFor(provider)) else cfg.activeModelName()
+        val primaryKey = config.getApiKey(provider)
+        val backupKey = if (provider != AiProvider.GROQ && cfg.groqModel.isNotBlank() && !com.bioos.core.ai.VoiceModels.looksVoice(cfg.groqModel))
+            config.getApiKey(AiProvider.GROQ) else ""
         AiConfigCheck.problem(
-            hasPrimaryKey = config.getApiKey(provider).isNotBlank(), hasBackupKey = config.getApiKey(AiProvider.GROQ).isNotBlank(), modelName = model
+            hasPrimaryKey = primaryKey.isNotBlank(), hasBackupKey = backupKey.isNotBlank(), modelName = model, providerName = provider.displayName
         )?.let { return Result.failure(AiConfigException(it)) }
         val options = if (task == LlmTask.RECIPE) com.bioos.core.ai.TextOptions(
             temperature = RECIPE_TEMPERATURE, jsonSchema = jsonSchema,
@@ -212,7 +231,7 @@ class ProviderKitchenLlm(private val bridge: AiBridge, private val config: Confi
         ) else null
         if (task == LlmTask.RECIPE) BioLog.i("AI/przepis start: dostawca=${provider.name} model=$model duzy_limit=$large wejscie_znakow=${system.length + prompt.length}")
         val job = scope.async {
-            bridge.completeBlocking(provider, model, config.getApiKey(provider), config.getApiKey(AiProvider.GROQ), system, prompt, forceJson = !(system.contains("STRESZCZENIE_ROZMOWY") || system.contains("ODPOWIEDZ_KONCOWA")), options = options)
+            bridge.completeBlocking(provider, model, primaryKey, backupKey, system, prompt, forceJson = !(system.contains("STRESZCZENIE_ROZMOWY") || system.contains("ODPOWIEDZ_KONCOWA")), options = options)
         }
         val res = try { job.await() } catch (e: CancellationException) { job.cancel(); throw e }
         if (task == LlmTask.RECIPE) {
@@ -254,9 +273,10 @@ object KitchenWiring {
         microFill: com.bioos.data.micro.MicroFillService? = null, microScope: CoroutineScope? = null,
         proposalTools: ProposalTools? = null,
         shared: com.bioos.domain.kitchen.SharedResolver? = null,
-        askMode: () -> com.bioos.domain.kitchen.AskMode = { com.bioos.domain.kitchen.AskMode.END }
+        askMode: () -> com.bioos.domain.kitchen.AskMode = { com.bioos.domain.kitchen.AskMode.END },
+        defaultRef: ((String) -> String?)? = null
     ): KitchenBrain {
-        val catalog = RoomProductCatalog(productStore, productRepo, online, community, estimator = llm, microFill = microFill, microScope = microScope, shared = shared)
+        val catalog = RoomProductCatalog(productStore, productRepo, online, community, estimator = llm, microFill = microFill, microScope = microScope, shared = shared, usage = { UsageReader.read(dao) }, defaultRef = defaultRef)
         val writer = ServiceDishWriter(dishService)
         val diary = DaoDiaryReader(dao)
         return KitchenBrain(llm, repo, { id ->

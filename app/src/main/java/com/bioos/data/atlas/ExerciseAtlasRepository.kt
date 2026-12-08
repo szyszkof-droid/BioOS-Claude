@@ -35,6 +35,11 @@ class ExerciseAtlasRepository private constructor(private val appContext: Contex
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
 
+    /** Miniatury listy (osobny, mały cache): ~120 px, wiele pozycji na ekranie. */
+    private val thumbs = object : LruCache<String, Bitmap>(THUMB_CACHE_BYTES) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
+
     suspend fun loadDatabase(): List<FreeDbExerciseEntry> = withContext(Dispatchers.IO) {
         cachedDb?.let { if (it.isNotEmpty()) return@withContext it }
 
@@ -71,7 +76,8 @@ class ExerciseAtlasRepository private constructor(private val appContext: Contex
                     primaryMuscles = o.optJSONArray("primaryMuscles").strings().joinToString(", "),
                     equipment = o.optString("equipment", ""),
                     imagePaths = o.optJSONArray("images").strings(),
-                    instructionsEn = o.optJSONArray("instructions").strings()
+                    instructionsEn = o.optJSONArray("instructions").strings(),
+                    secondaryMuscles = o.optJSONArray("secondaryMuscles").strings()
                 )
             )
         }
@@ -102,6 +108,18 @@ class ExerciseAtlasRepository private constructor(private val appContext: Contex
         BitmapLoadResult(out, failed)
     }
 
+    /**
+     * Miniatura dla listy Atlasu z cache DYSKOWEGO — BEZ pobierania z sieci (lista z kilkudziesięciu pozycji nie może odpalać kilkudziesięciu pobrań):
+     * null, gdy tego zdjęcia nie ma jeszcze na telefonie (pobiera je dopiero otwarcie szczegółów przez [loadBitmaps]). Dekodowanie z downsamplingiem do ok. [sidePx] px.
+     */
+    suspend fun thumbnailIfCached(rel: String, sidePx: Int = 120): Bitmap? = withContext(Dispatchers.IO) {
+        val key = "$rel@$sidePx"
+        thumbs.get(key)?.let { return@withContext it }
+        val file = File(File(appContext.cacheDir, "atlas_imgs"), rel.replace("/", "_"))
+        if (!file.exists() || file.length() < 500L) return@withContext null
+        decodeSampled(file, sidePx)?.also { thumbs.put(key, it) }
+    }
+
     private fun decodeSampled(file: File, maxSidePx: Int): Bitmap? = runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, bounds)
@@ -115,6 +133,7 @@ class ExerciseAtlasRepository private constructor(private val appContext: Contex
         private const val DB_JSON_URL = "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/dist/exercises.json"
         private const val IMG_BASE_URL = "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/"
         private const val MEMORY_CACHE_BYTES = 24 * 1024 * 1024
+        private const val THUMB_CACHE_BYTES = 4 * 1024 * 1024
 
         @Volatile
         private var instance: ExerciseAtlasRepository? = null

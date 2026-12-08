@@ -86,7 +86,7 @@ private const val PREVIEW_RECENT = 3
 /** Lista dań albo przepisów: wyszukiwanie, ulubione, ostatnio użyte, filtry czasu i białka, akcje (porcja do dziennika, edytuj, duplikuj, usuń). Cały ekran jest jedną listą (bez zagnieżdżonego przewijania). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DishLibraryScreen(mode: LibraryMode, deps: DishUiDeps) {
+fun DishLibraryScreen(mode: LibraryMode, deps: DishUiDeps, newUi: Boolean = com.bioos.ui.newui.defaultNewUi()) {
     val scope = rememberCoroutineScope()
     val cards by deps.library.cards().collectAsState(initial = emptyList())
     var nav by remember { mutableStateOf<Nav>(Nav.List) }
@@ -132,6 +132,23 @@ fun DishLibraryScreen(mode: LibraryMode, deps: DishUiDeps) {
     val recent = remember(base) { DishLibrary.recent(base, PREVIEW_RECENT) }
     val opened = remember(base) { DishLibrary.recentlyOpened(base, PREVIEW_RECENT) }
     val filtering = query.isNotBlank() || favoritesOnly || maxMinutes != null || minProtein != null
+    val sec = remember(opened, recent, shown, filtering) { DishLibrary.sections(opened, recent, shown, filtering) }
+
+    if (newUi) {
+        com.bioos.ui.newui.NewDishesList(
+            message = message, onDismissMessage = { message = null }, isEmpty = base.isEmpty(), query = query, onQuery = { query = it }, favoritesOnly = favoritesOnly, onFavorites = { favoritesOnly = !favoritesOnly },
+            maxMinutes = maxMinutes, onMaxMinutes = { maxMinutes = it }, minProtein = minProtein, onMinProtein = { minProtein = it }, sort = sort, onSort = { sort = it },
+            sections = sec, shownCount = shown.size, onNew = { nav = Nav.Form(RecipeFormState.empty(false)) },
+            card = { c ->
+                com.bioos.ui.newui.NewDishCardView(
+                    c, onFavorite = { scope.launch { deps.library.toggleFavorite(c.id) } }, onLog = { toLog = c }, onEdit = { nav = Nav.Form(RecipeFormState.from(c)) },
+                    onDuplicate = { scope.launch { message = (deps.library.duplicate(c.id, cards.map { it.name }) as? LibraryResult.Ok)?.message ?: "Nie udało się zduplikować." } },
+                    onDelete = { toDelete = c }
+                )
+            }
+        )
+        return
+    }
 
     LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Spacer8() }
@@ -164,15 +181,15 @@ fun DishLibraryScreen(mode: LibraryMode, deps: DishUiDeps) {
                 DishSort.entries.forEach { s -> FilterChip(selected = sort == s, onClick = { sort = s }, label = { Text(s.label) }, modifier = Modifier.heightIn(min = 48.dp)) }
             }
         }
-        if (!filtering && opened.isNotEmpty()) {
+        if (sec.opened.isNotEmpty()) {
             item { Text("Ostatnio otwierane", style = MaterialTheme.typography.titleSmall) }
-            items(opened, key = { "o-${it.id}" }) { c -> DishCardView(c, deps, onLog = { toLog = c }, onEdit = { nav = Nav.Form(RecipeFormState.from(c)) }, onDelete = { toDelete = c }, onMessage = { message = it }, names = cards.map { it.name }) }
+            items(sec.opened, key = { "o-${it.id}" }) { c -> DishCardView(c, deps, onLog = { toLog = c }, onEdit = { nav = Nav.Form(RecipeFormState.from(c)) }, onDelete = { toDelete = c }, onMessage = { message = it }, names = cards.map { it.name }) }
         }
-        if (!filtering && recent.isNotEmpty()) {
+        if (sec.recent.isNotEmpty()) {
             item { Text("Ostatnio użyte", style = MaterialTheme.typography.titleSmall) }
-            items(recent, key = { "r-${it.id}" }) { c -> DishCardView(c, deps, onLog = { toLog = c }, onEdit = { nav = Nav.Form(RecipeFormState.from(c)) }, onDelete = { toDelete = c }, onMessage = { message = it }, names = cards.map { it.name }) }
-            item { Text("Wszystkie (${shown.size})", style = MaterialTheme.typography.titleSmall) }
+            items(sec.recent, key = { "r-${it.id}" }) { c -> DishCardView(c, deps, onLog = { toLog = c }, onEdit = { nav = Nav.Form(RecipeFormState.from(c)) }, onDelete = { toDelete = c }, onMessage = { message = it }, names = cards.map { it.name }) }
         }
+        if (sec.hasPreview && sec.rest.isNotEmpty()) item { Text("Pozostałe (${sec.rest.size})", style = MaterialTheme.typography.titleSmall) }
         if (shown.isEmpty()) {
             item {
                 Text(
@@ -182,7 +199,7 @@ fun DishLibraryScreen(mode: LibraryMode, deps: DishUiDeps) {
                 )
             }
         }
-        items(shown, key = { it.id }) { c -> DishCardView(c, deps, onLog = { toLog = c }, onEdit = { nav = Nav.Form(RecipeFormState.from(c)) }, onDelete = { toDelete = c }, onMessage = { message = it }, names = cards.map { it.name }) }
+        items(sec.rest, key = { it.id }) { c -> DishCardView(c, deps, onLog = { toLog = c }, onEdit = { nav = Nav.Form(RecipeFormState.from(c)) }, onDelete = { toDelete = c }, onMessage = { message = it }, names = cards.map { it.name }) }
         item { Spacer8() }
     }
 }
@@ -253,7 +270,7 @@ private fun AddPortionDialog(c: DishCard, onDismiss: () -> Unit, onConfirm: (Por
         onDismissRequest = onDismiss,
         title = { Text("Zjedzone: ${c.name}") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (hasPortions) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(selected = byPortions, onClick = { byPortions = true; amount = "1" }, label = { Text("Porcje") })
                     FilterChip(selected = !byPortions, onClick = { byPortions = false; amount = "" }, label = { Text("Gramy") })

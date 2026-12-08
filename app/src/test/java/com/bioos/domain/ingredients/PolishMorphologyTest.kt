@@ -54,7 +54,7 @@ class PolishMorphologyTest {
     }
 
     @Test fun `pokrycie slownictwa z nazw produktow bazy PL`() {
-        val f = File("../tools/out/off_pl_v2.tsv.gz")
+        val f = com.bioos.domain.ingredients.TestPlFile.file()
         org.junit.Assume.assumeTrue("brak ${f.absolutePath}", f.exists())
         val freq = HashMap<String, Int>()
         GZIPInputStream(f.inputStream()).bufferedReader(Charsets.UTF_8).useLines { ls -> ls.drop(1).forEach { l -> l.split('\t').getOrNull(1)?.let { n -> Regex("[^\\W\\d_]{3,}").findAll(n.lowercase()).forEach { w -> freq.merge(w.value, 1, Int::plus) } } } }

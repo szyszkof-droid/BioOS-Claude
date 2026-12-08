@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="pl"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_stack" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{width:100%;margin:0;padding:0;background-color:#10141a;color:#dfe2eb;}body{overscroll-behavior-y:none;font-family:'Inter',sans-serif;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { colors: { "surface-bright": "#353940", "primary": "#62efc4", "surface": "#10141a", "on-error": "#690005", "on-primary-fixed-variant": "#00513e", "outline-variant": "#3c4a44", "on-primary-fixed": "#002117", "secondary": "#a5c8ff", "secondary-fixed": "#d4e3ff", "background": "#10141a", "on-tertiary-fixed": "#271900", "primary-fixed-dim": "#4eddb3", "on-secondary-fixed-variant": "#004785", "primary-fixed": "#6ffacf", "on-secondary": "#00315e", "surface-container-lowest": "#0a0e14", "on-error-container": "#ffdad6", "tertiary-fixed": "#ffdeab", "on-surface": "#dfe2eb", "inverse-primary": "#006c53", "tertiary-fixed-dim": "#f9bc4e", "on-secondary-fixed": "#001c3a", "on-tertiary": "#422c00", "surface-container": "#1c2026", "on-surface-variant": "#bbcac2", "tertiary-container": "#edb245", "inverse-surface": "#dfe2eb", "surface-container-highest": "#31353c", "error-container": "#93000a", "secondary-fixed-dim": "#a5c8ff", "on-tertiary-fixed-variant": "#5f4100", "primary-container": "#3fd2a9", "surface-container-low": "#181c22", "surface-variant": "#31353c", "tertiary": "#ffd185", "on-secondary-container": "#aaccff", "on-primary-container": "#005642", "surface-container-high": "#262a31", "inverse-on-surface": "#2d3137", "on-tertiary-container": "#654600", "secondary-container": "#03569c", "outline": "#86948d", "error": "#ffb4ab", "surface-tint": "#4eddb3", "on-background": "#dfe2eb", "on-primary": "#00382a", "surface-dim": "#10141a" }, borderRadius: { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, spacing: { "gutter": "0.75rem", "space-xs": "0.25rem", "space-xl": "1.25rem", "space-lg": "1rem", "space-sm": "0.5rem", "margin": "1.25rem", "space-md": "0.75rem" }, fontFamily: { "body-lg": ["Inter"], "headline-md": ["Inter"], "headline-lg": ["Inter"], "body-md": ["Inter"], "headline-sm": ["Inter"], "label-md": ["Inter"], "headline-lg-mobile": ["Inter"], "label-sm": ["Inter"], "metric-md": ["Inter"], "metric-display": ["Inter"], "label-lg": ["Inter"], "metric-lg": ["Inter"] }, fontSize: { "body-lg": ["15px", { "lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "400" }], "headline-md": ["20px", { "lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "headline-lg": ["32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "body-md": ["13px", { "lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400" }], "headline-sm": ["16px", { "lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "600" }], "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }], "headline-lg-mobile": ["26px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "label-sm": ["10px", { "lineHeight": "12px", "letterSpacing": "0.04em", "fontWeight": "600" }], "metric-md": ["20px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "metric-display": ["40px", { "lineHeight": "44px", "letterSpacing": "-0.03em", "fontWeight": "700" }], "label-lg": ["14px", { "lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "600" }], "metric-lg": ["28px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700" }] } } } }</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head><body class="bg-surface min-h-screen text-on-surface font-body-lg text-body-lg antialiased flex flex-col selection:bg-primary-container selection:text-on-primary-container"><header class="fixed top-0 inset-x-0 z-50 bg-surface/85 backdrop-blur-xl pt-safe shadow-[0_1px_8px_rgba(0,0,0,0.45)]"><div class="h-20 px-margin flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm min-w-0"><button aria-label="Wstecz" class="w-12 h-12 flex items-center justify-center rounded-lg text-on-surface hover:text-primary transition-colors active:scale-95" onclick="history.back()" type="button"><span class="material-symbols-outlined text-[24px]">arrow_back</span></button><div class="flex flex-col min-w-0 justify-center"><h1 class="text-headline-sm font-headline-sm text-on-surface truncate tracking-tight">Nowe Ćwiczenie</h1><div class="flex items-center gap-1 mt-0.5"><span class="material-symbols-outlined text-[14px] text-primary">database</span><span class="text-label-sm font-label-sm text-on-surface-variant uppercase tracking-wider truncate">Baza prywatna użytkownika</span></div></div></div><div class="flex items-center gap-space-xs"><button aria-label="Zamknij" class="w-12 h-12 flex items-center justify-center rounded-lg text-on-surface hover:text-error transition-colors active:scale-95" onclick="history.back()" type="button"><span class="material-symbols-outlined text-[22px]">close</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center shrink-0 ml-1"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex-1 flex flex-col relative w-full px-margin pt-20 pb-safe bg-surface"><div class="flex flex-col w-full pb-8 select-none">
+<!-- 1. NAGŁÓWEK KONTROLNY SESJI -->
+<div class="flex flex-col gap-space-xs mb-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
+<span class="text-label-md font-label-md text-on-surface-variant uppercase tracking-wider">Full Body A · Ćwiczenie 5 z 7</span>
+</div>
+<div class="flex items-center gap-space-xs">
+<button aria-label="Podgląd techniki" class="w-10 h-10 flex items-center justify-center rounded-xl bg-surface-container hover:bg-surface-container-high active:scale-95 text-secondary transition-all" type="button">
+<span class="material-symbols-outlined text-[20px]">info</span>
+</button>
+<button aria-label="Pauza treningu" class="w-10 h-10 flex items-center justify-center rounded-xl bg-surface-container hover:bg-surface-container-high active:scale-95 text-tertiary transition-all" type="button">
+<span class="material-symbols-outlined text-[20px]">pause</span>
+</button>
+</div>
+</div>
+<div>
+<h2 class="text-headline-md font-headline-md text-on-surface tracking-tight">Wyciskanie hantli na skosie 30°</h2>
+<div class="flex items-center gap-1.5 mt-0.5">
+<span class="material-symbols-outlined text-[15px] text-primary">lock</span>
+<span class="text-label-sm font-label-sm text-primary font-semibold tracking-wide">Baza prywatna</span>
+<span class="text-label-sm font-label-sm text-outline">•</span>
+<span class="text-label-sm font-label-sm text-on-surface-variant font-medium">Seria 2 z 3</span>
+</div>
+</div>
+<!-- Tagi parametrów ćwiczenia -->
+<div class="flex flex-wrap items-center gap-space-xs mt-1">
+<div class="h-6 px-2.5 rounded-full bg-secondary-container/40 text-on-secondary-container text-label-sm font-label-sm flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">fitness_center</span>
+<span>Hantle (para)</span>
+</div>
+<div class="h-6 px-2.5 rounded-full bg-surface-container text-on-surface-variant text-label-sm font-label-sm flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">file_map_stack</span>
+<span>Tempo 3-1-1-0</span>
+</div>
+<div class="h-6 px-2.5 rounded-full bg-tertiary-container/30 text-tertiary text-label-sm font-label-sm flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">speed</span>
+<span>RPE cel: 8–8.5</span>
+</div>
+</div>
+</div>
+<!-- 2. KARTA AKTUALNEJ SERII (SERIA 2 - W TOKU) -->
+<div class="bg-surface-container-low rounded-xl p-space-md mb-gutter shadow-sm relative overflow-hidden">
+<div class="flex items-center justify-between pb-space-sm mb-space-sm">
+<div class="flex items-center gap-2">
+<span class="w-2.5 h-2.5 rounded-full bg-primary ring-4 ring-primary/20"></span>
+<span class="text-label-lg font-label-lg text-primary tracking-wide uppercase">Seria 2 (Robocza) — W TOKU</span>
+</div>
+<span class="text-label-sm font-label-sm text-on-surface-variant font-medium px-2 py-0.5 rounded bg-surface-container">Docelowo: 8–12 powt.</span>
+</div>
+<!-- Ergonomiczne steppery: Ciężar & Powtórzenia -->
+<div class="flex flex-col gap-space-md">
+<!-- PANEL CIĘŻARU -->
+<div class="bg-surface-container rounded-xl p-space-md">
+<div class="flex items-center justify-between mb-space-xs">
+<span class="text-label-md font-label-md text-on-surface-variant uppercase tracking-wider">Obciążenie robocze</span>
+<span class="text-label-sm font-label-sm text-primary font-medium" id="totalWeightBadge">Łącznie: 45,0 kg (para)</span>
+</div>
+<div class="flex items-center justify-between gap-space-sm">
+<!-- Stepper MINUS -->
+<div class="flex gap-1.5">
+<button aria-label="Odejmij 2.5 kg" class="h-14 w-12 rounded-lg bg-surface-container-high hover:bg-surface-bright active:bg-primary-container active:text-on-primary-container text-on-surface font-label-lg font-semibold text-center flex items-center justify-center transition-all active:scale-95" onclick="adjustWeight(-2.5)" type="button">
+              -2.5
+            </button>
+<button aria-label="Odejmij 1 kg" class="h-14 w-11 rounded-lg bg-surface-container-high hover:bg-surface-bright active:bg-primary-container active:text-on-primary-container text-on-surface font-label-lg font-semibold text-center flex items-center justify-center transition-all active:scale-95" onclick="adjustWeight(-1.0)" type="button">
+              -1
+            </button>
+</div>
+<!-- Główny odczyt -->
+<div class="flex flex-col items-center justify-center flex-1 px-2">
+<div class="flex items-baseline gap-1">
+<span class="font-metric-display text-metric-display text-on-surface tracking-tight font-bold tabular-nums" id="weightDisplay">22,5</span>
+<span class="text-body-md font-body-md text-on-surface-variant">kg</span>
+</div>
+<span class="text-label-sm font-label-sm text-outline">na jeden hantel</span>
+</div>
+<!-- Stepper PLUS -->
+<div class="flex gap-1.5">
+<button aria-label="Dodaj 1 kg" class="h-14 w-11 rounded-lg bg-surface-container-high hover:bg-surface-bright active:bg-primary-container active:text-on-primary-container text-on-surface font-label-lg font-semibold text-center flex items-center justify-center transition-all active:scale-95" onclick="adjustWeight(1.0)" type="button">
+              +1
+            </button>
+<button aria-label="Dodaj 2.5 kg" class="h-14 w-12 rounded-lg bg-surface-container-high hover:bg-surface-bright active:bg-primary-container active:text-on-primary-container text-on-surface font-label-lg font-semibold text-center flex items-center justify-center transition-all active:scale-95" onclick="adjustWeight(2.5)" type="button">
+              +2.5
+            </button>
+</div>
+</div>
+</div>
+<!-- PANEL POWTÓRZEŃ -->
+<div class="bg-surface-container rounded-xl p-space-md">
+<div class="flex items-center justify-between mb-space-xs">
+<span class="text-label-md font-label-md text-on-surface-variant uppercase tracking-wider">Liczba powtórzeń</span>
+<span class="text-label-sm font-label-sm text-secondary font-medium">Zakres: 8–12 powt.</span>
+</div>
+<div class="flex items-center justify-between gap-space-sm">
+<button aria-label="Odejmij 1 powtórzenie" class="h-14 flex-1 rounded-lg bg-surface-container-high hover:bg-surface-bright active:bg-primary-container active:text-on-primary-container text-on-surface flex items-center justify-center transition-all active:scale-95" onclick="adjustReps(-1)" type="button">
+<span class="material-symbols-outlined text-[28px]">remove</span>
+</button>
+<div class="flex flex-col items-center justify-center w-28 px-2">
+<span class="font-metric-display text-metric-display text-primary tracking-tight font-bold tabular-nums" id="repsDisplay">10</span>
+<span class="text-label-sm font-label-sm text-outline">powtórzeń</span>
+</div>
+<button aria-label="Dodaj 1 powtórzenie" class="h-14 flex-1 rounded-lg bg-surface-container-high hover:bg-surface-bright active:bg-primary-container active:text-on-primary-container text-on-surface flex items-center justify-center transition-all active:scale-95" onclick="adjustReps(1)" type="button">
+<span class="material-symbols-outlined text-[28px]">add</span>
+</button>
+</div>
+</div>
+<!-- SELEKTOR RIR / RPE -->
+<div class="pt-1">
+<div class="flex items-center justify-between mb-space-xs">
+<span class="text-label-md font-label-md text-on-surface-variant uppercase tracking-wider">Szacunek RIR (zapas w serii)</span>
+<span class="text-label-sm font-label-sm text-primary font-medium" id="rirHelperText">RPE ~ 9.0</span>
+</div>
+<div class="grid grid-cols-4 gap-1.5" id="rirSelector">
+<button class="rir-btn h-11 px-1 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface text-label-md font-label-md flex flex-col items-center justify-center transition-all active:scale-95" onclick="selectRir(3, this)" type="button">
+<span class="font-bold">RIR 3</span>
+<span class="text-[10px] text-outline">Lekka</span>
+</button>
+<button class="rir-btn h-11 px-1 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface text-label-md font-label-md flex flex-col items-center justify-center transition-all active:scale-95" onclick="selectRir(2, this)" type="button">
+<span class="font-bold">RIR 2</span>
+<span class="text-[10px] text-outline">Solidna</span>
+</button>
+<button class="rir-btn active-rir h-11 px-1 rounded-lg bg-primary-container text-on-primary-container font-semibold text-label-md font-label-md flex flex-col items-center justify-center transition-all active:scale-95 shadow-sm" onclick="selectRir(1, this)" type="button">
+<span class="font-bold">RIR 1</span>
+<span class="text-[10px] text-on-primary-container/80">Zalecany</span>
+</button>
+<button class="rir-btn h-11 px-1 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface text-label-md font-label-md flex flex-col items-center justify-center transition-all active:scale-95" onclick="selectRir(0, this)" type="button">
+<span class="font-bold">RIR 0</span>
+<span class="text-[10px] text-error">Upadek</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- 3. DEDYKOWANY WIDŻET PRZERWY I STOPER -->
+<div class="bg-surface-container-low rounded-xl p-space-md mb-gutter flex items-center justify-between gap-space-md">
+<div class="flex items-center gap-space-md min-w-0">
+<!-- Kółko zegarowe SVG ze wskaźnikiem -->
+<div class="relative w-14 h-14 shrink-0 flex items-center justify-center">
+<svg class="w-full h-full -rotate-90" viewbox="0 0 48 48">
+<circle class="text-surface-container-highest" cx="24" cy="24" fill="none" r="20" stroke="currentColor" stroke-width="4"></circle>
+<circle class="text-primary" cx="24" cy="24" fill="none" r="20" stroke="currentColor" stroke-dasharray="125.6" stroke-dashoffset="31.4" stroke-linecap="round" stroke-width="4"></circle>
+</svg>
+<div class="absolute inset-0 flex flex-col items-center justify-center">
+<span class="text-label-sm font-label-sm font-bold text-on-surface tabular-nums">90s</span>
+</div>
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[16px] text-primary">timer</span>
+<span class="text-label-lg font-label-lg text-on-surface truncate">Odpoczynek po serii</span>
+</div>
+<span class="text-label-sm font-label-sm text-on-surface-variant truncate">Zgodnie z bazą: 90 sekund</span>
+</div>
+</div>
+<!-- Przyciski szybkiego dostosowania timera -->
+<div class="flex items-center gap-1.5 shrink-0">
+<button aria-label="Dodaj 30 sekund przerwy" class="h-10 px-2.5 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface text-label-md font-label-md font-semibold active:scale-95 transition-all" type="button">
+        +30s
+      </button>
+<button aria-label="Pomiń przerwę" class="h-10 w-10 flex items-center justify-center rounded-lg bg-surface-container hover:bg-surface-container-high text-outline hover:text-on-surface active:scale-95 transition-all" type="button">
+<span class="material-symbols-outlined text-[18px]">skip_next</span>
+</button>
+</div>
+</div>
+<!-- 4. HISTORIA SERII W TEJ SESJI -->
+<div class="bg-surface-container-low rounded-xl p-space-md mb-gutter">
+<div class="flex items-center justify-between mb-space-sm">
+<span class="text-label-md font-label-md text-on-surface-variant uppercase tracking-wider">Przebieg serii (3)</span>
+<span class="text-label-sm font-label-sm text-outline">Objętość: 450 kg</span>
+</div>
+<div class="flex flex-col gap-1.5">
+<!-- Seria 1: Zakończona -->
+<div class="flex items-center justify-between p-2.5 rounded-lg bg-surface-container/60">
+<div class="flex items-center gap-2">
+<span class="w-5 h-5 rounded-full bg-primary/20 text-primary flex items-center justify-center text-[11px] font-bold">1</span>
+<span class="text-body-md font-body-md text-on-surface">22,5 kg × 10 powt.</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-label-sm font-label-sm text-primary font-medium">RIR 2</span>
+<span class="text-label-sm font-label-sm text-on-surface-variant">• 90s ✓</span>
+<span class="material-symbols-outlined text-[16px] text-primary">check_circle</span>
+</div>
+</div>
+<!-- Seria 2: Aktywna -->
+<div class="flex items-center justify-between p-2.5 rounded-lg bg-surface-container-high">
+<div class="flex items-center gap-2">
+<span class="w-5 h-5 rounded-full bg-primary text-on-primary flex items-center justify-center text-[11px] font-bold animate-pulse">2</span>
+<span class="text-body-md font-body-md text-on-surface font-semibold">22,5 kg × 10 powt.</span>
+</div>
+<div class="flex items-center gap-1.5">
+<span class="text-label-sm font-label-sm text-primary font-semibold">W trakcie</span>
+<span class="material-symbols-outlined text-[16px] text-primary">hourglass_top</span>
+</div>
+</div>
+<!-- Seria 3: Zaplanowana -->
+<div class="flex items-center justify-between p-2.5 rounded-lg bg-surface-container/30">
+<div class="flex items-center gap-2">
+<span class="w-5 h-5 rounded-full bg-surface-container text-outline flex items-center justify-center text-[11px] font-medium">3</span>
+<span class="text-body-md font-body-md text-outline">Planowane: 22,5 kg × 8–12 powt.</span>
+</div>
+<span class="text-label-sm font-label-sm text-outline">Kolejna</span>
+</div>
+</div>
+</div>
+<!-- 5. WSKAZÓWKA TRENERA & BIOMETRIA LIVE (POLAR H9) -->
+<div class="grid grid-cols-1 gap-gutter mb-space-lg">
+<!-- Wskazówka techniczna autora -->
+<div class="bg-surface-container-low rounded-xl p-space-md flex gap-space-sm items-start">
+<div class="w-8 h-8 rounded-lg bg-secondary-container/40 text-secondary flex items-center justify-center shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-[18px]">psychology</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="text-label-sm font-label-sm text-secondary font-semibold uppercase tracking-wider">Wskazówka autora ćwiczenia</span>
+<p class="text-body-md font-body-md text-on-surface italic mt-0.5 leading-snug">
+          „Łopatki ściągnięte, pauza 1s w dolnym punkcie rozciągnięcia, nie odbijaj od klatki!”
+        </p>
+</div>
+</div>
+<!-- Tętno Polar H9 -->
+<div class="bg-surface-container-low rounded-xl p-space-md flex items-center justify-between">
+<div class="flex items-center gap-space-sm min-w-0">
+<div class="w-8 h-8 rounded-lg bg-error-container/30 text-error flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[18px] animate-pulse">favorite</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="text-label-sm font-label-sm text-on-surface-variant font-medium">Polar H9 Bluetooth</span>
+<span class="text-label-sm font-label-sm text-outline truncate">Strefa 2 / Regeneracja seryjna</span>
+</div>
+</div>
+<div class="flex items-baseline gap-1 shrink-0">
+<span class="font-metric-md text-metric-md text-on-surface font-bold tabular-nums">134</span>
+<span class="text-label-sm font-label-sm text-outline">BPM</span>
+</div>
+</div>
+</div>
+<!-- 6. STREFA KCIUKA (DÓŁ EKRANU) -->
+<div class="flex flex-col gap-2 mt-auto">
+<!-- Główny przycisk rejestracji serii -->
+<button class="w-full h-16 rounded-xl bg-primary-container text-on-primary-container hover:bg-primary active:scale-[0.98] transition-all flex items-center justify-center gap-2 shadow-lg" onclick="completeCurrentSet()" type="button">
+<span class="material-symbols-outlined text-[24px] font-bold">check_circle</span>
+<span class="text-headline-sm font-headline-sm font-bold tracking-tight">Zapisz serię 2 i startuj przerwę (90s)</span>
+</button>
+<!-- Opcjonalny przycisk zarzucenia serii -->
+<button class="w-full h-11 rounded-lg text-outline hover:text-error text-label-md font-label-md font-medium flex items-center justify-center gap-1 transition-colors active:scale-95" type="button">
+<span class="material-symbols-outlined text-[16px]">cancel</span>
+<span>Oznacz jako nieudaną / przerwaną</span>
+</button>
+</div>
+</div>
+<script>
+  let currentWeight = 22.5;
+  let currentReps = 10;
+
+  function updateDisplays() {
+    const weightEl = document.getElementById('weightDisplay');
+    const totalEl = document.getElementById('totalWeightBadge');
+    const repsEl = document.getElementById('repsDisplay');
+
+    if (weightEl) {
+      weightEl.textContent = currentWeight.toLocaleString('pl-PL', { minimumFractionDigits: currentWeight % 1 === 0 ? 0 : 1, maximumFractionDigits: 1 });
+    }
+    if (totalEl) {
+      const total = (currentWeight * 2).toLocaleString('pl-PL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      totalEl.textContent = `Łącznie: ${total} kg (para)`;
+    }
+    if (repsEl) {
+      repsEl.textContent = currentReps;
+    }
+  }
+
+  function adjustWeight(delta) {
+    currentWeight = Math.max(1, +(currentWeight + delta).toFixed(1));
+    updateDisplays();
+  }
+
+  function adjustReps(delta) {
+    currentReps = Math.max(1, currentReps + delta);
+    updateDisplays();
+  }
+
+  function selectRir(value, btn) {
+    document.querySelectorAll('.rir-btn').forEach(b => {
+      b.className = 'rir-btn h-11 px-1 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface text-label-md font-label-md flex flex-col items-center justify-center transition-all active:scale-95';
+      const subtext = b.querySelector('span:last-child');
+      if (subtext) subtext.className = 'text-[10px] text-outline';
+    });
+
+    btn.className = 'rir-btn active-rir h-11 px-1 rounded-lg bg-primary-container text-on-primary-container font-semibold text-label-md font-label-md flex flex-col items-center justify-center transition-all active:scale-95 shadow-sm';
+    const sub = btn.querySelector('span:last-child');
+    if (sub) sub.className = 'text-[10px] text-on-primary-container/80';
+
+    const helper = document.getElementById('rirHelperText');
+    if (helper) {
+      const rpeMap = { 3: 'RPE ~ 7.0', 2: 'RPE ~ 8.0', 1: 'RPE ~ 9.0 (optymalnie)', 0: 'RPE 10.0 (upadek)' };
+      helper.textContent = rpeMap[value] || '';
+    }
+  }
+
+  function completeCurrentSet() {
+    const btn = event.currentTarget;
+    btn.classList.add('scale-95', 'opacity-90');
+    setTimeout(() => {
+      btn.classList.remove('scale-95', 'opacity-90');
+      // feedback dotykowy / wizualny
+    }, 150);
+  }
+</script></main></body></html>

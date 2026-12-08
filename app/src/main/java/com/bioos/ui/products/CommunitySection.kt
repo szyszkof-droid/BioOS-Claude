@@ -1,5 +1,7 @@
 package com.bioos.ui.products
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -79,7 +81,7 @@ fun CommunitySection(service: CommunityImportService) {
             onDismissRequest = { warn = false },
             title = { Text("Pobieranie oficjalnego eksportu — uwaga") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         "Plik ma " + (askSize?.let { "ok. ${formatSize(it)}" } ?: "ok. 1,5 GB") + " i zawiera produkty z CAŁEGO świata. Telefon pobierze go w całości i odfiltruje produkty z Polski — " +
                             "to potrwa od kilkunastu minut do kilku godzin, zużyje dużo baterii i danych. Wymagane Wi-Fi, ładowarka i aplikacja otwarta na pierwszym planie. " +
@@ -107,6 +109,11 @@ fun CommunitySection(service: CommunityImportService) {
                 } ?: "Nie zaimportowano. Asystent używa jej przed internetem, gdy produktu nie ma w Twoich bazach."),
                 style = MaterialTheme.typography.bodySmall
             )
+            if (com.bioos.BuildConfig.BUILD_TYPE == "gpt") {
+                val weekly by service.weeklyStatus.collectAsState()
+                Text("Automatyczna aktualizacja co tydzień w sieci bez limitu danych (np. Wi-Fi).", style = MaterialTheme.typography.bodySmall)
+                weekly?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
             lastResult?.takeIf { state is CommunityImportState.Idle }?.let { Text("Ostatni wynik: $it", style = MaterialTheme.typography.bodySmall) }
             if (count != null && count!! > 0) Text(service.updateExplanation, style = MaterialTheme.typography.labelSmall)
             when (val s = state) {

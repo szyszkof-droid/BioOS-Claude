@@ -154,13 +154,27 @@ class TrainingService(
     }
 
     /** Zamiennik jednym tapnięciem (zapisywany w planie). */
-    suspend fun swapExercise(dayIndex: Int, position: Int): SwapOutcome = withContext(NonCancellable) {
+    suspend fun swapExercise(dayIndex: Int, position: Int): SwapOutcome =
+        applySwap(dayIndex, position, null, null)
+
+    suspend fun swapExercise(dayIndex: Int, position: Int, expectedId: String, replacementId: String): SwapOutcome =
+        applySwap(dayIndex, position, expectedId, replacementId)
+
+    private suspend fun applySwap(dayIndex: Int, position: Int, expectedId: String?, replacementId: String?): SwapOutcome = withContext(NonCancellable) {
         mutex.withLock {
             val stored = (_plan.value as? PlanState.Ready)?.stored ?: return@withLock SwapOutcome.NoAlternative("Brak planu.")
             val profile = profileOrNull() ?: return@withLock SwapOutcome.NoAlternative("Brak profilu.")
-            val newId = PlanEditor.nextAlternative(stored.plan, dayIndex, position, PlanInputs.from(profile))
-                ?: return@withLock SwapOutcome.NoAlternative("Brak zamiennika pasującego do Twojego sprzętu i ograniczeń.")
-            source.updateItemExercise(dayIndex, position, newId)
+            if (expectedId != null && stored.plan.days.getOrNull(dayIndex)?.items?.getOrNull(position)?.exerciseId != expectedId)
+                return@withLock SwapOutcome.NoAlternative("Pozycja planu uległa zmianie.")
+            val options = PlanEditor.alternatives(stored.plan, dayIndex, position, PlanInputs.from(profile))
+            val newId = options.firstOrNull { replacementId == null || it.id == replacementId }?.id
+                ?: return@withLock SwapOutcome.NoAlternative("Brak dostępnego zamiennika dla tej pozycji.")
+            try {
+                source.updateItemExercise(dayIndex, position, newId)
+            } catch (e: android.database.SQLException) {
+                BioLog.e("Zapis zamiennika nie powiódł się", e)
+                return@withLock SwapOutcome.NoAlternative("Nie udało się zapisać zamiany.")
+            }
             reloadPlan()
             SwapOutcome.Swapped(ExerciseCatalog.get(newId)?.namePl ?: newId)
         }

@@ -33,10 +33,52 @@ fun AboutSection(info: BuildInfo = BuildInfo.current()) {
         Text("Commit: ${info.commit}" + if (info.commit.endsWith("+zmiany")) " (build z niezacommitowanymi zmianami)" else "")
         Text("Data budowy: ${info.builtAt}")
         Text("Schemat bazy: v${info.dbVersion}", style = MaterialTheme.typography.bodySmall)
-        Text("Fleksja polska: PoliMorf / Morfologik (BSD 2-clause, © 2016 Marcin Miłkowski). Dane produktów: Open Food Facts (ODbL), USDA FoodData Central.", style = MaterialTheme.typography.bodySmall)
-        Text("Matvaretabellen: The Norwegian Food Composition Table 2026. The Norwegian Food Safety Authority. www.matvaretabellen.no (matvaretabellen.no). Licencja CC BY 4.0, wersja 2026 (pobrane 2026-11-20), https://www.matvaretabellen.no/. Dane mogą zawierać błędy. CIQUAL 2020 (ANSES, Zenodo 10.5281/zenodo.4770202, CC BY 4.0): wartości odżywcze surowców; tekst w MATVARE_NOTICE.txt i CIQUAL_NOTICE.txt.", style = MaterialTheme.typography.bodySmall)
+        DataAttributions()
+        LegacyExportNote()
+        OffAttribution()
         LabelEvalSection()
         RecipeEvalSection()
+    }
+}
+
+@Composable
+internal fun DataAttributions() {
+    Text("Fleksja polska: PoliMorf / Morfologik (BSD 2-clause, © 2016 Marcin Miłkowski). Dane produktów: Open Food Facts (ODbL), USDA FoodData Central.", style = MaterialTheme.typography.bodySmall)
+    Text("Matvaretabellen: The Norwegian Food Composition Table 2026. The Norwegian Food Safety Authority. www.matvaretabellen.no (matvaretabellen.no). Licencja CC BY 4.0, wersja 2026 (pobrane 2026-11-20), https://www.matvaretabellen.no/. Dane mogą zawierać błędy. CIQUAL 2020 (ANSES, Zenodo 10.5281/zenodo.4770202, CC BY 4.0): wartości odżywcze surowców; tekst w MATVARE_NOTICE.txt i CIQUAL_NOTICE.txt.", style = MaterialTheme.typography.bodySmall)
+    Text("USDA FoodData Central (SR Legacy, domena publiczna, CC0 1.0): ${com.bioos.domain.products.UsdaAsset.ATTRIBUTION}.", style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+internal fun LegacyExportNote() {
+    val legacy = androidx.compose.ui.platform.LocalContext.current.let { com.bioos.data.db.LegacyChatExport.result(it) }
+    if (legacy != null) Text("Stary czat (moduł usunięty): wątek (${legacy.first} wiadomości) zapisano do pliku JSON: ${legacy.second}", style = MaterialTheme.typography.bodySmall)
+}
+
+/** Opis zrzutu Open Food Facts do pokazania w „O aplikacji” (czysta funkcja — testowalna): data, commit zrzutu i liczby; brak metadanych = jawna informacja. */
+fun offSnapshotText(meta: Map<String, String>): String {
+    val date = meta["snapshot_date"]
+    if (date.isNullOrBlank()) return "Baza produktów z Polski (Open Food Facts): brak informacji o dacie zrzutu (plik sprzed wersji v3 albo baza jeszcze niezaimportowana)."
+    val commit = meta["hf_commit"].orEmpty().ifBlank { "—" }.take(8)
+    val ok = meta["products_ok"]?.toIntOrNull()
+    val dq = meta["products_dq"]?.toIntOrNull()
+    val inc = meta["products_inconsistent"]?.toIntOrNull()
+    val warned = if (dq != null && inc != null) (dq + inc).toString() else "—"
+    val counts = " W bazie: ${ok ?: "—"} produktów OK, $warned z ostrzeżeniem „${com.bioos.domain.products.DataQuality.NOTE_OFF_FLAGGED}”."
+    return "Baza produktów z Polski (Open Food Facts): zrzut z $date, commit zrzutu $commit (Hugging Face openfoodfacts/product-database).$counts"
+}
+
+@Composable
+fun OffAttribution() {
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as? com.bioos.BioOsApp
+    val meta by androidx.compose.runtime.produceState(emptyMap<String, String>(), app) {
+        value = runCatching {
+            app?.let { a -> com.bioos.data.products.CommunityImportService.OFF_META_KEYS.associateWith { k -> a.communityImport.store0.meta("off.$k").orEmpty() }.filterValues { it.isNotEmpty() } }.orEmpty()
+        }.getOrDefault(emptyMap())
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text("Open Food Facts", style = MaterialTheme.typography.labelMedium)
+        Text(com.bioos.data.products.CommunityImportService.ATTRIBUTION, style = MaterialTheme.typography.bodySmall)
+        Text(offSnapshotText(meta), style = MaterialTheme.typography.bodySmall)
     }
 }
 

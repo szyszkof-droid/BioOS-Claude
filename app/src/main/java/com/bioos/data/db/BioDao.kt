@@ -4,8 +4,17 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
+
+/** Wynik zapytania zbiorczego (nie encja). */
+data class SessionSetCount(val sessionId: Long, val sets: Int, val hrSets: Int)
+
+data class HistoryExerciseVolume(
+    val sessionId: Long, val startedAtMs: Long, val endedAtMs: Long, val exerciseId: String?,
+    val exerciseName: String?, val sets: Int, val volumeKg: Double, val peakBpm: Int?
+)
 
 @Dao
 interface BioDao {
@@ -19,14 +28,41 @@ interface BioDao {
     @Query("SELECT * FROM workout_sessions WHERE type = :type ORDER BY startedAtMs DESC LIMIT :limit")
     fun observeSessionsByType(type: SessionType, limit: Int = 30): Flow<List<WorkoutSessionEntity>>
 
+    @Query("SELECT * FROM workout_sessions WHERE id = :sessionId AND type = 'STRENGTH' AND endedAtMs IS NOT NULL")
+    fun observeFinishedStrengthSession(sessionId: Long): Flow<WorkoutSessionEntity?>
+
+    @Query("""
+        SELECT w.id AS sessionId, w.startedAtMs, w.endedAtMs, s.exerciseId, s.exerciseName,
+               COUNT(s.id) AS sets, COALESCE(SUM(s.weightKg * s.reps), 0.0) AS volumeKg, MAX(s.peakBpm) AS peakBpm
+        FROM workout_sessions w LEFT JOIN strength_sets s ON s.sessionId = w.id
+        WHERE w.type = 'STRENGTH' AND w.endedAtMs IS NOT NULL AND w.startedAtMs >= :start AND w.startedAtMs < :end
+        GROUP BY w.id, s.exerciseId, s.exerciseName
+        ORDER BY w.startedAtMs DESC, w.id DESC, MIN(s.timestampMs), s.exerciseName
+    """)
+    fun observeStrengthHistory(start: Long, end: Long): Flow<List<HistoryExerciseVolume>>
+
+    @Query("UPDATE workout_sessions SET notes = :notes WHERE id = :sessionId AND type = 'STRENGTH' AND endedAtMs IS NOT NULL AND notes = :previous")
+    suspend fun updateStrengthNotes(sessionId: Long, previous: String, notes: String): Int
+
     @Query("SELECT * FROM workout_sessions WHERE type = :type AND endedAtMs IS NULL ORDER BY startedAtMs DESC LIMIT 1")
     suspend fun getActiveSession(type: SessionType): WorkoutSessionEntity?
+
+    @Query("SELECT * FROM workout_sessions WHERE endedAtMs IS NULL AND type IN ('STRENGTH', 'CARDIO_GPS') ORDER BY startedAtMs DESC, id DESC")
+    fun observeOpenWorkouts(): Flow<List<WorkoutSessionEntity>>
+
+    /** Usuwa ZAKOŃCZONĄ sesję cardio razem z jej śladem GPS (kaskada na `telemetry_points`); sesja trwająca i sesje innych typów nie są ruszane. Zwraca liczbę usuniętych sesji (0 albo 1). */
+    @Query("DELETE FROM workout_sessions WHERE id = :sessionId AND type = 'CARDIO_GPS' AND endedAtMs IS NOT NULL")
+    suspend fun deleteFinishedCardioSession(sessionId: Long): Int
 
     @Query("SELECT * FROM workout_sessions ORDER BY startedAtMs DESC LIMIT :limit")
     suspend fun getRecentSessions(limit: Int = 10): List<WorkoutSessionEntity>
 
     @Insert
     suspend fun insertStrengthSet(set: StrengthSetEntity): Long
+
+    /** Liczba serii (i serii z pomiarem tętna) na sesję — do oznaczania pustych i bardzo krótkich sesji w historii. */
+    @Query("SELECT sessionId AS sessionId, COUNT(*) AS sets, SUM(CASE WHEN peakBpm IS NOT NULL THEN 1 ELSE 0 END) AS hrSets FROM strength_sets GROUP BY sessionId")
+    fun observeSetCounts(): Flow<List<SessionSetCount>>
 
     @Query("SELECT * FROM strength_sets WHERE sessionId = :sessionId ORDER BY timestampMs DESC")
     fun observeSetsForSession(sessionId: Long): Flow<List<StrengthSetEntity>>
@@ -36,6 +72,9 @@ interface BioDao {
 
     @Query("SELECT DISTINCT exerciseName FROM strength_sets ORDER BY timestampMs DESC LIMIT 50")
     fun observeCustomExerciseNames(): Flow<List<String>>
+
+    @Query("SELECT DISTINCT exerciseName FROM strength_sets WHERE exerciseId IS NULL")
+    fun observeOwnHistoryNames(): Flow<List<String>>
 
     /** Historia ćwiczenia z katalogu (po stałym ID), najnowsze pierwsze. */
     @Query("SELECT * FROM strength_sets WHERE exerciseId = :exerciseId ORDER BY timestampMs DESC LIMIT :limit")
@@ -78,6 +117,10 @@ interface BioDao {
 
     @Query("SELECT * FROM nutrition_logs WHERE dayKey = :dayKey ORDER BY timestampMs ASC")
     suspend fun getNutritionForDay(dayKey: String): List<NutritionLogEntity>
+
+    /** Wpisy ze składnikami (kolejność opcji wyboru produktu wg użycia). */
+    @Query("SELECT * FROM nutrition_logs WHERE ingredientsJson IS NOT NULL ORDER BY timestampMs DESC LIMIT 500")
+    suspend fun logsWithIngredients(): List<NutritionLogEntity>
 
     @Query("SELECT * FROM nutrition_logs ORDER BY dayKey DESC, timestampMs DESC LIMIT 300")
     fun observeAllNutritionLogs(): Flow<List<NutritionLogEntity>>
@@ -325,6 +368,9 @@ interface BioDao {
     @Update
     suspend fun updateProduct(product: ProductEntity)
 
+    @Query("UPDATE products SET name = :name, updatedAtMs = :nowMs WHERE id = :id")
+    suspend fun renameProduct(id: Long, name: String, nowMs: Long): Int
+
     @Query("DELETE FROM products WHERE id = :id")
     suspend fun deleteProduct(id: Long)
 
@@ -398,4 +444,90 @@ interface BioDao {
 
     @Query("DELETE FROM kitchen_draft WHERE conversationId = :conversationId")
     suspend fun deleteKitchenDraft(conversationId: Long)
+
+    // ---------- historia celów, kroków i wyników (Room v34) ----------
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putGoalSnapshot(e: DailyGoalSnapshotEntity)
+
+    @Query("SELECT * FROM daily_goal_snapshot WHERE dayKey = :dayKey")
+    suspend fun goalSnapshot(dayKey: String): DailyGoalSnapshotEntity?
+
+    @Query("SELECT * FROM daily_goal_snapshot WHERE dayKey >= :fromDayKey AND dayKey < :toDayKeyExclusive ORDER BY dayKey")
+    suspend fun goalSnapshotsBetween(fromDayKey: String, toDayKeyExclusive: String): List<DailyGoalSnapshotEntity>
+
+    @Query("SELECT * FROM step_history WHERE dayKey = :dayKey")
+    suspend fun stepDay(dayKey: String): StepDayEntity?
+
+    @Query("SELECT * FROM step_history WHERE dayKey >= :fromDayKey AND dayKey < :toDayKeyExclusive ORDER BY dayKey")
+    suspend fun stepDaysBetween(fromDayKey: String, toDayKeyExclusive: String): List<StepDayEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putStepDay(e: StepDayEntity)
+
+    // Dzienny status zapisów (v35): waga zapisana / zapisy kompletne; brak wiersza = brak wpisów tego dnia
+    @Query("SELECT * FROM day_status WHERE dayKey = :dayKey")
+    suspend fun dayStatus(dayKey: String): DayStatusEntity?
+
+    @Query("SELECT * FROM day_status WHERE dayKey >= :fromDayKey ORDER BY dayKey ASC")
+    suspend fun dayStatusSince(fromDayKey: String): List<DayStatusEntity>
+
+    @Query("SELECT * FROM day_status WHERE dayKey >= :fromDayKey ORDER BY dayKey ASC")
+    fun observeDayStatusSince(fromDayKey: String): Flow<List<DayStatusEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putDayStatus(e: DayStatusEntity)
+
+    // Lokalny dziennik poprawek (v36)
+    @Insert
+    suspend fun insertCorrection(e: CorrectionEventEntity): Long
+
+    @Query("SELECT * FROM correction_event ORDER BY timestampMs DESC")
+    suspend fun allCorrections(): List<CorrectionEventEntity>
+
+    @Query("SELECT * FROM correction_event WHERE timestampMs >= :fromMs ORDER BY timestampMs DESC")
+    suspend fun correctionsSince(fromMs: Long): List<CorrectionEventEntity>
+
+    @Query("DELETE FROM correction_event WHERE timestampMs < :beforeMs")
+    suspend fun purgeCorrectionsBefore(beforeMs: Long): Int
+
+    @Query("DELETE FROM correction_event")
+    suspend fun clearCorrections()
+
+    @Query("SELECT * FROM correction_counter WHERE dayKey >= :fromDayKey")
+    suspend fun correctionCountersSince(fromDayKey: String): List<CorrectionCounterEntity>
+
+    @Query("SELECT * FROM correction_counter WHERE dayKey = :dayKey")
+    suspend fun correctionCounter(dayKey: String): CorrectionCounterEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putCorrectionCounter(e: CorrectionCounterEntity)
+
+    @Query("DELETE FROM correction_counter")
+    suspend fun clearCorrectionCounters()
+
+    @Query("DELETE FROM correction_counter WHERE dayKey < :beforeDayKey")
+    suspend fun purgeCorrectionCounters(beforeDayKey: String): Int
+
+    @Query("DELETE FROM day_status WHERE dayKey = :dayKey")
+    suspend fun deleteDayStatus(dayKey: String)
+
+    /** Odcisk serii wagi (liczba wpisów i najnowszy czas) — strumień zmian dla rejestratora statusu dnia. */
+    @Query("SELECT COUNT(*) || ':' || COALESCE(MAX(timestampMs), 0) FROM weight_log")
+    fun observeWeightFingerprint(): Flow<String>
+
+    /**
+     * Zapis kroków dnia bez cofania wartości: w obrębie dnia kroki tylko rosną (zerowa publikacja po starcie ani spóźniony zapis nie zmniejszą dnia);
+     * cel zostaje, jeśli nowy jest pusty; flaga „~” pochodzi z większej wartości.
+     */
+    @Transaction
+    suspend fun upsertStepDay(dayKey: String, steps: Int, goal: Int?, approximate: Boolean, nowMs: Long) {
+        putStepDay(mergeStepDay(stepDay(dayKey), dayKey, steps, goal, approximate, nowMs))
+    }
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putGoalResults(rows: List<GoalResultEntity>)
+
+    @Query("SELECT * FROM goal_result WHERE dayKey >= :fromDayKey AND dayKey < :toDayKeyExclusive ORDER BY dayKey, goalType")
+    suspend fun goalResultsBetween(fromDayKey: String, toDayKeyExclusive: String): List<GoalResultEntity>
 }

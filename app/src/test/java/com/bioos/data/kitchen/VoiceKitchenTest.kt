@@ -52,10 +52,10 @@ class VoiceKitchenTest {
     @Test fun `glos nie czyta liczb odzywczych ani listy ze szkicu`() = runBlocking {
         val f = Fixture(); val c = f.controller()
         f.llm.reply(json("Dodaję.", listOf(act("dodaj_skladnik", """{"produkt":"jajka","gramy":100}"""))))
-        f.llm.reply(json("Dodano jajka do szkicu. To około 155 kcal i 13 g białka."))
+        // jednoznaczne dodanie: odpowiedź składa kod; głos czyta tylko linię bez liczb („Dodano do szkicu: …”), nie ilość ani wartości
         val r = c.sendForVoice("dodaj sto gramów jajek")
-        assertFalse(r.spoken.contains("kcal")); assertFalse(r.spoken.contains("białka"))
-        assertTrue(r.spoken.contains("Dodano jajka"))
+        assertFalse(r.spoken.contains("kcal")); assertFalse(r.spoken.contains("białka")); assertFalse(r.spoken.any { it.isDigit() })
+        assertTrue(r.spoken, r.spoken.startsWith("Dodano do szkicu"))
     }
 
     @Test fun `blad modelu wraca jako komunikat dla silnika, nie jako czytana odpowiedz`() = runBlocking {

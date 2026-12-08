@@ -4,7 +4,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -19,6 +21,9 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
@@ -67,7 +72,8 @@ class PickerTests {
         rule.withTree {
         rule.onNodeWithText("Edytujesz: Ryż 100 g").assertIsDisplayed()
         rule.onNodeWithText("Szukaj produktu").performTextInput("ryz")
-        rule.waitUntil(5_000) { rule.onAllNodes(androidx.compose.ui.test.hasText("Ryż brązowy", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(5_000) { rule.onAllNodes(hasScrollToIndexAction()).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(hasScrollToIndexAction()).assertHeightIsAtLeast(48.dp).performScrollToNode(hasText("Ryż brązowy"))
         rule.onNodeWithText("Ryż brązowy").performClick()
         rule.waitUntil(5_000) { picked != null }
         }
@@ -94,7 +100,7 @@ class PickerTests {
         // 60 wyników i okno 360 dp: wcześniej lista zjadała całe miejsce, a pole i ikony wychodziły poza ekran
         val c = controller((1..60).map { prod(it.toLong(), "Ryż odmiana $it") })
         rule.setContent {
-            Column(Modifier.height(360.dp).fillMaxWidth()) {
+            Column(Modifier.height(360.dp).fillMaxWidth().consumeWindowInsets(WindowInsets.ime)) {
                 Box(Modifier.weight(1f)) { Text("treść ekranu") }
                 var q by remember { mutableStateOf("") }
                 ProductPickerBar(c, repo = null, query = q, onQueryChange = { q = it }, onPicked = {}, onClose = {}, onScan = {}, onPhotos = {}, onNew = {})

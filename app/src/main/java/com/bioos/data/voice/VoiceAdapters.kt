@@ -8,6 +8,7 @@ import com.bioos.domain.voice.CaptureSource
 import com.bioos.domain.voice.ClipSink
 import com.bioos.domain.voice.AudioClip
 import com.bioos.domain.voice.Haptics
+import com.bioos.domain.voice.VadSettingsMigration
 import com.bioos.domain.voice.SpeechOutput
 import com.bioos.domain.voice.SttAvailability
 import com.bioos.domain.voice.SttSource
@@ -21,8 +22,24 @@ import kotlinx.coroutines.flow.asStateFlow
 /** Ustawienia głosu (bez sekretów — klucze są w ConfigRepository). Nazwy modeli podaje użytkownik; puste = jawny błąd przy użyciu. */
 class VoiceSettingsStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("voice_settings", Context.MODE_PRIVATE)
+    init { if (prefs.all["vad_notice"] !is String) prefs.edit().remove("vad_notice").apply(); migrateVad() }
     private val _state = MutableStateFlow(load())
     val state: StateFlow<VoiceSettings> = _state.asStateFlow()
+    private val _vadNotice = MutableStateFlow(prefs.all[KEY_VAD_NOTICE] as? String)
+    /** Informacja o jednorazowej migracji ustawień wykrywania mowy (do zamknięcia w Ustawienia → Głos); null = brak. */
+    val vadNotice: StateFlow<String?> = _vadNotice.asStateFlow()
+    fun dismissVadNotice() { prefs.edit().remove(KEY_VAD_NOTICE).apply(); _vadNotice.value = null }
+
+    /** Migracje ustawień wykrywania mowy i źródła dźwięku (patrz [VadSettingsMigration]). */
+    private fun migrateVad() {
+        val stored = prefs.getInt(KEY_VAD_VERSION, 0)
+        val src = runCatching { CaptureSource.valueOf(prefs.getString("audio_source", null) ?: "") }.getOrDefault(CaptureSource.VOICE_RECOGNITION)
+        val m = VadSettingsMigration.apply(stored, prefs.getFloat("sensitivity", 1.0f).toDouble(), prefs.getInt("silence_ms", VadParams.DEFAULT_SILENCE_MS), src)
+        if (m.version == stored) return
+        val e = prefs.edit().putInt(KEY_VAD_VERSION, m.version).putFloat("sensitivity", m.sensitivity.toFloat()).putInt("silence_ms", m.silenceMs).putString("audio_source", m.audioSource.name)
+        if (m.message != null) e.putString(KEY_VAD_NOTICE, m.message)
+        e.apply()
+    }
 
     private fun load() = VoiceSettings(
         sttSource = runCatching { SttSource.valueOf(prefs.getString("stt_source", null) ?: "") }.getOrDefault(SttSource.GEMINI),
@@ -32,8 +49,9 @@ class VoiceSettingsStore(context: Context) {
         speakReplies = prefs.getBoolean("speak_replies", true),
         diagnostics = prefs.getBoolean("diagnostics", false),
         consentGiven = prefs.getBoolean("consent_given", false),
-        audioSource = runCatching { CaptureSource.valueOf(prefs.getString("audio_source", null) ?: "") }.getOrDefault(CaptureSource.VOICE_RECOGNITION),
-        sensitivity = VadParams.clampSensitivity(prefs.getFloat("sensitivity", 1.0f).toDouble())
+        audioSource = runCatching { CaptureSource.valueOf(prefs.getString("audio_source", null) ?: "") }.getOrDefault(CaptureSource.MIC),
+        sensitivity = VadParams.clampSensitivity(prefs.getFloat("sensitivity", 1.0f).toDouble()),
+        normalizeLevel = prefs.getBoolean("normalize_level", true)
     )
 
     fun update(s: VoiceSettings) {
@@ -41,11 +59,13 @@ class VoiceSettingsStore(context: Context) {
         prefs.edit()
             .putString("stt_source", c.sttSource.name).putString("stt_gemini_model", c.geminiSttModel).putString("stt_groq_model", c.groqSttModel)
             .putInt("silence_ms", c.silenceMs).putBoolean("speak_replies", c.speakReplies).putBoolean("diagnostics", c.diagnostics)
-            .putBoolean("consent_given", c.consentGiven).putString("audio_source", c.audioSource.name).putFloat("sensitivity", VadParams.clampSensitivity(c.sensitivity).toFloat()).apply()
+            .putBoolean("consent_given", c.consentGiven).putString("audio_source", c.audioSource.name).putFloat("sensitivity", VadParams.clampSensitivity(c.sensitivity).toFloat()).putBoolean("normalize_level", c.normalizeLevel).apply()
         _state.value = c
     }
 
     fun modify(f: (VoiceSettings) -> VoiceSettings) = update(f(_state.value))
+
+    private companion object { const val KEY_VAD_VERSION = "vad_version"; const val KEY_VAD_NOTICE = "vad_notice_text" }
 
     /** Model Gemini do rozpoznawania: wpisany w ustawieniach głosu albo — gdy pusty — model tekstowy wybrany w ustawieniach AI. */
     fun effectiveGeminiModel(config: ConfigRepository): String =

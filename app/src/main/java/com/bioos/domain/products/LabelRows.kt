@@ -23,7 +23,7 @@ object LabelRowsJson {
         if (a < 0 || b <= a) return null
         val o = runCatching { JSONObject(raw.substring(a, b + 1)) }.getOrNull() ?: return null
         fun str(j: JSONObject, k: String) = if (j.has(k) && !j.isNull(k)) j.optString(k).trim().takeIf { it.isNotEmpty() && it != "null" } else null
-        fun num(j: JSONObject, k: String) = if (j.has(k) && !j.isNull(k)) j.optDouble(k, Double.NaN).takeIf { it.isFinite() } else null
+        fun num(j: JSONObject, k: String) = AiNumber.read(j, k)
         fun value(j: JSONObject) = AiValue(num(j, "ilosc"), str(j, "jednostka"), num(j, "nrv"), str(j, "pewnosc"))
         val sections = ArrayList<AiSection>()
         val arr = o.optJSONArray("sekcje") ?: JSONArray()

@@ -20,7 +20,37 @@ data class VadParams(
     /** Ile pierwszych milisekund służy do oszacowania szumu tła, zanim ocenimy mowę. */
     val calibrationMs: Int = 200,
     /** Górna granica szacowanego szumu tła (próg mowy nie rośnie bez końca w hałasie). */
-    val maxNoiseRms: Double = 1_500.0
+    val maxNoiseRms: Double = 1_500.0,
+    /** Który detektor kończy wypowiedź (domyślnie śledzący szum: [TrackedEndpointDetector]); [VadEngine.RMS] = poprzedni detektor. */
+    val engine: VadEngine = VadEngine.TRACKED,
+    /** Parametry [TrackedEndpointDetector] (RMS w paśmie 300–3400 Hz, skala jak [minRms]): próg bezwzględny, mnożniki szumu dla włączenia i podtrzymania (histereza). */
+    val trackedMinRms: Double = 10.0,
+    val trackedFactorOn: Double = 1.7,
+    val trackedFactorOff: Double = 1.4,
+    /** Okno szumu (liczba ramek 20 ms: 75 = 1,5 s) i percentyl uznany za poziom szumu. */
+    val noiseWindowFrames: Int = 75,
+    val noisePercentile: Double = 0.20,
+    /** Start wypowiedzi: [startVotes] ramek z mową w ostatnich [voteWindow] ramkach. */
+    val startVotes: Int = 5,
+    val voteWindow: Int = 8,
+    val bandLowHz: Double = 300.0,
+    val bandHighHz: Double = 3_400.0,
+    /** Ramka o głośności (pełne pasmo, RMS 0–32767) poniżej tego progu to „cyfrowe zero” (rozruch mikrofonu, bramka szumu systemu): nie liczy się do szumu ani do głosowania. */
+    val zeroRms: Double = 3.0,
+    /** Pierwsze ramki (niezerowe), z których szum = minimum (kalibracja): przed ich upływem mowa nie może się zacząć. */
+    val seedFrames: Int = 5,
+    /** Wygładzenie decyzji o podtrzymaniu (średnia z tylu ostatnich ramek): szum stacjonarny (okap, woda) wahał się wokół progu i nie pozwalał zakończyć wypowiedzi. */
+    val smoothFrames: Int = 5,
+    /** Dźwięczność: znormalizowana autokorelacja (lag 2,5–12,5 ms) co najmniej tyle = ramka z tonem krtaniowym (mowa); okap/woda ≈ 0,0–0,3, mowa ≈ 0,7–0,9. */
+    val voicingThreshold: Double = 0.7,
+    /** Start wypowiedzi wymaga co najmniej tylu ramek dźwięcznych (i głośnych) w oknie głosowania. */
+    val voicedMin: Int = 4,
+    /** Po tylu ms bez żadnej ramki dźwięcznej wypowiedź kończy się mimo głośnego tła (np. stukanie garnków). */
+    val voicedLapseMs: Int = 1_500,
+    /** Wyraźnie głośna ramka DŹWIĘCZNA (RMS w paśmie ≥ tyle, ≈ −33 dBFS) to mowa od początku, także przed końcem kalibracji szumu; nie wchodzi też do szacunku szumu (mowa zaraz po „Start” nie zawyża progu). */
+    val speechAbsRms: Double = 700.0,
+    /** Gotowość („Mów”): po tylu pierwszych ramkach niezerowych ([seedFrames]) albo po tylu ms nagrywania, jeśli ramki są zerami (rozruch mikrofonu). */
+    val readyMs: Int = 400
 ) {
     companion object {
         /** Czułość (mnożnik): 0,25 = bardzo niska … 4 = bardzo wysoka; 1,0 = domyślna. Wyższa czułość obniża próg bezwzględny i wymagany stosunek do szumu. */
@@ -30,7 +60,11 @@ data class VadParams(
         /** Parametry VAD dla wybranej ciszy kończącej i czułości (adaptacyjny próg względem szumu zostaje, czułość skaluje jego składniki). */
         fun forSettings(silenceMs: Int, sensitivity: Double): VadParams {
             val s = clampSensitivity(sensitivity)
-            return VadParams(silenceMs = clampSilence(silenceMs), minRms = 160.0 / s, noiseFactor = (2.8 / Math.sqrt(s)).coerceAtLeast(1.4))
+            val on = (1.7 / Math.sqrt(s)).coerceAtLeast(1.2)
+            return VadParams(
+                silenceMs = clampSilence(silenceMs), minRms = 160.0 / s, noiseFactor = (2.8 / Math.sqrt(s)).coerceAtLeast(1.4),
+                trackedMinRms = 10.0 / s, speechAbsRms = 700.0 / s, trackedFactorOn = on, trackedFactorOff = (1.4 / Math.sqrt(s)).coerceAtLeast(1.1).coerceAtMost(on - 0.1)
+            )
         }
         const val FULL_SCALE = 32768.0
         /** Poziom w dBFS (0 = pełna skala; cisza → bardzo ujemne, ograniczone do −120). */
@@ -55,7 +89,7 @@ enum class EndReason { SILENCE, MAX_LENGTH }
  * Detektor początku i końca wypowiedzi na podstawie głośności ramek (RMS) z adaptacyjnym progiem względem szumu tła.
  * Czas liczony z liczby próbek (nie z zegara), więc zachowanie jest powtarzalne i testowalne.
  */
-class EndpointDetector(private val p: VadParams = VadParams()) {
+class EndpointDetector(private val p: VadParams = VadParams()) : SpeechDetector {
     private var elapsedMs = 0.0
     private var calibratedMs = 0.0
     private var noiseRms = 0.0
@@ -65,20 +99,23 @@ class EndpointDetector(private val p: VadParams = VadParams()) {
     private var inSpeech = false
     private var finished = false
 
-    val speaking: Boolean get() = inSpeech
+    override val speaking: Boolean get() = inSpeech
     /** Bieżący próg mowy (do podglądu/diagnostyki). */
-    val threshold: Double get() = maxOf(p.minRms, noiseRms * p.noiseFactor)
+    override val threshold: Double get() = maxOf(p.minRms, noiseRms * p.noiseFactor)
     /** Aktualny szum tła (RMS) — do diagnostyki. */
-    val noise: Double get() = noiseRms
+    override val noise: Double get() = noiseRms
+    override val levelRms: Double get() = lastRms
+    private var lastRms = 0.0
     /** Największa głośność ramki (RMS) od początku nagrania — do komunikatu „VAD nie wykrył mowy”. */
-    var peakRms: Double = 0.0
+    override var peakRms: Double = 0.0
         private set
 
     /** Podaj kolejną ramkę PCM 16-bit (mono). Po zdarzeniu końcowym ([VadEvent.SpeechEnded]/[VadEvent.NoSpeech]) kolejne ramki są ignorowane. */
-    fun feed(samples: ShortArray, count: Int = samples.size): VadEvent {
+    override fun feed(samples: ShortArray, count: Int): VadEvent {
         if (finished || count <= 0) return VadEvent.None
         val frameMs = count * 1000.0 / p.sampleRate
         val rms = rms(samples, count)
+        lastRms = rms
         if (rms > peakRms) peakRms = rms
         elapsedMs += frameMs
 

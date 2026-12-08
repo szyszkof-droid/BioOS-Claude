@@ -41,22 +41,9 @@ fun AmountCard(lines: List<DraftLine>, c: KitchenChatController, scope: Coroutin
 
 @Composable
 private fun AmountRow(l: DraftLine, c: KitchenChatController, scope: CoroutineScope) {
-    var text by remember(l.index, l.name) { mutableStateOf("") }
-    var pieces by remember(l.index, l.name) { mutableStateOf(false) }
-    val value = text.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0.0 && it.isFinite() }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("${l.index}. ${l.name} — brak ilości", style = MaterialTheme.typography.bodyMedium)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedTextField(
-                value = text, onValueChange = { text = it }, singleLine = true, modifier = Modifier.weight(1f),
-                label = { Text(if (pieces) "Sztuki" else "Gramy") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-            )
-            FilterChip(selected = !pieces, onClick = { pieces = false }, label = { Text("g") }, modifier = Modifier.heightIn(min = 48.dp))
-            FilterChip(selected = pieces, onClick = { pieces = true }, label = { Text("szt.") }, modifier = Modifier.heightIn(min = 48.dp))
-            Button(
-                onClick = { value?.let { v -> scope.launch { if (pieces) c.setAmount(l.index, null, v) else c.setAmount(l.index, v, null) } } },
-                enabled = value != null, modifier = Modifier.heightIn(min = 48.dp)
-            ) { Text("Dodaj") }
-        }
+        // jednostki (g, ml, łyżka, szklanka, szt.) przelicza kod tym samym mechanizmem co czat; gramy trafiają do szkicu dopiero po „Dodaj”
+        com.bioos.ui.common.AmountField(l.product, l.name, { g -> scope.launch { c.setAmount(l.index, g, null) } }, Modifier.fillMaxWidth(), tag = "amount_${l.index}", buttonLabel = "Dodaj", label = "Ilość")
     }
 }

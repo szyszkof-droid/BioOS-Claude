@@ -19,8 +19,11 @@ data class StepState(
     val bootTimeMs: Long
 )
 
+/** Dzień, który właśnie się zamknął (zmiana dnia wykryta przy odczycie/starcie): jego ostateczne kroki trafiają do historii. [approximate] = wartość szacowana. */
+data class ClosedDay(val dayKey: String, val steps: Long, val approximate: Boolean)
+
 /** [approximate] = wartość oszacowana (pierwsze uruchomienie, podział kroków na dni po przerwie lub restart) — UI pokazuje „~”. */
-data class StepResult(val state: StepState, val stepsToday: Int, val approximate: Boolean, val note: String?)
+data class StepResult(val state: StepState, val stepsToday: Int, val approximate: Boolean, val note: String?, val closedDay: ClosedDay? = null)
 
 /**
  * Liczenie kroków dziś bez serwisu w tle: czujnik TYPE_STEP_COUNTER liczy sprzętowo także wtedy, gdy aplikacja nie działa,
@@ -28,6 +31,26 @@ data class StepResult(val state: StepState, val stepsToday: Int, val approximate
  */
 object StepsTracker {
     private const val REBOOT_TOLERANCE_MS = 120_000L
+    /** Zapisany odczyt starszy niż to jest pokazywany jako szacunek „~” (od tamtej pory mogły dojść kroki, których czujnik jeszcze nie zgłosił). */
+    const val STALE_MS = 5 * 60_000L
+
+    /** Kroki policzone w dniu [StepState.dayKey] do ostatniego odczytu. */
+    fun stepsOfSavedDay(prev: StepState): Long = prev.carried + (prev.lastTotal - prev.base).coerceAtLeast(0)
+
+    /**
+     * Stan na STARCIE aplikacji, zanim czujnik zgłosi pierwsze zdarzenie (czujnik krokomierza vivo zgłasza tylko zmiany, więc bez tego UI pokazywało 0 po każdym starcie):
+     * zapisany stan z dzisiejszego dnia jest publikowany od razu; przy zmianie dnia kroki dziś nie są jeszcze znane (0, szacunek), a zamknięty dzień trafia do historii.
+     * @return null, gdy nie ma zapisanego stanu (pierwsze uruchomienie).
+     */
+    fun restore(prev: StepState?, todayKey: String, nowMs: Long): StepResult? {
+        if (prev == null) return null
+        if (prev.dayKey == todayKey) {
+            val steps = stepsOfSavedDay(prev).toInt()
+            val stale = nowMs - prev.lastTsMs > STALE_MS
+            return StepResult(prev, steps, stale || prev.carried > 0, if (stale) "Odczyt z zapisanego stanu — odświeży się przy następnym kroku." else null)
+        }
+        return StepResult(prev, 0, true, "Nowy dzień — kroki pojawią się po pierwszym kroku.", ClosedDay(prev.dayKey, stepsOfSavedDay(prev), true))
+    }
 
     /**
      * @param total odczyt czujnika (kroki od startu telefonu)
@@ -51,9 +74,9 @@ object StepsTracker {
                 StepResult(st, (stepsBefore + total).toInt(), true, "Telefon był restartowany — kroki między ostatnim odczytem a restartem mogły zniknąć.")
             } else {
                 val share = shareOfIntervalToday(midnightMs, nowMs, startMs = maxOf(bootTimeMs, 0L))
-                val today = (total * share).roundToLong()
+    val today = (total * share).roundToLong()
                 val st = StepState(todayKey, base = total - today, carried = 0, lastTotal = total, lastTsMs = nowMs, bootTimeMs = bootTimeMs)
-                StepResult(st, today.toInt(), true, "Restart telefonu i zmiana dnia — kroki rozdzielone proporcjonalnie do czasu.")
+                StepResult(st, today.toInt(), true, "Restart telefonu i zmiana dnia — kroki rozdzielone proporcjonalnie do czasu.", ClosedDay(prev.dayKey, stepsOfSavedDay(prev) + (total - today).coerceAtLeast(0), true))
             }
         }
 
@@ -63,7 +86,10 @@ object StepsTracker {
             val share = shareOfIntervalToday(midnightMs, nowMs, startMs = prev.lastTsMs)
             val today = (since * share).roundToLong()
             val st = StepState(todayKey, base = total - today, carried = 0, lastTotal = total, lastTsMs = nowMs, bootTimeMs = bootTimeMs)
-            return StepResult(st, today.toInt(), since > 0, if (since > 0) "Aplikacja nie działała o północy — kroki rozdzielone proporcjonalnie do czasu (szacunek)." else null)
+            return StepResult(
+                st, today.toInt(), since > 0, if (since > 0) "Aplikacja nie działała o północy — kroki rozdzielone proporcjonalnie do czasu (szacunek)." else null,
+                ClosedDay(prev.dayKey, stepsOfSavedDay(prev) + (since - today).coerceAtLeast(0), since > 0)
+            )
         }
 
         // ten sam dzień, ta sama sesja telefonu: zwykła różnica

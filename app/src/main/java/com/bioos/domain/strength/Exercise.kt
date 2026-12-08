@@ -16,6 +16,10 @@ enum class MuscleGroup(val label: String, val lowerBody: Boolean) {
     ABS("Brzuch", false)
 }
 
+enum class MuscleRole(val label: String, val percent: Int) {
+    PRIMARY("Główna", 100), ASSISTING("Pomocnicza", 50), STABILIZING("Stabilizująca", 0)
+}
+
 enum class ExerciseType(val label: String) { COMPOUND("złożone"), ISOLATION("izolowane") }
 
 /** Minimalny sprzęt: HOME (bez sprzętu / improwizacja) < DUMBBELLS (hantle + ławka) < GYM (pełna siłownia). */

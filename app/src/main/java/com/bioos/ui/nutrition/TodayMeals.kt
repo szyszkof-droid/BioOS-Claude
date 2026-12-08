@@ -1,0 +1,293 @@
+package com.bioos.ui.nutrition
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.unit.dp
+import com.bioos.core.ai.AiBridge
+import com.bioos.core.ai.GeneratedDayMeal
+import com.bioos.core.ai.GeneratedFullDayMenu
+import com.bioos.core.config.AiProvider
+import com.bioos.core.config.ConfigRepository
+import com.bioos.core.config.UserProfileConfig
+import com.bioos.data.db.BioDao
+import com.bioos.data.db.NutritionLogEntity
+import com.bioos.data.db.SavedDishEntity
+import com.bioos.domain.profile.UserProfile
+import kotlinx.coroutines.launch
+
+// Zakładka „Dzisiaj”, część AI/wpisywania posiłków wydzielona z NutritionModule (transza 2, etap 2c0). Stan przekazywany jako MutableState, ciała skopiowane bez zmian.
+
+/** Generator jadłospisu AI na cały dzień (tryb mięsny/wege), karty posiłków z edycją i „Zjedzone”. Wydzielone z NutritionModule (2c0): ciało bez zmian, stan jako MutableState. */
+@Composable
+fun AiMenuCard(
+    targetKcal: Int, targetProt: Int, targetCarbs: Int, targetFat: Int, todayKey: String, profile: UserProfile, todayLogsSize: Int,
+    isVegeModeState: MutableState<Boolean>, loadingFullMenuState: MutableState<Boolean>, generatedMenuState: MutableState<GeneratedFullDayMenu?>, editingMenuIdxState: MutableState<Int?>,
+    editingMenuTextState: MutableState<String>, loadingMealState: MutableState<Boolean>, statusMessageState: MutableState<String>,
+    scope: kotlinx.coroutines.CoroutineScope, configRepo: ConfigRepository, config: UserProfileConfig, aiBridge: AiBridge, dao: BioDao
+) {
+    var isVegeMode by isVegeModeState
+    var loadingFullMenu by loadingFullMenuState
+    var generatedMenu by generatedMenuState
+    var editingMenuIdx by editingMenuIdxState
+    var editingMenuText by editingMenuTextState
+    var loadingMeal by loadingMealState
+    var statusMessage by statusMessageState
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Gotowy Jadłospis na Cały Dzień ($targetKcal kcal):", style = MaterialTheme.typography.titleSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                FilterChip(selected = !isVegeMode, onClick = { isVegeMode = false }, label = { Text("Tryb Mięsny") }, modifier = Modifier.weight(1f))
+                FilterChip(selected = isVegeMode, onClick = { isVegeMode = true }, label = { Text("Tryb Wege") }, modifier = Modifier.weight(1f))
+            }
+
+            Button(
+                onClick = {
+                    loadingFullMenu = true
+                    editingMenuIdx = null
+                    scope.launch {
+                        val apiKey = configRepo.getApiKey(config.aiProvider)
+                        val groqBackup = configRepo.getApiKey(AiProvider.GROQ)
+                        generatedMenu = aiBridge.generateFullDayMenuWithAi(
+                            targetKcal, targetProt, targetCarbs, targetFat, isVegeMode, config.aiProvider, config.activeModelName(), apiKey, groqBackup
+                        )
+                        if (generatedMenu == null) statusMessage = com.bioos.core.ai.AiMessages.NO_MENU
+                        loadingFullMenu = false
+                    }
+                },
+                enabled = !loadingFullMenu, modifier = Modifier.fillMaxWidth()
+            ) { Text(if (loadingFullMenu) "AI układa pełne menu na cały dzień..." else "Wygeneruj menu na cały dzień (${if (isVegeMode) "Wege" else "Miesny"})") }
+
+            if (generatedMenu != null) com.bioos.ui.nutrition.MicroHintLine(dao, todayKey, profile, todayLogsSize)
+
+            generatedMenu?.let { menu ->
+                menu.meals.forEachIndexed { idx, dm ->
+                    val isEditingThis = editingMenuIdx == idx
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("${dm.slot}: ${dm.title}", style = MaterialTheme.typography.titleSmall, color = Color(0xFF4ADE80))
+                                    Text(dm.ingredients, style = MaterialTheme.typography.bodySmall)
+                                    Text("Propozycja AI — wartości orientacyjne (szacunek do potwierdzenia po dodaniu).", style = MaterialTheme.typography.labelSmall, color = Color(0xFFFACC15))
+                                    Text("${dm.calories} kcal | B:${dm.proteinG}g W:${dm.carbsG}g T:${dm.fatG}g | ${com.bioos.ui.nutrition.menuMicroLine(dm)}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF60A5FA))
+                                }
+                                IconButton(onClick = {
+                                    if (isEditingThis) editingMenuIdx = null
+                                    else { editingMenuIdx = idx; editingMenuText = "${dm.title}: ${dm.ingredients}" }
+                                }) { Icon(Icons.Default.Edit, contentDescription = "Edytuj") }
+                                OutlinedButton(onClick = {
+                                    scope.launch {
+                                        dao.insertNutritionLog(
+                                            com.bioos.core.ai.AiMicroFields.flag(NutritionLogEntity(
+                                                dayKey = todayKey, timestampMs = System.currentTimeMillis(),
+                                                mealDescription = "${dm.slot}: ${dm.title} (${dm.ingredients})",
+                                                calories = dm.calories, proteinG = dm.proteinG, fatG = dm.fatG, carbsG = dm.carbsG,
+                                                fiberG = 0, potassiumMg = dm.potassiumMg, magnesiumMg = dm.magnesiumMg, sodiumMg = 0,
+                                                zincMg = dm.zincMg, seleniumMcg = dm.seleniumMcg, vitaminDIu = 0, omega3Mg = 0, needsAiSync = false,
+                                                estimateSource = menu.estimateSource, estimateConfirmed = false
+                                            ), dm.missingMicro + setOf(com.bioos.domain.micro.Micro.FIBER, com.bioos.domain.micro.Micro.SODIUM, com.bioos.domain.micro.Micro.VITAMIN_D, com.bioos.domain.micro.Micro.OMEGA3))
+                                        )
+                                        statusMessage = "Dodano z menu: ${dm.title} (${dm.calories} kcal)"
+                                    }
+                                }) { Text("Zjedzone") }
+                            }
+
+                            if (isEditingThis) {
+                                OutlinedTextField(value = editingMenuText, onValueChange = { editingMenuText = it }, label = { Text("Zmień składniki / gramaturę przed dodaniem") }, modifier = Modifier.fillMaxWidth())
+                                Button(
+                                    onClick = {
+                                        loadingMeal = true
+                                        scope.launch {
+                                            val apiKey = configRepo.getApiKey(config.aiProvider)
+                                            val groqBackup = configRepo.getApiKey(AiProvider.GROQ)
+                                            val recalc = aiBridge.analyzeMealTextWithAiOrFallback(todayKey, "${dm.slot} — $editingMenuText", config.aiProvider, config.activeModelName(), apiKey, groqBackup)
+                                            if (recalc == null) { loadingMeal = false; statusMessage = com.bioos.core.ai.AiMessages.INCOMPLETE; return@launch }
+                                            dao.insertNutritionLog(recalc)
+                                            val updatedMeals = menu.meals.toMutableList()
+                                            updatedMeals[idx] = GeneratedDayMeal(dm.slot, editingMenuText.substringBefore(":").trim().ifEmpty { dm.title }, editingMenuText.substringAfter(":", editingMenuText).trim(), recalc.calories, recalc.proteinG, recalc.fatG, recalc.carbsG, recalc.potassiumMg, recalc.magnesiumMg, recalc.zincMg, recalc.seleniumMcg)
+                                            generatedMenu = menu.copy(meals = updatedMeals)
+                                            editingMenuIdx = null; loadingMeal = false
+                                            statusMessage = "Przeliczono zmiany i dodano (${recalc.calories} kcal)!"
+                                        }
+                                    },
+                                    enabled = !loadingMeal, modifier = Modifier.fillMaxWidth()
+                                ) { Text("Przelicz i Zjedzone") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Podgląd zdjęcia posiłku z polem porcji i „Oblicz dla tej porcji” (AI). Wydzielone z NutritionModule (2c0): ciało bez zmian. */
+@Composable
+fun PhotoPreviewCard(
+    bmp: Bitmap, todayKey: String, photoPortionNoteState: MutableState<String>, loadingMealState: MutableState<Boolean>, capturedBitmapState: MutableState<Bitmap?>,
+    mealInputState: MutableState<String>, statusMessageState: MutableState<String>,
+    scope: kotlinx.coroutines.CoroutineScope, configRepo: ConfigRepository, config: UserProfileConfig, aiBridge: AiBridge, dao: BioDao
+) {
+    var photoPortionNote by photoPortionNoteState
+    var loadingMeal by loadingMealState
+    var capturedBitmap by capturedBitmapState
+    var mealInput by mealInputState
+    var statusMessage by statusMessageState
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer), modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Podgląd zdjęcia:", style = MaterialTheme.typography.titleSmall)
+            Image(bitmap = bmp.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(8.dp)))
+            OutlinedTextField(value = photoPortionNote, onValueChange = { photoPortionNote = it }, label = { Text("Ile zjedzono/wypito? (np. 250 ml, 1 łyżeczka)") }, modifier = Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    onClick = {
+                        loadingMeal = true
+                        scope.launch {
+                            val apiKey = configRepo.getApiKey(config.aiProvider)
+                            val groqBackup = configRepo.getApiKey(AiProvider.GROQ)
+                            val res = aiBridge.analyzeMealPhotoWithAi(todayKey, bmp, photoPortionNote, config.aiProvider, config.activeModelName(), apiKey, groqBackup)
+                            res.onSuccess { entry ->
+                                dao.insertNutritionLog(entry)
+                                capturedBitmap = null; photoPortionNote = ""; mealInput = ""
+                                statusMessage = "Dodano: ${entry.mealDescription} (${entry.calories} kcal)"
+                            }.onFailure { statusMessage = "Blad: ${it.message}" }
+                            loadingMeal = false
+                        }
+                    },
+                    enabled = !loadingMeal, modifier = Modifier.weight(1f)
+                ) { Text(if (loadingMeal) "Rozpoznaje..." else "Oblicz dla tej porcji") }
+                OutlinedButton(onClick = { capturedBitmap = null; photoPortionNote = "" }) { Text("Anuluj") }
+            }
+        }
+    }
+}
+
+/** Wpisywanie pojedynczego posiłku (dyktowanie, zdjęcie, „Dodaj wpisany posiłek”, przeliczanie offline, sugestia posiłku, podpowiedź mikro, komunikat). Wydzielone z NutritionModule (2c0): ciało bez zmian. */
+@Composable
+fun MealInputBlock(
+    todayKey: String, profile: UserProfile, todayLogs: List<NutritionLogEntity>, savedDishes: List<SavedDishEntity>, pendingCount: Int,
+    remKcal: Int, remProt: Int, remCarbs: Int, remFat: Int, onDictate: () -> Unit, onPhoto: () -> Unit,
+    mealInputState: MutableState<String>, loadingMealState: MutableState<Boolean>, loadingSuggestionState: MutableState<Boolean>, mealSuggestionState: MutableState<String>,
+    statusMessageState: MutableState<String>,
+    scope: kotlinx.coroutines.CoroutineScope, configRepo: ConfigRepository, config: UserProfileConfig, aiBridge: AiBridge, dao: BioDao,
+    /** false = bez przycisku „Dyktuj” (nowy układ: zastępuje go „Dodaj głosem” → Kuchnia). */
+    showDictation: Boolean = true
+) {
+    var mealInput by mealInputState
+    var loadingMeal by loadingMealState
+    var loadingSuggestion by loadingSuggestionState
+    var mealSuggestion by mealSuggestionState
+    var statusMessage by statusMessageState
+    OutlinedTextField(value = mealInput, onValueChange = { mealInput = it }, label = { Text("Wpisz pojedynczy posiłek") }, modifier = Modifier.fillMaxWidth())
+    Spacer(Modifier.height(6.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        if (showDictation) {
+            OutlinedButton(
+                onClick = onDictate,
+                modifier = Modifier.weight(1f)
+            ) { Icon(Icons.Default.Mic, contentDescription = null); Spacer(Modifier.width(4.dp)); Text("Dyktuj") }
+        }
+
+        OutlinedButton(
+            onClick = onPhoto,
+            enabled = !loadingMeal, modifier = Modifier.weight(1f)
+        ) { Icon(Icons.Default.CameraAlt, contentDescription = null); Spacer(Modifier.width(4.dp)); Text("Zdjęcie + opis") }
+    }
+
+    Spacer(Modifier.height(6.dp))
+    Button(
+        onClick = {
+            if (mealInput.isBlank()) return@Button
+            loadingMeal = true
+            scope.launch {
+                val apiKey = configRepo.getApiKey(config.aiProvider)
+                val groqBackup = configRepo.getApiKey(AiProvider.GROQ)
+                val entry = aiBridge.analyzeMealTextWithAiOrFallback(todayKey, mealInput, config.aiProvider, config.activeModelName(), apiKey, groqBackup)
+                if (entry == null) { loadingMeal = false; statusMessage = com.bioos.core.ai.AiMessages.INCOMPLETE; return@launch }
+                dao.insertNutritionLog(entry)
+                mealInput = ""
+                statusMessage = "Dodano: ${entry.mealDescription} (${entry.calories} kcal)"
+                loadingMeal = false
+            }
+        },
+        enabled = !loadingMeal, modifier = Modifier.fillMaxWidth()
+    ) { Text(if (loadingMeal) "Przeliczam..." else "Dodaj wpisany posiłek") }
+
+    if (pendingCount > 0) {
+        Spacer(Modifier.height(6.dp))
+        OutlinedButton(
+            onClick = {
+                loadingMeal = true
+                scope.launch {
+                    val apiKey = configRepo.getApiKey(config.aiProvider)
+                    val groqBackup = configRepo.getApiKey(AiProvider.GROQ)
+                    val synced = aiBridge.syncPendingMealsWithAi(dao, config, apiKey, groqBackup)
+                    statusMessage = if (synced > 0) "Zaktualizowano przez AI posiłków: $synced." else "Sprawdz klucz AI."
+                    loadingMeal = false
+                }
+            },
+            enabled = !loadingMeal, modifier = Modifier.fillMaxWidth()
+        ) { Text("Przelicz oczekujące posiłki offline przez AI ($pendingCount)") }
+    }
+
+    Spacer(Modifier.height(6.dp))
+    OutlinedButton(
+        onClick = {
+            loadingSuggestion = true
+            scope.launch {
+                val apiKey = configRepo.getApiKey(config.aiProvider)
+                val groqBackup = configRepo.getApiKey(AiProvider.GROQ)
+                mealSuggestion = aiBridge.suggestSmartMealWithAi(
+                    remKcal, remProt, remCarbs, remFat,
+                    todayLogs.map { it.mealDescription }, config.aiProvider, config.activeModelName(), apiKey, groqBackup
+                ) ?: (com.bioos.core.ai.AiMessages.NO_AI_SUGGESTION + "\n\n" + com.bioos.domain.dishes.DishSuggester.message(savedDishes.map(com.bioos.data.dishes.DishCards::of), remKcal, remProt, com.bioos.domain.kitchen.ProfileExclusions.of(profile)))
+                loadingSuggestion = false
+            }
+        },
+        enabled = !loadingSuggestion, modifier = Modifier.fillMaxWidth()
+    ) { Text(if (loadingSuggestion) "AI dobiera posiłek..." else "Zasugeruj 1 posiłek uzupełniający braki") }
+
+    if (mealSuggestion.isNotEmpty()) {
+        Card(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            Text(mealSuggestion, modifier = Modifier.padding(10.dp), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+    com.bioos.ui.nutrition.MicroHintLine(dao, todayKey, profile, todayLogs.size)
+
+    if (statusMessage.isNotEmpty()) {
+        Spacer(Modifier.height(4.dp))
+        Text(statusMessage, style = MaterialTheme.typography.bodySmall, color = Color(0xFF4ADE80))
+    }
+}

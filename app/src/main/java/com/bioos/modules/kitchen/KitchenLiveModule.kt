@@ -7,7 +7,7 @@ import com.bioos.core.module.BioModule
 import com.bioos.core.module.ModuleDeps
 import com.bioos.ui.kitchen.KitchenLiveScreen
 
-/** Zakładka „Kuchnia” (Kuchnia Live, tekst): rozmowa z asystentem + szkic dania. Stary asystent w Diecie (SmartVoiceNote itd.) zostaje nietknięty. */
+/** Zakładka „Kuchnia” (Kuchnia Live, tekst): rozmowa z asystentem + szkic dania. Stare moduły głosowe w Diecie zostały usunięte (decyzja 84). */
 class KitchenLiveModule : BioModule {
     override val id = "kitchen"
     override val title = "Kuchnia"

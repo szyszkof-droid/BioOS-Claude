@@ -30,7 +30,9 @@ interface SpeechToText {
 enum class CaptureSource(val label: String) {
     VOICE_RECOGNITION("VOICE_RECOGNITION (do rozpoznawania mowy)"),
     MIC("MIC (zwykły mikrofon)"),
-    UNPROCESSED("UNPROCESSED (bez obróbki systemu)")
+    UNPROCESSED("UNPROCESSED (bez obróbki systemu)"),
+    /** Tryb jak w aplikacjach do rozmów: system włącza automatyczną regulację głośności, tłumienie szumu i echa (może zmienić zachowanie VAD i rozpoznawania — mierzyć, nie zakładać poprawy). */
+    VOICE_COMMUNICATION("VOICE_COMMUNICATION (jak rozmowa: AGC, tłumienie szumu i echa)")
 }
 
 /** Ustawienia głosu (Ustawienia → Głos). Pola z nazwami modeli są puste, dopóki użytkownik ich nie poda. */
@@ -48,9 +50,11 @@ data class VoiceSettings(
     /** Użytkownik raz potwierdził, że dźwięk idzie do dostawcy AI. */
     val consentGiven: Boolean = false,
     /** Źródło dźwięku (diagnostyka: gdy VAD nie wykrywa mowy, spróbuj innego). */
-    val audioSource: CaptureSource = CaptureSource.VOICE_RECOGNITION,
+    val audioSource: CaptureSource = CaptureSource.MIC,
     /** Czułość wykrywania mowy (mnożnik, 1,0 = domyślna; patrz [VadParams.forSettings]). */
-    val sensitivity: Double = 1.0
+    val sensitivity: Double = 1.0,
+    /** Programowe wyrównanie głośności nagrania przed rozpoznawaniem ([ClipNormalizer]); do porównania A/B w trybie diagnostycznym. */
+    val normalizeLevel: Boolean = true
 )
 
 /** Co jest skonfigurowane do rozpoznawania mowy (bez ujawniania kluczy). */

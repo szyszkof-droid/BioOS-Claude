@@ -40,6 +40,14 @@ class DefaultKitchenToolExecutor(
     private var pending: PendingAction? = null
     private val queue = PendingState()
     override fun queueState(): PendingState = queue
+    private var hydrated = false
+
+    /** Po restarcie kolejka wraca z zapisanego szkicu: opcje pozycji „do wyboru” (id z bazy; usunięty produkt jest po prostu pomijany — pozycja zostaje „nieznana”). */
+    override suspend fun hydrateQueue() {
+        if (hydrated) return
+        hydrated = true
+        for ((k, refs) in drafts.load().options) if (k !in queue.options) queue.options[k] = refs.map { it.id }
+    }
     private var lastCommitted: SavedMealInfo? = null
 
     override fun pending(): PendingAction? = pending
@@ -100,7 +108,7 @@ class DefaultKitchenToolExecutor(
     /** Uwaga o wadze sztuki z szacunku AI („ok. 20 g/szt (szacunek AI) !”) — dopisywana do komunikatu o dodaniu. */
     private var pieceNote = ""
 
-    private suspend fun gramsOf(q: Quantity, product: ProductData?, label: String): Pair<Double?, ToolResult?> {
+    private suspend fun gramsOf(q: Quantity, product: ProductData?, label: String, localOnly: Boolean = false): Pair<Double?, ToolResult?> {
         val g: Double? = when {
             q.grams != null -> q.grams
             q.measure != null && q.pieces == null && product != null -> when (val m = MeasureResolver.resolve(q.measure, product, label)) {
@@ -114,7 +122,7 @@ class DefaultKitchenToolExecutor(
                 if (eggPw != null) { pieceNote = " Rozmiar jaja ${eggPw.label}: ok. ${fmt(eggPw.grams)} g/szt (dane USDA, klasy przybliżone) !"; return (q.pieces * eggPw.grams) to null }
                 // kolejność: Twoja waga → domyślna z USDA (obie w produkcie) → szacunek AI (zapis ze znacznikiem „!”) → dopiero wtedy pytanie
                 var pw = product?.pieceWeightG
-                if (pw == null && product != null) {
+                if (!localOnly && pw == null && product != null) {
                     when (val est = catalog.estimatePieceWeight(product)) {
                         is PieceWeightOutcome.Estimated -> { pw = est.grams; pieceNote = " Waga sztuki: ok. ${fmt(est.grams)} g/szt (szacunek AI) !" }
                         else -> Unit
@@ -147,20 +155,20 @@ class DefaultKitchenToolExecutor(
         val q = PolishText.tokens(t)
         if (q.isEmpty()) return LineMatch.None
         val scored = lines.mapIndexedNotNull { i, l ->
-            val lt = (PolishText.tokens(l.name) + l.product?.brand?.let { PolishText.tokens(it) }.orEmpty()).distinct()
+            val lt = (PolishText.tokens(l.name) + l.product?.brand?.let { PolishText.tokens(it) }.orEmpty() + l.product?.aliases.orEmpty().flatMap { PolishText.tokens(it) }).distinct()   // także polskie aliasy produktu (pozycja „Onions, raw” ma alias „cebula”)
             val per = q.map { qt -> lt.maxOfOrNull { ProductSearch.tokenScore(qt, it) } ?: 0.0 }
             if (per.all { it >= LINE_MATCH }) i to per.average() else null
         }.sortedByDescending { it.second }
         return when {
             scored.isEmpty() -> LineMatch.None
             scored.size == 1 || scored[0].second - scored[1].second >= ProductResolver.CLEAR_WIN_MARGIN -> LineMatch.One(scored[0].first)
-            else -> LineMatch.Many(scored.map { lines[it.first].name })
+            else -> LineMatch.Many(scored.map { "${lines[it.first].index}. ${lines[it.first].name} — ${if (lines[it.first].grams > 0.0) fmt(lines[it.first].grams) + " g" else "brak ilości"}" })   // numer i ilość odróżniają identyczne nazwy
         }
     }
 
     private fun lineProblem(m: LineMatch, target: String): ToolResult.Rejected? = when (m) {
         is LineMatch.None -> ToolResult.Rejected("Nie ma w szkicu składnika „$target”.")
-        is LineMatch.Many -> ToolResult.Rejected("„$target” pasuje do kilku składników: ${m.names.joinToString()}. Który z nich?")
+        is LineMatch.Many -> ToolResult.Rejected("„$target” pasuje do kilku składników: ${m.names.joinToString("; ")}. Który z nich? Podaj numer pozycji (kolejność dodania).")
         is LineMatch.One -> null
     }
 
@@ -218,36 +226,24 @@ class DefaultKitchenToolExecutor(
 
     private suspend fun add(rawCall: ToolCall.AddIngredient): ToolResult {
         val call = normalizeAdd(rawCall)
-        // „X lub Y” to wybór między RÓŻNYMI produktami (nie jeden produkt z połączonej nazwy): dodajemy pierwszą alternatywę, pozostałe — jako propozycje do zamiany
+        // „X lub Y” to wybór między RÓŻNYMI produktami (nie jeden produkt z połączonej nazwy): ZAWSZE pytamy który (nic nie jest dodane po cichu)
         if (call.productId == null) {
             val rawParts = com.bioos.domain.dishes.Alternatives.split(call.product)
             if (rawParts.size >= 2) {
-                // pierwsza alternatywa, którą da się rozpoznać w lokalnych bazach, jest domyślna (bez skutków ubocznych); gdy żadna — kolejność z tekstu
+                // „lub” ZAWSZE pyta który (decyzja użytkownika 2026-11-25, bez wyjątków): nic nie jest dodane po cichu, także gdy w bazach jest tylko jedna alternatywa albo żadna;
+                // linia czeka w szkicu pod pełną nazwą z tekstu jako „do wyboru”, a alternatywa spoza baz jest dostępna przez pole „Wpisz inny produkt / szukaj” na karcie wyboru
                 val local = products().filter { !it.isUnconfirmedAiEstimate }
-                val known = rawParts.firstOrNull { resolveWith(it, null, local) is Resolution.Resolved }
-                val parts = if (known != null) listOf(known) + rawParts.filter { it != known } else rawParts
-                // żadna alternatywa nie jest jednoznaczna, ale część jest niejednoznaczna: pokazujemy OBA (wszystkie) zbiory kandydatów jako jeden wybór
-                // („olej: kokosowy / rzepakowy / oliwa — masło: …”); linia czeka w szkicu pod pełną nazwą z tekstu, a wybór dowolnego kandydata przypisuje go do niej
-                if (known == null) {
-                    fun candidatesOf(q: String) = when (val r = resolveWith(q, null, local)) { is Resolution.Resolved -> listOf(r.product); is Resolution.Ambiguous -> r.candidates.take(3); else -> emptyList() }
-                    // część bez trafienia („roztopione masło”): drugi raz po ostatnim słowie (rzeczownik główny: „masło”)
-                    val perPart = rawParts.map { part -> part to candidatesOf(part).ifEmpty { if (' ' in part.trim()) candidatesOf(part.trim().substringAfterLast(' ')) else emptyList() } }
-                    val withCandidates = perPart.filter { it.second.isNotEmpty() }
-                    val all = withCandidates.flatMap { it.second }.distinctBy { it.id }.filter { ExclusionFilter.matchProduct(it, exclusions()) == null }
-                    if (withCandidates.isNotEmpty() && all.size >= 2) {
-                        val parked = parkUnresolved(drafts.load(), call, all)
-                        val listing = withCandidates.joinToString(" — ") { (part, c) -> "$part: ${c.joinToString(" / ") { disp(it) }}" }
-                        return ToolResult.Ambiguous("„${call.product}”: wybierz produkt — $listing." + if (parked) " Składnik czeka w szkicu jako „do wyboru”." else " Nic jeszcze nie zostało dodane.", all)
-                    }
-                }
-                val first = addOne(call.copy(product = parts.first()))
-                if (first !is ToolResult.Ok || first.origin == null && !first.draftChanged) return first
-                val all = products()
-                val primaryId = drafts.load().ingredients.lastOrNull { it.productId != null }?.productId
-                val alts = parts.drop(1).flatMap { when (val r = resolveWith(it, null, all)) { is Resolution.Resolved -> listOf(r.product); is Resolution.Ambiguous -> r.candidates.take(3); else -> emptyList() } }
-                    .filter { it.id != primaryId && ExclusionFilter.matchProduct(it, exclusions()) == null }.distinctBy { it.id }
-                if (alts.isEmpty()) return first
-                return first.copy(message = first.message + " Alternatywa: ${alts.joinToString(" / ") { disp(it) }} — zamienisz jednym stuknięciem.", alternatives = alts, alternativeFor = primaryId)
+                fun candidatesOf(q: String) = when (val r = resolveWith(q, null, local)) { is Resolution.Resolved -> listOf(r.product); is Resolution.Ambiguous -> r.candidates.take(3); else -> emptyList() }
+                // część bez trafienia („roztopione masło”): drugi raz po ostatnim słowie (rzeczownik główny: „masło”)
+                val perPart = rawParts.map { part -> part to candidatesOf(part).ifEmpty { if (' ' in part.trim()) candidatesOf(part.trim().substringAfterLast(' ')) else emptyList() } }
+                val withCandidates = perPart.filter { it.second.isNotEmpty() }
+                val all = withCandidates.flatMap { it.second }.distinctBy { it.id }.filter { ExclusionFilter.matchProduct(it, exclusions()) == null }
+                val parked = parkUnresolved(drafts.load(), call, all)
+                val notFound = perPart.filter { it.second.isEmpty() }.map { it.first }
+                val listing = withCandidates.joinToString(" — ") { (part, c) -> "$part: ${c.joinToString(" / ") { disp(it) }}" }
+                val missing = if (notFound.isEmpty()) "" else " Nie znaleziono w bazach: ${notFound.joinToString(", ")} — wpisz inny produkt w polu szukania."
+                val head = if (listing.isEmpty()) "„${call.product}”: wybierz produkt." else "„${call.product}”: wybierz produkt — $listing."
+                return ToolResult.Ambiguous(head + missing + if (parked) " Składnik czeka w szkicu jako „do wyboru”." else " Nic jeszcze nie zostało dodane.", all)
             }
         }
         return addOne(call)
@@ -265,17 +261,23 @@ class DefaultKitchenToolExecutor(
         val draft = drafts.load()
         // niepotwierdzone szacunki AI zapisane wcześniej to ostatnia deska ratunku: wartości z bazy PL, USDA i internetu mają pierwszeństwo (drabina ponownie użyje szacunku, jeśli niczego nie ma)
         val preferred = all.filter { !(it.source == com.bioos.domain.products.ProductSource.AI_ESTIMATE && !it.confirmed) }
-        val first = resolveWith(call.product, call.productId, if (call.productId != null) all else preferred)
+        // baza startowa (USDA, Matvaretabellen, CIQUAL) wyłącznie przez rozstrzygacz: produkty referencyjne NIE są szukane po własnych aliasach (alias „serek twarogowy” przy serku śmietankowym dawał „twaróg” → „Cheese, cream”)
+        // wyjątek: zapytanie z MARKĄ (np. „serek wiejski Piątnica”) — ogólny produkt startowy jest kotwicą dla wariantu markowego z bazy PL (`brandedFromCommunity`)
+        val brandQuery = call.productId == null && catalog.mentionsKnownBrand(call.product) && !isCommonProductWord(call.product)
+        val searchPool = if (call.productId != null || brandQuery) preferred.let { if (call.productId != null) all else it } else preferred.filter { !com.bioos.domain.products.ProductSource.isReference(it.source) }
+        val first = resolveWith(call.product, call.productId, searchPool)
         // JEDEN rozstrzygacz: produkt użytkownika (własne/z etykiety) i fraza z marką wygrywają; w pozostałych przypadkach decyduje ten sam rozstrzygacz co w imporcie przepisu (słownik nadrzędny)
-        val userOwned = first is Resolution.Resolved && (first.product.source == com.bioos.domain.products.ProductSource.OWN || first.product.source == com.bioos.domain.products.ProductSource.LABEL || first.product.source == com.bioos.domain.products.ProductSource.LABEL_PHOTO)
-        if (call.productId == null && first !is Resolution.Excluded && !userOwned && !catalog.mentionsKnownBrand(call.product)) {
+        // produkt użytkownika wygrywa z rozstrzygaczem tylko przy DOKŁADNEJ nazwie (albo aliasie wpisanym przez niego) lub marce; rozmyte dopasowanie własnego produktu zostaje zapasem, gdy rozstrzygacz nic nie znajdzie
+        val userOwned = first is Resolution.Resolved && (first.product.source == com.bioos.domain.products.ProductSource.OWN || first.product.source == com.bioos.domain.products.ProductSource.LABEL || first.product.source == com.bioos.domain.products.ProductSource.LABEL_PHOTO) &&
+            (PolishText.fold(first.product.name) == PolishText.fold(call.product) || PolishText.fold(first.product.displayName) == PolishText.fold(call.product) || first.product.aliases.any { PolishText.fold(it) == PolishText.fold(call.product) })
+        if (call.productId == null && first !is Resolution.Excluded && !userOwned && !brandQuery) {   // „twaróg”, „mleko” bywają „marką” w bazie PL — to zwykłe słowa produktu, więc decyduje rozstrzygacz
             when (val sh = catalog.resolveShared(call.product)) {
-                is SharedResolution.Sure -> { if (sh.isDefault) pieceNote += " Domyślny wybór przyprawy: ${sh.product.name} !"; return addResolved(sh.product, call, draft, AddOrigin.LOCAL) }
+                is SharedResolution.Sure -> { if (sh.isDefault) pieceNote += " Domyślny wybór przyprawy: ${sh.product.name} !"; sh.note?.let { pieceNote += " $it" }; return addResolved(sh.product, call, draft, AddOrigin.LOCAL) }
                 is SharedResolution.Choose -> {
                     val cands = sh.options.mapNotNull { if (it.id != 0L) it else catalog.adopt(it) }.filter { ExclusionFilter.matchProduct(it, exclusions()) == null }
-                    if (cands.size >= 2) {
+                    if (cands.size >= 2 || (cands.isNotEmpty() && sh.note != null)) {      // nota (np. „brak danych” dla wariantów bez rekordu) = wybór zawsze, także przy jednej opcji — nic po cichu
                         val parked = parkUnresolved(draft, call, cands)
-                        return ToolResult.Ambiguous("„${call.product}”: pasuje kilka produktów (${cands.size} opcji) — ${cands.joinToString { disp(it) }}. Który dodać?" + if (parked) " Składnik czeka w szkicu jako „do wyboru”." else " Nic jeszcze nie zostało dodane.", cands)
+                        return ToolResult.Ambiguous("„${call.product}”: pasuje kilka produktów (${cands.size} opcji) — ${cands.joinToString { disp(it) }}.${sh.note?.let { " $it" }.orEmpty()} Który dodać?" + if (parked) " Składnik czeka w szkicu jako „do wyboru”." else " Nic jeszcze nie zostało dodane.", cands)
                     }
                     if (cands.size == 1) return addResolved(cands.single(), call, draft, AddOrigin.LOCAL)
                 }
@@ -291,12 +293,16 @@ class DefaultKitchenToolExecutor(
                 return ToolResult.Ambiguous("„${call.product}”: pasuje kilka produktów (${r.candidates.size} opcji) — ${r.candidates.joinToString { disp(it) }}. Który dodać?" + if (parked) " Składnik czeka w szkicu jako „do wyboru”." else " Nic jeszcze nie zostało dodane.", r.candidates)
             }
             Resolution.Unknown -> {
-                if (NoisePhrase.hasNoise(call.product)) rescueNoisy(call, draft)?.let { return it }
+                // W trybie składników długa fraza bywa pełną nazwą handlową. Najpierw sprawdzamy ją w katalogu na telefonie.
+                if (!call.localOnly && NoisePhrase.hasNoise(call.product)) rescueNoisy(call, draft)?.let { return it }
                 // drabina bez pytań: (własne, baza startowa, zapisane z internetu — sprawdził resolver) → baza społeczności PL → internet → szacunek AI → ręcznie
-                when (val l = ladder(call.product)) {
+                when (val l = ladder(call.product, call.localOnly)) {
                     is Ladder.One -> return addResolved(l.product, call, draft, l.origin)
                     is Ladder.Choose -> {
-                        val parked = parkUnresolved(draft, call)
+                        val options = if (call.localOnly) l.candidates.take(3).mapNotNull { p ->
+                            if (p.id != 0L) p else catalog.adopt(p)
+                        } else emptyList()
+                        val parked = parkUnresolved(draft, call, options)
                         return ToolResult.AmbiguousOnline(
                             "„${call.product}”: pasuje kilka różnych produktów (${l.candidates.size} opcji). Wybierz właściwy — zapiszę go jako DO POTWIERDZENIA." + if (parked) " Składnik czeka w szkicu jako „do wyboru”." else " Nic jeszcze nie zostało dodane.", l.candidates, l.attribution
                         )
@@ -344,16 +350,26 @@ class DefaultKitchenToolExecutor(
         // pozycja ZAWSZE trafia do szkicu jako „do uzupełnienia” (także bez gramów): rozmowa nie blokuje się na pytaniu, pytanie zostaje widoczne i można je pominąć
         val g = (call.quantity.grams ?: call.quantity.measure?.let { MeasureResolver.gramsWithoutProduct(it, call.product) })?.takeIf { it.isFinite() && it > 0.0 && it <= MAX_GRAMS } ?: 0.0
         val key = PendingState.key(call.product)
-        if (candidates.isNotEmpty()) queue.options[key] = candidates.filter { it.id != 0L }.map { it.id }.take(3)
+        val refs = candidates.filter { it.id != 0L }.take(3)
+        if (candidates.isNotEmpty()) queue.options[key] = refs.map { it.id }
         queue.current = key
-        if (draft.ingredients.any { it.productId == null && matchesName(it.name, call.product) && matchesName(call.product, it.name) }) return true
-        drafts.save(draft.copy(ingredients = draft.ingredients + IngredientRef(null, call.product.trim(), g)))
+        // opcje zapisujemy RAZEM ze szkicem (przeżywają restart); stare klucze bez nieznanej linii są usuwane
+        fun withOptions(d: KitchenDraft): KitchenDraft {
+            val unknown = d.ingredients.filter { it.productId == null }.map { PendingState.key(it.name) }.toSet() + key
+            val merged = (d.options + if (candidates.isNotEmpty()) mapOf(key to refs.map { OptionRef(it.id, it.displayName) }) else emptyMap()).filterKeys { it in unknown }
+            return d.copy(options = merged)
+        }
+        // KAŻDA wypowiedź Z ILOŚCIĄ tworzy własną pozycję „do wyboru” (decyzja 98): wcześniej drugi „mleko 200 ml” był pomijany, a jego ilość ginęła.
+        // Powtórka BEZ ilości nie niesie nic nowego (nic nie ginie), więc nie dubluje pustej pozycji o tej samej nazwie.
+        if (g <= 0.0 && draft.ingredients.any { it.productId == null && matchesName(it.name, call.product) && matchesName(call.product, it.name) }) { if (candidates.isNotEmpty()) drafts.save(withOptions(draft)); return true }
+        drafts.save(withOptions(draft.copy(ingredients = draft.ingredients + IngredientRef(null, call.product.trim(), g))))
         return true
     }
 
     // ---------- kolejka „do uzupełnienia” (stan liczy kod; model dostaje go w odpowiedziach narzędzi) ----------
 
     private suspend fun queueItems(): List<PendingItem> {
+        hydrateQueue()
         val all = products().associateBy { it.id }
         return PendingQueue.items(evalNow(drafts.load(), products()), queue, all)
     }
@@ -395,6 +411,10 @@ class DefaultKitchenToolExecutor(
         val saved = found.values.mapNotNull { (_, p) -> if (p.id != 0L) p else catalog.adopt(p) }.take(6)
         if (saved.isEmpty()) return null
         val words = found.values.map { it.first }.distinct().take(4).joinToString(", ")
+        if (call.localOnly) {
+            parkUnresolved(draft, call, saved)
+            return ToolResult.Ambiguous("Częściowe dopasowanie do „${call.product}” po słowie: $words. Wybierz produkt w sekcji „Do potwierdzenia”.", saved)
+        }
         return ToolResult.Ambiguous(
             "W „${call.product}” rozpoznano: $words — wybierz, co dodać (nic nie zostało dodane), i podaj ilość. Pozostałe słowa potraktowano jako szum.",
             saved
@@ -406,6 +426,18 @@ class DefaultKitchenToolExecutor(
 
     /** Dodanie ZNANEGO produktu do szkicu (z bazy użytkownika albo świeżo zapisanego z internetu jako „do potwierdzenia”). */
     private suspend fun addResolved(p: ProductData, call: ToolCall.AddIngredient, draft: KitchenDraft, origin: AddOrigin): ToolResult {
+        if (call.localOnly && call.productId == null && com.bioos.domain.products.VariantRank.isUnrequestedClarifiedButter(PolishText.tokens(call.product), p)) {
+            parkUnresolved(draft, call, listOf(p))
+            return ToolResult.Ambiguous("Znalazłem masło klarowane. Wybierz ten wariant lub wyszukaj inne masło w sekcji „Do potwierdzenia”.", listOf(p))
+        }
+        if (call.localOnly && call.productId == null && origin == AddOrigin.COMMUNITY) {
+            val requested = NoisePhrase.words(call.product).flatMap(PolishText::tokens).map(PolishText::canon)
+            val matched = PolishText.tokens(p.displayName).map(PolishText::canon).toSet()
+            if (requested.size >= 3 && !matched.containsAll(requested)) {
+                parkUnresolved(draft, call, listOf(p))
+                return ToolResult.Ambiguous("Czy chodzi o „${disp(p)}”? Wybierz produkt w sekcji „Do potwierdzenia”.", listOf(p))
+            }
+        }
         // nieznany składnik czekający w szkicu pod tą samą nazwą zostaje uzupełniony produktem (bez duplikatu)
         val waiting = draft.ingredients.indexOfFirst { it.productId == null && matchesName(it.name, call.product) }
         var q = call.quantity
@@ -423,27 +455,26 @@ class DefaultKitchenToolExecutor(
             val list0 = draft.ingredients.toMutableList()
             val idx = if (existingNoAmount >= 0) existingNoAmount else { list0 += IngredientRef(p.id, p.name, 0.0); list0.size - 1 }
             drafts.save(draft.copy(ingredients = list0))
-            if (p.id != 0L) catalog.requestMicroFill(p.id)
+            if (!call.localOnly && p.id != 0L) catalog.requestMicroFill(p.id)
             return ToolResult.NeedAmount("„${disp(p)}” dodany do szkicu BEZ ILOŚCI. ${amountQuestion ?: "Podaj ilość (gramy albo sztuki)."}${originNote(origin)}", idx + 1, p.name, p)
         }
-        val (g, problem) = if (waiting >= 0 && !q.isGiven) draft.ingredients[waiting].grams to null else gramsOf(q, p, p.name)
+        val (g, problem) = if (waiting >= 0 && !q.isGiven) draft.ingredients[waiting].grams to null else gramsOf(q, p, p.name, call.localOnly)
         if (problem != null) return problem
         val grams = g!!
         val list = draft.ingredients.toMutableList()
-        val existing = list.indexOfFirst { it.productId == p.id }
         val msg: String
+        // NOWA wypowiedź z tym samym produktem to NOWA pozycja (decyzja 98): scalanie po produkcie zamieniało „2 jajka” + „2 jajka XL” w jedną linię.
+        // Zmiana ilości istniejącej pozycji idzie WYŁĄCZNIE jawną korektą (zmień/popraw/usuń) — osobne narzędzia, nie dodawanie.
+        val label = p.name + (q.eggSize?.let { " (${it.eu})" } ?: "")
         if (waiting >= 0) {
             list[waiting] = IngredientRef(p.id, p.name, grams)
             msg = "Produkt „${disp(p)}” przypisany do składnika ${fmt(grams)} g, który czekał w szkicu."
-        } else if (existing >= 0) {
-            list[existing] = list[existing].copy(grams = list[existing].grams + grams)
-            msg = "Dodano jeszcze ${fmt(grams)} g: ${disp(p)} (razem ${fmt(list[existing].grams)} g)."
         } else {
-            list += IngredientRef(p.id, p.name, grams)
-            msg = "Dodano do szkicu: ${disp(p)} ${fmt(grams)} g."
+            list += IngredientRef(p.id, label, grams)
+            msg = "Dodano do szkicu: ${disp(p)}${q.eggSize?.let { " (${it.eu})" } ?: ""} ${fmt(grams)} g."
         }
         drafts.save(draft.copy(ingredients = list))
-        if (p.id != 0L) catalog.requestMicroFill(p.id)
+        if (!call.localOnly && p.id != 0L) catalog.requestMicroFill(p.id)
         return ToolResult.Ok(msg + originNote(origin) + pieceNote + extraWarn(p), draftChanged = true, origin = origin)
     }
 
@@ -509,12 +540,13 @@ class DefaultKitchenToolExecutor(
         return null
     }
 
-    private suspend fun ladder(name: String): Ladder {
+    private suspend fun ladder(name: String, localOnly: Boolean = false): Ladder {
         var note = ""
         val checked = mutableListOf("Twoje produkty i bazę startową")
         // 1) polska baza społeczności (lokalna, offline)
         if (catalog.communityCount() > 0) checked += "bazę PL"
         pickFrom(name, catalog.searchCommunity(name), AddOrigin.COMMUNITY, "Dane: Open Food Facts (polska baza społeczności), licencja ODbL.")?.let { return it }
+        if (localOnly) return Ladder.Nothing(note, checked)
         // 2) Open Food Facts online po nazwie (tylko przy włączonym przełączniku)
         if (catalog.onlineEnabled() == true) checked += "internet"
         when (val on = catalog.searchOnline(name)) {
@@ -661,7 +693,13 @@ class DefaultKitchenToolExecutor(
         call.cookedWeightG?.let { if (!it.isFinite() || it <= 0.0 || it > MAX_GRAMS) return ToolResult.Rejected("Waga gotowego dania musi być większa od 0 g.") }
         call.portions?.let { if (it < 1 || it > MAX_PORTIONS) return ToolResult.Rejected("Liczba porcji: od 1 do $MAX_PORTIONS.") }
         drafts.save(draft.copy(name = call.name?.trim()?.ifEmpty { null } ?: draft.name, cookedWeightG = call.cookedWeightG ?: draft.cookedWeightG, portions = call.portions ?: draft.portions))
-        return ToolResult.Ok("Szkic zaktualizowany.", draftChanged = true)
+        val changes = listOfNotNull(
+            call.name?.trim()?.ifEmpty { null }?.let { "nazwa szkicu: $it" },
+            call.portions?.let { "porcje: $it" },
+            call.cookedWeightG?.let { "waga gotowego dania: ${fmt(it)} g" }
+        )
+        return if (changes.isEmpty()) ToolResult.Ok("Bez zmian w szkicu.", draftChanged = false)
+        else ToolResult.Ok("Ustawiono ${changes.joinToString(", ")}.", draftChanged = true)
     }
 
     // ---------- przepis w rozmowie: kroki i skalowanie porcji (propozycje względem oryginału) ----------
@@ -740,7 +778,8 @@ class DefaultKitchenToolExecutor(
         val ev = evalNow(draft, products())
         savingProblem(ev)?.let { return ToolResult.Rejected(it) }
         lastCommitted?.let {
-            if (it.fingerprint == draft.hashCode()) return ToolResult.Rejected("Ten posiłek jest już zapisany jako ${it.mealType.label} ✓ — zmień szkic albo cofnij zapis.")
+            // blokada podwójnego zapisu dotyczy TEGO SAMEGO typu posiłku; ten sam szkic jako inny posiłek (np. kolacja po obiedzie) to świadoma, druga pozycja
+            if (it.fingerprint == draft.hashCode() && it.mealType == call.mealType) return ToolResult.Rejected("Ten posiłek jest już zapisany jako ${it.mealType.label} ✓ — zmień szkic albo cofnij zapis.")
         }
         val calc = ev.calculation!!
         val stored = PortionCalc.storedFrom(calc, draft.name.ifBlank { "Posiłek" })

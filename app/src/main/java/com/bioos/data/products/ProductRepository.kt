@@ -16,6 +16,11 @@ interface ProductStore {
     suspend fun get(id: Long): ProductData?
     suspend fun insert(product: ProductData, nowMs: Long): Long
     suspend fun update(product: ProductData, nowMs: Long)
+    suspend fun rename(id: Long, name: String, nowMs: Long): Boolean {
+        val product = get(id) ?: return false
+        update(product.copy(name = name), nowMs)
+        return true
+    }
     suspend fun delete(id: Long)
     /** Produkt o danej nazwie i źródle (np. pozycja USDA już zapisana po wcześniejszym użyciu); null = nie ma. Domyślnie przez pełną listę — Room ma własne zapytanie. */
     suspend fun findByNameSource(name: String, source: String): ProductData? = observeAll().first().firstOrNull { it.source == source && it.name == name }
@@ -112,6 +117,7 @@ class ProductRepository(
      * NIGDY nie nadpisuje istniejących produktów: gdy kod kreskowy już jest w bazie, zwracamy istniejący wiersz bez zmian.
      */
     suspend fun adoptOnline(found: ProductData): AdoptResult {
+        if (found.source == ProductSource.OFF_TYPICAL) return adoptTypical(found)
         if (ProductSource.isReference(found.source)) return adoptCatalog(found)
         val check = ProductValidation.check(found.name, found.nutrients)
         if (com.bioos.domain.dishes.Alternatives.isComposite(found.name)) return AdoptResult.Rejected("Nazwa „${found.name}” zawiera alternatywę (lub / albo / „/”) — to dwa różne produkty. Dodaj każdy osobno.")
@@ -120,6 +126,18 @@ class ProductRepository(
         val clean = found.copy(id = 0L, source = ProductSource.OFF, confirmed = false, pieceWeightG = null)
         val id = store.insert(clean, clock())
         return AdoptResult.Added(clean.copy(id = id))
+    }
+
+    /**
+     * „Typowy produkt z OFF” (mediana z ≥ 15 produktów, [com.bioos.domain.ingredients.TypicalSet]) użyty w przepisie: zapis jako produkt ze źródłem OFF_TYPICAL, ZAWSZE „do potwierdzenia”
+     * (oznaczenie „!” w nazwie). Ta sama nazwa nie jest dublowana.
+     */
+    suspend fun adoptTypical(found: ProductData): AdoptResult {
+        val check = ProductValidation.check(found.name, found.nutrients)
+        if (!check.ok) return AdoptResult.Rejected("Typowa wartość „${found.name}” jest niespójna — nie zapisuję: ${check.errors.joinToString(" ")}")
+        store.findByNameSource(found.name, ProductSource.OFF_TYPICAL)?.let { return AdoptResult.Existing(it) }
+        val clean = found.copy(id = 0L, confirmed = false, pieceWeightG = null)
+        return AdoptResult.Added(clean.copy(id = store.insert(clean, clock())))
     }
 
     /**
@@ -171,6 +189,14 @@ class ProductRepository(
         return true
     }
 
+    suspend fun rename(id: Long, name: String): SaveResult {
+        val trimmed = name.trim()
+        if (trimmed.length < 2) return SaveResult.Rejected(listOf("Podaj nazwę produktu (min. 2 znaki)."))
+        if (com.bioos.domain.dishes.Alternatives.isComposite(trimmed)) return SaveResult.Rejected(listOf("Podaj nazwę jednego produktu."))
+        return if (store.rename(id, trimmed, clock())) SaveResult.Saved(id, emptyList())
+        else SaveResult.Rejected(listOf("Nie znaleziono produktu."))
+    }
+
     suspend fun delete(id: Long) = store.delete(id)
 
     suspend fun get(id: Long): ProductData? = store.get(id)
@@ -199,6 +225,7 @@ class ProductRepository(
         }
 
         val body = off.fetch(code).getOrElse {
+            if (it is OffRateLimitException) return LookupResult.Failed(it.message ?: "Limit zapytań do Open Food Facts.")
             return LookupResult.Failed("Brak połączenia z Open Food Facts (${it.message ?: "błąd sieci"}). Tego kodu nie ma jeszcze w pamięci telefonu — spróbuj z internetem albo wpisz produkt z etykiety.")
         }
         return when (val r = OffParser.parse(code, body)) {

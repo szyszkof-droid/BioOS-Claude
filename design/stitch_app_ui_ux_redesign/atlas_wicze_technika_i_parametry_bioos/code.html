@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="pl"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_tab" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{width:100vw;margin:0;padding:0;background-color:#10141a;}body{overscroll-behavior:none;-webkit-tap-highlight-color:transparent;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "error-container": "#93000a", "on-secondary-fixed": "#001c3a", "on-error": "#690005", "secondary-fixed": "#d4e3ff", "primary-fixed-dim": "#4eddb3", "tertiary-fixed": "#ffdeab", "on-secondary-container": "#aaccff", "on-secondary": "#00315e", "on-primary-container": "#005642", "secondary-container": "#03569c", "primary-fixed": "#6ffacf", "surface-container": "#1c2026", "tertiary": "#ffd185", "on-primary-fixed-variant": "#00513e", "primary-container": "#3fd2a9", "on-primary": "#00382a", "surface-container-high": "#262a31", "surface": "#10141a", "error": "#ffb4ab", "on-tertiary-fixed": "#271900", "surface-dim": "#10141a", "tertiary-fixed-dim": "#f9bc4e", "outline": "#86948d", "on-surface": "#dfe2eb", "background": "#10141a", "surface-tint": "#4eddb3", "inverse-surface": "#dfe2eb", "secondary": "#a5c8ff", "outline-variant": "#3c4a44", "on-primary-fixed": "#002117", "surface-variant": "#31353c", "inverse-primary": "#006c53", "primary": "#62efc4", "surface-container-highest": "#31353c", "on-tertiary-container": "#654600", "surface-container-lowest": "#0a0e14", "on-tertiary-fixed-variant": "#5f4100", "inverse-on-surface": "#2d3137", "on-background": "#dfe2eb", "on-secondary-fixed-variant": "#004785", "tertiary-container": "#edb245", "on-tertiary": "#422c00", "surface-bright": "#353940", "secondary-fixed-dim": "#a5c8ff", "on-surface-variant": "#bbcac2", "surface-container-low": "#181c22", "on-error-container": "#ffdad6" }, "borderRadius": { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, "spacing": { "margin": "1.25rem", "gutter": "0.75rem", "space-sm": "0.5rem", "space-lg": "1rem", "space-xs": "0.25rem", "space-md": "0.75rem", "space-xl": "1.25rem" }, "fontFamily": { "body-md": ["Inter"], "metric-md": ["Inter"], "metric-display": ["Inter"], "headline-sm": ["Inter"], "body-lg": ["Inter"], "headline-lg": ["Inter"], "label-sm": ["Inter"], "label-md": ["Inter"], "metric-lg": ["Inter"], "label-lg": ["Inter"], "headline-md": ["Inter"], "headline-lg-mobile": ["Inter"] }, "fontSize": { "body-md": ["13px", { "lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400" }], "metric-md": ["20px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "metric-display": ["40px", { "lineHeight": "44px", "letterSpacing": "-0.03em", "fontWeight": "700" }], "headline-sm": ["16px", { "lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "600" }], "body-lg": ["15px", { "lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "400" }], "headline-lg": ["32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "label-sm": ["10px", { "lineHeight": "12px", "letterSpacing": "0.04em", "fontWeight": "600" }], "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }], "metric-lg": ["28px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "label-lg": ["14px", { "lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "600" }], "headline-md": ["20px", { "lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "headline-lg-mobile": ["26px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700" }] } } } };</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head><body class="bg-surface text-on-surface font-body-md text-body-md flex flex-col min-h-screen selection:bg-primary-container selection:text-on-primary-container"><header class="fixed top-0 inset-x-0 z-50 bg-surface/85 backdrop-blur-xl pt-safe shadow-[0_1px_8px_rgba(0,0,0,0.45)]"><div class="h-16 px-margin flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm min-w-0"><h1 class="font-headline-sm text-headline-sm text-on-surface tracking-tight truncate">Atlas Ćwiczeń</h1></div><div class="flex items-center gap-space-xs"><button aria-label="Szukaj" class="w-12 h-12 flex items-center justify-center rounded-lg text-on-surface-variant hover:text-on-surface transition-colors"><span class="material-symbols-outlined text-[22px]">search</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center shrink-0"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex-1 flex flex-col relative w-full pt-16 pb-24 px-margin bg-surface"><div class="flex flex-col w-full relative">
+<!-- Top Search Input Layer -->
+<div class="flex flex-col gap-space-sm mb-space-md">
+<div class="relative w-full">
+<span class="material-symbols-outlined absolute left-space-md top-1/2 -translate-y-1/2 text-on-surface-variant text-[20px] pointer-events-none">search</span>
+<input class="w-full h-[52px] pl-[44px] pr-space-lg bg-surface-container rounded-xl text-on-surface placeholder:text-on-surface-variant/60 font-body-lg text-body-lg focus:outline-none focus:bg-surface-container-high transition-colors" placeholder="Szukaj ćwiczenia..." type="text" value="Przysiad ze sztangą"/>
+</div>
+<!-- Filter Pills Horizontal Wrap -->
+<div class="flex items-center gap-space-xs overflow-x-auto py-space-xs -mx-margin px-margin no-scrollbar">
+<button class="shrink-0 px-space-md h-[38px] rounded-full bg-primary-container/20 text-primary font-label-lg text-label-lg flex items-center justify-center">
+        Wszystkie
+      </button>
+<button class="shrink-0 px-space-md h-[38px] rounded-full bg-surface-container text-on-surface-variant hover:text-on-surface font-label-lg text-label-lg flex items-center justify-center">
+        Klatka piersiowa
+      </button>
+<button class="shrink-0 px-space-md h-[38px] rounded-full bg-surface-container text-on-surface-variant hover:text-on-surface font-label-lg text-label-lg flex items-center justify-center">
+        Plecy
+      </button>
+<button class="shrink-0 px-space-md h-[38px] rounded-full bg-surface-container text-on-surface-variant hover:text-on-surface font-label-lg text-label-lg flex items-center justify-center">
+        Barki
+      </button>
+<button class="shrink-0 px-space-md h-[38px] rounded-full bg-surface-container text-on-surface-variant hover:text-on-surface font-label-lg text-label-lg flex items-center justify-center">
+        Czworogłowe
+      </button>
+<button class="shrink-0 px-space-md h-[38px] rounded-full bg-surface-container text-on-surface-variant hover:text-on-surface font-label-lg text-label-lg flex items-center justify-center">
+        Dwugłowe
+      </button>
+<button class="shrink-0 px-space-md h-[38px] rounded-full bg-surface-container text-on-surface-variant hover:text-on-surface font-label-lg text-label-lg flex items-center justify-center">
+        Pośladki
+      </button>
+</div>
+</div>
+<!-- Background Catalog List View (Simulating underlying scroll state) -->
+<div class="flex flex-col gap-space-xs opacity-40 select-none pointer-events-none mb-space-lg">
+<div class="flex items-center justify-between py-space-xs">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Katalog polski (Główne)</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant tabular-nums">3 pozycje</span>
+</div>
+<!-- Active selected row card -->
+<div class="w-full p-space-md bg-surface-container rounded-xl flex items-center justify-between">
+<div class="flex flex-col gap-0.5">
+<span class="font-headline-sm text-headline-sm text-primary">Przysiad ze sztangą</span>
+<span class="font-label-md text-label-md text-on-surface-variant">Czworogłowe uda · Wielostawowe · Sztanga</span>
+</div>
+<span class="material-symbols-outlined text-primary text-[20px]">check_circle</span>
+</div>
+<!-- Other cards -->
+<div class="w-full p-space-md bg-surface-container-low rounded-xl flex items-center justify-between">
+<div class="flex flex-col gap-0.5">
+<span class="font-headline-sm text-headline-sm text-on-surface">Martwy ciąg rumuński (RDL)</span>
+<span class="font-label-md text-label-md text-on-surface-variant">Dwugłowe uda, pośladki · Sztanga</span>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant text-[20px]">chevron_right</span>
+</div>
+<div class="w-full p-space-md bg-surface-container-low rounded-xl flex items-center justify-between">
+<div class="flex flex-col gap-0.5">
+<span class="font-headline-sm text-headline-sm text-on-surface">Wyciskanie sztangi leżąc</span>
+<span class="font-label-md text-label-md text-on-surface-variant">Klatka piersiowa · Sztanga</span>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant text-[20px]">chevron_right</span>
+</div>
+</div>
+<!-- Modal Bottom Sheet: Dolny panel techniki i parametrów ruchu -->
+<div class="w-full bg-surface-container-high rounded-t-[24px] shadow-2xl pt-space-xs px-space-md pb-space-lg flex flex-col gap-space-md -mx-margin px-margin relative z-10">
+<!-- Drag Handle -->
+<div class="w-full flex justify-center py-space-xs">
+<div class="w-10 h-1 rounded-full bg-outline-variant/60"></div>
+</div>
+<!-- Sheet Header Row -->
+<div class="flex items-start justify-between gap-space-sm">
+<div class="flex flex-col gap-0.5">
+<h2 class="font-headline-md text-headline-md text-on-surface tracking-tight">Przysiad ze sztangą</h2>
+<span class="font-label-md text-label-md text-secondary">Barbell Back Squat · Wolny ciężar</span>
+</div>
+<div class="flex items-center gap-space-xs">
+<!-- Text to speech button -->
+<button aria-label="Odsłuchaj wskazówki" class="w-12 h-12 rounded-xl bg-surface-container flex items-center justify-center text-primary hover:bg-surface-container-highest transition-colors active:scale-95" id="tts-trigger">
+<span class="material-symbols-outlined text-[22px]">volume_up</span>
+</button>
+<!-- Close Sheet button -->
+<button aria-label="Zamknij podgląd" class="w-12 h-12 rounded-xl bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest transition-colors active:scale-95">
+<span class="material-symbols-outlined text-[22px]">close</span>
+</button>
+</div>
+</div>
+<!-- Parameter Badges Grid -->
+<div class="flex flex-wrap gap-space-xs">
+<span class="px-space-sm py-1 bg-surface-container rounded-lg text-primary font-label-md text-label-md flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">fitness_center</span>
+        Czworogłowe uda
+      </span>
+<span class="px-space-sm py-1 bg-surface-container rounded-lg text-secondary font-label-md text-label-md flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">all_inclusive</span>
+        Wielostawowe
+      </span>
+<span class="px-space-sm py-1 bg-surface-container rounded-lg text-tertiary font-label-md text-label-md tabular-nums flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">repeat</span>
+        6–12 powt.
+      </span>
+<span class="px-space-sm py-1 bg-surface-container rounded-lg text-on-surface-variant font-label-md text-label-md tabular-nums flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">timer</span>
+        120–180 s
+      </span>
+</div>
+<!-- Kinematic Phase & Visual Movement Framing -->
+<div class="w-full bg-surface-container rounded-xl overflow-hidden p-space-md flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
+<span class="font-label-lg text-label-lg text-on-surface">Faza 2 z 2: Wyprost (Koncentryczna)</span>
+</div>
+<button class="h-7 px-space-sm rounded-md bg-surface-container-highest font-label-sm text-label-sm text-primary uppercase tracking-wider active:opacity-80" id="anim-toggle">
+          Animacja: WŁ
+        </button>
+</div>
+<!-- Movement Frame Container -->
+<div class="relative w-full h-44 rounded-lg overflow-hidden bg-surface-container-lowest">
+<img class="w-full h-full object-cover" data-alt="Athletic bodybuilder performing deep barbell back squat in an Olympic weightlifting squat rack cage. Gym environment with ambient deep dark lighting, mint and cyan rim lights, professional biomechanical movement demonstration, crisp form." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCggVAuyekaaZ1F61GQP1hwckxKRtXOxvs50Pw28_isCbj7WiZ78wYjKTQ4lzMpcpO4m43kPje0_1iXqtmFUkAUb2FSzSYWWBQ7VWQdchIzwNhrvyG4w9k4JF0Awf0SPtcw_5S1bzGmvFOahV8C6nVt19hhh_cMNfx9GyxW6IwnS50C5LbDfRltQs_-qVf8m9_7Vlqd-kj_BxVtTXmu2BHFKa94V61o33XDCL0wyv8"/>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-lowest via-transparent to-transparent opacity-80"></div>
+<div class="absolute bottom-space-sm left-space-sm right-space-sm flex items-center justify-between">
+<span class="px-2 py-0.5 rounded bg-surface-container-lowest/80 backdrop-blur-sm text-primary font-label-sm text-label-sm">
+            Kąt w stawie kolanowym: 82°
+          </span>
+<span class="px-2 py-0.5 rounded bg-surface-container-lowest/80 backdrop-blur-sm text-on-surface-variant font-label-sm text-label-sm tabular-nums">
+            01.4s / 02.8s
+          </span>
+</div>
+</div>
+<!-- Muscle Anatomy Metadata -->
+<div class="flex flex-col gap-1 pt-space-xs">
+<div class="text-label-md font-label-md text-on-surface-variant leading-tight">
+<span class="text-on-surface font-semibold">Mięśnie docelowe:</span> Czworogłowe uda (obszerny boczny, przyśrodkowy, prosty).
+        </div>
+<div class="text-label-md font-label-md text-on-surface-variant leading-tight">
+<span class="text-on-surface font-semibold">Asystujące:</span> Pośladkowy wielki, przywodziciel wielki, płaszczkowaty, prostowniki grzbietu.
+        </div>
+</div>
+</div>
+<!-- Technical Execution Blueprint (3 Core Anchors) -->
+<div class="w-full bg-surface-container rounded-xl p-space-md flex flex-col gap-space-sm">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-primary text-[18px]">verified</span>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">Kluczowe punkty techniczne</h3>
+</div>
+<div class="flex flex-col gap-space-sm">
+<!-- Point 1 -->
+<div class="flex items-start gap-space-sm">
+<div class="w-6 h-6 rounded-full bg-surface-container-highest shrink-0 flex items-center justify-center text-primary font-label-sm text-label-sm tabular-nums">
+            1
+          </div>
+<div class="flex flex-col">
+<span class="font-label-lg text-label-lg text-on-surface">Ustawienie stóp i baza podparcia</span>
+<p class="font-body-md text-body-md text-on-surface-variant leading-normal mt-0.5">
+              Rozstaw na szerokość barków, palce zrotowane na zewnątrz (15–30°). Ciężar równomiernie rozłożony na trójnogu stopy (pięta, nasada palucha, nasada małego palca).
+            </p>
+</div>
+</div>
+<!-- Point 2 -->
+<div class="flex items-start gap-space-sm">
+<div class="w-6 h-6 rounded-full bg-surface-container-highest shrink-0 flex items-center justify-center text-primary font-label-sm text-label-sm tabular-nums">
+            2
+          </div>
+<div class="flex flex-col">
+<span class="font-label-lg text-label-lg text-on-surface">Tor ruchu i głębokość zejścia</span>
+<p class="font-body-md text-body-md text-on-surface-variant leading-normal mt-0.5">
+              Ruch inicjowany jednoczesnym zgięciem w biodrach i kolanach. Kolana prowadzone w osi stóp. Pełna głębokość: krętarz biodrowy schodzi poniżej górnego wierzchołka rzepki.
+            </p>
+</div>
+</div>
+<!-- Point 3 -->
+<div class="flex items-start gap-space-sm">
+<div class="w-6 h-6 rounded-full bg-surface-container-highest shrink-0 flex items-center justify-center text-primary font-label-sm text-label-sm tabular-nums">
+            3
+          </div>
+<div class="flex flex-col">
+<span class="font-label-lg text-label-lg text-on-surface">Tłocznia brzuszna (Bracing)</span>
+<p class="font-body-md text-body-md text-on-surface-variant leading-normal mt-0.5">
+              Maksymalny wdech przeponowy przed rozpoczęciem fazy ekscentrycznej, blokada tłoczni 360°, neutralne krzywizny kręgosłupa. Wydech kontrolowany po przejściu punktu martwego.
+            </p>
+</div>
+</div>
+</div>
+</div>
+<!-- Alternatives / Substitutes -->
+<div class="flex flex-col gap-space-xs">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Biomechaniczne zamienniki</span>
+<div class="flex items-center gap-space-xs overflow-x-auto py-0.5 no-scrollbar">
+<button class="shrink-0 h-[36px] px-space-md rounded-lg bg-surface-container text-on-surface-variant hover:text-on-surface font-label-md text-label-md flex items-center gap-1.5 transition-colors">
+<span class="material-symbols-outlined text-[16px] text-secondary">swap_horiz</span>
+          Front Squat
+        </button>
+<button class="shrink-0 h-[36px] px-space-md rounded-lg bg-surface-container text-on-surface-variant hover:text-on-surface font-label-md text-label-md flex items-center gap-1.5 transition-colors">
+<span class="material-symbols-outlined text-[16px] text-secondary">swap_horiz</span>
+          Hack-przysiad
+        </button>
+<button class="shrink-0 h-[36px] px-space-md rounded-lg bg-surface-container text-on-surface-variant hover:text-on-surface font-label-md text-label-md flex items-center gap-1.5 transition-colors">
+<span class="material-symbols-outlined text-[16px] text-secondary">swap_horiz</span>
+          Leg Press 45°
+        </button>
+</div>
+</div>
+<!-- Technical Source Signature -->
+<div class="flex items-center justify-between px-space-xs text-on-surface-variant/70">
+<span class="font-label-sm text-label-sm">Free-Exercise-DB: Barbell Squat</span>
+<span class="font-label-sm text-label-sm">Sprzęt: Sztanga olimpijska 20 kg</span>
+</div>
+<!-- Primary Action Thumb Zone Anchors -->
+<div class="w-full flex items-center gap-space-sm pt-space-xs">
+<!-- Star / Ulubione Toggle -->
+<button aria-label="Dodaj do ulubionych" class="w-[60px] h-[60px] rounded-xl bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-tertiary transition-colors active:scale-95 shrink-0" id="fav-toggle">
+<span class="material-symbols-outlined text-[26px]" id="fav-icon">star</span>
+</button>
+<!-- Primary Action CTA -->
+<button class="flex-1 h-[60px] rounded-xl bg-primary hover:bg-primary-container active:scale-[0.98] transition-all flex items-center justify-center gap-space-sm px-space-lg text-on-primary font-headline-sm text-headline-sm tracking-tight shadow-lg shadow-primary/10">
+<span class="material-symbols-outlined text-[22px]">add_circle</span>
+<span>Użyj w treningu</span>
+</button>
+</div>
+</div>
+</div>
+<script>
+  // Micro-interactions logic
+  const favBtn = document.getElementById('fav-toggle');
+  const favIcon = document.getElementById('fav-icon');
+  let isFav = false;
+
+  if (favBtn && favIcon) {
+    favBtn.addEventListener('click', () => {
+      isFav = !isFav;
+      if (isFav) {
+        favIcon.style.fontVariationSettings = "'FILL' 1";
+        favBtn.classList.add('text-tertiary');
+        favBtn.classList.remove('text-on-surface-variant');
+      } else {
+        favIcon.style.fontVariationSettings = "'FILL' 0";
+        favBtn.classList.remove('text-tertiary');
+        favBtn.classList.add('text-on-surface-variant');
+      }
+    });
+  }
+
+  const animToggle = document.getElementById('anim-toggle');
+  let animState = true;
+  if (animToggle) {
+    animToggle.addEventListener('click', () => {
+      animState = !animState;
+      animToggle.textContent = animState ? 'Animacja: WŁ' : 'Animacja: WYŁ';
+      animToggle.classList.toggle('text-primary', animState);
+      animToggle.classList.toggle('text-on-surface-variant', !animState);
+    });
+  }
+
+  const ttsTrigger = document.getElementById('tts-trigger');
+  if (ttsTrigger) {
+    ttsTrigger.addEventListener('click', () => {
+      ttsTrigger.classList.toggle('bg-primary-container/20');
+      const icon = ttsTrigger.querySelector('span');
+      if (icon) {
+        icon.classList.toggle('text-primary');
+      }
+    });
+  }
+</script></main><nav class="fixed bottom-0 inset-x-0 z-50 pb-safe bg-surface-container-low/95 backdrop-blur-xl shadow-[0_-4px_20px_rgba(0,0,0,0.5)]" data-active-classes="text-primary"><div class="flex justify-around items-center h-[64px] px-space-xs max-w-lg mx-auto"><a class="flex flex-col items-center justify-center gap-1 w-16 h-14 text-on-surface-variant hover:text-on-surface transition-colors" data-path="dzis" href="#"><span class="material-symbols-outlined text-[24px]">calendar_today</span><span class="font-label-sm text-label-sm uppercase tracking-wider">Dziś</span></a><a class="flex flex-col items-center justify-center gap-1 w-16 h-14 text-on-surface-variant hover:text-on-surface transition-colors" data-path="dieta" href="#"><span class="material-symbols-outlined text-[24px]">nutrition</span><span class="font-label-sm text-label-sm uppercase tracking-wider">Dieta</span></a><a class="flex flex-col items-center justify-center gap-1 w-16 h-14 text-on-surface-variant hover:text-on-surface transition-colors" data-path="kuchnia" href="#"><span class="material-symbols-outlined text-[24px]">skillet</span><span class="font-label-sm text-label-sm uppercase tracking-wider">Kuchnia</span></a><a class="flex flex-col items-center justify-center gap-1 w-16 h-14 text-on-surface-variant hover:text-on-surface transition-colors" data-path="trening" href="#"><span class="material-symbols-outlined text-[24px]">fitness_center</span><span class="font-label-sm text-label-sm uppercase tracking-wider">Trening</span></a><a class="flex flex-col items-center justify-center gap-1 w-16 h-14 text-on-surface-variant hover:text-on-surface transition-colors" data-path="postepy" href="#"><span class="material-symbols-outlined text-[24px]">monitoring</span><span class="font-label-sm text-label-sm uppercase tracking-wider">Postępy</span></a></div></nav></body></html>

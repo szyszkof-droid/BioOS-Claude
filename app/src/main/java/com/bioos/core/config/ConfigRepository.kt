@@ -14,9 +14,9 @@ private const val KEY_CALORIE_ADJ = "calorie_adj_kcal"
 private const val KEY_FAVORITES_V1 = "favorite_exercises_v1"
 private const val KEY_FAVORITES_V2 = "favorite_exercise_keys_v2"
 
-class ConfigRepository(context: Context) {
+class ConfigRepository internal constructor(private val prefs: SharedPreferences) {
 
-    private val prefs: SharedPreferences = run {
+    constructor(context: Context) : this(kotlin.run {
         val masterKey = MasterKey.Builder(context.applicationContext)
             .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
             .build()
@@ -27,9 +27,10 @@ class ConfigRepository(context: Context) {
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
         )
-    }
+    })
 
     private val defaultFavoriteKeys = setOf("bench_db", "squat_bb", "row_bb", "ohp_bb")
+    val customExerciseLibrary = CustomExerciseLibrary(prefs)
 
     private val _config = MutableStateFlow(loadConfig())
     val config: StateFlow<UserProfileConfig> = _config.asStateFlow()
@@ -63,7 +64,8 @@ class ConfigRepository(context: Context) {
 
     private fun loadConfig(): UserProfileConfig {
         val providerName = prefs.getString("ai_provider", AiProvider.GROQ.name) ?: AiProvider.GROQ.name
-        val provider = runCatching { AiProvider.valueOf(providerName) }.getOrDefault(AiProvider.GROQ)
+        val selected = runCatching { AiProvider.valueOf(providerName) }.getOrDefault(AiProvider.GROQ)
+        val provider = configuredProvider(selected) { getApiKey(it).isNotBlank() }
         // modele tekstowe i głosowe są rozdzielone; stare wpisy głosowe z listy tekstowej przechodzą na listę głosową
         val splits = AiProvider.entries.associateWith { p ->
             AiModelList.split(
@@ -73,6 +75,16 @@ class ConfigRepository(context: Context) {
             )
         }
         return UserProfileConfig(
+            lastHrTest = prefs.getString("hr_test_protocol", null)?.let { protocol ->
+                runCatching { com.bioos.domain.cardio.HrTestResult(prefs.getInt("hr_test_peak", 0),
+                    com.bioos.domain.cardio.HrTestProtocol.valueOf(protocol), java.time.LocalDate.ofEpochDay(prefs.getLong("hr_test_day", 0)),
+                    prefs.getBoolean("hr_test_from_strap", false)) }.getOrNull()
+            },
+            hrMaxFormula = com.bioos.domain.cardio.HrMaxFormula.entries.find { it.name == prefs.getString("hr_max_formula", null) },
+            zone5AlertEnabled = prefs.getBoolean("zone5_alert", false),
+            cardioZone2PulseEnabled = prefs.getBoolean("zone2_pulse", false),
+            zoneAlertDelaySeconds = prefs.getInt("zone_alert_delay", 5).takeIf { it in listOf(5, 10, 15) } ?: 5,
+            referenceZonesUseReserve = prefs.getBoolean("zones_use_reserve", true),
             restingBpm = prefs.getInt("resting_bpm", 64),
             baselineRmssdMs = prefs.getFloat("baseline_rmssd_ms", 42.0f),
             calorieAdjustmentKcal = if (prefs.contains(KEY_CALORIE_ADJ)) prefs.getInt(KEY_CALORIE_ADJ, 0) else null,
@@ -141,6 +153,15 @@ class ConfigRepository(context: Context) {
             ?.let { editor.putInt(KEY_CALORIE_ADJ, it) }
             ?: editor.remove(KEY_CALORIE_ADJ)
         editor
+            .putString("hr_test_protocol", newConfig.lastHrTest?.protocol?.name)
+            .putInt("hr_test_peak", newConfig.lastHrTest?.peak ?: 0)
+            .putLong("hr_test_day", newConfig.lastHrTest?.date?.toEpochDay() ?: 0L)
+            .putBoolean("hr_test_from_strap", newConfig.lastHrTest?.fromStrap == true)
+            .putString("hr_max_formula", newConfig.hrMaxFormula?.name)
+            .putBoolean("zone5_alert", newConfig.zone5AlertEnabled)
+            .putBoolean("zone2_pulse", newConfig.cardioZone2PulseEnabled)
+            .putInt("zone_alert_delay", newConfig.zoneAlertDelaySeconds)
+            .putBoolean("zones_use_reserve", newConfig.referenceZonesUseReserve)
             .putInt("resting_bpm", newConfig.restingBpm)
             .putFloat("baseline_rmssd_ms", newConfig.baselineRmssdMs)
             .putInt("zone2_min_bpm", newConfig.zone2MinBpm)
@@ -166,21 +187,37 @@ class ConfigRepository(context: Context) {
         _config.value = newConfig
     }
 
-    fun getApiKey(provider: AiProvider): String {
-        val key = when (provider) {
+    private fun apiKeyPref(provider: AiProvider) = when (provider) {
             AiProvider.GEMINI -> "api_key_gemini"
             AiProvider.GROQ -> "api_key_groq"
             AiProvider.OPENAI -> "api_key_openai"
-        }
-        return prefs.getString(key, "") ?: ""
     }
 
+    fun getApiKey(provider: AiProvider): String = prefs.getString(apiKeyPref(provider), "").orEmpty()
+
+    private fun configuredProvider(selected: AiProvider, hasKey: (AiProvider) -> Boolean): AiProvider =
+        if (hasKey(selected)) selected else AiProvider.entries.singleOrNull(hasKey) ?: selected
+
     fun saveApiKey(provider: AiProvider, value: String) {
-        val key = when (provider) {
-            AiProvider.GEMINI -> "api_key_gemini"
-            AiProvider.GROQ -> "api_key_groq"
-            AiProvider.OPENAI -> "api_key_openai"
+        val clean = com.bioos.core.ai.ApiKeyCheck.clean(value)
+        val current = _config.value
+        val active = configuredProvider(current.aiProvider) { if (it == provider) clean.isNotEmpty() else getApiKey(it).isNotBlank() }
+        prefs.edit().apply {
+            if (clean.isEmpty()) remove(apiKeyPref(provider)) else putString(apiKeyPref(provider), clean)
+            putString("ai_provider", active.name)
+        }.apply()
+        if (active != current.aiProvider) _config.value = current.copy(aiProvider = active)
+    }
+
+    fun saveModelList(provider: AiProvider, list: List<String>, selection: String, voice: Boolean = false) {
+        val current = _config.value
+        val model = AiModelList.normalizeSelection(selection, list)
+        val next = if (voice) {
+            current.copy(voiceModelLists = current.voiceModelLists + (provider to list), voiceModels = current.voiceModels + (provider to model))
+        } else {
+            val recipe = current.recipeModelChoice(provider).takeIf { it in list }.orEmpty()
+            current.withModel(provider, model).copy(modelLists = current.modelLists + (provider to list), recipeModels = current.recipeModels + (provider to recipe))
         }
-        prefs.edit().putString(key, com.bioos.core.ai.ApiKeyCheck.clean(value)).apply()
+        updateConfig(next)
     }
 }

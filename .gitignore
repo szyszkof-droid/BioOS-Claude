@@ -24,3 +24,9 @@ tools/label-eval/out/
 # Zdjecia wklejane do czatu w trakcie sesji (nie do repozytorium)
 tools/image-*.jpg
 tools/recipe-eval/out/
+
+# Pliki pośrednie Pythona i jednorazowe skrypty narzędziowe
+__pycache__/
+*.pyc
+tools/_*.py
+tools/fix_*.py

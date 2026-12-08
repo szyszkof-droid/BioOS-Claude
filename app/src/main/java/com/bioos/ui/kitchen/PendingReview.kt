@@ -43,7 +43,9 @@ fun PendingReview(
     onRestore: (PendingItem) -> Unit,
     onRemove: (PendingItem) -> Unit,
     onRemoveSkipped: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    /** Produkt pozycji (gdy znany) — do przeliczania jednostek w polu ilości. */
+    productOf: (PendingItem) -> ProductData? = { null }
 ) {
     val open = items.count { it.open }; val skipped = items.count { it.status == PendingStatus.SKIPPED }
     val sorted = items.sortedWith(compareBy<PendingItem>({ if (it.open) 0 else if (it.status == PendingStatus.SKIPPED) 1 else 2 }, { -it.kcalShare }, { it.id }))
@@ -59,7 +61,6 @@ fun PendingReview(
                 style = MaterialTheme.typography.bodySmall
             )
             sorted.forEach { item ->
-                var gramsText by remember(item.id, item.name) { mutableStateOf("") }
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -75,12 +76,7 @@ fun PendingReview(
                             Button(onClick = { onResolve(item, p) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(label(p)) }
                         }
                         if (item.status == PendingStatus.NEEDS_AMOUNT || item.status == PendingStatus.UNKNOWN || item.status == PendingStatus.NEEDS_CHOICE) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedTextField(value = gramsText, onValueChange = { gramsText = it }, label = { Text("gramy") }, singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
-                                Button(onClick = { gramsText.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 }?.let { onAmount(item, it); gramsText = "" } },
-                                    modifier = Modifier.heightIn(min = 48.dp)) { Text("Ustaw") }
-                            }
+                            com.bioos.ui.common.AmountField(productOf(item), item.name, { g -> onAmount(item, g) }, Modifier.fillMaxWidth(), tag = "review_amount_${item.id}", label = "ilość")
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             if (item.open) OutlinedButton(onClick = { onSkip(item) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Pomiń") }

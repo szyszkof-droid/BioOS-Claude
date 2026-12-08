@@ -147,7 +147,7 @@ class SexTest {
         val root = File("src/main/java")
         assertTrue("brak katalogu źródeł: ${root.absolutePath}", root.exists())
         val allowedWords = setOf("ródłem", "tyłem", "Wysyłam", "wysyłam")
-        val skipFiles = setOf("SmartVoiceNoteManager.kt", "PersistentBgChatTestCard.kt", "FinalReply.kt") /* FinalReply: wzorzec wykrywania „dodałem…” w odpowiedzi modelu, nie tekst UI */ // stary kod: nietykalny do polecenia „usuń”
+        val skipFiles = setOf("FinalReply.kt") /* FinalReply: wzorzec wykrywania „dodałem…” w odpowiedzi modelu, nie tekst UI */ // stary kod: nietykalny do polecenia „usuń”
         val word = Regex("\\b[A-Za-ząćęłńóśźżĄĆĘŁŃÓŚŹŻ]+(?:łem|łam)\\b")
         val offenders = mutableListOf<String>()
         root.walkTopDown().filter { it.isFile && it.extension == "kt" && it.name !in skipFiles }.forEach { f ->

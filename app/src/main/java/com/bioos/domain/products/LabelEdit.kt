@@ -14,8 +14,9 @@ data class PosLine(val text: String, val left: Float, val top: Float, val right:
  * a w wierszu kolejność jest od lewej do prawej. Dzięki temu parser tabeli dostaje „Białko 12 g 3,6 g” zamiast osobnych kolumn.
  */
 object OcrRows {
-    fun build(lines: List<PosLine>): String {
-        if (lines.isEmpty()) return ""
+    fun build(lines: List<PosLine>): String = group(lines).joinToString("\n") { it.text }
+
+    fun group(lines: List<PosLine>): List<PosLine> {
         val sorted = lines.sortedBy { it.cy }
         val rows = ArrayList<MutableList<PosLine>>()
         for (l in sorted) {
@@ -24,7 +25,10 @@ object OcrRows {
             val h = row?.map { it.height }?.average()?.toFloat() ?: l.height
             if (row != null && rowCy != null && kotlin.math.abs(l.cy - rowCy) <= 0.6f * maxOf(h, l.height, 1f)) row += l else rows += mutableListOf(l)
         }
-        return rows.joinToString("\n") { r -> r.sortedBy { it.left }.joinToString(" ") { it.text.trim() } }
+        return rows.map { r ->
+            PosLine(r.sortedBy { it.left }.joinToString(" ") { it.text.trim() },
+                r.minOf { it.left }, r.minOf { it.top }, r.maxOf { it.right }, r.maxOf { it.bottom })
+        }
     }
 }
 
@@ -38,7 +42,10 @@ data class LabelEdit(
     val name: String = "", val brand: String = "", val barcode: String = "", val pieceWeight: String = "",
     val portionLabel: String = "", val portionLabelTouched: Boolean = false,
     val nameTouched: Boolean = false, val brandTouched: Boolean = false, val barcodeTouched: Boolean = false, val pieceTouched: Boolean = false,
-    val checkedWithPackage: Boolean = false
+    val checkedWithPackage: Boolean = false,
+    /** Gęstość (g/ml) wpisana przez użytkownika — WYMAGANA dla etykiety na 100 ml; bez wartości domyślnej i bez 1 g/ml. */
+    val density: String = "",
+    val chosenCaptures: Map<LabelField, CaptureChoice> = emptyMap()
 ) {
     companion object {
         fun fmt(v: Double): String = when {
@@ -51,7 +58,10 @@ data class LabelEdit(
     /** Nowe odczyty trafiają tylko do pól, których użytkownik nie ruszył; zmiana odczytów cofa zaznaczenie „sprawdzone z opakowaniem”. */
     fun sync(m: MergedLabel, startName: String = "", startBarcode: String = ""): LabelEdit {
         val t = LinkedHashMap(texts)
-        for (f in LabelField.values()) if (f !in touched) {
+        val kept = chosenCaptures.filter { (f, c) -> c in m.captureChoices[f].orEmpty() &&
+            (c.reading.basis == CaptureBasis.UNKNOWN || c.reading.basis == m.captureBasis) }
+        val stillTouched = touched - (chosenCaptures.keys - kept.keys)
+        for (f in LabelField.values()) if (f !in stillTouched) {
             val v = m.values[f]?.value
             if (v != null) t[f] = fmt(v) else t.remove(f)
         }
@@ -61,10 +71,15 @@ data class LabelEdit(
         val newPortionLabel = if (portionLabelTouched) portionLabel else m.portionLabel.orEmpty()
         val newPiece = if (pieceTouched) pieceWeight else (m.pieceG?.let { fmt(it) } ?: "")
         val changed = t != texts || newName != name || newBrand != brand || newCode != barcode || newPortionLabel != portionLabel
-        return copy(texts = t, name = newName, brand = newBrand, barcode = newCode, pieceWeight = newPiece, portionLabel = newPortionLabel, checkedWithPackage = if (changed) false else checkedWithPackage)
+        return copy(texts = t, touched = stillTouched, chosenCaptures = kept, name = newName, brand = newBrand, barcode = newCode, pieceWeight = newPiece, portionLabel = newPortionLabel, checkedWithPackage = if (changed || kept != chosenCaptures) false else checkedWithPackage)
     }
 
-    fun set(f: LabelField, text: String) = copy(texts = texts + (f to text), touched = touched + f, checkedWithPackage = false)
+    fun set(f: LabelField, text: String) = copy(texts = texts + (f to text), touched = touched + f, chosenCaptures = chosenCaptures - f, checkedWithPackage = false)
+    fun chooseCapture(choice: CaptureChoice): LabelEdit {
+        val f = choice.reading.field
+        return choose(f, choice.reading.value).copy(chosenCaptures = chosenCaptures + (f to choice))
+    }
+    fun pendingCaptures(m: MergedLabel) = m.captureChoices.keys.filter { it !in touched && m.hasCaptureConflict(it) }
     fun choose(f: LabelField, value: Double) = set(f, fmt(value))
     fun withName(v: String) = copy(name = v, nameTouched = true, checkedWithPackage = false)
     fun withBrand(v: String) = copy(brand = v, brandTouched = true, checkedWithPackage = false)
@@ -80,15 +95,46 @@ data class LabelEdit(
 
     fun issues(m: MergedLabel): LabelIssues = LabelChecks.check(values(), m.conflicts.keys)
 
+    /** Niemożliwe wartości (np. zgubiony przecinek: nasycone 530 g przy tłuszczu 76,3 g) — blokują zapis do poprawy; podpowiedzi tylko jako przycisk. */
+    fun plausibility(m: MergedLabel): List<FieldIssue> {
+        val own = LabelPlausibility.check(values(), m.portionMode)
+        val cross = crossCheck(m).issues.filter { ci -> own.none { it.field == ci.field } }
+        return own + cross
+    }
+
+    fun withDensity(t: String) = copy(density = t, checkedWithPackage = false)
+    /** Gęstość z pola (g/ml); null = brak albo poza rozsądnym zakresem 0,2–3 g/ml. */
+    fun densityValue(): Double? = parse(density)?.takeIf { it in 0.2..3.0 }
+
+    /** Sprawdzenie krzyżowe kolumn „na 100” i „w porcji” (po poprawkach użytkownika); nie dotyczy produktu liczonego w porcjach. */
+    fun crossCheck(m: MergedLabel): LabelCrossCheck.Result =
+        if (m.portionMode) LabelCrossCheck.Result(emptyList(), emptyMap())
+        else LabelCrossCheck.check(values(), m.portionColumn, m.portionSize, m.portionSizeUnit, m.basisMl, densityValue())
+
+    /** Etykieta na 100 ml bez poprawnej gęstości: zapis zablokowany (komunikat mówi, co wpisać). */
+    fun densityIssue(m: MergedLabel): String? =
+        if (m.basisMl && !m.portionMode && densityValue() == null) "Etykieta podaje wartości na 100 ml — wpisz gęstość produktu (g/ml, 0,2–3), żeby przeliczyć na 100 g. Nie przyjmuję jej domyślnie." else null
+
+    /** Przeliczenie „na 100 ml” → „na 100 g”: wartość ÷ gęstość (np. 704 kcal/100 ml przy 0,92 g/ml = 765 kcal/100 g). */
+    fun per100g(v: Double, density: Double): Double = v / density
+
     /** Pewność per pole: wartości zmienione ręcznie = wysoka; reszta z odczytu (zgodne zdjęcia > pojedynczy OCR > AI / przeliczone). */
     fun confidence(m: MergedLabel): Map<LabelField, MicroConfidence> = LabelField.values().associateWith { f -> if (f in touched) MicroConfidence.HIGH else m.values[f]?.confidence ?: MicroConfidence.MEDIUM }
 
     /** Budowa produktu — wymaga zaznaczenia „sprawdzone z opakowaniem”; bez niego nic nie powstaje. */
     fun build(m: MergedLabel, nowMs: Long = 0L): LabelBuild {
+        val pending = pendingCaptures(m)
+        if (pending.isNotEmpty()) return LabelBuild.Errors(listOf("Wybierz odczyt lub wpisz wartość dla pól: " + pending.joinToString { it.label }))
         if (!checkedWithPackage) return LabelBuild.Errors(listOf("Potwierdź, że liczby są sprawdzone z opakowaniem — bez tego nie zapiszę produktu."))
         val bad = badFields()
         if (bad.isNotEmpty()) return LabelBuild.Errors(bad.map { "${it.label}: „${texts[it]}” nie jest liczbą." })
+        val implausible = plausibility(m)
+        if (implausible.isNotEmpty()) return LabelBuild.Errors(implausible.map { "${it.field.label}: ${it.message}." })
+        densityIssue(m)?.let { return LabelBuild.Errors(listOf(it)) }
         val piece = pieceWeight.takeIf { it.isNotBlank() }?.let { parse(it) ?: return LabelBuild.Errors(listOf("Waga sztuki: „$pieceWeight” nie jest liczbą.")) }
-        return LabelProductBuilder.build(name, brand, barcode, piece, values(), confidence(m), m.conflicts.keys, nowMs, portionBased = m.portionMode, portionLabel = portionLabel)
+        val d = if (m.basisMl && !m.portionMode) densityValue() else null
+        val vals = if (d != null) values().mapValues { (_, v) -> v?.let { per100g(it, d) } } else values()
+        val built = LabelProductBuilder.build(name, brand, barcode, piece, vals, confidence(m), m.conflicts.keys, nowMs, portionBased = m.portionMode, portionLabel = portionLabel)
+        return if (d != null && built is LabelBuild.Ok) built.copy(product = built.product.copy(densityGPerMl = d)) else built
     }
 }

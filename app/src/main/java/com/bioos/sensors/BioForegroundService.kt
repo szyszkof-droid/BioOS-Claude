@@ -92,6 +92,8 @@ class BioForegroundService : Service() {
         if (liveHrCoachJob?.isActive == true) return
         val voice = voiceHelper ?: VoiceCueHelper(this).also { voiceHelper = it }
         liveHrCoachJob = serviceScope.launch {
+            val haptics = WorkoutHaptics(this@BioForegroundService)
+            launch { watchWorkoutZoneAlerts(app, haptics::signal) }
             var consecutiveAboveZone2 = 0
             while (isActive) {
                 delay(2000L)
@@ -100,12 +102,13 @@ class BioForegroundService : Service() {
                 if (!hr.isFresh()) { consecutiveAboveZone2 = 0; continue }
                 val bpm = hr.bpm ?: continue
                 if (bpm >= cfg.hrAlertBpm) {
-                    voice.speakCue("Uwaga, tetno $bpm. Przekroczono prog alarmowy. Zwolnij i wyrownaj oddech.", enabled = cfg.voicePromptsEnabled, minIntervalMs = 15_000L)
+                    voice.speakCue("Uwaga, tetno $bpm. Przekroczono prog alarmowy. Zwolnij i wyrownaj oddech.", enabled = cfg.voicePromptsEnabled, minIntervalMs = 15_000L,
+                        vibrate = app.eventBus.strengthZoneAlert.value == null && !(cfg.cardioZone2PulseEnabled && app.eventBus.gps.value.active))
                 } else if (app.eventBus.gps.value.active) { // aktywna sesja terenowa GPS
                     if (bpm > cfg.zone2MaxBpm) {
                         consecutiveAboveZone2++
                         if (consecutiveAboveZone2 >= 4) {
-                            voice.speakCue("Tetno $bpm, powyzej drugiej strefy. Zwolnij lekko krok.", enabled = cfg.voicePromptsEnabled, minIntervalMs = 25_000L)
+                            voice.speakCue("Tetno $bpm, powyzej drugiej strefy. Zwolnij lekko krok.", enabled = cfg.voicePromptsEnabled, minIntervalMs = 25_000L, vibrate = false)
                             consecutiveAboveZone2 = 0
                         }
                     } else consecutiveAboveZone2 = 0

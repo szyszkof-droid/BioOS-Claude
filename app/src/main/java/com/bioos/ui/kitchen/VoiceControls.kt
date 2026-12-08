@@ -51,7 +51,16 @@ import com.bioos.ui.permissions.Perms
 import com.bioos.ui.permissions.rememberPermissionGate
 
 /** Stan i akcje głosu dla ekranu rozmowy. Mikrofon działa tylko po dotknięciu, w widocznej aplikacji. */
-class VoiceUi(val engine: VoiceEngine, val onMic: () -> Unit, val consent: @Composable () -> Unit, val silenceMs: Int)
+class VoiceUi(
+    val engine: VoiceEngine, val onMic: () -> Unit, val consent: @Composable () -> Unit, val silenceMs: Int,
+    /** „Anuluj” (bieżące nagrywanie/rozpoznawanie): przy dłuższym nagraniu najpierw pyta o potwierdzenie. */
+    val requestDiscard: () -> Unit = {},
+    /** „Usuń nagranie” (pierwsze nagranie w kolejce, które czeka na decyzję): zawsze z potwierdzeniem. */
+    val requestDiscardQueued: () -> Unit = {}
+)
+
+/** Nagranie dłuższe niż tyle ms wymaga potwierdzenia przed odrzuceniem. */
+const val DISCARD_CONFIRM_MS = 3_000L
 
 @Composable
 fun rememberVoiceUi(c: KitchenChatController): VoiceUi {
@@ -61,6 +70,8 @@ fun rememberVoiceUi(c: KitchenChatController): VoiceUi {
     val engine = remember(c) { app.createVoiceEngine(scope, c) }
     val settings by app.voiceSettings.state.collectAsState()
     var askConsent by remember { mutableStateOf(false) }
+    var askDiscard by remember { mutableStateOf(false) }
+    var askDiscardQueued by remember { mutableStateOf(false) }
     val micGate = rememberPermissionGate(Perms.microphone(), "Bez zgody na mikrofon nie mogę słuchać — możesz pisać wiadomości.") { c.notify(it, NoticeLevel.ERROR) }
 
     // mikrofon tylko przy widocznej aplikacji: wyjście z ekranu/wygaszenie przerywa rozmowę
@@ -81,14 +92,35 @@ fun rememberVoiceUi(c: KitchenChatController): VoiceUi {
         micGate { engine.onMicTap() }
     }
 
+    fun requestDiscard() {
+        val st = engine.state.value
+        // trwające nagrywanie — potwierdzenie, gdy dłuższe niż kilka sekund; w trakcie rozpoznawania nagranie już istnieje, więc zawsze pytamy
+        val long = st.phase == VoicePhase.TRANSCRIBING || st.recordedMs > DISCARD_CONFIRM_MS
+        if (long) askDiscard = true else engine.onDiscard()
+    }
+
     val dialog: @Composable () -> Unit = {
+        if (askDiscardQueued) AlertDialog(
+            onDismissRequest = { askDiscardQueued = false },
+            title = { Text("Usunąć nagranie z kolejki?") },
+            text = { Text("Nagranie zostanie usunięte i nie zostanie przetworzone. Tej operacji nie można cofnąć. Zamiast tego możesz dotknąć „Ponów”.") },
+            confirmButton = { TextButton(onClick = { askDiscardQueued = false; engine.onDiscardQueued() }) { Text("Usuń nagranie") } },
+            dismissButton = { TextButton(onClick = { askDiscardQueued = false }) { Text("Wróć") } }
+        )
+        if (askDiscard) AlertDialog(
+            onDismissRequest = { askDiscard = false },
+            title = { Text("Odrzucić nagranie?") },
+            text = { Text("Nagranie zostanie usunięte i nie zostanie przetworzone. Tej operacji nie można cofnąć. Chcesz tylko zakończyć i wysłać? Dotknij „Wyślij”.") },
+            confirmButton = { TextButton(onClick = { askDiscard = false; engine.onDiscard() }) { Text("Odrzuć nagranie") } },
+            dismissButton = { TextButton(onClick = { askDiscard = false }) { Text("Wróć") } }
+        )
         if (askConsent) AlertDialog(
             onDismissRequest = { askConsent = false },
             title = { Text("Mikrofon i dostawca AI") },
             text = {
                 Text(
                     "Po dotknięciu mikrofonu nagranie Twojej wypowiedzi jest wysyłane do dostawcy rozpoznawania mowy wybranego w Ustawieniach (Gemini albo Groq), z Twoim kluczem API. " +
-                        "Dźwięk nie jest zapisywany w telefonie ani w bazie — zostaje tylko transkrypt w rozmowie. Mikrofon działa wyłącznie po dotknięciu i gdy aplikacja jest na ekranie. " +
+                        "Dźwięk nie trafia do bazy ani do galerii — w rozmowie zostaje tylko transkrypt. Do czasu udanego rozpoznawania nagranie leży w pamięci podręcznej aplikacji (żeby nic nie zginęło przy błędzie sieci); kasuje się po sukcesie albo po „Usuń nagranie”. Mikrofon działa wyłącznie po dotknięciu i gdy aplikacja jest na ekranie. " +
                         "Nagranie może zawierać też głosy osób w pobliżu."
                 )
             },
@@ -98,7 +130,7 @@ fun rememberVoiceUi(c: KitchenChatController): VoiceUi {
             dismissButton = { TextButton(onClick = { askConsent = false }) { Text("Anuluj") } }
         )
     }
-    return VoiceUi(engine, ::startOrToggle, dialog, settings.silenceMs)
+    return VoiceUi(engine, ::startOrToggle, dialog, settings.silenceMs, ::requestDiscard, { askDiscardQueued = true })
 }
 
 /** Przycisk mikrofonu obok skanera; podpis „Mów” pod ikoną. W trakcie rozmowy zmienia się w „Stop”. */
@@ -107,14 +139,16 @@ fun VoiceMicButton(voice: VoiceUi, enabled: Boolean) {
     val st by voice.engine.state.collectAsState()
     val active = st.phase != VoicePhase.IDLE
     val speaking = st.phase == VoicePhase.SPEAKING
+    // w czasie rozpoznawania przycisk nie anuluje po cichu: jest jawne „Anuluj”
+    val locked = st.phase == VoicePhase.TRANSCRIBING
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         IconButton(
-            onClick = voice.onMic, enabled = enabled || active, modifier = Modifier.size(48.dp),
+            onClick = voice.onMic, enabled = (enabled || active) && !locked, modifier = Modifier.size(48.dp),
             colors = if (active) IconButtonDefaults.iconButtonColors(containerColor = MaterialTheme.colorScheme.errorContainer) else IconButtonDefaults.iconButtonColors()
         ) {
             Icon(
                 if (active) Icons.Default.Stop else Icons.Default.Mic,
-                contentDescription = if (speaking) "Przerwij odpowiedź głosową" else if (active) "Zatrzymaj rozmowę głosową" else "Mów do asystenta: dotknij, powiedz polecenie, po chwili ciszy zostanie wysłane"
+                contentDescription = if (speaking) "Przerwij odpowiedź głosową" else if (active) "Stop: zakończ nagrywanie i wyślij dotychczasowe nagranie" else "Mów do asystenta: dotknij, powiedz polecenie, po chwili ciszy zostanie wysłane"
             )
         }
         Text(if (speaking) "Przerwij" else if (active) "Stop" else "Mów", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -127,7 +161,7 @@ fun VoiceIndicator(voice: VoiceUi) {
     val silenceMs = voice.silenceMs
     val st by voice.engine.state.collectAsState()
     val micLive = st.phase == VoicePhase.LISTENING || st.phase == VoicePhase.CAPTURING
-    if (st.phase == VoicePhase.IDLE && st.notice == null && st.latency == null) return
+    if (st.phase == VoicePhase.IDLE && st.notice == null && st.latency == null && st.queue.count == 0) return
     Card(
         colors = CardDefaults.cardColors(
             containerColor = when {
@@ -145,8 +179,8 @@ fun VoiceIndicator(voice: VoiceUi) {
                     if (micLive) Row(Modifier.size(12.dp).background(Color(0xFFD32F2F), CircleShape)) {}
                     Text(
                         when (st.phase) {
-                            VoicePhase.LISTENING -> "MIKROFON WŁĄCZONY — mów. Koniec po ${silenceMs} ms ciszy. Dotknij Stop, by anulować."
-                            VoicePhase.CAPTURING -> "MIKROFON WŁĄCZONY — nagrywanie wypowiedzi…"
+                            VoicePhase.LISTENING -> "MIKROFON WŁĄCZONY — mów. Koniec po ${silenceMs} ms ciszy. „Wyślij” kończy od razu."
+                            VoicePhase.CAPTURING -> "MIKROFON WŁĄCZONY — nagrywanie wypowiedzi… „Wyślij” wyśle dotychczasowe nagranie."
                             VoicePhase.TRANSCRIBING -> "Mikrofon wyłączony. Rozpoznawanie mowy (dźwięk idzie do dostawcy AI)…"
                             VoicePhase.THINKING -> "Rozpoznano. Asystent przetwarza polecenie…"
                             VoicePhase.SPEAKING -> "Czytanie odpowiedzi. Dotknij Przerwij, by zatrzymać."
@@ -156,6 +190,27 @@ fun VoiceIndicator(voice: VoiceUi) {
                     )
                 }
                 if (micLive) LinearProgressIndicator(progress = { st.level }, modifier = Modifier.fillMaxWidth().heightIn(min = 4.dp))
+                // jawne przyciski: „Wyślij” = flush (nic nie ginie), „Anuluj” = świadome odrzucenie (z potwierdzeniem przy dłuższym nagraniu)
+                if (micLive) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.Button(onClick = voice.onMic, modifier = Modifier.heightIn(min = 48.dp)) { Text("Wyślij") }
+                    androidx.compose.material3.OutlinedButton(onClick = voice.requestDiscard, modifier = Modifier.heightIn(min = 48.dp)) { Text("Anuluj") }
+                }
+                if (st.phase == VoicePhase.TRANSCRIBING) androidx.compose.material3.OutlinedButton(onClick = voice.requestDiscard, modifier = Modifier.heightIn(min = 48.dp)) { Text("Anuluj") }
+            }
+            // kolejka nagrań (błąd sieci/API): mikrofon działa dalej, ponawianie idzie samo; decyzja dopiero po wyczerpaniu prób albo błędzie konfiguracji
+            val q = st.queue
+            if (q.count > 0) {
+                Text(
+                    "Nagrania czekają: ${q.count}" + (if (q.nextRetryInMs != null) " — ponawiam automatycznie (próba ${q.attempts + 1})" else ""),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface
+                )
+                if (q.needsDecision) {
+                    q.headError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.Button(onClick = { voice.engine.onRetryQueued() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Ponów") }
+                        androidx.compose.material3.OutlinedButton(onClick = voice.requestDiscardQueued, modifier = Modifier.heightIn(min = 48.dp)) { Text("Usuń nagranie") }
+                    }
+                }
             }
             st.lastTranscript?.let { Text("Rozpoznano: „$it”", style = MaterialTheme.typography.bodySmall) }
             st.notice?.let { Text(it.text, style = MaterialTheme.typography.bodyMedium, color = if (it.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) }
@@ -166,6 +221,8 @@ fun VoiceIndicator(voice: VoiceUi) {
                 // pasek od −90 do 0 dBFS; poziom powyżej progu VAD = mowa
                 LinearProgressIndicator(progress = { ((m.levelDb + 90.0) / 90.0).coerceIn(0.0, 1.0).toFloat() }, modifier = Modifier.fillMaxWidth().heightIn(min = 4.dp))
             }
+            // tryb diagnostyczny (clipSaved = tylko wtedy): poziom ostatniego nagrania przed i po programowym wyrównaniu głośności
+            if (st.clipSaved) st.lastLevels?.let { Text("Poziom ostatniego nagrania: ${it.text()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (st.clipSaved) {
                 val ctx = androidx.compose.ui.platform.LocalContext.current
                 val app = ctx.applicationContext as BioOsApp

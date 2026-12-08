@@ -34,6 +34,13 @@ object Kit {
     )
 
     open class FakeCatalog(val products: MutableList<ProductData> = catalogProducts()) : ProductCatalog {
+        /** Atrapa rozstrzygacza (rozpoznawacza): baza startowa jest rozstrzygana WYŁĄCZNIE przez niego, nie po aliasach produktów — testy podają tu zachowanie rozpoznawacza dla swoich fraz. */
+        var sharedFn: (suspend (String) -> com.bioos.domain.kitchen.SharedResolution)? = null
+        override suspend fun resolveShared(phrase: String): com.bioos.domain.kitchen.SharedResolution = sharedFn?.invoke(phrase) ?: run {
+            // domyślnie jak rozpoznawacz dla frazy równej nazwie/aliasowi produktu referencyjnego (USDA/Matvaretabellen/CIQUAL); reszta nieznana
+            fun f(s: String) = com.bioos.domain.products.PolishText.fold(s)
+            products.firstOrNull { com.bioos.domain.products.ProductSource.isReference(it.source) && (f(it.name) == f(phrase) || it.aliases.any { a -> f(a) == f(phrase) }) }?.let { com.bioos.domain.kitchen.SharedResolution.Sure(it) } ?: com.bioos.domain.kitchen.SharedResolution.Unknown
+        }
         override suspend fun all() = products.toList()
         override suspend fun setPieceWeight(id: Long, grams: Double): Result<ProductData> {
             val i = products.indexOfFirst { it.id == id }

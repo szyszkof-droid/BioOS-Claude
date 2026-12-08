@@ -30,6 +30,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.bioos.data.products.ProductsUiState
 import com.bioos.data.products.ProductsViewModel
+import com.bioos.ui.newui.ProductBackupOverview
+import com.bioos.ui.newui.ProductBackupResult
+import com.bioos.ui.newui.ProductExportForm
+import com.bioos.ui.newui.ProductImportPassword
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -39,26 +43,6 @@ import java.util.Locale
 /** Sekcja ekranu Produkty: uzupełnianie mikroelementów (szacunek kosztu, limit dzienny, anulowanie) oraz eksport/import „Baza produktów”. */
 @Composable
 fun MicroAndBackupSection(vm: ProductsViewModel, ui: ProductsUiState) {
-    val context = LocalContext.current
-    var exportDialog by remember { mutableStateOf(false) }
-    var exportPassword by remember { mutableStateOf("") }
-    var pendingPassword by remember { mutableStateOf<String?>(null) }
-    var importPassword by remember { mutableStateOf("") }
-
-    val createDoc = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri: Uri? ->
-        if (uri == null) { vm.showMessage("Eksport anulowany — nic nie zapisano."); return@rememberLauncherForActivityResult }
-        val pw = pendingPassword; pendingPassword = null
-        vm.exportProducts(pw) { bytes ->
-            withContext(Dispatchers.IO) {
-                runCatching { context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(bytes) } }
-            }
-        }
-    }
-    val openDoc = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        vm.importProducts({ withContext(Dispatchers.IO) { runCatching { context.contentResolver.openInputStream(uri)!!.use { it.readBytes() } } } }, null)
-    }
-
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Mikroelementy i kopia bazy produktów", style = MaterialTheme.typography.titleMedium)
         if (vm.microAvailable) {
@@ -82,15 +66,7 @@ fun MicroAndBackupSection(vm: ProductsViewModel, ui: ProductsUiState) {
             "Szuka produktów o nazwie z „lub / albo” (to dwa różne produkty) oraz niepotwierdzonych szacunków AI, które przesłaniają lepsze dane (USDA, baza PL). Nic nie jest usuwane bez Twojego kliknięcia.",
             style = MaterialTheme.typography.labelSmall
         )
-        if (vm.backupAvailable) {
-            OutlinedButton(onClick = { exportPassword = ""; exportDialog = true }, enabled = ui.busy == null, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Eksportuj bazę produktów") }
-            OutlinedButton(onClick = { openDoc.launch(arrayOf("*/*")) }, enabled = ui.busy == null, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Importuj bazę produktów") }
-            Text(
-                "Plik zawiera produkty (własne, z internetu, uzupełnione), Twoje dania i przepisy, wartości, źródło i pewność każdego mikroelementu oraz licencje danych " +
-                    "(Open Food Facts: ODbL, USDA FoodData Central: domena publiczna). Import tylko dodaje i uzupełnia — istniejących danych lepszej jakości nie nadpisuje.",
-                style = MaterialTheme.typography.labelSmall
-            )
-        }
+        if (vm.backupAvailable) ProductBackupControls(vm, ui)
     }
 
     ui.audit?.let { found ->
@@ -130,13 +106,81 @@ fun MicroAndBackupSection(vm: ProductsViewModel, ui: ProductsUiState) {
             dismissButton = { if (e.products > 0) TextButton(onClick = vm::closeMicroDialog) { Text("Anuluj") } }
         )
     }
+}
+
+@Composable
+internal fun ProductBackupControls(vm: ProductsViewModel, ui: ProductsUiState, inlinePrompt: Boolean = false) {
+    val context = LocalContext.current
+    var exportDialog by if (inlinePrompt) androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+        else remember { mutableStateOf(false) }
+    var exportPassword by remember { mutableStateOf("") }
+    var encryptedExport by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var pendingPassword by remember { mutableStateOf<String?>(null) }
+    var importPassword by remember { mutableStateOf("") }
+
+    val createDoc = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri: Uri? ->
+        val pw = pendingPassword; pendingPassword = null
+        val encrypted = encryptedExport
+        encryptedExport = null
+        if (uri == null) { vm.showMessage("Eksport anulowany — nic nie zapisano."); return@rememberLauncherForActivityResult }
+        if (encrypted == null || (encrypted && pw == null)) {
+            vm.showMessage("Przerwano eksport. Wybierz ponownie format kopii i plik.")
+            return@rememberLauncherForActivityResult
+        }
+        vm.exportProducts(pw) { bytes ->
+            withContext(Dispatchers.IO) {
+                runCatching { context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(bytes) } }
+            }
+        }
+    }
+    val openDoc = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        vm.importProducts({ withContext(Dispatchers.IO) { runCatching { context.contentResolver.openInputStream(uri)!!.use { it.readBytes() } } } }, null)
+    }
+
+    fun saveAs(password: String?) {
+        exportDialog = false
+        pendingPassword = password
+        encryptedExport = password != null
+        exportPassword = ""
+        val stamp = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+        createDoc.launch("bioos_produkty_$stamp" + if (password != null) ".bioosenc" else ".json")
+    }
+    if (inlinePrompt) {
+        when {
+            ui.askImportPassword -> {
+                val cancel = { vm.cancelImportPassword(); vm.dismissMessage() }
+                androidx.activity.compose.BackHandler(onBack = cancel)
+                ProductImportPassword(ui.message, { vm.importProducts({ Result.success(ByteArray(0)) }, it) }, cancel)
+            }
+            exportDialog -> {
+                val cancel = { exportDialog = false }
+                androidx.activity.compose.BackHandler(onBack = cancel)
+                ProductExportForm(::saveAs, cancel)
+            }
+            else -> {
+                ProductBackupResult(ui.busy, ui.message)
+                ProductBackupOverview(enabled = ui.busy == null,
+                    onExport = { vm.dismissMessage(); exportDialog = true },
+                    onImport = { vm.dismissMessage(); openDoc.launch(arrayOf("*/*")) })
+            }
+        }
+        return
+    }
+    OutlinedButton(onClick = { exportPassword = ""; exportDialog = true }, enabled = ui.busy == null, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Eksportuj bazę produktów") }
+    OutlinedButton(onClick = { openDoc.launch(arrayOf("*/*")) }, enabled = ui.busy == null, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Importuj bazę produktów") }
+    Text(
+        "Plik zawiera produkty (własne, z internetu, uzupełnione), Twoje dania i przepisy, wartości, źródło i pewność każdego mikroelementu oraz licencje danych " +
+            "(Open Food Facts: ODbL, USDA FoodData Central: domena publiczna). Import tylko dodaje i uzupełnia — istniejących danych lepszej jakości nie nadpisuje.",
+        style = MaterialTheme.typography.labelSmall
+    )
 
     if (exportDialog) {
         AlertDialog(
             onDismissRequest = { exportDialog = false },
             title = { Text("Eksport bazy produktów") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Zwykły plik JSON albo zaszyfrowany za pomocą hasła (AES-256). Hasła nie da się odzyskać — bez niego plik będzie nie do odczytania. Zostaw puste, żeby zapisać zwykły plik.")
                     OutlinedTextField(
                         value = exportPassword, onValueChange = { exportPassword = it }, label = { Text("Hasło (opcjonalnie)") }, singleLine = true,
@@ -145,12 +189,7 @@ fun MicroAndBackupSection(vm: ProductsViewModel, ui: ProductsUiState) {
                 }
             },
             confirmButton = {
-                Button(onClick = {
-                    exportDialog = false
-                    pendingPassword = exportPassword.takeIf { it.isNotEmpty() }
-                    val stamp = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
-                    createDoc.launch("bioos_produkty_$stamp" + if (pendingPassword != null) ".bioosenc" else ".json")
-                }) { Text("Zapisz plik") }
+                Button(onClick = { saveAs(exportPassword.takeIf { it.isNotEmpty() }) }) { Text("Zapisz plik") }
             },
             dismissButton = { TextButton(onClick = { exportDialog = false }) { Text("Anuluj") } }
         )
@@ -171,3 +210,4 @@ fun MicroAndBackupSection(vm: ProductsViewModel, ui: ProductsUiState) {
         )
     }
 }
+

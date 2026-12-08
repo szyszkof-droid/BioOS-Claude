@@ -1,11 +1,15 @@
 package com.bioos.ui.products
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -71,7 +75,8 @@ fun ProductPickerBar(
     onPhotos: (() -> Unit)? = null,
     /** Własny przepływ „nowy produkt” (np. formularz Produktów w Kuchni); null = wbudowane okno z repozytorium. */
     onNew: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    expanded: Boolean = false
 ) {
     val ui by controller.state.collectAsState()
     if (!ui.open) return
@@ -92,22 +97,29 @@ fun ProductPickerBar(
     )
 
     // wysokość paska ≤ 35% ekranu: przy otwartej klawiaturze zostaje miejsce na pole wiadomości pod nim (Kuchnia) i pasek nie wjeżdża pod pasek statusu; lista wyników się kurczy, pole i ikony zostają
-    val maxBarHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.35f).dp
+    val maxBarHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.26f).dp   // 26%: przy klawiaturze zostaje miejsce na edytowany wiersz szkicu (decyzja 101; wcześniej 35% zapadało okno do zera)
     Surface(modifier.fillMaxWidth().imePadding(), tonalElevation = 6.dp, shadowElevation = 8.dp, border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary)) {
-        Column(Modifier.heightIn(max = maxBarHeight).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column((if (expanded) Modifier.fillMaxHeight() else Modifier.heightIn(max = maxBarHeight)).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Edytujesz: ${ui.targetLabel}", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, maxLines = 2)
+                val gpt = com.bioos.BuildConfig.BUILD_TYPE == "gpt"
+                if (!ui.busy && (ui.offerOnline || (gpt && query.trim().length >= 2))) {
+                    TextButton(onClick = controller::requestOnline, modifier = Modifier.widthIn(max = 144.dp).heightIn(min = 48.dp)) {
+                        Text(if (gpt) "Sprawdź w Open Food Facts" else "Szukaj w internecie")
+                    }
+                }
                 IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.Close, contentDescription = "Zamknij wybór produktu") }
             }
-            // lista wyników tuż nad paskiem pola
-            if (ui.hits.isNotEmpty()) LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
-                items(ui.hits, key = { (it.product.barcode ?: "") + "|" + it.product.id + "|" + it.product.name + "|" + it.product.brand }) { h ->
-                    HitRow(h) { scope.launch { controller.pick(h)?.let { onPicked(it) } } }
+            val hits: @Composable () -> Unit = {
+                if (ui.hits.isNotEmpty()) LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = expanded)) {
+                    items(ui.hits, key = { (it.product.barcode ?: "") + "|" + it.product.id + "|" + it.product.name + "|" + it.product.brand }) { h ->
+                        HitRow(h) { scope.launch { controller.pick(h)?.let { onPicked(it) } } }
+                    }
                 }
             }
+            if (!expanded) hits()
             if (ui.busy) Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Text("  Szukam…", style = MaterialTheme.typography.bodySmall) }
             if (ui.noResults && !ui.busy) Text("Nie znaleziono „${ui.query.trim()}”. Zmień wpis, dodaj produkt (plus) albo poproś o szacunek AI.", style = MaterialTheme.typography.bodySmall)
-            if (ui.offerOnline && !ui.busy) TextButton(onClick = { scope.launch { controller.searchOnline() } }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Szukaj w internecie") }
             ui.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 OutlinedTextField(
@@ -128,6 +140,7 @@ fun ProductPickerBar(
                     if (ui.aiBusy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Default.AutoAwesome, contentDescription = "Szacunek AI dla wpisanej nazwy")
                 }
             }
+            if (expanded) hits()
         }
     }
 }
@@ -136,7 +149,7 @@ fun ProductPickerBar(
 private fun HitRow(h: PickerHit, onClick: () -> Unit) {
     val p = h.product
     Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick).padding(vertical = 6.dp)) {
-        Text(p.displayName, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+        Text((if (h.isDefault) "★ " else "") + p.displayName, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
         Text(
             "${"%.0f".format(p.nutrients.kcal)} kcal/100 g • ${h.sourceLabel}" + h.flags.joinToString("") { " • $it" },
             style = MaterialTheme.typography.labelSmall, color = if (h.flags.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
@@ -161,7 +174,7 @@ private fun NewProductDialog(initialName: String, repo: ProductRepository, onDis
     AlertDialog(
         onDismissRequest = onDismiss, title = { Text("Nowy produkt (na 100 g)") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("Nazwa") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(brand, { brand = it }, label = { Text("Marka (opcjonalnie)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

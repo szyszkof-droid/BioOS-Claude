@@ -105,9 +105,9 @@ class KitchenChatControllerTest {
 
     @Test fun `NumberGuard - informacja ze liczby sa w szkicu, nic nie zostaje po cichu`() = runBlocking {
         val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
-        f.llm.reply(json("Dodaję.", listOf(act("dodaj_skladnik", """{"produkt":"ryż","gramy":100}"""))))
-        f.llm.reply("Dodano ryż. To około 450 kcal.")
-        c.send("100 g ryżu"); c.join()
+        f.llm.reply(json("Dodaję.", listOf(act("dodaj_skladnik", """{"produkt":"ryż"}"""))))   // bez ilości = wynik niejednoznaczny, odpowiada model (faza 2)
+        f.llm.reply("Ryż jest w szkicu. To około 450 kcal.")
+        c.send("ryż"); c.join()
         assertTrue(c.state.value.notices.any { "usunięto je z odpowiedzi" in it.text && "szkicu" in it.text })
         assertFalse(c.state.value.messages.last().text.contains("450"))
     }
@@ -236,6 +236,20 @@ class KitchenChatControllerTest {
         assertTrue(s.draft.ingredients.isEmpty()); assertFalse(s.canSaveMeal); assertTrue(s.canUndo)
     }
 
+    @Test fun `szkic z samymi krokami wymaga potwierdzenia i mozna go przywrocic`() = runBlocking {
+        val f = Fixture()
+        val id = f.conversation()
+        val draft = com.bioos.domain.kitchen.KitchenDraft(steps = listOf("Wymieszać składniki"))
+        f.repo().saveDraft(id, draft)
+        val c = f.controller(id)
+        c.requestNewDraft()
+        assertEquals(0, c.state.value.confirmNewDraftItems)
+        assertEquals(draft, f.repo().draft(id))
+        c.confirmNewDraft()
+        c.undoNewDraft()
+        assertEquals(draft, f.repo().draft(id))
+    }
+
     @Test fun `nieprawidlowa ilosc zjedzona i szkic niekompletny - jawne bledy zamiast zapisu`() = runBlocking {
         val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
         f.draftWith(c)
@@ -319,7 +333,7 @@ class KitchenChatControllerTest {
         c2.refresh()
         val s = c2.state.value
         assertEquals(2, s.messages.size); assertEquals(2, s.draft.ingredients.size)
-        assertEquals("100 g jajek i 100 g ryżu", s.title.replaceFirstChar { it.lowercase() })
+        assertEquals("brak automatycznej nazwy od pierwszej wypowiedzi", com.bioos.domain.kitchen.ConversationTitle.DEFAULT, s.title)
         assertTrue(s.evaluation!!.savable); assertNull(s.saved) // stan „zapisano” żyje w pamięci rozmowy (po restarcie nie cofamy)
     }
 

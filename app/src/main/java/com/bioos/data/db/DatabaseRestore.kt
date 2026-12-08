@@ -1,0 +1,147 @@
+package com.bioos.data.db
+
+import android.content.Context
+import android.database.DatabaseUtils
+import android.database.sqlite.SQLiteDatabase
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.system.Os
+import java.io.File
+import java.util.UUID
+
+internal data class RestorePreview(
+    val candidate: File, val name: String, val size: Long, val current: List<Long>, val incoming: List<Long>
+)
+
+internal object DatabaseRestore {
+    val counters = linkedMapOf("Treningi" to "workout_sessions", "Serie" to "strength_sets",
+        "Wpisy żywieniowe" to "nutrition_logs", "Pomiary HRV" to "hrv_session", "Pomiary masy" to "weight_log")
+    private fun directory(context: Context) = File(context.getDatabasePath(BIO_DB_NAME).parentFile, "bioos_restore")
+    private fun prefs(context: Context) = context.getSharedPreferences("bioos_restore", Context.MODE_PRIVATE)
+    private fun id() = UUID.randomUUID().toString()
+    private fun count(db: SQLiteDatabase, query: String) = DatabaseUtils.longForQuery(db, query, null)
+    private fun scalar(db: SQLiteDatabase, query: String) = DatabaseUtils.stringForQuery(db, query, null)
+
+    fun prepare(context: Context, room: BioDatabase, uri: Uri): RestorePreview {
+        val dir = directory(context).apply { mkdirs() }
+        val raw = File.createTempFile("input-", ".tmp", dir)
+        val candidate = File(dir, "candidate-" + id())
+        try {
+            val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(0) else null
+            } ?: "Kopia SQLite"
+            context.contentResolver.openInputStream(uri)!!.use { input ->
+                raw.outputStream().use { output -> input.copyTo(output) }
+            }
+            val header = ByteArray(16)
+            raw.inputStream().use { java.io.DataInputStream(it).readFully(header) }
+            require(header.contentEquals("SQLite format 3\u0000".toByteArray()))
+            DatabaseSnapshot.create(room, candidate, includeCycle = true, schemaOnly = true)
+            val incoming = SQLiteDatabase.openDatabase(candidate.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+                db.disableWriteAheadLogging()
+                check(scalar(db, "PRAGMA journal_mode=DELETE").equals("delete", true))
+                db.execSQL("PRAGMA trusted_schema=OFF")
+                db.execSQL("ATTACH DATABASE ? AS incoming", arrayOf(raw.path))
+                require(count(db, "PRAGMA incoming.user_version") == BIO_DB_VERSION.toLong())
+                fun tableNames(schema: String) = db.rawQuery(
+                    "SELECT name FROM $schema.sqlite_master WHERE type='table' AND name NOT GLOB 'sqlite_*' AND name!='android_metadata'", null
+                ).use { cursor -> buildSet { while (cursor.moveToNext()) add(cursor.getString(0)) } }
+                val tables = tableNames("main")
+                require(tableNames("incoming") == tables)
+                // Only local Room DDL is installed. No index, trigger or view from the selected file is executed.
+                val roomId = "SELECT identity_hash FROM %s.room_master_table WHERE id=42"
+                require(scalar(db, roomId.format("main")) == scalar(db, roomId.format("incoming")))
+                db.beginTransaction()
+                try {
+                    for (table in tables - "room_master_table") {
+                        val quoted = "\"" + table.replace("\"", "\"\"") + "\""
+                        val ddl = DatabaseUtils.stringForQuery(db, "SELECT sql FROM incoming.sqlite_master WHERE name=?", arrayOf(table))
+                        require(ddl.trimStart().startsWith("CREATE TABLE", ignoreCase = true))
+                        val columns = db.rawQuery("SELECT * FROM main.$quoted LIMIT 0", null).use { it.columnNames }
+                        val incomingColumns = db.rawQuery("SELECT * FROM incoming.$quoted NOT INDEXED LIMIT 0", null).use { it.columnNames }
+                        require(columns.toSet() == incomingColumns.toSet())
+                        val fields = columns.joinToString { "\"" + it.replace("\"", "\"\"") + "\"" }
+                        db.execSQL("INSERT INTO main.$quoted ($fields) SELECT $fields FROM incoming.$quoted NOT INDEXED")
+                    }
+                    db.execSQL("DELETE FROM main.sqlite_sequence")
+                    db.execSQL("INSERT INTO main.sqlite_sequence(name,seq) SELECT name,seq FROM incoming.sqlite_sequence")
+                    db.rawQuery("PRAGMA main.foreign_key_check", null).use { require(!it.moveToFirst()) }
+                    db.setTransactionSuccessful()
+                } finally { db.endTransaction() }
+                db.execSQL("DETACH DATABASE incoming")
+                check(scalar(db, "PRAGMA main.quick_check") == "ok")
+                counters.values.map { count(db, "SELECT count(*) FROM $it") }
+            }
+            val sql = counters.values.joinToString { "(SELECT count(*) FROM $it)" }
+            val current = room.openHelper.readableDatabase.query("SELECT $sql").use { c ->
+                check(c.moveToFirst())
+                List(c.columnCount) { c.getLong(it) }
+            }
+            return RestorePreview(candidate, name, raw.length(), current, incoming)
+        } catch (e: Exception) {
+            SQLiteDatabase.deleteDatabase(candidate)
+            throw e
+        } finally { SQLiteDatabase.deleteDatabase(raw) }
+    }
+
+    fun result(context: Context): String? = prefs(context).getString("result", null)
+    fun dismiss(context: Context) { prefs(context).edit().remove("result").apply() }
+    fun hasUndo(context: Context) = prefs(context).getString("undo", null)?.let { File(directory(context), it).isFile } == true
+
+    @Synchronized fun queue(context: Context, candidate: File? = null) {
+        val prefs = prefs(context)
+        check(!prefs.contains("source"))
+        val source = candidate ?: File(directory(context), requireNotNull(prefs.getString("undo", null)))
+        require(source.parentFile == directory(context) && source.isFile)
+        check(prefs.edit().putString("source", source.name).putBoolean("reverting", candidate == null)
+            .putString("safety", "before-" + id()).commit())
+    }
+
+    /** Called before the first Room open. A pending rename can be replayed after process death. */
+    fun applyAtStartup(context: Context) {
+        val prefs = prefs(context)
+        val dir = directory(context)
+        val source = prefs.getString("source", null)?.let { File(dir, it) }
+        if (source != null) {
+            val live = context.getDatabasePath(BIO_DB_NAME)
+            val safety = File(dir, requireNotNull(prefs.getString("safety", null)))
+            val reverting = prefs.getBoolean("reverting", false)
+            val result = prefs.edit().remove("source").remove("safety").remove("reverting")
+            if (source.exists()) {
+                try {
+                    SQLiteDatabase.openDatabase(live.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+                        db.disableWriteAheadLogging()
+                        check(scalar(db, "PRAGMA journal_mode=DELETE").equals("delete", true))
+                        require(db.version == BIO_DB_VERSION)
+                    }
+                    check(listOf("-wal", "-journal").none { File(live.path + it).length() > 0L })
+                    if (!safety.exists()) {
+                        try {
+                            Os.link(live.path, safety.path)
+                        } catch (e: android.system.ErrnoException) {
+                            // Some Android filesystems disallow hard links. Publish only a complete copy.
+                            val tmp = File(dir, safety.name + ".tmp")
+                            live.inputStream().use { input -> tmp.outputStream().use { output ->
+                                check(input.copyTo(output) == live.length())
+                                output.fd.sync()
+                            } }
+                            Os.rename(tmp.path, safety.path)
+                        }
+                    }
+                    Os.rename(source.path, live.path)
+                } catch (e: Exception) {
+                    android.util.Log.e("BioRestore", "Nie udało się podmienić pliku bazy", e)
+                    check(result.putString("result", "failed").commit())
+                    safety.delete()
+                    return
+                }
+            }
+            check(live.isFile && safety.isFile)
+            if (reverting) result.remove("undo") else result.putString("undo", safety.name)
+            check(result.putString("result", if (reverting) "undone" else "restored").commit())
+        }
+        // Unconfirmed previews, superseded undo files and interrupted input copies are private and disposable.
+        val keep = prefs.getString("undo", null)
+        dir.listFiles()?.filter { it.isFile && it.name != keep }?.forEach { it.delete() }
+    }
+}

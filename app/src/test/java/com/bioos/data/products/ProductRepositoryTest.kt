@@ -39,6 +39,16 @@ class ProductRepositoryTest {
 
     private fun repo(store: FakeStore = FakeStore(), off: FakeOff = FakeOff(Result.success(goodJson))) = Triple(ProductRepository(store, off) { 1000L }, store, off)
 
+    @Test fun poprawienieLiterowkiPozostawiaSzacunekAiBezPotwierdzenia() = runBlocking {
+        val (repo, store, _) = repo()
+        val p = draft(name = "twaro", source = ProductSource.AI_ESTIMATE).copy(confirmed = false)
+        val id = store.insert(p, 0)
+        assertTrue(repo.rename(id, "Twaróg") is SaveResult.Saved)
+        assertEquals(p.copy(id = id, name = "Twaróg"), store.get(id))
+        assertTrue(repo.rename(id, " ") is SaveResult.Rejected)
+        assertEquals("Twaróg", store.get(id)?.name)
+    }
+
     @Test fun `bez potwierdzenia uzytkownika nic nie jest zapisywane`() = runBlocking {
         val (r, store, _) = repo()
         val res = r.save(draft(), userConfirmed = false)

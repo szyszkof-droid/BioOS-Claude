@@ -70,6 +70,12 @@ class ExerciseAtlasViewModel(private val repo: ExerciseAtlasRepository) : ViewMo
         _state.update { it.copy(searchResults = AtlasLogic.search(query, it.db)) }
     }
 
+    /** Miniatura listy (z cache dyskowego, bez pobierania) pierwszego zdjęcia pozycji bazy; null = jeszcze nie ma na telefonie. */
+    suspend fun thumbnail(imagePath: String?): Bitmap? = imagePath?.let { repo.thumbnailIfCached(it) }
+
+    /** Ścieżka pierwszego zdjęcia dla ćwiczenia z katalogu (dopasowanie po nazwach z katalogu) — do miniatury w liście. */
+    fun thumbPathFor(freeDbNames: List<String>): String? = AtlasLogic.matchFreeDb(freeDbNames, _state.value.db)?.imagePaths?.firstOrNull()
+
     private fun loadImages(match: FreeDbExerciseEntry?) {
         imagesJob?.cancel()
         _state.update { it.copy(matched = match, bitmaps = emptyList(), loadingImages = match != null && match.imagePaths.isNotEmpty()) }

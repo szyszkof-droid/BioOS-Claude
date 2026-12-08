@@ -27,6 +27,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.osmdroid.config.Configuration
 import android.net.ConnectivityManager
@@ -92,6 +94,10 @@ class BioOsApp : Application() {
     }
     /** Start ładowania po 2 s od uruchomienia (bez rywalizacji z pierwszą klatką i migracją bazy). */
     fun prewarmMorphology() { appScope.launch { kotlinx.coroutines.delay(2_000); morphology.start() } }
+    internal val macrocycles by lazy { com.bioos.data.goals.MacrocycleStore(getSharedPreferences("macrocycles", MODE_PRIVATE)) }
+    internal val supplementSchedule by lazy {
+        com.bioos.data.micro.SupplementSchedule(getSharedPreferences("daily_supplements", MODE_PRIVATE))
+    }
     /** Własna lista wyróżnionych mikro (Ustawienia); tylko informacja, nie wpływa na obliczenia. */
     val microHighlight: com.bioos.data.micro.SharedHighlightPrefs by lazy { com.bioos.data.micro.SharedHighlightPrefs(this) }
     /** Pełne USDA SR Legacy (tabela referencyjna `usda_food`, v33): ustawienie „pokaż też” i odczyt katalogu dla rozpoznawania składników. */
@@ -104,7 +110,7 @@ class BioOsApp : Application() {
             cacheFile = java.io.File(filesDir, "ingredient_index_cache.tsv"),
             versionKey = {
                 fun crc(name: String): Long = java.util.zip.CRC32().also { c -> assets.open(name).use { s -> val buf = ByteArray(65536); while (true) { val n = s.read(buf); if (n < 0) break; c.update(buf, 0, n) } } }.value
-                "alg${com.bioos.domain.ingredients.IngredientRecognizer.ALGORITHM_VERSION}|lex${crc("lexicon_pl.tsv")}|words${crc("words_pl.txt")}|dict${crc("ingredient_dict.tsv")}|usda${crc("usda_sr_legacy.tsv")}|mv${crc("matvare_foods.tsv")}|cq${crc("ciqual_foods.tsv")}|pl${communityImport.store0.count()}|usdaRows${database.bioDao().usdaFoodCount()}|nonGeneric${usdaPrefs.showNonGeneric.value}"
+                "alg${com.bioos.domain.ingredients.IngredientRecognizer.ALGORITHM_VERSION}|lex${crc("lexicon_pl.tsv")}|words${crc("words_pl.txt")}|dict${crc("ingredient_dict.tsv")}|usda${crc("usda_sr_legacy.tsv")}|mv${crc("matvare_foods.tsv")}|cq${crc("ciqual_foods.tsv")}|ty${crc("typical_off.tsv")}|pl${communityImport.store0.count()}-${communityImport.store0.meta("delta.through")}|usdaRows${database.bioDao().usdaFoodCount()}|nonGeneric${usdaPrefs.showNonGeneric.value}"
             },
             loadMorphology = { nativeLog("przed leksykonem"); morphology.await().also { recognizerRef = com.bioos.domain.ingredients.IngredientRecognizer(it); nativeLog("po leksykonie") } },
             loadProducts = {
@@ -122,7 +128,8 @@ class BioOsApp : Application() {
                     foods, dict, refs = refs("matvare_foods.tsv", com.bioos.domain.products.ProductSource.MATVARE) + refs("ciqual_foods.tsv", com.bioos.domain.products.ProductSource.CIQUAL)
                 )
                 nativeLog("po wczytaniu USDA (${usda.size})")
-                com.bioos.data.ingredients.IndexInputs(pl + usda, com.bioos.domain.ingredients.IngredientDict.chooseGroups(dict), com.bioos.domain.ingredients.IngredientDict.defaults(dict), com.bioos.domain.ingredients.IngredientDict.spiceIds(dict))
+                val typical = com.bioos.domain.ingredients.TypicalOffAsset.parse(assets.open("typical_off.tsv").bufferedReader(Charsets.UTF_8).lineSequence().toList().asSequence())
+                com.bioos.data.ingredients.IndexInputs(pl + usda, com.bioos.domain.ingredients.IngredientDict.chooseGroups(dict), com.bioos.domain.ingredients.IngredientDict.defaults(dict), com.bioos.domain.ingredients.IngredientDict.spiceIds(dict), typical)
             },
             log = { com.bioos.core.log.BioLog.i(it) }
         )
@@ -132,6 +139,10 @@ class BioOsApp : Application() {
     /** Pamięć wyborów składników (fraza → produkt), lokalna, edytowalna w Ustawieniach. */
     val choiceMemory: com.bioos.domain.ingredients.ChoiceMemory by lazy {
         com.bioos.domain.ingredients.ChoiceMemory(com.bioos.data.ingredients.SharedChoiceStore(this)) { phrase -> recognizerRef?.phraseKey(phrase) ?: phrase.lowercase().trim() }
+    }
+    /** Lokalny dziennik poprawek (jakość rozpoznawania po wydaniu); normalizacja frazy jak w pamięci wyborów. */
+    val correctionLog: com.bioos.domain.quality.CorrectionLogService by lazy {
+        com.bioos.domain.quality.CorrectionLogService(com.bioos.data.quality.RoomCorrectionStore(database.bioDao()), keyOf = { phrase -> recognizerRef?.phraseKey(phrase) ?: phrase.lowercase().trim() })
     }
     /** Diagnostyka pamięci (logcat, tag BioOS): sterta natywna i Java w KB w danej fazie startu indeksu. */
     private fun nativeLog(phase: String) {
@@ -161,6 +172,12 @@ class BioOsApp : Application() {
         com.bioos.data.dishes.RecipeImportService(com.bioos.data.kitchen.ProviderKitchenLlm(aiBridge, configRepository), strictMatcher)
     }
     /** Katalog produktów (ta sama drabina co czat Kuchni i import): wspólny pasek wyboru produktu wyszukuje i zapisuje przez niego. */
+    /** Flaga „Nowy interfejs” (Ustawienia → Eksperymentalne), domyślnie wyłączona. */
+    val newUi: com.bioos.ui.newui.NewUiFlag by lazy { com.bioos.ui.newui.NewUiFlag(this, initial = BuildConfig.BUILD_TYPE == "gpt") }
+    /** Wspólny szkic poranka (karta na Dziś + pełny ekran „Dziś: check-in poranny”, 2g1). */
+    val morningDraft = com.bioos.ui.newui.MorningDraft()
+    /** Trasa z intentu (np. stuknięcie przypomnienia porannego → `today:checkin`), do odebrania przez [com.bioos.MainActivity] i ekran główny; ustawiana też przy starcie z zabitej aplikacji. */
+    val pendingRoute = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     val productCatalog: com.bioos.domain.kitchen.ProductCatalog by lazy {
         val dao = database.bioDao()
         com.bioos.data.kitchen.RoomProductCatalog(
@@ -180,6 +197,12 @@ class BioOsApp : Application() {
     }
     /** Prośba z listy przepisów o otwarcie rozmowy w Kuchni (id rozmowy); ekran Kuchni ją konsumuje. */
     val kitchenOpenRequest = kotlinx.coroutines.flow.MutableStateFlow<Long?>(null)
+    /** Produkt ze skanera (plansza poza rozmową) czekający na wstawienie do szkicu nowo otwartej rozmowy ([com.bioos.data.kitchen.KitchenEntry.openNewWithProduct]). */
+    val kitchenPendingAdd = kotlinx.coroutines.flow.MutableStateFlow<com.bioos.data.kitchen.PendingKitchenAdd?>(null)
+    /** Atlas (3.2): ćwiczenie do otwarcia na planszy Atlasu (ustawiane przez ekran Siła przed przejściem; odczyt jednorazowy). */
+    val atlasOpenRequest = kotlinx.coroutines.flow.MutableStateFlow<com.bioos.domain.strength.ExerciseRef?>(null)
+    /** Atlas (3.2): ćwiczenie wybrane w Atlasie („Użyj w treningu”) albo przywracane po powrocie; ekran Siła ustawia je jako bieżące i zeruje (odczyt jednorazowy). */
+    val pendingExercise = kotlinx.coroutines.flow.MutableStateFlow<com.bioos.domain.strength.ExerciseRef?>(null)
     val productsBackup: com.bioos.data.micro.ProductsBackupService by lazy {
         com.bioos.data.micro.ProductsBackupService(
             com.bioos.data.products.RoomProductStore(database.bioDao()), com.bioos.data.db.BIO_DB_VERSION,
@@ -190,6 +213,8 @@ class BioOsApp : Application() {
         private set
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val diaryDeletions by lazy { com.bioos.modules.nutrition.DiaryDeletions(database, appScope) }
+    val diaryMealCopies by lazy { com.bioos.modules.nutrition.DiaryMealCopies(database, appScope) }
 
     // ---- Kuchnia Live (tekst): rozmowy w Room, mózg z narzędziami; model, klucz i dostawca z Ustawień użytkownika ----
     val kitchenRepository: com.bioos.data.kitchen.KitchenRepository by lazy {
@@ -204,6 +229,7 @@ class BioOsApp : Application() {
             repo = kitchenRepository, productStore = com.bioos.data.products.RoomProductStore(dao), productRepo = productRepository,
             dishService = dishService, dao = dao, online = productSearch, community = communityImport.store0,
             microFill = microFill, microScope = appScope, shared = strictMatcher, askMode = { askModeSetting.get() },
+            defaultRef = { phrase -> choiceMemory.lookup(phrase)?.productRef },
             exclusions = { com.bioos.domain.kitchen.ProfileExclusions.of((profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile) },
             // tryb „zaproponuj przepis”: dopasowanie składników tą samą drabiną co wklejony przepis, wartości liczy DishCalc, cel dnia z DailyTargets (jedno źródło prawdy)
             proposalTools = com.bioos.data.kitchen.DefaultProposalTools(recipeImport, dishService, com.bioos.data.kitchen.DaoDiaryReader(dao)) {
@@ -250,17 +276,66 @@ class BioOsApp : Application() {
             router = sttRouter,
             brain = object : com.bioos.domain.voice.VoiceBrainPort {
                 override suspend fun handle(transcript: String) = controller.sendForVoice(transcript)
+                override suspend fun handleSpoken(transcript: String, spokenAtMs: Long?) = controller.sendForVoice(transcript, spokenAtMs)
+                override fun prefetch() = controller.prefetchSummary()
+                override suspend fun undo(refs: List<com.bioos.domain.voice.AddedRef>) = controller.undoSpeechAdds(refs)
             },
             settings = { voiceSettings.state.value },
             nowMs = { android.os.SystemClock.elapsedRealtime() },
-            clips = lastClip
+            clips = lastClip,
+            queueStore = clipQueue
         )
+
+    /** Nagrywanie testowe do pliku (diagnostyka mikrofonu): ta sama ścieżka audio co rozmowa; pliki w pamięci aplikacji (dostępne dla `adb pull`), nigdzie nie wysyłane. */
+    /** Postęp sesji nagrań (pozycje pominięte). */
+    val diagProgress: com.bioos.data.voice.DiagProgressStore by lazy { com.bioos.data.voice.PrefsDiagProgress(this) }
+
+    fun createDiagRecorder(): com.bioos.data.voice.DiagRecorder = com.bioos.data.voice.DiagRecorder(
+        capture = com.bioos.data.voice.AudioRecordCapture(this),
+        store = com.bioos.data.voice.DiagFiles(java.io.File(getExternalFilesDir(null) ?: filesDir, "diag_nagrania")),
+        settings = { voiceSettings.state.value }, nowMs = { android.os.SystemClock.elapsedRealtime() }
+    )
+
+    /** Sesja kuchenna v1: ustawienia (limit ciszy, bramka) i host (usługa mikrofonu, powiadomienie, przycisk BT). */
+    val sessionPrefs: com.bioos.data.voice.SessionPrefs by lazy { com.bioos.data.voice.SessionPrefs(this) }
+    val kitchenSessionHost: com.bioos.data.voice.KitchenSessionHost by lazy { com.bioos.data.voice.KitchenSessionHost(this) }
+
+    fun createKitchenSession(scope: CoroutineScope, controller: com.bioos.data.kitchen.KitchenChatController): com.bioos.domain.voice.KitchenSession = com.bioos.domain.voice.KitchenSession(
+        scope = scope,
+        capture = com.bioos.data.voice.AudioRecordCapture(this),
+        transcribe = { clip -> sttRouter.transcribe(clip).result },
+        brain = object : com.bioos.domain.voice.VoiceBrainPort {
+            override suspend fun handle(transcript: String) = controller.sendForVoice(transcript)
+            override suspend fun handleSpoken(transcript: String, spokenAtMs: Long?) = controller.sendForVoice(transcript, spokenAtMs)
+            override fun prefetch() = controller.prefetchSummary()
+            override suspend fun undo(refs: List<com.bioos.domain.voice.AddedRef>) = controller.undoSpeechAdds(refs)
+        },
+        haptics = com.bioos.data.voice.VibrationHaptics(voiceCue),
+        vad = { val s = voiceSettings.state.value; com.bioos.domain.voice.VadParams.forSettings(s.silenceMs, s.sensitivity) to s.audioSource },
+        config = { sessionPrefs.config() },
+        nowMs = { android.os.SystemClock.elapsedRealtime() },
+        store = sessionSegments,
+        knownProduct = { controller.knownWordPredicate() }
+    )
+
+    /** Niedokończone segmenty sesji kuchennej (pamięć podręczna, kasowane po sukcesie i po 24 h). */
+    val sessionSegments: com.bioos.data.voice.ClipQueueFiles by lazy { com.bioos.data.voice.ClipQueueFiles(java.io.File(cacheDir, "session_segments")) }
+
+    /** Kolejka nagrań do udanego rozpoznawania (pliki w pamięci podręcznej, poza kopią zapasową; odzyskiwana po zamknięciu ekranu, zbyt stare kasowane z komunikatem). */
+    val clipQueue: com.bioos.data.voice.ClipQueueFiles by lazy { com.bioos.data.voice.ClipQueueFiles(this) }
 
     /** Ostatnie nagranie do odsłuchu (tryb diagnostyczny); plik w pamięci podręcznej, kasowany przy zamknięciu ekranu rozmowy i przy starcie aplikacji. */
     val lastClip: com.bioos.data.voice.LastClipStore by lazy { com.bioos.data.voice.LastClipStore(this) }
 
     // Kroki i synchronizacja posiłków żyją w procesie aplikacji — nie potrzebują serwisu pierwszoplanowego.
     private var stepManager: StepCounterManager? = null
+    private var historyRecorder: com.bioos.data.history.HistoryRecorder? = null
+    private var dayStatusRecorder: com.bioos.data.history.DayStatusRecorder? = null
+    /** Edycja składników wpisów dziennika (v35): gramatura i ponowny wybór produktu; sumy liczy silnik dań. */
+    val logEditService: com.bioos.data.dishes.LogEditService by lazy { com.bioos.data.dishes.LogEditService(com.bioos.data.dishes.RoomDishStore(database.bioDao()), dishService) }
+
+    /** Puste rozmowy w Kuchni (bez wiadomości i bez treści szkicu) znikają przy wyjściu z zakładki; rozmowy z treścią zostają. */
+    fun purgeEmptyKitchenConversations(exceptId: Long? = null) { appScope.launch { runCatching { kitchenRepository.purgeEmpty(0L, exceptId) } } }
     val aiBridge by lazy { AiBridge.create(configRepository) }
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
@@ -279,17 +354,27 @@ class BioOsApp : Application() {
     fun startStepCounter(): Boolean {
         if (stepManager != null) return true
         if (!Perms.granted(this, Perms.activity())) return false
-        stepManager = StepCounterManager(this, eventBus).also { it.start() }
+        stepManager = StepCounterManager(this, eventBus, onDayClosed = { c -> appScope.launch { runCatching { database.bioDao().upsertStepDay(c.dayKey, c.steps.toInt(), null, c.approximate, System.currentTimeMillis()) } } }).also { it.start() }
         return true
     }
 
     override fun onCreate() {
         super.onCreate()
+        if (getProcessName().endsWith(":restore_restart")) return
+        com.bioos.data.db.DatabaseRestore.applyAtStartup(this)
         Configuration.getInstance().userAgentValue = packageName
+        if (BuildConfig.BUILD_TYPE == "gpt") {
+            Configuration.getInstance().osmdroidBasePath = cacheDir.resolve("maps")
+            Configuration.getInstance().osmdroidTileCache = cacheDir.resolve("maps/tiles")
+        }
+        if (BuildConfig.DEBUG) com.bioos.domain.diag.Timing.sink = { android.util.Log.i("BioTime", it) }   // pomiar czasów etapów (tylko debug; sam czas i nazwa etapu)
         eventBus = BioEventBus()
+        runCatching { com.bioos.domain.ingredients.TypicalReference.set = com.bioos.domain.ingredients.TypicalOffAsset.parse(assets.open("typical_off.tsv").bufferedReader(Charsets.UTF_8).lineSequence().toList().asSequence()) }   // kontrola odchylenia od typowej wartości
         // Kopia JSON przed migracją schematu; wyjątek = nie migrujemy bez kopii.
         DbBackup.exportIfNeeded(this, includeCycle = com.bioos.data.cycle.SharedCyclePrefs(this).settings.value.includeInBackup)
+        runCatching { com.bioos.data.db.LegacyChatExport.runOnce(this) }   // stary „Cichy Czat” usunięty: wątek z preferencji do JSON w kopii zapasowej
         database = BioDatabase.getInstance(this)
+        appScope.launch(Dispatchers.IO) { com.bioos.data.export.AutomaticDatabaseBackup.resume(this@BioOsApp) }
         communityImport = com.bioos.data.products.CommunityImportService(
             com.bioos.data.products.SqliteCommunityStore(this), appScope, { uri -> runCatching { contentResolver.openInputStream(android.net.Uri.parse(uri)) }.getOrNull() },
             displayName = { uri ->
@@ -298,6 +383,7 @@ class BioOsApp : Application() {
                 }.getOrNull()
             }
         ).also { it.refreshStatus() }
+        if (BuildConfig.BUILD_TYPE == "gpt") com.bioos.data.products.WeeklyOffWorker.schedule(this)
         cycleRepository = com.bioos.data.cycle.CycleRepository(
             com.bioos.data.cycle.RoomCycleStore(database.bioDao()), com.bioos.data.cycle.SharedCyclePrefs(this),
             onChanged = { com.bioos.reminder.CycleReminder.rescheduleAsync(this) },
@@ -352,6 +438,27 @@ class BioOsApp : Application() {
         heartRateHub = HeartRateHub(heartRateSource, eventBus, appScope)
         readinessRepository = ReadinessRepository(RoomReadinessDataSource(database.bioDao()), appScope)
         morningHrv = MorningHrvService(heartRateHub, eventBus, readinessRepository, appScope)
+        // zbieranie danych pod zakładkę Historia (wstecz nie do odtworzenia): migawka celu dnia, historia kroków, wyniki celów zakończonych dni
+        val historyStore = com.bioos.data.history.RoomHistoryStore(database.bioDao())
+        historyRecorder = com.bioos.data.history.HistoryRecorder(
+            scope = appScope, store = historyStore, results = com.bioos.data.history.GoalResultsService(historyStore),
+            profile = { (profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile },
+            decision = { calorieTargets.decision.value },
+            userOverrideKcal = { configRepository.config.value.calorieAdjustmentKcal },
+            stepsNow = { eventBus.steps.value.stepsToday },
+            changes = kotlinx.coroutines.flow.merge(
+                profileRepository.state.map { }, calorieTargets.decision.map { }, configRepository.config.map { }
+            ),
+            stepFlow = eventBus.steps, nowMs = { System.currentTimeMillis() }
+        ).also { it.start() }
+        // dzienny status zapisów (v35; pod serie i odznaki, bez UI): „waga zapisana” i „zapisy kompletne”
+        dayStatusRecorder = com.bioos.data.history.DayStatusRecorder(
+            scope = appScope, service = com.bioos.data.history.DayStatusService(com.bioos.data.history.RoomDayStatusStore(database.bioDao())),
+            changes = kotlinx.coroutines.flow.combine(
+                database.bioDao().observeAllNutritionLogs().map { logs -> logs.size to logs.sumOf { it.calories } }.distinctUntilChanged(),
+                database.bioDao().observeWeightFingerprint().distinctUntilChanged()
+            ) { a, b -> a to b }
+        ).also { it.start() }
         checkInService = CheckInService(
             source = RoomCheckInDataSource(database.bioDao()),
             profileRepo = profileRepository, body = bodyRepository, training = trainingService, calories = calorieTargets, readiness = readinessRepository,
@@ -361,6 +468,11 @@ class BioOsApp : Application() {
             scope = appScope,
             cycle = cycleRepository
         )
+        // lokalny dziennik poprawek (v36): retencja 12 miesięcy przy starcie; zapis przez CorrectionRecorder z miejsc, w których użytkownik zmienia przypisanie
+        com.bioos.domain.quality.CorrectionRecorder.service = correctionLog
+        com.bioos.domain.quality.CorrectionRecorder.scope = appScope
+        com.bioos.domain.quality.CorrectionRecorder.onError = { com.bioos.core.log.BioLog.e("dziennik poprawek", it) }
+        appScope.launch { runCatching { correctionLog.purgeOld() } }
         // proces mógł zginąć w trakcie nasłuchu z wyciszonymi strumieniami
         com.bioos.sensors.BeepMuteGuard.restoreIfNeeded(this)
         startStepCounter()

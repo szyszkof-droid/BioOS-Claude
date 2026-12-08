@@ -51,17 +51,30 @@ data class StepSnapshot(
     val estimatedMetersToday: Double = 0.0,
     /** true = wartość oszacowana (pierwsze uruchomienie, podział na dni po przerwie, restart telefonu); [note] mówi dlaczego. */
     val approximate: Boolean = false,
-    val note: String? = null
+    val note: String? = null,
+    /** Odróżnia oczekiwanie na pierwszy odczyt od zmierzonych 0 kroków. */
+    val hasReading: Boolean = true
 )
 
+data class StrengthZoneAlert(val sessionId: Long?, val threshold: Int)
+
 class BioEventBus {
+    // The first set is performed before the first saved set creates a Room session.
+    private val _firstStrengthSetOpen = MutableStateFlow(false)
+    internal val firstStrengthSetOpen = _firstStrengthSetOpen.asStateFlow()
+    internal fun setFirstStrengthSetOpen(open: Boolean) { _firstStrengthSetOpen.value = open }
+
+    private val _strengthZoneAlert = MutableStateFlow<StrengthZoneAlert?>(null)
+    val strengthZoneAlert = _strengthZoneAlert.asStateFlow()
+    internal fun setStrengthZoneAlert(alert: StrengthZoneAlert?) { _strengthZoneAlert.value = alert }
+
     private val _heartRate = MutableStateFlow(HeartRateSnapshot())
     val heartRate: StateFlow<HeartRateSnapshot> = _heartRate.asStateFlow()
 
     private val _gps = MutableStateFlow(GpsSnapshot())
     val gps: StateFlow<GpsSnapshot> = _gps.asStateFlow()
 
-    private val _steps = MutableStateFlow(StepSnapshot())
+    private val _steps = MutableStateFlow(StepSnapshot(hasReading = false))
     val steps: StateFlow<StepSnapshot> = _steps.asStateFlow()
 
     fun updateHeartRate(snapshot: HeartRateSnapshot) {

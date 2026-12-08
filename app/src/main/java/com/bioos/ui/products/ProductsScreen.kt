@@ -1,5 +1,7 @@
 package com.bioos.ui.products
 
+import androidx.compose.ui.focus.focusRequester
+
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.ComponentActivity
@@ -65,6 +67,25 @@ private fun Context.findActivity(): ComponentActivity? {
 /** Ile produktów pokazuje zwinięta lista na ekranie głównym; reszta w „Pokaż wszystkie”. */
 private const val PREVIEW_COUNT = 5
 
+@Composable
+internal fun SettingsBackupSection() {
+    val context = LocalContext.current
+    val vm = remember(context) {
+        val app = context.applicationContext as com.bioos.BioOsApp
+        val factory = ProductsViewModel.Factory(app.productRepository, backup = app.productsBackup)
+        ViewModelProvider(checkNotNull(context.findActivity()), factory)["settings-products-backup", ProductsViewModel::class.java]
+    }
+    val ui by vm.state.collectAsState()
+    val databaseBackup = remember(context) { ViewModelProvider(checkNotNull(context.findActivity()))[com.bioos.ui.newui.DatabaseBackupModel::class.java] }
+    com.bioos.ui.newui.AutomaticBackupCard()
+    com.bioos.ui.newui.DatabaseBackupCard(databaseBackup)
+    val restore = remember(context) { ViewModelProvider(checkNotNull(context.findActivity()))[com.bioos.ui.newui.DatabaseRestoreModel::class.java] }
+    com.bioos.ui.newui.DatabaseRestoreCard(restore)
+    ProductBackupControls(vm, ui, inlinePrompt = true)
+    val csv = remember(context) { ViewModelProvider(checkNotNull(context.findActivity()))[com.bioos.ui.newui.JournalCsvModel::class.java] }
+    com.bioos.ui.newui.JournalCsvCard(csv)
+}
+
 /** Ekran „Produkty”: własne produkty, kod kreskowy + Open Food Facts (bufor offline), dodawanie z etykiety z potwierdzeniem liczb. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -73,7 +94,14 @@ fun ProductsScreen(
     search: com.bioos.data.products.ProductSearchService? = null, starter: com.bioos.data.products.StarterImportService? = null,
     community: com.bioos.data.products.CommunityImportService? = null,
     micro: com.bioos.data.micro.MicroFillService? = null, backup: com.bioos.data.micro.ProductsBackupService? = null,
-    dishService: com.bioos.data.dishes.DishService? = null
+    dishService: com.bioos.data.dishes.DishService? = null,
+    newUi: Boolean = com.bioos.ui.newui.defaultNewUi(),
+    /** „Użyj w Kuchni” z planszy skanera (nowy układ): nazwa, id produktu i ilość w gramach (null = bez ilości) → nowa rozmowa Kuchni z produktem w szkicu. */
+    onUseInKitchen: ((ProductData, Double?) -> Unit)? = null,
+    /** „Dodaj do dziennika” ze skanera/wyszukiwania (2f3, nowy układ): zapis jedną drogą silnika dań; null = plansza bez tej akcji. */
+    scannerDiary: com.bioos.ui.newui.ScannerDiaryPorts? = null,
+    /** Pasek wyszukiwania produktu na planszy (wspólny pasek wyboru), budowany tam, gdzie jest katalog produktów. */
+    scannerSearch: (@androidx.compose.runtime.Composable (onPicked: (ProductData) -> Unit, onClose: () -> Unit) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
@@ -93,11 +121,60 @@ fun ProductsScreen(
     /** Pełna lista produktów jako osobny ekran: ekran główny nie ma zagnieżdżonego przewijania, a lista na nim jest zwinięta do kilku pozycji. */
     var showAll by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = ed != null || ui.scanning || showAll) { if (ui.scanning) vm.stopScan() else if (ed != null) vm.closeEditor() else showAll = false }
-    val cameraGate = rememberPermissionGate(Perms.camera(), "Bez zgody na aparat nie zeskanuję kodu — możesz go wpisać ręcznie.") { vm.showMessage(it) }
+    // plansza „Dieta: skaner etykiet” (nowy układ, 2f1): otwierana po kliknięciu skanu; kamera tylko po zgodzie (jedna bramka), odmowa = ta sama plansza z komunikatem i wpisaniem EAN ręcznie
+    var scannerOpen by remember { mutableStateOf(false) }
+    var scannerCamera by remember { mutableStateOf(false) }
+    var scannerNote by remember { mutableStateOf<String?>(null) }
+    var scannerSearchStart by remember { mutableStateOf(false) }
+    var searchMeal by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<com.bioos.domain.dishes.MealType?>(null) }
+    androidx.compose.runtime.DisposableEffect(newUi && scannerOpen) { ScannerChrome.open.value = newUi && scannerOpen; onDispose { ScannerChrome.open.value = false } }
+    BackHandler(enabled = ed != null || ui.scanning || showAll || scannerOpen) { if (ed != null) vm.closeEditor() else if (scannerOpen) scannerOpen = false else if (ui.scanning) vm.stopScan() else showAll = false }
+    val cameraGate = rememberPermissionGate(Perms.camera(), "Bez zgody na aparat nie zeskanuję kodu — możesz go wpisać ręcznie.") { msg ->
+        if (newUi) { scannerCamera = false; scannerNote = msg; scannerOpen = true } else vm.showMessage(msg)
+    }
+    /** Skan po kliknięciu: stary układ = pełnoekranowy skaner jak dotąd, nowy = plansza skanera (ta sama bramka zgody na aparat). */
+    val startScan: () -> Unit = {
+        searchMeal = null
+        scannerSearchStart = false
+        if (newUi) cameraGate { scannerCamera = true; scannerNote = null; scannerOpen = true }
+        else cameraGate { vm.startScan() }
+    }
+    // akcja z FAB-ów Diety: skan (ta sama bramka zgody co przycisk „Skanuj”) albo aktywne pole wyszukiwania
+    val queryFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val productsAction by ProductsRequests.action.collectAsState()
+    LaunchedEffect(productsAction) {
+        when (val action = productsAction) {
+            ProductsAction.Scan -> { searchMeal = null; ProductsRequests.action.value = null; startScan() }
+            is ProductsAction.Search -> {
+                searchMeal = action.meal
+                // nowy układ: „Szukaj produktu” = ta sama plansza z polem wyszukiwania nad kartą wyniku (bez kamery, bez prośby o zgodę)
+                if (newUi && scannerSearch != null) { scannerCamera = false; scannerNote = null; scannerSearchStart = true; scannerOpen = true; ProductsRequests.action.value = null }
+                else { kotlinx.coroutines.delay(300); runCatching { queryFocus.requestFocus() }; ProductsRequests.action.value = null }
+            }
+            null -> Unit
+        }
+    }
 
     photos?.let { start ->
         LabelPhotosScreen(repo, configRepo, start) { msg -> photos = null; vm.dismissLabelOffer(); msg?.let(vm::showMessage) }
+        return
+    }
+
+    if (newUi && scannerOpen) {
+        com.bioos.ui.newui.NewScannerScreen(
+            cameraAvailable = scannerCamera, cameraNote = scannerNote, onRequestCamera = { cameraGate { scannerCamera = true; scannerNote = null } },
+            lookup = { repo.lookupBarcode(it) }, confirmProduct = { repo.confirmOff(it) }, loadProduct = { repo.get(it) },
+            onUseInKitchen = { p, g -> scannerOpen = false; onUseInKitchen?.invoke(p, g) },
+            labelTab = { code, saved, done ->
+                LabelPhotosScreen(repo, configRepo, LabelStart(barcode = code), onSaved = saved, newLayout = true,
+                    startWithCamera = scannerCamera && code.isBlank(), onDone = done)
+            },
+            onClose = { scannerOpen = false },
+            diary = scannerDiary, searchBar = scannerSearch, startInSearch = scannerSearchStart,
+            initialMeal = if (scannerSearchStart) searchMeal else null,
+            onEdit = vm::edit, deleteProduct = repo::delete,
+            editor = if (ed == null) null else ({ ProductEditorScreen(vm, ed) { configRepo } })
+        )
         return
     }
 
@@ -111,7 +188,8 @@ fun ProductsScreen(
         return
     }
 
-    if (showAll) {
+    if (showAll && newUi) com.bioos.ui.newui.NewProductsAll(ui, vm, dishService != null, onBack = { showAll = false }, onToDelete = { toDelete = it }, onLogTarget = { logTarget = it })
+    if (showAll && !newUi) {
         LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -140,7 +218,7 @@ fun ProductsScreen(
             onDismissRequest = { logTarget = null },
             title = { Text("Dodaj do dziennika") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("${p.displayName}: 1 porcja = ${p.portionLabel ?: "porcja"}", style = MaterialTheme.typography.bodyMedium)
                     OutlinedTextField(count, { count = it }, label = { Text("Liczba porcji") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -170,6 +248,29 @@ fun ProductsScreen(
 
     if (showAll) return
 
+    if (newUi) com.bioos.ui.newui.NewProductsListView(
+        ui = ui, vm = vm, community = community, canLogPortions = dishService != null, queryFocus = queryFocus,
+        onScan = startScan, onPhotos = { photos = it }, onToDelete = { toDelete = it }, onLogTarget = { logTarget = it }, onShowAll = { showAll = true },
+        onAddOwn = { vm.newProduct() }
+    )
+    else ProductsListView(
+        ui = ui, vm = vm, community = community, canLogPortions = dishService != null, queryFocus = queryFocus,
+        onScan = startScan, onPhotos = { photos = it }, onToDelete = { toDelete = it }, onLogTarget = { logTarget = it }, onShowAll = { showAll = true }
+    )
+}
+
+
+/**
+ * Widok listy ekranu „Produkty” (stary układ): bez własnego stanu i bez logiki — stan i zdarzenia przychodzą z [ProductsScreen] (wydzielone w 2d0, zachowanie bez zmian).
+ * Nowy interfejs ma własny widok ([com.bioos.ui.newui.NewProductsListView]) nad tymi samymi danymi i akcjami.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+internal fun ProductsListView(
+    ui: com.bioos.data.products.ProductsUiState, vm: ProductsViewModel, community: com.bioos.data.products.CommunityImportService?, canLogPortions: Boolean,
+    queryFocus: androidx.compose.ui.focus.FocusRequester, onScan: () -> Unit, onPhotos: (LabelStart) -> Unit, onToDelete: (ProductData) -> Unit,
+    onLogTarget: (ProductData) -> Unit, onShowAll: () -> Unit
+) {
     LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Text("Produkty", style = MaterialTheme.typography.titleLarge) }
         item {
@@ -196,7 +297,7 @@ fun ProductsScreen(
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f)
                 )
                 Button(onClick = vm::lookupBarcode, enabled = ui.busy == null) { Text("Szukaj") }
-                OutlinedButton(onClick = { cameraGate { vm.startScan() } }, enabled = ui.busy == null) { Text("Skanuj") }
+                OutlinedButton(onClick = { onScan() }, enabled = ui.busy == null) { Text("Skanuj") }
             }
         }
         ui.busy?.let { b -> item { Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.padding(end = 8.dp)); Text(b) } } }
@@ -206,19 +307,19 @@ fun ProductsScreen(
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Nie ma tego produktu w bazach (kod $code).", style = MaterialTheme.typography.bodyMedium)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { photos = LabelStart(barcode = code) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Zrób zdjęcia etykiety") }
+                            Button(onClick = { onPhotos(LabelStart(barcode = code)) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Zrób zdjęcia etykiety") }
                             OutlinedButton(onClick = { vm.dismissLabelOffer(); vm.newProduct(code) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Wpisz ręcznie") }
                         }
                     }
                 }
             }
         }
-        item { OutlinedButton(onClick = { photos = LabelStart() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Dodaj ze zdjęć") } }
+        item { OutlinedButton(onClick = { onPhotos(LabelStart()) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Dodaj ze zdjęć") } }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = ui.query, onValueChange = vm::setQuery, label = { Text("Szukaj po nazwie, marce, aliasie") },
-                    singleLine = true, modifier = Modifier.weight(1f)
+                    singleLine = true, modifier = Modifier.weight(1f).focusRequester(queryFocus)
                 )
                 Button(onClick = { vm.newProduct() }) { Text("Dodaj") }
             }
@@ -233,11 +334,11 @@ fun ProductsScreen(
             }
         }
         items(ui.shown.take(PREVIEW_COUNT), key = { it.id }) { p ->
-            ProductCard(p, onEdit = { vm.edit(p) }, onDelete = { toDelete = p }, onConfirm = { vm.confirmOff(p) }, onLogPortions = if (p.portionBased && dishService != null) ({ logTarget = p }) else null)
+            ProductCard(p, onEdit = { vm.edit(p) }, onDelete = { onToDelete(p) }, onConfirm = { vm.confirmOff(p) }, onLogPortions = if (p.portionBased && canLogPortions) ({ onLogTarget(p) }) else null)
         }
         if (ui.shown.size > PREVIEW_COUNT) {
             item {
-                OutlinedButton(onClick = { showAll = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Pokaż wszystkie (${ui.shown.size})") }
+                OutlinedButton(onClick = { onShowAll() }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Pokaż wszystkie (${ui.shown.size})") }
             }
         }
 
@@ -247,7 +348,7 @@ fun ProductsScreen(
             val n = community.count.value
             when {
                 ui.communityHits.isNotEmpty() -> {
-                    items(ui.communityHits, key = { "pl-${it.barcode}" }) { p -> CommunityProductCard(p, onAdd = { vm.addCommunity(p) }) }
+                    items(ui.communityHits, key = { "pl-${it.barcode}" }) { p -> CommunityProductCard(p, added = isAdded(ui.all, p), onAdd = { vm.addCommunity(p) }) }
                     item { Text("Dane: Open Food Facts (ODbL), wkład społeczności — mogą być błędne; po dodaniu produkt jest „do potwierdzenia”.", style = MaterialTheme.typography.labelSmall) }
                 }
                 n == null || n == 0 -> item { Text("Polska baza społeczności nie jest jeszcze zaimportowana — sekcja „Polska baza społeczności” poniżej.", style = MaterialTheme.typography.bodySmall) }
@@ -270,7 +371,7 @@ fun ProductsScreen(
             when (val o = ui.online) {
                 null -> Unit
                 is com.bioos.data.products.OnlineResult.Hits -> {
-                    items(o.products, key = { "online-${it.barcode}" }) { p -> OnlineProductCard(p, onAdd = { vm.addOnline(p) }) }
+                    items(o.products, key = { "online-${it.barcode}" }) { p -> OnlineProductCard(p, added = isAdded(ui.all, p), onAdd = { vm.addOnline(p) }) }
                     item { Text(o.attribution + if (o.fromCache) " (z pamięci podręcznej)" else "", style = MaterialTheme.typography.labelSmall) }
                 }
                 is com.bioos.data.products.OnlineResult.NoHits -> item { Text("Brak wyników w internecie dla „${ui.query.trim()}”. Dodaj produkt z etykiety albo zeskanuj kod.", style = MaterialTheme.typography.bodyMedium) }
@@ -319,20 +420,23 @@ fun OnlineSearchConsentDialog(onYes: () -> Unit, onNo: () -> Unit, onDismiss: ()
     )
 }
 
+/** Produkt z bazy/internetu jest już na liście użytkownika (ten sam kod kreskowy) — przycisk pokazuje „Dodano”. */
+internal fun isAdded(mine: List<ProductData>, p: ProductData): Boolean = !p.barcode.isNullOrBlank() && mine.any { it.barcode == p.barcode }
+
 @Composable
-private fun CommunityProductCard(p: ProductData, onAdd: () -> Unit) {
+private fun CommunityProductCard(p: ProductData, added: Boolean, onAdd: () -> Unit) {
     val n = p.nutrients
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(p.displayName, style = MaterialTheme.typography.titleSmall)
             Text("${fmt(n.kcal)} kcal • B ${fmt(n.proteinG)} • T ${fmt(n.fatG)} • W ${fmt(n.carbsG)}  (na 100 g)" + com.bioos.domain.products.DataQuality.suffix(p), style = MaterialTheme.typography.bodySmall)
-            Button(onClick = onAdd, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Dodaj do moich produktów") }
+            Button(onClick = onAdd, enabled = !added, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(if (added) "Dodano ✓ (do potwierdzenia — na górze listy)" else "Dodaj do moich produktów") }
         }
     }
 }
 
 @Composable
-private fun OnlineProductCard(p: ProductData, onAdd: () -> Unit) {
+private fun OnlineProductCard(p: ProductData, added: Boolean, onAdd: () -> Unit) {
     val n = p.nutrients
     Card(modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -340,7 +444,7 @@ private fun OnlineProductCard(p: ProductData, onAdd: () -> Unit) {
                 Text(p.displayName, style = MaterialTheme.typography.titleSmall)
                 Text("${fmt(n.kcal)} kcal • B ${fmt(n.proteinG)} • T ${fmt(n.fatG)} • W ${fmt(n.carbsG)}  (na 100 g) • DO POTWIERDZENIA", style = MaterialTheme.typography.bodySmall)
             }
-            Button(onClick = onAdd, modifier = Modifier.heightIn(min = 48.dp)) { Text("Dodaj") }
+            Button(onClick = onAdd, enabled = !added, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (added) "Dodano ✓" else "Dodaj") }
         }
     }
 }
@@ -401,7 +505,12 @@ internal fun ProductEditorScreen(vm: ProductsViewModel, ed: com.bioos.data.produ
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        fun change(block: (ProductForm) -> ProductForm) = vm.updateForm(block(f))
         Text(if (f.id == 0L) "Nowy produkt" else "Edycja produktu", style = MaterialTheme.typography.titleLarge)
+        OutlinedTextField(value = f.name, onValueChange = { v -> change { it.copy(name = v) } }, label = { Text("Nazwa") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        if (ed.nameOnly) OutlinedButton(onClick = vm::saveName, enabled = f.name.trim().length >= 2, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text("Zapisz nazwę")
+        }
         ed.preview?.let { pv ->
             Text("PODGLĄD: wartości poniżej to przeliczenie na 100 g z wagi porcji ${if (pv.portionWeightG == Math.floor(pv.portionWeightG)) pv.portionWeightG.toLong().toString() else pv.portionWeightG.toString()} g. Nic nie jest zapisane do kliknięcia „Zapisz produkt”.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
             OutlinedButton(onClick = vm::cancelConversionPreview, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cofnij podgląd (wróć do wartości na porcję)") }
@@ -436,8 +545,6 @@ internal fun ProductEditorScreen(vm: ProductsViewModel, ed: com.bioos.data.produ
             }
         }
 
-        fun change(block: (ProductForm) -> ProductForm) = vm.updateForm(block(f))
-        OutlinedTextField(value = f.name, onValueChange = { v -> change { it.copy(name = v) } }, label = { Text("Nazwa") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = f.brand, onValueChange = { v -> change { it.copy(brand = v) } }, label = { Text("Marka (opcjonalnie)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(
             value = f.barcode, onValueChange = { v -> change { it.copy(barcode = v) } }, label = { Text("Kod kreskowy (opcjonalnie)") },

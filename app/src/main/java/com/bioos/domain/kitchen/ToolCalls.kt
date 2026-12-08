@@ -21,7 +21,7 @@ data class Quantity(
 sealed class ToolCall {
     data class SearchProduct(val query: String) : ToolCall()
     /** [productId] ustawia UI po wyborze z listy kandydatów (wtedy nazwa służy tylko do opisu); model go nie podaje. */
-    data class AddIngredient(val product: String, val quantity: Quantity, val productId: Long? = null) : ToolCall()
+    data class AddIngredient(val product: String, val quantity: Quantity, val productId: Long? = null, val localOnly: Boolean = false) : ToolCall()
     data class RemoveIngredient(val target: String) : ToolCall()
     data class ChangeAmount(val target: String, val quantity: Quantity) : ToolCall()
     /** Symulacja „co jeśli”; [apply] = true dopiero po poleceniu użytkownika („zrób tak”). */
@@ -75,7 +75,7 @@ object ToolSpecs {
         ToolSpec("dodaj_krok", "Dodaje krok przepisu na końcu albo po wskazanym numerze.", "tekst, po_kroku?"),
         ToolSpec("usun_krok", "Usuwa krok przepisu (numer od 1).", "numer"),
         ToolSpec("zapisz_danie", "Prosi użytkownika o potwierdzenie zapisu dania (nie zapisuje samo).", "nazwa?"),
-        ToolSpec("zapisz_posilek", "Prosi użytkownika o potwierdzenie zapisu posiłku do dziennika (nie zapisuje samo).", "typ: sniadanie|obiad|kolacja|przekaska, zjedzone_gramy?, zjedzone_porcje?"),
+        ToolSpec("zapisz_posilek", "Prosi użytkownika o potwierdzenie zapisu posiłku do dziennika (nie zapisuje samo).", "typ: sniadanie|drugie_sniadanie|obiad|kolacja|przekaska, zjedzone_gramy?, zjedzone_porcje?"),
         ToolSpec("pokaz_sumy_dnia", "Pokazuje dzisiejsze sumy z dziennika.", ""),
         ToolSpec("pomin_pytanie", "Pomija pytanie o pozycję szkicu (numer z KOLEJKI); pozycja wróci na liście przeglądu na końcu rozmowy.", "id"),
         ToolSpec("rozstrzygnij", "Rozstrzyga pozycję z KOLEJKI: wybor = numer opcji z kolejki ALBO gramy.", "id, wybor?, gramy?"),
@@ -133,7 +133,7 @@ object ToolCallParser {
             "usun_krok" -> (num("numer", "krok")?.toInt())?.let { ParsedCall.Ok(ToolCall.RemoveStep(it)) } ?: bad("brak pola „numer”")
             "zapisz_danie" -> ParsedCall.Ok(ToolCall.SaveDish(str("nazwa")))
             "zapisz_posilek" -> {
-                val raw = str("typ", "typ_posilku") ?: return bad("brak pola „typ” (sniadanie, obiad, kolacja, przekaska)")
+                val raw = str("typ", "typ_posilku") ?: return bad("brak pola „typ” (sniadanie, drugie_sniadanie, obiad, kolacja, przekaska)")
                 val type = mealTypeOf(raw) ?: return bad("nieznany typ posiłku „$raw”")
                 ParsedCall.Ok(ToolCall.SaveMeal(type, num("zjedzone_gramy", "gramy"), num("zjedzone_porcje", "porcje")))
             }
@@ -152,6 +152,7 @@ object ToolCallParser {
 
     fun mealTypeOf(raw: String): MealType? = when (norm(raw)) {
         "sniadanie", "breakfast" -> MealType.BREAKFAST
+        "drugie_sniadanie", "second_breakfast" -> MealType.SECOND_BREAKFAST
         "obiad", "lunch" -> MealType.LUNCH
         "kolacja", "dinner" -> MealType.DINNER
         "przekaska", "snack", "podwieczorek" -> MealType.SNACK

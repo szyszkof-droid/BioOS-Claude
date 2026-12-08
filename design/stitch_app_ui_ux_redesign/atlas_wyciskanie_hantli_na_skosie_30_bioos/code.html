@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="pl"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_stack" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{width:100%;margin:0;padding:0;background-color:#10141a;color:#dfe2eb;}body{overscroll-behavior-y:none;font-family:'Inter',sans-serif;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { colors: { "surface-bright": "#353940", "primary": "#62efc4", "surface": "#10141a", "on-error": "#690005", "on-primary-fixed-variant": "#00513e", "outline-variant": "#3c4a44", "on-primary-fixed": "#002117", "secondary": "#a5c8ff", "secondary-fixed": "#d4e3ff", "background": "#10141a", "on-tertiary-fixed": "#271900", "primary-fixed-dim": "#4eddb3", "on-secondary-fixed-variant": "#004785", "primary-fixed": "#6ffacf", "on-secondary": "#00315e", "surface-container-lowest": "#0a0e14", "on-error-container": "#ffdad6", "tertiary-fixed": "#ffdeab", "on-surface": "#dfe2eb", "inverse-primary": "#006c53", "tertiary-fixed-dim": "#f9bc4e", "on-secondary-fixed": "#001c3a", "on-tertiary": "#422c00", "surface-container": "#1c2026", "on-surface-variant": "#bbcac2", "tertiary-container": "#edb245", "inverse-surface": "#dfe2eb", "surface-container-highest": "#31353c", "error-container": "#93000a", "secondary-fixed-dim": "#a5c8ff", "on-tertiary-fixed-variant": "#5f4100", "primary-container": "#3fd2a9", "surface-container-low": "#181c22", "surface-variant": "#31353c", "tertiary": "#ffd185", "on-secondary-container": "#aaccff", "on-primary-container": "#005642", "surface-container-high": "#262a31", "inverse-on-surface": "#2d3137", "on-tertiary-container": "#654600", "secondary-container": "#03569c", "outline": "#86948d", "error": "#ffb4ab", "surface-tint": "#4eddb3", "on-background": "#dfe2eb", "on-primary": "#00382a", "surface-dim": "#10141a" }, borderRadius: { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, spacing: { "gutter": "0.75rem", "space-xs": "0.25rem", "space-xl": "1.25rem", "space-lg": "1rem", "space-sm": "0.5rem", "margin": "1.25rem", "space-md": "0.75rem" }, fontFamily: { "body-lg": ["Inter"], "headline-md": ["Inter"], "headline-lg": ["Inter"], "body-md": ["Inter"], "headline-sm": ["Inter"], "label-md": ["Inter"], "headline-lg-mobile": ["Inter"], "label-sm": ["Inter"], "metric-md": ["Inter"], "metric-display": ["Inter"], "label-lg": ["Inter"], "metric-lg": ["Inter"] }, fontSize: { "body-lg": ["15px", { "lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "400" }], "headline-md": ["20px", { "lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "headline-lg": ["32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "body-md": ["13px", { "lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400" }], "headline-sm": ["16px", { "lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "600" }], "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }], "headline-lg-mobile": ["26px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "label-sm": ["10px", { "lineHeight": "12px", "letterSpacing": "0.04em", "fontWeight": "600" }], "metric-md": ["20px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "metric-display": ["40px", { "lineHeight": "44px", "letterSpacing": "-0.03em", "fontWeight": "700" }], "label-lg": ["14px", { "lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "600" }], "metric-lg": ["28px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700" }] } } } }</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head><body class="bg-surface min-h-screen text-on-surface font-body-lg text-body-lg antialiased flex flex-col selection:bg-primary-container selection:text-on-primary-container"><header class="fixed top-0 inset-x-0 z-50 bg-surface/85 backdrop-blur-xl pt-safe shadow-[0_1px_8px_rgba(0,0,0,0.45)]"><div class="h-20 px-margin flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm min-w-0"><button aria-label="Wstecz" class="w-12 h-12 flex items-center justify-center rounded-lg text-on-surface hover:text-primary transition-colors active:scale-95" onclick="history.back()" type="button"><span class="material-symbols-outlined text-[24px]">arrow_back</span></button><div class="flex flex-col min-w-0 justify-center"><h1 class="text-headline-sm font-headline-sm text-on-surface truncate tracking-tight">Nowe Ćwiczenie</h1><div class="flex items-center gap-1 mt-0.5"><span class="material-symbols-outlined text-[14px] text-primary">database</span><span class="text-label-sm font-label-sm text-on-surface-variant uppercase tracking-wider truncate">Baza prywatna użytkownika</span></div></div></div><div class="flex items-center gap-space-xs"><button aria-label="Zamknij" class="w-12 h-12 flex items-center justify-center rounded-lg text-on-surface hover:text-error transition-colors active:scale-95" onclick="history.back()" type="button"><span class="material-symbols-outlined text-[22px]">close</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center shrink-0 ml-1"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex-1 flex flex-col relative w-full px-margin pt-20 pb-safe bg-surface"><div class="flex flex-col w-full pb-32">
+<!-- Pasek stanu prywatnego repozytorium i szybkie akcje -->
+<div class="flex items-center justify-between py-space-sm mb-space-md">
+<div class="inline-flex items-center gap-1.5 px-space-md py-1 rounded-full bg-surface-container-high text-primary">
+<span class="material-symbols-outlined text-[16px]">lock_person</span>
+<span class="font-label-sm text-label-sm uppercase tracking-wider font-semibold">Baza prywatna</span>
+<span class="w-1.5 h-1.5 rounded-full bg-primary animate-pulse ml-0.5"></span>
+</div>
+<div class="flex items-center gap-space-xs">
+<button aria-label="Dodaj do ulubionych" class="w-12 h-12 flex items-center justify-center rounded-xl bg-surface-container hover:bg-surface-container-high active:scale-95 transition-all text-tertiary" id="fav-toggle-btn">
+<span class="material-symbols-outlined text-[22px]" id="fav-icon" style="font-variation-settings: 'FILL' 1;">star</span>
+</button>
+<button aria-label="Edytuj parametry ćwiczenia" class="w-12 h-12 flex items-center justify-center rounded-xl bg-surface-container hover:bg-surface-container-high active:scale-95 transition-all text-on-surface">
+<span class="material-symbols-outlined text-[20px]">edit_note</span>
+</button>
+<button aria-label="Więcej opcji" class="w-12 h-12 flex items-center justify-center rounded-xl bg-surface-container hover:bg-surface-container-high active:scale-95 transition-all text-on-surface-variant">
+<span class="material-symbols-outlined text-[20px]">more_vert</span>
+</button>
+</div>
+</div>
+<!-- Nagłówek kinezjologiczny & Identyfikator -->
+<div class="flex flex-col gap-space-xs mb-space-lg">
+<div class="flex items-baseline justify-between gap-space-sm">
+<h2 class="font-headline-lg-mobile text-headline-lg-mobile font-bold tracking-tight text-on-surface leading-tight">
+        Wyciskanie hantli na skosie dodatnim 30°
+      </h2>
+</div>
+<p class="font-label-md text-label-md text-on-surface-variant flex items-center gap-1.5 font-mono">
+<span>ALIAS: Incline Dumbbell Press 30 deg</span>
+<span class="text-outline">•</span>
+<span class="text-primary font-semibold">ID: #CST-0429-PRIV</span>
+</p>
+<!-- Tagi kinezjologiczne -->
+<div class="flex flex-wrap gap-1.5 mt-space-sm">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-container-high text-primary font-label-md text-label-md font-semibold">
+<span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
+        Wielostawowe
+      </span>
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-container-high text-secondary font-label-md text-label-md">
+<span class="material-symbols-outlined text-[13px]">arrow_upward_alt</span>
+        Pchanie (Push)
+      </span>
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-container text-on-surface-variant font-label-md text-label-md">
+<span class="material-symbols-outlined text-[13px]">fitness_center</span>
+        Hantle
+      </span>
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-container text-on-surface font-label-md text-label-md font-medium">
+        Klatka piersiowa
+      </span>
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-container-low text-on-surface-variant font-label-sm text-label-sm uppercase">
+        Skos +30°
+      </span>
+</div>
+</div>
+<!-- Karta Wizualizacji i Fazy Ruchu -->
+<div class="flex flex-col bg-surface-container-low rounded-xl overflow-hidden mb-space-lg">
+<!-- Podgląd wideo/animacji -->
+<div class="relative w-full aspect-[16/9] bg-surface-container-lowest overflow-hidden">
+<img class="w-full h-full object-cover opacity-85" data-alt="Athlete seen from high angle performing a controlled dumbbell bench press on a 30-degree incline bench inside a dark moody training facility. Neon turquoise instrumentation guides, technical biometric lines, deep charcoal and obsidian surfaces with precision athletic lighting." src="https://lh3.googleusercontent.com/aida-public/AB6AXuD5WZ9WIXUzy9jeNl3OppbNIf9bfnB51M_I3R0zgGhrdaWK6nZ48EcWnkGq9DQ6RMHIZrcTN2yKootScO8tMk7fxiyBzB6Y93U0630-BxCDi8D6uMeDv7tipk5YtS7nskSmD6--uW2XOkkRjzSBrOyxQIRUD6ylL_z6jdsrqS6HZRI14hwJcr4GheWlxd0GzmJ34lcrWqyVE2dnCkfAwdaX_AoROBAeiTeMWL5UzVE"/>
+<!-- Gradient scrim na podglądzie -->
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-low via-transparent to-surface-container-lowest/60"></div>
+<!-- Górne kontrolki na nakładce wideo -->
+<div class="absolute top-space-sm inset-x-space-sm flex items-center justify-between">
+<div class="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-surface-container-lowest/90 backdrop-blur-md text-primary font-label-sm text-label-sm font-semibold">
+<span class="material-symbols-outlined text-[13px]">motion_photos_on</span>
+<span>WEKTOR 3D</span>
+</div>
+<div class="flex items-center gap-1">
+<button class="h-9 px-2.5 rounded-lg bg-surface-container/90 backdrop-blur-md flex items-center gap-1.5 text-on-surface font-label-sm text-label-sm active:scale-95" id="tts-preview-btn" title="Odsłuchaj parametry">
+<span class="material-symbols-outlined text-[16px] text-primary">volume_up</span>
+<span class="hidden xs:inline">Instruktaż</span>
+</button>
+<button class="h-9 px-3 rounded-lg bg-primary text-on-primary font-label-md text-label-md font-semibold flex items-center gap-1.5 active:scale-95 shadow-sm" id="anim-toggle-btn">
+<span class="material-symbols-outlined text-[16px]">play_circle</span>
+<span id="anim-status-label">Animacja: WŁ</span>
+</button>
+</div>
+</div>
+<!-- Dolny pasek fazy ruchu na podglądzie -->
+<div class="absolute bottom-space-sm inset-x-space-sm flex items-end justify-between">
+<div class="flex flex-col bg-surface-container-lowest/90 backdrop-blur-md px-3 py-1.5 rounded-lg max-w-[70%]">
+<span class="font-label-sm text-label-sm text-primary uppercase font-bold tracking-wider">Faza 1 / 2</span>
+<span class="font-headline-sm text-headline-sm text-on-surface truncate">Ekscentryka &amp; Rozciągnięcie</span>
+<span class="font-body-md text-body-md text-on-surface-variant truncate">Pauza 1s na wysokości klatki</span>
+</div>
+<button class="h-9 px-2.5 rounded-lg bg-surface-container-high/90 backdrop-blur-md flex items-center gap-1 text-on-surface font-label-sm text-label-sm hover:text-primary active:scale-95">
+<span class="material-symbols-outlined text-[16px]">add_a_photo</span>
+<span>Własne media</span>
+</button>
+</div>
+</div>
+<!-- Pasek postępu fazy kinezjologicznej -->
+<div class="grid grid-cols-2 gap-1 p-space-sm bg-surface-container">
+<div class="flex flex-col gap-1 p-2 rounded-lg bg-surface-container-high">
+<div class="flex items-center justify-between text-label-sm font-label-sm">
+<span class="text-primary font-bold">Faza 1: Dół (Pauza)</span>
+<span class="font-mono text-on-surface-variant">3s + 1s</span>
+</div>
+<div class="w-full h-1 bg-surface-container-lowest rounded-full overflow-hidden">
+<div class="w-full h-full bg-primary rounded-full"></div>
+</div>
+</div>
+<div class="flex flex-col gap-1 p-2 rounded-lg bg-surface-container-low opacity-60">
+<div class="flex items-center justify-between text-label-sm font-label-sm">
+<span class="text-on-surface font-medium">Faza 2: Koncentryka</span>
+<span class="font-mono text-on-surface-variant">1s</span>
+</div>
+<div class="w-full h-1 bg-surface-container-lowest rounded-full overflow-hidden">
+<div class="w-0 h-full bg-primary rounded-full"></div>
+</div>
+</div>
+</div>
+</div>
+<!-- Parametry domyślne wykonania (BioTokens Instrumentation Grid) -->
+<div class="flex flex-col gap-space-xs mb-space-lg">
+<div class="flex items-center justify-between px-1">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-primary text-[18px]">tune</span>
+<span class="font-headline-sm text-headline-sm text-on-surface">Rekomendowane parametry</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase font-mono">Domyślne BioOS</span>
+</div>
+<div class="grid grid-cols-2 gap-space-xs">
+<!-- Karta: Serie -->
+<div class="flex flex-col p-space-md rounded-xl bg-surface-container">
+<span class="font-label-md text-label-md text-on-surface-variant flex items-center justify-between">
+<span>Serie robocze</span>
+<span class="material-symbols-outlined text-[15px] text-outline">repeat</span>
+</span>
+<div class="flex items-baseline gap-1 mt-1">
+<span class="font-metric-lg text-metric-lg font-bold text-on-surface font-mono tracking-tight">3</span>
+<span class="font-body-md text-body-md text-on-surface-variant">serie</span>
+</div>
+<span class="font-label-sm text-label-sm text-outline mt-0.5">Optymalny zakres: 3–4</span>
+</div>
+<!-- Karta: Powtórzenia -->
+<div class="flex flex-col p-space-md rounded-xl bg-surface-container">
+<span class="font-label-md text-label-md text-on-surface-variant flex items-center justify-between">
+<span>Zakres powtórzeń</span>
+<span class="material-symbols-outlined text-[15px] text-outline">counter_1</span>
+</span>
+<div class="flex items-baseline gap-1 mt-1">
+<span class="font-metric-lg text-metric-lg font-bold text-on-surface font-mono tracking-tight">8–12</span>
+<span class="font-body-md text-body-md text-on-surface-variant">powt.</span>
+</div>
+<span class="font-label-sm text-label-sm text-outline mt-0.5">RPE docelowe: 8–8.5</span>
+</div>
+<!-- Karta: Przerwa -->
+<div class="flex flex-col p-space-md rounded-xl bg-surface-container">
+<span class="font-label-md text-label-md text-on-surface-variant flex items-center justify-between">
+<span>Przerwa seryjna</span>
+<span class="material-symbols-outlined text-[15px] text-outline">timer</span>
+</span>
+<div class="flex items-baseline gap-1 mt-1">
+<span class="font-metric-lg text-metric-lg font-bold text-primary font-mono tracking-tight">90</span>
+<span class="font-body-md text-body-md text-primary">sekund</span>
+</div>
+<span class="font-label-sm text-label-sm text-outline mt-0.5">Stoper automatyczny</span>
+</div>
+<!-- Karta: Sugerowany ciężar -->
+<div class="flex flex-col p-space-md rounded-xl bg-surface-container">
+<span class="font-label-md text-label-md text-on-surface-variant flex items-center justify-between">
+<span>Ostatni ciężar roboczy</span>
+<span class="material-symbols-outlined text-[15px] text-outline">weight</span>
+</span>
+<div class="flex items-baseline gap-1 mt-1">
+<span class="font-metric-lg text-metric-lg font-bold text-on-surface font-mono tracking-tight">22,5</span>
+<span class="font-body-md text-body-md text-on-surface-variant">kg / szt.</span>
+</div>
+<span class="font-label-sm text-label-sm text-tertiary mt-0.5">Łącznie: 45,0 kg</span>
+</div>
+</div>
+<!-- Karta Tempa -->
+<div class="flex items-center justify-between p-space-md rounded-xl bg-surface-container mt-1">
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface-variant">Wzorzec tempa (Cadence)</span>
+<span class="font-body-md text-body-md text-on-surface">3s ekscentryka • 1s pauza na dole • 1s góra • 0s</span>
+</div>
+<div class="flex items-center gap-1 font-mono font-headline-sm text-headline-sm text-primary bg-surface-container-high px-3 py-1.5 rounded-lg tracking-wider">
+<span>3</span>-<span>1</span>-<span>1</span>-<span>0</span>
+</div>
+</div>
+</div>
+<!-- Kinezjologia i Zaangażowanie Mięśniowe -->
+<div class="flex flex-col gap-space-sm mb-space-lg">
+<div class="flex items-center justify-between px-1">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-secondary text-[18px]">accessibility_new</span>
+<span class="font-headline-sm text-headline-sm text-on-surface">Partie mięśniowe &amp; Podział objętości</span>
+</div>
+<span class="font-label-sm text-label-sm text-secondary font-mono">100% / 50%</span>
+</div>
+<div class="flex flex-col gap-space-xs p-space-md rounded-xl bg-surface-container">
+<!-- Główny Agonista -->
+<div class="flex flex-col gap-1 pb-space-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="w-2.5 h-2.5 rounded-sm bg-primary"></span>
+<span class="font-headline-sm text-headline-sm text-on-surface">Górna klatka piersiowa (obojczykowa)</span>
+</div>
+<span class="font-mono font-bold text-label-md text-primary">100% objętości</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant pl-4">Główny generator siły przy kącie 30° nachylenia ławki.</p>
+<div class="w-full h-1.5 bg-surface-container-lowest rounded-full overflow-hidden mt-1 ml-4 mr-0">
+<div class="w-full h-full bg-primary rounded-full"></div>
+</div>
+</div>
+<!-- Synergiści -->
+<div class="flex flex-col gap-1 py-space-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="w-2.5 h-2.5 rounded-sm bg-secondary"></span>
+<span class="font-label-lg text-label-lg text-on-surface font-semibold">Barki (przedni akton) &amp; Triceps</span>
+</div>
+<span class="font-mono font-medium text-label-md text-secondary">50% objętości</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant pl-4">Współpraca wyprostna stawu łokciowego i uniesienie ramienia.</p>
+<div class="w-full h-1.5 bg-surface-container-lowest rounded-full overflow-hidden mt-1 ml-4">
+<div class="w-1/2 h-full bg-secondary rounded-full"></div>
+</div>
+</div>
+<!-- Stabilizatory -->
+<div class="flex items-center justify-between pt-space-sm">
+<div class="flex items-center gap-2">
+<span class="w-2.5 h-2.5 rounded-sm bg-outline"></span>
+<span class="font-label-md text-label-md text-on-surface-variant font-medium">Mięsień zębaty przedni, Stożek rotatorów, Mięśnie brzucha (Core)</span>
+</div>
+<span class="font-label-sm text-label-sm text-outline uppercase font-mono">Stabilizacja</span>
+</div>
+</div>
+</div>
+<!-- Wskazówki techniczne & Bezpieczeństwo wykonania (Prywatna notatka twórcy) -->
+<div class="flex flex-col gap-space-xs mb-space-lg">
+<div class="flex items-center justify-between px-1">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-tertiary text-[18px]">verified</span>
+<span class="font-headline-sm text-headline-sm text-on-surface">Wskazówki autora ćwiczenia</span>
+</div>
+<button class="inline-flex items-center gap-1 text-primary hover:text-primary-fixed transition-colors text-label-sm font-label-sm active:scale-95" id="tts-read-btn">
+<span class="material-symbols-outlined text-[16px]">record_voice_over</span>
+<span>Czytaj na głos</span>
+</button>
+</div>
+<div class="p-space-md rounded-xl bg-surface-container flex flex-col gap-space-sm">
+<div class="flex items-start gap-space-sm">
+<div class="w-8 h-8 rounded-lg bg-surface-container-high flex items-center justify-center shrink-0 text-tertiary">
+<span class="material-symbols-outlined text-[18px]">format_quote</span>
+</div>
+<div class="flex flex-col min-w-0">
+<p class="font-body-lg text-body-lg text-on-surface italic leading-relaxed">
+            „Ławka ustawiona ściśle na skos 30°. Pełna kontrola ekscentryki 3s, wyczuwalne głębokie rozciągnięcie w dolnym punkcie, pauza 1s bez odbijania. Łopatki ściągnięte, retrakcja i depresja utrzymana przez całą serię.”
+          </p>
+<div class="flex items-center gap-2 mt-2 font-label-sm text-label-sm text-on-surface-variant font-mono">
+<span>AUTOR: Użytkownik</span>
+<span>•</span>
+<span>DOSTĘP: Tylko to konto</span>
+</div>
+</div>
+</div>
+<!-- Checklista bezpieczeństwa -->
+<div class="grid grid-cols-1 gap-1.5 pt-space-xs">
+<div class="flex items-center gap-2 p-2 rounded-lg bg-surface-container-high text-on-surface font-body-md text-body-md">
+<span class="material-symbols-outlined text-[16px] text-primary shrink-0">check_circle</span>
+<span>Przedramiona pionowo pod ciężarem w dolnej fazie ruchu</span>
+</div>
+<div class="flex items-center gap-2 p-2 rounded-lg bg-surface-container-high text-on-surface font-body-md text-body-md">
+<span class="material-symbols-outlined text-[16px] text-primary shrink-0">check_circle</span>
+<span>Brak przeprostu w łokciach w punkcie szczytowym</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Zamienniki / Alternatywy -->
+<div class="flex flex-col gap-space-sm mb-space-lg">
+<div class="flex items-center justify-between px-1">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-on-surface-variant text-[18px]">swap_horiz</span>
+<span class="font-headline-sm text-headline-sm text-on-surface">Zamienniki motoryczne</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">3 pozycje</span>
+</div>
+<div class="flex flex-col gap-1.5">
+<!-- Alternatywa 1 -->
+<div class="flex items-center justify-between p-space-md rounded-xl bg-surface-container hover:bg-surface-container-high transition-colors cursor-pointer active:scale-[0.99]">
+<div class="flex items-center gap-space-sm min-w-0">
+<div class="w-10 h-10 rounded-lg bg-surface-container-high flex items-center justify-center shrink-0 text-primary">
+<span class="material-symbols-outlined text-[20px]">fitness_center</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-headline-sm text-headline-sm text-on-surface truncate">Wyciskanie sztangi na skosie dodatnim</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant truncate">Sztanga • Większy potencjał absolutny</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-outline text-[20px]">chevron_right</span>
+</div>
+<!-- Alternatywa 2 -->
+<div class="flex items-center justify-between p-space-md rounded-xl bg-surface-container hover:bg-surface-container-high transition-colors cursor-pointer active:scale-[0.99]">
+<div class="flex items-center gap-space-sm min-w-0">
+<div class="w-10 h-10 rounded-lg bg-surface-container-high flex items-center justify-center shrink-0 text-secondary">
+<span class="material-symbols-outlined text-[20px]">horizontal_rule</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-headline-sm text-headline-sm text-on-surface truncate">Wyciskanie hantli na ławce poziomej</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant truncate">Hantle • Całość mięśnia piersiowego</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-outline text-[20px]">chevron_right</span>
+</div>
+<!-- Alternatywa 3 -->
+<div class="flex items-center justify-between p-space-md rounded-xl bg-surface-container hover:bg-surface-container-high transition-colors cursor-pointer active:scale-[0.99]">
+<div class="flex items-center gap-space-sm min-w-0">
+<div class="w-10 h-10 rounded-lg bg-surface-container-high flex items-center justify-center shrink-0 text-tertiary">
+<span class="material-symbols-outlined text-[20px]">accessibility</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-headline-sm text-headline-sm text-on-surface truncate">Dipsy na poręczach z pochyleniem</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant truncate">Masa własna + pas • Dolna/środkowa część</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-outline text-[20px]">chevron_right</span>
+</div>
+</div>
+</div>
+<!-- Panel dolny / Thumb Zone Call-to-Action (Zgodny z regułą min 56-64px) -->
+<div class="fixed bottom-0 inset-x-0 bg-surface/90 backdrop-blur-xl px-margin pb-safe pt-3 flex flex-col gap-2 z-40 shadow-xl">
+<div class="flex items-center gap-2">
+<!-- Przycisk główny (60px) -->
+<button class="flex-1 h-[60px] rounded-xl bg-primary text-on-primary font-headline-sm text-headline-sm font-semibold flex items-center justify-center gap-2 active:bg-primary-fixed-dim transition-all active:scale-[0.98] shadow-md" id="use-in-workout-btn">
+<span class="material-symbols-outlined text-[24px]">add_circle</span>
+<span>Użyj w dzisiejszym treningu</span>
+</button>
+<!-- Szybki wybór planu -->
+<button class="w-[60px] h-[60px] rounded-xl bg-surface-container text-on-surface hover:text-primary flex items-center justify-center active:scale-95 transition-all shrink-0" title="Wstaw do planu treningowego">
+<span class="material-symbols-outlined text-[24px]">playlist_add</span>
+</button>
+</div>
+<div class="flex items-center justify-center py-1">
+<span class="font-label-sm text-label-sm text-on-surface-variant">
+        Plan domyślny: <span class="text-on-surface font-semibold">Full Body A (Góra ciała)</span>
+</span>
+</div>
+</div>
+</div>
+<script>
+  (function initBioOSExerciseDetail() {
+    // Gwiazdka ulubionych
+    const favBtn = document.getElementById('fav-toggle-btn');
+    const favIcon = document.getElementById('fav-icon');
+    let isFav = true;
+
+    if (favBtn && favIcon) {
+      favBtn.addEventListener('click', () => {
+        isFav = !isFav;
+        if (isFav) {
+          favIcon.style.fontVariationSettings = "'FILL' 1";
+          favBtn.classList.remove('text-on-surface-variant');
+          favBtn.classList.add('text-tertiary');
+        } else {
+          favIcon.style.fontVariationSettings = "'FILL' 0";
+          favBtn.classList.remove('text-tertiary');
+          favBtn.classList.add('text-on-surface-variant');
+        }
+      });
+    }
+
+    // Przełącznik animacji
+    const animBtn = document.getElementById('anim-toggle-btn');
+    const animLabel = document.getElementById('anim-status-label');
+    let animActive = true;
+
+    if (animBtn && animLabel) {
+      animBtn.addEventListener('click', () => {
+        animActive = !animActive;
+        if (animActive) {
+          animLabel.textContent = 'Animacja: WŁ';
+          animBtn.classList.remove('bg-surface-container-high', 'text-on-surface');
+          animBtn.classList.add('bg-primary', 'text-on-primary');
+        } else {
+          animLabel.textContent = 'Animacja: WYŁ';
+          animBtn.classList.remove('bg-primary', 'text-on-primary');
+          animBtn.classList.add('bg-surface-container-high', 'text-on-surface');
+        }
+      });
+    }
+
+    // Interakcja dodawania do bieżącej sesji treningowej
+    const useBtn = document.getElementById('use-in-workout-btn');
+    if (useBtn) {
+      useBtn.addEventListener('click', () => {
+        const originalContent = useBtn.innerHTML;
+        useBtn.innerHTML = `
+          <span class="material-symbols-outlined text-[24px] text-on-primary animate-spin">progress_activity</span>
+          <span>Dodano do sesji</span>
+        `;
+        useBtn.classList.add('opacity-90');
+
+        setTimeout(() => {
+          useBtn.innerHTML = `
+            <span class="material-symbols-outlined text-[24px]">check</span>
+            <span>Gotowe w panelu Trening</span>
+          `;
+          setTimeout(() => {
+            useBtn.innerHTML = originalContent;
+            useBtn.classList.remove('opacity-90');
+          }, 1800);
+        }, 600);
+      });
+    }
+
+    // Synteza mowy / TTS podgląd wskazówek
+    const ttsBtn = document.getElementById('tts-read-btn');
+    const ttsPreview = document.getElementById('tts-preview-btn');
+    const noteText = "Wyciskanie hantli na skosie dodatnim trzydzieści stopni. Ławka na skos trzydzieści stopni. Pełna kontrola ekscentryki trzy sekundy, wyczuwalne głębokie rozciągnięcie w dolnym punkcie, pauza jedna sekunda. Łopatki ściągnięte.";
+
+    function speakNote() {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(noteText);
+        utterance.lang = 'pl-PL';
+        utterance.rate = 1.0;
+        window.speechSynthesis.speak(utterance);
+      }
+    }
+
+    if (ttsBtn) ttsBtn.addEventListener('click', speakNote);
+    if (ttsPreview) ttsPreview.addEventListener('click', speakNote);
+  })();
+</script></main></body></html>

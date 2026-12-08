@@ -104,4 +104,47 @@ class StepsTrackerTest {
         val r = step(first.state, 9_100, day0 + 11 * hour, "d1", day0)
         assertEquals(100, r.stepsToday)
     }
+
+    // ---------- stan na starcie aplikacji (czujnik vivo zgłasza tylko zmiany: bez tego UI pokazywało 0 do następnego kroku) ----------
+
+    @Test fun `start - dzisiejszy zapisany stan jest publikowany od razu, swiezy odczyt bez znaku przyblizenia`() {
+        val st = StepState("d1", base = 8_000, carried = 0, lastTotal = 12_345, lastTsMs = day0 + 17 * hour, bootTimeMs = boot)
+        val r = StepsTracker.restore(st, "d1", day0 + 17 * hour + 60_000)!!
+        assertEquals(4_345, r.stepsToday); assertFalse(r.approximate); assertNull(r.note); assertNull(r.closedDay)
+    }
+
+    @Test fun `start - odczyt starszy niz 5 minut jest oznaczony jako szacunek, granica 5 minut`() {
+        val st = StepState("d1", base = 0, carried = 0, lastTotal = 1_000, lastTsMs = day0, bootTimeMs = boot)
+        assertFalse(StepsTracker.restore(st, "d1", day0 + StepsTracker.STALE_MS)!!.approximate)       // dokładnie 5 min: jeszcze świeży
+        val stale = StepsTracker.restore(st, "d1", day0 + StepsTracker.STALE_MS + 1)!!
+        assertTrue(stale.approximate); assertEquals(1_000, stale.stepsToday); assertNotNull(stale.note)
+    }
+
+    @Test fun `start - kroki sprzed restartu telefonu (carried) wliczone i oznaczone jako przyblizone`() {
+        val st = StepState("d1", base = 0, carried = 3_000, lastTotal = 500, lastTsMs = day0, bootTimeMs = boot)
+        val r = StepsTracker.restore(st, "d1", day0 + 1_000)!!
+        assertEquals(3_500, r.stepsToday); assertTrue(r.approximate)
+    }
+
+    @Test fun `start - pierwsze uruchomienie nie ma stanu do publikacji`() { assertNull(StepsTracker.restore(null, "d1", day0)) }
+
+    @Test fun `start - nowy dzien to zero krokow dzis jako szacunek, a poprzedni dzien trafia do historii`() {
+        val st = StepState("d1", base = 8_000, carried = 0, lastTotal = 15_000, lastTsMs = day0 + 22 * hour, bootTimeMs = boot)
+        val r = StepsTracker.restore(st, "d2", day1 + 8 * hour)!!
+        assertEquals(0, r.stepsToday); assertTrue(r.approximate)
+        assertEquals(ClosedDay("d1", 7_000, true), r.closedDay)
+    }
+
+    @Test fun `odczyt po zmianie dnia - zamkniety dzien dostaje swoje kroki z podzialu proporcjonalnego`() {
+        val st = StepState("d1", base = 0, carried = 0, lastTotal = 10_000, lastTsMs = day1 - 2 * hour, bootTimeMs = boot)
+        // 4 h od ostatniego odczytu do teraz, z czego 2 h to nowy dzień: z 2000 nowych kroków połowa wczoraj, połowa dziś
+        val r = step(st, 12_000, day1 + 2 * hour, "d2", day1)
+        assertEquals(1_000, r.stepsToday)
+        assertEquals(ClosedDay("d1", 11_000, true), r.closedDay)
+    }
+
+    @Test fun `ten sam dzien nie zamyka dnia`() {
+        val st = StepState("d1", base = 0, carried = 0, lastTotal = 1_000, lastTsMs = day0, bootTimeMs = boot)
+        assertNull(step(st, 1_200, day0 + hour, "d1", day0).closedDay)
+    }
 }

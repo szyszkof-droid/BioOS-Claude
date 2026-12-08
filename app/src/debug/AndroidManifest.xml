@@ -5,5 +5,8 @@
         <receiver android:name="com.bioos.debug.RecipeEvalReceiver" android:exported="true">
             <intent-filter><action android:name="com.bioos.debug.RECIPE_EVAL" /></intent-filter>
         </receiver>
+        <receiver android:name="com.bioos.debug.LabelOcrBenchReceiver" android:exported="false">
+            <intent-filter><action android:name="com.bioos.debug.LABEL_OCR_BENCH" /></intent-filter>
+        </receiver>
     </application>
 </manifest>

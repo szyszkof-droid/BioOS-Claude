@@ -34,8 +34,11 @@ data class ProductEditor(
     /** Ostrzeżenia z odczytu etykiety i walidacji (nie blokują). */
     val warnings: List<String> = emptyList(),
     /** Podgląd „Przelicz na 100 g”: pola formularza pokazują wartości na 100 g, NIC nie jest zapisane do „Zapisz”. Null = brak podglądu. */
-    val preview: ConversionPreview? = null
-)
+    val preview: ConversionPreview? = null,
+    val original: ProductForm? = null
+) {
+    val nameOnly: Boolean get() = original != null && form.name.trim() != original.name && form.copy(name = original.name) == original && preview == null
+}
 
 /** Stan sprzed podglądu przeliczenia (do cofnięcia) i waga porcji, z której policzono wartości. */
 data class ConversionPreview(val originalForm: ProductForm, val portionWeightG: Double)
@@ -60,6 +63,7 @@ data class ProductsUiState(
     val askOnline: Boolean = false,
     /** Trafienia z polskiej bazy społeczności (po imporcie) dla bieżącego zapytania; pokazywane obok wyników lokalnych. */
     val communityHits: List<ProductData> = emptyList(),
+    val communityBusy: Boolean = false,
     /** Okno „Uzupełnij mikro”: szacunek kosztu i limit dzienny przed startem; null = zamknięte. */
     val microEstimate: com.bioos.data.micro.BatchEstimate? = null,
     /** Trwa uzupełnianie (przetworzone / razem); null = nie trwa. */
@@ -113,7 +117,7 @@ class ProductsViewModel(
         if (q.trim().length < 2) { _state.update { it.copy(communityHits = emptyList()) }; return }
         communityJob = viewModelScope.launch {
             val hits = runCatching { com.bioos.domain.products.CommunitySearch.search(svc.store0, q, 10) }.getOrDefault(emptyList())
-            _state.update { if (it.query == q) it.copy(communityHits = hits) else it }
+            _state.update { if (it.query == q) it.copy(communityHits = hits, communityBusy = false) else it }
         }
     }
 
@@ -121,13 +125,17 @@ class ProductsViewModel(
     fun addCommunity(p: ProductData) = addOnline(p)
 
     fun setQuery(q: String) {
-        _state.update { it.copy(query = q, shown = filter(q, it.all), online = null) }
+        _state.update { it.copy(query = q, shown = filter(q, it.all), online = null, onlineBusy = false, communityHits = emptyList(), communityBusy = community != null && q.trim().length >= 2) }
         searchCommunity(q)
         onlineJob?.cancel()
         // przy włączonym przełączniku i braku lokalnych trafień szukamy w internecie sami (z opóźnieniem — żeby nie spalać limitu zapytań przy pisaniu)
         val s = _state.value
         if (search != null && s.onlineEnabled == true && q.trim().length >= 3 && s.shown.isEmpty()) {
-            onlineJob = viewModelScope.launch { delay(900); runOnline(q) }
+            onlineJob = viewModelScope.launch {
+                delay(900)
+                communityJob?.join()
+                if (_state.value.query == q && _state.value.communityHits.isEmpty()) runOnline(q)
+            }
         }
     }
 
@@ -200,9 +208,12 @@ class ProductsViewModel(
 
     fun newProduct(barcode: String = "") = _state.update { it.copy(editor = ProductEditor(ProductForm(barcode = barcode))) }
     /** Edycja produktu po id (np. „Popraw” przy szacunku AI w szkicu Kuchni). */
-    fun editById(id: Long) { viewModelScope.launch { repo.get(id)?.let { p -> _state.update { it.copy(editor = ProductEditor(ProductForm.from(p))) } } } }
+    fun editById(id: Long) { viewModelScope.launch { repo.get(id)?.let { p -> edit(p) } } }
     fun newProductNamed(name: String) = _state.update { it.copy(editor = ProductEditor(ProductForm(name = name))) }
-    fun edit(p: ProductData) = _state.update { it.copy(editor = ProductEditor(ProductForm.from(p))) }
+    fun edit(p: ProductData) {
+        val form = ProductForm.from(p)
+        _state.update { it.copy(editor = ProductEditor(form, original = form)) }
+    }
     fun closeEditor() = _state.update { it.copy(editor = null) }
 
     private fun editor(change: (ProductEditor) -> ProductEditor) = _state.update { s -> s.editor?.let { s.copy(editor = change(it)) } ?: s }
@@ -241,6 +252,17 @@ class ProductsViewModel(
                         s.copy(busy = null, editor = ed?.copy(errors = listOf(e.message ?: "Odczyt etykiety nie powiódł się.")))
                     }
                 )
+            }
+        }
+    }
+
+    fun saveName() {
+        val ed = _state.value.editor ?: return
+        if (!ed.nameOnly) return
+        viewModelScope.launch {
+            when (val result = repo.rename(ed.form.id, ed.form.name)) {
+                is SaveResult.Saved -> _state.update { it.copy(editor = null, message = "Zapisano nazwę produktu.") }
+                is SaveResult.Rejected -> editor { it.copy(errors = result.messages) }
             }
         }
     }

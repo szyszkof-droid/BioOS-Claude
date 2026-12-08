@@ -1,15 +1,15 @@
 # Slownik skladnikow PL/EN -> pozycja USDA SR Legacy. Zbudowany tools/build_ingredient_dict.py z propozycji i skontrolowany kodem (kategoria, kcal vs makro, kwalifikatory aliasow, jeden alias = jedna pozycja). Liczby nie sa tu przechowywane: tylko wskazanie pozycji (fdc_id).
 #cols	id	pl	en	opis	kategoria	relaxed	choose	notatka	domyslny
-171265	mleko|mleko krowie|mleko 3,2%|mleko pełnotłuste	whole milk|milk whole|milk	Milk, whole, 3.25% milkfat, with added vitamin D	Dairy and Egg Products	0	0		0
-171267	mleko 2%|mleko półtłuste	2% milk|reduced fat milk	Milk, reduced fat, fluid, 2% milkfat, with added vitamin A and vitamin D	Dairy and Egg Products	0	0		0
-169868	mleko chude|mleko 0,5%	skim milk|nonfat milk	Milk, fluid, nonfat, calcium fortified (fat free or skim)	Dairy and Egg Products	0	0		0
+171265	mleko krowie|mleko pełnotłuste	whole milk|milk whole|milk	Milk, whole, 3.25% milkfat, with added vitamin D	Dairy and Egg Products	0	0		0
+171267	mleko półtłuste	2% milk|reduced fat milk	Milk, reduced fat, fluid, 2% milkfat, with added vitamin A and vitamin D	Dairy and Egg Products	0	0		0
+169868	mleko chude	skim milk|nonfat milk	Milk, fluid, nonfat, calcium fortified (fat free or skim)	Dairy and Egg Products	0	0		0
 170876	mleko w proszku	powdered milk|dry milk|milk powder	Milk, dry, whole, with added vitamin D	Dairy and Egg Products	0	0		0
 172194	mleko zagęszczone	evaporated milk	Milk, canned, evaporated, with added vitamin A	Dairy and Egg Products	0	0		0
 171275	mleko skondensowane słodzone	sweetened condensed milk|condensed milk	Milk, canned, condensed, sweetened	Dairy and Egg Products	0	0		0
 170874	maślanka	buttermilk	Milk, buttermilk, fluid, cultured, lowfat	Dairy and Egg Products	0	0		0
-170859	śmietanka 30%|śmietana kremówka|śmietanka kremówka|śmietanka do ubijania	heavy cream|heavy whipping cream|whipping cream	Cream, fluid, heavy whipping	Dairy and Egg Products	0	0		0
+170859	śmietana kremówka|śmietanka kremówka|śmietanka do ubijania	heavy cream|heavy whipping cream|whipping cream	Cream, fluid, heavy whipping	Dairy and Egg Products	0	0		0
 170857	śmietanka 18%|śmietanka do kawy	light cream|half and half|single cream	Cream, fluid, light (coffee cream or table cream)	Dairy and Egg Products	0	0		0
-171257	śmietana kwaśna|śmietana 12%	sour cream	Cream, sour, cultured	Dairy and Egg Products	0	0		0
+171257	śmietana kwaśna	sour cream	Cream, sour, cultured	Dairy and Egg Products	0	0		0
 171284	jogurt naturalny|jogurt	plain yogurt|yogurt|natural yogurt	Yogurt, plain, whole milk	Dairy and Egg Products	0	0		0
 170903	jogurt grecki	greek yogurt	Yogurt, Greek, plain, lowfat	Dairy and Egg Products	0	1		0
 M:01.084	kefir	kefir	Milk, cultured, whole, Kefir, Tine	Matvaretabellen	0	0		0
@@ -19,15 +19,14 @@ M:01.084	kefir	kefir	Milk, cultured, whole, Kefir, Tine	Matvaretabellen	0	0		0
 171241	ser żółty|ser gouda|ser edam	gouda cheese|edam cheese|yellow cheese	Cheese, gouda	Dairy and Egg Products	0	0		0
 170899	ser cheddar	cheddar|cheddar cheese|shredded cheddar cheese	Cheese, cheddar, sharp, sliced	Dairy and Egg Products	0	0		0
 170845	ser mozzarella|mozzarella	mozzarella|mozzarella cheese	Cheese, mozzarella, whole milk	Dairy and Egg Products	0	0		0
-170848	ser parmezan|parmezan	parmesan|parmesan cheese|grated parmesan	Cheese, parmesan, hard	Dairy and Egg Products	0	0		0
+170848	ser parmezan|parmezan|tarty parmezan|parmezan tarty|parmezan starty|starty parmezan	parmesan|parmesan cheese|grated parmesan	Cheese, parmesan, hard	Dairy and Egg Products	0	0		0
 173420	ser feta|feta	feta|feta cheese	Cheese, feta	Dairy and Egg Products	0	0		0
 172175	ser pleśniowy|gorgonzola	blue cheese|gorgonzola	Cheese, blue	Dairy and Egg Products	0	0		0
 172178	ser camembert|camembert	camembert	Cheese, camembert	Dairy and Egg Products	0	0		0
 172177	ser brie|brie	brie	Cheese, brie	Dairy and Egg Products	0	0		0
 M:01.266	ser ricotta|ricotta	ricotta|ricotta cheese	Cheese, Ricotta	Matvaretabellen	0	0		0
 M:01.263	mascarpone	mascarpone|mascarpone cheese	Cheese, Mascarpone	Matvaretabellen	0	0		0
-173418	serek śmietankowy|serek kremowy|serek twarogowy	cream cheese	Cheese, cream	Dairy and Egg Products	0	0		0
-172179	twaróg|twaróg półtłusty|ser biały	cottage cheese|farmer cheese|quark	Cheese, cottage, creamed, large or small curd	Dairy and Egg Products	0	1		0
+173418	serek śmietankowy|serek do smarowania	cream cheese	Cheese, cream	Dairy and Egg Products	0	0		0
 171287	jajko|jajka|jajko kurze|jajko całe	egg|eggs|large egg|whole egg|egg whole	Egg, whole, raw, fresh	Dairy and Egg Products	0	0		0
 172183	białko jaja|białka jaj|białko jajka	egg white|egg whites	Egg, white, raw, fresh	Dairy and Egg Products	0	0		0
 172184	żółtko|żółtka|żółtko jaja	egg yolk|egg yolks	Egg, yolk, raw, fresh	Dairy and Egg Products	0	0		0
@@ -35,7 +34,7 @@ M:01.263	mascarpone	mascarpone|mascarpone cheese	Cheese, Mascarpone	Matvaretabel
 172336	olej rzepakowy	canola oil|rapeseed oil|vegetable oil	Oil, canola	Fats and Oils	0	0		0
 171025	olej słonecznikowy	sunflower oil	Oil, sunflower, linoleic, (approx. 65%)	Fats and Oils	0	0		0
 171412	olej kokosowy	coconut oil	Oil, coconut	Fats and Oils	0	0		0
-171016	olej sezamowy	sesame oil	Oil, sesame, salad or cooking	Fats and Oils	0	0		0
+171016	olej sezamowy	sesame oil|toasted sesame oil|dark sesame oil	Oil, sesame, salad or cooking	Fats and Oils	0	0		0
 167702	olej lniany	flaxseed oil|linseed oil	Oil, flaxseed, cold pressed	Fats and Oils	0	0		0
 171413	oliwa z oliwek|oliwa|oliwa extra virgin	olive oil|extra virgin olive oil|extra-virgin olive oil|evoo	Oil, olive, salad or cooking	Fats and Oils	0	0		0
 171401	smalec	lard	Lard	Fats and Oils	0	0		0
@@ -43,7 +42,7 @@ M:01.263	mascarpone	mascarpone|mascarpone cheese	Cheese, Mascarpone	Matvaretabel
 171009	majonez	mayonnaise|mayo	Salad dressing, mayonnaise, regular	Fats and Oils	0	0		0
 171077	pierś z kurczaka|filet z kurczaka|pierś kurczaka	chicken breast|boneless skinless chicken breast	Chicken, broiler or fryers, breast, skinless, boneless, meat only, raw	Poultry Products	0	1		0
 171474	pierś z kurczaka|filet z kurczaka|pierś kurczaka	chicken breast|boneless skinless chicken breast	Chicken, broilers or fryers, breast, meat and skin, raw	Poultry Products	0	1		0
-173627	udko z kurczaka|udo z kurczaka|udka z kurczaka	chicken thigh|chicken thighs|chicken drumstick	Chicken, broilers or fryers, dark meat, thigh, meat only, raw	Poultry Products	0	0		0
+173627	udko z kurczaka|udo z kurczaka|udka z kurczaka|udek z kurczaka|udek bez kości i bez skóry|udka bez kości i bez skóry	chicken thigh|chicken thighs|chicken drumstick|boneless skinless chicken thighs	Chicken, broilers or fryers, dark meat, thigh, meat only, raw	Poultry Products	0	0		0
 172390	skrzydełka z kurczaka|skrzydełka	chicken wings	Chicken, broilers or fryers, wing, meat and skin, raw	Poultry Products	0	0		0
 171447	kurczak cały	whole chicken	Chicken, broilers or fryers, meat and skin, raw	Poultry Products	0	0		0
 171077	kurczak	chicken	Chicken, broiler or fryers, breast, skinless, boneless, meat only, raw	Poultry Products	0	1		0
@@ -179,7 +178,7 @@ M:01.263	mascarpone	mascarpone|mascarpone cheese	Cheese, Mascarpone	Matvaretabel
 169097	pomarańcza|pomarańcze	orange|oranges	Oranges, raw, all commercial varieties	Fruits and Fruit Juices	0	0		0
 169105	mandarynka|mandarynki	mandarin|tangerine|clementine	Tangerines, (mandarin oranges), raw	Fruits and Fruit Juices	0	0		0
 167746	cytryna|cytryny	lemon|lemons	Lemons, raw, without peel	Fruits and Fruit Juices	0	0		0
-167747	sok z cytryny	lemon juice	Lemon juice, raw	Fruits and Fruit Juices	0	0		0
+167747	sok z cytryny|sok cytrynowy|świeżo wyciśnięty sok z cytryny|sok wyciśnięty z cytryny|sok z połowy cytryny|sok z ½ cytryny	lemon juice|fresh lemon juice|freshly squeezed lemon juice	Lemon juice, raw	Fruits and Fruit Juices	0	0		0
 168155	limonka|limonki	lime|limes	Limes, raw	Fruits and Fruit Juices	0	0		0
 168156	sok z limonki	lime juice	Lime juice, raw	Fruits and Fruit Juices	0	0		0
 173033	grejpfrut	grapefruit	Grapefruit, raw, pink and red and white, all areas	Fruits and Fruit Juices	0	0		0
@@ -212,10 +211,10 @@ M:01.263	mascarpone	mascarpone|mascarpone cheese	Cheese, Mascarpone	Matvaretabel
 171722	żurawina	cranberries|cranberry	Cranberries, raw	Fruits and Fruit Juices	0	1		0
 171722	żurawina świeża	fresh cranberries	Cranberries, raw	Fruits and Fruit Juices	0	0		0
 167758	rabarbar	rhubarb	Rhubarb, raw	Fruits and Fruit Juices	0	0		0
-169098	sok pomarańczowy	orange juice	Orange juice, raw (Includes foods for USDA's Food Distribution Program)	Fruits and Fruit Juices	0	0		0
+169098	sok pomarańczowy|sok z pomarańczy|świeżo wyciśnięty sok pomarańczowy|świeżo wyciśnięty sok z pomarańczy	orange juice|fresh orange juice|freshly squeezed orange juice	Orange juice, raw (Includes foods for USDA's Food Distribution Program)	Fruits and Fruit Juices	0	0		0
 173933	sok jabłkowy	apple juice	Apple juice, canned or bottled, unsweetened, without added ascorbic acid	Fruits and Fruit Juices	0	0		0
 168586	kokos wiórki|wiórki kokosowe	shredded coconut|desiccated coconut|coconut flakes	Nuts, coconut meat, dried (desiccated), sweetened, shredded	Nut and Seed Products	0	0		0
-170173	mleko kokosowe|mleczko kokosowe	coconut milk	Nuts, coconut milk, canned (liquid expressed from grated meat and water)	Nut and Seed Products	0	0		0
+170173	mleko kokosowe|mleczko kokosowe|mleko kokosowe z puszki	coconut milk|canned coconut milk	Nuts, coconut milk, canned (liquid expressed from grated meat and water)	Nut and Seed Products	0	0		0
 168894	mąka pszenna|mąka|mąka tortowa|mąka krupczatka|mąka wrocławska	flour|wheat flour|all-purpose flour|plain flour|all purpose flour	Wheat flour, white, all-purpose, enriched, bleached	Cereal Grains and Pasta	0	0		0
 168944	mąka pełnoziarnista|mąka razowa	whole wheat flour|wholemeal flour	Wheat flour, whole-grain, soft wheat	Cereal Grains and Pasta	0	0		0
 M:05.027	mąka żytnia	rye flour	Rye flour	Matvaretabellen	0	0		0
@@ -257,7 +256,7 @@ M:05.420	mąka migdałowa	almond flour|almond meal	Almond flour	Matvaretabellen	
 174950	herbatniki	cookies|biscuits	Cookies, butter, commercially prepared, enriched	Baked Products	0	0		0
 172790	ciasto francuskie	puff pastry	Puff pastry, frozen, ready-to-bake	Baked Products	0	0		0
 172754	ciasto drożdżowe	yeast dough	Danish pastry, cheese	Baked Products	0	0		0
-175202	fasola biała sucha|sucha fasola biała	dry white beans|raw white beans	Beans, white, mature seeds, raw	Legumes and Legume Products	0	0		0
+175202	fasola biała sucha|sucha fasola biała|fasola piękny jaś|fasola sucha piękny jaś|piękny jaś|fasola jaś sucha	dry white beans|raw white beans	Beans, white, mature seeds, raw	Legumes and Legume Products	0	0		0
 175204	fasola biała w puszce|fasola biała z puszki	canned white beans	Beans, white, mature seeds, canned	Legumes and Legume Products	0	0		0
 175203	fasola biała ugotowana|fasola biała gotowana|ugotowana fasola biała	cooked white beans|boiled white beans	Beans, white, mature seeds, cooked, boiled, without salt	Legumes and Legume Products	0	0		0
 175202	fasola biała|fasola jaś|fasola	white beans|navy beans|cannellini beans|beans	Beans, white, mature seeds, raw	Legumes and Legume Products	0	1		0
@@ -339,11 +338,11 @@ M:05.420	mąka migdałowa	almond flour|almond meal	Almond flour	Matvaretabellen	
 169677	chipsy ziemniaczane|chipsy	potato chips|chips	Snacks, potato chips, plain, salted	Snacks	0	0		0
 167959	popcorn|prażona kukurydza	popcorn|popped corn	Snacks, popcorn, air-popped	Snacks	0	0		0
 167555	paluszki|precle	pretzels|breadsticks	Snacks, pretzels, hard, plain, salted	Snacks	0	0		0
-173468	sól|sól kuchenna|sól morska|sól jodowana|sól kamienna|sól himalajska	salt|table salt|kosher salt|sea salt|coarse salt|fine salt	Salt, table	Spices and Herbs	0	0		0
+173468	sól|sól kuchenna|sól morska|sól jodowana|sól kamienna|sól himalajska	salt|table salt|kosher salt|sea salt|coarse salt|fine salt|kosher sea salt|flaky sea salt|coarse sea salt	Salt, table	Spices and Herbs	0	0		0
 170931	pieprz czarny|pieprz czarny mielony	black pepper|coarse black pepper|freshly ground black pepper	Spices, pepper, black	Spices and Herbs	0	0		0
 170933	pieprz biały	white pepper	Spices, pepper, white	Spices and Herbs	0	0		0
 171329	papryka słodka|papryka słodka mielona|papryka mielona|papryka w proszku	paprika|sweet paprika	Spices, paprika	Spices and Herbs	0	0		0
-170932	papryka ostra|chilli w proszku|chili w proszku|papryczka chili mielona|płatki chili|chilli	chili powder|cayenne|cayenne pepper|red pepper flakes|crushed red pepper	Spices, pepper, red or cayenne	Spices and Herbs	0	0		0
+170932	papryka ostra|chilli w proszku|chili w proszku|papryczka chili mielona|płatki chili|płatki czerwonej papryki|płatki czerwonej papryczki|pokruszona czerwona papryka|chilli	chili powder|cayenne|cayenne pepper|red pepper flakes|crushed red pepper	Spices, pepper, red or cayenne	Spices and Herbs	0	0		0
 171320	cynamon|cynamon mielony	cinnamon|ground cinnamon	Spices, cinnamon, ground	Spices and Herbs	0	0		0
 170923	kmin rzymski|kumin|kmin	cumin|ground cumin|cumin seeds	Spices, cumin seed	Spices and Herbs	0	0		0
 170918	kminek	caraway|caraway seeds	Spices, caraway seed	Spices and Herbs	0	0		0
@@ -359,7 +358,7 @@ M:05.420	mąka migdałowa	almond flour|almond meal	Almond flour	Matvaretabellen	
 171321	goździki|goździk	cloves|ground cloves|whole cloves	Spices, cloves, ground	Spices and Herbs	0	0		0
 171326	gałka muszkatołowa	nutmeg|ground nutmeg	Spices, nutmeg, ground	Spices and Herbs	0	0		0
 170919	kardamon	cardamom	Spices, cardamom	Spices and Herbs	0	0		0
-170926	imbir mielony|imbir w proszku	ground ginger	Spices, ginger, ground	Spices and Herbs	0	0		0
+170926	imbir mielony|imbir w proszku|zmielony imbir|imbir zmielony|zmielony imbir w proszku	ground ginger	Spices, ginger, ground	Spices and Herbs	0	0		0
 171325	czosnek granulowany|czosnek w proszku|granulowany czosnek	garlic powder|granulated garlic	Spices, garlic powder	Spices and Herbs	0	0		0
 171327	cebula w proszku|cebula granulowana	onion powder|granulated onion	Spices, onion powder	Spices and Herbs	0	0		0
 170934	szafran	saffron	Spices, saffron	Spices and Herbs	0	0		0
@@ -370,7 +369,9 @@ M:05.420	mąka migdałowa	almond flour|almond meal	Almond flour	Matvaretabellen	
 175040	soda oczyszczona|soda	baking soda|bicarbonate of soda	Leavening agents, baking soda	Baked Products	0	0		0
 175042	drożdże prasowane	compressed yeast	Leavening agents, yeast, baker's, compressed	Baked Products	0	0		0
 175043	drożdże suszone|drożdże instant|drożdże suche	active dry yeast|dry yeast|instant yeast	Leavening agents, yeast, baker's, active dry	Baked Products	0	0		0
-172237	ocet|ocet spirytusowy|ocet jabłkowy|ocet winny	vinegar|white vinegar|apple cider vinegar|wine vinegar|red wine vinegar	Vinegar, distilled	Spices and Herbs	0	0		0
+172237	ocet|ocet spirytusowy|ocet winny	vinegar|white vinegar|wine vinegar	Vinegar, distilled	Spices and Herbs	0	0		0
+173469	ocet jabłkowy|jabłkowy ocet	apple cider vinegar|cider vinegar	Vinegar, cider	Spices and Herbs	0	0		0
+172240	ocet z czerwonego wina|czerwony ocet winny	red wine vinegar	Vinegar, red wine	Spices and Herbs	0	0		0
 172241	ocet balsamiczny	balsamic vinegar	Vinegar, balsamic	Spices and Herbs	0	0		0
 168556	ketchup|keczup	ketchup|catsup|tomato ketchup	Catsup	Vegetables and Vegetable Products	0	0		0
 174277	sos sojowy jasny		Soy sauce made from soy and wheat (shoyu)	Legumes and Legume Products	0	0		0
@@ -385,25 +386,24 @@ M:05.420	mąka migdałowa	almond flour|almond meal	Almond flour	Matvaretabellen	
 173647	woda|woda mineralna|woda kranowa	water|cold water|warm water|hot water|boiling water	Beverages, water, tap, drinking	Beverages	0	0		0
 171890	kawa|kawa parzona|kawa rozpuszczalna	coffee|brewed coffee|instant coffee	Beverages, coffee, brewed, prepared with tap water	Beverages	0	0		0
 173227	herbata|herbata czarna	tea|black tea	Beverages, tea, black, brewed, prepared with tap water	Beverages	0	0		0
-173190	wino białe|wino czerwone|wino	wine|white wine|red wine|dry white wine|dry red wine	Alcoholic beverage, wine, table, red	Beverages	0	0		0
+174837	wino białe|białe wino|wino białe wytrawne|białe wino wytrawne|wino wytrawne białe	white wine|dry white wine|white table wine	Alcoholic beverage, wine, table, white	Beverages	0	0		0
+173190	wino czerwone|czerwone wino|wino czerwone wytrawne|czerwone wino wytrawne|wino wytrawne czerwone	red wine|dry red wine|red table wine	Alcoholic beverage, wine, table, red	Beverages	0	0		0
+174837	wino	wine	Alcoholic beverage, wine, table, white	Beverages	0	1		0
+173190	wino	wine	Alcoholic beverage, wine, table, red	Beverages	0	1		0
 168746	piwo	beer|lager	Alcoholic beverage, beer, regular, all	Beverages	0	0		0
 174815	wódka|rum|whisky|koniak|brandy	vodka|rum|whiskey|cognac|brandy	Alcoholic beverage, distilled, all (gin, rum, vodka, whiskey) 80 proof	Beverages	0	0		0
 174852	cola|napój gazowany	cola|soft drink	Beverages, carbonated, cola, regular	Beverages	0	0		0
 174832	mleko migdałowe|napój migdałowy	almond milk	Beverages, almond milk, unsweetened, shelf stable	Beverages	0	0		0
-M:01.087	śmietana 18%	sour cream 18%|cream 18%	Cream, sour, low-fat, 18 % fat	Matvaretabellen	0	0	tłuszcz 18% (Lettrømme 18%)	0
-M:01.015	śmietana 36%|śmietanka 36%|śmietana 37%|śmietanka 37%	whipping cream 37%|cream 37%	Cream, whipping, 37 % fat	Matvaretabellen	0	0	tłuszcz 37% (kremfløte; polska śmietana 36% ma o 1 punkt mniej)	0
+M:01.015	śmietana 37%|śmietanka 37%	whipping cream 37%|cream 37%	Cream, whipping, 37 % fat	Matvaretabellen	0	0	tłuszcz 37% (kremfløte; polska śmietana 36% ma o 1 punkt mniej)	0
 M:01.334	jogurt grecki	greek yogurt	Yoghurt, plain, 2 % fat, Greek/Turkish	Matvaretabellen	0	1	jogurt typu greckiego 2% tłuszczu	0
 M:01.335	jogurt grecki	greek yogurt	Yoghurt, plain, 10 % fat, Greek/Turkish	Matvaretabellen	0	1	jogurt typu greckiego 10% tłuszczu	0
-M:01.036	twaróg|twaróg półtłusty|ser biały	curd cheese|farmer cheese|quark	Quark, 1 % fat	Matvaretabellen	0	1	inny produkt: kvarg 1% tłuszczu (nie polski twaróg)	0
-M:01.226	twaróg|twaróg półtłusty|ser biały	curd cheese|farmer cheese|quark	Quark, 7 % fat	Matvaretabellen	0	1	inny produkt: kvarg 7% tłuszczu (nie polski twaróg)	0
-M:01.028	twaróg|twaróg półtłusty|ser biały	curd cheese|farmer cheese|quark	Cottage cheese	Matvaretabellen	0	1	inny produkt: cottage cheese (ziarnisty serek)	0
 M:05.020	skrobia ziemniaczana|mąka ziemniaczana	potato starch	Potato starch	Matvaretabellen	0	0		0
 M:05.495	mąka orkiszowa	spelt flour	Spelt flour	Matvaretabellen	0	0		0
 M:05.231	kasza gryczana|kasza gryczana niepalona		Buckwheat, grain	Matvaretabellen	0	0		0
 C:17001	olej roślinny|olej jadalny	cooking oil|oil	Vegetable oil (average)	CIQUAL	0	0		0
 M:06.162	goździki mielone|mielone goździki		Cloves, ground	Matvaretabellen	0	0		0
 173410	masło roztopione|roztopione masło	melted butter	Butter, salted	Dairy and Egg Products	0	0		0
-168450	puree z dyni|przecier z dyni	pumpkin puree|canned pumpkin	Pumpkin, canned, without salt	Vegetables and Vegetable Products	0	0		0
+168450	puree z dyni|przecier z dyni	pumpkin puree|canned pumpkin|canned pumpkin puree	Pumpkin, canned, without salt	Vegetables and Vegetable Products	0	0		0
 C:20332	dynia pieczona|upieczona dynia|dynia upieczona	roasted pumpkin|baked pumpkin	Pumpkin, roasted/baked	CIQUAL	0	0		0
 168409	ogórek szklarniowy|ogórki szklarniowe	english cucumber	Cucumber, with peel, raw	Vegetables and Vegetable Products	0	0		0
 169968	brokuły mrożone|mrożone brokuły|mrożony brokuł	frozen broccoli	Broccoli, frozen, chopped, unprepared	Vegetables and Vegetable Products	0	0		0
@@ -443,3 +443,13 @@ M:06.104	zielona soczewica|soczewica zielona	dry green lentils|green lentils	Len
 172336	olej	oil	Oil, canola	Fats and Oils	0	1		0
 171025	olej	oil	Oil, sunflower, linoleic, (approx. 65%)	Fats and Oils	0	1		0
 171413	olej	oil	Oil, olive, salad or cooking	Fats and Oils	0	1		0
+171631	kiełbasa włoska|włoska kiełbasa|włoska kiełbasa wieprzowa	italian sausage|mild italian sausage|ground italian sausage|ground mild italian sausage	Sausage, Italian, pork, mild, raw	Sausages and Luncheon Meats	0	0		0
+172243	przyprawa do tacos|przyprawa taco|mieszanka taco	taco seasoning|taco seasoning mix	Seasoning mix, dry, taco, original	Spices and Herbs	0	0		0
+170844	ser monterey jack|monterey jack	monterey jack|monterey jack cheese	Cheese, monterey	Dairy and Egg Products	0	0		0
+167523	gotowy spód do ciasta|spód do ciasta|spód do tarty	pie shell|pie crust|unbaked pie shell|deep dish pie shell|unbaked deep dish pie shell|unbaked deep-dish pie shell	Pie crust, deep dish, frozen, unbaked, made with enriched flour	Baked Products	0	0		0
+170860	bita śmietana|śmietana w sprayu|śmietana ubita	whipped cream|whipped topping|whipped cream topping	Cream, whipped, cream topping, pressurized	Dairy and Egg Products	0	0		0
+171326	gałka muszkatołowa|mielona gałka muszkatołowa|gałka muszkatołowa mielona|zmielona gałka muszkatołowa	nutmeg|ground nutmeg	Spices, nutmeg, ground	Spices and Herbs	0	0		0
+M:05.327	tortellini z serem|świeże tortellini z serem	cheese tortellini|refrigerated cheese tortellini|fresh cheese tortellini	Pasta, fresh, filled with cheese, no sauce, Ravioli, industrially made, uncooked	Matvaretabellen	0	0		0
+M:05.325	tortellini	tortellini	Pasta, fresh, filled with meat, tortellini, industrially made, uncooked	Matvaretabellen	0	1		0
+M:05.326	tortellini	tortellini	Pasta, fresh, filled with meat and cheese, Tortellini, industrially made, uncooked	Matvaretabellen	0	1		0
+M:05.327	tortellini	tortellini	Pasta, fresh, filled with cheese, no sauce, Ravioli, industrially made, uncooked	Matvaretabellen	0	1		0

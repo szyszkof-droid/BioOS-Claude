@@ -46,7 +46,7 @@ class KitchenRepositoryTest {
     private var now = 1_000L
     private fun repo(store: KitchenStore = FakeKitchenStore()) = KitchenRepository(store) { now++ }
 
-    @Test fun `pierwsza wiadomosc uzytkownika nadaje tytul, kolejne go nie zmieniaja`() = runBlocking {
+    @Test fun `pierwsza wiadomosc uzytkownika NIE nadaje tytulu - rozmowa zostaje Nowy szkic do jawnej nazwy`() = runBlocking {
         val r = repo()
         val id = r.newConversation()
         assertEquals(ConversationTitle.DEFAULT, r.conversation(id)!!.title)
@@ -54,7 +54,8 @@ class KitchenRepositoryTest {
         assertEquals(ConversationTitle.DEFAULT, r.conversation(id)!!.title) // odpowiedź asystenta nie tytułuje
         r.append(id, ChatRole.USER, "dodaję 200 g serka wiejskiego Piątnica, 10 g kakao")
         r.append(id, ChatRole.USER, "jeszcze coś innego")
-        assertEquals("Dodaję 200 g serka wiejskiego Piątnica…", r.conversation(id)!!.title)
+        assertEquals("brak automatycznej nazwy od pierwszego składnika", ConversationTitle.DEFAULT, r.conversation(id)!!.title)
+        assertEquals("Nowy szkic", ConversationTitle.display(r.conversation(id)!!.title))
     }
 
     @Test fun `wznowienie po restarcie - nowy obiekt repozytorium widzi wiadomosci, streszczenie i szkic`() = runBlocking {
@@ -106,5 +107,53 @@ class KitchenRepositoryTest {
         val store = FakeKitchenStore()
         assertNull(repo(store).append(999, ChatRole.USER, "x"))
         assertTrue(store.messages.isEmpty())
+    }
+
+    // ---------- puste rozmowy „Nowa rozmowa” znikają, rozmowy z treścią nigdy ----------
+
+    @Test fun `pusta rozmowa znika, a rozmowa z wiadomoscia zostaje`() = runBlocking {
+        val r = repo(); val empty = r.newConversation(); val withMsg = r.newConversation()
+        r.append(withMsg, ChatRole.USER, "200 g serka wiejskiego")
+        assertEquals(1, r.purgeEmpty())
+        assertNull(r.conversation(empty)); assertTrue(r.conversation(withMsg) != null)
+    }
+
+    @Test fun `rozmowa bez wiadomosci ale z trescia szkicu zostaje`() = runBlocking {
+        val r = repo(); val a = r.newConversation(); val b = r.newConversation(); val c = r.newConversation(); val blank = r.newConversation()
+        r.saveDraft(a, KitchenDraft(name = "Sernik"))
+        r.saveDraft(b, KitchenDraft(ingredients = listOf(IngredientRef(1L, "Serek", 100.0))))
+        r.saveDraft(c, KitchenDraft(steps = listOf("Wymieszaj")))
+        r.saveDraft(blank, KitchenDraft())          // zapisany, ale pusty szkic nie chroni rozmowy
+        assertEquals(1, r.purgeEmpty())
+        assertTrue(r.conversation(a) != null && r.conversation(b) != null && r.conversation(c) != null); assertNull(r.conversation(blank))
+    }
+
+    @Test fun `rozmowa powiazana z przepisem nigdy nie jest usuwana jako pusta`() = runBlocking {
+        val r = repo(); val rid = r.newRecipeConversation(7L, "Bułki"); r.newConversation()
+        assertEquals(1, r.purgeEmpty())
+        assertTrue(r.conversation(rid) != null)
+    }
+
+    @Test fun `granica wieku - 24 h dokladnie usuwa, 24 h minus 1 ms jeszcze nie`() = runBlocking {
+        val store = FakeKitchenStore(); now = 0L
+        val r = KitchenRepository(store) { now }
+        val id = r.newConversation()                            // updatedAt = 0
+        val day = 24L * 3_600_000L
+        now = day - 1; assertEquals(0, r.purgeEmpty(day)); assertTrue(r.conversation(id) != null)
+        now = day; assertEquals(1, r.purgeEmpty(day)); assertNull(r.conversation(id))
+    }
+
+    @Test fun `otwarta rozmowa jest wylaczona z czyszczenia, a rozmowa z trescia nie znika takze po latach`() = runBlocking {
+        val store = FakeKitchenStore(); now = 0L
+        val r = KitchenRepository(store) { now }
+        val open = r.newConversation(); val kept = r.newConversation(); r.append(kept, ChatRole.USER, "jajka")
+        assertEquals(0, r.purgeEmpty(0L, exceptId = open)); assertTrue(r.conversation(open) != null)
+        now = 1_000L * 24 * 3_600_000L
+        assertEquals(1, r.purgeEmpty(24L * 3_600_000L)); assertTrue(r.conversation(kept) != null); assertNull(r.conversation(open))
+    }
+
+    @Test fun `po usunieciu pustych rozmow kolejne czyszczenie nic nie robi`() = runBlocking {
+        val r = repo(); r.newConversation(); r.newConversation()
+        assertEquals(2, r.purgeEmpty()); assertEquals(0, r.purgeEmpty())
     }
 }

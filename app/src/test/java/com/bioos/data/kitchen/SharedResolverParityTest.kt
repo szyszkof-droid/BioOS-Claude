@@ -31,13 +31,13 @@ class SharedResolverParityTest {
     private val phrases = listOf(
         // PL
         "pieprz czarny", "pieprz", "masło", "masło niesolone", "twaróg", "śmietana 18%", "mąka żytnia", "kefir", "jajka", "ryż", "cebula", "ciecierzyca w puszce", "pomidory z puszki",
-        "cukier", "sól", "olej roślinny", "bulion jarzynowy", "mascarpone", "ricotta", "skrobia ziemniaczana", "drożdże", "boczek wieprzowy", "żeberka wołowe", "mąka migdałowa",
+        "twarogu", "serek wiejski", "ser żółty", "śmietana", "mleko", "twaróg półtłusty", "jogurt naturalny", "cukier", "sól", "olej roślinny", "bulion jarzynowy", "mascarpone", "ricotta", "skrobia ziemniaczana", "drożdże", "boczek wieprzowy", "żeberka wołowe", "mąka migdałowa",
         "czosnek", "marchew", "ziemniaki", "ser żółty cheddar", "jogurt grecki", "mąka orkiszowa", "kasza gryczana", "jarmuż", "liście bazylii", "listek laurowy", "cynamon", "ogórek szklarniowy",
         // EN
         "butter", "eggs", "black pepper", "rice", "olive oil", "canned tomatoes", "kale", "chickpeas", "cream cheese", "sugar", "cayenne powder", "fresh thyme sprigs", "jalapeño peppers"
     )
 
-    @Test fun `czat i import daja ten sam wynik dla 49 fraz PL i EN`() = runBlocking {
+    @Test fun `czat i import daja ten sam wynik dla fraz PL i EN (w tym z zrzutów z telefonu)`() = runBlocking {
         val fake = SharedFake { throw IllegalStateException("podmieniane niżej") }
         val adopted = HashMap<String, com.bioos.domain.products.ProductData>()
         val matcher = StrictIngredientMatcher(
@@ -75,5 +75,33 @@ class SharedResolverParityTest {
         val r = matcher.resolve("pieprz")
         assertTrue(r.toString(), r is SharedResolution.Sure && r.isDefault && r.product.name.contains("black", true))   // jawny wpis domyślny przyprawy, z „!”
         assertTrue(matcher.resolve("pieprz czarny") is SharedResolution.Sure)
+    }
+
+    /** Błąd z telefonu: „2 jajka i 100 g twarogu” → „Cheese, cream” (alias „serek twarogowy” przy USDA serku śmietankowym). Produkty referencyjne (USDA) są w bazie użytkownika, ale czat NIE szuka ich po własnych aliasach — tylko rozstrzygacz. */
+    @Test fun `twarog w czacie nigdy nie prowadzi do serka smietankowego, nawet gdy produkt z takim aliasem jest w bazie`() = runBlocking {
+        fun starter(id: Long, name: String, vararg aliases: String) = Kit.product(id, name, n = Kit.cottage, aliases = aliases.toList()).copy(source = com.bioos.domain.products.ProductSource.USDA)
+        val matcher = StrictIngredientMatcher(index = { index }, memory = null, adopt = { p -> p.copy(id = if (p.id == 0L) 900L + (p.name.hashCode() and 0xFF) else p.id) }, savedLookup = { _, _ -> null }, exclusions = { emptyList() })
+        val products = mutableListOf(
+            starter(186, "Cheese, cream", "serek śmietankowy", "serek kremowy", "serek twarogowy", "cream cheese", "serek do smarowania"),   // stary, błędny zestaw aliasów (jak w bazie na telefonie)
+            starter(139, "Egg, whole, raw, fresh", "jajko", "jajka")
+        )
+        for (phrase in listOf("twaróg", "twarogu", "twaróg półtłusty", "serek wiejski")) {
+            val e = Kit.Env(catalog = SharedFake(matcher).also { it.products.addAll(products) })
+            val r = e.executor.execute(ToolCall.AddIngredient(phrase, Quantity(grams = 100.0)))
+            assertTrue("„$phrase” → ${r::class.simpleName}: ${r.message}", e.drafts.draft.ingredients.none { it.name.contains("cream", ignoreCase = true) })
+            assertTrue("„$phrase”: rozstrzygacz, nie alias (wynik ${r::class.simpleName})", r !is ToolResult.Ok || e.drafts.draft.ingredients.single().name != "Cheese, cream")
+        }
+        // „twaróg” bez tłuszczu = do wyboru albo brak danych (decyzja 76)
+        val e = Kit.Env(catalog = SharedFake(matcher).also { it.products.addAll(products) })
+        val r = e.executor.execute(ToolCall.AddIngredient("twaróg", Quantity(grams = 100.0)))
+        assertTrue(r.toString(), r is ToolResult.Ambiguous || r is ToolResult.Rejected || r is ToolResult.UnknownProduct || (r is ToolResult.Ok && e.drafts.draft.ingredients.single().name.contains("twar", true)))
+    }
+
+    @Test fun `jajka dalej dodaja sie przez rozstrzygacz, takze gdy w bazie jest produkt referencyjny`() = runBlocking {
+        val matcher = StrictIngredientMatcher(index = { index }, memory = null, adopt = { p -> p.copy(id = if (p.id == 0L) 901L else p.id) }, savedLookup = { _, _ -> null }, exclusions = { emptyList() })
+        val egg = Kit.product(139, "Egg, whole, raw, fresh", n = Kit.egg, aliases = listOf("jajko", "jajka"), piece = 50.0).copy(source = com.bioos.domain.products.ProductSource.USDA)
+        val e = Kit.Env(catalog = SharedFake(matcher).also { it.products.add(egg) })
+        val r = e.executor.execute(ToolCall.AddIngredient("jajka", Quantity(pieces = 2.0)))
+        assertTrue(r.toString(), r is ToolResult.Ok); assertTrue(e.drafts.draft.ingredients.single().name.contains("Egg", true))
     }
 }

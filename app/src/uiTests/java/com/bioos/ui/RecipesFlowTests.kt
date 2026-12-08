@@ -3,11 +3,13 @@ package com.bioos.ui
 import androidx.compose.material3.Text
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -19,6 +21,7 @@ import com.bioos.domain.dishes.RecipeWrite
 import com.bioos.ui.dishes.RecipeFormScreen
 import com.bioos.ui.dishes.RecipeFormState
 import com.bioos.ui.products.ProductsHubScreen
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -86,9 +89,9 @@ class RecipesFlowTests {
         rule.onNodeWithText("• odrzucono: nie ma w tekście: ciecierzyca ugotowana").assertExists()
         rule.onNodeWithText("Z tekstu: „250 g twarogu”").performScrollTo().assertIsDisplayed()
         // elementy listy leniwej: przewijamy do węzła (nie do elementu, którego jeszcze nie ma w kompozycji)
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("lub: kasza gryczana", substring = true))
+        rule.onNode(hasScrollAction() and !hasSetTextAction()).performScrollToNode(hasText("lub: kasza gryczana", substring = true))
         assertTrue(rule.onAllNodes(hasText("lub: kasza gryczana", substring = true)).fetchSemanticsNodes().isNotEmpty())                                                                        // alternatywa bez produktu w bazie nie znika: „lub: kasza gryczana — brak w bazie”
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("do podsypania", substring = true))
+        rule.onNode(hasScrollAction() and !hasSetTextAction()).performScrollToNode(hasText("do podsypania", substring = true))
         assertTrue(rule.onAllNodes(hasText("do podsypania", substring = true)).fetchSemanticsNodes().isNotEmpty())                 // druga ilość z tej samej linii jako osobna pozycja
         }
     }
@@ -102,6 +105,30 @@ class RecipesFlowTests {
     }
 
     // ---- część (B): lista przeglądu składników w podglądzie importu ----
+
+    @Test fun blednaGramaturaNieZapisujePrzepisuAPrzecinekZachowujeUlamek() {
+        val g = TestGraph(context, KitchenLlm { _, _ -> Result.success("{}") }).also { graph = it }
+        val product = g.product("Ryż", 350.0)
+        val state = RecipeFormState(editId = null, name = "Ryż gotowany", steps = "Ugotuj.",
+            lines = listOf(com.bioos.ui.dishes.FormLine(product.id, product.displayName, "100")),
+            recipe = true, recipeMode = true)
+        var saved: String? = null
+        rule.setContent { RecipeFormScreen(state, g.deps, onDone = { saved = it }) }
+        val list = rule.onNode(hasScrollAction() and !hasSetTextAction())
+        val field = rule.onNode(hasText("Gramy") and hasSetTextAction())
+        list.performScrollToNode(hasText("Gramy"))
+        field.performTextReplacement("12,,5")
+        rule.onNodeWithText("Zapisz").assertIsDisplayed().performClick()
+        rule.onNodeWithText("Ryż — wpisz ilość w gramach większą od zera.").assertExists()
+        assertTrue(saved == null)
+        list.performScrollToNode(hasText("Gramy"))
+        field.performTextReplacement("12,55")
+        rule.onNodeWithText("Zapisz").performClick()
+        rule.waitUntil(10_000) { saved != null }
+        val card = runBlocking { g.recipes.cards().first().single() }
+        org.junit.Assert.assertEquals(12.55, card.ingredients.single().grams, 0.0)
+        org.junit.Assert.assertEquals("12,55", RecipeFormState.fromRecipe(card).lines.single().grams)
+    }
 
     private fun reviewState(g: TestGraph): RecipeFormState {
         val mouka = g.product("Mąka pszenna", 350.0, 10.0, 1.0, 72.0); val maslo = g.product("Masło", 740.0, 0.6, 82.0, 0.6)
@@ -117,20 +144,20 @@ class RecipesFlowTests {
         val g = TestGraph(context, KitchenLlm { _, _ -> Result.success("{}") }).also { graph = it }
         var done: String? = "nie"
         rule.setContent { RecipeFormScreen(reviewState(g), g.deps, onDone = { done = it }) }
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("DO WYBORU", substring = true))
+        rule.onNode(hasScrollAction() and !hasSetTextAction()).performScrollToNode(hasText("DO WYBORU", substring = true))
         rule.onNodeWithText("DO WYBORU — wybierz jeden produkt, wyszukaj inny albo pomiń składnik").assertIsDisplayed()
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("NIEZNANE", substring = true))
+        rule.onNode(hasScrollAction() and !hasSetTextAction()).performScrollToNode(hasText("NIEZNANE", substring = true))
         rule.onNodeWithText("NIEZNANE", substring = true).assertIsDisplayed()
         // pewne dopasowanie też widoczne z produktem i podpowiedzią zmiany jednym stuknięciem
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("przypisano automatycznie", substring = true))
+        rule.onNode(hasScrollAction() and !hasSetTextAction()).performScrollToNode(hasText("przypisano automatycznie", substring = true))
         assertTrue(rule.onAllNodes(hasText("Mąka pszenna", substring = true)).fetchSemanticsNodes().isNotEmpty())
         // do wyboru: najwyżej 3 kandydatów jako chipy
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Pudding A"))
+        rule.onNode(hasScrollAction() and !hasSetTextAction()).performScrollToNode(hasText("Pudding A"))
         rule.onNodeWithText("Pudding A").assertIsDisplayed(); rule.onNodeWithText("Pudding B").assertExists()
         // zapis zablokowany do decyzji
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Zapisz"))
+        rule.onNodeWithText("Zapisz").assertIsDisplayed()
         rule.onNodeWithText("Zapisz").performClick()
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Zdecyduj o składnikach", substring = true))
+        rule.onNode(hasScrollAction() and !hasSetTextAction()).performScrollToNode(hasText("Zdecyduj o składnikach", substring = true))
         rule.onNodeWithText("Zdecyduj o składnikach", substring = true).assertIsDisplayed()
         assertTrue("zapis nie może przejść przy niezdecydowanych składnikach", done == "nie")
     }
@@ -138,11 +165,11 @@ class RecipesFlowTests {
     @Test fun pominieciePrzeniesieSkladnikZStanuDoWyboruDoPominietych() {
         val g = TestGraph(context, KitchenLlm { _, _ -> Result.success("{}") }).also { graph = it }
         rule.setContent { RecipeFormScreen(reviewState(g), g.deps, onDone = {}) }
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("NIEZNANE", substring = true))
+        rule.onNode(hasScrollAction() and !hasSetTextAction()).performScrollToNode(hasText("NIEZNANE", substring = true))
         val skipButtons = rule.onAllNodes(hasText("Pomiń składnik"))
         assertTrue("przyciski „Pomiń składnik” przy składnikach bez produktu: ${skipButtons.fetchSemanticsNodes().size}", skipButtons.fetchSemanticsNodes().size == 2)
         skipButtons[0].performScrollTo().performClick()
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("POMINIĘTY", substring = true))
+        rule.onNode(hasScrollAction() and !hasSetTextAction()).performScrollToNode(hasText("POMINIĘTY", substring = true))
         assertTrue(rule.onAllNodes(hasText("POMINIĘTY", substring = true)).fetchSemanticsNodes().size == 1)
         assertTrue("przycisk Przywróć", rule.onAllNodes(hasText("Przywróć")).fetchSemanticsNodes().size == 1)
     }
@@ -162,22 +189,22 @@ class RecipesFlowTests {
         val g = TestGraph(context, KitchenLlm { _, _ -> Result.success("{}") }).also { graph = it }
         var done: String? = "nie"
         rule.setContent { RecipeFormScreen(approvalState(g), g.deps, onDone = { done = it }) }
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Zatwierdź pewne (2)"))
+        rule.onNode(hasScrollAction() and !hasSetTextAction()).performScrollToNode(hasText("Zatwierdź pewne (2)"))
         // pełne nazwy przypisanych produktów widoczne na liście
         assertTrue(rule.onAllNodes(hasText("Mąka pszenna", substring = true)).fetchSemanticsNodes().isNotEmpty())
         // zapis zablokowany, dopóki przypisania niezatwierdzone
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Zapisz"))
+        rule.onNodeWithText("Zapisz").assertIsDisplayed()
         rule.onNodeWithText("Zapisz").performClick()
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Zatwierdź przypisania produktów", substring = true))
+        rule.onNode(hasScrollAction() and !hasSetTextAction()).performScrollToNode(hasText("Zatwierdź przypisania produktów", substring = true))
         rule.onNodeWithText("Zatwierdź przypisania produktów", substring = true).assertIsDisplayed()
         assertTrue(done == "nie")
         // zatwierdzenie jednym dotknięciem, potem cofnięcie
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Zatwierdź pewne (2)"))
+        rule.onNode(hasScrollAction() and !hasSetTextAction()).performScrollToNode(hasText("Zatwierdź pewne (2)"))
         rule.onNodeWithText("Zatwierdź pewne (2)").performClick()
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Cofnij zatwierdzenie"))
+        rule.onNode(hasScrollAction() and !hasSetTextAction()).performScrollToNode(hasText("Cofnij zatwierdzenie"))
         assertTrue(rule.onAllNodes(hasText("Zatwierdź pewne (", substring = true)).fetchSemanticsNodes().isEmpty())
         rule.onNodeWithText("Cofnij zatwierdzenie").performClick()
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Zatwierdź pewne (2)"))
+        rule.onNode(hasScrollAction() and !hasSetTextAction()).performScrollToNode(hasText("Zatwierdź pewne (2)"))
         assertTrue(rule.onAllNodes(hasText("Zatwierdź pewne (2)")).fetchSemanticsNodes().size == 1)
         rule.waitForIdle(); Thread.sleep(300); rule.waitForIdle()                                                  // dokończ odczyty podglądu sum przed zamknięciem bazy testowej
     }
@@ -189,15 +216,15 @@ class RecipesFlowTests {
             lines = listOf(com.bioos.ui.dishes.FormLine(m.id, m.displayName, "30", phrase = "masło", altQty = true, qtyOk = false)))
         var done: String? = "nie"
         rule.setContent { RecipeFormScreen(state, g.deps, onDone = { done = it }) }
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("ilość wspólna dla opcji", substring = true))
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Zapisz"))
+        rule.onNode(hasScrollAction() and !hasSetTextAction()).performScrollToNode(hasText("ilość wspólna dla opcji", substring = true))
+        rule.onNodeWithText("Zapisz").assertIsDisplayed()
         rule.onNodeWithText("Zapisz").performClick()
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Potwierdź ilość wspólną", substring = true))
+        rule.onNode(hasScrollAction() and !hasSetTextAction()).performScrollToNode(hasText("Potwierdź ilość wspólną", substring = true))
         rule.onNodeWithText("Potwierdź ilość wspólną", substring = true).assertIsDisplayed()
         assertTrue(done == "nie")
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Potwierdzam ilość"))
+        rule.onNode(hasScrollAction() and !hasSetTextAction()).performScrollToNode(hasText("Potwierdzam ilość"))
         rule.onNodeWithText("Potwierdzam ilość").performClick()
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("potwierdzona", substring = true))
+        rule.onNode(hasScrollAction() and !hasSetTextAction()).performScrollToNode(hasText("potwierdzona", substring = true))
         assertTrue(rule.onAllNodes(hasText("potwierdzona", substring = true)).fetchSemanticsNodes().isNotEmpty())
         rule.waitForIdle(); Thread.sleep(300); rule.waitForIdle()
     }

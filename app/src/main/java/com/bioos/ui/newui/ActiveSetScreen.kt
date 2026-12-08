@@ -1,0 +1,193 @@
+package com.bioos.ui.newui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.bioos.core.bus.HeartRateSnapshot
+import com.bioos.data.db.StrengthSetEntity
+import com.bioos.domain.strength.PlannedExercise
+import java.util.Locale
+
+private fun clockText(seconds: Long): String = String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60)
+internal fun setKg(value: Float): String = value.toString().removeSuffix(".0").replace('.', ',')
+
+@Composable
+internal fun ActiveSetScreen(
+    exerciseName: String, onName: (String) -> Unit, planned: PlannedExercise?, sets: List<StrengthSetEntity>, sessionSets: List<StrengthSetEntity>,
+    target: String?, message: String?, bpm: Int?, alert: Boolean, alertThreshold: Int, sessionStart: Long?, nowMs: Long,
+    favorite: Boolean, onFavorite: () -> Unit, onBack: () -> Unit, onAtlas: () -> Unit, onSave: () -> Unit,
+    canSave: Boolean, onFinish: (() -> Unit)?, editor: @Composable () -> Unit, rest: @Composable () -> Unit,
+    onSwap: (() -> Unit)? = null, ownSetCount: Int? = null, zone5Threshold: Int? = null, live: @Composable () -> Unit
+) {
+    val number = sets.size + 1
+    val targetSets = planned?.sets ?: ownSetCount
+    var editingName by rememberSaveable { mutableStateOf(exerciseName.isBlank()) }
+    val background = if (alert || zone5Threshold != null) BioTokens.DangerContainer else BioTokens.Background
+    Column(Modifier.fillMaxSize().imePadding().background(background).testTag("active_set")) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onBack, Modifier.size(48.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Wróć do planu dnia") }
+            Text("Aktywna seria", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            Text("Czas sesji · " + (sessionStart?.let { clockText(((nowMs - it) / 1000).coerceAtLeast(0)) } ?: "—"),
+                Modifier.padding(end = 16.dp), style = MaterialTheme.typography.titleMedium, color = BioTokens.TextSecondary)
+        }
+        if (zone5Threshold != null) Text("! Strefa 5 · $bpm bpm · próg $zone5Threshold bpm",
+            Modifier.padding(horizontal = 16.dp, vertical = 6.dp).testTag("set_zone5_alert"),
+            color = BioTokens.Danger, style = MaterialTheme.typography.titleMedium)
+        else if (alert) Text("! Alert tętna: $bpm BPM · próg $alertThreshold BPM. Odłóż ciężar.",
+            Modifier.padding(horizontal = 16.dp, vertical = 6.dp).testTag("set_hr_alert"), color = BioTokens.Danger,
+            style = MaterialTheme.typography.titleMedium)
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("set_content"), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item {
+                BioCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(planned?.let { "Ćwiczenie ${it.position + 1} · Serie w planie: ${it.sets}" } ?: "Ćwiczenie spoza planu",
+                            Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = BioTokens.Accent)
+                        Text("H9 · ${bpm?.let { "$it BPM" } ?: "—"}", style = MaterialTheme.typography.labelLarge)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (editingName) OutlinedTextField(exerciseName, onName, Modifier.weight(1f), singleLine = true, label = { Text("Ćwiczenie") })
+                        else Text(exerciseName, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                        IconButton({ editingName = !editingName }, Modifier.size(48.dp)) {
+                            Icon(if (editingName) Icons.Outlined.Check else Icons.Outlined.Edit, if (editingName) "Gotowe" else "Edytuj nazwę ćwiczenia")
+                        }
+                        IconButton(onFavorite, Modifier.size(48.dp), enabled = exerciseName.isNotBlank()) {
+                            Icon(if (favorite) Icons.Outlined.Star else Icons.Outlined.StarBorder, if (favorite) "Usuń z ulubionych" else "Dodaj do ulubionych")
+                        }
+                    }
+                    Text("Seria $number" + (targetSets?.takeIf { number <= it }?.let { " / $it" } ?: ""),
+                        style = MaterialTheme.typography.titleMedium, color = BioTokens.Accent)
+                    Text("Cel: ${target ?: "—"}", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
+                    sets.takeLast(2).forEachIndexed { index, set ->
+                        HorizontalDivider(Modifier.padding(vertical = 4.dp), color = BioTokens.Outline)
+                        Text("✓ Seria ${sets.size - minOf(2, sets.size) + index + 1} · ${setKg(set.weightKg)} kg × ${set.reps} · zapisano",
+                            style = MaterialTheme.typography.bodySmall, color = BioTokens.Accent)
+                    }
+                }
+            }
+            if (sessionStart != null || sets.isNotEmpty()) item(key = "rest") { rest() }
+            item(key = "entry") { BioCard { BioSectionLabel("Rejestracja serii $number"); editor() } }
+            if (sessionStart == null && sets.isEmpty()) item(key = "rest") { rest() }
+            item { live() }
+            item { BioSectionLabel("Serie w tej sesji · ${sessionSets.size}") }
+            if (sessionSets.isEmpty()) item { Text("Brak zapisanych serii.", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary) }
+            itemsIndexed(sessionSets, key = { _, set -> set.id }) { index, set ->
+                BioCard {
+                    Text("${index + 1}. ${set.exerciseName}", style = MaterialTheme.typography.labelMedium, color = BioTokens.Accent)
+                    Text("${setKg(set.weightKg)} kg × ${set.reps} · RIR ${set.rir}", style = MaterialTheme.typography.titleMedium)
+                    Text("Przerwa przed serią: ${set.restSecondsBeforeSet} s · Szczyt: ${set.peakBpm?.let { "$it BPM" } ?: "—"}",
+                        style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
+                }
+            }
+            item { BioButton("Technika w Atlasie", onAtlas, Modifier.fillMaxWidth(), kind = BioButtonKind.OUTLINED) }
+            if (onSwap != null) item { BioButton("Zamień ćwiczenie", onSwap, Modifier.fillMaxWidth(), kind = BioButtonKind.OUTLINED) }
+            if (onFinish != null) item { BioButton("Zakończ trening", onFinish, Modifier.fillMaxWidth(), kind = BioButtonKind.GHOST) }
+        }
+        BioBottomActionBar(solid = true) {
+            if (message != null) Text(message, Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodySmall)
+            BioButton("Zapisz serię $number", onSave, Modifier.fillMaxWidth().testTag("set_save"), enabled = canSave, icon = Icons.Outlined.Check)
+        }
+    }
+}
+
+@Composable
+internal fun ActiveSetEditor(weight: String, reps: String, rir: String, step: Float, onWeight: (String) -> Unit,
+                            onReps: (String) -> Unit, onRir: (String) -> Unit, onReset: (() -> Unit)?) {
+    val kg = weight.replace(',', '.').toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f }
+    SetStepper("Obciążenie (kg)", weight, onWeight, setKg(step), KeyboardType.Decimal,
+        minus = kg?.takeIf { it > 0 }?.let { { onWeight(setKg((it - step).coerceAtLeast(0f))) } },
+        plus = { onWeight(setKg((kg ?: 0f) + step)) })
+    val count = reps.toIntOrNull() ?: 0
+    SetStepper("Powtórzenia", reps, onReps, "1", KeyboardType.Number,
+        minus = if (count > 1) ({ onReps((count - 1).coerceAtMost(200).toString()) }) else null,
+        plus = if (count < 200) ({ onReps((count + 1).coerceAtLeast(1).toString()) }) else null)
+    val reserve = rir.toIntOrNull()
+    Text("Zapas powtórzeń (RIR) · RPE ${reserve?.takeIf { it in 0..10 }?.let { 10 - it } ?: "—"}", style = MaterialTheme.typography.labelMedium)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (r in 0..3) {
+            val selected = reserve == r || (r == 3 && reserve != null && reserve > 3)
+            BioChip(if (r == 3) "3+" else "$r", { onRir(r.toString()) }, Modifier.weight(1f),
+                tone = if (selected) BioTone.OK else BioTone.NEUTRAL)
+        }
+    }
+    if (reserve !in 0..2) SetStepper("Dokładny RIR", rir, onRir, "1", KeyboardType.Number,
+        minus = reserve?.takeIf { it > 0 }?.let { { onRir((it - 1).toString()) } },
+        plus = if ((reserve ?: 0) < 10) ({ onRir(((reserve ?: 0) + 1).toString()) }) else null)
+    if (onReset != null) BioButton("Użyj zalecenia", onReset, kind = BioButtonKind.GHOST)
+}
+
+@Composable
+private fun SetStepper(label: String, value: String, onChange: (String) -> Unit, step: String, keyboard: KeyboardType,
+                       minus: (() -> Unit)?, plus: (() -> Unit)?) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        BioButton("−$step", { minus?.invoke() }, height = 56.dp, kind = BioButtonKind.OUTLINED, enabled = minus != null, contentDescription = "Zmniejsz: $label")
+        OutlinedTextField(value, onChange, Modifier.weight(1f), singleLine = true, label = { Text(label) },
+            textStyle = MaterialTheme.typography.titleLarge.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center),
+            keyboardOptions = KeyboardOptions(keyboardType = keyboard))
+        BioButton("+$step", { plus?.invoke() }, height = 56.dp, kind = BioButtonKind.OUTLINED, enabled = plus != null, contentDescription = "Zwiększ: $label")
+    }
+}
+
+@Composable
+internal fun SetRestCard(target: Int, elapsed: Int, started: Boolean, suggested: IntRange, onExtend: () -> Unit, onSkip: () -> Unit) {
+    val remaining = (target - elapsed).coerceAtLeast(0)
+    BioCard {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(76.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(progress = { if (started && target > 0) remaining.toFloat() / target else 0f },
+                    modifier = Modifier.fillMaxSize(), color = BioTokens.Accent, trackColor = BioTokens.Outline)
+                Text(if (started) clockText(remaining.toLong()) else "—", style = MaterialTheme.typography.titleMedium)
+            }
+            Column {
+                Text("Odpoczynek", style = MaterialTheme.typography.titleMedium)
+                Text(when {
+                    !started -> if (suggested.first == suggested.last) "Po zapisie serii · ${suggested.first} s"
+                        else "Po zapisie serii · ${suggested.first}–${suggested.last} s"
+                    target == 0 -> "Pominięto przerwę"
+                    remaining == 0 -> "Przerwa zakończona"
+                    else -> "Cel: ${clockText(target.toLong())}"
+                }, style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
+            }
+        }
+        if (started) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BioButton("+30 s", onExtend, kind = BioButtonKind.OUTLINED)
+            BioButton("Pomiń", onSkip, kind = BioButtonKind.GHOST, enabled = remaining > 0)
+        }
+    }
+}
+
+@Composable
+internal fun ActiveSetHeart(hr: HeartRateSnapshot, bpm: Int?, age: Long?, gate: Int, resting: Int,
+                            peak: Int?, drop: Int?, advice: String, correction: Float?, onCorrection: (Float) -> Unit) {
+    BioCard {
+        BioSectionLabel("Trener live")
+        Text(when {
+            bpm == null && age != null -> "! Pomiar nieaktualny · ${age} s temu"
+            bpm == null -> "Brak sygnału H9 · ${hr.statusNote}"
+            bpm > gate -> "Odpoczynek · $bpm BPM (próg $gate BPM)"
+            else -> "Tętno poniżej lub na progu przerwy · $bpm BPM"
+        }, style = MaterialTheme.typography.titleSmall)
+        Text("Spoczynkowe: $resting BPM · HRV: ${if (bpm != null) hr.rmssdMs?.let { "${fmt(it)} ms" } ?: "—" else "—"}",
+            style = MaterialTheme.typography.bodySmall)
+        Text("Szczyt: ${peak?.let { "$it BPM" } ?: "—"} · Spadek HRR60: ${drop?.let { "$it BPM" } ?: "—"}", style = MaterialTheme.typography.bodySmall)
+        Text(advice, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
+        if (correction != null) BioButton("Zastosuj korektę: ${setKg(correction)} kg", { onCorrection(correction) }, kind = BioButtonKind.OUTLINED)
+    }
+}

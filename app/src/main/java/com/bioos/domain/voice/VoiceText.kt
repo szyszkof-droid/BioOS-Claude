@@ -74,6 +74,15 @@ object Wav {
         out.write(pcm)
         return out.toByteArray()
     }
+
+    /** Odczyt pliku zapisanego przez [encode] (nagłówek 44 B, PCM 16-bit mono); null = uszkodzony/obcy plik. */
+    fun decode(bytes: ByteArray): AudioClip? {
+        if (bytes.size < 46 || String(bytes, 0, 4) != "RIFF" || String(bytes, 8, 4) != "WAVE") return null
+        val rate = (bytes[24].toInt() and 0xFF) or ((bytes[25].toInt() and 0xFF) shl 8) or ((bytes[26].toInt() and 0xFF) shl 16) or ((bytes[27].toInt() and 0xFF) shl 24)
+        if (rate !in 8_000..48_000) return null
+        val pcm = bytes.copyOfRange(44, bytes.size - (bytes.size - 44) % 2)
+        return AudioClip(pcm, rate)
+    }
 }
 
 /** Podpowiedź słownikowa dla rozpoznawania mowy: polskie nazwy produktów (z bazy użytkownika), bez duplikatów, w limicie długości. */

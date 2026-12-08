@@ -109,4 +109,17 @@ class ProductPickerControllerTest {
         val created = ProductData(77, "Mój twaróg", null, null, emptyList(), Nutrients100(110.0, 17.0, 3.0, 3.0), ProductSource.OWN, true)
         assertEquals(created, c.pickCreated(created)); assertFalse(c.state.value.open)
     }
+
+    @Test fun `kolejnosc wynikow wg uzycia i gwiazdka przy Moim domyslnym - tylko oznaczenie, nic nie wybrane`() = runBlocking {
+        val a = Kit.product(1, "Mleko 2%", n = Kit.rice); val b = Kit.product(2, "Mleko 3,2%", n = Kit.rice); val cc = Kit.product(3, "Mleko 1,5%", n = Kit.rice)
+        val cat = object : Kit.FakeCatalog(mutableListOf(a, b, cc)) {
+            override suspend fun orderByUsage(candidates: List<ProductData>, phrase: String) = candidates.sortedBy { if (it.id == 2L) 0 else 1 }
+            override fun defaultRefFor(phrase: String) = com.bioos.domain.ingredients.ProductRefs.of(b)
+        }
+        val c = ProductPickerController(cat, CoroutineScope(Dispatchers.Unconfined))
+        c.open("mleko"); c.setQuery("mleko"); c.runSearch("mleko")
+        val hits = c.state.value.hits
+        assertEquals("Mleko 3,2%", hits.first().product.name); assertTrue(hits.first().isDefault); assertEquals(1, hits.count { it.isDefault })
+        assertEquals("nic nie wybrane po cichu", 3, cat.all().size); assertTrue(c.state.value.open)
+    }
 }

@@ -336,6 +336,43 @@ object MigrationSql {
      * 32→33: pełny USDA SR Legacy jako tabela referencyjna `usda_food` (kategoria, flaga ukrycia `hidden`, opis, oryginalny wiersz assetu). Tylko CREATE: nic w istniejących tabelach się nie zmienia;
      * zawartość wypełnia import w tle przy pierwszym uruchomieniu ([com.bioos.data.products.UsdaCatalogImporter]).
      */
+    /**
+     * 33→34: historia celów i kroków (zbieranie danych pod zakładkę Historia, wstecz nie do odtworzenia): `daily_goal_snapshot` (cel kcal/makro dnia),
+     * `step_history` (kroki dnia, cel, flaga „~”), `goal_result` (wynik celu dnia: w celu / z uwagą / wpadka / brak danych). Tylko CREATE — istniejące tabele i dane nietknięte.
+     * Kopia JSON bazy przed migracją: automatycznie ([DbBackup.exportIfNeeded]). Definicje identyczne z `34.json`.
+     */
+    /**
+     * 34→35: `nutrition_logs.ingredientsJson` (składniki zjedzonej porcji — edycja gramatury i ponowny wybór produktu; NULL dla wpisów sprzed v35 i ręcznych) oraz `day_status`
+     * (dzienne flagi „waga zapisana” i „zapisy kompletne” pod serie; bez UI). ALTER ADD COLUMN bez zmiany istniejących danych; kopia JSON bazy przed migracją: automatycznie ([DbBackup.exportIfNeeded]). Definicje identyczne z `35.json`.
+     */
+    /**
+     * 35→36: lokalny dziennik poprawek (`correction_event`) i licznik zatwierdzeń bez zmian (`correction_counter`). Tylko CREATE — istniejące dane nietknięte; kopia JSON bazy przed migracją: automatycznie
+     * ([DbBackup.exportIfNeeded]). Definicje identyczne z `36.json`.
+     */
+    /**
+     * 36→37: `kitchen_draft.optionsJson` — opcje pozycji „do wyboru” (id produktów i etykiety) zapisane razem ze szkicem, żeby przeżyły restart aplikacji.
+     * ALTER ADD COLUMN z wartością domyślną, istniejące dane nietknięte; kopia JSON bazy przed migracją: automatycznie ([DbBackup.exportIfNeeded]). Definicja identyczna z `37.json`.
+     */
+    val V36_TO_V37: List<String> = listOf(
+        "ALTER TABLE `kitchen_draft` ADD COLUMN `optionsJson` TEXT NOT NULL DEFAULT ''"
+    )
+
+    val V35_TO_V36: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `correction_event` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `timestampMs` INTEGER NOT NULL, `context` TEXT NOT NULL, `phraseKey` TEXT NOT NULL, `phrase` TEXT NOT NULL, `originalProductId` INTEGER, `originalSource` TEXT, `originalStatus` TEXT NOT NULL, `chosenKind` TEXT NOT NULL, `chosenProductId` INTEGER, `chosenSource` TEXT, `chosenRef` TEXT, `chosenName` TEXT, `risk` TEXT NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS `correction_counter` (`dayKey` TEXT NOT NULL, `confirmedUnchanged` INTEGER NOT NULL, PRIMARY KEY(`dayKey`))"
+    )
+
+    val V34_TO_V35: List<String> = listOf(
+        "ALTER TABLE `nutrition_logs` ADD COLUMN `ingredientsJson` TEXT",
+        "CREATE TABLE IF NOT EXISTS `day_status` (`dayKey` TEXT NOT NULL, `weightLogged` INTEGER NOT NULL, `entriesComplete` INTEGER NOT NULL, `loggedKcal` INTEGER NOT NULL, `updatedAtMs` INTEGER NOT NULL, PRIMARY KEY(`dayKey`))"
+    )
+
+    val V33_TO_V34: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `daily_goal_snapshot` (`dayKey` TEXT NOT NULL, `targetKcal` INTEGER NOT NULL, `proteinG` INTEGER NOT NULL, `fatG` INTEGER NOT NULL, `carbsG` INTEGER NOT NULL, `mode` TEXT NOT NULL, `goal` TEXT NOT NULL, `source` TEXT NOT NULL, `updatedAtMs` INTEGER NOT NULL, PRIMARY KEY(`dayKey`))",
+        "CREATE TABLE IF NOT EXISTS `step_history` (`dayKey` TEXT NOT NULL, `steps` INTEGER NOT NULL, `goal` INTEGER, `approximate` INTEGER NOT NULL, `updatedAtMs` INTEGER NOT NULL, PRIMARY KEY(`dayKey`))",
+        "CREATE TABLE IF NOT EXISTS `goal_result` (`dayKey` TEXT NOT NULL, `goalType` TEXT NOT NULL, `target` REAL, `actual` REAL, `percent` INTEGER, `status` TEXT NOT NULL, `note` TEXT NOT NULL, `updatedAtMs` INTEGER NOT NULL, PRIMARY KEY(`dayKey`, `goalType`))"
+    )
+
     val V32_TO_V33: List<String> = listOf(
         "CREATE TABLE IF NOT EXISTS `usda_food` (`fdcId` INTEGER NOT NULL, `categoryId` INTEGER NOT NULL, `category` TEXT NOT NULL, `hidden` INTEGER NOT NULL, `description` TEXT NOT NULL, `row` TEXT NOT NULL, PRIMARY KEY(`fdcId`))",
         "CREATE INDEX IF NOT EXISTS `index_usda_food_hidden` ON `usda_food` (`hidden`)"

@@ -141,7 +141,8 @@ class RecipeProposalTest {
         w.llm.reply("""{"reply":"Dodaję.","actions":[{"tool":"dodaj_skladnik","args":{"produkt":"płatki owsiane","gramy":80}}],"ignored":[]}""").reply("Dodano płatki.")
         val r = brain.send(id, "dodaję 80 g płatków owsianych i 250 ml mleka")
         assertNull(r.proposal); assertFalse(w.llm.calls.first().first.startsWith(RecipeProposalPrompts.MARKER)); assertTrue(w.llm.calls.first().first.contains("NARZĘDZIA"))
-        assertEquals(listOf(201L), w.repo().draft(id).ingredients.map { it.productId })
+        // niezmiennik listy (decyzja 103): model pominął mleko, więc dodaje je kod — nic z wypowiedzi nie znika
+        assertEquals(listOf(201L, 202L), w.repo().draft(id).ingredients.map { it.productId })
     }
 
     @Test fun `brak liczb odzywczych w tekscie - kalorie i bialko od modelu sa usuwane, ilosci czasy i temperatury zostaja`() = runBlocking {

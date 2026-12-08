@@ -1,16 +1,16 @@
 # Propozycje słownika składników PL/EN -> pozycja USDA SR Legacy. Kolumny (TAB): nazwy polskie (|) ; nazwy angielskie (|) ; słowa kluczowe opisu USDA (spacja; "!słowo" = wykluczone) ; oczekiwana kategoria USDA.
 # To są PROPOZYCJE: skrypt `tools/build_ingredient_dict.py` wybiera pozycję z pliku USDA i sprawdza ją kodem (kategoria, kcal ≈ 4B+4W+9T, nieogólna kategoria). Liczby zawsze z USDA, nigdy stąd.
 # --- nabiał i jajka ---
-mleko|mleko krowie|mleko 3,2%|mleko pełnotłuste	whole milk|milk whole|milk	milk whole 3.25% milkfat	Dairy and Egg Products
-mleko 2%|mleko półtłuste	2% milk|reduced fat milk	milk reduced fat fluid 2% milkfat	Dairy and Egg Products
-mleko chude|mleko 0,5%	skim milk|nonfat milk	milk nonfat fluid	Dairy and Egg Products
+mleko krowie|mleko pełnotłuste	whole milk|milk whole|milk	milk whole 3.25% milkfat	Dairy and Egg Products
+mleko półtłuste	2% milk|reduced fat milk	milk reduced fat fluid 2% milkfat	Dairy and Egg Products
+mleko chude	skim milk|nonfat milk	milk nonfat fluid	Dairy and Egg Products
 mleko w proszku	powdered milk|dry milk|milk powder	milk dry whole	Dairy and Egg Products
 mleko skondensowane niesłodzone|mleko zagęszczone	evaporated milk	milk canned evaporated	Dairy and Egg Products
 mleko skondensowane słodzone	sweetened condensed milk|condensed milk	milk canned condensed sweetened	Dairy and Egg Products
 maślanka	buttermilk	buttermilk fluid cultured lowfat	Dairy and Egg Products
-śmietanka 30%|śmietana kremówka|śmietanka kremówka|śmietanka do ubijania	heavy cream|heavy whipping cream|whipping cream	cream fluid heavy whipping	Dairy and Egg Products
+śmietana kremówka|śmietanka kremówka|śmietanka do ubijania	heavy cream|heavy whipping cream|whipping cream	cream fluid heavy whipping	Dairy and Egg Products
 śmietanka 18%|śmietanka do kawy	light cream|half and half|single cream	cream fluid light coffee	Dairy and Egg Products
-śmietana kwaśna|śmietana 12%	sour cream	cream sour cultured	Dairy and Egg Products
+śmietana kwaśna	sour cream	cream sour cultured	Dairy and Egg Products
 jogurt naturalny|jogurt	plain yogurt|yogurt|natural yogurt	yogurt plain whole milk	Dairy and Egg Products
 ?jogurt grecki	greek yogurt	yogurt greek plain	Dairy and Egg Products
 kefir	kefir	kefir	M:01.084
@@ -20,15 +20,14 @@ masło klarowane	ghee|clarified butter	butter oil anhydrous	Dairy and Egg Produc
 ser żółty|ser gouda|ser edam	gouda cheese|edam cheese|yellow cheese	cheese gouda	Dairy and Egg Products
 ser cheddar	cheddar|cheddar cheese|shredded cheddar cheese	cheese cheddar !imitation	Dairy and Egg Products
 ser mozzarella|mozzarella	mozzarella|mozzarella cheese	cheese mozzarella whole milk	Dairy and Egg Products
-ser parmezan|parmezan	parmesan|parmesan cheese|grated parmesan	cheese parmesan hard	Dairy and Egg Products
+ser parmezan|parmezan|tarty parmezan|parmezan tarty|parmezan starty|starty parmezan	parmesan|parmesan cheese|grated parmesan	cheese parmesan hard	Dairy and Egg Products
 ser feta|feta	feta|feta cheese	cheese feta	Dairy and Egg Products
 ser pleśniowy|gorgonzola	blue cheese|gorgonzola	cheese blue	Dairy and Egg Products
 ser camembert|camembert	camembert	cheese camembert	Dairy and Egg Products
 ser brie|brie	brie	cheese brie	Dairy and Egg Products
 ser ricotta|ricotta	ricotta|ricotta cheese	ricotta	M:01.266
 mascarpone	mascarpone|mascarpone cheese	mascarpone	M:01.263
-serek śmietankowy|serek kremowy|serek twarogowy	cream cheese	cheese cream	Dairy and Egg Products
-?twaróg|twaróg półtłusty|twaróg chudy|ser biały	cottage cheese|farmer cheese|quark	cheese cottage creamed large or small curd	Dairy and Egg Products
+serek śmietankowy|serek do smarowania	cream cheese	cheese cream	Dairy and Egg Products
 jajko|jajka|jajko kurze|jajko całe	egg|eggs|large egg|whole egg|egg whole	egg whole raw fresh	Dairy and Egg Products
 białko jaja|białka jaj|białko jajka	egg white|egg whites	egg white raw fresh	Dairy and Egg Products
 żółtko|żółtka|żółtko jaja	egg yolk|egg yolks	egg yolk raw fresh	Dairy and Egg Products
@@ -37,7 +36,7 @@ jajko na twardo|jajka ugotowane	hard boiled egg|hard-boiled eggs	egg whole cooke
 olej rzepakowy	canola oil|rapeseed oil|vegetable oil	oil canola	Fats and Oils
 olej słonecznikowy	sunflower oil	oil sunflower linoleic	Fats and Oils
 olej kokosowy	coconut oil	oil coconut	Fats and Oils
-olej sezamowy	sesame oil	oil sesame salad or cooking	Fats and Oils
+olej sezamowy	sesame oil|toasted sesame oil|dark sesame oil	oil sesame salad or cooking	Fats and Oils
 olej lniany	flaxseed oil|linseed oil	oil flaxseed	Fats and Oils
 oliwa z oliwek|oliwa|oliwa extra virgin	olive oil|extra virgin olive oil|extra-virgin olive oil|evoo	oil olive salad or cooking	Fats and Oils
 smalec	lard	lard	Fats and Oils
@@ -46,7 +45,7 @@ majonez	mayonnaise|mayo	salad dressing mayonnaise regular	Fats and Oils
 # --- mięso ---
 ?pierś z kurczaka|filet z kurczaka|pierś kurczaka	chicken breast|boneless skinless chicken breast	chicken broilers or fryers breast meat only raw	Poultry Products
 ?pierś z kurczaka|filet z kurczaka|pierś kurczaka	chicken breast|boneless skinless chicken breast	chicken broilers or fryers breast meat and skin raw	Poultry Products
-udko z kurczaka|udo z kurczaka|udka z kurczaka	chicken thigh|chicken thighs|chicken drumstick	chicken broilers or fryers thigh meat only raw	Poultry Products
+udko z kurczaka|udo z kurczaka|udka z kurczaka|udek z kurczaka|udek bez kości i bez skóry|udka bez kości i bez skóry	chicken thigh|chicken thighs|chicken drumstick|boneless skinless chicken thighs	chicken broilers or fryers thigh meat only raw	Poultry Products
 skrzydełka z kurczaka|skrzydełka	chicken wings	chicken broilers or fryers wing meat and skin raw	Poultry Products
 kurczak cały	whole chicken	chicken broilers or fryers meat and skin raw	Poultry Products
 ?kurczak	chicken	chicken broilers or fryers breast meat only raw	Poultry Products
@@ -185,7 +184,7 @@ banan|banany	banana|bananas	bananas raw	Fruits and Fruit Juices
 pomarańcza|pomarańcze	orange|oranges	oranges raw all commercial varieties	Fruits and Fruit Juices
 mandarynka|mandarynki	mandarin|tangerine|clementine	tangerines mandarin oranges raw	Fruits and Fruit Juices
 cytryna|cytryny	lemon|lemons	lemons raw without peel	Fruits and Fruit Juices
-sok z cytryny	lemon juice	lemon juice raw	Fruits and Fruit Juices
+sok z cytryny|sok cytrynowy|świeżo wyciśnięty sok z cytryny|sok wyciśnięty z cytryny|sok z połowy cytryny|sok z ½ cytryny	lemon juice|fresh lemon juice|freshly squeezed lemon juice	lemon juice raw	Fruits and Fruit Juices
 limonka|limonki	lime|limes	limes raw	Fruits and Fruit Juices
 sok z limonki	lime juice	lime juice raw	Fruits and Fruit Juices
 grejpfrut	grapefruit	grapefruit raw pink and red and white all areas	Fruits and Fruit Juices
@@ -218,10 +217,10 @@ rodzynki|rodzynki suszone	raisins	raisins seedless	Fruits and Fruit Juices
 ?żurawina	cranberries|cranberry	cranberries raw	Fruits and Fruit Juices
 żurawina świeża	fresh cranberries	cranberries raw	Fruits and Fruit Juices
 rabarbar	rhubarb	rhubarb raw	Fruits and Fruit Juices
-sok pomarańczowy	orange juice	orange juice raw	Fruits and Fruit Juices
+sok pomarańczowy|sok z pomarańczy|świeżo wyciśnięty sok pomarańczowy|świeżo wyciśnięty sok z pomarańczy	orange juice|fresh orange juice|freshly squeezed orange juice	orange juice raw	Fruits and Fruit Juices
 sok jabłkowy	apple juice	apple juice canned or bottled unsweetened without added ascorbic acid	Fruits and Fruit Juices
 kokos wiórki|wiórki kokosowe	shredded coconut|desiccated coconut|coconut flakes	nuts coconut meat dried sweetened shredded	Nut and Seed Products
-mleko kokosowe|mleczko kokosowe	coconut milk	nuts coconut milk canned liquid expressed from grated meat and water	Nut and Seed Products
+mleko kokosowe|mleczko kokosowe|mleko kokosowe z puszki	coconut milk|canned coconut milk	nuts coconut milk canned liquid expressed from grated meat and water	Nut and Seed Products
 # --- zboża, mąki, makarony ---
 mąka pszenna|mąka|mąka tortowa|mąka krupczatka|mąka wrocławska	flour|wheat flour|all-purpose flour|plain flour|all purpose flour	wheat flour white all-purpose enriched bleached	Cereal Grains and Pasta
 mąka pełnoziarnista|mąka razowa	whole wheat flour|wholemeal flour	wheat flour whole-grain	Cereal Grains and Pasta
@@ -266,7 +265,7 @@ herbatniki	cookies|biscuits	cookies butter commercially prepared enriched	Baked 
 ciasto francuskie	puff pastry	pastry puff	Baked Products
 ciasto drożdżowe	yeast dough	pastry	Baked Products
 # --- rośliny strączkowe ---
-fasola biała sucha|sucha fasola biała	dry white beans|raw white beans	beans white mature seeds raw	Legumes and Legume Products
+fasola biała sucha|sucha fasola biała|fasola piękny jaś|fasola sucha piękny jaś|piękny jaś|fasola jaś sucha	dry white beans|raw white beans	beans white mature seeds raw	Legumes and Legume Products
 fasola biała w puszce|fasola biała z puszki	canned white beans	beans white mature seeds canned	Legumes and Legume Products
 fasola biała ugotowana|fasola biała gotowana|ugotowana fasola biała	cooked white beans|boiled white beans	beans white mature seeds cooked boiled without salt	Legumes and Legume Products
 ?fasola biała|fasola jaś|fasola	white beans|navy beans|cannellini beans|beans	beans white mature seeds raw	Legumes and Legume Products
@@ -351,11 +350,11 @@ chipsy ziemniaczane|chipsy	potato chips|chips	snacks potato chips plain salted	S
 popcorn|prażona kukurydza	popcorn|popped corn	snacks popcorn air-popped	Snacks
 paluszki|precle	pretzels|breadsticks	snacks pretzels hard plain salted	Snacks
 # --- przyprawy, dodatki ---
-sól|sól kuchenna|sól morska|sól jodowana|sól kamienna|sól himalajska	salt|table salt|kosher salt|sea salt|coarse salt|fine salt	salt table	Spices and Herbs
+sól|sól kuchenna|sól morska|sól jodowana|sól kamienna|sól himalajska	salt|table salt|kosher salt|sea salt|coarse salt|fine salt|kosher sea salt|flaky sea salt|coarse sea salt	salt table	Spices and Herbs
 pieprz czarny|pieprz czarny mielony	black pepper|coarse black pepper|freshly ground black pepper	spices pepper black	Spices and Herbs
 pieprz biały	white pepper	spices pepper white	Spices and Herbs
 papryka słodka|papryka słodka mielona|papryka mielona|papryka w proszku	paprika|sweet paprika|smoked paprika	spices paprika	Spices and Herbs
-papryka ostra|chilli w proszku|chili w proszku|papryczka chili mielona|płatki chili|chilli	chili powder|cayenne|cayenne pepper|red pepper flakes|crushed red pepper	spices pepper red or cayenne	Spices and Herbs
+papryka ostra|chilli w proszku|chili w proszku|papryczka chili mielona|płatki chili|płatki czerwonej papryki|płatki czerwonej papryczki|pokruszona czerwona papryka|chilli	chili powder|cayenne|cayenne pepper|red pepper flakes|crushed red pepper	spices pepper red or cayenne	Spices and Herbs
 cynamon|cynamon mielony	cinnamon|ground cinnamon	spices cinnamon ground	Spices and Herbs
 kmin rzymski|kumin|kmin	cumin|ground cumin|cumin seeds	spices cumin seed	Spices and Herbs
 kminek	caraway|caraway seeds	spices caraway seed	Spices and Herbs
@@ -371,7 +370,7 @@ ziele angielskie	allspice|ground allspice|whole allspice	spices allspice ground	
 goździki|goździk	cloves|ground cloves|whole cloves	spices cloves ground	Spices and Herbs
 gałka muszkatołowa	nutmeg|ground nutmeg	spices nutmeg ground	Spices and Herbs
 kardamon	cardamom	spices cardamom	Spices and Herbs
-imbir mielony|imbir w proszku	ground ginger|dried ginger	spices ginger ground	Spices and Herbs
+imbir mielony|imbir w proszku|zmielony imbir|imbir zmielony|zmielony imbir w proszku	ground ginger|dried ginger	spices ginger ground	Spices and Herbs
 czosnek granulowany|czosnek w proszku|granulowany czosnek	garlic powder|granulated garlic	spices garlic powder	Spices and Herbs
 cebula w proszku|cebula granulowana	onion powder|granulated onion	spices onion powder	Spices and Herbs
 szafran	saffron	spices saffron	Spices and Herbs
@@ -382,7 +381,9 @@ proszek do pieczenia	baking powder	leavening agents baking powder double-acting 
 soda oczyszczona|soda	baking soda|bicarbonate of soda	leavening agents baking soda	Baked Products
 drożdże świeże|drożdże prasowane	fresh yeast|compressed yeast	leavening agents yeast baker's compressed	Baked Products
 drożdże suszone|drożdże instant|drożdże suche	active dry yeast|dry yeast|instant yeast	leavening agents yeast baker's active dry	Baked Products
-ocet|ocet spirytusowy|ocet jabłkowy|ocet winny	vinegar|white vinegar|apple cider vinegar|wine vinegar|red wine vinegar	vinegar distilled	Spices and Herbs
+ocet|ocet spirytusowy|ocet winny	vinegar|white vinegar|wine vinegar	vinegar distilled	Spices and Herbs
+ocet jabłkowy|jabłkowy ocet	apple cider vinegar|cider vinegar	-	U:173469
+ocet z czerwonego wina|czerwony ocet winny	red wine vinegar	-	U:172240
 ocet balsamiczny	balsamic vinegar	vinegar balsamic	Spices and Herbs
 ketchup|keczup	ketchup|catsup|tomato ketchup	catsup	Vegetables and Vegetable Products
 sos sojowy jasny	light soy sauce	soy sauce made from soy and wheat shoyu	Legumes and Legume Products
@@ -398,18 +399,17 @@ kostka rosołowa|kostka bulionowa	bouillon cube|stock cube	soup chicken broth cu
 woda|woda mineralna|woda kranowa	water|cold water|warm water|hot water|boiling water	beverages water tap drinking	Beverages
 kawa|kawa czarna|kawa parzona|kawa rozpuszczalna	coffee|brewed coffee|black coffee|instant coffee	beverages coffee brewed prepared with tap water	Beverages
 herbata|herbata czarna|herbata zielona	tea|black tea|green tea	beverages tea black brewed prepared with tap water	Beverages
-wino białe|wino czerwone|wino	wine|white wine|red wine|dry white wine|dry red wine	alcoholic beverage wine table red	Beverages
+wino białe|białe wino|wino białe wytrawne|białe wino wytrawne|wino wytrawne białe	white wine|dry white wine|white table wine	-	U:174837
+wino czerwone|czerwone wino|wino czerwone wytrawne|czerwone wino wytrawne|wino wytrawne czerwone	red wine|dry red wine|red table wine	-	U:173190
+?wino	wine	-	U:174837
+?wino	wine	-	U:173190
 piwo	beer|lager	alcoholic beverage beer regular all	Beverages
 wódka|rum|whisky|koniak|brandy	vodka|rum|whiskey|cognac|brandy	alcoholic beverage distilled all 80 proof	Beverages
 cola|napój gazowany	cola|soda|soft drink	carbonated beverage cola	Beverages
 mleko migdałowe|napój migdałowy	almond milk	beverages almond milk unsweetened shelf stable	Beverages
-śmietana 18%	sour cream 18%|cream 18%	cream	M:01.087	tłuszcz 18% (Lettrømme 18%)
-śmietana 36%|śmietanka 36%|śmietana 37%|śmietanka 37%	whipping cream 37%|cream 37%	cream	M:01.015	tłuszcz 37% (kremfløte; polska śmietana 36% ma o 1 punkt mniej)
+śmietana 37%|śmietanka 37%	whipping cream 37%|cream 37%	cream	M:01.015	tłuszcz 37% (kremfløte; polska śmietana 36% ma o 1 punkt mniej)
 ?jogurt grecki	greek yogurt	greek	M:01.334	jogurt typu greckiego 2% tłuszczu
 ?jogurt grecki	greek yogurt	greek	M:01.335	jogurt typu greckiego 10% tłuszczu
-?twaróg|twaróg półtłusty|twaróg chudy|ser biały	curd cheese|farmer cheese|quark	quark	M:01.036	inny produkt: kvarg 1% tłuszczu (nie polski twaróg)
-?twaróg|twaróg półtłusty|twaróg chudy|ser biały	curd cheese|farmer cheese|quark	quark	M:01.226	inny produkt: kvarg 7% tłuszczu (nie polski twaróg)
-?twaróg|twaróg półtłusty|twaróg chudy|ser biały	curd cheese|farmer cheese|quark	cottage	M:01.028	inny produkt: cottage cheese (ziarnisty serek)
 skrobia ziemniaczana|mąka ziemniaczana	potato starch	starch	M:05.020
 mąka orkiszowa	spelt flour	spelt	M:05.495
 kasza gryczana|kasza gryczana niepalona	raw buckwheat groats	buckwheat	M:05.231
@@ -417,7 +417,7 @@ kasza gryczana|kasza gryczana niepalona	raw buckwheat groats	buckwheat	M:05.231
 olej roślinny|olej jadalny	vegetable oil|cooking oil|oil	-	C:17001
 goździki mielone|mielone goździki	ground cloves	-	M:06.162
 masło roztopione|roztopione masło	melted butter	-	U:173410
-puree z dyni|przecier z dyni	pumpkin puree|canned pumpkin	-	U:168450
+puree z dyni|przecier z dyni	pumpkin puree|canned pumpkin|canned pumpkin puree	-	U:168450
 dynia pieczona|upieczona dynia|dynia upieczona	roasted pumpkin|baked pumpkin	-	C:20332
 ogórek szklarniowy|ogórki szklarniowe	greenhouse cucumber|english cucumber	-	U:168409
 brokuły mrożone|mrożone brokuły|mrożony brokuł	frozen broccoli	-	U:169968
@@ -457,3 +457,14 @@ pieprz|pieprz mielony|pieprz zmielony	pepper|ground pepper|ground black pepper	-
 ?olej	oil	-	U:172336
 ?olej	oil	-	U:171025
 ?olej	oil	-	U:171413
+# --- partia 9 (2026-11-24): luki zbioru 4 (po pomiarze zbiór ROZWOJOWY); pozycje wskazane wprost; bez sensownego odpowiednika (Italian seasoning, rice vinegar, whole buttermilk) zostają NIEZNANE
+kiełbasa włoska|włoska kiełbasa|włoska kiełbasa wieprzowa	italian sausage|mild italian sausage|ground italian sausage|ground mild italian sausage	-	U:171631
+przyprawa do tacos|przyprawa taco|mieszanka taco	taco seasoning|taco seasoning mix	-	U:172243
+ser monterey jack|monterey jack	monterey jack|monterey jack cheese	-	U:170844
+gotowy spód do ciasta|spód do ciasta|spód do tarty	pie shell|pie crust|unbaked pie shell|deep dish pie shell|unbaked deep dish pie shell|unbaked deep-dish pie shell	-	U:167523
+bita śmietana|śmietana w sprayu|śmietana ubita	whipped cream|whipped topping|whipped cream topping	-	U:170860
+gałka muszkatołowa|mielona gałka muszkatołowa|gałka muszkatołowa mielona|zmielona gałka muszkatołowa	nutmeg|ground nutmeg	-	U:171326
+tortellini z serem|świeże tortellini z serem	cheese tortellini|refrigerated cheese tortellini|fresh cheese tortellini	-	M:05.327
+?tortellini	tortellini	-	M:05.325
+?tortellini	tortellini	-	M:05.326
+?tortellini	tortellini	-	M:05.327

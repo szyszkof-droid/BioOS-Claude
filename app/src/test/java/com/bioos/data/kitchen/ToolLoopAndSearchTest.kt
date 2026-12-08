@@ -81,12 +81,21 @@ class ToolLoopAndSearchTest {
         assertTrue(w.store.let { true })
     }
 
-    @Test fun `gdy dodano - koncowa odpowiedz jest pokazana, a reply z fazy 1 nie`() = runBlocking {
+    @Test fun `gdy dodano jednoznacznie - koncowa odpowiedz sklada KOD (bezosobowo, z wartosciami z bazy), bez drugiego wywolania modelu`() = runBlocking {
         val w = World(); val brain = w.brain(); val id = w.conversation()
-        w.llm.reply(json(add("ryż", 100))); w.llm.reply("Ryż jest w szkicu.")
+        w.llm.reply(json(add("ryż", 100)))
         val r = brain.send(id, "100 g ryżu")
-        assertTrue(r.assistantText, r.assistantText.startsWith("Ryż jest w szkicu."))
+        assertTrue(r.assistantText, r.assistantText.startsWith("Dodano do szkicu: Ryż."))
+        assertTrue(r.assistantText, "100 g — 360 kcal, B 7 g, T 1 g, W 80 g" in r.assistantText)
         assertFalse("Dodaję wszystko" in r.assistantText)
+        assertEquals("jedno wywołanie modelu", 1, r.rawResponses.size)
+    }
+
+    @Test fun `przy watpliwosciach koncowa odpowiedz nadal od modelu (druga faza)`() = runBlocking {
+        val w = World(); val brain = w.brain(); val id = w.conversation()
+        w.llm.reply(json(act("dodaj_skladnik", "{\"produkt\":\"ryż\"}"))); w.llm.reply("Ryż jest w szkicu, brakuje ilości.")
+        val r = brain.send(id, "ryż")
+        assertTrue(r.assistantText, r.assistantText.startsWith("Ryż jest w szkicu, brakuje ilości."))
         assertEquals(2, r.rawResponses.size)
     }
 
@@ -106,8 +115,8 @@ class ToolLoopAndSearchTest {
 
     @Test fun `koncowa odpowiedz przechodzi przez NumberGuard`() = runBlocking {
         val w = World(); val brain = w.brain(); val id = w.conversation()
-        w.llm.reply(json(add("ryż", 100))); w.llm.reply("Ryż w szkicu. To około 450 kcal.")
-        val r = brain.send(id, "100 g ryżu")
+        w.llm.reply(json(act("dodaj_skladnik", "{\"produkt\":\"ryż\"}"))); w.llm.reply("Ryż w szkicu. To około 450 kcal.")   // niejednoznaczny wynik → model
+        val r = brain.send(id, "ryż")
         assertFalse("450" in r.assistantText); assertEquals(1, r.numbersRemoved)
     }
 

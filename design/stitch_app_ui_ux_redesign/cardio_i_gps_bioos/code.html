@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="pl"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_tab" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{width:100vw;margin:0;padding:0;background-color:#10141a;}body{overscroll-behavior:none;font-family:'Inter',sans-serif;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{colors:{"primary-container":"#3fd2a9","surface-container-low":"#181c22","surface-tint":"#4eddb3","on-tertiary-container":"#654600","on-primary":"#00382a","surface-variant":"#31353c","on-primary-fixed-variant":"#00513e","tertiary-container":"#edb245","on-surface-variant":"#bbcac2","on-tertiary":"#422c00","secondary-container":"#03569c","on-background":"#dfe2eb","secondary-fixed-dim":"#a5c8ff","on-primary-fixed":"#002117","error-container":"#93000a","on-primary-container":"#005642","surface-container-lowest":"#0a0e14","inverse-on-surface":"#2d3137","inverse-surface":"#dfe2eb","tertiary":"#ffd185","outline":"#86948d","error":"#ffb4ab","tertiary-fixed":"#ffdeab","inverse-primary":"#006c53","on-error":"#690005","surface-container-highest":"#31353c","on-secondary":"#00315e","background":"#10141a","primary":"#62efc4","secondary-fixed":"#d4e3ff","on-tertiary-fixed-variant":"#5f4100","surface":"#10141a","on-surface":"#dfe2eb","surface-dim":"#10141a","outline-variant":"#3c4a44","surface-container":"#1c2026","on-secondary-fixed-variant":"#004785","tertiary-fixed-dim":"#f9bc4e","on-secondary-fixed":"#001c3a","surface-bright":"#353940","primary-fixed":"#6ffacf","on-error-container":"#ffdad6","secondary":"#a5c8ff","surface-container-high":"#262a31","on-secondary-container":"#aaccff","primary-fixed-dim":"#4eddb3","on-tertiary-fixed":"#271900"},borderRadius:{DEFAULT:"0.25rem",lg:"0.5rem",xl:"0.75rem",full:"9999px"},spacing:{"space-lg":"1rem","space-sm":"0.5rem","space-md":"0.75rem",margin:"1.25rem",gutter:"0.75rem","space-xl":"1.25rem","space-xs":"0.25rem"},fontFamily:{"body-md":["Inter"],"metric-md":["Inter"],"headline-lg-mobile":["Inter"],"metric-lg":["Inter"],"label-md":["Inter"],"headline-md":["Inter"],"headline-lg":["Inter"],"body-lg":["Inter"],"label-lg":["Inter"],"label-sm":["Inter"],"headline-sm":["Inter"],"metric-display":["Inter"]},fontSize:{"body-md":["13px",{lineHeight:"18px",letterSpacing:"0em",fontWeight:"400"}],"metric-md":["20px",{lineHeight:"24px",letterSpacing:"-0.01em",fontWeight:"600"}],"headline-lg-mobile":["26px",{lineHeight:"32px",letterSpacing:"-0.02em",fontWeight:"700"}],"metric-lg":["28px",{lineHeight:"32px",letterSpacing:"-0.02em",fontWeight:"700"}],"label-md":["12px",{lineHeight:"16px",letterSpacing:"0.02em",fontWeight:"500"}],"headline-md":["20px",{lineHeight:"26px",letterSpacing:"-0.01em",fontWeight:"600"}],"headline-lg":["32px",{lineHeight:"38px",letterSpacing:"-0.02em",fontWeight:"700"}],"body-lg":["15px",{lineHeight:"22px",letterSpacing:"0em",fontWeight:"400"}],"label-lg":["14px",{lineHeight:"18px",letterSpacing:"0.01em",fontWeight:"600"}],"label-sm":["10px",{lineHeight:"12px",letterSpacing:"0.04em",fontWeight:"600"}],"headline-sm":["16px",{lineHeight:"22px",letterSpacing:"0em",fontWeight:"600"}],"metric-display":["40px",{lineHeight:"44px",letterSpacing:"-0.03em",fontWeight:"700"}]}}}};</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head><body class="bg-surface text-on-surface min-h-screen flex flex-col antialiased selection:bg-primary selection:text-on-primary"><header class="fixed top-0 inset-x-0 z-50 bg-surface/85 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.4)] pt-safe"><div class="h-16 px-margin flex items-center justify-between"><div class="flex flex-col justify-center"><div class="flex items-center gap-space-sm"><span class="font-headline-sm text-headline-sm font-bold tracking-tight text-primary">BioOS</span><span class="px-1.5 py-0.5 rounded-full bg-surface-container font-label-sm text-label-sm text-on-surface-variant font-semibold uppercase tracking-wider">v2.4</span></div><span class="font-label-md text-label-md text-on-surface-variant">Trening</span></div><div class="flex items-center gap-space-xs"><a aria-label="Ustawienia" class="w-11 h-11 flex items-center justify-center rounded-full text-on-surface-variant hover:text-on-surface active:bg-surface-container transition-colors" data-path="ustawienia" href="#"><span class="material-symbols-outlined text-[22px]">settings</span></a><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex flex-col relative w-full pt-16 pb-24 bg-surface min-h-screen px-margin"><div class="flex flex-col w-full gap-gutter">
+<!-- Segmented Control (BioSegmentedTabs): Siła vs Cardio i GPS -->
+<div class="w-full bg-surface-container-low p-1 rounded-xl flex items-center gap-1 shadow-sm">
+<button class="flex-1 py-3 px-3 rounded-lg text-center font-label-lg text-label-lg text-on-surface-variant hover:text-on-surface transition-all flex items-center justify-center gap-2" type="button">
+<span class="material-symbols-outlined text-[18px]">fitness_center</span>
+<span>Siła</span>
+</button>
+<button class="flex-1 py-3 px-3 rounded-lg text-center font-label-lg text-label-lg bg-surface-container-high text-primary font-semibold shadow-sm flex items-center justify-center gap-2" type="button">
+<span class="material-symbols-outlined text-[18px]">directions_run</span>
+<span>Cardio i GPS</span>
+</button>
+</div>
+<!-- Karta telemetrii i podsumowania dobowego (BioCard) -->
+<div class="w-full bg-surface-container-low rounded-xl p-space-lg flex flex-col gap-space-md shadow-sm">
+<!-- Wiersz 1: Kroki i Dystans GPS -->
+<div class="flex items-start justify-between">
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Kroki dziś (aktywność)</span>
+<div class="flex items-baseline gap-1.5 mt-0.5">
+<span class="font-headline-md text-headline-md font-bold text-on-surface font-[tabular-nums]">1 811</span>
+<span class="font-body-md text-body-md text-on-surface-variant">(~1,38 km)</span>
+</div>
+</div>
+<div class="flex flex-col items-end">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Trasa GPS bieżąca</span>
+<div class="flex items-baseline gap-1 mt-0.5">
+<span class="font-headline-md text-headline-md font-bold text-on-surface font-[tabular-nums]">0,00</span>
+<span class="font-label-md text-label-md text-on-surface-variant">km</span>
+</div>
+</div>
+</div>
+<!-- Separator wizualny tłem -->
+<div class="h-[1px] w-full bg-surface-container-high"></div>
+<!-- Wiersz 2: Tętno Polar H9 + Prędkość -->
+<div class="grid grid-cols-2 gap-space-sm items-center">
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Tętno bieżące</span>
+<div class="flex items-center gap-2 mt-0.5">
+<span class="font-headline-md text-headline-md font-bold text-on-surface-variant font-[tabular-nums]">Brak</span>
+<span class="px-2 py-0.5 rounded-full bg-tertiary-container/20 text-tertiary font-label-sm text-label-sm font-semibold flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">bluetooth_searching</span>
+            Rozłączony
+          </span>
+</div>
+</div>
+<div class="flex flex-col items-end">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Prędkość chwilowa</span>
+<div class="flex items-baseline gap-1 mt-0.5">
+<span class="font-headline-md text-headline-md font-bold text-on-surface font-[tabular-nums]">0,0</span>
+<span class="font-label-md text-label-md text-on-surface-variant">km/h</span>
+</div>
+</div>
+</div>
+<!-- Alert / Stan sensora Polar H9 -->
+<div class="w-full rounded-lg bg-surface-container px-space-md py-2 flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-tertiary text-[18px]">warning</span>
+<span class="font-body-md text-body-md text-tertiary">Brak aktualnego sygnału z paska Polar H9</span>
+</div>
+<!-- Wiersz 3: Docelowe tętno Strefy 2 (Karvonen) -->
+<div class="w-full rounded-lg bg-surface-container p-space-md flex flex-col gap-1">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-1.5">
+<span class="w-2.5 h-2.5 rounded-full bg-secondary"></span>
+<span class="font-label-lg text-label-lg font-semibold text-secondary">Cel Strefy 2: 123–137 BPM</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant font-medium">Strefa tlenowa</span>
+</div>
+<div class="flex items-center justify-between text-on-surface-variant">
+<span class="font-label-md text-label-md">Formuła Karvonena wg RHR: 123–137 BPM</span>
+<span class="font-label-sm text-label-sm text-primary font-semibold">60–70% HRR</span>
+</div>
+</div>
+</div>
+<!-- Pasek sterowania sesją GPS -->
+<div class="w-full flex flex-col gap-space-xs">
+<div class="w-full flex items-center gap-gutter">
+<!-- Przycisk Start GPS (Główna akcja kciuka) -->
+<button class="flex-1 h-14 bg-primary text-on-primary rounded-xl font-label-lg text-label-lg font-bold flex items-center justify-center gap-2 active:bg-primary-container transition-transform active:scale-[0.98] shadow-md" id="btn-start-gps" type="button">
+<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+<span>Start GPS</span>
+</button>
+<!-- Przełącznik centrowania / śledzenia -->
+<button class="h-14 px-5 bg-surface-container-high rounded-xl text-on-surface font-label-md text-label-md font-semibold flex items-center justify-center gap-2 hover:bg-surface-bright active:scale-[0.98] transition-all" id="btn-toggle-track" type="button">
+<span class="material-symbols-outlined text-primary text-[20px]" id="icon-tracking">my_location</span>
+<span id="label-tracking">Śledź: WŁ</span>
+</button>
+</div>
+<!-- Informacja systemowa o usłudze pierwszoplanowej -->
+<div class="flex items-center justify-center gap-1.5 py-1">
+<span class="material-symbols-outlined text-[14px] text-on-surface-variant">lock_clock</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant text-center">Sesja GPS działa w tle jako usługa pierwszoplanowa z powiadomieniem powrotu</span>
+</div>
+</div>
+<!-- Przycisk historii sesji -->
+<button class="w-full h-12 bg-surface-container-low rounded-xl px-space-lg flex items-center justify-between text-on-surface font-label-lg text-label-lg font-semibold active:bg-surface-container transition-colors shadow-sm" id="btn-history-drawer" type="button">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-primary text-[20px]">history</span>
+<span>Ostatnie sesje (2)</span>
+</div>
+<div class="flex items-center gap-1 text-on-surface-variant">
+<span class="font-label-md text-label-md">Przeglądaj</span>
+<span class="material-symbols-outlined text-[18px]">chevron_right</span>
+</div>
+</button>
+<!-- Moduł mapy (OpenStreetMap / osmdroid stylizowany w ciemnym motywie) -->
+<div class="w-full relative rounded-xl overflow-hidden bg-surface-container-lowest shadow-md flex flex-col h-[380px]">
+<!-- Wizualna warstwa wektorowa mapy ze śladem trasy tętna -->
+<div class="absolute inset-0 w-full h-full bg-[#10151c] overflow-hidden">
+<!-- Siatka / Ulice (wektorowa stylizacja OSM w dark mode) -->
+<svg class="absolute inset-0 w-full h-full text-surface-container-high/40" preserveaspectratio="none" viewbox="0 0 400 400" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<pattern height="80" id="street-grid" patternunits="userSpaceOnUse" width="80">
+<path d="M 80 0 L 0 0 0 80" fill="none" stroke="currentColor" stroke-width="1.5"></path>
+<path d="M 40 0 L 40 80 M 0 40 L 80 40" fill="none" stroke="currentColor" stroke-dasharray="2,2" stroke-width="0.75"></path>
+</pattern>
+</defs>
+<rect fill="url(#street-grid)" height="100%" width="100%"></rect>
+<!-- Główna arteria miejska (Marszałkowska / Aleje) -->
+<path d="M 90 -20 L 150 420" fill="none" stroke="#262c36" stroke-width="14"></path>
+<path d="M -20 180 L 420 140" fill="none" stroke="#262c36" stroke-width="12"></path>
+<path d="M 280 -20 L 320 420" fill="none" stroke="#1f252f" stroke-width="8"></path>
+<!-- Wyrenderowana zarejestrowana trasa treningu z segmentami stref tętna -->
+<!-- Segment 1: Rozgrzewka (Strefa 1 / Błękit Data) -->
+<path d="M 120 340 L 126 270 L 138 230" fill="none" stroke="#a5c8ff" stroke-linecap="round" stroke-linejoin="round" stroke-width="5"></path>
+<!-- Segment 2: Strefa 2 (Docelowa - Zielony akcent BioOS) -->
+<path d="M 138 230 L 142 165 L 180 155 L 230 150 L 250 110" fill="none" stroke="#3fd2a9" stroke-linecap="round" stroke-linejoin="round" stroke-width="5"></path>
+<!-- Segment 3: Przyspieszenie (Strefa 3 / Żółty) -->
+<path d="M 250 110 L 270 80 L 295 72" fill="none" stroke="#ffd185" stroke-linecap="round" stroke-linejoin="round" stroke-width="5"></path>
+</svg>
+<!-- Znacznik bieżącej lokalizacji użytkownika -->
+<div class="absolute top-[72px] left-[295px] -translate-x-1/2 -translate-y-1/2 flex items-center justify-center">
+<span class="absolute w-8 h-8 rounded-full bg-primary/20 animate-ping"></span>
+<span class="w-4 h-4 rounded-full bg-primary ring-4 ring-on-primary"></span>
+</div>
+<!-- Etykiety punktów orientacyjnych na mapie -->
+<div class="absolute top-4 left-4 bg-surface-container-high/90 backdrop-blur-sm rounded-lg px-2.5 py-1 text-on-surface-variant font-label-sm text-label-sm">
+        Warszawa Śródmieście
+      </div>
+</div>
+<!-- Pigułka stanu dokładności GPS (Góra / Lewa) -->
+<div class="absolute top-3 right-3 z-10">
+<div class="h-7 px-2.5 rounded-full bg-surface-container/90 backdrop-blur-md flex items-center gap-1.5 shadow-sm">
+<span class="w-2 h-2 rounded-full bg-primary"></span>
+<span class="font-label-sm text-label-sm font-semibold text-on-surface font-[tabular-nums]">GPS: ±3 m · Dokładny</span>
+</div>
+</div>
+<!-- Dolna legenda stref tętna na mapie -->
+<div class="absolute bottom-3 left-3 z-10">
+<div class="px-2.5 py-1.5 rounded-lg bg-surface-container-low/90 backdrop-blur-md flex items-center gap-3">
+<div class="flex items-center gap-1">
+<span class="w-2 h-2 rounded-full bg-[#a5c8ff]"></span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Strefa 1</span>
+</div>
+<div class="flex items-center gap-1">
+<span class="w-2 h-2 rounded-full bg-primary"></span>
+<span class="font-label-sm text-label-sm text-primary font-semibold">Strefa 2 (Cel)</span>
+</div>
+<div class="flex items-center gap-1">
+<span class="w-2 h-2 rounded-full bg-tertiary"></span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Strefa 3</span>
+</div>
+</div>
+</div>
+<!-- Kontrolki nawigacyjne kciuka po prawej stronie (Zoom + Centrowanie, min 48px targety) -->
+<div class="absolute bottom-3 right-3 z-10 flex flex-col gap-2">
+<!-- Przycisk powrotu do pozycji GPS -->
+<button aria-label="Wycentruj na pozycji GPS" class="w-12 h-12 rounded-full bg-surface-container-high text-on-surface flex items-center justify-center active:bg-surface-bright shadow-lg transition-transform active:scale-95" type="button">
+<span class="material-symbols-outlined text-[22px]">gps_fixed</span>
+</button>
+<!-- Zoom In -->
+<button aria-label="Przybliż mapę" class="w-12 h-12 rounded-full bg-surface-container-high text-on-surface flex items-center justify-center active:bg-surface-bright shadow-lg transition-transform active:scale-95" type="button">
+<span class="material-symbols-outlined text-[24px]">add</span>
+</button>
+<!-- Zoom Out -->
+<button aria-label="Oddal mapę" class="w-12 h-12 rounded-full bg-surface-container-high text-on-surface flex items-center justify-center active:bg-surface-bright shadow-lg transition-transform active:scale-95" type="button">
+<span class="material-symbols-outlined text-[24px]">remove</span>
+</button>
+</div>
+</div>
+<!-- Panel ostatnich sesji (Zarządzanie / Usuwanie) -->
+<div class="w-full flex flex-col gap-space-sm pt-space-xs" id="sessions-panel">
+<div class="flex items-center justify-between px-1">
+<span class="font-headline-sm text-headline-sm font-semibold text-on-surface">Zarejestrowane sesje</span>
+<span class="font-label-md text-label-md text-on-surface-variant font-[tabular-nums]">Synchronizacja: Aktywna</span>
+</div>
+<!-- Karta Sesji 1 (Wczoraj) -->
+<div class="w-full bg-surface-container-low rounded-xl p-space-md flex flex-col gap-space-sm shadow-sm">
+<div class="flex items-start justify-between">
+<div class="flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-lg bg-surface-container-high flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[22px]">directions_run</span>
+</div>
+<div class="flex flex-col">
+<span class="font-label-lg text-label-lg font-semibold text-on-surface">Bieg w Strefie 2 (Plener)</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Wczoraj, 18:40 · 42 min 18 s</span>
+</div>
+</div>
+<button aria-label="Opcje sesji" class="w-10 h-10 -mr-2 -mt-2 rounded-lg flex items-center justify-center text-on-surface-variant hover:text-error active:bg-surface-container transition-colors" onclick="confirmDeleteSession('Bieg w Strefie 2 (Wczoraj)')" type="button">
+<span class="material-symbols-outlined text-[20px]">delete</span>
+</button>
+</div>
+<div class="grid grid-cols-3 gap-2 py-1 px-2 rounded-lg bg-surface-container text-center font-[tabular-nums]">
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Dystans</span>
+<span class="font-label-lg text-label-lg font-bold text-on-surface">6,42 km</span>
+</div>
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Śr. tętno</span>
+<span class="font-label-lg text-label-lg font-bold text-primary">131 BPM</span>
+</div>
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Śr. tempo</span>
+<span class="font-label-lg text-label-lg font-bold text-on-surface">6:35 /km</span>
+</div>
+</div>
+</div>
+<!-- Karta Sesji 2 (2 dni temu) -->
+<div class="w-full bg-surface-container-low rounded-xl p-space-md flex flex-col gap-space-sm shadow-sm">
+<div class="flex items-start justify-between">
+<div class="flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-lg bg-surface-container-high flex items-center justify-center text-secondary">
+<span class="material-symbols-outlined text-[22px]">nordic_walking</span>
+</div>
+<div class="flex flex-col">
+<span class="font-label-lg text-label-lg font-semibold text-on-surface">Marsz regeneracyjny</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">14 kwi, 07:15 · 31 min 05 s</span>
+</div>
+</div>
+<button aria-label="Opcje sesji" class="w-10 h-10 -mr-2 -mt-2 rounded-lg flex items-center justify-center text-on-surface-variant hover:text-error active:bg-surface-container transition-colors" onclick="confirmDeleteSession('Marsz regeneracyjny (14 kwi)')" type="button">
+<span class="material-symbols-outlined text-[20px]">delete</span>
+</button>
+</div>
+<div class="grid grid-cols-3 gap-2 py-1 px-2 rounded-lg bg-surface-container text-center font-[tabular-nums]">
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Dystans</span>
+<span class="font-label-lg text-label-lg font-bold text-on-surface">3,10 km</span>
+</div>
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Śr. tętno</span>
+<span class="font-label-lg text-label-lg font-bold text-secondary">114 BPM</span>
+</div>
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Śr. tempo</span>
+<span class="font-label-lg text-label-lg font-bold text-on-surface">10:02 /km</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Modal potwierdzenia usunięcia sesji (Ukryty domyślnie) -->
+<div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-margin" id="delete-dialog">
+<div class="w-full max-w-sm bg-surface-container-high rounded-xl p-space-lg flex flex-col gap-space-md shadow-2xl">
+<div class="flex items-center gap-space-sm text-error">
+<span class="material-symbols-outlined text-[26px]">warning</span>
+<span class="font-headline-sm text-headline-sm font-bold text-on-surface">Usuwanie sesji</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant" id="delete-dialog-msg">
+        Usunąć sesję i jej ślad GPS? Tej operacji nie można cofnąć.
+      </p>
+<div class="flex items-center justify-end gap-space-sm pt-2">
+<button class="px-4 py-2.5 rounded-lg text-on-surface font-label-md text-label-md font-medium hover:bg-surface-bright" onclick="closeDeleteDialog()" type="button">
+          Anuluj
+        </button>
+<button class="px-4 py-2.5 rounded-lg bg-error-container text-error font-label-md text-label-md font-bold hover:bg-error-container/80" onclick="executeDeleteSession()" type="button">
+          Usuń trwale
+        </button>
+</div>
+</div>
+</div>
+</div>
+<script>
+  // Logika przełącznika Śledź / Centruj pozycję
+  const trackBtn = document.getElementById('btn-toggle-track');
+  const trackIcon = document.getElementById('icon-tracking');
+  const trackLabel = document.getElementById('label-tracking');
+  let isTracking = true;
+
+  if (trackBtn) {
+    trackBtn.addEventListener('click', () => {
+      isTracking = !isTracking;
+      if (isTracking) {
+        trackLabel.textContent = 'Śledź: WŁ';
+        trackIcon.classList.add('text-primary');
+        trackIcon.classList.remove('text-on-surface-variant');
+      } else {
+        trackLabel.textContent = 'Śledź: WYŁ';
+        trackIcon.classList.remove('text-primary');
+        trackIcon.classList.add('text-on-surface-variant');
+      }
+    });
+  }
+
+  // Symulacja Start GPS
+  const startBtn = document.getElementById('btn-start-gps');
+  let isRecording = false;
+
+  if (startBtn) {
+    startBtn.addEventListener('click', () => {
+      isRecording = !isRecording;
+      if (isRecording) {
+        startBtn.classList.remove('bg-primary', 'text-on-primary');
+        startBtn.classList.add('bg-error-container', 'text-error');
+        startBtn.innerHTML = `
+          <span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">stop</span>
+          <span>Zatrzymaj GPS</span>
+        `;
+      } else {
+        startBtn.classList.add('bg-primary', 'text-on-primary');
+        startBtn.classList.remove('bg-error-container', 'text-error');
+        startBtn.innerHTML = `
+          <span class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+          <span>Start GPS</span>
+        `;
+      }
+    });
+  }
+
+  // Dialog usuwania sesji
+  const deleteDialog = document.getElementById('delete-dialog');
+  function confirmDeleteSession(sessionTitle) {
+    if (deleteDialog) {
+      deleteDialog.classList.remove('hidden');
+      deleteDialog.classList.add('flex');
+    }
+  }
+
+  function closeDeleteDialog() {
+    if (deleteDialog) {
+      deleteDialog.classList.add('hidden');
+      deleteDialog.classList.remove('flex');
+    }
+  }
+
+  function executeDeleteSession() {
+    closeDeleteDialog();
+  }
+</script></main><nav class="fixed bottom-0 inset-x-0 z-50 pb-safe bg-surface-container-low/95 backdrop-blur-xl shadow-[0_-4px_20px_rgba(0,0,0,0.5)]" data-active-classes="text-primary font-semibold"><div class="h-[84px] px-space-xs grid grid-cols-5 items-center"><a class="flex flex-col items-center justify-center gap-1 h-full min-h-[48px] text-on-surface-variant hover:text-on-surface transition-colors" data-path="dzis" href="#"><span class="material-symbols-outlined text-[24px]">calendar_today</span><span class="font-label-sm text-label-sm tracking-wider uppercase">Dziś</span></a><a class="flex flex-col items-center justify-center gap-1 h-full min-h-[48px] text-on-surface-variant hover:text-on-surface transition-colors" data-path="dieta" href="#"><span class="material-symbols-outlined text-[24px]">restaurant</span><span class="font-label-sm text-label-sm tracking-wider uppercase">Dieta</span></a><a class="flex flex-col items-center justify-center gap-1 h-full min-h-[48px] text-on-surface-variant hover:text-on-surface transition-colors" data-path="kuchnia" href="#"><span class="material-symbols-outlined text-[24px]">kitchen</span><span class="font-label-sm text-label-sm tracking-wider uppercase">Kuchnia</span></a><a class="flex flex-col items-center justify-center gap-1 h-full min-h-[48px] text-on-surface-variant hover:text-on-surface transition-colors" data-path="trening" href="#"><span class="material-symbols-outlined text-[24px]">fitness_center</span><span class="font-label-sm text-label-sm tracking-wider uppercase">Trening</span></a><a class="flex flex-col items-center justify-center gap-1 h-full min-h-[48px] text-on-surface-variant hover:text-on-surface transition-colors" data-path="postepy" href="#"><span class="material-symbols-outlined text-[24px]">trending_up</span><span class="font-label-sm text-label-sm tracking-wider uppercase">Postępy</span></a></div></nav></body></html>

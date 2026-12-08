@@ -1,6 +1,9 @@
 package com.bioos.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -73,7 +76,7 @@ class LayoutTests {
         val graph = TestGraph(InstrumentationRegistry.getInstrumentation().targetContext, pages = mapOf("https://example.pl/przepis" to "<html><body><article><p>Ta strona jest zwykłym artykułem bez znaczników przepisu schema.org, więc import musi zapytać o zgodę na wysłanie tekstu do AI. Poniżej kilka zdań, które mają zapewnić odpowiednią długość tekstu strony do analizy: mieszamy składniki, dodajemy wodę, odstawiamy na kwadrans, pieczemy w piekarniku nagrzanym do dwustu stopni i podajemy ciepłe z masłem oraz dżemem.</p></article></body></html>"))
         rule.setContent {
             // okno 260 dp wysokości: tyle zostaje nad otwartą klawiaturą na typowym telefonie
-            Box(Modifier.height(260.dp).fillMaxWidth()) { LinkRecipeScreen(graph.deps, "", onDraft = {}, onBack = {}) }
+            Box(Modifier.height(260.dp).fillMaxWidth().consumeWindowInsets(WindowInsets.ime)) { LinkRecipeScreen(graph.deps, "", onDraft = {}, onBack = {}) }
         }
         rule.withTree {
         rule.onNodeWithText("Adres strony (https://…)").performTextInput("https://example.pl/przepis")

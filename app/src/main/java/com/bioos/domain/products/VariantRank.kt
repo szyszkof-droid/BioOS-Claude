@@ -11,12 +11,15 @@ object VariantRank {
         "dodatkami", "dodatkiem", "protein", "high", "mini", "maxi", "xxl", "xl", "duzy", "duza", "pitny", "pitna", "bio", "eko", "organic", "vege", "vegan"
     )
     private val QUALIFIER_PREFIXES = listOf(
-        "smak", "trusk", "malin", "wanil", "czekol", "brzoskw", "owoc", "ziol", "wysokobial", "niskotl", "odtluszcz", "obniz", "szczypior",
+        "smak", "klarowan", "trusk", "malin", "wanil", "czekol", "brzoskw", "owoc", "ziol", "wysokobial", "niskotl", "odtluszcz", "obniz", "szczypior",
         "jablk", "jagod", "gruszk", "ananas", "poziomk", "kawow", "karmel", "miod", "orzech", "sezam", "cebul", "czosn", "pomidor", "papryk", "bananow", "tluszcz", "zawartosc", "proc"
     )
     private val NATURAL_PREFIXES = listOf("natural", "klasyczn", "tradycyjn", "zwykl", "oryginaln", "original", "podstawow")
 
     fun isQualifier(token: String): Boolean = token in QUALIFIER_WORDS || QUALIFIER_PREFIXES.any { token.startsWith(it) }
+    fun isUnrequestedClarifiedButter(query: List<String>, p: ProductData): Boolean =
+        query.any { PolishText.canon(it) == "masl" } && query.none { it.startsWith("klarowan") || it == "ghee" } &&
+            PolishText.tokens(p.name).any { it.startsWith("klarowan") || it == "ghee" }
     private fun isNatural(token: String) = NATURAL_PREFIXES.any { token.startsWith(it) }
 
     /** Mniejszy = bardziej typowy: najpierw liczba dopisków-kwalifikatorów, potem dodatkowe słowa inne niż „naturalny/klasyczny”, na końcu wszystkie dodatkowe słowa. */

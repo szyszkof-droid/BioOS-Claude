@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.bioos.modules.body_eval
 
 import android.content.Context
@@ -47,6 +49,8 @@ import com.bioos.sensors.BioForegroundService
 import com.bioos.ui.charts.ChartPoint
 import com.bioos.ui.charts.TrendChart
 import com.bioos.ui.profile.collectProfile
+import com.bioos.ui.newui.NewBodyScreen
+import com.bioos.ui.newui.defaultNewUi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -89,9 +93,9 @@ class BodyEvalModule : BioModule {
         val weights by profileRepo.weights.collectAsState()
 
         // --- formularz pomiaru: pola puste (bez ukrytych wartości domyślnych), poprzednia średnia jako podpowiedź ---
-        var weightText by remember { mutableStateOf("") }
-        val readingA = remember { mutableStateMapOf<Site, String>() }
-        val readingB = remember { mutableStateMapOf<Site, String>() }
+        var weightText by rememberSaveable { mutableStateOf("") }
+        val readingA = rememberSaveable(saver = readingsSaver) { mutableStateMapOf<Site, String>() }
+        val readingB = rememberSaveable(saver = readingsSaver) { mutableStateMapOf<Site, String>() }
         var saving by remember { mutableStateOf(false) }
         var errors by remember { mutableStateOf<List<String>>(emptyList()) }
         var info by remember { mutableStateOf<String?>(null) }
@@ -103,7 +107,7 @@ class BodyEvalModule : BioModule {
 
         // --- zdjęcia ---
         var photoMessage by remember { mutableStateOf<String?>(null) }
-        var pendingPhoto by remember { mutableStateOf<Pair<PhotoAngle, File>?>(null) }
+        var pendingPhoto by rememberSaveable { mutableStateOf<Pair<PhotoAngle, File>?>(null) }
         val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
             val pending = pendingPhoto
             pendingPhoto = null
@@ -124,6 +128,67 @@ class BodyEvalModule : BioModule {
 
         val today = DayKeys.of(System.currentTimeMillis())
         val latest = measurements.lastOrNull()
+
+        fun saveMeasurement() {
+            if (saving) return
+            val parsed = Site.entries.associateWith { s ->
+                Reading(MeasurementRules.parseCm(readingA[s].orEmpty()), MeasurementRules.parseCm(readingB[s].orEmpty()))
+            }
+            val wTrim = weightText.trim().replace(',', '.')
+            val weight = if (wTrim.isEmpty()) null else wTrim.toFloatOrNull()
+            if (wTrim.isNotEmpty() && weight == null) {
+                errors = listOf("Waga: to nie jest liczba."); warnings = emptyList(); info = null
+                return
+            }
+            saving = true
+            scope.launch {
+                try {
+                    when (val r = body.saveMeasurement(parsed, weight)) {
+                        is BodyRepository.SaveOutcome.Saved -> {
+                            errors = emptyList(); warnings = r.warnings
+                            info = "Zapisano pomiar z ${com.bioos.domain.format.PolishDates.format(System.currentTimeMillis())}."
+                            readingA.clear(); readingB.clear(); weightText = ""
+                        }
+                        is BodyRepository.SaveOutcome.Invalid -> { errors = r.errors; warnings = emptyList(); info = null }
+                        is BodyRepository.SaveOutcome.Failed -> { errors = listOf(r.message); warnings = emptyList(); info = null }
+                    }
+                } finally { saving = false }
+            }
+        }
+
+        fun takePhoto(angle: PhotoAngle) {
+            val file = body.newPhotoFile(angle)
+            try {
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                pendingPhoto = angle to file
+                cameraLauncher.launch(uri)
+            } catch (e: Exception) {
+                pendingPhoto = null
+                photoMessage = "Nie można uruchomić aparatu: ${e.message ?: e::class.java.simpleName}"
+            }
+        }
+
+        if (defaultNewUi()) {
+            fun clearFeedback() { errors = emptyList(); warnings = emptyList(); info = null }
+            var requestedAngle by rememberSaveable { mutableStateOf<PhotoAngle?>(null) }
+            val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+                val angle = requestedAngle
+                requestedAngle = null
+                if (allowed && angle != null) takePhoto(angle)
+                else photoMessage = "! Brak dostępu do aparatu."
+            }
+            NewBodyScreen(today, measurements, weights, profile.heightCm, weightText, readingA, readingB,
+                onWeight = { weightText = it; clearFeedback() },
+                onReading = { site, first, text -> (if (first) readingA else readingB)[site] = text; clearFeedback() },
+                saving = saving, errors = errors, warnings = warnings, info = info, onSave = ::saveMeasurement,
+                photos = photos, photoFile = body::photoFile, onPhoto = { angle ->
+                    val camera = android.Manifest.permission.CAMERA
+                    if (ContextCompat.checkSelfPermission(context, camera) == android.content.pm.PackageManager.PERMISSION_GRANTED) takePhoto(angle)
+                    else { requestedAngle = angle; permission.launch(camera) }
+                }, photoMessage = photoMessage, weightNote = { com.bioos.ui.cycle.CycleWeightNote() },
+                comparison = { PhotoSection(photos, body) { photoMessage = it } })
+            return
+        }
 
         LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { Text("Ciało: pomiary, trend, zdjęcia", style = MaterialTheme.typography.titleLarge) }
@@ -193,31 +258,7 @@ class BodyEvalModule : BioModule {
 
                         Button(
                             enabled = !saving,
-                            onClick = {
-                                val parsed = Site.entries.associateWith { s ->
-                                    Reading(MeasurementRules.parseCm(readingA[s].orEmpty()), MeasurementRules.parseCm(readingB[s].orEmpty()))
-                                }
-                                val wTrim = weightText.trim().replace(',', '.')
-                                val weight = if (wTrim.isEmpty()) null else wTrim.toFloatOrNull()
-                                if (wTrim.isNotEmpty() && weight == null) {
-                                    errors = listOf("Waga: to nie jest liczba."); warnings = emptyList(); info = null
-                                    return@Button
-                                }
-                                scope.launch {
-                                    saving = true
-                                    try {
-                                        when (val r = body.saveMeasurement(parsed, weight)) {
-                                            is BodyRepository.SaveOutcome.Saved -> {
-                                                errors = emptyList(); warnings = r.warnings
-                                                info = "Zapisano pomiar z ${DayKeys.of(System.currentTimeMillis())}."
-                                                readingA.clear(); readingB.clear(); weightText = ""
-                                            }
-                                            is BodyRepository.SaveOutcome.Invalid -> { errors = r.errors; warnings = emptyList(); info = null }
-                                            is BodyRepository.SaveOutcome.Failed -> { errors = listOf(r.message); warnings = emptyList(); info = null }
-                                        }
-                                    } finally { saving = false }
-                                }
-                            },
+                            onClick = ::saveMeasurement,
                             modifier = Modifier.fillMaxWidth()
                         ) { Text(if (saving) "Zapisuję…" else "Zapisz pomiar") }
                     }
@@ -233,7 +274,7 @@ class BodyEvalModule : BioModule {
                         TrendChart("Waga (średnia 7 dni)", "kg", avgPoints, secondary = weightPoints)
                         com.bioos.ui.cycle.CycleWeightNote()
                         Text("Wybierz obwód:", style = MaterialTheme.typography.labelLarge)
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Site.entries.forEach { s -> FilterChip(selected = chartSiteEnum == s, onClick = { chartSite = s.name }, label = { Text(s.label.substringBefore(" (")) }) }
                         }
                         TrendChart(chartSiteEnum.label, "cm", MeasurementSeries.series(chartSiteEnum, measurements).map { ChartPoint(it.first, it.second) })
@@ -267,17 +308,7 @@ class BodyEvalModule : BioModule {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             PhotoAngle.entries.forEach { angle ->
                                 OutlinedButton(
-                                    onClick = {
-                                        val file = body.newPhotoFile(angle)
-                                        try {
-                                            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                                            pendingPhoto = angle to file
-                                            cameraLauncher.launch(uri)
-                                        } catch (e: Exception) {
-                                            pendingPhoto = null
-                                            photoMessage = "Nie można uruchomić aparatu: ${e.message ?: e::class.java.simpleName}"
-                                        }
-                                    },
+                                    onClick = { takePhoto(angle) },
                                     modifier = Modifier.weight(1f)
                                 ) { Text(angle.label) }
                             }
@@ -321,7 +352,7 @@ class BodyEvalModule : BioModule {
         var slider by remember { mutableFloatStateOf(0.5f) }
         var confirmDeleteId by remember { mutableStateOf<Long?>(null) }
 
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             PhotoAngle.entries.forEach { a -> FilterChip(selected = ang == a, onClick = { angle = a.name }, label = { Text("${a.label} (${photos.count { it.angle == a }})") }) }
         }
         if (list.isEmpty()) {
@@ -333,10 +364,10 @@ class BodyEvalModule : BioModule {
 
         if (list.size >= 2) {
             Text("Porównaj (wcześniejsze → późniejsze):", style = MaterialTheme.typography.labelLarge)
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 list.forEach { p -> FilterChip(selected = earlier.id == p.id, onClick = { earlierId = p.id }, label = { Text("A: ${com.bioos.domain.format.PolishDates.formatDayKey(p.dayKey)}") }) }
             }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 list.forEach { p -> FilterChip(selected = later.id == p.id, onClick = { laterId = p.id }, label = { Text("B: ${com.bioos.domain.format.PolishDates.formatDayKey(p.dayKey)}") }) }
             }
             val bmpA by produceState<android.graphics.Bitmap?>(null, earlier.id) { value = withContext(Dispatchers.IO) { PhotoBitmaps.decodeSampled(body.photoFile(earlier), 900) } }
@@ -373,3 +404,10 @@ class BodyEvalModule : BioModule {
         }
     }
 }
+
+private val readingsSaver = androidx.compose.runtime.saveable.mapSaver(
+    save = { map: androidx.compose.runtime.snapshots.SnapshotStateMap<Site, String> -> map.entries.associate { it.key.name to it.value } },
+    restore = { values -> mutableStateMapOf<Site, String>().apply {
+        values.forEach { (key, value) -> put(Site.valueOf(key), value as String) }
+    } }
+)

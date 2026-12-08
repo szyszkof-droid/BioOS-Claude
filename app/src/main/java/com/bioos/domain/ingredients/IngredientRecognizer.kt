@@ -1,6 +1,8 @@
 package com.bioos.domain.ingredients
 
+import com.bioos.domain.products.DataQuality
 import com.bioos.domain.products.PolishText
+import com.bioos.domain.products.ProductCategories
 import com.bioos.domain.products.ProductData
 import com.bioos.domain.products.ProductSource
 
@@ -25,7 +27,8 @@ data class MatchParams(
 sealed class Decision {
     /** [isDefault] = jawny wpis domyślny słownika (tylko przyprawy/zioła): UI oznacza „!”. */
     data class Sure(val product: ProductData, val extras: Int, val isDefault: Boolean = false) : Decision()
-    data class Choose(val options: List<ProductData>) : Decision()
+    /** [note] = wyjaśnienie dla użytkownika (np. „brak danych” dla kategorii bez rekordu typowego); null = brak. */
+    data class Choose(val options: List<ProductData>, val note: String? = null) : Decision()
     object Unknown : Decision()
 }
 
@@ -33,7 +36,7 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
 
     companion object {
         /** Zmieniać przy KAŻDEJ zmianie logiki normalizacji/lematyzacji nazw — unieważnia cache indeksu na dysku. */
-        const val ALGORITHM_VERSION = 7
+        const val ALGORITHM_VERSION = 9
     }
 
     private val functionWords = setOf("z", "ze", "w", "we", "do", "na", "po", "bez", "i", "oraz", "a", "o", "od", "dla", "the", "of", "and", "or", "with", "for", "in", "to", "an", "as", "at", "your", "any", "np", "ok")
@@ -79,10 +82,18 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
         "drained" to "drained", "odsaczony" to "drained", "odsaczyc" to "drained", "sweetened" to "sweetened", "slodzony" to "sweetened", "slodzic" to "sweetened", "unsweetened" to "unsweetened", "nieslodzony" to "unsweetened", "nieslodzic" to "unsweetened",
         "pickled" to "pickled", "kiszony" to "pickled", "marynowany" to "pickled", "kiszyc" to "pickled", "marynowac" to "pickled",
         "salted" to "salted", "solony" to "salted", "solic" to "salted", "unsalted" to "unsalted", "niesolony" to "unsalted", "niesolic" to "unsalted",
-        "green" to "green", "zielony" to "green", "black" to "black", "czarny" to "black"
+        "green" to "green", "zielony" to "green", "black" to "black", "czarny" to "black",
+        // kolor WINA (decyzja 90): „dry white wine” nie może dać „wine, table, red”; kolor liczy się jako cecha TYLKO dla pozycji wina (czerwona cebula, białe fasole — bez zmian)
+        "red" to "wcolor:red", "czerwony" to "wcolor:red", "white" to "wcolor:white", "bialy" to "wcolor:white", "rose" to "wcolor:rose", "rozowy" to "wcolor:rose"
     )
 
     private val COLOR_STATES = setOf("green", "black")
+    private val WINE_COLORS = setOf("wcolor:red", "wcolor:white", "wcolor:rose")
+    private val WINE_WORD = Regex("""(?i)(?<![a-z])(wine|wino|wina|winie)(?![a-z])""")
+    private fun isWine(p: ProductData) = WINE_WORD.containsMatchIn(PolishText.fold(p.name))
+    /** Stany do porównania: kolory tylko dla wina; w winie „dry” = wytrawne, nie „suszone”. */
+    private fun statesFor(tokens: Collection<String>, wine: Boolean): Set<String> =
+        statesOf(tokens).let { st -> if (wine) st - "dried" else st - WINE_COLORS }
 
     private fun statesOf(tokens: Collection<String>): Set<String> {
         val out = HashSet<String>()
@@ -146,20 +157,22 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
     fun typeKey(name: String): String = normalize(name, query = true).filter { it !in allowedExtras }.sorted().joinToString(" ")
 
     /** [heads] równoległa do [norms]: dla opisów USDA (odwrócona konwencja „Beans, black, mature seeds, raw”) zbiór słów dwóch pierwszych członów; null = brak reguły. */
-    private class Entry(val product: ProductData, val norms: List<List<String>>, val heads: List<Set<String>?>)
-    private class Cand(val product: ProductData, val extras: Int, val type: String)
+    private class Entry(val product: ProductData, val norms: List<List<String>>, val heads: List<Set<String>?>, val brandIdx: Int = -1)
+    private class Cand(val product: ProductData, val extras: Int, val type: String, val viaBrand: Boolean = false)
 
     /** Indeks produktów: nazwy znormalizowane raz, wyszukiwanie kandydatów po tokenie. */
-    inner class Index(products: List<ProductData>, chooseGroups: Map<String, List<Long>> = emptyMap(), cached: Map<String, CachedNorms>? = null, defaults: Map<String, Long> = emptyMap(), private val spiceIds: Set<Long> = emptySet()) {
+    inner class Index(products: List<ProductData>, chooseGroups: Map<String, List<Long>> = emptyMap(), cached: Map<String, CachedNorms>? = null, defaults: Map<String, Long> = emptyMap(), private val spiceIds: Set<Long> = emptySet(), private val typical: TypicalSet = TypicalSet.EMPTY) {
         private val entries = products.map { p ->
-            cached?.get(IndexCacheFormat.key(p))?.let { return@map Entry(p, it.norms, it.heads) }                 // z cache: bez lematyzacji (najdroższa część)
-            val texts = (listOf(p.name) + p.aliases + enNames(p)).filter { normalize(it, query = false).isNotEmpty() }
-            Entry(p, texts.map { normalize(it, query = false) }, texts.map { headOf(p, it) })
+            cached?.get(IndexCacheFormat.key(p))?.let { return@map Entry(p, it.norms, it.heads, if (p.source == ProductSource.OFF && !p.brand.isNullOrBlank()) it.norms.size - 1 else -1) }                 // z cache: bez lematyzacji (najdroższa część)
+            // produkt OFF z marką: dodatkowy wariant „nazwa + marka”, żeby fraza z marką („mleko łaciate”) pokryła produkt, którego nazwa marki nie zawiera; fraza bez marki nadal dopasowuje się samą nazwą
+            val brandVariant = if (p.source == ProductSource.OFF && !p.brand.isNullOrBlank()) listOf("${p.name} ${p.brand}") else emptyList()
+            val texts = (listOf(p.name) + p.aliases + enNames(p) + brandVariant).filter { normalize(it, query = false).isNotEmpty() }
+            Entry(p, texts.map { normalize(it, query = false) }, texts.map { headOf(p, it) }, if (brandVariant.isNotEmpty()) texts.size - 1 else -1)
         }
 
         private val byProductKey: Map<String, ProductData> by lazy { entries.associate { IndexCacheFormat.key(it.product) to it.product } }
 
-        private val byProductRef: Map<String, ProductData> by lazy { entries.associate { ProductRefs.of(it.product) to it.product } }
+        private val byProductRef: Map<String, ProductData> by lazy { entries.associate { ProductRefs.of(it.product) to it.product } + typical.records.mapNotNull { r -> typical.product(r)?.let { ProductRefs.of(it) to it } } }
 
         /** Produkt po odwołaniu z pamięci wyborów ([ProductRefs]); null = nie ma w indeksie (np. produkt własny — wtedy szuka go zapisana baza). */
         fun byRef(ref: String): ProductData? = byProductRef[ref]
@@ -187,31 +200,67 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
             defaults.mapNotNull { (alias, id) -> byId[id]?.let { normalize(alias, query = true).sorted().joinToString(" ") to it } }.toMap()
         }
 
-        fun decide(phrase: String): Decision {
+        private fun keyOf(phrase: String): String = normalize(phrase, query = true).sorted().joinToString(" ")
+        /** Fraza w pełni określona (np. „śmietana 18%”) → rekord typowy; klucze = znormalizowane frazy z asset `typical_off.tsv`. */
+        private val typicalByKey: Map<String, TypicalRecord> = buildMap { typical.records.forEach { r -> r.phrases.forEach { ph -> keyOf(ph).takeIf { it.isNotEmpty() }?.let { put(it, r) } } } }
+        /** Fraza ogólna (np. „mleko”, „śmietana”, „twaróg”) → warianty tej grupy. */
+        private val typicalGroups: Map<String, List<TypicalRecord>> = typical.records.filter { it.group.isNotEmpty() }.groupBy { keyOf(it.group) }.filterKeys { it.isNotEmpty() }
+
+        private fun missingNote(r: TypicalRecord) = "Brak danych: nie ma typowej wartości dla „${r.name}” (w Open Food Facts tylko ${r.n} produktów, wymagane ${TypicalSet.MIN_N}). Wybierz produkt z listy albo wyszukaj — żaden inny produkt nie jest podstawiany."
+
+        /**
+         * KOLEJNOŚĆ: (1) rekordy „typowy produkt z OFF” dla fraz w pełni określonych (pewne z „!”) i ogólnych (do wyboru z wariantami, które mają rekord); kategorie bez rekordu i o szerokim rozrzucie
+         * NIGDY nie są „pewne” ([decideCore] z wymuszonym wyborem; kategoria bez rekordu dostaje komunikat „brak danych”); (2) reszta jak dotąd.
+         */
+        fun decide(phrase0: String): Decision {
+            val phrase = Doneness.rewrite(phrase0)    // „na twardo / na miękko / w koszulce” to STAN (nie przymiotnik krojenia: twardy, miękki są odrzucane jako opis)
+            val key = keyOf(phrase)
+            if (key.isEmpty()) return Decision.Unknown
+            typicalByKey[key]?.let { r ->
+                return when {
+                    r.isEstimate -> Decision.Sure(typical.product(r)!!, 0)
+                    r.mode == TypicalRecord.MODE_CHOOSE -> decideCore(phrase, forceChoose = true, note = null)
+                    else -> decideCore(phrase, forceChoose = true, note = missingNote(r))
+                }
+            }
+            typicalGroups[key]?.let { rs ->
+                val est = rs.filter { it.isEstimate }; val missing = rs.filter { it.mode == TypicalRecord.MODE_MISSING }
+                val note = "Wybierz wariant: dostępne ${est.joinToString { it.name }}" + (if (missing.isNotEmpty()) "; brak danych dla: ${missing.joinToString { it.name }} (za mało produktów w Open Food Facts)" else "") + "."
+                if (est.isNotEmpty()) return Decision.Choose(est.mapNotNull { typical.product(it) }, note)
+                return decideCore(phrase, forceChoose = true, note = note)
+            }
+            return decideCore(phrase, forceChoose = false, note = null)
+        }
+
+        private fun decideCore(phrase: String, forceChoose: Boolean, note: String?): Decision {
             val q = normalize(phrase, query = true)
             if (q.isEmpty()) return Decision.Unknown
             chooseByKey[q.sorted().joinToString(" ")]?.let { return Decision.Choose(it) }
             defaultByKey[q.sorted().joinToString(" ")]?.let { return Decision.Sure(it, 0, isDefault = true) }
             val rarest = q.minByOrNull { byToken[it]?.size ?: 0 } ?: return Decision.Unknown
             val pool = byToken[rarest] ?: return Decision.Unknown
-            val scored = pool.mapNotNull { score(q, entries[it]) }.filter { it.extras <= params.maxExtrasChoose }
+            // kategoria po tagach OFF, nie po tekście nazwy: fraza „cola” (napój) nie trafia w żelki cola; produkty bez tagów nie są wykluczane
+            val scored = pool.mapNotNull { score(q, entries[it]) }.filter { it.extras <= params.maxExtrasChoose }.filter { ProductCategories.compatible(q, it.product.categories) }
             if (scored.isEmpty()) return Decision.Unknown
-            val sorted = scored.sortedWith(compareBy<Cand> { it.extras }.thenBy { if (refUnqualified(it.product, q)) 1 else 0 }.thenBy { if (refNameOnly(it.product, q)) 1 else 0 }.thenBy { sourceRank(it.product) }.thenBy { it.product.name.length })
+            val sorted = scored.sortedWith(compareBy<Cand> { it.extras }.thenBy { if (it.viaBrand) 1 else 0 }.thenBy { if (it.product.qualityNote == DataQuality.NOTE_OFF_FLAGGED) 1 else 0 }.thenBy { if (refUnqualified(it.product, q)) 1 else 0 }.thenBy { if (refNameOnly(it.product, q)) 1 else 0 }.thenBy { sourceRank(it.product) }.thenBy { it.product.name.length })
             val best = sorted.first()
             if (q.size == 1 && q[0] in homonyms) return Decision.Choose(sorted.distinctBy { it.type }.take(params.maxChoices).map { it.product })
             val ambiguous = sorted.any { it.type != best.type && it.extras <= best.extras + params.ambiguityDelta }
-            if (best.extras <= params.maxExtrasSure && !ambiguous && !refUnqualified(best.product, q)) {
+            if (!forceChoose && best.extras <= params.maxExtrasSure && !ambiguous && !refUnqualified(best.product, q) && !offNeedsChoice(best.product, q, scored)) {
                 // TWARDY WARUNEK STANU/FORMY: kandydat ze stanem niewymienionym we frazie nie jest „pewny”, gdy w bazie jest inny wariant tej samej pozycji z innym stanem
-                val qStates = statesOf(q)
+                val wine = isWine(best.product)
+                val qStates = statesFor(q, wine)
                 // kolor w nazwie PRZYPRAWY/ZIOŁA (black/white/czarny/biały) to odmiana, nie stan
-                val ownStates = statesOf(entriesByProduct(best.product)).let { st -> if (best.product.id in spiceIds) st - COLOR_STATES else st }
-                val missing = (ownStates - qStates).let { m -> if ("canned" in qStates) m - "drained" else m }          // odsączenie wynika z puszki
+                val ownStates = statesFor(entriesByProduct(best.product), wine).let { st -> if (best.product.id in spiceIds) st - COLOR_STATES else st }
+                // wino: kolor z frazy, którego pozycja nie ma („white wine” → „wine, table, all”), też liczy się jako brak zgodności
+                val colorGap = if (wine) (qStates intersect WINE_COLORS) - ownStates else emptySet()
+                val missing = ((ownStates - qStates) + colorGap).let { m -> if ("canned" in qStates) m - "drained" else m }          // odsączenie wynika z puszki
                 if (missing.isNotEmpty()) {
                     val fam = familyOf(best.product)
                     fun comparable(st: Set<String>) = if ("canned" in st) st - "drained" else st
-                    val own = comparable(statesOf(entriesByProduct(best.product)))
+                    val own = comparable(statesFor(entriesByProduct(best.product), wine))
                     // alternatywą są tylko warianty ZGODNE z tym, co fraza już mówi (np. „zielone”), a różniące się stanem od wybranego
-                    val siblings = fam?.let { familyMap[it] }.orEmpty().filter { it.name != best.product.name && statesOf(entriesByProduct(it)).containsAll(qStates) && comparable(statesOf(entriesByProduct(it))) != own }
+                    val siblings = fam?.let { familyMap[it] }.orEmpty().filter { it.name != best.product.name && statesFor(entriesByProduct(it), wine).containsAll(qStates) && comparable(statesFor(entriesByProduct(it), wine)) != own }
                     if (siblings.isNotEmpty()) return Decision.Choose((listOf(best.product) + siblings.sortedBy { it.name.length }).distinctBy { it.name }.take(params.maxChoices))
                 }
                 // słowo bez ogonków, które po złożeniu znaków mogłoby być innym słowem: nigdy auto
@@ -219,7 +268,7 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
                     return Decision.Choose((listOf(best.product) + sorted.map { it.product }).distinctBy { it.name }.take(params.maxChoices))
                 return Decision.Sure(best.product, best.extras)
             }
-            return Decision.Choose(sorted.distinctBy { it.type }.take(params.maxChoices).map { it.product })
+            return Decision.Choose(sorted.distinctBy { it.type }.take(params.maxChoices).map { it.product }, note)
         }
 
         /**
@@ -239,6 +288,19 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
             return (listOf(p.name) + p.aliases).none { normalize(it, query = true).sorted() == key }
         }
 
+        /**
+         * Produkt z Open Food Facts NIGDY nie jest „pewny”, gdy: (1) rekord ma ostrzeżenie jakości („dane niespójne w OFF”); (2) fraza nie wymienia jego marki, a któraś baza referencyjna
+         * (USDA/Matvaretabellen/CIQUAL) też ma kandydata — to fraza ogólna, OFF jest tylko jedną z opcji „do wyboru”. Popularność (liczba skanów) nie zmienia tej reguły.
+         * Fraza z marką produktu (wszystkie słowa marki we frazie) albo specjalność bez żadnego kandydata referencyjnego: bez zmian.
+         */
+        private fun offNeedsChoice(p: ProductData, q: List<String>, scored: List<Cand>): Boolean {
+            if (p.source != ProductSource.OFF) return false
+            if (p.qualityNote == DataQuality.NOTE_OFF_FLAGGED) return true
+            val brandTokens = p.brand?.let { normalize(it, query = false) }.orEmpty()
+            if (brandTokens.isNotEmpty() && brandTokens.all { it in q }) return false
+            return scored.any { ProductSource.isReference(it.product.source) }
+        }
+
         private val familyMap: Map<String, List<ProductData>> by lazy { entries.mapNotNull { e -> familyOf(e.product)?.let { it to e.product } }.groupBy({ it.first }, { it.second }) }
         private fun entriesByProduct(p: ProductData): List<String> = normalize(p.name, query = false)
     }
@@ -250,10 +312,32 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
         return normalize(segs, query = false).toSet()
     }
 
-    fun index(products: List<ProductData>, chooseGroups: Map<String, List<Long>> = emptyMap(), cached: Map<String, CachedNorms>? = null, defaults: Map<String, Long> = emptyMap(), spiceIds: Set<Long> = emptySet()) = Index(products, chooseGroups, cached, defaults, spiceIds)
+    fun index(products: List<ProductData>, chooseGroups: Map<String, List<Long>> = emptyMap(), cached: Map<String, CachedNorms>? = null, defaults: Map<String, Long> = emptyMap(), spiceIds: Set<Long> = emptySet(), typical: TypicalSet = TypicalSet.EMPTY) = Index(products, chooseGroups, cached, defaults, spiceIds, typical)
 
     /** Wygodny wariant bez indeksu (małe listy). */
     fun decide(phrase: String, candidates: List<ProductData>): Decision = Index(candidates).decide(phrase)
+
+    /**
+     * Stopień ugotowania jajek zapisany po polsku („na twardo”, „na miękko”, „w koszulce”): „twardo/miękko” należą do klasy opisów krojenia i były gubione,
+     * przez co „2 jajka na twardo” dawało SUROWE jajko (błąd z użycia, 2026-11-25). Reguła przepisuje je na angielskie słowa stanu z opisów produktów.
+     */
+    object Doneness {
+        private val EGG = Regex("(?i)(?<![\\p{L}])jaj\\p{L}*")
+        private val HARD = Regex("(?i)(?<![\\p{L}])na\\s+tward\\p{L}*")
+        private val SOFT = Regex("(?i)(?<![\\p{L}])na\\s+mi[eęĘ]kk\\p{L}*")
+        private val POACHED = Regex("(?i)(?<![\\p{L}])w\\s+koszulce")
+        private val RAW_WORD = Regex("(?i)(?<![\\p{L}])surow\\p{L}*")
+        private val EGG_PART = Regex("(?i)(?<![\\p{L}])(bia[łŁl]|[żŻz][óÓo][łŁl]tk|yolk|white)")      // białko/żółtko to inny produkt niż całe jajko: bez przepisywania
+        /** Tylko dla jajek (stopień ugotowania ma sens i opis w bazach tylko dla nich): cała fraza → angielski opis, bo słowa stanu są angielskie w nazwach produktów. */
+        fun rewrite(phrase: String): String = when {
+            !EGG.containsMatchIn(phrase) || EGG_PART.containsMatchIn(phrase) -> phrase
+            HARD.containsMatchIn(phrase) -> "hard boiled egg"
+            SOFT.containsMatchIn(phrase) -> "soft boiled egg"
+            POACHED.containsMatchIn(phrase) -> "poached egg"
+            RAW_WORD.containsMatchIn(phrase) -> "jajka"                       // „surowe jajka” = zwykłe jajko (surowe jest domyślne; samo „surowe” nie jest rozpoznawane jako opis)
+            else -> phrase
+        }
+    }
 
     private fun score(q: List<String>, e: Entry): Cand? {
         var best: Cand? = null
@@ -265,7 +349,7 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
             val head = n.firstOrNull { morph.isNoun(it) == true }                           // 2. rzeczownik główny nazwy kandydata musi być we frazie
             if (head != null && head !in q) continue
             val extra = n.filter { it !in q && it !in allowedExtras }.distinct()
-            val c = Cand(e.product, extra.size + extra.count { it in stateWords }, (q + extra).sorted().joinToString(" "))
+            val c = Cand(e.product, extra.size + extra.count { it in stateWords }, (q + extra).sorted().joinToString(" "), viaBrand = ni == e.brandIdx)
             if (best == null || c.extras < best.extras) best = c
         }
         return best

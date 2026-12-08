@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -19,6 +20,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.bioos.core.config.ConfigRepository
 import com.bioos.data.profile.ProfileRepository
@@ -45,13 +47,16 @@ const val DISCLAIMER_TEXT =
 @Composable
 fun OnboardingScreen(profileRepo: ProfileRepository, configRepo: ConfigRepository) {
     var acceptedAtMs by rememberSaveable { mutableStateOf<Long?>(null) }
+    val context = LocalContext.current
+    val appLabel = remember(context) { context.applicationInfo.loadLabel(context.packageManager).toString() }
 
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        modifier = Modifier.fillMaxSize().safeDrawingPadding()
+            .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Witaj w BioOS", style = MaterialTheme.typography.headlineSmall)
         val accepted = acceptedAtMs
+        Text(if (accepted == null) "Witaj w $appLabel" else "Twój profil", style = MaterialTheme.typography.headlineMedium)
         if (accepted == null) {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -79,7 +84,8 @@ private fun ProfileStep(acceptedAtMs: Long, profileRepo: ProfileRepository, conf
     var failure by remember { mutableStateOf<String?>(null) }
     val action = remember(profileRepo) { SaveProfileAction(profileRepo) }
 
-    Text("Uzupełnij profil — na jego podstawie liczymy cele kalorii, makro i strefy tętna. Wszystko możesz później zmienić w Ustawieniach.")
+    Text("Te dane pomogą dobrać kalorie i trening. Możesz je później zmienić w ustawieniach.",
+        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (hasHints) {
         Card(modifier = Modifier.fillMaxWidth()) {
             Text(
@@ -90,7 +96,10 @@ private fun ProfileStep(acceptedAtMs: Long, profileRepo: ProfileRepository, conf
         }
     }
 
-    ProfileForm(draft = draft, errors = errors, onChange = { draft = it })
+    ProfileForm(draft = draft, errors = errors, onChange = {
+        draft = it
+        if (errors.isNotEmpty()) errors = it.build().errors
+    })
 
     ErrorSummary(errors)
     failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }

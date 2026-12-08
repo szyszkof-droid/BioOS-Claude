@@ -22,7 +22,9 @@ import java.time.ZoneId
  */
 class StepCounterManager(
     context: Context,
-    private val bus: BioEventBus
+    private val bus: BioEventBus,
+    /** Dzień, który się zamknął (zmiana dnia wykryta przy odczycie albo na starcie) — jego kroki trafiają do historii. */
+    private val onDayClosed: (com.bioos.domain.steps.ClosedDay) -> Unit = {}
 ) : SensorEventListener {
 
     private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
@@ -35,6 +37,18 @@ class StepCounterManager(
             return
         }
         sensorManager?.registerListener(this, stepSensor, SensorManager.SENSOR_DELAY_NORMAL)
+        publishSavedState()
+    }
+
+    /**
+     * Czujnik krokomierza (vivo) zgłasza zdarzenia tylko przy zmianie, więc po starcie aplikacji UI pokazywało 0 aż do następnego kroku.
+     * Publikujemy zapisany stan od razu (dzisiejszy dzień) albo zamykamy poprzedni dzień do historii (zmiana dnia).
+     */
+    private fun publishSavedState() {
+        val now = System.currentTimeMillis()
+        val r = StepsTracker.restore(load(), DayKeys.of(now), now) ?: return
+        bus.updateSteps(StepSnapshot(stepsToday = r.stepsToday, estimatedMetersToday = r.stepsToday * 0.76, approximate = r.approximate, note = r.note))
+        r.closedDay?.let { onDayClosed(it) }
     }
 
     fun stop() {
@@ -61,6 +75,7 @@ class StepCounterManager(
         val bootTime = now - SystemClock.elapsedRealtime()
         val r = StepsTracker.apply(load(), total, now, DayKeys.of(now), midnight, bootTime)
         save(r.state)
+        r.closedDay?.let { onDayClosed(it) }
         bus.updateSteps(StepSnapshot(stepsToday = r.stepsToday, estimatedMetersToday = r.stepsToday * 0.76, approximate = r.approximate, note = r.note))
     }
 

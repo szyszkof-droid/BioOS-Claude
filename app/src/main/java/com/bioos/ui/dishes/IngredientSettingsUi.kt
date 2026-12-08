@@ -34,24 +34,25 @@ internal fun IndexBuildingNote(deps: DishUiDeps, busy: Boolean) {
 
 /** Ustawienia: zapamiętane wybory składników (fraza → produkt). Edycja = usunięcie wpisu (następny import zapyta ponownie) albo wyczyszczenie całości. Dane tylko lokalnie. */
 @Composable
-fun ChoiceMemorySettings(memory: ChoiceMemory) {
-    var items by remember { mutableStateOf(memory.all()) }
+fun ChoiceMemorySettings(memory: ChoiceMemory, revision: Int = 0, compact: Boolean = false, onChanged: () -> Unit = {}) {
+    var items by remember(memory, revision) { mutableStateOf(memory.all()) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Zapamiętane wybory składników", style = MaterialTheme.typography.titleMedium)
+        Text(if (compact) "Moje domyślne (${items.size})" else "Moje domyślne (zapamiętane wybory składników)", style = MaterialTheme.typography.titleMedium)
         Text(
-            "Gdy wybierzesz produkt dla składnika z przepisu, ta sama fraza jest następnym razem przypisywana automatycznie (z oznaczeniem „zapamiętany wybór”). Wpisy możesz usunąć. Dane zostają na telefonie.",
+            if (compact) "Przy kolejnym użyciu tej frazy pojawi się zapisany produkt. Wybór można zmienić przy składniku."
+            else "Domyślny produkt dla frazy ustawiasz Ty (propozycje pojawiają się wyżej po co najmniej 2 takich samych poprawkach). Jest zawsze widoczny jako „twoje domyślne”, można go zmienić przy składniku albo usunąć tutaj. Dane zostają na telefonie.",
             style = MaterialTheme.typography.bodySmall
         )
-        if (items.isEmpty()) Text("Brak zapamiętanych wyborów.", style = MaterialTheme.typography.bodySmall)
+        if (items.isEmpty() && !compact) Text("Brak domyślnych wyborów.", style = MaterialTheme.typography.bodySmall)
         items.forEach { c ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(c.phrase, style = MaterialTheme.typography.bodyMedium)
                     Text("→ ${c.productName}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                TextButton(onClick = { memory.forget(c.phraseKey); items = memory.all() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Usuń") }
+                TextButton(onClick = { memory.forget(c.phraseKey); items = memory.all(); onChanged() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Usuń") }
             }
         }
-        if (items.isNotEmpty()) OutlinedButton(onClick = { memory.clear(); items = memory.all() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Usuń wszystkie wybory") }
+        if (items.isNotEmpty()) OutlinedButton(onClick = { memory.clear(); items = memory.all(); onChanged() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Usuń wszystkie wybory") }
     }
 }

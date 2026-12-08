@@ -1,5 +1,7 @@
 package com.bioos.ui.dishes
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -61,7 +63,7 @@ private sealed class RNav {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun RecipesScreen(deps: DishUiDeps) {
+fun RecipesScreen(deps: DishUiDeps, newUi: Boolean = com.bioos.ui.newui.defaultNewUi()) {
     val scope = rememberCoroutineScope()
     val cards by deps.recipes.cards().collectAsState(initial = emptyList())
     var nav by remember { mutableStateOf<RNav>(RNav.List) }
@@ -121,7 +123,7 @@ fun RecipesScreen(deps: DishUiDeps) {
         AlertDialog(
             onDismissRequest = { kitchenChoice = null }, title = { Text("Otwórz w Kuchni: ${c.name}") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Rozmowy o tym przepisie (${convs.size}):", style = MaterialTheme.typography.bodySmall)
                     convs.take(5).forEachIndexed { i, conv ->
                         TextButton(onClick = { kitchenChoice = null; deps.openKitchen(conv.id) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
@@ -148,6 +150,20 @@ fun RecipesScreen(deps: DishUiDeps) {
     }
 
     val shown = remember(cards, query, favoritesOnly) { RecipeLibrary.apply(cards, query, favoritesOnly) }
+    if (newUi) {
+        com.bioos.ui.newui.NewRecipesList(
+            message = message, onDismissMessage = { message = null }, cardsEmpty = cards.isEmpty(), shown = shown, query = query, onQuery = { query = it }, favoritesOnly = favoritesOnly,
+            onFavorites = { favoritesOnly = !favoritesOnly }, onImportLink = { nav = RNav.Link("") }, onImportText = { nav = RNav.Paste }, onNew = { nav = RNav.Form(RecipeFormState.emptyRecipe()) },
+            card = { c ->
+                com.bioos.ui.newui.NewRecipeCardView(
+                    c, onFavorite = { scope.launch { deps.recipes.toggleFavorite(c.id) } }, onCook = { onCook(c) }, onKitchen = { onKitchen(c) }, onMade = { made = c },
+                    onEdit = { nav = RNav.Form(RecipeFormState.fromRecipe(c)) }, onDelete = { toDelete = c },
+                    onDuplicate = { scope.launch { message = when (val r = deps.recipes.duplicate(c.id, cards.map { it.name })) { is RecipeSaveResult.Saved -> "Utworzono kopię przepisu."; is RecipeSaveResult.Rejected -> r.message } } }
+                )
+            }
+        )
+        return
+    }
     LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { androidx.compose.foundation.layout.Spacer(Modifier.padding(4.dp)) }
         message?.let { m ->
@@ -254,7 +270,7 @@ private fun MadeDialog(c: RecipeCard, onDismiss: () -> Unit, onConfirm: (RecipeY
         onDismissRequest = onDismiss,
         title = { Text("Zrobione: ${c.name}") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Ile wyszło? Wystarczy jedna wartość. Z przepisu powstanie DANIE (gramy, ml, porcje) w „Moje dania”; składniki liczone są z produktów.", style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(name, { name = it }, label = { Text("Nazwa dania") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(weight, { weight = it; error = null }, label = { Text("Waga gotowego dania (g)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())

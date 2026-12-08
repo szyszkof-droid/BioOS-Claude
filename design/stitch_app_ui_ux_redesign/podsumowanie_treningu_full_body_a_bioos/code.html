@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="pl"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_stack" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{width:100%;margin:0;padding:0;background-color:#10141a;color:#dfe2eb;}body{overscroll-behavior-y:none;font-family:'Inter',sans-serif;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { colors: { "surface-bright": "#353940", "primary": "#62efc4", "surface": "#10141a", "on-error": "#690005", "on-primary-fixed-variant": "#00513e", "outline-variant": "#3c4a44", "on-primary-fixed": "#002117", "secondary": "#a5c8ff", "secondary-fixed": "#d4e3ff", "background": "#10141a", "on-tertiary-fixed": "#271900", "primary-fixed-dim": "#4eddb3", "on-secondary-fixed-variant": "#004785", "primary-fixed": "#6ffacf", "on-secondary": "#00315e", "surface-container-lowest": "#0a0e14", "on-error-container": "#ffdad6", "tertiary-fixed": "#ffdeab", "on-surface": "#dfe2eb", "inverse-primary": "#006c53", "tertiary-fixed-dim": "#f9bc4e", "on-secondary-fixed": "#001c3a", "on-tertiary": "#422c00", "surface-container": "#1c2026", "on-surface-variant": "#bbcac2", "tertiary-container": "#edb245", "inverse-surface": "#dfe2eb", "surface-container-highest": "#31353c", "error-container": "#93000a", "secondary-fixed-dim": "#a5c8ff", "on-tertiary-fixed-variant": "#5f4100", "primary-container": "#3fd2a9", "surface-container-low": "#181c22", "surface-variant": "#31353c", "tertiary": "#ffd185", "on-secondary-container": "#aaccff", "on-primary-container": "#005642", "surface-container-high": "#262a31", "inverse-on-surface": "#2d3137", "on-tertiary-container": "#654600", "secondary-container": "#03569c", "outline": "#86948d", "error": "#ffb4ab", "surface-tint": "#4eddb3", "on-background": "#dfe2eb", "on-primary": "#00382a", "surface-dim": "#10141a" }, borderRadius: { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, spacing: { "gutter": "0.75rem", "space-xs": "0.25rem", "space-xl": "1.25rem", "space-lg": "1rem", "space-sm": "0.5rem", "margin": "1.25rem", "space-md": "0.75rem" }, fontFamily: { "body-lg": ["Inter"], "headline-md": ["Inter"], "headline-lg": ["Inter"], "body-md": ["Inter"], "headline-sm": ["Inter"], "label-md": ["Inter"], "headline-lg-mobile": ["Inter"], "label-sm": ["Inter"], "metric-md": ["Inter"], "metric-display": ["Inter"], "label-lg": ["Inter"], "metric-lg": ["Inter"] }, fontSize: { "body-lg": ["15px", { "lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "400" }], "headline-md": ["20px", { "lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "headline-lg": ["32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "body-md": ["13px", { "lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400" }], "headline-sm": ["16px", { "lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "600" }], "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }], "headline-lg-mobile": ["26px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "label-sm": ["10px", { "lineHeight": "12px", "letterSpacing": "0.04em", "fontWeight": "600" }], "metric-md": ["20px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "metric-display": ["40px", { "lineHeight": "44px", "letterSpacing": "-0.03em", "fontWeight": "700" }], "label-lg": ["14px", { "lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "600" }], "metric-lg": ["28px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700" }] } } } }</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head><body class="bg-surface min-h-screen text-on-surface font-body-lg text-body-lg antialiased flex flex-col selection:bg-primary-container selection:text-on-primary-container"><header class="fixed top-0 inset-x-0 z-50 bg-surface/85 backdrop-blur-xl pt-safe shadow-[0_1px_8px_rgba(0,0,0,0.45)]"><div class="h-20 px-margin flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm min-w-0"><button aria-label="Wstecz" class="w-12 h-12 flex items-center justify-center rounded-lg text-on-surface hover:text-primary transition-colors active:scale-95" onclick="history.back()" type="button"><span class="material-symbols-outlined text-[24px]">arrow_back</span></button><div class="flex flex-col min-w-0 justify-center"><h1 class="text-headline-sm font-headline-sm text-on-surface truncate tracking-tight">Nowe Ćwiczenie</h1><div class="flex items-center gap-1 mt-0.5"><span class="material-symbols-outlined text-[14px] text-primary">database</span><span class="text-label-sm font-label-sm text-on-surface-variant uppercase tracking-wider truncate">Baza prywatna użytkownika</span></div></div></div><div class="flex items-center gap-space-xs"><button aria-label="Zamknij" class="w-12 h-12 flex items-center justify-center rounded-lg text-on-surface hover:text-error transition-colors active:scale-95" onclick="history.back()" type="button"><span class="material-symbols-outlined text-[22px]">close</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center shrink-0 ml-1"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex-1 flex flex-col relative w-full px-margin pt-20 pb-safe bg-surface"><div class="flex flex-col w-full pb-10 space-y-gutter">
+<!-- Sub-Header Status Metadata (Contextual Instrumentation) -->
+<div class="flex items-center justify-between bg-surface-container-low px-space-md py-space-sm rounded-xl">
+<div class="flex items-center gap-space-xs min-w-0">
+<span class="w-2 h-2 rounded-full bg-primary shrink-0 animate-pulse"></span>
+<span class="text-label-md font-label-md text-on-surface truncate">Full Body A · Sesja zakończona</span>
+</div>
+<div class="flex items-center gap-1.5 shrink-0 text-on-surface-variant font-mono text-label-sm">
+<span class="material-symbols-outlined text-[14px]">schedule</span>
+<span>18:42</span>
+<span>•</span>
+<span class="text-primary font-medium">64 min</span>
+</div>
+</div>
+<!-- Hero Tonnage & Primary Metrics Bento Block -->
+<section class="bg-surface-container rounded-xl p-space-lg relative overflow-hidden">
+<div class="flex items-start justify-between">
+<div class="flex flex-col">
+<span class="text-label-sm font-label-sm uppercase tracking-wider text-on-surface-variant">Łączna objętość (Tonaż)</span>
+<div class="flex items-baseline gap-2 mt-0.5">
+<span class="text-metric-display font-metric-display text-on-surface tracking-tight" style="font-feature-settings: 'tnum' 1;">12 480</span>
+<span class="text-body-md font-body-md text-on-surface-variant">kg</span>
+</div>
+</div>
+<div class="flex items-center gap-1 bg-surface-container-high px-2 py-1 rounded-lg">
+<span class="material-symbols-outlined text-primary text-[16px]">trending_up</span>
+<span class="text-label-sm font-label-sm text-primary font-semibold">+620 kg</span>
+</div>
+</div>
+<!-- 3-Column Metric Matrix -->
+<div class="grid grid-cols-3 gap-2 mt-space-md pt-space-sm">
+<div class="bg-surface-container-low p-space-sm rounded-lg flex flex-col">
+<span class="text-label-sm font-label-sm text-on-surface-variant">Serie ukończone</span>
+<div class="flex items-baseline gap-1 mt-1">
+<span class="text-metric-md font-metric-md text-on-surface" style="font-feature-settings: 'tnum' 1;">30</span>
+<span class="text-label-sm font-label-sm text-on-surface-variant">/ 30</span>
+</div>
+<span class="text-[10px] text-primary font-label-sm mt-0.5">100% planu</span>
+</div>
+<div class="bg-surface-container-low p-space-sm rounded-lg flex flex-col">
+<span class="text-label-sm font-label-sm text-on-surface-variant">Powtórzenia</span>
+<div class="flex items-baseline gap-1 mt-1">
+<span class="text-metric-md font-metric-md text-on-surface" style="font-feature-settings: 'tnum' 1;">278</span>
+<span class="text-label-sm font-label-sm text-on-surface-variant">powt.</span>
+</div>
+<span class="text-[10px] text-on-surface-variant font-label-sm mt-0.5">Śr. 9.2 / seria</span>
+</div>
+<div class="bg-surface-container-low p-space-sm rounded-lg flex flex-col">
+<span class="text-label-sm font-label-sm text-on-surface-variant">Śr. obciążenie</span>
+<div class="flex items-baseline gap-1 mt-1">
+<span class="text-metric-md font-metric-md text-on-surface" style="font-feature-settings: 'tnum' 1;">44,8</span>
+<span class="text-label-sm font-label-sm text-on-surface-variant">kg</span>
+</div>
+<span class="text-[10px] text-secondary font-label-sm mt-0.5">Optymalne</span>
+</div>
+</div>
+</section>
+<!-- Biometrics & Readiness Impact (Telemetry Row) -->
+<section class="bg-surface-container rounded-xl p-space-lg space-y-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-primary text-[20px]">monitor_heart</span>
+<h2 class="text-headline-sm font-headline-sm text-on-surface">Telemetria &amp; Regeneracja</h2>
+</div>
+<div class="flex items-center gap-1 bg-surface-container-highest px-2 py-0.5 rounded-full">
+<span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
+<span class="text-label-sm font-label-sm text-on-surface-variant uppercase">Polar H9 HR</span>
+</div>
+</div>
+<!-- HR Summary & Heart Rate Zone Distribution -->
+<div class="grid grid-cols-2 gap-space-sm">
+<div class="bg-surface-container-low p-space-sm rounded-lg">
+<div class="flex items-center justify-between">
+<span class="text-label-sm font-label-sm text-on-surface-variant">Średnie tętno</span>
+<span class="text-label-sm font-label-sm text-error flex items-center gap-0.5">
+<span class="material-symbols-outlined text-[14px]">arrow_upward</span>168
+          </span>
+</div>
+<div class="flex items-baseline gap-1 mt-1">
+<span class="text-metric-lg font-metric-lg text-on-surface" style="font-feature-settings: 'tnum' 1;">138</span>
+<span class="text-body-md font-body-md text-on-surface-variant">BPM</span>
+</div>
+</div>
+<div class="bg-surface-container-low p-space-sm rounded-lg">
+<div class="flex items-center justify-between">
+<span class="text-label-sm font-label-sm text-on-surface-variant">Energia aktywna</span>
+<span class="material-symbols-outlined text-tertiary text-[16px]">local_fire_department</span>
+</div>
+<div class="flex items-baseline gap-1 mt-1">
+<span class="text-metric-lg font-metric-lg text-tertiary" style="font-feature-settings: 'tnum' 1;">485</span>
+<span class="text-body-md font-body-md text-on-surface-variant">kcal</span>
+</div>
+</div>
+</div>
+<!-- Zone Bars -->
+<div class="bg-surface-container-low p-space-sm rounded-lg space-y-1.5">
+<div class="flex justify-between items-center text-label-sm font-label-sm">
+<span class="text-on-surface-variant">Rozkład stref wysiłku</span>
+<span class="text-on-surface font-mono">Z2: 38 min · Z3: 21 min · Z4: 5 min</span>
+</div>
+<div class="h-2 w-full rounded-full bg-surface-container-highest flex overflow-hidden">
+<div class="h-full bg-secondary" style="width: 59%;" title="Strefa 2 (38 min)"></div>
+<div class="h-full bg-tertiary" style="width: 33%;" title="Strefa 3 (21 min)"></div>
+<div class="h-full bg-error" style="width: 8%;" title="Strefa 4 (5 min)"></div>
+</div>
+</div>
+<!-- Readiness & Strain Indicators -->
+<div class="bg-surface-container-low p-space-md rounded-lg space-y-space-sm">
+<div class="flex items-start justify-between">
+<div>
+<div class="text-label-md font-label-md text-on-surface font-semibold">Średnie RPE: 8,2 (RIR ~1,8)</div>
+<p class="text-body-md font-body-md text-on-surface-variant mt-0.5">Kontrolowany wysiłek blisko założeń planowych.</p>
+</div>
+<div class="bg-primary/10 text-primary px-2 py-0.5 rounded text-label-sm font-label-sm font-semibold shrink-0">
+          W NORMIE
+        </div>
+</div>
+<div class="pt-2 flex items-center gap-2 text-label-md font-label-md text-on-surface">
+<span class="material-symbols-outlined text-secondary text-[18px] shrink-0">hourglass_top</span>
+<span>Zalecana przerwa: <strong class="text-primary font-semibold">48h</strong> przed sesją Full Body B</span>
+</div>
+</div>
+</section>
+<!-- Volume by Muscle Groups (STITCH Principle) -->
+<section class="bg-surface-container rounded-xl p-space-lg space-y-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-secondary text-[20px]">layers</span>
+<h2 class="text-headline-sm font-headline-sm text-on-surface">Objętość tygodniowa (STITCH)</h2>
+</div>
+<span class="text-label-sm font-label-sm text-on-surface-variant">Tydzień 4/8</span>
+</div>
+<div class="space-y-2">
+<!-- Group 1 -->
+<div class="bg-surface-container-low p-space-sm rounded-lg flex items-center justify-between">
+<div class="flex items-center gap-2 min-w-0">
+<span class="w-1.5 h-6 rounded-full bg-secondary"></span>
+<div>
+<div class="text-label-md font-label-md text-on-surface font-medium truncate">Plecy / Tył łańcucha</div>
+<div class="text-[10px] text-on-surface-variant">RDL + Wiosłowanie</div>
+</div>
+</div>
+<div class="text-right">
+<span class="text-metric-md font-metric-md text-on-surface" style="font-feature-settings: 'tnum' 1;">9</span>
+<span class="text-label-sm font-label-sm text-on-surface-variant">serii</span>
+</div>
+</div>
+<!-- Group 2 -->
+<div class="bg-surface-container-low p-space-sm rounded-lg flex items-center justify-between">
+<div class="flex items-center gap-2 min-w-0">
+<span class="w-1.5 h-6 rounded-full bg-primary"></span>
+<div>
+<div class="text-label-md font-label-md text-on-surface font-medium truncate">Ramiona / Barki</div>
+<div class="text-[10px] text-on-surface-variant">Bok barku + Biceps</div>
+</div>
+</div>
+<div class="text-right">
+<span class="text-metric-md font-metric-md text-on-surface" style="font-feature-settings: 'tnum' 1;">8</span>
+<span class="text-label-sm font-label-sm text-on-surface-variant">serii</span>
+</div>
+</div>
+<!-- Group 3 -->
+<div class="bg-surface-container-low p-space-sm rounded-lg flex items-center justify-between">
+<div class="flex items-center gap-2 min-w-0">
+<span class="w-1.5 h-6 rounded-full bg-tertiary"></span>
+<div>
+<div class="text-label-md font-label-md text-on-surface font-medium truncate">Klatka piersiowa</div>
+<div class="text-[10px] text-on-surface-variant">Wyciskanie leżąc + Skos 30°</div>
+</div>
+</div>
+<div class="text-right">
+<span class="text-metric-md font-metric-md text-on-surface" style="font-feature-settings: 'tnum' 1;">7</span>
+<span class="text-label-sm font-label-sm text-on-surface-variant">serii</span>
+</div>
+</div>
+<!-- Group 4 -->
+<div class="bg-surface-container-low p-space-sm rounded-lg flex items-center justify-between">
+<div class="flex items-center gap-2 min-w-0">
+<span class="w-1.5 h-6 rounded-full bg-primary-fixed-dim"></span>
+<div>
+<div class="text-label-md font-label-md text-on-surface font-medium truncate">Czworogłowe ud</div>
+<div class="text-[10px] text-on-surface-variant">Przysiad ze sztangą</div>
+</div>
+</div>
+<div class="text-right">
+<span class="text-metric-md font-metric-md text-on-surface" style="font-feature-settings: 'tnum' 1;">6</span>
+<span class="text-label-sm font-label-sm text-on-surface-variant">serii</span>
+</div>
+</div>
+</div>
+</section>
+<!-- Completed Exercises Log (Data Instrument Accordion) -->
+<section class="bg-surface-container rounded-xl p-space-lg space-y-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-primary text-[20px]">fitness_center</span>
+<h2 class="text-headline-sm font-headline-sm text-on-surface">Wykaz ćwiczeń</h2>
+</div>
+<span class="text-label-sm font-label-sm text-on-surface-variant font-mono">7 pozycji</span>
+</div>
+<div class="space-y-2">
+<!-- Ex 1 (With PR highlight) -->
+<div class="bg-surface-container-low p-space-md rounded-lg space-y-2">
+<div class="flex items-start justify-between gap-2">
+<div class="min-w-0">
+<div class="flex items-center gap-1.5">
+<span class="text-body-lg font-headline-sm text-on-surface truncate">1. Przysiad ze sztangą</span>
+<span class="bg-primary/15 text-primary text-[10px] font-label-sm px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">PR!</span>
+</div>
+<div class="text-label-sm font-label-sm text-on-surface-variant mt-0.5">
+              6/6 serii · Najlepsza: <strong class="text-on-surface">52,5 kg × 9</strong>
+</div>
+</div>
+<div class="text-right shrink-0">
+<span class="text-label-md font-label-md text-on-surface font-semibold" style="font-feature-settings: 'tnum' 1;">3 420 kg</span>
+</div>
+</div>
+</div>
+<!-- Ex 2 -->
+<div class="bg-surface-container-low p-space-md rounded-lg flex items-start justify-between gap-2">
+<div class="min-w-0">
+<div class="text-body-lg font-headline-sm text-on-surface truncate">2. Martwy ciąg rumuński (RDL)</div>
+<div class="text-label-sm font-label-sm text-on-surface-variant mt-0.5">
+            5/5 serii · Najlepsza: <strong class="text-on-surface">47,5 kg × 10</strong>
+</div>
+</div>
+<div class="text-right shrink-0">
+<span class="text-label-md font-label-md text-on-surface font-semibold" style="font-feature-settings: 'tnum' 1;">2 612,5 kg</span>
+</div>
+</div>
+<!-- Ex 3 -->
+<div class="bg-surface-container-low p-space-md rounded-lg flex items-start justify-between gap-2">
+<div class="min-w-0">
+<div class="text-body-lg font-headline-sm text-on-surface truncate">3. Wyciskanie sztangi leżąc</div>
+<div class="text-label-sm font-label-sm text-on-surface-variant mt-0.5">
+            4/4 serii · Najlepsza: <strong class="text-on-surface">45,0 kg × 10</strong>
+</div>
+</div>
+<div class="text-right shrink-0">
+<span class="text-label-md font-label-md text-on-surface font-semibold" style="font-feature-settings: 'tnum' 1;">1 800 kg</span>
+</div>
+</div>
+<!-- Ex 4 -->
+<div class="bg-surface-container-low p-space-md rounded-lg flex items-start justify-between gap-2">
+<div class="min-w-0">
+<div class="text-body-lg font-headline-sm text-on-surface truncate">4. Wiosłowanie sztangą w opadzie</div>
+<div class="text-label-sm font-label-sm text-on-surface-variant mt-0.5">
+            4/4 serii · Najlepsza: <strong class="text-on-surface">32,5 kg × 11</strong>
+</div>
+</div>
+<div class="text-right shrink-0">
+<span class="text-label-md font-label-md text-on-surface font-semibold" style="font-feature-settings: 'tnum' 1;">1 430 kg</span>
+</div>
+</div>
+<!-- Ex 5 (Private Database Item) -->
+<div class="bg-surface-container-low p-space-md rounded-lg space-y-1.5">
+<div class="flex items-start justify-between gap-2">
+<div class="min-w-0">
+<div class="flex items-center gap-1.5 flex-wrap">
+<span class="text-body-lg font-headline-sm text-on-surface truncate">5. Wyciskanie hantli skos 30°</span>
+<span class="bg-secondary/15 text-secondary text-[10px] font-label-sm px-1.5 py-0.5 rounded font-medium flex items-center gap-0.5">
+<span class="material-symbols-outlined text-[10px]">database</span>
+                Baza prywatna
+              </span>
+</div>
+<div class="text-label-sm font-label-sm text-on-surface-variant mt-0.5">
+              3/3 serii · 22,5 kg × 10 (RIR 1)
+            </div>
+</div>
+<div class="text-right shrink-0">
+<span class="text-label-md font-label-md text-on-surface font-semibold" style="font-feature-settings: 'tnum' 1;">675 kg</span>
+</div>
+</div>
+</div>
+<!-- Ex 6 -->
+<div class="bg-surface-container-low p-space-md rounded-lg flex items-start justify-between gap-2">
+<div class="min-w-0">
+<div class="text-body-lg font-headline-sm text-on-surface truncate">6. Wznosy bokiem z hantlami</div>
+<div class="text-label-sm font-label-sm text-on-surface-variant mt-0.5">
+            4/4 serii · 12,5 kg × 12
+          </div>
+</div>
+<div class="text-right shrink-0">
+<span class="text-label-md font-label-md text-on-surface font-semibold" style="font-feature-settings: 'tnum' 1;">500 kg</span>
+</div>
+</div>
+<!-- Ex 7 -->
+<div class="bg-surface-container-low p-space-md rounded-lg flex items-start justify-between gap-2">
+<div class="min-w-0">
+<div class="text-body-lg font-headline-sm text-on-surface truncate">7. Uginanie przedramion z supinacją</div>
+<div class="text-label-sm font-label-sm text-on-surface-variant mt-0.5">
+            4/4 serii · 14,0 kg × 10
+          </div>
+</div>
+<div class="text-right shrink-0">
+<span class="text-label-md font-label-md text-on-surface font-semibold" style="font-feature-settings: 'tnum' 1;">560 kg</span>
+</div>
+</div>
+</div>
+</section>
+<!-- Post-Workout Feedback & Athlete Notes -->
+<section class="bg-surface-container rounded-xl p-space-lg space-y-space-md">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-primary text-[20px]">rate_review</span>
+<h2 class="text-headline-sm font-headline-sm text-on-surface">Ocena sesji &amp; Notatki</h2>
+</div>
+<!-- Rating Badges -->
+<div class="flex flex-wrap gap-2">
+<div class="bg-surface-container-low px-3 py-1.5 rounded-full flex items-center gap-1.5 text-label-md font-label-md text-primary">
+<span class="material-symbols-outlined text-[16px]">bolt</span>
+        Wysoka energia (5/5)
+      </div>
+<div class="bg-surface-container-low px-3 py-1.5 rounded-full flex items-center gap-1.5 text-label-md font-label-md text-primary">
+<span class="material-symbols-outlined text-[16px]">fitness_center</span>
+        Mocna pompa mięśniowa
+      </div>
+<div class="bg-surface-container-low px-3 py-1.5 rounded-full flex items-center gap-1.5 text-label-md font-label-md text-on-surface-variant">
+<span class="material-symbols-outlined text-[16px]">verified</span>
+        Brak dyskomfortu stawów
+      </div>
+</div>
+<!-- Athlete Qualitative Notes Card -->
+<div class="bg-surface-container-low p-space-md rounded-lg">
+<span class="text-label-sm font-label-sm text-on-surface-variant uppercase tracking-wider block mb-1">Dziennik uwagi</span>
+<p class="text-body-md font-body-md text-on-surface">
+        Wszystkie serie zgodnie z progresją. Przy wyciskaniu hantli 30° dobra stabilizacja łopatek. Brak spadku mocy w końcówce sesji.
+      </p>
+</div>
+</section>
+<!-- Ergonomic Bottom Action Zone (Pinned Full-Width Thumb Hemisphere) -->
+<section class="pt-space-sm space-y-space-sm">
+<button class="w-full h-16 bg-primary-container text-on-primary-container font-headline-sm rounded-xl flex items-center justify-center gap-2 active:scale-[0.99] transition-transform shadow-lg cursor-pointer" type="button">
+<span class="material-symbols-outlined text-[22px]">check_circle</span>
+<span>Zapisz w historii i zamknij</span>
+</button>
+<button class="w-full h-12 bg-surface-container-low text-on-surface font-label-lg rounded-xl flex items-center justify-center gap-2 active:bg-surface-container-high transition-colors cursor-pointer" type="button">
+<span class="material-symbols-outlined text-secondary text-[20px]">restaurant</span>
+<span>Przejdź do Dziennika diety (posiłek potreningowy)</span>
+</button>
+</section>
+</div></main></body></html>

@@ -16,6 +16,8 @@ object ProductSource {
     const val MATVARE = "MATVARE"
     /** CIQUAL 2020 (ANSES): francuska tabela składu żywności, zwalidowana kodem. */
     const val CIQUAL = "CIQUAL"
+    /** „Typowy produkt z OFF”: mediana z ≥ 15 zwalidowanych produktów OFF z jednej kategorii (rekord generowany, nie konkretny produkt); zawsze „do potwierdzenia”, oznaczany „!”. */
+    const val OFF_TYPICAL = "OFF_TYPICAL"
     /** Źródła referencyjne (dane z tabel składu, nie od użytkownika ani z OFF): USDA, Matvaretabellen, CIQUAL. */
     fun isReference(source: String) = source == USDA || source == MATVARE || source == CIQUAL
     /** Szacunek AI dla produktu spoza baz (osobne, walidowane zapytanie): zawsze „do potwierdzenia”, oznaczany „!” jako możliwy błąd. */
@@ -28,6 +30,7 @@ object ProductSource {
         LABEL_PHOTO -> "ze zdjęć etykiety (sprawdzone z opakowaniem)"
         USDA -> "USDA FoodData Central"
         AI_ESTIMATE -> "szacunek AI !"
+        OFF_TYPICAL -> "typowa wartość z produktów OFF !"
         else -> "nieznane źródło"
     }
 }
@@ -77,7 +80,9 @@ data class ProductData(
     /** Etykieta porcji z opakowania, np. „1 saszetka (8 tabletek)”; tylko dla [portionBased]. */
     val portionLabel: String? = null,
     /** Adnotacja jakości danych z polskiej bazy ([DataQuality]): „wartość odbiega od typowej” / „kcal nie zgadza się z makroskładnikami”. Nie jest zapisywana; null = brak uwag. */
-    val qualityNote: String? = null
+    val qualityNote: String? = null,
+    /** Tagi kategorii Open Food Facts (`en:colas`, `en:gummi-candies`…); pusta = brak informacji. Kategoria idzie po tych tagach, nie po tekście nazwy. Nie jest zapisywana w Room. */
+    val categories: List<String> = emptyList()
 ) {
     /** Szacunek AI jeszcze niepotwierdzony przez użytkownika — w UI oznaczany „!”. */
     val isUnconfirmedAiEstimate: Boolean get() = source == ProductSource.AI_ESTIMATE && !confirmed

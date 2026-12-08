@@ -93,7 +93,12 @@ object RecipeParser {
      * Nazwa dla dodatkowej pozycji jest ta sama co głównej; [nameOf] dostaje tylko część główną.
      */
     fun ingredientsOf(line: String, nameFor: (String) -> String = IngredientLine::nameOf): List<ParsedIngredient> {
-        Companions.parts(line)?.let { parts -> return parts.map { ingredientOf(it, line).copy(sourceFragment = line) } }
+        // części listy („A, B”, „A i B”) przechodzą przez te same reguły nazwy co pojedyncza linia („fresh parsley for serving” → „fresh parsley”); same modyfikatory („sliced”, „optional”) odpadają
+        (Companions.parts(line) ?: IngredientNameRules.listParts(line))?.let { raw ->
+            val parts = IngredientNameRules.dropModifierParts(raw)
+            if (parts.size >= 2) return parts.map { ingredientOf(nameFor(it), line).copy(sourceFragment = line) }
+            if (parts.size == 1 && parts.size < raw.size) return listOf(ingredientOf(nameFor(parts[0]), line).copy(sourceFragment = line))
+        }
         val split = ExtraQuantity.split(line) ?: return listOf(ingredientOf(nameFor(line), line).copy(sourceFragment = line))
         val main = ingredientOf(nameFor(split.main), split.main).copy(sourceFragment = line)
         val extra = ingredientOf(nameFor(split.main), split.extra).copy(optional = true, role = split.role, sourceFragment = line)

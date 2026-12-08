@@ -50,6 +50,9 @@ class BrandPriorityTest {
     private fun env(extra: List<ProductData> = emptyList()): Kit.Env {
         val e = Kit.Env(catalog = Kit.FakeCatalog((listOf(usda) + extra).toMutableList()))
         e.catalog.communityFn = { q -> CommunitySearch.search(store, q) }
+        e.catalog.knownBrands += "Piątnica"   // indeks marek z bazy PL (w aplikacji budowany z bazy społeczności)
+        // baza startowa tylko przez rozstrzygacz: rozpoznawacz daje „serek wiejski” (bez znanej marki Piątnica) jako produkt startowy
+        e.catalog.sharedFn = { p -> if (com.bioos.domain.products.PolishText.fold(p).startsWith("serek wiejski") && !p.contains("piatnic", ignoreCase = true) && !p.contains("piątnic", ignoreCase = true)) com.bioos.domain.kitchen.SharedResolution.Sure(usda) else com.bioos.domain.kitchen.SharedResolution.Unknown }
         return e
     }
 

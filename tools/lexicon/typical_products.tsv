@@ -1,0 +1,33 @@
+id	nazwa_pl	kategorie_any	nazwa_wymagana	nazwa_wykluczona	min_n	tluszcz_min	tluszcz_max	frazy	grupa
+# Kategorie "typowy produkt OFF" (decyzja uzytkownika 2026-11-23). Kolumny:
+#  id               stabilny identyfikator rekordu generowanego
+#  nazwa_pl         nazwa pokazywana w aplikacji (z wariantem tluszczu/rodzajem)
+#  kategorie_any    tagi OFF categories_tags (przecinki) — produkt musi miec KTORYKOLWIEK; pusty = bez wymogu
+#  nazwa_wymagana   wyrazenie regularne (po usunieciu ogonkow) — musi pasowac do nazwy produktu (rodzaj produktu, NIE procent tluszczu, gdy podano widelki)
+#  nazwa_wykluczona wyrazenie regularne — nie moze pasowac (np. "light", "wegan", "roslin")
+#  min_n            minimalna liczba zwalidowanych produktow (domyslnie 15)
+#  frazy            frazy (|) rozpoznawane w aplikacji jako ta kategoria (po normalizacji lematow); grupa = fraza ogolna ('twarog', 'smietana', 'mleko') -> 'do wyboru' z dostepnymi wariantami
+#  tluszcz_min/max  widelki ZMIERZONEJ zawartosci tluszczu (g/100 g, nutriments) — klasyfikacja wariantu po liczbie, nie po % w nazwie; puste = bez warunku
+# Rekordy powstaja z MEDIANY zwalidowanych produktow OFF PL (bez rekordow z flaga jakosci OFF `off_dq:` — decyzja uzytkownika 2026-11-23);
+# szeroki rozrzut (p75-p25 > 25% mediany kcal) = tylko "do wyboru". Lista jest PROPOZYCJA; luki z przepisow rozwojowych dopisujemy po przegladzie raportu.
+twarog_chudy	twaróg chudy	en:quarks,en:fresh-cheeses,en:cottage-cheeses	twarog	wegan|roslin|kokos|migdal|sojow|serek|deser|smak|owoc|waniliow|homogen|bialk	15		1.0	twaróg chudy|chudy twaróg	twaróg
+twarog_polltlusty	twaróg półtłusty	en:quarks,en:fresh-cheeses,en:cottage-cheeses	twarog	wegan|roslin|kokos|migdal|sojow|serek|deser|smak|owoc|waniliow|homogen|bialk	15	3.0	6.0	twaróg półtłusty|półtłusty twaróg	twaróg
+twarog_tlusty	twaróg tłusty	en:quarks,en:fresh-cheeses,en:cottage-cheeses	twarog	wegan|roslin|kokos|migdal|sojow|serek|deser|smak|owoc|waniliow|homogen|bialk	15	8.0		twaróg tłusty|tłusty twaróg	twaróg
+serek_wiejski	serek wiejski	en:cottage-cheeses	serek wiejski|wiejski serek|cottage	wegan|roslin|kokos|migdal|sojow	15			serek wiejski	
+smietana_12	śmietana 12%	en:creams,en:sour-creams,en:fresh-creams	smietan	wegan|roslin|kokos|owsia|sojow|migdal|do kawy|deser|lod|zupa	15	11.0	13.0	śmietana 12%|śmietana 12 %	śmietana
+smietana_18	śmietana 18%	en:creams,en:sour-creams,en:fresh-creams	smietan	wegan|roslin|kokos|owsia|sojow|migdal|do kawy|deser|lod|zupa	15	17.0	19.0	śmietana 18%|śmietana 18 %	śmietana
+smietana_30	śmietana 30%	en:creams,en:fresh-creams,en:whipping-creams	smietan	wegan|roslin|kokos|owsia|sojow|migdal|deser|lod|zupa	15	28.0	32.0	śmietana 30%|śmietana 30 %	śmietana
+smietana_36	śmietana 36%	en:creams,en:fresh-creams,en:whipping-creams	smietan	wegan|roslin|kokos|owsia|sojow|migdal|deser|lod|zupa	15	34.0	38.0	śmietana 36%|śmietana 36 %	śmietana
+maslanka	maślanka	en:buttermilks	maslank	wegan|roslin|kokos|owsia|sojow|migdal	15			maślanka	
+kefir	kefir	en:kefir,en:kefirs	kefir	wegan|roslin|kokos|owsia|sojow|migdal|woda|ziarn	15			kefir	
+jogurt_naturalny	jogurt naturalny	en:plain-yogurts,en:natural-yogurts,en:yogurts	jogurt natural|natural.*jogurt	wegan|roslin|kokos|owsia|sojow|migdal|grecki|skyr|owoc|smak	15			jogurt naturalny	
+mleko_05	mleko 0,5%	en:milks,en:uht-milks,en:cow-milks	mleko	wegan|roslin|kokos|owsia|sojow|migdal|bez laktozy|czekolad|smak|kozie|owcz|w proszku|zageszczon|ryzow	15	0.3	0.8	mleko 0,5%|mleko 0.5%|mleko 0,5 %	mleko
+mleko_15	mleko 1,5%	en:milks,en:uht-milks,en:cow-milks	mleko	wegan|roslin|kokos|owsia|sojow|migdal|bez laktozy|czekolad|smak|kozie|owcz|w proszku|zageszczon|ryzow	15	1.2	1.8	mleko 1,5%|mleko 1.5%|mleko 1,5 %	mleko
+mleko_2	mleko 2%	en:milks,en:uht-milks,en:cow-milks	mleko	wegan|roslin|kokos|owsia|sojow|migdal|bez laktozy|czekolad|smak|kozie|owcz|w proszku|zageszczon|ryzow	15	1.9	2.3	mleko 2%|mleko 2 %	mleko
+mleko_32	mleko 3,2%	en:milks,en:uht-milks,en:cow-milks	mleko	wegan|roslin|kokos|owsia|sojow|migdal|bez laktozy|czekolad|smak|kozie|owcz|w proszku|zageszczon|ryzow	15	3.0	3.6	mleko 3,2%|mleko 3.2%|mleko 3,2 %	mleko
+maslo	masło (ekstra, ok. 82%)	en:butters	maslo	wegan|roslin|kokos|orzech|czosnk|ziol|orzeszk|klarowan|ghee|light|mniej tluszcz|maslo.*(80|60|40|35|25)\s*%	15			masło|masło extra|masło ekstra	
+ser_zolty	ser żółty (edam/gouda/ser żółty, plastry/kawałek)	en:cheeses,en:gouda,en:edam-cheeses,en:semi-hard-cheeses	ser zolty|gouda|edam|edamski|goudy	wegan|roslin|light|topion|tarty|cheddar	15			ser żółty|żółty ser|ser gouda|ser edam	
+kielbasa	kiełbasa (wieprzowa/drobiowa, ogólnie)	en:sausages,en:smoked-sausages	kielbas	wegan|roslin|wege|pasztet|salceson	15			kiełbasa	
+parowki	parówki	en:frankfurter-sausages,en:sausages,en:wieners,en:hot-dogs	parowk	wegan|roslin|wege	15			parówki|parówka	
+chleb_pszenny	chleb pszenny	en:breads,en:wheat-breads,en:white-breads	chleb.*pszenn|pszenny.*chleb|chleb weck|chleb tostow	zytni|razow|graham|wegan|bezglut	15			chleb pszenny|chleb biały	
+chleb_zytni	chleb żytni	en:breads,en:rye-breads	chleb.*zytn|zytni.*chleb	pszenn|bezglut	15			chleb żytni	

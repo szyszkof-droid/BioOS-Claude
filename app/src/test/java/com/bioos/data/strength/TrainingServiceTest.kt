@@ -118,6 +118,21 @@ class TrainingServiceTest {
         assertEquals(stored().plan.days[0].items[1].exerciseId, store.stored!!.plan.days[0].items[1].exerciseId)
     }
 
+    @Test fun `zatwierdzenie sprawdza wybrany zamiennik i aktualna pozycje planu`() = runBlocking {
+        ready()
+        service.generatePlan()
+        val initial = stored().plan
+        val current = initial.days.first().items.first().exerciseId
+        val options = com.bioos.domain.strength.PlanEditor.alternatives(initial, 0, 0,
+            com.bioos.domain.strength.PlanInputs.from((profiles.state.value as ProfileState.Ready).profile))
+        val chosen = options.last().id
+        assertTrue(service.swapExercise(0, 0, current, current) is TrainingService.SwapOutcome.NoAlternative)
+        assertEquals(initial, stored().plan)
+        assertTrue(service.swapExercise(0, 0, current, chosen) is TrainingService.SwapOutcome.Swapped)
+        assertTrue(service.swapExercise(0, 0, current, chosen) is TrainingService.SwapOutcome.NoAlternative)
+        assertEquals(chosen, store.stored!!.plan.days.first().items.first().exerciseId)
+    }
+
     @Test fun `zamiennik bez planu lub dla blednej pozycji - jawny komunikat`() = runBlocking {
         ready()
         assertTrue(service.swapExercise(0, 0) is TrainingService.SwapOutcome.NoAlternative)

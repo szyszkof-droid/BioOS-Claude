@@ -11,6 +11,9 @@ import com.bioos.domain.products.PolishText
 enum class EggSize(val grams: Double, val label: String) {
     US_SMALL(38.0, "small"), US_MEDIUM(44.0, "medium"), US_LARGE(50.0, "large"), US_XL(56.0, "extra large"), US_JUMBO(63.0, "jumbo");
 
+    /** Rozmiar w oznaczeniu UE (jak na opakowaniu jaj): odwrotność [ofEu]. */
+    val eu: String get() = when (this) { US_SMALL -> "poniżej S"; US_MEDIUM -> "S"; US_LARGE -> "M"; US_XL -> "L"; US_JUMBO -> "XL" }
+
     companion object {
         fun ofEu(letter: String): EggSize? = when (letter.lowercase()) { "s" -> US_MEDIUM; "m" -> US_LARGE; "l" -> US_XL; "xl" -> US_JUMBO; else -> null }
         fun ofWord(word: String): EggSize? = when (PolishText.fold(word)) {

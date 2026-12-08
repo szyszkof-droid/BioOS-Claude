@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -80,7 +80,13 @@ data class FormLine(val productId: Long?, val label: String, val grams: String, 
     /** Przypisanie produktu zatwierdzone przez użytkownika („Zatwierdź pewne” albo wybór ręczny). Pozycje z importu startują jako niezatwierdzone; zapis przepisu wymaga zatwierdzenia. */
     val approved: Boolean = true,
     /** Alternatywa „A lub B” ze wspólną ilością: [qtyOk] = użytkownik potwierdził ilość (bez tego zapis jest zablokowany). */
-    val altQty: Boolean = false, val qtyOk: Boolean = true)
+    val altQty: Boolean = false, val qtyOk: Boolean = true, val choiceNames: List<String> = emptyList())
+
+private fun FormLine.positiveGrams(): Double? =
+    grams.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+
+private fun editableGrams(value: Double): String =
+    if (value.isFinite()) java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString().replace('.', ',') else ""
 
 /** Stan formularza dania/przepisu — ten sam dla dodawania ręcznego, edycji i szkicu z wklejonego tekstu albo z czatu. */
 data class RecipeFormState(
@@ -116,12 +122,11 @@ data class RecipeFormState(
 ) {
     /** Formularz → zapis przepisu (pozycje bez produktu albo gramatury zostają jako „do uzupełnienia”, nic nie ginie). */
     fun toWrite(status: String): com.bioos.domain.dishes.RecipeWrite {
-        fun g(l: FormLine) = l.grams.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it > 0.0 } ?: 0.0
         return com.bioos.domain.dishes.RecipeWrite(
             name = name, steps = RecipeMetaCodec.decodeSteps(steps), prepMinutes = minutes.trim().toIntOrNull(), tempC = tempC.trim().toIntOrNull(),
             portions = portions.trim().toIntOrNull(), pieces = pieces.trim().toIntOrNull(), sourceUrl = source.trim().takeIf { it.isNotEmpty() }, notes = notes,
             tags = RecipeMetaCodec.parseTags(tags), origin = origin, status = status,
-            ingredients = lines.map { l -> com.bioos.domain.dishes.RecipeIngredient(l.productId, l.label, g(l), l.measure, l.estimated, l.optional, l.included && !l.skipped, l.role, l.source) }
+            ingredients = lines.map { l -> com.bioos.domain.dishes.RecipeIngredient(l.productId, l.label, l.positiveGrams() ?: 0.0, l.measure, l.estimated || (l.altQty && !l.qtyOk), l.optional, l.included && !l.skipped, l.role, l.source) }
         )
     }
 
@@ -136,10 +141,15 @@ data class RecipeFormState(
             tempC = c.tempC?.toString().orEmpty(), pieces = c.pieces?.toString().orEmpty(),
             banner = if (c.isDraft) "Szkic importu — sprawdź składniki i kliknij „Zapisz”. Szkic zostaje na liście przepisów, dopóki go nie zapiszesz albo nie usuniesz." else null,
             lines = c.ingredients.map { i ->
+                val qty = listOfNotNull(i.measure, i.source, i.name)
+                    .map(com.bioos.domain.dishes.QuantityParser::parse).firstOrNull { it.hasAmount }
+                val options = listOfNotNull(i.measure, i.name, i.source).map(com.bioos.domain.dishes.Alternatives::ingredientOptions).firstOrNull { it.size >= 2 }.orEmpty()
+                val shared = options.size >= 2
                 FormLine(
-                    i.productId, i.name, if (i.grams > 0.0) (if (i.grams == Math.floor(i.grams)) i.grams.toLong().toString() else "%.1f".format(java.util.Locale.US, i.grams)) else "",
+                    i.productId, i.name, if (i.grams > 0.0) editableGrams(i.grams) else "",
                     note = if (i.productId == null) "bez produktu — wybierz „Zmień produkt”" else if (i.estimated) "gramatura z szacunku !" else null, warn = i.productId == null || i.estimated,
-                    optional = i.optional, included = i.included, source = i.source, measure = i.measure, estimated = i.estimated, role = i.role
+                    optional = i.optional, included = i.included, source = i.source, measure = i.measure, estimated = i.estimated, role = i.role,
+                    choiceNames = options, qty = qty, altQty = shared, qtyOk = !shared || (i.productId != null && i.grams > 0 && !i.estimated)
                 )
             }
         )
@@ -155,7 +165,7 @@ data class RecipeFormState(
             tags = d.recipe.tags.joinToString(", "), steps = d.recipe.steps.joinToString("\n"), origin = DishOrigin.PASTE, recipeMode = true, recipe = true,
             lines = d.lines.map { l ->
                 FormLine(
-                    l.product?.id, l.product?.displayName ?: l.parsedName, l.grams?.let { fmt(it) }.orEmpty(),
+                    l.product?.id, l.product?.displayName ?: l.parsedName, l.grams?.let(::editableGrams).orEmpty(),
                     note = if (l.status == LineStatus.MATCHED) null else listOfNotNull(l.status.label, l.note).joinToString(" — "),
                     warn = l.status != LineStatus.MATCHED, candidates = l.candidates,
                     optional = l.optional, included = !l.optional,
@@ -170,7 +180,6 @@ data class RecipeFormState(
             banner = (if (d.via.isNotEmpty()) d.via + " " else "") + "Szkic importu jest zapisany na liście przepisów — sprawdź składniki i gramatury, a potem kliknij „Zapisz”."
         )
 
-        private fun fmt(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(java.util.Locale.US, v)
     }
 }
 
@@ -195,16 +204,18 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
     fun closePick() { picker.close(); pickTarget = PICK_NONE; query = "" }
     /** Po wyborze produktu dla składnika z przepisu: gramy z ilości w tekście (gdy puste), koniec „do wyboru” i ZAPIS w pamięci wyborów (ta sama fraza następnym razem). */
     fun afterPick(i: Int, saved: com.bioos.domain.products.ProductData) {
-        st = st.copy(lines = st.lines.mapIndexed { k, x -> if (k == i) FormLines.regram(x, saved).copy(kind = null, remembered = false, approved = true, skipped = false, included = if (x.skipped) !x.optional else x.included) else x })
-        st.lines.getOrNull(i)?.phrase?.let { deps.choiceMemory?.remember(it, com.bioos.domain.ingredients.ProductRefs.of(saved), saved.name) }
+        // dziennik poprawek: użytkownik wybrał produkt dla składnika (pierwotny stan: pewne / do wyboru / nieznane); wybór NIE zapisuje się już po cichu jako domyślny — propozycja po ≥ 2 takich samych poprawkach (Ustawienia → Moje domyślne)
+        st.lines.getOrNull(i)?.let { l -> l.phrase?.let { ph -> com.bioos.domain.quality.CorrectionRecorder.correction(com.bioos.domain.quality.CorrectionContext.IMPORT, ph,
+            when { l.kind == "CHOOSE" -> com.bioos.domain.quality.OriginalStatus.CHOOSE; l.kind == "UNKNOWN" || l.productId == null -> com.bioos.domain.quality.OriginalStatus.UNKNOWN; else -> com.bioos.domain.quality.OriginalStatus.SURE },
+            l.productId, null, com.bioos.domain.quality.ChosenKind.PRODUCT, saved.id, saved.source, com.bioos.domain.ingredients.ProductRefs.of(saved), saved.name, originalName = l.label) } }
+        st = st.copy(lines = st.lines.mapIndexed { k, x -> if (k == i) FormLines.select(x, saved).copy(kind = null, remembered = false, approved = true, skipped = false, included = if (x.skipped) !x.optional else x.included) else x })
     }
     /** Podstawienie wybranego produktu: ILOŚĆ (gramy, miara z przepisu) zostaje; zmienia się tylko produkt. */
     fun applyPick(p: com.bioos.domain.products.ProductData) {
         val flag = if (p.source == com.bioos.domain.products.ProductSource.AI_ESTIMATE) "szacunek AI !" else if (!p.confirmed) "do potwierdzenia !" else null
         val t = pickTarget
-        st = if (t < 0 || t >= st.lines.size) st.copy(lines = st.lines + FormLine(p.id, p.displayName, "", note = flag, warn = flag != null))
-        else st.copy(lines = st.lines.mapIndexed { k, x -> if (k == t) FormLines.withProduct(x, p) else x })
-        if (t in 0 until st.lines.size) afterPick(t, p)
+        if (t in st.lines.indices) afterPick(t, p)
+        else st = st.copy(lines = st.lines + FormLine(p.id, p.displayName, "", note = flag, warn = flag != null))
         closePick()
     }
     // po obrocie ekranu kontroler jest nowy, a zapisany cel i tekst zostają: otwieramy pasek ponownie
@@ -213,6 +224,24 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
     var saving by remember { mutableStateOf(false) }
     var undoApprove by remember { mutableStateOf<List<Int>>(emptyList()) }
     val products by deps.products.observeAll().map { l -> l.filter { !it.portionBased } }.collectAsState(initial = emptyList())
+
+    LaunchedEffect(initial.editId) {
+        if (initial.recipe && initial.editId != null) {
+            val linked = initial.lines.filter { it.grams.isBlank() && it.qty != null }.mapNotNull { it.productId }.distinct()
+                .associateWith { deps.products.get(it) }
+            st = st.copy(lines = st.lines.map { line ->
+                if (line.grams.isBlank()) linked[line.productId]?.let { FormLines.regram(line, it) } ?: line else line
+            })
+        }
+        initial.lines.forEachIndexed { index, line ->
+            if (line.choiceNames.size >= 2 && line.candidates.isEmpty()) {
+                val options = deps.importService.alternativeProducts(line.choiceNames)
+                st = st.copy(lines = st.lines.mapIndexed { i, current ->
+                    if (i == index && current.source == line.source && current.choiceNames == line.choiceNames) current.copy(candidates = options) else current
+                })
+            }
+        }
+    }
 
     // wyjście z formularza: szkic importu (przepis DRAFT) zapisuje bieżący stan i zostaje na liście; inne formularze — bez zapisu
     fun leave() {
@@ -230,12 +259,12 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
             if (data == null) st = st.copy(needsLoad = false, ingredientsEditable = false)
             else st = st.copy(
                 needsLoad = false, cookedWeightG = data.second,
-                lines = data.first.map { r -> FormLine(r.productId, r.productId?.let { deps.products.get(it)?.displayName } ?: r.name, if (r.grams == Math.floor(r.grams)) r.grams.toLong().toString() else r.grams.toString()) }
+                lines = data.first.map { r -> FormLine(r.productId, r.productId?.let { deps.products.get(it)?.displayName } ?: r.name, editableGrams(r.grams)) }
             )
         }
     }
 
-    fun refs(): List<IngredientRef> = st.lines.filter { it.included }.mapNotNull { l -> val g = l.grams.trim().replace(',', '.').toDoubleOrNull(); if (l.productId != null && g != null && g > 0.0) IngredientRef(l.productId, l.label, g) else null }
+    fun refs(): List<IngredientRef> = st.lines.filter { it.included }.mapNotNull { l -> val g = l.positiveGrams(); if (l.productId != null && g != null) IngredientRef(l.productId, l.label, g) else null }
     LaunchedEffect(st.lines) {
         val r = refs()
         preview = if (r.isEmpty()) null else when (val c = DishCalc.compute(DishDraft(st.name, deps.dishService.resolve(r), st.cookedWeightG, portions = st.portions.trim().toIntOrNull()?.takeIf { it > 0 }))) {
@@ -256,6 +285,8 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
         if (name.length < 2) { error = "Podaj nazwę (min. 2 znaki)."; return }
         val portions = st.portions.trim().takeIf { it.isNotEmpty() }?.let { it.toIntOrNull()?.takeIf { p -> p in 1..50 } ?: run { error = "Porcje: liczba od 1 do 50."; return } }
         val minutes = st.minutes.trim().takeIf { it.isNotEmpty() }?.let { it.toIntOrNull()?.takeIf { m -> m in 1..1440 } ?: run { error = "Czas: minuty od 1 do 1440."; return } }
+        val invalidAmount = st.lines.firstOrNull { it.included && !it.skipped && it.grams.isNotBlank() && it.positiveGrams() == null }
+        if (invalidAmount != null) { error = "${invalidAmount.label} — wpisz ilość w gramach większą od zera."; return }
         val steps = RecipeMetaCodec.decodeSteps(st.steps)
         if (st.recipeMode && steps.isEmpty()) { error = "Przepis musi mieć co najmniej jeden krok."; return }
         if (st.recipe) {
@@ -268,7 +299,7 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
             if (qtyUnconfirmed.isNotEmpty()) { error = "Potwierdź ilość wspólną dla opcji „lub” przy: ${qtyUnconfirmed.joinToString { it.phrase ?: it.label }}."; return }
             saving = true
             scope.launch {
-                val missing = st.lines.count { it.included && (it.productId == null || it.grams.trim().replace(',', '.').toDoubleOrNull()?.let { g -> g > 0.0 } != true) }
+                val missing = st.lines.count { it.included && (it.productId == null || it.positiveGrams() == null) }
                 when (val r = deps.recipes.save(st.toWrite(com.bioos.domain.dishes.RecipeStatus.READY), st.editId)) {
                     is com.bioos.data.dishes.RecipeSaveResult.Saved -> onDone("Zapisano przepis: $name." + if (missing > 0) " Uwaga: $missing składników bez produktu lub gramatury — uzupełnij je przed „Zrobione”." else "")
                     is com.bioos.data.dishes.RecipeSaveResult.Rejected -> error = r.message
@@ -287,7 +318,7 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
                     is LibraryResult.Rejected -> error = r.message
                 }
             } else {
-                val bad = st.lines.filter { it.included }.filter { l -> l.productId == null || l.grams.trim().replace(',', '.').toDoubleOrNull()?.let { it > 0.0 } != true }
+                val bad = st.lines.filter { it.included }.filter { l -> l.productId == null || l.positiveGrams() == null }
                 if (st.lines.isEmpty()) error = "Dodaj co najmniej jeden składnik."
                 else if (bad.isNotEmpty()) error = "Uzupełnij produkt i gramy dla: ${bad.joinToString { it.label }}."
                 else when (val r = deps.dishService.saveDish(DishSpec(name, refs(), st.cookedWeightG, portions, meta), st.editId)) {
@@ -322,8 +353,12 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
         com.bioos.ui.products.LabelPhotosScreen(deps.products, deps.configProvider(), start, onSaved = { id -> scope.launch { deps.products.get(id)?.let { applyPick(it) } } }) { msg -> photos = null; msg?.let { error = it } }
         return
     }
-    Box(Modifier.fillMaxSize()) {
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(bottom = if (pickTarget != PICK_NONE) 360.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(error) {
+        if (error != null && listState.layoutInfo.totalItemsCount > 0) listState.scrollToItem(listState.layoutInfo.totalItemsCount - 1)
+    }
+    Column(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp), state = listState, contentPadding = PaddingValues(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Text(if (st.draftSaved) "Szkic importu" else if (st.editId == null) (if (st.recipeMode) "Nowy przepis" else "Nowe danie") else "Edycja: ${initial.name}", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp)) }
         st.banner?.let { b -> item { Text(b, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) } }
         if (st.warnings.isNotEmpty()) item {
@@ -368,6 +403,7 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
             val pending = st.lines.indices.filter { i -> val x = st.lines[i]; x.productId != null && !x.approved && x.kind == null && !x.skipped }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (pending.isNotEmpty()) Button(onClick = {
+                    com.bioos.domain.quality.CorrectionRecorder.confirmedUnchanged(pending.size)   // licznik, bez zdarzeń
                     undoApprove = pending
                     st = st.copy(lines = st.lines.mapIndexed { k, x -> if (k in pending) x.copy(approved = true) else x })
                 }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Zatwierdź pewne (${pending.size})") }
@@ -387,7 +423,7 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (editing) Text("Edytujesz: ${l.label}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                         if (st.recipe && l.measure != null) {
-                            val g = l.grams.trim().replace(',', '.').toDoubleOrNull()
+                            val g = l.positiveGrams()
                             Text(com.bioos.domain.dishes.RecipeIngredient(l.productId, l.label, g ?: 0.0, l.measure, l.estimated, l.optional, l.included, l.role).display(), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
                             Text("Produkt: ${l.label}", style = MaterialTheme.typography.labelMedium)
                         } else Text(l.label, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
@@ -398,22 +434,30 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
                         else if (st.recipe && l.productId != null && !l.approved) Text("przypisano automatycznie — niezatwierdzone; jeśli się nie zgadza, dotknij „Zmień produkt”", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (l.altQty) {
                             Text("ilość wspólna dla opcji „lub” (przepis nie podaje osobnych ilości) — sprawdź gramy" + if (l.qtyOk) " ✓ potwierdzona" else " i potwierdź", style = MaterialTheme.typography.labelMedium, color = if (l.qtyOk) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
-                            if (!l.qtyOk) TextButton(onClick = { st = st.copy(lines = st.lines.mapIndexed { k, x -> if (k == i) x.copy(qtyOk = true) else x }) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Potwierdzam ilość") }
+                        }
+                        if (st.recipe && (!l.qtyOk || l.estimated) && l.productId != null) {
+                            TextButton(enabled = l.positiveGrams() != null, onClick = {
+                                st = st.copy(lines = st.lines.mapIndexed { k, x -> if (k == i) x.copy(qtyOk = true, estimated = false, note = null, warn = false) else x })
+                            }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Potwierdzam ilość") }
                         }
                         l.source?.let { Text("Z tekstu: „$it”", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         if (l.optional) Row(verticalAlignment = Alignment.CenterVertically) {
                             Switch(l.included, { v -> st = st.copy(lines = st.lines.mapIndexed { k, x -> if (k == i) x.copy(included = v) else x }) })
                             Text("  opcjonalny — ${if (l.included) "wliczony do sum" else "poza sumami"}", style = MaterialTheme.typography.labelMedium)
                         }
-                        if (l.candidates.isNotEmpty() && l.productId == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            l.candidates.take(3).forEach { cand ->
+                        if (l.altQty && l.candidates.isEmpty() && l.choiceNames.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            l.choiceNames.forEach { option ->
+                                AssistChip(onClick = { query = option; startPick(i) }, label = { Text("Wybierz: $option") })
+                            }
+                        }
+                        if (l.candidates.isNotEmpty() && (l.altQty || l.productId == null)) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            (if (l.altQty) l.candidates else l.candidates.take(3)).forEach { cand ->
                                 AssistChip(onClick = { scope.launch {
                                     val saved: ProductData? = if (cand.id != 0L) cand else when (val r = deps.products.adoptOnline(cand)) {
                                         is com.bioos.data.products.AdoptResult.Added -> r.product; is com.bioos.data.products.AdoptResult.Existing -> r.product; is com.bioos.data.products.AdoptResult.Rejected -> null
                                     }
                                     if (saved == null) error = "Nie udało się zapisać produktu „${cand.name}” — dane są niespójne."
-                                    else st = st.copy(lines = st.lines.mapIndexed { k, x -> if (k == i) x.copy(productId = saved.id, label = saved.displayName, note = if (saved.confirmed) null else "do potwierdzenia !", warn = !saved.confirmed, candidates = emptyList()) else x })
-                                saved?.let { afterPick(i, it) } } }, label = { Text(cand.displayName) })
+                                    else afterPick(i, saved) } }, label = { Text(cand.displayName) })
                             }
                         }
                         if (l.variants.isNotEmpty() && l.productId != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -424,7 +468,7 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
                                         is com.bioos.data.products.AdoptResult.Added -> r.product; is com.bioos.data.products.AdoptResult.Existing -> r.product; is com.bioos.data.products.AdoptResult.Rejected -> null
                                     }
                                     if (saved == null) error = "Nie udało się zapisać produktu „${v.name}” — dane są niespójne."
-                                    else st = st.copy(lines = st.lines.mapIndexed { k, x -> if (k == i) x.copy(productId = saved.id, label = saved.displayName, note = "wariant wybrany ręcznie — do potwierdzenia !", warn = !saved.confirmed) else x })
+                                    else afterPick(i, saved)
                                 } }, label = { Text("${v.displayName} • ${"%.0f".format(v.nutrients.kcal)} kcal") })
                             }
                         }
@@ -445,16 +489,19 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
                                     // zamiana jednym stuknięciem: poprzedni produkt zostaje na liście alternatyw (można wrócić)
                                     val old = products.firstOrNull { it.id == l.productId }
                                     st = st.copy(lines = st.lines.mapIndexed { k, x ->
-                                        if (k == i) x.copy(productId = alt.id, label = alt.displayName, note = if (alt.confirmed) null else "do potwierdzenia !", warn = !alt.confirmed,
+                                        if (k == i) FormLines.select(x, alt).copy(
                                             alternatives = (listOfNotNull(old) + x.alternatives).filter { it.id != alt.id }) else x
                                     })
                                 }, label = { Text("Zamień na: ${alt.displayName}") })
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(l.grams, { v -> st = st.copy(lines = st.lines.mapIndexed { k, x -> if (k == i) x.copy(grams = v) else x }) }, label = { Text("Gramy") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+                        OutlinedTextField(l.grams, { v -> st = st.copy(lines = st.lines.mapIndexed { k, x -> if (k == i) x.copy(grams = v, qtyOk = !x.altQty) else x }) }, label = { Text("Gramy") }, singleLine = true,
+                            isError = l.included && !l.skipped && l.grams.isNotBlank() && l.positiveGrams() == null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             TextButton(onClick = { query = ""; startPick(i) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Zmień produkt") }
-                            if (l.productId == null && !l.skipped) TextButton(onClick = { st = st.copy(lines = st.lines.mapIndexed { k, x -> if (k == i) x.copy(skipped = true, included = false) else x }) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Pomiń składnik") }
+                            if (l.productId == null && !l.skipped) TextButton(onClick = {
+                                l.phrase?.let { ph -> com.bioos.domain.quality.CorrectionRecorder.correction(com.bioos.domain.quality.CorrectionContext.IMPORT, ph, if (l.kind == "CHOOSE") com.bioos.domain.quality.OriginalStatus.CHOOSE else com.bioos.domain.quality.OriginalStatus.UNKNOWN, null, null, com.bioos.domain.quality.ChosenKind.SKIPPED, originalName = l.label) }
+                                st = st.copy(lines = st.lines.mapIndexed { k, x -> if (k == i) x.copy(skipped = true, included = false) else x }) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Pomiń składnik") }
                             if (l.skipped) TextButton(onClick = { st = st.copy(lines = st.lines.mapIndexed { k, x -> if (k == i) x.copy(skipped = false, included = !x.optional) else x }) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Przywróć") }
                             TextButton(onClick = { st = st.copy(lines = st.lines.filterIndexed { k, _ -> k != i }) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Usuń") }
                         }
@@ -468,19 +515,18 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
         item { OutlinedTextField(st.steps, { st = st.copy(steps = it) }, label = { Text(if (st.recipeMode) "Kroki (jeden na linię) — wymagane" else "Kroki (opcjonalnie, jeden na linię)") }, minLines = 4, modifier = Modifier.fillMaxWidth()) }
         item { OutlinedTextField(st.notes, { st = st.copy(notes = it) }, label = { Text("Notatki") }, minLines = 2, modifier = Modifier.fillMaxWidth()) }
         error?.let { e -> item { Text(e, color = MaterialTheme.colorScheme.error) } }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    }
+    if (pickTarget == PICK_NONE) {
+            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { save() }, enabled = !saving && !st.needsLoad, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (saving) "Zapisuję…" else "Zapisz") }
                 OutlinedButton(onClick = { leave() }, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (st.recipe && st.draftSaved) "Zostaw szkic" else "Anuluj") }
                 if (st.recipe && st.draftSaved && st.editId != null) TextButton(onClick = { scope.launch { deps.recipes.delete(st.editId!!); onDone("Szkic importu usunięty.") } }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Usuń szkic") }
             }
-        }
-        item { androidx.compose.foundation.layout.Spacer(Modifier.padding(8.dp)) }
     }
     com.bioos.ui.products.ProductPickerBar(
         controller = picker, repo = deps.products, query = query, onQueryChange = { query = it }, onPicked = { applyPick(it) }, onClose = { closePick() },
         onScan = { cameraGate { scanning = true } }, onPhotos = { photos = com.bioos.ui.products.LabelStart(name = query.trim()) },
-        modifier = Modifier.align(Alignment.BottomCenter)
+        modifier = Modifier.fillMaxWidth()
     )
     }
 }
@@ -495,16 +541,23 @@ object FormLines {
         return l.copy(productId = p.id, label = p.displayName, note = flag, warn = flag != null, candidates = emptyList())
     }
 
+    fun select(line: FormLine, product: ProductData): FormLine {
+        val changed = line.productId != product.id && line.altQty
+        val selected = withProduct(line, product).let { if (line.altQty) it.copy(candidates = line.candidates) else it }
+        return regram(if (changed) selected.copy(grams = if (line.qty?.needsProduct == true) "" else line.grams, qtyOk = false) else selected, product)
+    }
+
     /** Gramy po wyborze produktu: gdy pole jest puste, a linia miała ilość (miara domowa, ml, sztuki), liczy je KOD z danych wybranego produktu. */
     fun regram(l: FormLine, p: com.bioos.domain.products.ProductData): FormLine {
         if (l.grams.isNotBlank() || l.qty == null) return l
         val q = l.qty
+        val resolved = com.bioos.domain.dishes.QuantityResolver.grams(q, p, l.source ?: l.label)
         val g: Double? = when {
             q.grams != null -> q.grams
             q.pieces != null && p.pieceWeightG != null -> q.pieces * p.pieceWeightG!!
-            q.needsProduct -> com.bioos.domain.dishes.QuantityResolver.grams(q, p)?.grams
+            q.needsProduct -> resolved?.grams
             else -> null
         }
-        return if (g == null || g <= 0.0) l else l.copy(grams = if (g == Math.floor(g)) g.toLong().toString() else "%.1f".format(java.util.Locale.US, g), note = listOfNotNull(l.note, "gramy z ilości w tekście i danych produktu").joinToString("; "))
+        return if (g == null || g <= 0.0) l else l.copy(grams = editableGrams(g), estimated = l.estimated || resolved?.warn == true, note = resolved?.note ?: "Gramatura z danych produktu")
     }
 }

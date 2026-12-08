@@ -17,25 +17,36 @@ import com.bioos.ui.dishes.DishUiDeps
 import com.bioos.ui.dishes.LibraryMode
 
 /** Produkty | Moje dania | Moje przepisy. Przepis (tabela `recipes`: miary, kroki, źródło) jest osobnym obiektem od dania (gramy, ml, porcje). */
+/** Plansza skanera (nowy układ) otwarta: górne zakładki Diety i Produktów są ukryte, żeby nie dublować nagłówka planszy. */
+object ScannerChrome {
+    val open = kotlinx.coroutines.flow.MutableStateFlow(false)
+}
+
 @Composable
-fun ProductsHubScreen(products: @Composable () -> Unit, deps: DishUiDeps) {
+fun ProductsHubScreen(products: @Composable () -> Unit, deps: DishUiDeps, newUi: Boolean = com.bioos.ui.newui.defaultNewUi()) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     // prośba o sesję zdjęć etykiety (np. z czatu Kuchni) → zakładka „Produkty”
     val photoReq by LabelPhotosRequests.request.collectAsState()
     androidx.compose.runtime.LaunchedEffect(photoReq) { if (photoReq != null) tab = 0 }
+    // akcja z FAB-ów Diety (skan / szukanie) → zakładka „Produkty”
+    val productsReq by ProductsRequests.action.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(productsReq) { if (productsReq != null) tab = 0 }
     // udostępniony link z innej aplikacji → zakładka „Moje przepisy”
     val shared by deps.shared.collectAsState()
     androidx.compose.runtime.LaunchedEffect(shared) { if (shared != null) tab = 2 }
     Column(Modifier.fillMaxSize()) {
-        TabRow(selectedTabIndex = tab) {
+        val scannerOpen by ScannerChrome.open.collectAsState()
+        if (newUi && scannerOpen) Unit
+        else if (newUi) com.bioos.ui.newui.BioSegmentedTabs(listOf("Produkty", LibraryMode.DISHES.title, "Moje przepisy"), tab, { tab = it })
+        else TabRow(selectedTabIndex = tab) {
             listOf("Produkty", LibraryMode.DISHES.title, "Moje przepisy").forEachIndexed { i, t ->
                 Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) })
             }
         }
         when (tab) {
             0 -> products()
-            1 -> DishLibraryScreen(LibraryMode.DISHES, deps)
-            else -> com.bioos.ui.dishes.RecipesScreen(deps)
+            1 -> DishLibraryScreen(LibraryMode.DISHES, deps, newUi)
+            else -> com.bioos.ui.dishes.RecipesScreen(deps, newUi)
         }
     }
 }

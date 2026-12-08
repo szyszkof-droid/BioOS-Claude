@@ -12,6 +12,10 @@ import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+enum class PolishSpeechState { STARTING, AVAILABLE, MISSING_LANGUAGE, FAILED }
 
 class VoiceCueHelper(private val context: Context) : TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
@@ -27,6 +31,9 @@ class VoiceCueHelper(private val context: Context) : TextToSpeech.OnInitListener
 
     var engineStatusNote: String = "Inicjalizacja TTS..."
         private set
+    private val speechState = MutableStateFlow(PolishSpeechState.STARTING)
+    val polishSpeechState = speechState.asStateFlow()
+    val activeVoiceName: String? get() = tts?.voice?.name
 
     init {
         val googleInstalled = runCatching {
@@ -47,8 +54,9 @@ class VoiceCueHelper(private val context: Context) : TextToSpeech.OnInitListener
             val pl = Locale("pl", "PL")
             val res = tts?.setLanguage(pl) ?: TextToSpeech.LANG_NOT_SUPPORTED
             if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
-                engineStatusNote = "UWAGA: Silnik ($engineName) nie ma polskiego pakietu glosowego!"
+                engineStatusNote = "UWAGA: Silnik ($engineName) nie ma polskiego pakietu głosowego!"
                 ready = true
+                speechState.value = PolishSpeechState.MISSING_LANGUAGE
             } else {
                 val savedVoiceName = prefs.getString("selected_pl_voice", null)
                 val plVoices = getAvailablePolishVoices()
@@ -60,7 +68,8 @@ class VoiceCueHelper(private val context: Context) : TextToSpeech.OnInitListener
                 tts?.setSpeechRate(1.02f)
                 tts?.setPitch(1.0f)
                 ready = true
-                engineStatusNote = "Silnik OK ($engineName) • Glos: ${chosen?.name ?: "domyslny PL"}"
+                engineStatusNote = "Silnik OK ($engineName) • Głos: ${chosen?.name ?: "domyślny PL"}"
+                speechState.value = PolishSpeechState.AVAILABLE
             }
 
             tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
@@ -100,7 +109,8 @@ class VoiceCueHelper(private val context: Context) : TextToSpeech.OnInitListener
                 }
             })
         } else {
-            engineStatusNote = "Blad inicjalizacji TTS (status=$status)"
+            engineStatusNote = "Błąd inicjalizacji TTS (status=$status)"
+            speechState.value = PolishSpeechState.FAILED
         }
     }
 
@@ -144,14 +154,14 @@ class VoiceCueHelper(private val context: Context) : TextToSpeech.OnInitListener
         val match = getAvailablePolishVoices().firstOrNull { it.name == voiceName } ?: return
         tts?.voice = match
         prefs.edit().putString("selected_pl_voice", voiceName).apply()
-        engineStatusNote = "Wybrano polski glos: $voiceName"
+        engineStatusNote = "Wybrano polski głos: $voiceName"
     }
 
-    fun speakCue(message: String, enabled: Boolean = true, minIntervalMs: Long = 20_000L) {
+    fun speakCue(message: String, enabled: Boolean = true, minIntervalMs: Long = 20_000L, vibrate: Boolean = true) {
         val now = System.currentTimeMillis()
         if (now - lastSpokenMs < minIntervalMs) return
         lastSpokenMs = now
-        vibratePulse()
+        if (vibrate) vibratePulse()
         if (enabled && ready) {
             tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "biogem_cue_${utteranceSeq.incrementAndGet()}")
         }
@@ -175,7 +185,7 @@ class VoiceCueHelper(private val context: Context) : TextToSpeech.OnInitListener
         }
     }
 
-    fun testSpeakNow(message: String = "Test polskiego glosu w aplikacji BIOGem PRO. Druga strefa tetna jest w normie.") {
+    fun testSpeakNow(message: String = "Test polskiego głosu w aplikacji BioOS. Druga strefa tętna jest w normie.") {
         vibratePulse(150L)
         if (ready) {
             tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "biogem_test")

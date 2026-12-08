@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="pl"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_stack" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{width:100vw;margin:0;padding:0;background-color:#10141a;color:#dfe2eb;}body{overscroll-behavior:none;font-family:'Inter',sans-serif;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { colors: { "on-error-container": "#ffdad6", "surface-tint": "#4eddb3", "on-tertiary-container": "#654600", "on-surface-variant": "#bbcac2", "secondary-container": "#03569c", "on-primary": "#00382a", "surface-container-lowest": "#0a0e14", "outline": "#86948d", "outline-variant": "#3c4a44", "on-secondary-container": "#aaccff", "on-primary-fixed-variant": "#00513e", "surface": "#10141a", "secondary": "#a5c8ff", "tertiary": "#ffd185", "surface-container-low": "#181c22", "on-tertiary": "#422c00", "on-surface": "#dfe2eb", "surface-container": "#1c2026", "surface-variant": "#31353c", "primary-fixed": "#6ffacf", "tertiary-fixed-dim": "#f9bc4e", "on-primary-fixed": "#002117", "primary-container": "#3fd2a9", "on-primary-container": "#005642", "surface-bright": "#353940", "inverse-surface": "#dfe2eb", "inverse-primary": "#006c53", "on-secondary-fixed": "#001c3a", "error": "#ffb4ab", "on-secondary-fixed-variant": "#004785", "secondary-fixed-dim": "#a5c8ff", "inverse-on-surface": "#2d3137", "on-error": "#690005", "primary-fixed-dim": "#4eddb3", "on-background": "#dfe2eb", "background": "#10141a", "on-tertiary-fixed-variant": "#5f4100", "on-secondary": "#00315e", "on-tertiary-fixed": "#271900", "surface-container-high": "#262a31", "error-container": "#93000a", "tertiary-container": "#edb245", "primary": "#62efc4", "surface-container-highest": "#31353c", "tertiary-fixed": "#ffdeab", "surface-dim": "#10141a", "secondary-fixed": "#d4e3ff" }, borderRadius: { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, spacing: { "space-xl": "1.25rem", "space-lg": "1rem", "space-sm": "0.5rem", "gutter": "0.75rem", "space-xs": "0.25rem", "space-md": "0.75rem", "margin": "1.25rem" }, fontFamily: { "label-sm": ["Inter"], "metric-md": ["Inter"], "label-md": ["Inter"], "metric-lg": ["Inter"], "label-lg": ["Inter"], "body-lg": ["Inter"], "body-md": ["Inter"], "headline-lg-mobile": ["Inter"], "metric-display": ["Inter"], "headline-lg": ["Inter"], "headline-md": ["Inter"], "headline-sm": ["Inter"] }, fontSize: { "label-sm": ["10px", { "lineHeight": "12px", "letterSpacing": "0.04em", "fontWeight": "600" }], "metric-md": ["20px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }], "metric-lg": ["28px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "label-lg": ["14px", { "lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "600" }], "body-lg": ["15px", { "lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "400" }], "body-md": ["13px", { "lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400" }], "headline-lg-mobile": ["26px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "metric-display": ["40px", { "lineHeight": "44px", "letterSpacing": "-0.03em", "fontWeight": "700" }], "headline-lg": ["32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "headline-md": ["20px", { "lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "headline-sm": ["16px", { "lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "600" }] } } } };</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head><body class="bg-surface text-on-surface flex flex-col min-h-screen"><header class="fixed top-0 w-full z-50 pt-safe bg-surface/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="h-16 px-margin flex items-center justify-between"><div class="flex items-center gap-space-sm"><button aria-label="Wstecz" class="w-12 h-12 flex items-center justify-center text-on-surface hover:text-primary transition-colors" onclick="history.back()" type="button"><span class="material-symbols-outlined text-[24px]">arrow_back</span></button><div class="flex flex-col justify-center text-left"><span class="font-label-sm text-label-sm text-outline uppercase tracking-wider">USTAWIENIA // DANE I BAZA SQLITE</span><h1 class="font-headline-sm text-headline-sm text-on-surface leading-tight tracking-tight">Kopia Zapasowa I Eksport</h1></div></div><div class="flex items-center gap-space-xs"><button aria-label="Zamknij" class="w-12 h-12 flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors" onclick="window.location.href='#'" type="button"><span class="material-symbols-outlined text-[22px]">close</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex flex-col relative w-full pt-16 pb-safe bg-surface"><div class="flex flex-col w-full pb-10 space-y-gutter px-margin">
+<!-- Status Hero Card -->
+<div class="bg-surface-container rounded-xl p-space-lg shadow-sm flex flex-col gap-space-md">
+<!-- Status Badges -->
+<div class="flex flex-wrap items-center gap-space-xs">
+<div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-container-high text-primary font-label-sm text-label-sm">
+<span class="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
+<span>BAZA DANYCH OFFLINE // SQLITE V3.45</span>
+</div>
+<div class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[13px] text-primary">lock</span>
+<span>SQLCIPHER (AES-256)</span>
+</div>
+</div>
+<!-- Title & Description -->
+<div class="flex flex-col gap-1">
+<h2 class="font-headline-md text-headline-md text-on-surface tracking-tight">Lokalna suwerenność danych</h2>
+<p class="font-body-md text-body-md text-on-surface-variant">
+        Wszystkie Twoje serie treningowe, logi biometrii, pomiary HRV Polar H9 i posiłki są przechowywane wyłącznie na tym telefonie. Zero chmury, brak zewnętrznych serwerów.
+      </p>
+</div>
+<!-- Metrics Row -->
+<div class="grid grid-cols-3 gap-space-xs pt-1">
+<div class="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
+<span class="font-label-sm text-label-sm text-outline truncate">Rozmiar bazy</span>
+<span class="font-metric-md text-metric-md text-on-surface font-mono tracking-tight mt-0.5">14,8 <span class="font-label-sm text-label-sm text-outline font-sans">MB</span></span>
+</div>
+<div class="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
+<span class="font-label-sm text-label-sm text-outline truncate">Wszystkich wpisów</span>
+<span class="font-metric-md text-metric-md text-on-surface font-mono tracking-tight mt-0.5">12 480</span>
+</div>
+<div class="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
+<span class="font-label-sm text-label-sm text-outline truncate">Ostatnia kopia</span>
+<div class="flex items-center gap-1 mt-0.5">
+<span class="font-label-md text-label-md text-on-surface font-mono">08:00</span>
+<span class="font-label-sm text-label-sm text-primary font-bold">OK ✓</span>
+</div>
+</div>
+</div>
+</div>
+<!-- SECTION 1: Kopie zapasowe -->
+<div class="flex flex-col gap-space-sm pt-2">
+<div class="flex items-center justify-between px-1">
+<span class="font-label-sm text-label-sm text-outline tracking-wider uppercase">KOPIE ZAPASOWE // LOKALNE I DYSK (SAF)</span>
+</div>
+<!-- Card 1: Auto backup -->
+<div class="bg-surface-container rounded-xl p-space-lg shadow-sm flex flex-col gap-space-md">
+<div class="flex items-center justify-between gap-space-md">
+<div class="flex flex-col">
+<span class="font-headline-sm text-headline-sm text-on-surface">Automatyczna codzienna kopia</span>
+<span class="font-body-md text-body-md text-on-surface-variant">04:00 (podczas ładowania i bezczynności)</span>
+</div>
+<!-- Native-like switch -->
+<button aria-checked="true" class="w-12 h-7 rounded-full bg-primary-container p-0.5 flex items-center justify-end transition-colors cursor-pointer shrink-0" role="switch" type="button">
+<span class="w-6 h-6 rounded-full bg-on-primary-container shadow-md"></span>
+</button>
+</div>
+<div class="bg-surface-container-low rounded-lg p-space-md flex flex-col gap-space-xs">
+<div class="flex items-center justify-between text-on-surface-variant">
+<span class="font-label-sm text-label-sm text-outline uppercase">Katalog docelowy (SAF)</span>
+<span class="font-label-sm text-label-sm text-primary flex items-center gap-0.5">
+<span class="material-symbols-outlined text-[14px]">folder_open</span> Dostęp przyznany
+          </span>
+</div>
+<div class="font-mono font-body-md text-body-md text-on-surface truncate">
+          /Pobrane/BioOS_Backups/
+        </div>
+<div class="flex items-center gap-1.5 pt-1 text-on-surface-variant font-label-md text-label-md">
+<span class="material-symbols-outlined text-[16px] text-outline">history</span>
+<span>Zachowaj ostatnie 14 kopii (rotacja FIFO)</span>
+</div>
+</div>
+</div>
+<!-- Card 2: Instant SQLite backup -->
+<div class="bg-surface-container rounded-xl p-space-lg shadow-sm flex flex-col gap-space-md">
+<div class="flex flex-col gap-1">
+<span class="font-headline-sm text-headline-sm text-on-surface">Utwórz natychmiastową kopię (.db / .sqlite)</span>
+<p class="font-body-md text-body-md text-on-surface-variant">
+          Zrzut bazy 1:1 w stanie spójnym (SQLite WAL snapshot). Bezpieczny do przeniesienia na nowy telefon.
+        </p>
+</div>
+<button class="w-full h-12 rounded-lg bg-surface-container-high hover:bg-surface-bright active:bg-surface-bright text-on-surface font-label-lg text-label-lg flex items-center justify-center gap-2 transition-colors cursor-pointer" type="button">
+<span class="material-symbols-outlined text-[20px] text-primary">inventory_2</span>
+<span>Wykonaj kopię bazy teraz (.sqlite)</span>
+</button>
+<div class="flex items-center justify-between px-1 text-outline font-label-sm text-label-sm font-mono">
+<span>Ostatni zrzut: Dziś 08:00:14</span>
+<span>14,8 MB</span>
+</div>
+</div>
+</div>
+<!-- SECTION 2: Eksport danych -->
+<div class="flex flex-col gap-space-sm pt-2">
+<div class="flex items-center justify-between px-1">
+<span class="font-label-sm text-label-sm text-outline tracking-wider uppercase">EKSPORT DANYCH // OTWARTE FORMATY</span>
+</div>
+<!-- Full JSON Export -->
+<div class="bg-surface-container rounded-xl p-space-lg shadow-sm flex flex-col gap-space-md">
+<div class="flex flex-col gap-1">
+<div class="flex items-center justify-between">
+<span class="font-headline-sm text-headline-sm text-on-surface">Pełny eksport JSON</span>
+<span class="px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-label-sm">v2 SPEC</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant">
+          Kompletny, czytelny dla skryptów plik ze wszystkimi tabelami: profil, serie treningowe (RPE/ciężar), dziennik makro, surowe pomiary rMSSD z Polar H9 i współrzędne.
+        </p>
+</div>
+<!-- Feature Chips -->
+<div class="flex flex-wrap gap-1.5">
+<span class="px-2 py-1 rounded-md bg-surface-container-low text-on-surface-variant font-label-sm text-label-sm">UTF-8 JSON</span>
+<span class="px-2 py-1 rounded-md bg-surface-container-low text-on-surface-variant font-label-sm text-label-sm">Zgodność: BioOS Import v2</span>
+<span class="px-2 py-1 rounded-md bg-surface-container-low text-on-surface-variant font-label-sm text-label-sm">Anonimizacja: Opcjonalna</span>
+</div>
+<button class="w-full h-14 rounded-lg bg-primary hover:bg-primary-fixed active:bg-surface-tint text-on-primary font-label-lg text-label-lg flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer" type="button">
+<span class="material-symbols-outlined text-[20px]">download</span>
+<span>Pobierz pełny plik JSON (18,2 MB)</span>
+</button>
+</div>
+<!-- Tabular CSV Export -->
+<div class="bg-surface-container rounded-xl p-space-lg shadow-sm flex flex-col gap-space-md">
+<div class="flex flex-col gap-1">
+<span class="font-headline-sm text-headline-sm text-on-surface">Eksport tabelaryczny CSV</span>
+<p class="font-body-md text-body-md text-on-surface-variant">
+          Pojedyncze zbiory danych przygotowane do natychmiastowej obróbki w Python, R lub arkuszach.
+        </p>
+</div>
+<!-- CSV Sub-items list -->
+<div class="flex flex-col gap-2">
+<!-- Item 1 -->
+<div class="flex items-center justify-between p- space-sm rounded-lg bg-surface-container-low hover:bg-surface-container-high transition-colors">
+<div class="flex items-center gap-2.5 min-w-0 pl-1">
+<span class="material-symbols-outlined text-[20px] text-secondary">fitness_center</span>
+<div class="flex flex-col min-w-0">
+<span class="font-label-lg text-label-lg text-on-surface truncate">Treningi i serie</span>
+<span class="font-mono font-label-sm text-label-sm text-outline truncate">trening_serie.csv</span>
+</div>
+</div>
+<button class="h-9 px-3 rounded-md bg-surface-container-high text-on-surface hover:text-primary font-label-sm text-label-sm flex items-center gap-1 shrink-0" type="button">
+<span class="material-symbols-outlined text-[16px]">file_download</span> CSV
+          </button>
+</div>
+<!-- Item 2 -->
+<div class="flex items-center justify-between p-space-sm rounded-lg bg-surface-container-low hover:bg-surface-container-high transition-colors">
+<div class="flex items-center gap-2.5 min-w-0 pl-1">
+<span class="material-symbols-outlined text-[20px] text-tertiary">monitor_weight</span>
+<div class="flex flex-col min-w-0">
+<span class="font-label-lg text-label-lg text-on-surface truncate">Waga i obwody</span>
+<span class="font-mono font-label-sm text-label-sm text-outline truncate">pomiary_ciala.csv</span>
+</div>
+</div>
+<button class="h-9 px-3 rounded-md bg-surface-container-high text-on-surface hover:text-primary font-label-sm text-label-sm flex items-center gap-1 shrink-0" type="button">
+<span class="material-symbols-outlined text-[16px]">file_download</span> CSV
+          </button>
+</div>
+<!-- Item 3 -->
+<div class="flex items-center justify-between p-space-sm rounded-lg bg-surface-container-low hover:bg-surface-container-high transition-colors">
+<div class="flex items-center gap-2.5 min-w-0 pl-1">
+<span class="material-symbols-outlined text-[20px] text-primary">nutrition</span>
+<div class="flex flex-col min-w-0">
+<span class="font-label-lg text-label-lg text-on-surface truncate">Dziennik posiłków i makro</span>
+<span class="font-mono font-label-sm text-label-sm text-outline truncate">dieta_dziennik.csv</span>
+</div>
+</div>
+<button class="h-9 px-3 rounded-md bg-surface-container-high text-on-surface hover:text-primary font-label-sm text-label-sm flex items-center gap-1 shrink-0" type="button">
+<span class="material-symbols-outlined text-[16px]">file_download</span> CSV
+          </button>
+</div>
+</div>
+</div>
+</div>
+<!-- SECTION 3: Przywracanie i import -->
+<div class="flex flex-col gap-space-sm pt-2">
+<div class="flex items-center justify-between px-1">
+<span class="font-label-sm text-label-sm text-outline tracking-wider uppercase">PRZYWRACANIE I IMPORT DANYCH</span>
+</div>
+<div class="bg-surface-container rounded-xl p-space-lg shadow-sm flex flex-col gap-space-md">
+<span class="font-headline-sm text-headline-sm text-on-surface">Przywróć stan z pliku kopii</span>
+<!-- Warning callout -->
+<div class="rounded-lg p-space-md bg-tertiary-container/20 flex items-start gap-space-sm">
+<span class="material-symbols-outlined text-tertiary text-[20px] shrink-0 mt-0.5">warning</span>
+<p class="font-body-md text-body-md text-on-surface">
+          Przywrócenie bazy zastąpi bieżący stan aplikacji danymi z pliku. Przed importem zostanie automatycznie utworzona kopia bezpieczeństwa <span class="font-mono text-tertiary text-label-sm">pre-restore</span>.
+        </p>
+</div>
+<div class="flex flex-col gap-space-xs">
+<label class="font-label-sm text-label-sm text-outline">Lokalizacja pliku źródłowego</label>
+<button class="w-full h-12 rounded-lg bg-surface-container-high hover:bg-surface-bright text-on-surface font-label-lg text-label-lg flex items-center justify-center gap-2 transition-colors cursor-pointer" type="button">
+<span class="material-symbols-outlined text-[20px] text-on-surface-variant">folder</span>
+<span>Wybierz plik (.sqlite / .json) z pamięci</span>
+</button>
+</div>
+</div>
+</div>
+<!-- SECTION 4: Strefa bezpieczeństwa -->
+<div class="flex flex-col gap-space-sm pt-2">
+<div class="flex items-center justify-between px-1">
+<span class="font-label-sm text-label-sm text-error tracking-wider uppercase">STREFA BEZPIECZEŃSTWA // ZARZĄDZANIE</span>
+</div>
+<div class="bg-surface-container rounded-xl p-space-lg shadow-sm flex flex-col gap-space-md">
+<div class="flex flex-col gap-1">
+<span class="font-headline-sm text-headline-sm text-error">Resetowanie danych aplikacji</span>
+<p class="font-body-md text-body-md text-on-surface-variant">
+          Usuwa lokalną bazę danych i resetuje konfigurację do stanu początkowego. Operacja nieodwracalna.
+        </p>
+</div>
+<button class="w-full h-12 rounded-lg bg-error-container hover:bg-error-container/80 text-on-error-container font-label-lg text-label-lg flex items-center justify-center gap-2 transition-colors cursor-pointer" type="button">
+<span class="material-symbols-outlined text-[20px]">delete_forever</span>
+<span>Wyczyść wszystkie dane lokalne</span>
+</button>
+</div>
+</div>
+<!-- Sticky Thumb Zone Anchor / Footer -->
+<div class="pt-4 flex flex-col gap-space-sm">
+<button class="w-full h-16 rounded-xl bg-primary hover:bg-primary-fixed active:bg-surface-tint text-on-primary font-headline-sm text-headline-sm flex items-center justify-center gap-2 shadow-lg transition-transform active:scale-[0.99] cursor-pointer" type="button">
+<span class="material-symbols-outlined text-[24px]">save</span>
+<span>Zapisz konfigurację kopii</span>
+</button>
+<p class="text-center font-label-sm text-label-sm text-outline px-4 leading-relaxed">
+      BioOS SQLite Storage Engine v3.45 · Android Keystore AES-256 · Wszystkie dane należą do Ciebie.
+    </p>
+</div>
+</div></main></body></html>

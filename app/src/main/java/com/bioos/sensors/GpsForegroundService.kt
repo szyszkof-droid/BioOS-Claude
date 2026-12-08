@@ -3,6 +3,7 @@ package com.bioos.sensors
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -51,6 +52,22 @@ class GpsForegroundService : Service() {
         fun stop(context: Context) {
             context.startService(Intent(context, GpsForegroundService::class.java).setAction(ACTION_STOP))
         }
+
+        private const val REQ_OPEN = 1003
+
+        /** Stuknięcie powiadomienia: [com.bioos.MainActivity] z trasą Trening → Cardio (`cardio_gps`); NEW_TASK + CLEAR_TOP (singleTask) — trasa dociera do `onNewIntent` albo `onCreate` (aplikacja zabita). */
+        fun openIntent(context: Context): Intent = Intent(context, com.bioos.MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(com.bioos.reminder.MorningReminder.EXTRA_ROUTE, "cardio_gps")
+        }
+
+        fun notification(context: Context): Notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setContentTitle("Sesja GPS trwa")
+            .setContentText("Zapisuję trasę i tętno. Zakończ w zakładce Cardio.")
+            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setOngoing(true)
+            .setContentIntent(PendingIntent.getActivity(context, REQ_OPEN, openIntent(context), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            .build()
     }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -75,7 +92,7 @@ class GpsForegroundService : Service() {
                 if (!promote()) { app.eventBus.updateGps(GpsSnapshot(active = false, statusNote = "Nie można uruchomić usługi GPS (brak zgody lokalizacji albo ograniczenie systemu)")); stopSelf(); return START_NOT_STICKY }
                 begin(sid)
                 val cfg = app.configRepository.config.value
-                (voice ?: VoiceCueHelper(this).also { voice = it }).speakCue("Rozpoczeto sesje terenowa GPS. Pilnuje drugiej strefy tetna.", cfg.voicePromptsEnabled, 2000L)
+                (voice ?: VoiceCueHelper(this).also { voice = it }).speakCue("Rozpoczęto sesję terenową GPS. Pilnowana jest druga strefa tętna.", cfg.voicePromptsEnabled, 2000L)
                 return START_STICKY
             }
             else -> {
@@ -131,12 +148,7 @@ class GpsForegroundService : Service() {
         false
     }
 
-    private fun notification(): Notification = NotificationCompat.Builder(this, CHANNEL_ID)
-        .setContentTitle("Sesja GPS trwa")
-        .setContentText("Zapisuję trasę i tętno. Zakończ w zakładce Cardio.")
-        .setSmallIcon(android.R.drawable.ic_menu_mylocation)
-        .setOngoing(true)
-        .build()
+    private fun notification(): Notification = notification(this)
 
     override fun onDestroy() {
         loggerJob?.cancel()

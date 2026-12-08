@@ -61,6 +61,7 @@ object ProductSearch {
             for (s in scores) if (s >= MIN_TOKEN_SCORE) total += s else misses++
             if (misses > allowedMisses || misses == qTokens.size) continue
             var score = total / qTokens.size
+            if (VariantRank.isUnrequestedClarifiedButter(qTokens, p)) score -= 0.15
             // dokładna nazwa (po normalizacji) wygrywa; potwierdzone przed niepotwierdzonymi
             if (PolishText.tokens(p.name) == qTokens) score += 0.2
             if (!p.confirmed) score -= 0.05

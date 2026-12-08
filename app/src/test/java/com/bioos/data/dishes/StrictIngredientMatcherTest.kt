@@ -95,7 +95,7 @@ class StrictIngredientMatcherTest {
         val pick = first.candidates.first()
         ChoiceMemory(store) { recognizer.phraseKey(it) }.remember("budyń", ProductRefs.of(pick), pick.name)
         val second = m.match(ing("budyniu", grams = 40.0))                        // inna odmiana tej samej frazy
-        assertEquals(LineStatus.MATCHED, second.status); assertTrue(second.remembered); assertEquals(pick.name, second.product!!.name); assertTrue(second.note!!.contains("zapamiętany"))
+        assertEquals(LineStatus.MATCHED, second.status); assertTrue(second.remembered); assertEquals(pick.name, second.product!!.name); assertTrue(second.note!!.contains("twoje domyślne"))
     }
 
     @Test fun `wykluczenie z profilu blokuje przypisanie`() = runBlocking {

@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="pl"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_stack" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{width:100vw;margin:0;padding:0;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "on-tertiary": "#422c00", "surface-bright": "#353940", "primary-fixed": "#6ffacf", "secondary-container": "#03569c", "on-primary": "#00382a", "inverse-primary": "#006c53", "secondary": "#a5c8ff", "primary": "#62efc4", "secondary-fixed": "#d4e3ff", "inverse-on-surface": "#2d3137", "surface-container-low": "#181c22", "on-secondary-fixed-variant": "#004785", "primary-container": "#3fd2a9", "surface-variant": "#31353c", "on-primary-fixed": "#002117", "on-error-container": "#ffdad6", "surface-container-high": "#262a31", "outline-variant": "#3c4a44", "error-container": "#93000a", "on-secondary-container": "#aaccff", "on-surface-variant": "#bbcac2", "surface-container": "#1c2026", "on-secondary-fixed": "#001c3a", "surface-tint": "#4eddb3", "on-tertiary-container": "#654600", "on-primary-container": "#005642", "primary-fixed-dim": "#4eddb3", "on-background": "#dfe2eb", "tertiary-fixed-dim": "#f9bc4e", "surface": "#10141a", "on-error": "#690005", "on-surface": "#dfe2eb", "error": "#ffb4ab", "tertiary": "#ffd185", "surface-dim": "#10141a", "tertiary-fixed": "#ffdeab", "tertiary-container": "#edb245", "on-secondary": "#00315e", "on-primary-fixed-variant": "#00513e", "inverse-surface": "#dfe2eb", "surface-container-lowest": "#0a0e14", "on-tertiary-fixed-variant": "#5f4100", "surface-container-highest": "#31353c", "secondary-fixed-dim": "#a5c8ff", "background": "#10141a", "on-tertiary-fixed": "#271900", "outline": "#86948d" }, "borderRadius": { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, "spacing": { "space-xs": "0.25rem", "space-lg": "1rem", "space-xl": "1.25rem", "space-sm": "0.5rem", "space-md": "0.75rem", "gutter": "0.75rem", "margin": "1.25rem" }, "fontFamily": { "headline-sm": ["Inter"], "body-lg": ["Inter"], "headline-lg": ["Inter"], "body-md": ["Inter"], "headline-lg-mobile": ["Inter"], "label-sm": ["Inter"], "metric-md": ["Inter"], "metric-lg": ["Inter"], "headline-md": ["Inter"], "label-md": ["Inter"], "metric-display": ["Inter"], "label-lg": ["Inter"] }, "fontSize": { "headline-sm": ["16px", { "lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "600" }], "body-lg": ["15px", { "lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "400" }], "headline-lg": ["32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "body-md": ["13px", { "lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400" }], "headline-lg-mobile": ["26px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "label-sm": ["10px", { "lineHeight": "12px", "letterSpacing": "0.04em", "fontWeight": "600" }], "metric-md": ["20px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "metric-lg": ["28px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "headline-md": ["20px", { "lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }], "metric-display": ["40px", { "lineHeight": "44px", "letterSpacing": "-0.03em", "fontWeight": "700" }], "label-lg": ["14px", { "lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "600" }] } } } }</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+</head><body class="bg-surface font-body-lg text-body-lg text-on-surface flex flex-col min-h-screen antialiased selection:bg-primary-container selection:text-on-primary-container"><header class="fixed top-0 inset-x-0 z-50 bg-surface-container-lowest/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.45)] pt-safe"><div class="h-16 px-margin flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-xs"><button aria-label="Wstecz" class="w-12 h-12 flex items-center justify-center text-on-surface-variant hover:text-on-surface active:text-primary transition-colors" onclick="history.back()" type="button"><span class="material-symbols-outlined text-[24px]">arrow_back</span></button><h1 class="font-headline-sm text-headline-sm text-on-surface tracking-tight uppercase truncate">Pomiar Hrv</h1></div><div class="flex items-center gap-space-sm"><div class="flex items-center gap-1.5 px-space-sm py-1 rounded-full bg-surface-container-high"><span class="w-2 h-2 rounded-full bg-primary-container animate-pulse"></span><span class="font-label-sm text-label-sm text-on-surface-variant font-mono uppercase tracking-wider">BLE Połączono</span></div><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center shrink-0"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex-1 flex flex-col relative w-full px-margin pt-16 pb-safe bg-surface"><div class="flex flex-col w-full pb-6 space-y-gutter">
+<!-- Sensor Telemetry Status Card -->
+<section class="w-full bg-surface-container rounded-xl p-space-md shadow-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-primary text-[20px]" style="font-variation-settings: 'FILL' 1;">sensors</span>
+<span class="font-headline-sm text-headline-sm text-on-surface">Polar H9</span>
+<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-primary-container/20 text-primary font-label-sm text-label-sm uppercase tracking-wider">
+          Połączony
+        </span>
+</div>
+<div class="flex items-center gap-space-sm text-on-surface-variant font-label-md text-label-md">
+<div class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[16px]">shuffle</span>
+<span class="tabular-nums font-mono">92%</span>
+</div>
+<div class="w-1 h-1 rounded-full bg-outline-variant"></div>
+<div class="flex items-center gap-1">
+<span class="material-symbols-outlined text-primary text-[16px]">ecg_heart</span>
+<span class="font-label-sm text-label-sm uppercase">Sygnał: Doskonały</span>
+</div>
+</div>
+</div>
+<div class="mt-space-xs pt-space-xs flex items-center gap-space-xs text-on-surface-variant">
+<span class="material-symbols-outlined text-[16px] shrink-0 text-primary">info</span>
+<p class="font-body-md text-body-md leading-tight">
+        Pomiary R-R przesyłane w czasie rzeczywistym. Nie ruszaj się i oddychaj spokojnie.
+      </p>
+</div>
+</section>
+<!-- Central Countdown & Phase Indicator -->
+<section class="w-full bg-surface-container rounded-xl p-space-lg flex flex-col items-center justify-center relative shadow-sm">
+<!-- Phase pill -->
+<div class="mb-space-md px-3 py-1 rounded-full bg-surface-container-high flex items-center gap-1.5 text-center">
+<span class="material-symbols-outlined text-primary text-[14px]">check_circle</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
+        Krok 2 z 2: Rejestracja R-R (faza 30s ukończona)
+      </span>
+</div>
+<!-- Circular Timer Visualization -->
+<div class="relative w-64 h-64 flex items-center justify-center my-space-xs">
+<!-- SVG Progress Rings -->
+<svg class="w-full h-full -rotate-90 transform" viewbox="0 0 240 240">
+<!-- Track -->
+<circle class="text-surface-container-highest" cx="120" cy="120" fill="transparent" r="102" stroke="currentColor" stroke-width="8"></circle>
+<!-- Active Progress Ring (~46s elapsed of 180s = ~25% filled) -->
+<circle class="text-primary-container" cx="120" cy="120" fill="transparent" id="hrv-progress-ring" r="102" stroke="currentColor" stroke-dasharray="640.88" stroke-dashoffset="475" stroke-linecap="round" stroke-width="8"></circle>
+</svg>
+<!-- Center Telemetry Display -->
+<div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+<span class="font-label-sm text-label-sm text-primary uppercase tracking-widest mb-1">
+          Pomiar HRV w toku
+        </span>
+<div class="font-metric-display text-metric-display text-on-surface tabular-nums tracking-tight font-bold" id="countdown-timer">
+          02:14
+        </div>
+<div class="flex items-center gap-1.5 mt-1 text-on-surface-variant font-label-md text-label-md">
+<span class="w-2 h-2 rounded-full bg-primary animate-ping"></span>
+<span>Rejestracja tętna</span>
+</div>
+</div>
+</div>
+<!-- Live Heart Waveform (R-R Interval Graph) -->
+<div class="w-full mt-space-md pt-space-sm bg-surface-container-lowest/60 rounded-lg p-space-sm flex flex-col gap-1">
+<div class="flex items-center justify-between text-on-surface-variant font-label-sm text-label-sm uppercase tracking-wider px-1">
+<span>Ostatnie 20 uderzeń (R-R ms)</span>
+<span class="text-primary font-mono tabular-nums">980 - 1045 ms</span>
+</div>
+<div class="w-full h-14 relative flex items-center">
+<!-- Minimal Technical Waveform SVG -->
+<svg class="w-full h-full overflow-visible" preserveaspectratio="none" viewbox="0 0 280 44">
+<defs>
+<lineargradient id="waveGrad" x1="0%" x2="0%" y1="0%" y2="100%">
+<stop offset="0%" stop-color="#3FD2A9" stop-opacity="0.35"></stop>
+<stop offset="100%" stop-color="#3FD2A9" stop-opacity="0.0"></stop>
+</lineargradient>
+</defs>
+<path d="M0,22 L14,21 L28,23 L42,19 L56,22 L70,8 L76,36 L82,14 L88,24 L102,22 L116,20 L130,23 L144,7 L150,38 L156,12 L162,23 L176,21 L190,24 L204,6 L210,39 L216,11 L222,23 L236,20 L250,22 L264,8 L270,37 L276,14 L280,22" fill="none" stroke="#3FD2A9" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+<path d="M0,22 L14,21 L28,23 L42,19 L56,22 L70,8 L76,36 L82,14 L88,24 L102,22 L116,20 L130,23 L144,7 L150,38 L156,12 L162,23 L176,21 L190,24 L204,6 L210,39 L216,11 L222,23 L236,20 L250,22 L264,8 L270,37 L276,14 L280,22 L280,44 L0,44 Z" fill="url(#waveGrad)"></path>
+</svg>
+</div>
+</div>
+</section>
+<!-- Live Biometrics Grid (2x2 Instrumentation Data) -->
+<section class="grid grid-cols-2 gap-gutter w-full">
+<!-- Heart Rate -->
+<div class="bg-surface-container rounded-xl p-space-md flex flex-col justify-between shadow-sm">
+<div class="flex items-center justify-between text-on-surface-variant mb-1">
+<span class="font-label-sm text-label-sm uppercase tracking-wider">Tętno bieżące</span>
+<span class="material-symbols-outlined text-[18px] text-error">favorite</span>
+</div>
+<div class="flex items-baseline gap-1">
+<span class="font-metric-lg text-metric-lg text-on-surface tabular-nums">58</span>
+<span class="font-label-md text-label-md text-on-surface-variant font-mono">BPM</span>
+</div>
+<span class="font-label-sm text-label-sm text-primary mt-1">Rytm zatokowy miarowy</span>
+</div>
+<!-- RMSSD Estimate -->
+<div class="bg-surface-container rounded-xl p-space-md flex flex-col justify-between shadow-sm">
+<div class="flex items-center justify-between text-on-surface-variant mb-1">
+<span class="font-label-sm text-label-sm uppercase tracking-wider">Szacowane rMSSD</span>
+<span class="material-symbols-outlined text-[18px] text-secondary">insights</span>
+</div>
+<div class="flex items-baseline gap-1">
+<span class="font-metric-lg text-metric-lg text-on-surface tabular-nums">54</span>
+<span class="font-label-md text-label-md text-on-surface-variant font-mono">ms</span>
+</div>
+<span class="font-label-sm text-label-sm text-secondary mt-1">Trend stabilny (±2 ms)</span>
+</div>
+<!-- Total Beats Count -->
+<div class="bg-surface-container rounded-xl p-space-md flex flex-col justify-between shadow-sm">
+<div class="flex items-center justify-between text-on-surface-variant mb-1">
+<span class="font-label-sm text-label-sm uppercase tracking-wider">Zarejestrowane</span>
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">monitoring</span>
+</div>
+<div class="flex items-baseline gap-1">
+<span class="font-metric-md text-metric-md text-on-surface tabular-nums">78</span>
+<span class="font-label-md text-label-md text-on-surface-variant font-mono">uderzeń</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant mt-1">Faza 46/180 s</span>
+</div>
+<!-- Detected Artifacts -->
+<div class="bg-surface-container rounded-xl p-space-md flex flex-col justify-between shadow-sm">
+<div class="flex items-center justify-between text-on-surface-variant mb-1">
+<span class="font-label-sm text-label-sm uppercase tracking-wider">Artefakty R-R</span>
+<span class="material-symbols-outlined text-[18px] text-primary">verified</span>
+</div>
+<div class="flex items-baseline gap-1">
+<span class="font-metric-md text-metric-md text-primary tabular-nums">0</span>
+<span class="font-label-md text-label-md text-primary font-mono">(0.0%)</span>
+</div>
+<span class="font-label-sm text-label-sm text-primary mt-1">Odczyt bez zakłóceń</span>
+</div>
+</section>
+<!-- Screen Wake & Auto-save Ergonomic Banner -->
+<div class="w-full flex items-center justify-center gap-space-xs py-1 text-on-surface-variant">
+<span class="material-symbols-outlined text-[16px] text-primary">lock_clock</span>
+<p class="font-label-md text-label-md text-center">
+      Ekran pozostaje wybudzony · Zapis nastąpi automatycznie po 3 minutach
+    </p>
+</div>
+<!-- Primary CTA Thumb Zone (Interrupt action requiring deliberate press) -->
+<div class="w-full pt-space-xs">
+<button class="w-full h-14 rounded-xl bg-error-container/20 active:bg-error-container/40 text-error flex items-center justify-center gap-space-sm px-margin transition-colors select-none" id="abort-button" type="button">
+<span class="material-symbols-outlined text-[20px]">cancel</span>
+<span class="font-label-lg text-label-lg uppercase tracking-wide">Przerwij pomiar</span>
+</button>
+</div>
+</div>
+<script>
+  (function() {
+    let remainingSeconds = 134; // 02:14
+    const totalPhaseSeconds = 180;
+    const timerEl = document.getElementById('countdown-timer');
+    const ringEl = document.getElementById('hrv-progress-ring');
+    const abortBtn = document.getElementById('abort-button');
+    const perimeter = 2 * Math.PI * 102; // ~640.88
+
+    function updateView() {
+      if (!timerEl || !ringEl) return;
+      const mins = Math.floor(remainingSeconds / 60);
+      const secs = remainingSeconds % 60;
+      timerEl.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      
+      const progress = (totalPhaseSeconds - remainingSeconds) / totalPhaseSeconds;
+      const offset = perimeter - (progress * perimeter);
+      ringEl.style.strokeDashoffset = offset.toFixed(2);
+    }
+
+    const interval = setInterval(function() {
+      if (remainingSeconds > 0) {
+        remainingSeconds--;
+        updateView();
+      } else {
+        clearInterval(interval);
+      }
+    }, 1000);
+
+    if (abortBtn) {
+      abortBtn.addEventListener('click', function() {
+        if (confirm('Czy na pewno chcesz przerwać trwający pomiar HRV? Zgromadzone dane interwałów zostaną utracone.')) {
+          clearInterval(interval);
+          history.back();
+        }
+      });
+    }
+  })();
+</script></main></body></html>

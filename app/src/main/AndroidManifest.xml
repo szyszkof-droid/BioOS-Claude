@@ -24,11 +24,18 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Przypomnienie niedzielne: alarm dokładny (od Androida 12 użytkownik zezwala w „Alarmy i przypomnienia”) i odtworzenie po restarcie. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
         <queries>
         <intent>
             <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SET_ALARM" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SHOW_ALARMS" />
         </intent>
         <package android:name="com.google.android.tts" />
         <intent>
@@ -42,10 +49,14 @@
     <application
         android:name=".BioOsApp"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:usesCleartextTraffic="false"
         android:label="BioOS"
         android:theme="@android:style/Theme.Material.NoActionBar">
 
+        <activity android:name=".RestoreRestartActivity" android:exported="false"
+            android:excludeFromRecents="true" android:process=":restore_restart"
+            android:taskAffinity="${applicationId}.restore" />
         <activity
             android:name=".MainActivity"
             android:launchMode="singleTask"
@@ -78,6 +89,11 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
+        <!-- Przyciski powiadomienia sesji kuchennej („Wznów”, „Stop”): odbiornik niedostępny dla innych aplikacji -->
+        <receiver
+            android:name=".sensors.KitchenSessionActionReceiver"
+            android:exported="false" />
+
         <receiver
             android:name=".reminder.CheckInReminderReceiver"
             android:exported="false" />
@@ -89,6 +105,9 @@
         <receiver
             android:name=".reminder.CycleReminderReceiver"
             android:exported="false" />
+
+        <receiver android:name=".reminder.WorkoutReminderReceiver" android:exported="false" />
+        <receiver android:name=".reminder.MorningReminderReceiver" android:exported="false" />
 
         <receiver
             android:name=".reminder.ReminderBootReceiver"

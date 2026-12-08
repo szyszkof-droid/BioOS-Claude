@@ -1,0 +1,66 @@
+package com.bioos.ui.newui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import com.bioos.sensors.PolishSpeechState
+import com.bioos.sensors.VoiceCueHelper
+
+@Composable
+internal fun TrainingVoiceSettings(saved: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit,
+    onSave: () -> Unit, message: String?) {
+    val context = LocalContext.current
+    val helper = remember(context) { VoiceCueHelper(context) }
+    DisposableEffect(helper) { onDispose { helper.shutdown() } }
+    val state by helper.polishSpeechState.collectAsState()
+    val available = state == PolishSpeechState.AVAILABLE
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    BioCard {
+        BioSectionLabel("Trening")
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(enabled, role = Role.Switch, onValueChange = onChange),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("Komunikaty głosowe", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            Switch(enabled, null)
+        }
+        Text("Lektor odczytuje wskazówki treningowe. Wibracje sygnalizują alert również przy wyłączonym głosie.",
+            style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
+        if (saved != enabled) Text("Zmiana czeka na zapis.", color = BioTokens.Warn)
+        BioButton("Zapisz ustawienia lektora", onSave, Modifier.fillMaxWidth().padding(top = 8.dp), enabled = saved != enabled)
+        message?.let { Text(it, color = BioTokens.Accent) }
+    }
+    BioCard {
+        BioSectionLabel("Polski głos telefonu")
+        Text(when (state) {
+            PolishSpeechState.STARTING -> "Trwa uruchamianie silnika mowy…"
+            PolishSpeechState.AVAILABLE -> "Polski głos dostępny"
+            PolishSpeechState.MISSING_LANGUAGE -> "! Brak polskiego pakietu mowy"
+            PolishSpeechState.FAILED -> "! Nie udało się uruchomić silnika mowy"
+        }, color = if (state == PolishSpeechState.MISSING_LANGUAGE || state == PolishSpeechState.FAILED) BioTokens.Warn else BioTokens.Text)
+        if (available) {
+            val voices = remember(helper, state) { helper.getAvailablePolishVoices().map { it.name } }
+            var active by remember(helper) { mutableStateOf(helper.activeVoiceName) }
+            Text("Wybrany głos: ${active ?: "—"}", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
+            if (voices.isNotEmpty()) {
+                BioButton(if (expanded) "Ukryj listę głosów" else "Wybierz głos", { expanded = !expanded },
+                    Modifier.fillMaxWidth(), kind = BioButtonKind.GHOST)
+                if (expanded) voices.forEach { name ->
+                    BioButton(name, {
+                        helper.selectPolishVoice(name)
+                        active = helper.activeVoiceName
+                        expanded = false
+                        helper.testSpeakNow("Test polskiego głosu w aplikacji BioOS.")
+                    }, Modifier.fillMaxWidth(), kind = BioButtonKind.OUTLINED)
+                }
+            }
+        }
+        BioButton("Testuj polski głos", { helper.testSpeakNow("Test polskiego głosu w aplikacji BioOS.") },
+            Modifier.fillMaxWidth().padding(top = 8.dp), kind = BioButtonKind.OUTLINED, enabled = available)
+    }
+}

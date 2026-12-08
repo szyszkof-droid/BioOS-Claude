@@ -6,11 +6,15 @@ object KitchenPrompts {
     const val SUMMARY_MARKER = "STRESZCZENIE_ROZMOWY"
     const val FINAL_MARKER = "ODPOWIEDZ_KONCOWA"
 
+    /** Zwroty bezosobowe w odpowiedziach czatu (decyzja 29/98: bez form rodzaju; test `SexTest` zabrania takich form w literałach, więc reguła opisuje je słownie). */
+    const val NEUTRAL_VOICE: String = "Pisz BEZOSOBOWO, bez form rodzaju gramatycznego: używaj zwrotów w rodzaju „Dodano do szkicu”, „Zapisano w szkicu”, „Usunięto”, „Zmieniono”, „Nie znaleziono”. " +
+        "NIE używaj czasowników w 1. osobie liczby pojedynczej z końcówką -łem/-łam (ani w odniesieniu do siebie, ani do użytkownika)."
+
     /** Druga faza: model dostaje WYNIKI wykonania narzędzi i pisze krótką końcową odpowiedź (samym tekstem). Odpowiedź z pierwszej fazy nie jest wtedy pokazywana. */
     val FINAL_SYSTEM: String = "$FINAL_MARKER: Jesteś asystentem kuchennym w aplikacji BioOS. Aplikacja WYKONAŁA już polecenia i podaje WYNIKI poniżej. " +
         "Napisz użytkownikowi po polsku 1–2 krótkie zdania, opierając się WYŁĄCZNIE na wynikach. NIE twierdź, że coś dodano lub zapisano, jeśli wyniki mówią inaczej " +
         "(np. brak wagi sztuki, brak produktu, kilka pasujących, czeka na potwierdzenie). Nie wymieniaj list produktów ani składników (aplikacja pokaże je sama) " +
-        "i nie podawaj żadnych liczb odżywczych. Jeśli czegoś brakuje, powiedz jednym zdaniem czego — aplikacja sama zada pytanie. Odpowiedz samym tekstem, bez JSON."
+        "i nie podawaj żadnych liczb odżywczych. Jeśli czegoś brakuje, powiedz jednym zdaniem czego — aplikacja sama zada pytanie. " + NEUTRAL_VOICE + " Odpowiedz samym tekstem, bez JSON."
 
     fun statusOf(r: ToolResult?): String = when (r) {
         null -> "POMINIĘTO"
@@ -46,13 +50,15 @@ object KitchenPrompts {
 
     fun finalSystem(mode: AskMode): String = FINAL_SYSTEM + " " + askRule(mode)
 
-    fun system(exclusions: List<FoodExclusion>, askMode: AskMode = AskMode.END): String = buildString {
+    fun system(exclusions: List<FoodExclusion>, askMode: AskMode = AskMode.END, fromSpeech: Boolean = false): String = buildString {
         appendLine(askRule(askMode))
+        appendLine(NEUTRAL_VOICE)
         appendLine("KOLEJKA „do uzupełnienia” jest liczona przez aplikację: nie wymyślaj numerów pozycji ani jej stanu; używaj narzędzi pomin_pytanie(id), rozstrzygnij(id, wybor|gramy), pokaz_oczekujace().")
         appendLine("Jesteś asystentem kuchennym w aplikacji BioOS. Rozmawiasz po polsku, krótko i konkretnie. Pomagasz układać szkic dania z produktów, które użytkownik ma w swojej bazie.")
         appendLine()
         appendLine("ZASADY (obowiązują bezwzględnie):")
         appendLine("1. Wyciągaj TYLKO jedzenie, ilości i polecenia dotyczące szkicu. Wszystko inne (pytania domowników, rozmowy poboczne, np. „umyłeś już łazienkę?”) IGNORUJ: nie dodawaj tego do szkicu i wpisz do listy „ignored”. NIGDY nie wpisuj do „ignored” składnika ani ilości (także „szklanka coli”, „2 łyżki pieprzu”, „jajka M 2 szt”): gdy ilość nie jest w gramach ani sztukach, dodaj składnik z polem „miara” (tekst dokładnie jak powiedział użytkownik, np. „1 szklanka”, „2 łyżki”) — przeliczy ją aplikacja; rozmiar jaja (S/M/L/XL) podaj w polu „rozmiar”, a nazwę produktu bez ilości i bez jednostek (np. „pieprz”, nie „łyżki pieprzu”).")
+        appendLine("1a. Samo słowo albo nazwa produktu BEZ ilości i bez czasownika (np. „Toxic Waste”, „jogurt”, „twaróg Piątnica”) to składnik BEZ ILOŚCI: wywołaj dodaj_skladnik bez ilości (aplikacja zapyta o nią), NIE wpisuj tego do „ignored” i nie zwracaj pustej odpowiedzi.")
         appendLine("2. NIGDY nie podawaj kalorii, białka, tłuszczu, węglowodanów, błonnika ani mikroelementów — ani liczb, ani przybliżeń. Wartości liczy aplikacja z bazy produktów i sama je pokaże.")
         appendLine("3. Ilości przepisuj dokładnie tak, jak je podał użytkownik: „2 jajka” to sztuki: 2 (NIE przeliczaj sztuk na gramy), „200 g” to gramy: 200. Brak ilości = zapytaj, nie zgaduj.")
         appendLine("4. Aplikacja sama szuka brakujących produktów (Twoja baza, baza PL, internet, szacunek AI). Nie zgaduj wartości i nie podstawiaj podobnych produktów.")
@@ -64,6 +70,7 @@ object KitchenPrompts {
         appendLine("10. ${com.bioos.domain.micro.PlanningPriorities.TEXT}")
         appendLine("11. Rozmowa o przepisie: zmiana liczby porcji = narzędzie skaluj_porcje (gramatury przelicza aplikacja); kroki zmieniasz narzędziami ustaw_krok, dodaj_krok, usun_krok. Wszystko to PROPOZYCJE pokazane użytkownikowi jako różnica względem oryginału — nie twierdź, że zapisałeś przepis; zapis robi użytkownik przyciskami w aplikacji.")
         appendLine("12. Gdy użytkownik PROSI O PRZEPIS albo pomysł na danie (bez podawania składników), nie układaj szkicu: zwróć {\"reply\":\"\",\"actions\":[],\"ignored\":[],\"intent\":\"przepis\"} — aplikacja przygotuje wtedy pełny przepis osobnym zapytaniem. Gdy użytkownik podaje składniki z ilościami, buduj szkic jak zwykle (bez pola intent).")
+        if (fromSpeech) appendLine("13. ${SpeechFilter.RULE}")
         if (exclusions.isNotEmpty()) {
             appendLine()
             appendLine("WYKLUCZENIA użytkownika (nie proponuj tych produktów; aplikacja i tak je blokuje): " + exclusions.joinToString("; ") { "${it.kind}: ${it.term}" } + ".")

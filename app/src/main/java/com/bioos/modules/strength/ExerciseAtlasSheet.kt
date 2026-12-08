@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.bioos.modules.strength
 
 import android.content.Context
@@ -99,13 +101,13 @@ fun ExerciseAtlasCard(
             }
 
             Text("Katalog ćwiczeń (po grupie mięśniowej):", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(selected = groupFilter == null, onClick = { groupFilter = null }, label = { Text("Wszystkie") })
                 MuscleGroup.entries.forEach { g ->
                     FilterChip(selected = groupFilter == g, onClick = { groupFilter = g }, label = { Text(g.label) })
                 }
             }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 ExerciseCatalog.all.filter { groupFilter == null || it.group == groupFilter }.forEach { ex ->
                     FilterChip(
                         selected = selected.id == ex.id,
@@ -122,7 +124,7 @@ fun ExerciseAtlasCard(
                 modifier = Modifier.fillMaxWidth()
             )
             if (ui.searchResults.isNotEmpty()) {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     ui.searchResults.forEach { dbItem ->
                         AssistChip(
                             onClick = {

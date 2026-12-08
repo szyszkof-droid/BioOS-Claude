@@ -52,10 +52,10 @@ class RoomKitchenStore(private val dao: BioDao) : KitchenStore {
     override suspend fun saveSummary(conversationId: Long, s: KitchenSummary, nowMs: Long) = dao.upsertKitchenSummary(KitchenSummaryEntity(conversationId, s.text, s.coversUpToMessageId, nowMs))
     override suspend fun deleteSummary(conversationId: Long) = dao.deleteKitchenSummary(conversationId)
     override suspend fun draft(conversationId: Long): KitchenDraft? = dao.getKitchenDraft(conversationId)?.let {
-        KitchenDraft(it.name, IngredientsJson.decode(it.ingredientsJson).orEmpty(), it.cookedWeightG, it.portions, com.bioos.domain.dishes.RecipeMetaCodec.decodeSteps(it.steps))
+        KitchenDraft(it.name, IngredientsJson.decode(it.ingredientsJson).orEmpty(), it.cookedWeightG, it.portions, com.bioos.domain.dishes.RecipeMetaCodec.decodeSteps(it.steps), com.bioos.domain.kitchen.DraftOptionsJson.decode(it.optionsJson))
     }
     override suspend fun saveDraft(conversationId: Long, d: KitchenDraft, nowMs: Long) =
-        dao.upsertKitchenDraft(KitchenDraftEntity(conversationId, d.name, IngredientsJson.encode(d.ingredients), d.cookedWeightG, d.portions, nowMs, com.bioos.domain.dishes.RecipeMetaCodec.encodeSteps(d.steps)))
+        dao.upsertKitchenDraft(KitchenDraftEntity(conversationId, d.name, IngredientsJson.encode(d.ingredients), d.cookedWeightG, d.portions, nowMs, com.bioos.domain.dishes.RecipeMetaCodec.encodeSteps(d.steps), com.bioos.domain.kitchen.DraftOptionsJson.encode(d.options)))
 }
 
 /**
@@ -82,12 +82,12 @@ class KitchenRepository(private val store: KitchenStore, private val clock: () -
         store.observeConversations().first().filter { it.recipeId == recipeId }.sortedByDescending { it.updatedAtMs }
 
     /** Dopisuje wiadomość. Pierwsza wiadomość użytkownika nadaje rozmowie tytuł automatycznie. */
-    suspend fun append(conversationId: Long, role: ChatRole, text: String, detailsJson: String? = null): Long? {
+    suspend fun append(conversationId: Long, role: ChatRole, text: String, detailsJson: String? = null, retitle: Boolean = false): Long? {
         val conv = store.conversation(conversationId) ?: return null
         val now = clock()
         val id = store.insertMessage(ChatMessage(0, conversationId, role, text, now, detailsJson))
-        val retitle = role == ChatRole.USER && conv.title == ConversationTitle.DEFAULT
-        store.updateConversation(conv.copy(updatedAtMs = now, title = if (retitle) ConversationTitle.from(text) else conv.title))
+        val doRetitle = retitle && role == ChatRole.USER && conv.title == ConversationTitle.DEFAULT   // decyzja 109: tytuł NIE powstaje automatycznie z pierwszej wypowiedzi (ani z mowy, ani z pisania) — tylko jawnie (nazwa szkicu)
+        store.updateConversation(conv.copy(updatedAtMs = now, title = if (doRetitle) ConversationTitle.from(text) else conv.title))
         return id
     }
 
@@ -101,6 +101,24 @@ class KitchenRepository(private val store: KitchenStore, private val clock: () -
 
     /** Usuwa rozmowę razem z transkryptami, streszczeniem i szkicem. */
     suspend fun deleteConversation(id: Long) = store.deleteConversation(id)
+
+    /**
+     * Usuwa PUSTE rozmowy („Nowa rozmowa” bez żadnej wiadomości): bez wiadomości, bez treści szkicu (nazwa, składniki, kroki) i niepowiązane z przepisem.
+     * Rozmowa z jakąkolwiek treścią nigdy nie jest usuwana. [minAgeMs] = minimalny wiek od ostatniej aktywności (0 = od razu, np. przy wyjściu z ekranu; 24 h = sprzątanie na starcie).
+     * @return liczba usuniętych rozmów.
+     */
+    suspend fun purgeEmpty(minAgeMs: Long = 0L, exceptId: Long? = null): Int {
+        val now = clock()
+        var removed = 0
+        for (c in store.observeConversations().first()) {
+            if (c.id == exceptId || c.recipeId != null || now - c.updatedAtMs < minAgeMs) continue
+            if (store.messages(c.id).isNotEmpty()) continue
+            val d = store.draft(c.id)
+            if (d != null && (d.name.isNotBlank() || d.ingredients.isNotEmpty() || d.steps.isNotEmpty())) continue
+            store.deleteConversation(c.id); removed++
+        }
+        return removed
+    }
 
     /** Usuwa same transkrypty i streszczenie (rozmowa i szkic zostają). */
     suspend fun clearTranscript(conversationId: Long) {

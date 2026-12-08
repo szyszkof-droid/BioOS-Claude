@@ -107,12 +107,35 @@ def pl_kcal_by_name(path):
     return d
 
 
+def load_families(path="tools/lexicon/alias_families.tsv"):
+    out = []
+    for line in io.open(path, encoding="utf-8"):
+        line = line.rstrip("\n")
+        if not line.strip() or line.startswith("#"):
+            continue
+        c = line.split("\t")
+        out.append((re.compile(c[0]), re.compile(c[1]), re.compile(c[2]) if len(c) > 2 and c[2] else None))
+    return out
+
+
+def family_problem(alias_fold, desc_fold, families):
+    """Alias z rodziny (np. „twarog”) musi trafiać w opis tej rodziny i nie w opis rodziny przeciwnej; zwraca powód odrzucenia albo None."""
+    for alias_re, need, forbid in families:
+        if alias_re.search(alias_fold):
+            if not need.search(desc_fold):
+                return "rodzina '%s': opis nie zawiera '%s'" % (alias_re.pattern, need.pattern)
+            if forbid and forbid.search(desc_fold):
+                return "rodzina '%s': opis zawiera zabronione '%s'" % (alias_re.pattern, forbid.pattern)
+    return None
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--usda", default="app/src/main/assets/usda_sr_legacy.tsv"); ap.add_argument("--proposals", default="tools/lexicon/ingredient_proposals.tsv")
     ap.add_argument("--out", default="app/src/main/assets/ingredient_dict.tsv"); ap.add_argument("--pl", default="tools/out/off_pl_v2.tsv.gz")
     ap.add_argument("--sheet"); ap.add_argument("--sheet-size", type=int, default=60)
     a = ap.parse_args()
+    FAMILIES = load_families()
     foods = load_usda(a.usda); plk = pl_kcal_by_name(a.pl)
     refs = {}
     refs.update(load_ref(os.path.join(os.path.dirname(a.usda), "matvare_foods.tsv"), "M:", "Matvaretabellen"))
@@ -171,6 +194,9 @@ def main():
         for names, dest in ((r["pl"], good_pl), (r["en"], good_en)):
             for n in names:
                 nf = fold(n)
+                fam_why = family_problem(nf, dfold, FAMILIES)
+                if fam_why:
+                    rejected.append((n, f["desc"], fam_why)); continue
                 bad = next((q for q in QUAL if re.search(q[0], nf) and not re.search(q[1], dfold)), None)
                 if bad:
                     rejected.append((n, f["desc"], "kwalifikator '%s' bez odpowiednika w opisie" % bad[0])); continue

@@ -51,7 +51,7 @@ class HighlightedMicrosTest {
         val e = listOf(logged(mg = 100.0))
         val rows = MicroReport.today(e, PolishNorms.TABLE, Sex.MALE, 30)
         assertEquals(rows, MicroReport.today(e, PolishNorms.TABLE, Sex.MALE, 30))      // MicroReport nie przyjmuje listy wyróżnionych
-        val allowed = setOf("HighlightedMicros.kt", "HighlightPrefs.kt", "MicroToday.kt", "MicroHighlightSettings.kt", "NutritionModule.kt", "MainActivity.kt")
+        val allowed = setOf("HighlightedMicros.kt", "HighlightPrefs.kt", "MicroToday.kt", "MicroHighlightSettings.kt", "NutritionModule.kt", "TodayCards.kt", "MainActivity.kt")   // TodayCards.kt: karta wydzielona z NutritionModule (2c0), też tylko UI
         val users = File("src/main/java").walkTopDown().filter { it.isFile && it.extension == "kt" && it.readText().contains("HighlightedMicros") }.map { it.name }.toSet()
         assertEquals(emptySet<String>(), users - allowed)                               // żadnych odwołań w obliczeniach, planach i promptach
     }

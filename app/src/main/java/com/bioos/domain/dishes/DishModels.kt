@@ -7,6 +7,7 @@ import com.bioos.domain.products.ProductData
 /** Typ posiłku zapisywany w dzienniku (`nutrition_logs.mealType`). */
 enum class MealType(val id: String, val label: String) {
     BREAKFAST("BREAKFAST", "śniadanie"),
+    SECOND_BREAKFAST("SECOND_BREAKFAST", "drugie śniadanie"),
     LUNCH("LUNCH", "obiad"),
     DINNER("DINNER", "kolacja"),
     SNACK("SNACK", "przekąska");

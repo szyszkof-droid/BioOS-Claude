@@ -21,7 +21,7 @@ class LabelSheetTest {
 
     private val morph: PolishMorphology by lazy { File("src/main/assets/lexicon_pl.tsv").inputStream().use { l -> File("src/main/assets/words_pl.txt").inputStream().use { w -> PolishMorphology.fromStreams(l, w) } } }
     private val plBase: List<ProductData> by lazy {
-        val f = File("../tools/out/off_pl_v2.tsv.gz")
+        val f = com.bioos.domain.ingredients.TestPlFile.file()
         if (!f.exists()) emptyList() else { val out = ArrayList<ProductData>(); GZIPInputStream(f.inputStream()).bufferedReader(Charsets.UTF_8).use { OffPlParser.parse(it.lineSequence(), { p: CommunityProduct -> out += p.toProductData() }) }; out }
     }
 

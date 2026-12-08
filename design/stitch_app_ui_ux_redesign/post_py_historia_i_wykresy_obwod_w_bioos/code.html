@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="pl"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_tab" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{width:100vw;margin:0;padding:0;background-color:#10141a;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "surface-bright": "#353940", "on-tertiary": "#422c00", "surface-tint": "#4eddb3", "background": "#10141a", "on-secondary-fixed-variant": "#004785", "on-error": "#690005", "inverse-on-surface": "#2d3137", "inverse-primary": "#006c53", "surface-container-lowest": "#0a0e14", "secondary": "#a5c8ff", "primary-fixed-dim": "#4eddb3", "on-primary-fixed": "#002117", "on-error-container": "#ffdad6", "on-surface-variant": "#bbcac2", "tertiary-fixed": "#ffdeab", "on-tertiary-fixed": "#271900", "error-container": "#93000a", "secondary-fixed": "#d4e3ff", "on-secondary-fixed": "#001c3a", "outline-variant": "#3c4a44", "primary-container": "#3fd2a9", "secondary-container": "#03569c", "on-primary-container": "#005642", "surface": "#10141a", "on-primary-fixed-variant": "#00513e", "error": "#ffb4ab", "surface-container-low": "#181c22", "primary-fixed": "#6ffacf", "secondary-fixed-dim": "#a5c8ff", "tertiary-fixed-dim": "#f9bc4e", "outline": "#86948d", "on-secondary-container": "#aaccff", "on-surface": "#dfe2eb", "on-tertiary-container": "#654600", "tertiary": "#ffd185", "surface-dim": "#10141a", "on-primary": "#00382a", "on-secondary": "#00315e", "on-background": "#dfe2eb", "primary": "#62efc4", "surface-variant": "#31353c", "surface-container": "#1c2026", "surface-container-high": "#262a31", "on-tertiary-fixed-variant": "#5f4100", "tertiary-container": "#edb245", "surface-container-highest": "#31353c", "inverse-surface": "#dfe2eb" }, "borderRadius": { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, "spacing": { "space-lg": "1rem", "space-xs": "0.25rem", "gutter": "0.75rem", "space-xl": "1.25rem", "space-md": "0.75rem", "space-sm": "0.5rem", "margin": "1.25rem" }, "fontFamily": { "metric-md": ["Inter"], "headline-lg-mobile": ["Inter"], "label-lg": ["Inter"], "headline-lg": ["Inter"], "headline-md": ["Inter"], "label-md": ["Inter"], "label-sm": ["Inter"], "metric-lg": ["Inter"], "headline-sm": ["Inter"], "metric-display": ["Inter"], "body-lg": ["Inter"], "body-md": ["Inter"] }, "fontSize": { "metric-md": ["20px", {"lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600"}], "headline-lg-mobile": ["26px", {"lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700"}], "label-lg": ["14px", {"lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "600"}], "headline-lg": ["32px", {"lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "700"}], "headline-md": ["20px", {"lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "600"}], "label-md": ["12px", {"lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500"}], "label-sm": ["10px", {"lineHeight": "12px", "letterSpacing": "0.04em", "fontWeight": "600"}], "metric-lg": ["28px", {"lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700"}], "headline-sm": ["16px", {"lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "600"}], "metric-display": ["40px", {"lineHeight": "44px", "letterSpacing": "-0.03em", "fontWeight": "700"}], "body-lg": ["15px", {"lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "400"}], "body-md": ["13px", {"lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400"}] } } } };</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head><body class="bg-surface text-on-surface font-body-md text-body-md flex flex-col min-h-screen selection:bg-primary selection:text-on-primary"><header class="fixed top-0 inset-x-0 z-50 bg-surface/90 backdrop-blur-xl pt-safe"><div class="h-16 px-margin flex items-center justify-between"><div class="flex items-center gap-space-sm"><span class="font-headline-md text-headline-md font-bold tracking-tight text-on-surface">BioOS</span><span class="font-label-sm text-label-sm px-space-xs py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-medium">v2.4</span></div><div class="flex items-center gap-space-xs"><a class="w-12 h-12 flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors" data-path="ustawienia" href="#"><span class="material-symbols-outlined text-[22px]">settings</span></a><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center ml-1"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex flex-col relative w-full pt-16 pb-28 bg-surface"><div class="flex flex-col w-full text-on-surface">
+<!-- Podnawigacja segmentowa (SubTabs w module Ciało) -->
+<div class="px-margin pt-space-xs pb-space-sm">
+<div class="w-full bg-surface-container p-1 rounded-xl flex items-center gap-1">
+<button class="flex-1 h-10 rounded-lg flex items-center justify-center font-label-md text-label-md text-on-surface-variant hover:text-on-surface transition-colors" type="button">
+        Zapis pomiaru
+      </button>
+<button class="flex-1 h-10 rounded-lg bg-surface-container-high text-primary flex items-center justify-center font-label-md text-label-md font-semibold transition-colors" type="button">
+        Historia i wykresy
+      </button>
+</div>
+</div>
+<!-- Nagłówek sekcji -->
+<header class="px-margin pt-space-sm pb-space-md flex flex-col gap-1">
+<h1 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface font-bold tracking-tight">
+      Historia obwodów i trend
+    </h1>
+<p class="font-body-md text-body-md text-on-surface-variant">
+      Wielotygodniowa trajektoria adaptacji sylwetki i weryfikacja przyrostów czystej masy.
+    </p>
+</header>
+<!-- 1. Selektor partii ciała i zakresu czasu -->
+<section class="flex flex-col gap-space-sm pb-space-md">
+<!-- Horyzontalny selektor partii ciała -->
+<div class="flex items-center gap-space-xs overflow-x-auto px-margin scrollbar-none py-0.5">
+<button class="shrink-0 h-9 px-space-md rounded-full bg-surface-container-high text-primary font-label-md text-label-md font-semibold flex items-center gap-1.5" type="button">
+<span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
+        Talia (pępek)
+      </button>
+<button class="shrink-0 h-9 px-space-md rounded-full bg-surface-container text-on-surface-variant hover:text-on-surface font-label-md text-label-md transition-colors" type="button">
+        Klatka piersiowa
+      </button>
+<button class="shrink-0 h-9 px-space-md rounded-full bg-surface-container text-on-surface-variant hover:text-on-surface font-label-md text-label-md transition-colors" type="button">
+        Biceps (P/L)
+      </button>
+<button class="shrink-0 h-9 px-space-md rounded-full bg-surface-container text-on-surface-variant hover:text-on-surface font-label-md text-label-md transition-colors" type="button">
+        Udo (najszerszy)
+      </button>
+<button class="shrink-0 h-9 px-space-md rounded-full bg-surface-container text-on-surface-variant hover:text-on-surface font-label-md text-label-md transition-colors" type="button">
+        Biodra
+      </button>
+<button class="shrink-0 h-9 px-space-md rounded-full bg-surface-container text-on-surface-variant hover:text-on-surface font-label-md text-label-md transition-colors" type="button">
+        Waga ogólna
+      </button>
+</div>
+<!-- Horyzontalny selektor zakresu czasu -->
+<div class="px-margin">
+<div class="grid grid-cols-4 bg-surface-container p-1 rounded-lg">
+<button class="h-8 rounded-md flex items-center justify-center font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant hover:text-on-surface transition-colors" type="button">
+          4 tyg.
+        </button>
+<button class="h-8 rounded-md bg-surface-container-high text-primary font-label-sm text-label-sm uppercase tracking-wider font-semibold transition-colors" type="button">
+          12 tyg.
+        </button>
+<button class="h-8 rounded-md flex items-center justify-center font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant hover:text-on-surface transition-colors" type="button">
+          6 mies.
+        </button>
+<button class="h-8 rounded-md flex items-center justify-center font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant hover:text-on-surface transition-colors" type="button">
+          Wszystko
+        </button>
+</div>
+</div>
+</section>
+<!-- 2. Karta głównego wykresu i statystyk -->
+<section class="px-margin pb-space-md">
+<div class="bg-surface-container rounded-2xl p-space-lg flex flex-col gap-space-md">
+<!-- Nagłówek danych telemetrycznych -->
+<div class="flex items-start justify-between">
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">Aktualny odczyt (Talia)</span>
+<div class="flex items-baseline gap-space-xs mt-0.5">
+<span class="font-metric-lg text-metric-lg text-on-surface tracking-tight tabular-nums">84,1</span>
+<span class="font-body-md text-body-md text-on-surface-variant">cm</span>
+<span class="ml-1.5 px-2 py-0.5 rounded-full bg-surface-container-high font-label-sm text-label-sm text-tertiary tabular-nums font-medium">
+              +0,1 cm (2 tyg.)
+            </span>
+</div>
+</div>
+<div class="flex flex-col items-end">
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">Trajektoria 12 tyg.</span>
+<span class="font-headline-sm text-headline-sm text-primary tabular-nums mt-0.5 font-semibold">
+            -1,8 cm
+          </span>
+</div>
+</div>
+<!-- Wykres wektorowy SVG -->
+<div class="w-full flex flex-col pt-space-xs">
+<div class="relative w-full h-48">
+<svg class="w-full h-full overflow-visible" preserveaspectratio="none" viewbox="0 0 340 180">
+<defs>
+<lineargradient id="targetBandGrad" x1="0" x2="0" y1="0" y2="1">
+<stop offset="0%" stop-color="#3fd2a9" stop-opacity="0.12"></stop>
+<stop offset="100%" stop-color="#3fd2a9" stop-opacity="0.01"></stop>
+</lineargradient>
+</defs>
+<!-- Pasmo docelowe / tolerancja 83.5 - 84.5 cm -->
+<rect fill="url(#targetBandGrad)" height="48" width="294" x="36" y="70"></rect>
+<!-- Linie siatki Y -->
+<g stroke="#31353c" stroke-dasharray="3 3" stroke-width="1">
+<!-- 86 cm -->
+<line x1="36" x2="330" y1="18" y2="18"></line>
+<!-- 85 cm -->
+<line x1="36" x2="330" y1="58" y2="58"></line>
+<!-- 84 cm -->
+<line x1="36" x2="330" y1="98" y2="98"></line>
+<!-- 83 cm -->
+<line x1="36" x2="330" y1="138" y2="138"></line>
+</g>
+<!-- Etykiety Y -->
+<g class="fill-on-surface-variant text-[10px] font-metric-md" text-anchor="end">
+<text x="30" y="21">86</text>
+<text x="30" y="61">85</text>
+<text x="30" y="101">84</text>
+<text x="30" y="141">83</text>
+</g>
+<!-- Linia trendu kroczącego (dash) -->
+<path d="M 46 24 Q 95 44 144 68 T 242 90 T 318 94" fill="none" stroke="#62efc4" stroke-dasharray="4 3" stroke-opacity="0.6" stroke-width="1.5"></path>
+<!-- Główna trajektoria pomiarów -->
+<path d="M 46 22 L 91 38 L 137 62 L 182 70 L 228 82 L 273 98 L 318 94" fill="none" stroke="#3fd2a9" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"></path>
+<!-- Punkty pomiarowe -->
+<circle cx="46" cy="22" fill="#3fd2a9" r="3.5"></circle>
+<circle cx="91" cy="38" fill="#3fd2a9" r="3.5"></circle>
+<circle cx="137" cy="62" fill="#3fd2a9" r="3.5"></circle>
+<circle cx="182" cy="70" fill="#3fd2a9" r="3.5"></circle>
+<circle cx="228" cy="82" fill="#3fd2a9" r="3.5"></circle>
+<circle cx="273" cy="98" fill="#3fd2a9" r="3.5"></circle>
+<!-- Ostatni punkt z wyróżnieniem (Dziś) -->
+<circle cx="318" cy="94" fill="#10141a" r="5" stroke="#3fd2a9" stroke-width="2.5"></circle>
+<!-- Wskaźnik i chmurka ostatniego punktu -->
+<g transform="translate(244, 52)">
+<rect fill="#262a31" height="20" rx="4" width="84"></rect>
+<text class="fill-primary font-label-sm text-[10px] font-semibold tabular-nums" text-anchor="middle" x="42" y="14">84,1 cm (dziś)</text>
+</g>
+</svg>
+</div>
+<!-- Oś X - daty dwutygodniowe -->
+<div class="flex justify-between pl-9 pr-1 pt-space-xs font-label-sm text-label-sm text-on-surface-variant tabular-nums">
+<span>14.09</span>
+<span>28.09</span>
+<span>12.10</span>
+<span>26.10</span>
+<span>09.11</span>
+<span>23.11</span>
+<span class="text-primary font-semibold">04.12</span>
+</div>
+</div>
+<!-- Dolna legenda wykresu -->
+<div class="pt-space-xs flex items-center justify-center gap-space-lg font-label-sm text-label-sm text-on-surface-variant">
+<div class="flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-primary"></span>
+<span>Pomiar dwukrotny (średnia)</span>
+</div>
+<div class="flex items-center gap-1.5">
+<span class="w-3 h-0.5 bg-primary opacity-60"></span>
+<span>Trend kroczący</span>
+</div>
+</div>
+</div>
+</section>
+<!-- 3. Karta porównawcza: Proporcje i statystyki biometryczne -->
+<section class="px-margin pb-space-md">
+<div class="bg-surface-container rounded-2xl p-space-lg flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<h2 class="font-headline-sm text-headline-sm text-on-surface font-semibold tracking-tight">
+          Wskaźniki proporcji sylwetki
+        </h2>
+<span class="material-symbols-outlined text-on-surface-variant text-[20px]">straighten</span>
+</div>
+<div class="grid grid-cols-2 gap-gutter">
+<!-- Kafelek 1: WHtR -->
+<div class="bg-surface-container-high rounded-xl p-space-md flex flex-col justify-between gap-1.5">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Talia / Wzrost (WHtR)</span>
+<div class="flex items-baseline gap-1 mt-0.5">
+<span class="font-metric-md text-metric-md text-on-surface font-semibold tabular-nums">0,429</span>
+</div>
+<div class="flex flex-col gap-0.5">
+<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-surface-container text-primary font-label-sm text-label-sm w-fit font-semibold">
+              W normie &lt; 0,50
+            </span>
+<span class="font-label-sm text-label-sm text-on-surface-variant tabular-nums mt-0.5">
+              Poprzednio: 0,438
+            </span>
+</div>
+</div>
+<!-- Kafelek 2: Klatka / Talia -->
+<div class="bg-surface-container-high rounded-xl p-space-md flex flex-col justify-between gap-1.5">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Klatka / Talia</span>
+<div class="flex items-baseline gap-1 mt-0.5">
+<span class="font-metric-md text-metric-md text-on-surface font-semibold tabular-nums">1,24</span>
+</div>
+<div class="flex flex-col gap-0.5">
+<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-surface-container text-secondary font-label-sm text-label-sm w-fit font-semibold">
+              Kształt V-taper
+            </span>
+<span class="font-label-sm text-label-sm text-on-surface-variant tabular-nums mt-0.5">
+              Cel fazy: 1,28
+            </span>
+</div>
+</div>
+<!-- Kafelek 3: Biceps / Talia -->
+<div class="bg-surface-container-high rounded-xl p-space-md flex flex-col justify-between gap-1">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Biceps / Talia</span>
+<div class="flex items-baseline gap-1 mt-0.5">
+<span class="font-metric-md text-metric-md text-on-surface font-semibold tabular-nums">0,45</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant tabular-nums">
+            Poprzednio: 0,44
+          </span>
+</div>
+<!-- Kafelek 4: Tempo zmian -->
+<div class="bg-surface-container-high rounded-xl p-space-md flex flex-col justify-between gap-1">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Tempo zmian (talia)</span>
+<div class="flex items-baseline gap-1 mt-0.5">
+<span class="font-metric-md text-metric-md text-primary font-semibold tabular-nums">-0,15</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">cm / tydz.</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">
+            Ujemny bilans dobowy
+          </span>
+</div>
+</div>
+</div>
+</section>
+<!-- 4. Dziennik odczytów (Ostatnie pomiary) -->
+<section class="px-margin pb-space-lg flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant font-semibold">
+        Dziennik odczytów (ostatnie pomiary)
+      </span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">4 z 18 wpisów</span>
+</div>
+<div class="bg-surface-container rounded-2xl overflow-hidden flex flex-col">
+<!-- Wiersz 1: Najnowszy -->
+<div class="p-space-md bg-surface-container flex items-center justify-between">
+<div class="flex flex-col gap-0.5">
+<div class="flex items-center gap-1.5">
+<span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
+<span class="font-label-lg text-label-lg text-on-surface font-semibold">04.12.2026 · Niedziela</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Tydzień 24 · Odc. 1: 84,2 · Odc. 2: 84,0</span>
+</div>
+<div class="flex flex-col items-end gap-1">
+<div class="flex items-baseline gap-1">
+<span class="font-metric-md text-metric-md text-on-surface font-bold tabular-nums">84,1</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">cm</span>
+</div>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-high font-label-sm text-label-sm text-tertiary tabular-nums font-medium">
+            +0,1 cm
+          </span>
+</div>
+</div>
+<div class="h-px w-full bg-surface-container-high"></div>
+<!-- Wiersz 2 -->
+<div class="p-space-md bg-surface-container flex items-center justify-between">
+<div class="flex flex-col gap-0.5">
+<span class="font-label-lg text-label-lg text-on-surface">20.11.2026 · Niedziela</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Tydzień 22 · Odc. 1: 84,1 · Odc. 2: 83,9</span>
+</div>
+<div class="flex flex-col items-end gap-1">
+<div class="flex items-baseline gap-1">
+<span class="font-metric-md text-metric-md text-on-surface font-bold tabular-nums">84,0</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">cm</span>
+</div>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-high font-label-sm text-label-sm text-primary tabular-nums font-medium">
+            -0,4 cm
+          </span>
+</div>
+</div>
+<div class="h-px w-full bg-surface-container-high"></div>
+<!-- Wiersz 3 -->
+<div class="p-space-md bg-surface-container flex items-center justify-between">
+<div class="flex flex-col gap-0.5">
+<span class="font-label-lg text-label-lg text-on-surface">06.11.2026 · Niedziela</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Tydzień 20 · Odc. 1: 84,5 · Odc. 2: 84,3</span>
+</div>
+<div class="flex flex-col items-end gap-1">
+<div class="flex items-baseline gap-1">
+<span class="font-metric-md text-metric-md text-on-surface font-bold tabular-nums">84,4</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">cm</span>
+</div>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-high font-label-sm text-label-sm text-primary tabular-nums font-medium">
+            -0,3 cm
+          </span>
+</div>
+</div>
+<div class="h-px w-full bg-surface-container-high"></div>
+<!-- Wiersz 4 -->
+<div class="p-space-md bg-surface-container flex items-center justify-between">
+<div class="flex flex-col gap-0.5">
+<span class="font-label-lg text-label-lg text-on-surface">23.10.2026 · Niedziela</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Tydzień 18 · Odc. 1: 84,8 · Odc. 2: 84,6</span>
+</div>
+<div class="flex flex-col items-end gap-1">
+<div class="flex items-baseline gap-1">
+<span class="font-metric-md text-metric-md text-on-surface font-bold tabular-nums">84,7</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">cm</span>
+</div>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-high font-label-sm text-label-sm text-primary tabular-nums font-medium">
+            -0,5 cm
+          </span>
+</div>
+</div>
+<!-- Przycisk rozwinięcia starszych wpisów -->
+<button class="w-full h-12 bg-surface-container-high text-on-surface-variant hover:text-on-surface font-label-md text-label-md flex items-center justify-center gap-1 transition-colors" type="button">
+<span>Pokaż starsze wpisy (14)</span>
+<span class="material-symbols-outlined text-[18px]">expand_more</span>
+</button>
+</div>
+</section>
+<!-- 5. Dolna strefa akcji (kciuk) -->
+<section class="px-margin flex flex-col gap-space-sm pt-space-xs pb-space-lg">
+<button class="w-full h-14 rounded-2xl bg-primary text-on-primary font-label-lg text-label-lg font-semibold flex items-center justify-center gap-2 active:bg-primary-container transition-colors shadow-sm" type="button">
+<span class="material-symbols-outlined text-[20px]">add</span>
+<span>Nowy pomiar obwodów</span>
+</button>
+<button class="w-full h-12 rounded-xl bg-surface-container text-on-surface font-label-md text-label-md font-medium flex items-center justify-center gap-2 hover:bg-surface-container-high transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">file_download</span>
+<span>Eksportuj dane (CSV)</span>
+</button>
+</section>
+</div></main><nav class="fixed bottom-0 inset-x-0 z-50 pb-safe bg-surface/90 backdrop-blur-xl shadow-[0_-1px_12px_rgba(0,0,0,0.4)]" data-active-classes="text-primary font-semibold"><div class="h-[84px] px-space-sm flex items-center justify-around"><a class="flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] text-on-surface-variant transition-colors" data-path="dzis" href="#"><span class="material-symbols-outlined text-[24px]">today</span><span class="font-label-sm text-label-sm tracking-wider uppercase">Dziś</span></a><a class="flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] text-on-surface-variant transition-colors" data-path="dieta" href="#"><span class="material-symbols-outlined text-[24px]">nutrition</span><span class="font-label-sm text-label-sm tracking-wider uppercase">Dieta</span></a><a class="flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] text-on-surface-variant transition-colors" data-path="kuchnia" href="#"><span class="material-symbols-outlined text-[24px]">skillet</span><span class="font-label-sm text-label-sm tracking-wider uppercase">Kuchnia</span></a><a class="flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] text-on-surface-variant transition-colors" data-path="trening" href="#"><span class="material-symbols-outlined text-[24px]">fitness_center</span><span class="font-label-sm text-label-sm tracking-wider uppercase">Trening</span></a><a class="flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] text-on-surface-variant transition-colors" data-path="postepy" href="#"><span class="material-symbols-outlined text-[24px]">monitoring</span><span class="font-label-sm text-label-sm tracking-wider uppercase">Postępy</span></a></div></nav></body></html>

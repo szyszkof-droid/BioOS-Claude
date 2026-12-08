@@ -19,9 +19,15 @@ interface ChoiceStore {
 class ChoiceMemory(private val store: ChoiceStore, private val keyOf: (String) -> String) {
     fun lookup(phrase: String): RememberedChoice? = keyOf(phrase).takeIf { it.isNotEmpty() }?.let { k -> store.all().firstOrNull { it.phraseKey == k } }
 
-    fun remember(phrase: String, productRef: String, productName: String) {
-        val k = keyOf(phrase); if (k.isEmpty() || productRef.isBlank()) return
+    /**
+     * Zapisuje domyślny produkt dla frazy. Składniki o dużym wpływie na kalorie (olej, masło, ser, mąka, cukier — [com.bioos.domain.quality.CorrectionRisk.highImpact]) tylko po JAWNEJ decyzji
+     * ([explicit] = true: potwierdzone w Ustawieniach → Moje domyślne); inaczej wpis jest ignorowany. Zwraca true, gdy zapisano.
+     */
+    fun remember(phrase: String, productRef: String, productName: String, explicit: Boolean = false): Boolean {
+        val k = keyOf(phrase); if (k.isEmpty() || productRef.isBlank()) return false
+        if (!explicit && com.bioos.domain.quality.CorrectionRisk.highImpact(phrase)) return false
         store.put(RememberedChoice(k, productRef, productName, phrase.trim()))
+        return true
     }
 
     fun forget(phraseKey: String) = store.remove(phraseKey)

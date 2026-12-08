@@ -12,6 +12,19 @@ data class IgnoredSplit(val recovered: List<ToolCall.AddIngredient>, val ignored
 object IgnoredGuard {
     private val QUESTION = Regex("""\?\s*$""")
 
+    /**
+     * Fragment „zignorowany” przez model, który kod UKOCHAŁ do szkicu (np. samo „Toxic Waste” → pozycja BEZ ILOŚCI), nie jest już pominięty: znika z listy i z komunikatu.
+     * Pokryty = wszystkie słowa fragmentu są w nazwie którejś dodanej pozycji ([addedNames] = tylko pozycje faktycznie dodane do szkicu).
+     */
+    fun dropCovered(ignored: List<String>, addedNames: List<String>): List<String> {
+        if (ignored.isEmpty() || addedNames.isEmpty()) return ignored
+        val sets = addedNames.map { n -> com.bioos.domain.products.PolishText.tokens(n).map(com.bioos.domain.products.PolishText::fold).toSet() }
+        return ignored.filterNot { f ->
+            val t = com.bioos.domain.products.PolishText.tokens(f).map(com.bioos.domain.products.PolishText::fold)
+            t.isNotEmpty() && sets.any { it.containsAll(t) }
+        }
+    }
+
     fun reclassify(ignored: List<String>): IgnoredSplit {
         val recovered = ArrayList<ToolCall.AddIngredient>(); val kept = ArrayList<String>()
         for (f in ignored) {

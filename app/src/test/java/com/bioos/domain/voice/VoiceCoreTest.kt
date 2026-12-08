@@ -29,37 +29,71 @@ class VoiceCoreTest {
         s = step(s.phase, VoiceEvent.SpeechOutputDone); assertEquals(VoicePhase.IDLE, s.phase)
     }
 
-    @Test fun `dotkniecie w kazdej fazie ma jasne znaczenie - anuluje albo przerywa`() {
-        assertEquals(listOf<VoiceEffect>(VoiceEffect.StopCapture), step(VoicePhase.LISTENING, VoiceEvent.Tap).effects)
-        assertEquals(VoicePhase.IDLE, step(VoicePhase.CAPTURING, VoiceEvent.Tap).phase)
-        assertEquals(listOf<VoiceEffect>(VoiceEffect.CancelWork), step(VoicePhase.TRANSCRIBING, VoiceEvent.Tap).effects)
+    @Test fun `Stop w trakcie mowy i bez mowy konczy i wysyla, a nie odrzuca (blad utraty danych)`() {
+        for (ph in listOf(VoicePhase.LISTENING, VoicePhase.CAPTURING)) {
+            val s = step(ph, VoiceEvent.Tap)
+            assertEquals(ph.toString(), VoicePhase.TRANSCRIBING, s.phase)
+            assertTrue(s.effects.any { it is VoiceEffect.StopAndTranscribe })
+            assertTrue("Stop nie odrzuca nagrania", VoiceEffect.DiscardLive !in s.effects)
+        }
+    }
+
+    @Test fun `Anuluj to jawne odrzucenie - nagrywanie konczy sie bez wysylania, zywa proba kasuje plik`() {
+        for (ph in listOf(VoicePhase.LISTENING, VoicePhase.CAPTURING)) {
+            val s = step(ph, VoiceEvent.Discard)
+            assertEquals(ph.toString(), VoicePhase.IDLE, s.phase); assertEquals(listOf<VoiceEffect>(VoiceEffect.StopCapture), s.effects)
+        }
+        val t = step(VoicePhase.TRANSCRIBING, VoiceEvent.Discard)
+        assertEquals(VoicePhase.IDLE, t.phase); assertEquals(listOf(VoiceEffect.CancelWork, VoiceEffect.DiscardLive), t.effects)
+        assertEquals(listOf<VoiceEffect>(VoiceEffect.CancelWork), step(VoicePhase.THINKING, VoiceEvent.Discard).effects)
+        assertEquals(listOf<VoiceEffect>(VoiceEffect.StopSpeaking), step(VoicePhase.SPEAKING, VoiceEvent.Discard).effects)
+        assertTrue(step(VoicePhase.IDLE, VoiceEvent.Discard).effects.isEmpty())
+    }
+
+    @Test fun `dotkniecie mikrofonu w trakcie rozpoznawania nie traci nagrania`() {
+        val s = step(VoicePhase.TRANSCRIBING, VoiceEvent.Tap); assertEquals(VoicePhase.TRANSCRIBING, s.phase); assertTrue(s.effects.isEmpty())
         assertEquals(listOf<VoiceEffect>(VoiceEffect.CancelWork), step(VoicePhase.THINKING, VoiceEvent.Tap).effects)
         val interrupt = step(VoicePhase.SPEAKING, VoiceEvent.Tap)
         assertEquals(VoicePhase.IDLE, interrupt.phase); assertEquals(listOf<VoiceEffect>(VoiceEffect.StopSpeaking), interrupt.effects)
     }
 
-    @Test fun `brak mowy, pusty transkrypt i blad rozpoznawania wracaja do spoczynku z komunikatem`() {
+    @Test fun `brak mowy i pusty transkrypt wracaja do spoczynku z komunikatem, blad rozpoznawania zwalnia mikrofon (nagranie jest w kolejce)`() {
         val noSpeech = step(VoicePhase.LISTENING, VoiceEvent.NoSpeech())
         assertEquals(VoicePhase.IDLE, noSpeech.phase); assertTrue(noSpeech.effects.first() == VoiceEffect.StopCapture)
         assertTrue(noSpeech.effects.any { it is VoiceEffect.Notify && !it.isError })
-        assertTrue(step(VoicePhase.TRANSCRIBING, VoiceEvent.TranscriptEmpty).effects.single() is VoiceEffect.Notify)
-        assertTrue("sam odstep to tez pustka", step(VoicePhase.TRANSCRIBING, VoiceEvent.Transcript("   ")).effects.single() is VoiceEffect.Notify)
+        assertTrue(step(VoicePhase.TRANSCRIBING, VoiceEvent.TranscriptEmpty).effects.last() is VoiceEffect.Notify)
+        assertTrue("sam odstep to tez pustka", step(VoicePhase.TRANSCRIBING, VoiceEvent.Transcript("   ")).effects.last() is VoiceEffect.Notify)
         val failed = step(VoicePhase.TRANSCRIBING, VoiceEvent.TranscriptFailed("Brak połączenia"))
-        assertEquals(VoicePhase.IDLE, failed.phase); assertEquals(listOf<VoiceEffect>(VoiceEffect.Notify("Brak połączenia", true)), failed.effects)
+        assertEquals(VoicePhase.IDLE, failed.phase)
+        assertEquals(listOf<VoiceEffect>(VoiceEffect.Notify("Brak połączenia", true)), failed.effects)
+        assertTrue("blad nie kasuje nagrania", VoiceEffect.DiscardLive !in failed.effects)
     }
 
-    @Test fun `utrata dzwieku konczy rozmowe w kazdej aktywnej fazie i zwalnia wlasciwy zasob`() {
-        val expected = mapOf(
-            VoicePhase.LISTENING to VoiceEffect.StopCapture, VoicePhase.CAPTURING to VoiceEffect.StopCapture,
-            VoicePhase.TRANSCRIBING to VoiceEffect.CancelWork, VoicePhase.THINKING to VoiceEffect.CancelWork, VoicePhase.SPEAKING to VoiceEffect.StopSpeaking
-        )
-        for ((phase, release) in expected) for (reason in AudioLossReason.entries) {
-            val s = step(phase, VoiceEvent.AudioLost(reason))
-            assertEquals("$phase/$reason", VoicePhase.IDLE, s.phase)
-            assertEquals(release, s.effects.first())
-            assertEquals(VoiceEffect.Notify(reason.message, true), s.effects.last())
+    @Test fun `nagranie dolaczone do kolejki zwalnia mikrofon z komunikatem`() {
+        val s = step(VoicePhase.TRANSCRIBING, VoiceEvent.ClipQueued("Nagrania czekają: 2."))
+        assertEquals(VoicePhase.IDLE, s.phase); assertEquals(listOf<VoiceEffect>(VoiceEffect.Notify("Nagrania czekają: 2.", false)), s.effects)
+    }
+
+    @Test fun `utrata dzwieku w trakcie nagrywania wysyla dotychczasowe nagranie, poza nagrywaniem nie przerywa pracy`() {
+        for (ph in listOf(VoicePhase.LISTENING, VoicePhase.CAPTURING)) for (reason in AudioLossReason.entries) {
+            val s = step(ph, VoiceEvent.AudioLost(reason))
+            if (reason == AudioLossReason.NO_PERMISSION) { assertEquals(VoicePhase.IDLE, s.phase); continue }
+            assertEquals("$ph/$reason", VoicePhase.TRANSCRIBING, s.phase)
+            assertEquals(VoiceEffect.StopAndTranscribe(note = reason.message), s.effects.single())
         }
+        for (ph in listOf(VoicePhase.TRANSCRIBING, VoicePhase.THINKING)) {
+            val s = step(ph, VoiceEvent.AudioLost(AudioLossReason.APP_BACKGROUND)); assertEquals(ph, s.phase); assertTrue("$ph", s.effects.isEmpty())
+        }
+        val speak = step(VoicePhase.SPEAKING, VoiceEvent.AudioLost(AudioLossReason.HEADSET_CHANGED))
+        assertEquals(VoicePhase.IDLE, speak.phase); assertEquals(VoiceEffect.StopSpeaking, speak.effects.first())
         assertTrue("w spoczynku nic sie nie dzieje", step(VoicePhase.IDLE, VoiceEvent.AudioLost(AudioLossReason.PHONE_CALL)).effects.isEmpty())
+    }
+
+    @Test fun `odrzucony start mikrofonu i odrzucone nagranie to komunikaty bez wysylania`() {
+        val refused = step(VoicePhase.LISTENING, VoiceEvent.StartRefused(AudioLossReason.MIC_TAKEN))
+        assertEquals(VoicePhase.IDLE, refused.phase); assertEquals(VoiceEffect.Notify(AudioLossReason.MIC_TAKEN.message, true), refused.effects.single())
+        val rejected = step(VoicePhase.TRANSCRIBING, VoiceEvent.ClipRejected("za krótkie"))
+        assertEquals(VoicePhase.IDLE, rejected.phase); assertEquals(VoiceEffect.Notify("za krótkie", false), rejected.effects.single())
     }
 
     @Test fun `spoznione zdarzenia po anulowaniu sa ignorowane`() {
@@ -241,9 +275,9 @@ class VoiceCoreTest {
 
     @Test fun `komunikaty - brak mowy z VAD i pusty wynik rozpoznawania to dwa rozne teksty`() {
         val vad = (step(VoicePhase.LISTENING, VoiceEvent.NoSpeech(" (najgłośniej -60 dBFS)")).effects.last() as VoiceEffect.Notify).message
-        val empty = (step(VoicePhase.TRANSCRIBING, VoiceEvent.TranscriptEmpty).effects.single() as VoiceEffect.Notify).message
+        val empty = (step(VoicePhase.TRANSCRIBING, VoiceEvent.TranscriptEmpty).effects.last() as VoiceEffect.Notify).message
         assertTrue(vad.startsWith("VAD nie wykrył mowy (najgłośniej -60 dBFS)")); assertTrue(empty.startsWith("Rozpoznawanie mowy zwróciło pusty tekst"))
         assertTrue(vad != empty)
-        assertEquals(CaptureSource.entries.size, 3); assertEquals(CaptureSource.VOICE_RECOGNITION, VoiceSettings().audioSource); assertEquals(1.0, VoiceSettings().sensitivity, 0.0)
+        assertEquals("VOICE_RECOGNITION, MIC, UNPROCESSED, VOICE_COMMUNICATION", 4, CaptureSource.entries.size); assertEquals("domyślne źródło = MIC (decyzja 86)", CaptureSource.MIC, VoiceSettings().audioSource); assertEquals(1.0, VoiceSettings().sensitivity, 0.0)
     }
 }

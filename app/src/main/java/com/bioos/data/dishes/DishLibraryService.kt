@@ -230,7 +230,7 @@ class ExecutorIngredientMatcher(
                 }
             }
         }
-        val resolved = if (hasMeasure && product != null) QuantityResolver.grams(q, product!!) else null
+        val resolved = if (hasMeasure && product != null) QuantityResolver.grams(q, product!!, p.text ?: p.sourceFragment ?: p.name) else null
         val grams = when { noAmount -> null; hasMeasure -> resolved?.grams; else -> line?.grams ?: p.grams }
         val opt = p.optional
         val prod = product
@@ -259,6 +259,12 @@ class ExecutorIngredientMatcher(
  */
 class RecipeImportService(private val llm: KitchenLlm?, private val matcher: IngredientMatcher) {
     /** Składniki ze strukturalnego źródła (np. JSON-LD) przez to samo dopasowanie do bazy co wklejony tekst; nic nie jest zapisywane. */
+    suspend fun alternativeProducts(options: List<String>): List<ProductData> {
+        val strict = matcher as? StrictIngredientMatcher ?: return emptyList()
+        if (options.size < 2) return emptyList()
+        return strict.match(ParsedIngredient(options.first(), null, null, alternatives = options.drop(1))).candidates
+    }
+
     suspend fun draftFrom(recipe: ParsedRecipe, via: String): RecipeDraft = RecipeDraft(recipe, recipe.ingredients.map { matcher.match(it) }, via)
 
     suspend fun structure(text: String, sourceUrl: String? = null, via: String = ""): RecipeImportResult {

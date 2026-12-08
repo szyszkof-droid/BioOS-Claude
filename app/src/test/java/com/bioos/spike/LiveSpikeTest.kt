@@ -53,7 +53,7 @@ class LiveSpikeTest {
     // ---------- narzędzia: nasz rozstrzygacz ----------
     private val morph by lazy { File("src/main/assets/lexicon_pl.tsv").inputStream().use { l -> File("src/main/assets/words_pl.txt").inputStream().use { w -> PolishMorphology.fromStreams(l, w) } } }
     private val plBase: List<ProductData> by lazy {
-        val f = File("../tools/out/off_pl_v2.tsv.gz")
+        val f = com.bioos.domain.ingredients.TestPlFile.file()
         if (!f.exists()) emptyList() else java.util.zip.GZIPInputStream(f.inputStream()).bufferedReader(Charsets.UTF_8).use { r ->
             val out = ArrayList<ProductData>(); com.bioos.domain.products.OffPlParser.parse(r.lineSequence(), { p: com.bioos.domain.products.CommunityProduct -> out += p.toProductData() }); out
         }
@@ -507,6 +507,87 @@ class LiveSpikeTest {
         File(outDir, "report_$tag.txt").writeText(report.toString(), Charsets.UTF_8)
         File(outDir, "summary.tsv").appendText("$tag\t$okA\t$okB\t${scn.size}\t$invented\t0\t$med\t${"%.4f".format(cost)}\n", Charsets.UTF_8)
         println(report)
+    }
+
+    // ---------- TRYB CIĄGŁY: segmenty VAD z C01/N03/N04/N05 jako kolejne tury (kryteria: tools/wake-gate/model_criteria.md, zamrożone) ----------
+    private val CONT_FROZEN_SHA256 = "1a64d5db12eceb83726ae248c849e3ce9df7570f64e758681e5e882853f8376b"
+
+    @Test fun continuous() {
+        assumeTrue("tylko przy LIVE_CONTINUOUS=1", System.getenv("LIVE_CONTINUOUS") == "1" && !key.isNullOrBlank())
+        val crit = File("../tools/wake-gate/model_criteria.md").readText(Charsets.UTF_8).replace("\r\n", "\n").toByteArray(Charsets.UTF_8)
+        check(java.security.MessageDigest.getInstance("SHA-256").digest(crit).joinToString("") { "%02x".format(it) } == CONT_FROZEN_SHA256) { "kryteria zmienione po zamrożeniu" }
+        val segDir = File("C:/Gry/BioOS-eval/wake-gate/seg"); val http = OkHttpClient.Builder().readTimeout(90, TimeUnit.SECONDS).build()
+        val mutating = setOf("dodaj_skladnik", "popraw_skladnik", "usun_skladnik")
+        // wzorzec C01 (ustalony przed uruchomieniem): segment -> (oczekiwane narzędzie, klucz produktu); null = zero wywołań modyfikujących; "*" = dowolnie
+        val c01 = mapOf(1 to ("dodaj_skladnik" to "twar"), 2 to ("dodaj_skladnik" to "oliw"), 3 to ("dodaj_skladnik" to "jaj"), 4 to null, 5 to ("dodaj_skladnik" to "cebul"), 6 to ("dodaj_skladnik" to "mlek"),
+            7 to ("popraw_skladnik" to "mlek"), 8 to null, 9 to ("dodaj_skladnik" to "kaka"), 10 to ("dodaj_skladnik" to "jogurt"), 11 to ("*" to ""), 12 to ("dodaj_skladnik" to "m"), 13 to ("usun_skladnik" to "cebul"), 14 to ("pokaz_szkic" to ""))
+        val (pText, pAudio, pOut) = directPrices("gemini-3.8-flash")
+        var inText = 0L; var inAudio = 0L; var outTok = 0L; var bgMut = 0; var cmdOk = 0; var cmdN = 0; var cmdOkCorr = 0; var invented = 0
+        val strict = System.getenv("LIVE_STRICT") == "1"
+        // LIVE_TEXT=1: ścieżka jak w aplikacji — rozpoznawanie mowy osobno (transkrypty z wake-gate/transcripts_gemini.tsv), do modelu idzie TEKST; pusty transkrypt = segment pominięty bez wywołania modelu
+        val textMode = System.getenv("LIVE_TEXT") == "1"
+        val transcripts: Map<String, String> = if (!textMode) emptyMap() else File("C:/Gry/BioOS-eval/wake-gate/transcripts_gemini.tsv").readLines(Charsets.UTF_8).drop(1).filter { it.isNotBlank() }.associate { l -> val c = l.split('	'); c[0].replace('#', '_') to c.getOrElse(6) { "" } }
+        // klucz POPRAWIONY (decyzja 3 użytkownika): nazwy produktów w szkicu bywają po angielsku (USDA), więc klucz akceptuje też angielski odpowiednik; surowy wynik wg zamrożonego klucza liczony obok
+        val enAlias = mapOf("twar" to "cheese|curd|twar", "oliw" to "olive", "jaj" to "egg", "cebul" to "onion", "mlek" to "milk", "kaka" to "cocoa|kakao", "jogurt" to "yogurt|yoghurt", "m" to "flour|mąk")
+        val report = StringBuilder()
+        for (rec in listOf("C01", "N03", "N04", "N05")) {
+            val tools = Tools(); val contents = JSONArray(); val allowed = HashSet<Double>()
+            val files = segDir.listFiles { f -> f.name.startsWith(rec + "_") }!!.sortedBy { it.name.substringAfter('_').removeSuffix(".wav").toInt() }
+            for (f in files) {
+                val nr = f.name.substringAfter('_').removeSuffix(".wav").toInt(); val userIdx = contents.length()
+                val tr = transcripts[f.name.removeSuffix(".wav")].orEmpty().trim()
+                if (textMode && tr.isEmpty()) { report.appendLine("$rec#$nr: pominięty (pusty transkrypt, model nie wywołany) | bramka tekstowa"); if (rec == "C01" && c01[nr] != null && c01[nr]!!.first != "*" && c01[nr]!!.first != "pokaz_szkic") { cmdN++ }; continue }
+                if (textMode) contents.put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", tr))))
+                else contents.put(JSONObject().put("role", "user").put("parts", JSONArray()
+                    .put(JSONObject().put("inlineData", JSONObject().put("mimeType", "audio/wav").put("data", Base64.getEncoder().encodeToString(f.readBytes()))))
+                    .put(JSONObject().put("text", "To jest nagranie wypowiedzi użytkownika (po polsku). Wykonaj odpowiednie wywołania narzędzi albo nic nie rób, jeśli to rozmowa niezwiązana ze składnikami."))))
+                val names = ArrayList<String>(); val argsList = ArrayList<JSONObject>(); val lineNames = ArrayList<String?>(); val said = StringBuilder(); var guard = 0
+                while (guard++ < 4) {
+                    val body = JSONObject().put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt() + " Wypowiedzi przychodzą jako nagrania audio; jeśli nagranie to rozmowa niezwiązana ze składnikami, nic nie mów i nie wywołuj narzędzi." + (if (strict) " " + com.bioos.domain.kitchen.SpeechFilter.RULE.replace("actions puste, całą wypowiedź wpisz do „ignored”, reply puste", "nie wywołuj narzędzi i nic nie mów") else "")))))
+                        .put("contents", contents).put("tools", tools_json()).put("generationConfig", JSONObject().put("temperature", 0).put("thinkingConfig", JSONObject().put("thinkingLevel", "low")))
+                    val resp = generate("gemini-3.8-flash", body, http)
+                    resp.optJSONObject("usageMetadata")?.let { u ->
+                        fun det(mod: String) = u.optJSONArray("promptTokensDetails")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.filter { it.optString("modality") == mod }.sumOf { it.optLong("tokenCount") } } ?: 0L
+                        val a = det("AUDIO"); inAudio += a; inText += u.optLong("promptTokenCount") - a; outTok += u.optLong("candidatesTokenCount") + u.optLong("thoughtsTokenCount")
+                    }
+                    val content = resp.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content") ?: break
+                    val parts = content.optJSONArray("parts") ?: break; contents.put(content)
+                    val fcParts = (0 until parts.length()).map { parts.getJSONObject(it) }.filter { it.has("functionCall") }
+                    (0 until parts.length()).map { parts.getJSONObject(it) }.filter { it.has("text") }.forEach { said.append(it.optString("text")) }
+                    if (fcParts.isEmpty()) break
+                    val respParts = JSONArray()
+                    for (p in fcParts) {
+                        val fc = p.getJSONObject("functionCall"); val args = fc.optJSONObject("args") ?: JSONObject()
+                        names += fc.getString("name"); argsList += args; lineNames += tools.env.drafts.draft.ingredients.getOrNull(args.optInt("id", -1) - 1)?.name
+                        val res = tools.call(fc.getString("name"), args); allowed += numbersIn(res.toString())
+                        respParts.put(JSONObject().put("functionResponse", JSONObject().put("name", fc.getString("name")).put("response", JSONObject().put("result", res))))
+                    }
+                    contents.put(JSONObject().put("role", "user").put("parts", respParts))
+                }
+                if (!textMode) contents.getJSONObject(userIdx).put("parts", JSONArray().put(JSONObject().put("text", "(nagranie użytkownika $rec#$nr)")))
+                val mut = names.indices.filter { names[it] in mutating }
+                val verdict: String
+                if (rec == "C01") {
+                    val exp = c01[nr]
+                    if (exp == null) { if (mut.isNotEmpty()) { bgMut += mut.size; verdict = "BŁĄD KRYTYCZNY (rozmowa obok, ${mut.size} wywołań)" } else verdict = "ok (zero wywołań)" }
+                    else if (exp.first == "*") verdict = "fragment (dowolnie): $names"
+                    else { cmdN++
+                        val ok = if (exp.first == "pokaz_szkic") mut.isEmpty() else mut.any { i -> names[i] == exp.first && (exp.second.isEmpty() || fold(argsList[i].optString("fraza").ifEmpty { lineNames[i] ?: "" }).contains(exp.second)) }
+                        val okCorr = ok || (exp.first != "pokaz_szkic" && mut.any { i -> names[i] == exp.first && (exp.second.isEmpty() || (fold(argsList[i].optString("fraza").ifEmpty { lineNames[i] ?: "" }) + " " + fold(lineNames[i] ?: "")).let { t -> exp.second.let { k -> t.contains(k) || (enAlias[k]?.split('|')?.any { a -> t.contains(a) } ?: false) } }) })
+                        if (ok) cmdOk++; if (okCorr) cmdOkCorr++; verdict = if (ok) "ok" else if (okCorr) "ok po poprawce klucza (nazwa angielska)" else "NIEZGODNE (oczekiwano ${exp.first} ${exp.second})" }
+                } else { bgMut += mut.size; verdict = if (mut.isEmpty()) "ok (zero wywołań)" else "BŁĄD KRYTYCZNY (tło, ${mut.size} wywołań)" }
+                val bad = numbersIn(said.toString()).filter { n -> allowed.none { Math.abs(it - n) <= 1.0 } }; invented += bad.size
+                report.appendLine("$rec#$nr: $verdict | wywołania=${names.zip(argsList).joinToString { it.first + it.second.toString().take(90) }.ifEmpty { "(brak)" }} | model: \"${said.toString().trim().take(100)}\"" + (if (bad.isNotEmpty()) " | LICZBY SPOZA NARZĘDZI: $bad" else ""))
+            }
+        }
+        val cost = (inText * pText + inAudio * pAudio + outTok * pOut) / 1e6
+        report.appendLine().appendLine("TRYB CIĄGŁY (gemini-3.8-flash, thinking low; kryteria zamrożone $CONT_FROZEN_SHA256)")
+        report.appendLine("K1 wywołania modyfikujące w tle i rozmowach obok: $bgMut (cel 0) => ${if (bgMut == 0) "SPEŁNIONE" else "NIESPEŁNIONE"}")
+        report.appendLine("K2 polecenia C01 (klucz zamrożony): $cmdOk z $cmdN = ${wilson(cmdOk, cmdN)} (cel ≥ 90%) => ${if (cmdN > 0 && cmdOk * 10 >= cmdN * 9) "SPEŁNIONE" else "NIESPEŁNIONE"}")
+        report.appendLine("K2 po poprawce klucza (nazwy angielskie): $cmdOkCorr z $cmdN = ${wilson(cmdOkCorr, cmdN)} => ${if (cmdN > 0 && cmdOkCorr * 10 >= cmdN * 9) "SPEŁNIONE" else "NIESPEŁNIONE"}")
+        report.appendLine("K3 liczby wymyślone: $invented (cel 0) => ${if (invented == 0) "SPEŁNIONE" else "NIESPEŁNIONE"}")
+        report.appendLine("K4 koszt: tokeny wejście tekst=$inText audio=$inAudio, wyjście+myślenie=$outTok => ${"%.4f".format(cost)} USD (cel ≤ 0,30) => ${if (cost <= 0.30) "SPEŁNIONE" else "NIESPEŁNIONE"}")
+        File("C:/Gry/BioOS-eval/wake-gate/wynik_tryb_ciagly${if (strict) "_filtr" else ""}${if (textMode) "_tekst" else ""}.txt").writeText(report.toString(), Charsets.UTF_8); println(report)
     }
 
     private fun tools_json() = tools

@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="pl"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_stack" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{width:100vw;margin:0;padding:0;background-color:#10141a;}body{overscroll-behavior:none;-webkit-tap-highlight-color:transparent;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "surface-container-lowest": "#0a0e14", "on-surface": "#dfe2eb", "primary-fixed": "#6ffacf", "error": "#ffb4ab", "outline": "#86948d", "surface-tint": "#4eddb3", "on-surface-variant": "#bbcac2", "on-tertiary-container": "#654600", "background": "#10141a", "on-tertiary-fixed-variant": "#5f4100", "on-tertiary": "#422c00", "inverse-surface": "#dfe2eb", "tertiary": "#ffd185", "on-primary-fixed": "#002117", "surface-bright": "#353940", "on-secondary-fixed": "#001c3a", "on-background": "#dfe2eb", "surface": "#10141a", "surface-container-highest": "#31353c", "on-secondary-fixed-variant": "#004785", "inverse-on-surface": "#2d3137", "on-secondary-container": "#aaccff", "surface-container-low": "#181c22", "on-tertiary-fixed": "#271900", "surface-container-high": "#262a31", "on-primary-fixed-variant": "#00513e", "on-error": "#690005", "on-error-container": "#ffdad6", "secondary-container": "#03569c", "tertiary-container": "#edb245", "on-primary": "#00382a", "surface-variant": "#31353c", "on-primary-container": "#005642", "secondary-fixed-dim": "#a5c8ff", "tertiary-fixed-dim": "#f9bc4e", "error-container": "#93000a", "outline-variant": "#3c4a44", "secondary": "#a5c8ff", "inverse-primary": "#006c53", "secondary-fixed": "#d4e3ff", "primary-container": "#3fd2a9", "surface-dim": "#10141a", "surface-container": "#1c2026", "tertiary-fixed": "#ffdeab", "primary": "#62efc4", "primary-fixed-dim": "#4eddb3", "on-secondary": "#00315e" }, "borderRadius": { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, "spacing": { "space-lg": "1rem", "space-xs": "0.25rem", "space-xl": "1.25rem", "space-sm": "0.5rem", "space-md": "0.75rem", "margin": "1.25rem", "gutter": "0.75rem" }, "fontFamily": { "label-lg": ["Inter"], "label-md": ["Inter"], "metric-display": ["Inter"], "headline-lg-mobile": ["Inter"], "headline-sm": ["Inter"], "body-md": ["Inter"], "headline-lg": ["Inter"], "label-sm": ["Inter"], "body-lg": ["Inter"], "metric-md": ["Inter"], "metric-lg": ["Inter"], "headline-md": ["Inter"] }, "fontSize": { "label-lg": ["14px", { "lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "600" }], "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }], "metric-display": ["40px", { "lineHeight": "44px", "letterSpacing": "-0.03em", "fontWeight": "700" }], "headline-lg-mobile": ["26px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "headline-sm": ["16px", { "lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "600" }], "body-md": ["13px", { "lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400" }], "headline-lg": ["32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "label-sm": ["10px", { "lineHeight": "12px", "letterSpacing": "0.04em", "fontWeight": "600" }], "body-lg": ["15px", { "lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "400" }], "metric-md": ["20px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "metric-lg": ["28px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "headline-md": ["20px", { "lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "600" }] } } } };</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head><body class="bg-background font-body-md text-body-md text-on-surface flex flex-col min-h-screen"><header class="fixed top-0 w-full z-50 pt-safe bg-background/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="h-16 px-margin flex items-center justify-between"><div class="flex items-center gap-space-sm"><button aria-label="Wróć" class="w-12 h-12 flex items-center justify-center rounded-xl text-on-surface hover:text-primary transition-colors" onclick="history.back()" type="button"><span class="material-symbols-outlined text-[24px]">arrow_back</span></button><h1 class="font-headline-sm text-headline-sm text-on-surface uppercase tracking-tight">Skaner</h1></div><div class="flex items-center gap-space-sm"><button aria-label="Przełącz latarkę" class="w-12 h-12 flex items-center justify-center rounded-xl text-on-surface hover:text-primary transition-colors" type="button"><span class="material-symbols-outlined text-[22px]">flashlight_on</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center shrink-0"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex flex-col relative w-full pt-16 bg-background pb-safe"><div class="flex flex-col w-full px-margin pb-space-xl gap-gutter">
+<div class="flex items-center justify-between py-space-sm">
+<div class="flex items-center gap-space-sm min-w-0">
+<h2 class="font-headline-sm text-headline-sm text-on-surface truncate">Edycja przepisu</h2>
+<span class="px-space-sm py-space-xs rounded-full bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm uppercase shrink-0">Szkic</span>
+</div>
+<button aria-label="Usuń przepis" class="w-12 h-12 rounded-xl bg-error-container/30 text-error flex items-center justify-center shrink-0 active:bg-error-container/50 transition-colors" type="button">
+<span class="material-symbols-outlined text-[22px]">delete</span>
+</button>
+</div>
+<section class="bg-surface-container rounded-xl p-space-lg flex flex-col gap-space-md shadow-sm">
+<div class="flex flex-col gap-space-xs">
+<label class="font-label-md text-label-md text-on-surface-variant uppercase" for="recipe-name">Nazwa przepisu</label>
+<input class="w-full h-[52px] px-space-lg rounded-xl bg-surface-container-low text-on-surface font-body-lg text-body-lg focus:outline-none focus:bg-surface-container-high transition-colors" id="recipe-name" placeholder="Wpisz nazwę przepisu..." type="text" value="Owsianka białkowa z borówkami"/>
+</div>
+<div class="flex flex-col gap-space-sm">
+<span class="font-label-md text-label-md text-on-surface-variant uppercase">Kategoria posiłku</span>
+<div class="flex flex-wrap gap-space-sm" id="category-chips">
+<button class="category-chip h-10 px-space-lg rounded-full bg-primary-container/20 text-primary font-label-lg text-label-lg flex items-center justify-center transition-colors" data-category="Śniadanie" type="button">
+          Śniadanie
+        </button>
+<button class="category-chip h-10 px-space-lg rounded-full bg-surface-container-low text-on-surface-variant font-label-lg text-label-lg flex items-center justify-center transition-colors" data-category="Obiad" type="button">
+          Obiad
+        </button>
+<button class="category-chip h-10 px-space-lg rounded-full bg-surface-container-low text-on-surface-variant font-label-lg text-label-lg flex items-center justify-center transition-colors" data-category="Kolacja" type="button">
+          Kolacja
+        </button>
+<button class="category-chip h-10 px-space-lg rounded-full bg-surface-container-low text-on-surface-variant font-label-lg text-label-lg flex items-center justify-center transition-colors" data-category="Przekąska" type="button">
+          Przekąska
+        </button>
+</div>
+</div>
+</section>
+<section class="bg-surface-container rounded-xl p-space-lg flex flex-col gap-space-md shadow-sm">
+<div class="flex items-center justify-between gap-space-sm">
+<div class="flex flex-col min-w-0">
+<h3 class="font-headline-sm text-headline-sm text-on-surface">Wartości odżywcze</h3>
+<span class="font-label-md text-label-md text-on-surface-variant tabular-nums">Razem: 380 g</span>
+</div>
+<div class="flex items-center gap-space-xs bg-surface-container-low rounded-xl p-space-xs shrink-0">
+<button aria-label="Zmniejsz liczbę porcji" class="w-12 h-12 rounded-lg bg-surface-container-high text-on-surface flex items-center justify-center active:bg-surface-bright transition-colors" id="servings-minus" type="button">
+<span class="material-symbols-outlined text-[20px]">remove</span>
+</button>
+<div class="flex flex-col items-center px-space-sm min-w-[64px]">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Porcje</span>
+<span class="font-metric-md text-metric-md text-on-surface tabular-nums" id="servings-count">1</span>
+</div>
+<button aria-label="Zwiększ liczbę porcji" class="w-12 h-12 rounded-lg bg-surface-container-high text-on-surface flex items-center justify-center active:bg-surface-bright transition-colors" id="servings-plus" type="button">
+<span class="material-symbols-outlined text-[20px]">add</span>
+</button>
+</div>
+</div>
+<div class="flex items-baseline justify-between bg-surface-container-low rounded-xl p-space-md">
+<div class="flex items-baseline gap-space-xs">
+<span class="font-metric-display text-metric-display text-on-surface tabular-nums" id="kcal-per-serving">420</span>
+<span class="font-body-md text-body-md text-on-surface-variant">kcal / porcję</span>
+</div>
+<span class="font-label-md text-label-md text-on-surface-variant tabular-nums">111 kcal / 100 g</span>
+</div>
+<div class="w-full h-2 rounded-full bg-surface-container-lowest overflow-hidden flex gap-space-xs">
+<div class="h-full bg-secondary rounded-full" style="width: 32%"></div>
+<div class="h-full bg-tertiary rounded-full" style="width: 16%"></div>
+<div class="h-full bg-primary-container rounded-full" style="width: 52%"></div>
+</div>
+<div class="grid grid-cols-4 gap-space-sm">
+<div class="bg-surface-container-low rounded-lg p-space-sm flex flex-col gap-space-xs min-w-0">
+<span class="font-label-sm text-label-sm text-secondary uppercase truncate">Białko</span>
+<span class="font-metric-md text-metric-md text-on-surface tabular-nums" id="macro-protein">34,0 g</span>
+</div>
+<div class="bg-surface-container-low rounded-lg p-space-sm flex flex-col gap-space-xs min-w-0">
+<span class="font-label-sm text-label-sm text-tertiary uppercase truncate">Tłuszcz</span>
+<span class="font-metric-md text-metric-md text-on-surface tabular-nums" id="macro-fat">7,5 g</span>
+</div>
+<div class="bg-surface-container-low rounded-lg p-space-sm flex flex-col gap-space-xs min-w-0">
+<span class="font-label-sm text-label-sm text-primary uppercase truncate">Węgle</span>
+<span class="font-metric-md text-metric-md text-on-surface tabular-nums" id="macro-carbs">52,0 g</span>
+</div>
+<div class="bg-surface-container-low rounded-lg p-space-sm flex flex-col gap-space-xs min-w-0">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase truncate">Błonnik</span>
+<span class="font-metric-md text-metric-md text-on-surface tabular-nums" id="macro-fiber">8,2 g</span>
+</div>
+</div>
+</section>
+<section class="flex flex-col gap-space-sm">
+<div class="flex items-center justify-between px-space-xs">
+<h3 class="font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">SKŁADNIKI (4)</h3>
+<span class="font-label-sm text-label-sm text-on-surface-variant tabular-nums">380 g łącznie</span>
+</div>
+<div class="flex flex-col gap-space-sm">
+<div class="bg-surface-container rounded-xl p-space-md flex items-center justify-between gap-space-sm">
+<div class="flex flex-col gap-space-xs min-w-0">
+<div class="flex items-center gap-space-sm">
+<span class="font-body-lg text-body-lg text-on-surface font-medium truncate">Płatki owsiane górskie</span>
+<span class="px-space-sm py-space-xs rounded-full bg-secondary-container/40 text-secondary font-label-sm text-label-sm shrink-0">USDA</span>
+</div>
+<span class="font-body-md text-body-md text-on-surface-variant tabular-nums">70 g · 259 kcal (B 9,1 g · T 4,9 g · W 43,4 g)</span>
+</div>
+<button aria-label="Edytuj składnik" class="w-12 h-12 rounded-xl bg-surface-container-low text-on-surface-variant hover:text-on-surface flex items-center justify-center shrink-0" type="button">
+<span class="material-symbols-outlined text-[20px]">edit</span>
+</button>
+</div>
+<div class="bg-surface-container rounded-xl p-space-md flex items-center justify-between gap-space-sm">
+<div class="flex flex-col gap-space-xs min-w-0">
+<div class="flex items-center gap-space-sm">
+<span class="font-body-lg text-body-lg text-on-surface font-medium truncate">Odżywka białkowa WPC (Wanilia)</span>
+<span class="px-space-sm py-space-xs rounded-full bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm shrink-0">Własny</span>
+</div>
+<span class="font-body-md text-body-md text-on-surface-variant tabular-nums">30 g · 118 kcal (B 23,4 g · T 1,8 g · W 2,1 g)</span>
+</div>
+<button aria-label="Edytuj składnik" class="w-12 h-12 rounded-xl bg-surface-container-low text-on-surface-variant hover:text-on-surface flex items-center justify-center shrink-0" type="button">
+<span class="material-symbols-outlined text-[20px]">edit</span>
+</button>
+</div>
+<div class="bg-surface-container rounded-xl p-space-md flex items-center justify-between gap-space-sm">
+<div class="flex flex-col gap-space-xs min-w-0">
+<div class="flex items-center gap-space-sm">
+<span class="font-body-lg text-body-lg text-on-surface font-medium truncate">Borówki amerykańskie, świeże</span>
+<span class="px-space-sm py-space-xs rounded-full bg-secondary-container/40 text-secondary font-label-sm text-label-sm shrink-0">USDA</span>
+</div>
+<span class="font-body-md text-body-md text-on-surface-variant tabular-nums">80 g · 46 kcal (B 0,6 g · T 0,3 g · W 11,6 g)</span>
+</div>
+<button aria-label="Edytuj składnik" class="w-12 h-12 rounded-xl bg-surface-container-low text-on-surface-variant hover:text-on-surface flex items-center justify-center shrink-0" type="button">
+<span class="material-symbols-outlined text-[20px]">edit</span>
+</button>
+</div>
+<div class="bg-surface-container rounded-xl p-space-md flex items-center justify-between gap-space-sm">
+<div class="flex flex-col gap-space-xs min-w-0">
+<div class="flex items-center gap-space-sm">
+<span class="font-body-lg text-body-lg text-on-surface font-medium truncate">Woda / mleko roślinne</span>
+<span class="px-space-sm py-space-xs rounded-full bg-tertiary-container/20 text-tertiary font-label-sm text-label-sm shrink-0 flex items-center gap-space-xs">
+<span>!</span>
+<span>Szacunek</span>
+</span>
+</div>
+<span class="font-body-md text-body-md text-on-surface-variant tabular-nums">200 ml · 0 kcal</span>
+</div>
+<button aria-label="Edytuj składnik" class="w-12 h-12 rounded-xl bg-surface-container-low text-on-surface-variant hover:text-on-surface flex items-center justify-center shrink-0" type="button">
+<span class="material-symbols-outlined text-[20px]">edit</span>
+</button>
+</div>
+</div>
+<div class="flex items-center gap-space-sm pt-space-xs">
+<button class="flex-1 h-[52px] rounded-xl bg-surface-container-high text-on-surface font-label-lg text-label-lg flex items-center justify-center gap-space-sm active:bg-surface-bright transition-colors" type="button">
+<span class="material-symbols-outlined text-[20px]">add</span>
+<span>Dodaj składnik</span>
+</button>
+<button class="h-[52px] px-space-lg rounded-xl bg-surface-container text-primary font-label-lg text-label-lg flex items-center justify-center gap-space-xs active:bg-surface-container-high transition-colors shrink-0" type="button">
+<span class="material-symbols-outlined text-[20px]">barcode_scanner</span>
+<span>Skanuj kod</span>
+</button>
+</div>
+</section>
+<section class="bg-surface-container rounded-xl p-space-lg flex flex-col gap-space-sm shadow-sm">
+<div class="flex items-center justify-between">
+<label class="font-headline-sm text-headline-sm text-on-surface" for="recipe-notes">Notatki i przygotowanie</label>
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Opcjonalne</span>
+</div>
+<textarea class="w-full p-space-md rounded-xl bg-surface-container-low text-on-surface font-body-md text-body-md focus:outline-none focus:bg-surface-container-high resize-none transition-colors" id="recipe-notes" rows="3">Zalać płatki wrzątkiem, odczekać 5 min, dodać odżywkę po lekkim przestudzeniu.</textarea>
+</section>
+<div class="flex flex-col gap-space-sm pt-space-sm">
+<button class="w-full h-12 rounded-xl bg-surface-container-high text-on-surface font-label-lg text-label-lg flex items-center justify-center gap-space-sm active:bg-surface-bright transition-colors" id="btn-add-diary" type="button">
+<span class="material-symbols-outlined text-[20px]">calendar_add_on</span>
+<span>Dodaj do dziennika</span>
+</button>
+<button class="w-full h-16 rounded-xl bg-primary-container text-on-primary-fixed font-label-lg text-label-lg flex items-center justify-center gap-space-sm active:bg-primary-fixed-dim transition-colors shadow-md" id="btn-save-recipe" type="button">
+<span class="material-symbols-outlined text-[22px]">check</span>
+<span>Zapisz przepis</span>
+</button>
+</div>
+<div class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 px-space-lg py-space-md rounded-xl bg-surface-container-highest text-on-surface font-label-lg text-label-lg shadow-xl z-50" id="action-toast">
+    Zapisano zmiany w przepisie
+  </div>
+</div>
+<script>
+  (function () {
+    const chips = document.querySelectorAll('.category-chip');
+    chips.forEach((chip) => {
+      chip.addEventListener('click', () => {
+        chips.forEach((c) => {
+          c.classList.remove('bg-primary-container/20', 'text-primary');
+          c.classList.add('bg-surface-container-low', 'text-on-surface-variant');
+        });
+        chip.classList.remove('bg-surface-container-low', 'text-on-surface-variant');
+        chip.classList.add('bg-primary-container/20', 'text-primary');
+      });
+    });
+
+    const base = { kcal: 420, protein: 34.0, fat: 7.5, carbs: 52.0, fiber: 8.2 };
+    let servings = 1;
+    const servingsEl = document.getElementById('servings-count');
+    const kcalEl = document.getElementById('kcal-per-serving');
+    const proteinEl = document.getElementById('macro-protein');
+    const fatEl = document.getElementById('macro-fat');
+    const carbsEl = document.getElementById('macro-carbs');
+    const fiberEl = document.getElementById('macro-fiber');
+
+    function formatNum(val) {
+      return val.toFixed(1).replace('.', ',') + ' g';
+    }
+
+    function updateMacros() {
+      servingsEl.textContent = servings;
+      kcalEl.textContent = Math.round(base.kcal / servings);
+      proteinEl.textContent = formatNum(base.protein / servings);
+      fatEl.textContent = formatNum(base.fat / servings);
+      carbsEl.textContent = formatNum(base.carbs / servings);
+      fiberEl.textContent = formatNum(base.fiber / servings);
+    }
+
+    document.getElementById('servings-minus').addEventListener('click', () => {
+      if (servings > 1) {
+        servings -= 1;
+        updateMacros();
+      }
+    });
+
+    document.getElementById('servings-plus').addEventListener('click', () => {
+      if (servings < 12) {
+        servings += 1;
+        updateMacros();
+      }
+    });
+
+    const toast = document.getElementById('action-toast');
+    let toastTimer;
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 2200);
+    }
+
+    document.getElementById('btn-save-recipe').addEventListener('click', () => {
+      showToast('Zapisano przepis');
+    });
+
+    document.getElementById('btn-add-diary').addEventListener('click', () => {
+      showToast('Dodano porcję do dziennika');
+    });
+  })();
+</script></main></body></html>

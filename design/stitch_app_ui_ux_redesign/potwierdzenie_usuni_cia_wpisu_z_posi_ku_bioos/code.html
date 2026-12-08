@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="pl"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_stack" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { colors: { "on-tertiary-container": "#654600", "inverse-surface": "#dfe2eb", "secondary-fixed-dim": "#a5c8ff", "on-tertiary-fixed": "#271900", "outline": "#86948d", "primary-fixed-dim": "#4eddb3", "on-secondary-fixed": "#001c3a", "on-tertiary-fixed-variant": "#5f4100", "on-surface": "#dfe2eb", "surface-tint": "#4eddb3", "primary-fixed": "#6ffacf", "on-primary": "#00382a", "on-secondary": "#00315e", "surface-container-high": "#262a31", "on-background": "#dfe2eb", "tertiary": "#ffd185", "tertiary-fixed": "#ffdeab", "background": "#10141a", "secondary-fixed": "#d4e3ff", "on-primary-fixed-variant": "#00513e", "surface-dim": "#10141a", "on-tertiary": "#422c00", "inverse-on-surface": "#2d3137", "secondary": "#a5c8ff", "on-secondary-fixed-variant": "#004785", "primary-container": "#3fd2a9", "outline-variant": "#3c4a44", "error-container": "#93000a", "on-error-container": "#ffdad6", "surface-bright": "#353940", "surface-container-lowest": "#0a0e14", "tertiary-container": "#edb245", "error": "#ffb4ab", "on-primary-container": "#005642", "on-secondary-container": "#aaccff", "surface-variant": "#31353c", "tertiary-fixed-dim": "#f9bc4e", "surface-container-highest": "#31353c", "primary": "#62efc4", "on-surface-variant": "#bbcac2", "on-primary-fixed": "#002117", "inverse-primary": "#006c53", "surface-container-low": "#181c22", "on-error": "#690005", "surface-container": "#1c2026", "secondary-container": "#03569c", "surface": "#10141a" }, borderRadius: { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, spacing: { "space-xl": "1.25rem", "gutter": "0.75rem", "space-sm": "0.5rem", "space-xs": "0.25rem", "space-lg": "1rem", "margin": "1.25rem", "space-md": "0.75rem" }, fontFamily: { "headline-sm": ["Inter"], "label-sm": ["Inter"], "metric-display": ["Inter"], "headline-lg-mobile": ["Inter"], "metric-lg": ["Inter"], "headline-md": ["Inter"], "body-md": ["Inter"], "metric-md": ["Inter"], "label-md": ["Inter"], "headline-lg": ["Inter"], "body-lg": ["Inter"], "label-lg": ["Inter"] }, fontSize: { "headline-sm": ["16px", { lineHeight: "22px", letterSpacing: "0em", fontWeight: "600" }], "label-sm": ["10px", { lineHeight: "12px", letterSpacing: "0.04em", fontWeight: "600" }], "metric-display": ["40px", { lineHeight: "44px", letterSpacing: "-0.03em", fontWeight: "700" }], "headline-lg-mobile": ["26px", { lineHeight: "32px", letterSpacing: "-0.02em", fontWeight: "700" }], "metric-lg": ["28px", { lineHeight: "32px", letterSpacing: "-0.02em", fontWeight: "700" }], "headline-md": ["20px", { lineHeight: "26px", letterSpacing: "-0.01em", fontWeight: "600" }], "body-md": ["13px", { lineHeight: "18px", letterSpacing: "0em", fontWeight: "400" }], "metric-md": ["20px", { lineHeight: "24px", letterSpacing: "-0.01em", fontWeight: "600" }], "label-md": ["12px", { lineHeight: "16px", letterSpacing: "0.02em", fontWeight: "500" }], "headline-lg": ["32px", { lineHeight: "38px", letterSpacing: "-0.02em", fontWeight: "700" }], "body-lg": ["15px", { lineHeight: "22px", letterSpacing: "0em", fontWeight: "400" }], "label-lg": ["14px", { lineHeight: "18px", letterSpacing: "0.01em", fontWeight: "600" }] } } } };</script><style>@layer base { html, body { width: 100vw; margin: 0; padding: 0; background-color: #10141a; } body { overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; } .pb-safe { padding-bottom: env(safe-area-inset-bottom, 0px); } .pt-safe { padding-top: env(safe-area-inset-top, 0px); } } ::-webkit-scrollbar { display: none; }</style></head><body class="bg-surface text-on-surface antialiased flex flex-col min-h-screen"><header class="fixed top-0 w-full z-50 pt-safe bg-surface/80 backdrop-blur-xl"><div class="h-14 px-margin flex items-center justify-between"><div class="flex items-center gap-space-xs"><button aria-label="Wróć" class="w-11 h-11 -ml-space-xs flex items-center justify-center text-on-surface hover:text-primary transition-colors" onclick="history.back()"><span class="material-symbols-outlined text-[24px]">close</span></button><h1 class="font-headline-sm text-headline-sm text-on-surface tracking-tight uppercase">Usunięcie Pozycji</h1></div><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></header><main class="flex-1 w-full bg-surface pt-14 pb-safe"><div class="flex flex-col w-full relative select-none">
+<!-- Mock Dimmed Parent View (SCREEN_2: Food Details) -->
+<div aria-hidden="true" class="flex flex-col w-full px-margin pb-20 opacity-30 pointer-events-none">
+<div class="flex items-center justify-between py-space-sm mb-space-sm">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-outline">arrow_back</span>
+<span class="font-headline-sm text-headline-sm text-on-surface">Szczegóły wpisu</span>
+</div>
+<span class="material-symbols-outlined text-outline">edit</span>
+</div>
+<!-- Product Header Card Dummy -->
+<div class="bg-surface-container rounded-xl p-space-lg mb-gutter">
+<div class="flex items-start justify-between">
+<div>
+<span class="font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Drugie śniadanie · 12:45</span>
+<h2 class="font-headline-md text-headline-md text-on-surface mt-space-xs">Twaróg chudy</h2>
+<p class="font-body-md text-body-md text-on-surface-variant">Pilos / Mlekpol · 250 g</p>
+</div>
+<div class="bg-surface-container-high px-space-md py-space-xs rounded-lg">
+<span class="font-metric-md text-metric-md text-primary font-bold">245 kcal</span>
+</div>
+</div>
+</div>
+<!-- Macro Dummy Grid -->
+<div class="grid grid-cols-3 gap-space-xs mb-space-lg">
+<div class="bg-surface-container rounded-lg p-space-md flex flex-col items-center">
+<span class="font-label-sm text-label-sm text-on-surface-variant">BIAŁKO</span>
+<span class="font-metric-md text-metric-md text-secondary mt-space-xs">49,5 g</span>
+</div>
+<div class="bg-surface-container rounded-lg p-space-md flex flex-col items-center">
+<span class="font-label-sm text-label-sm text-on-surface-variant">TŁUSZCZ</span>
+<span class="font-metric-md text-metric-md text-on-surface mt-space-xs">1,3 g</span>
+</div>
+<div class="bg-surface-container rounded-lg p-space-md flex flex-col items-center">
+<span class="font-label-sm text-label-sm text-on-surface-variant">WĘGLOWODANY</span>
+<span class="font-metric-md text-metric-md text-on-surface mt-space-xs">8,8 g</span>
+</div>
+</div>
+<!-- Dummy Action Placeholder -->
+<div class="h-14 bg-surface-container-high rounded-xl flex items-center justify-center">
+<span class="font-label-lg text-label-lg text-error">Usuń ten wpis z posiłku</span>
+</div>
+</div>
+<!-- Modal Scrim Overlay -->
+<div class="fixed inset-0 bg-surface-container-lowest/80 backdrop-blur-sm z-40 transition-opacity duration-200" id="modal-scrim"></div>
+<!-- Bottom Sheet Modal Surface -->
+<aside aria-labelledby="modal-headline" aria-modal="true" class="fixed bottom-0 left-0 right-0 z-50 flex flex-col bg-surface-container rounded-t-[24px] max-h-[92vh] overflow-hidden" role="dialog">
+<!-- Tactile Drag Indicator Zone -->
+<div class="w-full flex justify-center pt-3 pb-1 cursor-grab active:cursor-grabbing">
+<div class="w-10 h-1 rounded-full bg-surface-variant"></div>
+</div>
+<!-- Sheet Content Container (Scrollable if necessary on small screens) -->
+<div class="flex flex-col px-margin pt-space-xs pb-space-lg overflow-y-auto">
+<!-- Primary Danger Header -->
+<div class="flex items-start gap-space-md mb-space-md">
+<div class="w-12 h-12 rounded-xl bg-error-container/30 flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-error text-[28px]" style="font-variation-settings: 'FILL' 1;">delete_sweep</span>
+</div>
+<div class="flex flex-col min-w-0 flex-1">
+<div class="flex items-center gap-space-xs mb-0.5">
+<span class="font-label-sm text-label-sm text-error bg-error-container/40 px-2 py-0.5 rounded-full uppercase tracking-wider font-semibold">Konsekwencja wpisu</span>
+</div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface tracking-tight" id="modal-headline">Usunąć wpis z posiłku?</h2>
+<p class="font-body-md text-body-md text-on-surface-variant truncate mt-0.5">Twaróg chudy (Pilos / Mlekpol) · 250 g</p>
+</div>
+</div>
+<!-- Meal Badge -->
+<div class="flex items-center gap-space-xs bg-surface-container-high rounded-lg px-space-md py-2 mb-gutter">
+<span class="material-symbols-outlined text-on-surface-variant text-[18px]">schedule</span>
+<span class="font-label-md text-label-md text-on-surface">Przypisanie:</span>
+<span class="font-label-md text-label-md text-primary font-semibold">Drugie śniadanie (12:45)</span>
+</div>
+<!-- Impact Breakdown Card (BioCard) -->
+<div class="bg-surface-container-low rounded-xl p-space-md mb-gutter">
+<div class="flex items-center justify-between pb-space-xs mb-space-xs">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-outline text-[16px]">calculate</span>
+<span class="font-label-md text-label-md text-on-surface font-semibold">Wpływ na bilans dnia:</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Kalkulacja z makro</span>
+</div>
+<div class="grid grid-cols-4 gap-space-xs py-space-xs">
+<!-- Kcal -->
+<div class="flex flex-col bg-surface-container rounded-lg p-2">
+<span class="font-label-sm text-label-sm text-on-surface-variant">ENERGIA</span>
+<span class="font-metric-md text-metric-md text-error font-bold tracking-tight mt-0.5" style="font-variant-numeric: tabular-nums;">−245</span>
+<span class="font-label-sm text-label-sm text-outline">kcal</span>
+</div>
+<!-- Protein -->
+<div class="flex flex-col bg-surface-container rounded-lg p-2">
+<span class="font-label-sm text-label-sm text-secondary">BIAŁKO</span>
+<span class="font-metric-md text-metric-md text-secondary font-bold tracking-tight mt-0.5" style="font-variant-numeric: tabular-nums;">−49,5</span>
+<span class="font-label-sm text-label-sm text-secondary/70">g</span>
+</div>
+<!-- Fat -->
+<div class="flex flex-col bg-surface-container rounded-lg p-2">
+<span class="font-label-sm text-label-sm text-on-surface-variant">TŁUSZCZ</span>
+<span class="font-metric-md text-metric-md text-on-surface font-bold tracking-tight mt-0.5" style="font-variant-numeric: tabular-nums;">−1,3</span>
+<span class="font-label-sm text-label-sm text-outline">g</span>
+</div>
+<!-- Carbs -->
+<div class="flex flex-col bg-surface-container rounded-lg p-2">
+<span class="font-label-sm text-label-sm text-on-surface-variant">WĘGLOW.</span>
+<span class="font-metric-md text-metric-md text-on-surface font-bold tracking-tight mt-0.5" style="font-variant-numeric: tabular-nums;">−8,8</span>
+<span class="font-label-sm text-label-sm text-outline">g</span>
+</div>
+</div>
+<!-- Meal state status row -->
+<div class="flex items-center gap-space-xs bg-error-container/20 rounded-lg px-space-sm py-2 mt-space-xs">
+<span class="material-symbols-outlined text-error text-[16px] shrink-0">info</span>
+<span class="font-label-md text-label-md text-on-surface-variant text-[11px] leading-tight">
+            Stan po usunięciu: <strong class="text-on-surface font-medium">Posiłek będzie pusty</strong> (brak innych produktów w Drugim śniadaniu).
+          </span>
+</div>
+</div>
+<!-- Retention & Undo Guarantee Card -->
+<div class="bg-surface-container-low rounded-xl p-space-md mb-space-lg flex flex-col gap-2">
+<!-- 10s undo guarantee chip -->
+<div class="flex items-center gap-space-xs">
+<span class="flex h-2 w-2 rounded-full bg-primary animate-pulse"></span>
+<span class="font-label-md text-label-md text-primary font-semibold">
+            Opcja cofnięcia (Cofnij) będzie aktywna przez 10 sekund w Dzienniku.
+          </span>
+</div>
+<!-- Offline DB note -->
+<div class="flex items-start gap-space-xs pt-1">
+<span class="material-symbols-outlined text-outline text-[16px] mt-0.5 shrink-0">storage</span>
+<p class="font-body-md text-body-md text-on-surface-variant leading-tight">
+            Produkt pozostanie w Twojej prywatnej bazie offline SQLite — usunięty zostanie tylko ten konkretny wpis z dzisiejszego dnia.
+          </p>
+</div>
+</div>
+<!-- Action Buttons in Ergonomic Thumb Zone -->
+<div class="flex flex-col gap-space-xs w-full pb-safe">
+<!-- Primary Action: Danger Confirmation (64px robust height) -->
+<button class="w-full h-16 rounded-xl bg-error text-surface-container-lowest font-headline-sm text-headline-sm flex items-center justify-center gap-2 active:bg-error/90 active:scale-[0.99] transition-all" id="btn-confirm-delete" type="button">
+<span class="material-symbols-outlined text-[22px]" style="font-variation-settings: 'FILL' 1;">delete_forever</span>
+<span>Potwierdzam: Usuń wpis</span>
+</button>
+<!-- Secondary Action: Cancel/Retain (52px ergonomic height) -->
+<button class="w-full h-[52px] rounded-xl bg-surface-container-high text-on-surface font-label-lg text-label-lg flex items-center justify-center active:bg-surface-bright active:scale-[0.99] transition-all" id="btn-cancel-delete" type="button">
+          Anuluj (zachowaj wpis)
+        </button>
+</div>
+</div>
+</aside>
+</div>
+<script>
+  (function() {
+    const btnCancel = document.getElementById('btn-cancel-delete');
+    const btnConfirm = document.getElementById('btn-confirm-delete');
+    const scrim = document.getElementById('modal-scrim');
+
+    function dismissSheet() {
+      if (window.history && window.history.length > 1) {
+        window.history.back();
+      } else {
+        const dialog = document.querySelector('aside[role="dialog"]');
+        if (dialog) dialog.style.display = 'none';
+        if (scrim) scrim.style.display = 'none';
+      }
+    }
+
+    if (btnCancel) btnCancel.addEventListener('click', dismissSheet);
+    if (scrim) scrim.addEventListener('click', dismissSheet);
+
+    if (btnConfirm) {
+      btnConfirm.addEventListener('click', function() {
+        btnConfirm.disabled = true;
+        btnConfirm.innerHTML = '<span class="material-symbols-outlined text-[20px] animate-spin">progress_activity</span><span>Usuwanie...</span>';
+        setTimeout(dismissSheet, 400);
+      });
+    }
+  })();
+</script></main></body></html>

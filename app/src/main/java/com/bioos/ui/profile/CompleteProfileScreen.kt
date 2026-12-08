@@ -1,13 +1,17 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.bioos.ui.profile
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -41,14 +45,14 @@ fun CompleteProfileScreen(profile: UserProfile, repo: ProfileRepository) {
     var message by remember { mutableStateOf<String?>(null) }
     val sex = Sex.entries.firstOrNull { it.name == sexName }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Uzupełnij profil", style = MaterialTheme.typography.headlineSmall)
         Text(
             "Do poprawnych wyliczeń potrzebna jest płeć do obliczeń (BMR, tętno maksymalne, normy żywienia). " +
                 "Do czasu wyboru cele kalorii są liczone ostrożnie, z informacją."
         )
         Text("Płeć do obliczeń (BMR, tętno maksymalne, normy żywienia)", style = MaterialTheme.typography.titleMedium)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Sex.entries.forEach { s -> FilterChip(selected = sex == s, onClick = { sexName = s.name }, label = { Text(s.label) }, modifier = Modifier.heightIn(min = 48.dp)) }
         }
         SafetyAck(ack, null) { ack = it }

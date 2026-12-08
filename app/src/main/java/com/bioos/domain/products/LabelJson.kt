@@ -15,8 +15,7 @@ object LabelJson {
         val end = raw.lastIndexOf('}')
         if (start < 0 || end <= start) return null
         val j = runCatching { JSONObject(raw.substring(start, end + 1)) }.getOrNull() ?: return null
-        fun num(key: String): Double? =
-            if (j.has(key) && !j.isNull(key)) j.optDouble(key, Double.NaN).takeUnless { it.isNaN() } else null
+        fun num(key: String): Double? = AiNumber.read(j, key)
         fun text(key: String): String? = if (j.has(key) && !j.isNull(key)) j.optString(key).trim().takeIf { it.isNotEmpty() && it != "null" } else null
 
         val parse = LabelParse(

@@ -5,8 +5,9 @@ import com.bioos.domain.products.ProductData
 /** Wynik wspólnego rozstrzygacza składników (słownik + rozpoznawacz + pamięć wyborów + wykluczenia). Produkty w [Sure] i [Choose] mają id (zapisane w bazie produktów) albo 0 dla kandydatów z katalogu. */
 sealed class SharedResolution {
     /** [isDefault] = jawny wpis domyślny słownika (przyprawa): oznaczamy „!”. */
-    data class Sure(val product: ProductData, val isDefault: Boolean = false) : SharedResolution()
-    data class Choose(val options: List<ProductData>) : SharedResolution()
+    data class Sure(val product: ProductData, val isDefault: Boolean = false, val note: String? = null) : SharedResolution()
+    /** [note] = wyjaśnienie (np. „brak danych” dla wariantów bez typowego rekordu): przy niepustej nocie wybór jest pokazywany ZAWSZE, także gdy jest jedna opcja. */
+    data class Choose(val options: List<ProductData>, val note: String? = null) : SharedResolution()
     data class Excluded(val reason: String) : SharedResolution()
     object Unknown : SharedResolution()
 }

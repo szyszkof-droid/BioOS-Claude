@@ -84,6 +84,26 @@ class DishLibraryTest {
     private fun card(id: Long, name: String, protein: Int = 20, portions: Int? = null, prep: Int? = null, fav: Boolean = false, used: Long? = null, steps: List<String> = emptyList(), tags: List<String> = emptyList(), ingr: String = "") =
         DishCard(id, name, ingr, 400, 600, protein, portions, prep, steps, "", tags, DishOrigin.MANUAL, fav, used, true, true)
 
+    // ---------- sekcje bez duplikatów ----------
+
+    @Test fun `sekcje listy - danie nie powtarza sie miedzy ostatnio otwierane, ostatnio uzyte i pozostale`() {
+        val all = listOf(card(1, "A", used = 10), card(2, "B", used = 20), card(3, "C"), card(4, "D"))
+        val opened = listOf(all[1])                          // B otwarte
+        val recent = listOf(all[1], all[0])                  // B i A użyte
+        val sec = DishLibrary.sections(opened, recent, all, filtering = false)
+        assertEquals(listOf(2L), sec.opened.map { it.id })
+        assertEquals(listOf(1L), sec.recent.map { it.id })   // B tylko raz (w otwieranych)
+        assertEquals(listOf(3L, 4L), sec.rest.map { it.id }) // A i B nie wracają w pozostałych
+        val ids = sec.opened.map { it.id } + sec.recent.map { it.id } + sec.rest.map { it.id }
+        assertEquals(ids.size, ids.toSet().size); assertEquals(4, ids.size)
+    }
+
+    @Test fun `przy filtrowaniu sekcji nie ma i lista zostaje pelna`() {
+        val all = listOf(card(1, "A", used = 10), card(2, "B"))
+        val sec = DishLibrary.sections(listOf(all[0]), listOf(all[0]), all, filtering = true)
+        assertTrue(sec.opened.isEmpty() && sec.recent.isEmpty()); assertEquals(2, sec.rest.size); assertFalse(sec.hasPreview)
+    }
+
     // ---------- filtry i wyszukiwanie ----------
 
     @Test fun `wyszukiwanie po nazwie, tagach i skladnikach, odporne na ogonki i koncowki`() {

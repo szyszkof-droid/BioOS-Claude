@@ -55,7 +55,7 @@ object UsdaNameMap {
         r("Cheese, gouda", "Ser gouda", "gouda"),
         r("Cheese, parmesan, hard", "Ser parmezan", "parmezan"),
         r("Cheese, feta", "Ser feta", "feta"),
-        r("Cheese, cream", "Serek śmietankowy", "serek kremowy", "serek do smarowania"),
+        r("Cheese, cream", "Serek śmietankowy", "serek do smarowania"),
         r("Cheese, ricotta, whole milk", "Ricotta", "ser ricotta"),
         r("Cream, fluid, heavy whipping", "Śmietanka kremówka", "kremówka", "śmietanka 36%"),
         // mięso i ryby

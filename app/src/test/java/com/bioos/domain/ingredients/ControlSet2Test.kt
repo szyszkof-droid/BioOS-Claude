@@ -24,7 +24,7 @@ class ControlSet2Test {
 
     private val morph: PolishMorphology by lazy { File("src/main/assets/lexicon_pl.tsv").inputStream().use { l -> File("src/main/assets/words_pl.txt").inputStream().use { w -> PolishMorphology.fromStreams(l, w) } } }
     private val plBase: List<ProductData> by lazy {
-        val f = File("../tools/out/off_pl_v2.tsv.gz")
+        val f = com.bioos.domain.ingredients.TestPlFile.file()
         if (!f.exists()) emptyList() else { val out = ArrayList<ProductData>(); GZIPInputStream(f.inputStream()).bufferedReader(Charsets.UTF_8).use { OffPlParser.parse(it.lineSequence(), { p: CommunityProduct -> out += p.toProductData() }) }; out }
     }
 
@@ -52,7 +52,7 @@ class ControlSet2Test {
     @Test fun `pomiar na zbiorze kontrolnym 2`() {
         assumeTrue("brak bazy PL", plBase.isNotEmpty())
         val dict = UsdaTestData.dict
-        val idx = IngredientRecognizer(morph).index(IngredientDict.catalog(UsdaTestData.foods, dict, refs = UsdaTestData.refs) + plBase, IngredientDict.chooseGroups(dict))
+        val idx = IngredientRecognizer(morph).index(IngredientDict.catalog(UsdaTestData.foods, dict, refs = UsdaTestData.refs) + plBase, IngredientDict.chooseGroups(dict), typical = UsdaTestData.typical)
         data class Out(val r: Row, val kind: String, val detail: String)   // kind: SURE_OK, SURE_WRONG, CHOOSE_HIT, CHOOSE_MISS, UNK_OK, UNK_MISS
         val outs = rows.map { r ->
             when (val d = idx.decide(r.phrase)) {

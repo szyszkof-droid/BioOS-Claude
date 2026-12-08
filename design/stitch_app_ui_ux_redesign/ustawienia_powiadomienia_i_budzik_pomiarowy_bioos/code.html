@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="pl"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_stack" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { colors: { "secondary": "#a5c8ff", "tertiary-container": "#edb245", "secondary-fixed-dim": "#a5c8ff", "on-tertiary-fixed-variant": "#5f4100", "on-tertiary-fixed": "#271900", "inverse-surface": "#dfe2eb", "inverse-primary": "#006c53", "on-tertiary": "#422c00", "error": "#ffb4ab", "primary-fixed": "#6ffacf", "surface-container-highest": "#31353c", "outline": "#86948d", "tertiary": "#ffd185", "on-primary-fixed-variant": "#00513e", "error-container": "#93000a", "background": "#10141a", "surface-container-lowest": "#0a0e14", "inverse-on-surface": "#2d3137", "on-secondary-fixed-variant": "#004785", "surface-container-high": "#262a31", "surface": "#10141a", "secondary-fixed": "#d4e3ff", "surface-tint": "#4eddb3", "primary-fixed-dim": "#4eddb3", "on-secondary-fixed": "#001c3a", "secondary-container": "#03569c", "surface-dim": "#10141a", "on-primary-fixed": "#002117", "tertiary-fixed-dim": "#f9bc4e", "on-primary": "#00382a", "surface-container-low": "#181c22", "primary-container": "#3fd2a9", "surface-container": "#1c2026", "on-secondary": "#00315e", "tertiary-fixed": "#ffdeab", "on-error": "#690005", "surface-bright": "#353940", "outline-variant": "#3c4a44", "on-primary-container": "#005642", "on-secondary-container": "#aaccff", "on-surface": "#dfe2eb", "on-error-container": "#ffdad6", "primary": "#62efc4", "on-tertiary-container": "#654600", "on-background": "#dfe2eb", "surface-variant": "#31353c", "on-surface-variant": "#bbcac2" }, borderRadius: { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, spacing: { "gutter": "0.75rem", "space-xl": "1.25rem", "space-lg": "1rem", "space-sm": "0.5rem", "margin": "1.25rem", "space-xs": "0.25rem", "space-md": "0.75rem" }, fontFamily: { "metric-md": ["Inter"], "metric-lg": ["Inter"], "metric-display": ["Inter"], "label-md": ["Inter"], "headline-sm": ["Inter"], "label-sm": ["Inter"], "body-md": ["Inter"], "body-lg": ["Inter"], "headline-lg": ["Inter"], "headline-md": ["Inter"], "label-lg": ["Inter"], "headline-lg-mobile": ["Inter"] }, fontSize: { "metric-md": ["20px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "metric-lg": ["28px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "metric-display": ["40px", { "lineHeight": "44px", "letterSpacing": "-0.03em", "fontWeight": "700" }], "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }], "headline-sm": ["16px", { "lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "600" }], "label-sm": ["10px", { "lineHeight": "12px", "letterSpacing": "0.04em", "fontWeight": "600" }], "body-md": ["13px", { "lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400" }], "body-lg": ["15px", { "lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "400" }], "headline-lg": ["32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "700" }], "headline-md": ["20px", { "lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "600" }], "label-lg": ["14px", { "lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "600" }], "headline-lg-mobile": ["26px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700" }] } } } };</script><style>@layer base{html,body{width:100vw;margin:0;padding:0;background-color:#10141a;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head><body class="bg-surface text-on-surface font-body-md text-body-md flex flex-col min-h-screen antialiased selection:bg-primary-container selection:text-on-primary-container"><header class="fixed top-0 w-full z-50 pt-safe bg-surface/90 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="h-16 px-space-sm flex items-center justify-between"><div class="flex items-center min-w-0 flex-1 mr-space-sm"><button aria-label="Wróć" class="w-11 h-11 shrink-0 flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors" onclick="history.back()"><span class="material-symbols-outlined text-[24px]">arrow_back</span></button><div class="flex flex-col min-w-0 ml-space-xs"><span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider truncate">USTAWIENIA // SYSTEM I HARMONOGRAM</span><h1 class="font-headline-sm text-headline-sm text-on-surface font-semibold truncate leading-tight">Powiadomienia I Budzik</h1></div></div><div class="flex items-center gap-space-xs shrink-0"><button aria-label="Zamknij" class="w-11 h-11 flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors" onclick="window.location.href='#'"><span class="material-symbols-outlined text-[22px]">close</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center ml-space-xs"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex-1 flex flex-col relative w-full pt-16 pb-safe px-margin bg-surface"><div class="flex flex-col w-full pb-10">
+<!-- HERO STATUS CARD -->
+<div class="w-full bg-surface-container rounded-xl p-space-lg mb-gutter shadow-sm relative overflow-hidden">
+<div class="flex items-start justify-between gap-space-sm mb-space-sm">
+<div class="flex items-center gap-space-xs">
+<span class="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-primary">MODUŁ ALARMMANAGER // V2.4</span>
+</div>
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant bg-surface-container-high px-space-xs py-0.5 rounded">EXACT_WAKEUP</span>
+</div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface mb-space-xs">Budzik pomiarowy i powiadomienia</h2>
+<p class="font-body-md text-body-md text-on-surface-variant mb-space-md">
+      Precyzyjne wybudzanie do pomiarów porannych HRV oraz niedzielnego check-inu wagi i obwodów sylwetki.
+    </p>
+<!-- STATUS PILLS GRID -->
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-space-xs pt-space-xs">
+<div class="flex items-center gap-space-xs bg-surface-container-high px-space-sm py-space-xs rounded-lg min-h-[36px]">
+<span class="material-symbols-outlined text-primary text-[18px]">verified</span>
+<span class="font-label-sm text-label-sm text-primary uppercase tracking-wide truncate">Usługa aktywna</span>
+</div>
+<div class="flex items-center gap-space-xs bg-surface-container-high px-space-sm py-space-xs rounded-lg min-h-[36px]">
+<span class="material-symbols-outlined text-primary text-[18px]">alarm_on</span>
+<span class="font-label-sm text-label-sm text-primary uppercase tracking-wide truncate">Dokładny alarm: OK</span>
+</div>
+<div class="flex items-center gap-space-xs bg-surface-container-high px-space-sm py-space-xs rounded-lg min-h-[36px]">
+<span class="material-symbols-outlined text-primary text-[18px]">battery_full</span>
+<span class="font-label-sm text-label-sm text-primary uppercase tracking-wide truncate">Bateria: Bez ograniczeń</span>
+</div>
+</div>
+</div>
+<!-- SECTION 1: HARMONOGRAM PRZYPOMNIEŃ -->
+<div class="w-full mb-space-xl">
+<div class="flex items-center justify-between mb-space-xs px-space-xs">
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">HARMONOGRAM PRZYPOMNIEŃ // CHECK-IN</span>
+<span class="font-label-sm text-label-sm text-primary">2 AKTYWNE</span>
+</div>
+<!-- CARD 1: NIEDZIELNY CHECK-IN -->
+<div class="w-full bg-surface-container rounded-xl p-space-lg mb-gutter">
+<div class="flex items-start justify-between gap-space-md mb-space-sm">
+<div class="flex-1 min-w-0">
+<div class="flex items-center gap-space-xs mb-1">
+<span class="material-symbols-outlined text-primary text-[20px]">event_repeat</span>
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-secondary">Zdarzenie krytyczne</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface truncate">Niedzielny Check-in i obwody</h3>
+</div>
+<!-- Custom Switch -->
+<button aria-checked="true" class="w-12 h-7 bg-primary rounded-full p-0.5 transition-colors relative shrink-0 focus:outline-none" id="switch-checkin" onclick="toggleSwitch(this)" role="switch" type="button">
+<span class="block w-6 h-6 rounded-full bg-on-primary transform translate-x-5 transition-transform duration-200"></span>
+</button>
+</div>
+<div class="flex items-baseline justify-between bg-surface-container-low rounded-lg p-space-md mb-space-sm">
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wide">Godzina alarmu</span>
+<span class="font-metric-lg text-metric-lg text-on-surface tracking-tight font-bold font-mono">08:00</span>
+</div>
+<div class="flex items-center gap-space-xs">
+<span class="px-space-sm py-1 bg-primary text-on-primary font-label-md text-label-md font-semibold rounded-full">Niedziela</span>
+</div>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant mb-space-md">
+        Czas na pomiary — 3 minuty. Wybudza telefon przed śniadaniem i pierwszą serią kofeiny w celu zachowania stałych warunków bazowych.
+      </p>
+<div class="flex items-center gap-space-xs bg-surface-container-high px-space-md py-space-xs rounded-lg text-on-surface-variant">
+<span class="material-symbols-outlined text-[16px] text-primary">check_circle</span>
+<span class="font-label-md text-label-md text-on-surface-variant truncate">
+          Ostatnie zdarzenie: Niedziela 08:00:00 (punktualnie, odchylenie +0.2s)
+        </span>
+</div>
+</div>
+<!-- CARD 2: CODZIENNY PORANEK I HRV -->
+<div class="w-full bg-surface-container rounded-xl p-space-lg mb-gutter">
+<div class="flex items-start justify-between gap-space-md mb-space-sm">
+<div class="flex-1 min-w-0">
+<div class="flex items-center gap-space-xs mb-1">
+<span class="material-symbols-outlined text-secondary text-[20px]">monitor_heart</span>
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-secondary">Fizjologia bazowa</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface truncate">Codzienny Poranek i HRV</h3>
+</div>
+<button aria-checked="true" class="w-12 h-7 bg-primary rounded-full p-0.5 transition-colors relative shrink-0 focus:outline-none" id="switch-hrv" onclick="toggleSwitch(this)" role="switch" type="button">
+<span class="block w-6 h-6 rounded-full bg-on-primary transform translate-x-5 transition-transform duration-200"></span>
+</button>
+</div>
+<div class="flex items-baseline justify-between bg-surface-container-low rounded-lg p-space-md mb-space-sm">
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wide">Godzina alarmu</span>
+<span class="font-metric-lg text-metric-lg text-on-surface tracking-tight font-bold font-mono">07:15</span>
+</div>
+<div class="flex items-center gap-1">
+<span class="w-6 h-6 rounded-full bg-surface-container-high flex items-center justify-center font-label-sm text-label-sm text-primary font-bold">P</span>
+<span class="w-6 h-6 rounded-full bg-surface-container-high flex items-center justify-center font-label-sm text-label-sm text-primary font-bold">W</span>
+<span class="w-6 h-6 rounded-full bg-surface-container-high flex items-center justify-center font-label-sm text-label-sm text-primary font-bold">Ś</span>
+<span class="w-6 h-6 rounded-full bg-surface-container-high flex items-center justify-center font-label-sm text-label-sm text-primary font-bold">C</span>
+<span class="w-6 h-6 rounded-full bg-surface-container-high flex items-center justify-center font-label-sm text-label-sm text-primary font-bold">P</span>
+<span class="w-6 h-6 rounded-full bg-surface-container-high flex items-center justify-center font-label-sm text-label-sm text-primary font-bold">S</span>
+<span class="w-6 h-6 rounded-full bg-surface-container-high flex items-center justify-center font-label-sm text-label-sm text-primary font-bold">N</span>
+</div>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant">
+        Monit o założenie pasa Polar H9 i uruchomienie 3-minutowej rejestracji rMSSD w pozycji leżącej.
+      </p>
+</div>
+<!-- CARD 3: POWIADOMIENIA TRENINGOWE -->
+<div class="w-full bg-surface-container rounded-xl p-space-lg">
+<div class="flex items-start justify-between gap-space-md mb-space-xs">
+<div class="flex-1 min-w-0">
+<div class="flex items-center gap-space-xs mb-1">
+<span class="material-symbols-outlined text-outline text-[20px]">fitness_center</span>
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-outline">Opcjonalne</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface truncate">Powiadomienia przedtreningowe</h3>
+</div>
+<button aria-checked="false" class="w-12 h-7 bg-surface-container-highest rounded-full p-0.5 transition-colors relative shrink-0 focus:outline-none" id="switch-workout" onclick="toggleSwitch(this)" role="switch" type="button">
+<span class="block w-6 h-6 rounded-full bg-on-surface-variant transform translate-x-0 transition-transform duration-200"></span>
+</button>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant">
+        Dyskretny monit na 45 minut przed zaplanowaną jednostką treningową z wytycznymi dotyczącymi posiłku przedtreningowego.
+      </p>
+</div>
+</div>
+<!-- SECTION 2: UPRAWNIENIA SYSTEMOWE ANDROID -->
+<div class="w-full mb-space-xl">
+<div class="flex items-center justify-between mb-space-xs px-space-xs">
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">UPRAWNIENIA SYSTEMOWE ANDROID</span>
+<span class="font-label-sm text-label-sm text-primary">STAN: 3/3 ZGODNE</span>
+</div>
+<div class="w-full bg-surface-container rounded-xl p-space-md space-y-space-sm">
+<!-- ROW 1 -->
+<div class="flex items-center justify-between min-h-[52px] bg-surface-container-low px-space-md py-space-xs rounded-lg">
+<div class="flex flex-col min-w-0 pr-space-sm">
+<span class="font-body-lg text-body-lg text-on-surface font-medium truncate">Powiadomienia systemowe</span>
+<span class="font-label-sm text-label-sm text-outline font-mono truncate">POST_NOTIFICATIONS</span>
+</div>
+<div class="flex items-center gap-space-sm shrink-0">
+<span class="px-space-xs py-0.5 bg-primary-container text-on-primary-container font-label-sm text-label-sm rounded font-semibold flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">check</span> Zezwolono
+          </span>
+<button class="h-10 px-space-sm flex items-center justify-center text-secondary font-label-md text-label-md font-semibold hover:bg-surface-container-high rounded transition-colors" onclick="triggerNativeToast('Otwarto uprawnienia systemowe: Powiadomienia')">
+            Zmień
+          </button>
+</div>
+</div>
+<!-- ROW 2 -->
+<div class="flex items-center justify-between min-h-[52px] bg-surface-container-low px-space-md py-space-xs rounded-lg">
+<div class="flex flex-col min-w-0 pr-space-sm">
+<span class="font-body-lg text-body-lg text-on-surface font-medium truncate">Alarmy dokładne</span>
+<span class="font-label-sm text-label-sm text-outline font-mono truncate">SCHEDULE_EXACT_ALARM</span>
+</div>
+<div class="flex items-center gap-space-sm shrink-0">
+<span class="px-space-xs py-0.5 bg-primary-container text-on-primary-container font-label-sm text-label-sm rounded font-semibold flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">check</span> Zezwolono
+          </span>
+<button class="h-10 px-space-sm flex items-center justify-center text-secondary font-label-md text-label-md font-semibold hover:bg-surface-container-high rounded transition-colors" onclick="triggerNativeToast('Otwarto uprawnienia systemowe: Exact Alarms')">
+            Zmień
+          </button>
+</div>
+</div>
+<!-- ROW 3 -->
+<div class="flex items-center justify-between min-h-[52px] bg-surface-container-low px-space-md py-space-xs rounded-lg">
+<div class="flex flex-col min-w-0 pr-space-sm">
+<span class="font-body-lg text-body-lg text-on-surface font-medium truncate">Optymalizacja baterii</span>
+<span class="font-label-sm text-label-sm text-outline font-mono truncate">IGNORE_BATTERY_OPTIMIZATIONS</span>
+</div>
+<div class="flex items-center gap-space-sm shrink-0">
+<span class="px-space-xs py-0.5 bg-primary-container text-on-primary-container font-label-sm text-label-sm rounded font-semibold flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">check</span> Bez ograniczeń
+          </span>
+<button class="h-10 px-space-sm flex items-center justify-center text-secondary font-label-md text-label-md font-semibold hover:bg-surface-container-high rounded transition-colors" onclick="triggerNativeToast('Otwarto zarządzanie energią Android')">
+            Zmień
+          </button>
+</div>
+</div>
+</div>
+</div>
+<!-- SECTION 3: OCHRONA PRZED UŚMIERCANIEM W TLE (VIVO / NAKŁADKI) -->
+<div class="w-full mb-space-xl">
+<div class="flex items-center justify-between mb-space-xs px-space-xs">
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">OCHRONA PRZED UŚMIERCANIEM W TLE</span>
+<span class="font-label-sm text-label-sm text-tertiary">UWAGA SPRZĘTOWA</span>
+</div>
+<div class="w-full bg-surface-container rounded-xl p-space-lg">
+<div class="flex items-center gap-space-sm mb-space-sm">
+<div class="w-10 h-10 rounded-lg bg-surface-container-high flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-tertiary text-[22px]">smartphone</span>
+</div>
+<div class="flex flex-col min-w-0">
+<h3 class="font-headline-sm text-headline-sm text-on-surface truncate">Wykryte urządzenie: vivo</h3>
+<span class="font-label-sm text-label-sm text-outline">Funtouch OS / OriginOS Keep-Alive Engine</span>
+</div>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant mb-space-md">
+        Agresywne mechanizmy oszczędzania energii w nakładkach Funtouch OS/OriginOS potrafią ubić proces aplikacji w tle nawet z nadanymi uprawnieniami alarmów. Aby zapewnić stuprocentową niezawodność niedzielnego budzika, wykonaj poniższe kroki w ustawieniach telefonu:
+      </p>
+<!-- STEP LIST -->
+<div class="space-y-space-sm mb-space-lg">
+<div class="flex items-start gap-space-sm bg-surface-container-low p-space-md rounded-lg">
+<div class="w-6 h-6 rounded-full bg-surface-container-highest text-primary font-bold font-mono text-[12px] flex items-center justify-center shrink-0 mt-0.5">
+            1
+          </div>
+<div class="flex flex-col">
+<span class="font-body-md text-body-md text-on-surface font-semibold">Autostart aplikacji</span>
+<span class="font-body-md text-body-md text-on-surface-variant">Ustawienia → Aplikacje → Autostart → BioOS: <strong class="text-primary">WŁĄCZONE</strong></span>
+</div>
+</div>
+<div class="flex items-start gap-space-sm bg-surface-container-low p-space-md rounded-lg">
+<div class="w-6 h-6 rounded-full bg-surface-container-highest text-primary font-bold font-mono text-[12px] flex items-center justify-center shrink-0 mt-0.5">
+            2
+          </div>
+<div class="flex flex-col">
+<span class="font-body-md text-body-md text-on-surface font-semibold">Zarządzanie energią w tle</span>
+<span class="font-body-md text-body-md text-on-surface-variant">Ustawienia → Bateria → Zużycie energii w tle → BioOS: <strong class="text-primary">Pozwól na wysokie zużycie</strong></span>
+</div>
+</div>
+<div class="flex items-start gap-space-sm bg-surface-container-low p-space-md rounded-lg">
+<div class="w-6 h-6 rounded-full bg-surface-container-highest text-primary font-bold font-mono text-[12px] flex items-center justify-center shrink-0 mt-0.5">
+            3
+          </div>
+<div class="flex flex-col">
+<span class="font-body-md text-body-md text-on-surface font-semibold">Kłódka na liście ostatnich zadań</span>
+<span class="font-body-md text-body-md text-on-surface-variant">Otwórz widok multitaskingu, przesuń kartę BioOS w dół i kliknij ikonę kłódki</span>
+</div>
+</div>
+</div>
+<!-- OUTLINED VIVO ACTION BUTTON -->
+<button class="w-full h-[52px] bg-surface-container-high hover:bg-surface-bright text-on-surface font-label-lg text-label-lg rounded-xl flex items-center justify-center gap-space-sm transition-colors active:scale-[0.99]" onclick="triggerNativeToast('Otwarto menedżer procesów tła Vivo')" type="button">
+<span class="material-symbols-outlined text-[20px] text-secondary">open_in_new</span>
+<span>Otwórz ustawienia systemowe vivo</span>
+</button>
+</div>
+</div>
+<!-- SECTION 4: TESTY I DIAGNOSTYKA ALARMÓW -->
+<div class="w-full mb-space-xl">
+<div class="flex items-center justify-between mb-space-xs px-space-xs">
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">TESTY I DIAGNOSTYKA ALARMÓW</span>
+<span class="font-label-sm text-label-sm text-outline font-mono">DOZE SIMULATOR</span>
+</div>
+<div class="w-full bg-surface-container rounded-xl p-space-lg">
+<p class="font-body-md text-body-md text-on-surface-variant mb-space-md">
+        Sprawdź, czy powiadomienie dźwiękowe i wybudzenie ekranu przedzierają się przez blokady systemowe w stanie głębokiego uśpienia urządzenia (Doze Mode).
+      </p>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-space-sm">
+<button class="w-full h-12 bg-surface-container-high hover:bg-surface-bright text-on-surface font-label-md text-label-md rounded-xl flex items-center justify-center gap-space-xs transition-colors active:scale-[0.98]" onclick="triggerNativeToast('Wysłano natychmiastowe powiadomienie testowe')" type="button">
+<span class="material-symbols-outlined text-[18px] text-secondary">notifications_active</span>
+<span>Powiadomienie teraz</span>
+</button>
+<button class="w-full h-12 bg-surface-container-high hover:bg-surface-bright text-primary font-label-md text-label-md rounded-xl flex items-center justify-center gap-space-xs transition-colors active:scale-[0.98]" onclick="scheduleTestAlarm(this)" type="button">
+<span class="material-symbols-outlined text-[18px]">timer</span>
+<span>Testowy alarm za 2 min</span>
+</button>
+</div>
+<div class="hidden mt-space-sm p-space-sm bg-surface-container-low rounded-lg text-center font-label-sm text-label-sm text-primary font-mono" id="test-alarm-status">
+        Testowy budzik zaplanowany na: <span id="countdown-val">120s</span> (Zablokuj telefon)
+      </div>
+</div>
+</div>
+<!-- DOCKED THUMB ZONE PRIMARY ACTIONS -->
+<div class="w-full flex flex-col gap-space-sm mt-space-sm">
+<button class="w-full h-16 bg-primary hover:bg-primary-container text-on-primary font-headline-sm text-headline-sm font-bold rounded-2xl flex items-center justify-center gap-space-sm transition-transform active:scale-[0.98] shadow-md" onclick="saveConfiguration()" type="button">
+<span class="material-symbols-outlined text-[24px]">done_all</span>
+<span>Zapisz harmonogram i ustawienia</span>
+</button>
+<button class="w-full h-12 bg-transparent text-on-surface-variant hover:text-on-surface font-label-md text-label-md font-medium flex items-center justify-center transition-colors" onclick="resetDefaults()" type="button">
+      Przywróć domyślne godziny (08:00 / 07:15)
+    </button>
+<div class="flex items-center justify-center gap-space-xs pt-space-xs text-outline">
+<span class="font-label-sm text-label-sm tracking-wider uppercase font-mono">BIOOS ALARM MANAGER // COMPATIBILITY ENGINE V2.4</span>
+</div>
+</div>
+<!-- TOAST FEEDBACK NOTIFIER -->
+<div class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-inverse-surface text-inverse-on-surface px-space-lg py-space-sm rounded-full font-label-md text-label-md shadow-xl flex items-center gap-space-xs opacity-0 pointer-events-none transition-all duration-300 z-50" id="bio-toast">
+<span class="material-symbols-outlined text-[18px] text-primary">check_circle</span>
+<span id="bio-toast-text">Zapisano konfigurację.</span>
+</div>
+</div>
+<script>
+  function toggleSwitch(btn) {
+    const isChecked = btn.getAttribute('aria-checked') === 'true';
+    const newState = !isChecked;
+    btn.setAttribute('aria-checked', newState.toString());
+    const knob = btn.querySelector('span');
+
+    if (newState) {
+      btn.classList.remove('bg-surface-container-highest');
+      btn.classList.add('bg-primary');
+      knob.classList.remove('bg-on-surface-variant', 'translate-x-0');
+      knob.classList.add('bg-on-primary', 'translate-x-5');
+      triggerNativeToast('Włączono harmonogram przypomnienia');
+    } else {
+      btn.classList.remove('bg-primary');
+      btn.classList.add('bg-surface-container-highest');
+      knob.classList.remove('bg-on-primary', 'translate-x-5');
+      knob.classList.add('bg-on-surface-variant', 'translate-x-0');
+      triggerNativeToast('Wyłączono harmonogram');
+    }
+  }
+
+  function triggerNativeToast(message) {
+    const toast = document.getElementById('bio-toast');
+    const toastText = document.getElementById('bio-toast-text');
+    if (!toast || !toastText) return;
+
+    toastText.textContent = message;
+    toast.classList.remove('opacity-0', 'pointer-events-none');
+    toast.classList.add('opacity-100');
+
+    setTimeout(() => {
+      toast.classList.remove('opacity-100');
+      toast.classList.add('opacity-0', 'pointer-events-none');
+    }, 2800);
+  }
+
+  let countdownInterval = null;
+  function scheduleTestAlarm(btn) {
+    const statusBox = document.getElementById('test-alarm-status');
+    const countdownVal = document.getElementById('countdown-val');
+    if (!statusBox || !countdownVal) return;
+
+    clearInterval(countdownInterval);
+    let secondsLeft = 120;
+    statusBox.classList.remove('hidden');
+
+    countdownInterval = setInterval(() => {
+      secondsLeft--;
+      countdownVal.textContent = secondsLeft + 's';
+      if (secondsLeft <= 0) {
+        clearInterval(countdownInterval);
+        statusBox.classList.add('hidden');
+        triggerNativeToast('Testowy alarm uruchomiony!');
+      }
+    }, 1000);
+
+    triggerNativeToast('Testowy alarm wyznaczony za 120 sekund');
+  }
+
+  function saveConfiguration() {
+    triggerNativeToast('Zsynchronizowano harmonogram z systemem Android');
+  }
+
+  function resetDefaults() {
+    triggerNativeToast('Przywrócono domyślne godziny bazowe');
+  }
+</script></main></body></html>

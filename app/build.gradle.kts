@@ -32,6 +32,16 @@ android {
         buildConfigField("String", "BUILD_DATE", "\"$buildDate\"")
     }
 
+    buildTypes {
+        create("gpt") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".gpt"
+            versionNameSuffix = "-GPT"
+            isDebuggable = false
+            matchingFallbacks += "debug"
+        }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true

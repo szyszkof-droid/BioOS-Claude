@@ -39,16 +39,14 @@ Mów "Hej Bajo" po polsku, jak do kogoś w kuchni; bez wydłużania i bez śpiew
 | N05 | zwykłe dźwięki kuchni (szuflady, garnki, stuk noża) bez mowy |
 
 ## Gdzie wrzucić
-Folder: **`C:\Gry\BioOS-eval\live-spike
-agrania_uzytkownika\`** (poza repozytorium; plików stamtąd nie commitujemy).
+Folder: **`C:\Gry\BioOS-eval\live-spike\nagrania_uzytkownika\`** (poza repozytorium; plików stamtąd nie commitujemy).
 Sposoby:
 1. USB (tryb przesyłania plików): skopiuj pliki z telefonu do tego folderu (zachowaj nazwy `L01`, `C01`, `W01`, `N01`…).
 2. Albo napisz mi, w jakim folderze na telefonie leżą nagrania — ściągnę je przez `adb pull` (telefon musi być odblokowany z włączonym debugowaniem USB).
 Napisz, jakie tło było przy L i C (okap/woda/TV).
 
 ## Przebieg (robi asystent po wrzuceniu plików)
-1. Konwersja do 16 kHz mono PCM: `python -I -X utf8 tools/live-spike/convert_live.py C:\Gry\BioOS-eval\live-spike
-agrania_uzytkownika C:\Gry\BioOS-eval\live-spikeariants\live` (ffmpeg z pakietu poza repozytorium; L dostają dopełnienie 0,5 s ciszy z przodu i 1,5 s z tyłu).
+1. Konwersja do 16 kHz mono PCM: `python -I -X utf8 tools/live-spike/convert_live.py C:\Gry\BioOS-eval\live-spike\nagrania_uzytkownika C:\Gry\BioOS-eval\live-spike\variants\live` (ffmpeg z pakietu poza repozytorium; L dostają dopełnienie 0,5 s ciszy z przodu i 1,5 s z tyłu).
 2. L01–L10: dwa przebiegi (bez i z kontekstem), VAD klienta, ocena zamrożona (`scoring_criteria.md`); wynik raportowany OSOBNO od nagrań TTS.
 3. C01: osobna analiza ciągła (ile składników wykryto, ile rozmów obok pominięto, opóźnienia).
 4. W01–W20 i N01–N05: ocena wykrywania słowa wywołującego i fałszywych aktywacji (część 3 polecenia, tylko ocena wykonalności).

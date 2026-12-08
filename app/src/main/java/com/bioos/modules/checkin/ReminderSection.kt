@@ -21,13 +21,14 @@ import com.bioos.reminder.ReminderIntents
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import com.bioos.ui.newui.ReminderScheduleCards
 
 private val GREEN = Color(0xFF4ADE80)
 private val YELLOW = Color(0xFFFACC15)
 
 /** Karta przypomnienia niedzielnego: przełącznik, stan trzech uprawnień, test powiadomienia i instrukcja dla vivo. */
 @Composable
-fun ReminderSection() {
+fun ReminderSection(settingsPage: Boolean = false) {
     val context = LocalContext.current
     // odświeżaj stan po powrocie z ustawień systemowych
     var tick by remember { mutableIntStateOf(0) }
@@ -103,6 +104,27 @@ fun ReminderSection() {
         }
     }
 
+    fun permissionSettings(open: (android.content.Context) -> Boolean) {
+        if (!open(context)) show("Nie udało się otworzyć ustawień systemowych. Opcje BioOS są dostępne w ustawieniach aplikacji telefonu.", true)
+    }
+    fun testNotification() = requireNotifications {
+        val posted = CheckInReminder.postNotification(context)
+        show(if (posted) "Wysłano testowe powiadomienie." else "Nie udało się pokazać powiadomienia.", !posted)
+    }
+
+    if (settingsPage) {
+        ReminderScheduleCards(status, testState, notifOk, exactOk, batteryOk, ::onToggle,
+            onNotifications = { permissionSettings(ReminderIntents::openNotificationSettings) },
+            onExactAlarm = { permissionSettings(ReminderIntents::openExactAlarmSettings) },
+            onBattery = { permissionSettings(ReminderIntents::openBatterySettings) },
+            onTestNotification = ::testNotification,
+            onTestAlarm = { requireNotifications { startTestAlarm() } },
+            message = message, messageIsError = messageIsError, showVivo = showVivo, onToggleVivo = { showVivo = !showVivo })
+        if (showVivo) VivoInstructions(onOpenAutostart = { permissionSettings(ReminderIntents::openVivoAutostart) },
+            onOpenBattery = { permissionSettings(ReminderIntents::openBatterySettings) })
+        return
+    }
+
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -147,12 +169,7 @@ fun ReminderSection() {
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = {
-                    requireNotifications {
-                        if (CheckInReminder.postNotification(context)) show("Wysłano testowe powiadomienie.", false)
-                        else show("Nie udało się pokazać powiadomienia (szczegóły w logu).", true)
-                    }
-                }) { Text("Powiadomienie teraz") }
+                OutlinedButton(onClick = ::testNotification) { Text("Powiadomienie teraz") }
                 OutlinedButton(onClick = { showVivo = !showVivo }) { Text(if (showVivo) "Ukryj instrukcję vivo" else "Instrukcja vivo") }
             }
             Button(
@@ -183,7 +200,7 @@ private fun StatusRow(label: String, ok: Boolean, okText: String, badText: Strin
 private fun VivoInstructions(onOpenAutostart: () -> Unit, onOpenBattery: () -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Telefony vivo/iQOO ubijają aplikacje w tle", style = MaterialTheme.typography.titleSmall)
+            Text("Ustawienia pracy w tle na vivo i iQOO", style = MaterialTheme.typography.titleSmall)
             Text(
                 "Funtouch OS/OriginOS potrafi zablokować alarm nawet z uprawnieniem. Żeby niedzielne przypomnienie przyszło, ustaw 4 rzeczy " +
                     "(nazwy ekranów zależą od wersji systemu):",
@@ -198,9 +215,9 @@ private fun VivoInstructions(onOpenAutostart: () -> Unit, onOpenBattery: () -> U
                 OutlinedButton(onClick = onOpenBattery) { Text("Otwórz baterię") }
             }
             Text(
-                "Autostartu nie da się sprawdzić z poziomu aplikacji, dlatego jedyną pewną weryfikacją jest przypomnienie w najbliższą niedzielę. " +
-                    "Dla szybkiego testu użyj „Testuj teraz” (sprawdza tylko powiadomienia, nie alarm).",
-                style = MaterialTheme.typography.labelSmall, color = Color.Gray
+                "Stan autostartu można sprawdzić w ustawieniach telefonu. „Powiadomienie teraz” sprawdza wyświetlanie powiadomień. " +
+                    "„Testowy alarm za 2 minuty” pozwala sprawdzić dostarczenie alarmu po zablokowaniu ekranu.",
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }

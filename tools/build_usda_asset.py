@@ -76,7 +76,7 @@ def main():
         cols.append("|".join(portions.get(fid, [])))
         out.append("\t".join(cols))
     with io.open(a.out, "w", encoding="utf-8", newline="\n") as w:
-        w.write("# USDA FoodData Central, SR Legacy (wydanie kwiecien 2018), domena publiczna (CC0 1.0). U.S. Department of Agriculture, Agricultural Research Service. Zwarta kopia wybranych pol; wartosci na 100 g bez zmian.\n")
+        w.write("# USDA FoodData Central, SR Legacy (wydanie kwiecien 2018), domena publiczna (CC0 1.0, deklaracja na fdc.nal.usda.gov). Sugerowana atrybucja (prosba, nie wymog): U.S. Department of Agriculture, Agricultural Research Service, Beltsville Human Nutrition Research Center, FoodData Central. Zwarta kopia wybranych pol; wartosci na 100 g bez zmian.\n")
         for cid, name in sorted(cats.items(), key=lambda x: int(x[0])):
             w.write("#cat\t%s\t%s\n" % (cid, name))
         w.write("#cols\t" + "\t".join(["fdc_id", "cat", "description", "common"] + [n for _, n in NUT] + ["household", "portions"]) + "\n")

@@ -32,6 +32,9 @@ fun interface BarcodeLookup {
 }
 
 /** Transkrypt z mikrofonu czekający na sprawdzenie: [text] (edytowalny) i wynik analizy (niepewne słowa, podpowiedzi). */
+/** Czas na cofnięcie „Nowy szkic” (ms). */
+const val DRAFT_UNDO_MS = 10_000L
+
 data class VoiceReviewState(val text: String, val review: com.bioos.domain.voice.TranscriptReview)
 
 /** Pytanie asystenta wymagające odpowiedzi użytkownika (przyciski/pole liczbowe zamiast pisania). */
@@ -105,6 +108,8 @@ data class VariantsPanel(val lineIndex: Int, val lineName: String, val items: Li
 data class ChatUiState(
     val conversationId: Long,
     val title: String = "",
+    /** Czas utworzenia rozmowy (do tytułu nienazwanej: „Nowy szkic · 26 lis, 13:41”). */
+    val createdAtMs: Long = 0L,
     val messages: List<ChatMessage> = emptyList(),
     val draft: KitchenDraft = KitchenDraft(),
     val evaluation: DraftEvaluation? = null,
@@ -118,6 +123,10 @@ data class ChatUiState(
     val lastIgnored: List<String> = emptyList(),
     val questions: List<Question> = emptyList(),
     val scanPrompt: ScanPrompt? = null,
+    /** Po „Nowy szkic”: przez [DRAFT_UNDO_MS] można cofnąć wyczyszczenie (liczba usuniętych pozycji do komunikatu). */
+    val undoDraftItems: Int? = null,
+    /** Liczba pozycji, o których użytkownik ma zdecydować przed wyczyszczeniem szkicu (okno potwierdzenia); null = brak okna. */
+    val confirmNewDraftItems: Int? = null,
     val confirm: ConfirmRequest? = null,
     val mealType: MealType = MealType.LUNCH,
     val eatenGramsText: String = "",
@@ -194,7 +203,9 @@ class KitchenChatController(
     /** Marki i nazwy do sprawdzenia transkryptu z mikrofonu (niepewne słowa, podpowiedzi fonetyczne); null = bez sprawdzania. */
     private val voiceTerms: (suspend () -> com.bioos.domain.voice.VoiceTerms)? = null,
     /** Tryb dopytywania („na koniec”/„na bieżąco”); null = zawsze „na koniec”. */
-    private val askModeSetting: AskModeSetting? = null
+    private val askModeSetting: AskModeSetting? = null,
+    /** Zegar ścienny (czas zadania pytania vs czas wypowiedzi z mowy). */
+    private val wallMs: () -> Long = System::currentTimeMillis
 ) {
     val canSaveRecipe: Boolean get() = recipeSaver != null
     private val session get() = brain.session(conversationId)
@@ -233,9 +244,21 @@ class KitchenChatController(
 
     // ---------- odświeżanie ----------
 
+    /** Kiedy kontroler po raz pierwszy zobaczył otwarte pytanie (klucz pozycji → czas ścienny): wypowiedź z mowy sprzed tej chwili nie może go zamknąć. */
+    private val questionSince = HashMap<String, Long>()
+
+    /** Nazwa szkicu ustawiona JAWNIE (polecenie nazwania — [com.bioos.domain.kitchen.DraftNameGate]) staje się tytułem rozmowy; bez niej tytuł zostaje „Nowy szkic”. */
+    private suspend fun nameFromDraft() {
+        val name = session.drafts.load().name.trim()
+        val conv = repo.conversation(conversationId) ?: return
+        if (name.isNotEmpty() && conv.title == com.bioos.domain.kitchen.ConversationTitle.DEFAULT) repo.updateConversation(conv.copy(title = com.bioos.domain.kitchen.ConversationTitle.from(name)))
+    }
+
     suspend fun refresh() {
+        nameFromDraft()
         val messages = repo.messages(conversationId)
-        val title = repo.conversation(conversationId)?.title.orEmpty()
+        val convo = repo.conversation(conversationId); val title = convo?.title.orEmpty()
+        session.executor.hydrateQueue()
         val draft = session.drafts.load()
         val catalog = session.catalog.all().associateBy { it.id }
         val ev = DraftEvaluator.evaluate(draft, catalog, exclusions())
@@ -249,12 +272,14 @@ class KitchenChatController(
                 _state.value.questions.flatMap { q -> when (q) { is Question.Choose -> if (q.targetNames().any { com.bioos.domain.kitchen.PendingState.key(it) == key }) q.candidates else emptyList(); is Question.ChooseOnline -> if (com.bioos.domain.kitchen.PendingState.key(q.name) == key) q.candidates else emptyList(); else -> emptyList() } }
             }
         }.orEmpty()
+        val openKeys = queued.filter { it.open }.map { com.bioos.domain.kitchen.PendingState.key(it.name) }.toSet()
+        synchronized(questionSince) { questionSince.keys.retainAll(openKeys); val t = wallMs(); openKeys.forEach { questionSince.getOrPut(it) { t } } }
         _state.update { s ->
             s.copy(
                 pending = queued, askMode = askModeSetting?.get() ?: com.bioos.domain.kitchen.AskMode.END,
                 questions = s.questions.filter { q -> (q !is Question.Choose && q !is Question.ChooseOnline) || q.targetNames().let { names -> names.isEmpty() || names.any { it.lowercase() in unknownNames } } },
                 recipeLinked = linked, recipeDiff = diff,
-                title = title, messages = messages, draft = draft, evaluation = ev, saved = session.executor.savedMealState(),
+                title = title, createdAtMs = convo?.createdAtMs ?: 0L, messages = messages, draft = draft, evaluation = ev, saved = session.executor.savedMealState(),
                 onlineEnabled = session.catalog.onlineEnabled(),
                 confirm = pending?.let { p -> s.confirm?.takeIf { it.pending == p } ?: ConfirmRequest(p, p.description) },
                 canRetry = messages.lastOrNull()?.role == com.bioos.domain.kitchen.ChatRole.USER
@@ -269,17 +294,43 @@ class KitchenChatController(
 
     // ---------- tury z modelem ----------
 
-    fun send(text: String) {
-        if (_state.value.busy) return
-        turnJob = scope.launch { if (tryAnswerOpenQuestion(text) == null) runTurn("AI przygotowuje odpowiedź…") { brain.send(conversationId, text) } }
+    fun send(text: String, askAi: Boolean = false) {
+        if (text.isBlank() || _state.value.busy || turnJob?.isActive == true) return
+        val productEntry = com.bioos.BuildConfig.BUILD_TYPE == "gpt" && !askAi
+        turnJob = scope.launch {
+            if (tryAnswerOpenQuestion(text) != null) {
+                _state.update { it.copy(error = null) }
+            } else if (productEntry) {
+                runTurn("Szukam składników w katalogu…") { brain.dictate(conversationId, text) }
+            } else {
+                runTurn("AI przygotowuje odpowiedź…") { brain.send(conversationId, text) }
+            }
+        }
     }
 
     /**
      * Wypowiedź z mikrofonu: ta sama tura co wpisana wiadomość (KitchenBrain: narzędzia, szkic, potwierdzenie zapisu bez zmian), ale z wynikiem
      * dla silnika głosowego — krótki tekst do przeczytania. Zapis do dziennika nadal wymaga „Potwierdź zapis” na ekranie.
      */
-    suspend fun sendForVoice(text: String): com.bioos.domain.voice.BrainReply {
+    /** Streszczenie kroczące w tle (mowa: równolegle ze STT). */
+    fun prefetchSummary() { brain.summarizeLater(conversationId) }
+
+    fun dictate(text: String) {
+        if (text.isBlank() || _state.value.busy) return
+        turnJob = scope.launch {
+            runTurn("Dobieram produkty do szkicu…") { brain.dictate(conversationId, text) }
+        }
+    }
+
+    suspend fun sendForVoice(text: String, spokenAtMs: Long? = null): com.bioos.domain.voice.BrainReply {
         if (_state.value.busy) return com.bioos.domain.voice.BrainReply("", "Asystent jeszcze odpowiada na poprzednią wiadomość — poczekaj chwilę.")
+        if (com.bioos.BuildConfig.BUILD_TYPE == "gpt" && brain.isDictation(text)) {
+            val before = draftRefs().toMutableList()
+            val turn = runTurn("Dobieram produkty do szkicu…") { brain.dictate(conversationId, text) }
+                ?: return com.bioos.domain.voice.BrainReply("", _state.value.error?.message)
+            return com.bioos.domain.voice.BrainReply(VoiceSummary.of(turn), turn.error,
+                added = draftRefs().filter { !before.remove(it) }, ignored = turn.ignored)
+        }
         // sprawdzenie transkryptu: niepewne słowa (nie pasują do żadnej znanej marki ani nazwy) zatrzymują wysyłkę, dopóki użytkownik nie potwierdzi albo nie poprawi tekstu — nic nie jest podmieniane po cichu
         val terms = voiceTerms?.let { runCatching { it() }.getOrNull() }
         if (terms != null) {
@@ -289,11 +340,58 @@ class KitchenChatController(
                 return com.bioos.domain.voice.BrainReply("Sprawdź transkrypt na ekranie.")
             }
         }
-        tryAnswerOpenQuestion(text)?.let { return com.bioos.domain.voice.BrainReply(it) }
-        val r = runTurn("AI przygotowuje odpowiedź…") { brain.send(conversationId, text) }
+        tryAnswerOpenQuestion(text, spokenAtMs)?.let { return com.bioos.domain.voice.BrainReply(it) }
+        val before = draftRefs()
+        // poprawki i usunięcia z mowy rozwiązuje KOD (nazwa → pozycja szkicu), nie model: „usuń X”, „nie, to było X”
+        var modelText = text
+        com.bioos.domain.kitchen.SpeechEdits.parse(text)?.let { edit ->
+            val lines = DraftEvaluator.evaluate(session.drafts.load(), session.catalog.all().associateBy { it.id }, exclusions()).lines
+            when (val o = com.bioos.domain.kitchen.SpeechEditRunner.run(edit, session.executor, lines)) {
+                is com.bioos.domain.kitchen.SpeechEditRunner.Outcome.Done -> {
+                    refresh()
+                    if (edit is com.bioos.domain.kitchen.SpeechEdit.Remove && o.result is ToolResult.Ok) com.bioos.domain.quality.CorrectionRecorder.correction(com.bioos.domain.quality.CorrectionContext.SPEECH, edit.target, com.bioos.domain.quality.OriginalStatus.SURE, null, null, com.bioos.domain.quality.ChosenKind.REMOVED)
+                    return speechEditReply(o.result, before)
+                }
+                is com.bioos.domain.kitchen.SpeechEditRunner.Outcome.Empty -> return com.bioos.domain.voice.BrainReply(o.message)
+                is com.bioos.domain.kitchen.SpeechEditRunner.Outcome.Forward -> { refresh(); modelText = o.text }   // z nową ilością: stara pozycja znika, nowa idzie zwykłym dodawaniem
+            }
+        }
+        val r = runTurn("AI przygotowuje odpowiedź…") { brain.send(conversationId, modelText, fromSpeech = true) }
             ?: return com.bioos.domain.voice.BrainReply("", _state.value.error?.message ?: "Nie udało się przetworzyć wypowiedzi (szczegóły w czacie).")
         if (r.error != null) return com.bioos.domain.voice.BrainReply("", r.error)
-        return com.bioos.domain.voice.BrainReply(VoiceSummary.of(r))
+        val added = draftRefs().let { after -> val pool = before.toMutableList(); after.filter { a -> !pool.remove(a) } }
+        return com.bioos.domain.voice.BrainReply(VoiceSummary.of(r), added = added, ignored = r.ignored)
+    }
+
+    private suspend fun applySpeechEdit(call: ToolCall): ToolResult { val res = session.executor.execute(call); refresh(); return res }
+
+    private suspend fun speechEditReply(res: ToolResult, before: List<com.bioos.domain.voice.AddedRef>): com.bioos.domain.voice.BrainReply {
+        val added = draftRefs().let { after -> val pool = before.toMutableList(); after.filter { a -> !pool.remove(a) } }
+        return com.bioos.domain.voice.BrainReply(res.message, added = added)   // komunikat z wykonawcy (także odmowa: „Nie ma w szkicu składnika…”) — nigdy cisza
+    }
+
+    /** Predykat „słowo pasuje do znanego produktu” (nazwa, alias albo marka z bazy użytkownika) — dla bramki dodań z mowy. */
+    suspend fun knownWordPredicate(): (String) -> Boolean {
+        val tokens = session.catalog.all().flatMap { p -> com.bioos.domain.products.PolishText.tokens(p.name) + p.aliases.flatMap { com.bioos.domain.products.PolishText.tokens(it) } + p.brand?.let { com.bioos.domain.products.PolishText.tokens(it) }.orEmpty() }.filter { it.length >= 3 }.toSet()
+        return { w -> val t = com.bioos.domain.products.PolishText.tokens(w).firstOrNull().orEmpty(); t.length >= 3 && tokens.any { com.bioos.domain.products.ProductSearch.tokenScore(t, it) >= 0.8 } }
+    }
+
+    /** Bieżące pozycje szkicu jako (nazwa, gramy) — do ustalenia, co dodała dana wypowiedź. */
+    private suspend fun draftRefs(): List<com.bioos.domain.voice.AddedRef> {
+        val ev = DraftEvaluator.evaluate(session.drafts.load(), session.catalog.all().associateBy { it.id }, exclusions())
+        return ev.lines.map { com.bioos.domain.voice.AddedRef(it.name, it.grams) }
+    }
+
+    /** „Cofnij ostatnie dodania z mowy”: usuwa ze szkicu wskazane pozycje (od końca; pozycja już usunięta albo zmieniona przez użytkownika jest pomijana). Zwraca liczbę usuniętych. */
+    suspend fun undoSpeechAdds(refs: List<com.bioos.domain.voice.AddedRef>): Int {
+        var removed = 0
+        for (ref in refs.asReversed()) {
+            val ev = DraftEvaluator.evaluate(session.drafts.load(), session.catalog.all().associateBy { it.id }, exclusions())
+            val line = ev.lines.lastOrNull { it.name == ref.name && Math.abs(it.grams - ref.grams) < 0.01 } ?: continue
+            runCall(ToolCall.RemoveIngredient(line.index.toString())); removed++
+        }
+        refresh()
+        return removed
     }
 
     // ---------- kolejka „do uzupełnienia” ----------
@@ -309,9 +407,11 @@ class KitchenChatController(
      * Wypowiedź przy otwartym pytaniu: najpierw próba odpowiedzi na TO pytanie („tak”, „pierwszy”, „200 gramów”, „potem”…) — tylko przy jednoznacznym dopasowaniu;
      * inaczej null = nowy składnik (idzie do asystenta), a pytanie zostaje otwarte. Zwraca krótki tekst potwierdzenia (do czytania głosem) albo null.
      */
-    suspend fun tryAnswerOpenQuestion(text: String): String? {
+    suspend fun tryAnswerOpenQuestion(text: String, spokenAtMs: Long? = null): String? {
         refresh()
         val item = currentQuestion() ?: return null
+        // odpowiedź tylko z wypowiedzi PO zadaniu pytania: stary zapisany fragment (np. z poprzedniej sesji) nie zamyka go bez udziału użytkownika
+        if (spokenAtMs != null && spokenAtMs < synchronized(questionSince) { questionSince[com.bioos.domain.kitchen.PendingState.key(item.name)] ?: 0L }) return null
         val ans = com.bioos.domain.kitchen.AnswerMatcher.match(text, item) ?: return null
         val reply = when (ans) {
             is com.bioos.domain.kitchen.PendingAnswer.Pick -> { resolvePending(item.id, item.options[ans.index]); "Wybrano: ${item.options[ans.index].displayName}." }
@@ -411,6 +511,7 @@ class KitchenChatController(
             }
             throw e
         } catch (e: Exception) {
+            com.bioos.core.log.BioLog.e("Tura rozmowy nie powiodła się", e)
             _state.update { it.copy(busy = false, busyLabel = null, error = ChatError(ErrorKind.OTHER, "Nieoczekiwany błąd: ${e.message ?: e::class.simpleName}")) }
             refresh()
         }
@@ -423,6 +524,7 @@ class KitchenChatController(
             if (r.usedFallback && !r.offline) add(Notice("Odpowiedź AI miała zły format (po ponowieniu), więc użyto prostych reguł: rozpoznawana jest tylko lista składników z ilościami. Sprawdź szkic.", NoticeLevel.WARN))
             if (r.numbersRemoved > 0) add(Notice("Model podał liczby odżywcze — usunięto je z odpowiedzi. Prawdziwe wartości są w szkicu obok (liczy je aplikacja z bazy produktów).", NoticeLevel.INFO))
         }
+        val freshQuestions = ordered(questionsOf(r.actions))
         _state.update {
             it.copy(
                 proposal = r.proposal ?: it.proposal, proposalFit = if (r.proposal != null) null else it.proposalFit, offline = r.offline,
@@ -431,10 +533,19 @@ class KitchenChatController(
                 notices = notes, lastActions = r.actions, lastIgnored = r.ignored, rawResponses = r.rawResponses,
                 searchPanel = r.actions.mapNotNull { a -> a.result as? ToolResult.SearchResults }.lastOrNull()?.let { SearchPanel(it.query, it.brand, it.items) } ?: it.searchPanel,
                 checkedSources = r.actions.mapNotNull { a -> (a.result as? ToolResult.UnknownProduct)?.checked?.takeIf { c -> c.isNotEmpty() } }.firstOrNull() ?: it.checkedSources,
-                questions = questionsOf(r.actions).let { fresh -> fresh + it.questions.filter { old -> (old is Question.Choose || old is Question.ChooseOnline) && fresh.none { n -> n.targetNames().any { a -> old.targetNames().any { it.equals(a, ignoreCase = true) } } } } }
+                questions = freshQuestions.let { fresh -> fresh + it.questions.filter { old -> (old is Question.Choose || old is Question.ChooseOnline) && fresh.none { n -> n.targetNames().any { a -> old.targetNames().any { it.equals(a, ignoreCase = true) } } } } }
             )
         }
         refresh()
+    }
+
+    /** Kolejność opcji wyboru wg użycia („Moje domyślne”, ostatnio użyte, najczęstsze); tylko kolejność — nic nie jest wybierane. */
+    private suspend fun ordered(qs: List<Question>): List<Question> = qs.map { q ->
+        when (q) {
+            is Question.Choose -> q.copy(candidates = session.catalog.orderByUsage(q.candidates, (q.call as? ToolCall.AddIngredient)?.product.orEmpty()))
+            is Question.ChooseOnline -> q.copy(candidates = session.catalog.orderByUsage(q.candidates, q.name))
+            else -> q
+        }
     }
 
     private fun questionsOf(actions: List<ActionLine>): List<Question> = actions.mapNotNull { a ->
@@ -463,7 +574,35 @@ class KitchenChatController(
         val result = session.executor.execute(call)
         val line = ActionLine(call::class.simpleName.orEmpty(), result::class.simpleName.orEmpty(), result.message, call, result)
         val level = when (result) { is ToolResult.Rejected, is ToolResult.Excluded -> NoticeLevel.ERROR; else -> NoticeLevel.OK }
-        _state.update { it.copy(lastActions = it.lastActions + line, notices = it.notices + Notice(result.message, level), questions = it.questions + questionsOf(listOf(line))) }
+        val qs = ordered(questionsOf(listOf(line)))
+        _state.update { it.copy(lastActions = it.lastActions + line, notices = it.notices + Notice(result.message, level), questions = it.questions + qs) }
+    }
+
+    /**
+     * „Wpisz inny produkt / szukaj” na karcie wyboru: fraza przechodzi przez TEN SAM rozstrzygacz co każde dodanie (nic nie jest wybierane po cichu — wynik wraca jako pewne dodanie,
+     * nowy wybór albo „nieznane”). Dotychczasowe pytanie jest zastąpione; czekająca pozycja „do wyboru” z poprzednią nazwą znika dopiero po udanym dodaniu.
+     */
+    suspend fun searchAnother(q: Question, text: String) {
+        val phrase = text.trim()
+        if (phrase.isEmpty()) { notice("Wpisz nazwę produktu.", NoticeLevel.WARN); return }
+        val oldCall = when (q) { is Question.Choose -> q.call as? ToolCall.AddIngredient; is Question.ChooseOnline -> q.call as? ToolCall.AddIngredient; else -> null }
+        val oldName = oldCall?.product ?: (q as? Question.ChooseOnline)?.name
+        _state.update { it.copy(questions = it.questions - q, busy = true, busyLabel = "Szukam „$phrase”…") }
+        try {
+            if (oldCall != null) runCall(oldCall.copy(product = phrase, productId = null))
+            else if (q is Question.ChooseOnline && q.lineIndex != null) runCall(ToolCall.ResolveMissing(q.lineIndex, phrase))
+            else { notice("Nie można wyszukać innego produktu dla tego pytania.", NoticeLevel.WARN); return }
+            // jeśli nowe wyszukiwanie coś dodało, usuwamy czekającą pozycję „do wyboru” z poprzednią nazwą (bez duplikatu)
+            val added = (_state.value.lastActions.lastOrNull()?.result as? ToolResult.Ok)?.let { it.origin != null || it.draftChanged } == true
+            if (added && oldName != null && !oldName.equals(phrase, ignoreCase = true)) {
+                refresh()
+                val parked = _state.value.evaluation?.lines?.firstOrNull { !it.known && it.name.equals(oldName, ignoreCase = true) }
+                if (parked != null) runCall(ToolCall.RemoveIngredient(parked.index.toString()))   // po numerze: nazwa bywa niejednoznaczna (np. „mleko” i „Mleko 3,2%”)
+            }
+        } finally {
+            _state.update { it.copy(busy = false, busyLabel = null) }
+            refresh()
+        }
     }
 
     /** Wybór konkretnego produktu z listy kandydatów (dokładnie ten produkt, bez ponownego szukania po nazwie). */
@@ -655,7 +794,10 @@ class KitchenChatController(
     suspend fun replaceProduct(lineIndex: Int, lineName: String, hasProduct: Boolean, product: ProductData) {
         val saved = if (product.id == 0L) session.catalog.adopt(product) else product
         if (saved == null) { notice("Nie udało się zapisać produktu „${product.name}”.", NoticeLevel.ERROR); return }
+        val before = _state.value.evaluation?.lines?.firstOrNull { it.index == lineIndex }?.product
         runCall(if (hasProduct) ToolCall.SwapVariant(lineIndex, saved.id, lineName) else ToolCall.AssignProduct(lineIndex, saved.id, lineName))
+        com.bioos.domain.quality.CorrectionRecorder.correction(com.bioos.domain.quality.CorrectionContext.CHAT, lineName, if (hasProduct) com.bioos.domain.quality.OriginalStatus.SURE else com.bioos.domain.quality.OriginalStatus.UNKNOWN,
+            before?.id, before?.source, com.bioos.domain.quality.ChosenKind.PRODUCT, saved.id, saved.source, com.bioos.domain.ingredients.ProductRefs.of(saved), saved.name, originalName = before?.name)
         refresh()
     }
 
@@ -665,7 +807,10 @@ class KitchenChatController(
         _state.update { it.copy(variants = null) }
         val saved = if (product.id == 0L) session.catalog.adopt(product) else product
         if (saved == null) { notice("Nie udało się zapisać wariantu „${product.name}”.", NoticeLevel.ERROR); return }
+        val before = _state.value.evaluation?.lines?.firstOrNull { it.index == panel.lineIndex }?.product
         runCall(ToolCall.SwapVariant(panel.lineIndex, saved.id, panel.lineName))
+        com.bioos.domain.quality.CorrectionRecorder.correction(com.bioos.domain.quality.CorrectionContext.CHAT, panel.lineName, com.bioos.domain.quality.OriginalStatus.SURE,
+            before?.id, before?.source, com.bioos.domain.quality.ChosenKind.PRODUCT, saved.id, saved.source, com.bioos.domain.ingredients.ProductRefs.of(saved), saved.name, originalName = before?.name)
         refresh()
     }
 
@@ -675,6 +820,8 @@ class KitchenChatController(
         notice(if (ok) "Oznaczono jako potwierdzone z opakowaniem." else "Nie ma już takiego produktu.", if (ok) NoticeLevel.OK else NoticeLevel.ERROR)
         refresh()
     }
+
+    fun cancelScanTarget() { scanTarget = null }
 
     private var scanTarget: Pair<Int, String>? = null
 
@@ -697,7 +844,11 @@ class KitchenChatController(
                 is LookupResult.Failed -> { notice(r.message, NoticeLevel.ERROR); null }
             }
             _state.update { it.copy(busy = false, busyLabel = null) }
-            if (found != null) runCall(ToolCall.AssignProduct(target.first, found.id, target.second))
+            if (found != null) {
+                val line = _state.value.evaluation?.lines?.firstOrNull { it.index == target.first }
+                if (line?.product != null) runCall(ToolCall.SwapVariant(target.first, found.id, target.second))
+                else runCall(ToolCall.AssignProduct(target.first, found.id, target.second))
+            }
             refresh()
             return
         }
@@ -709,6 +860,12 @@ class KitchenChatController(
             is LookupResult.Failed -> { notice(r.message, NoticeLevel.ERROR); null }
         }
         _state.update { it.copy(busy = false, busyLabel = null, scanPrompt = prompt) }
+    }
+
+    /** Produkt z planszy skanera (Dieta/Produkty → „Użyj w Kuchni”): do szkicu tej rozmowy; [grams] = null → pozycja „bez ilości” (UI pokazuje pole ilości). Tylko szkic — nic do dziennika. */
+    suspend fun addScannedProduct(name: String, productId: Long, grams: Double?) {
+        runCall(ToolCall.AddIngredient(name, if (grams != null) Quantity(grams = grams) else Quantity(), productId))
+        refresh()
     }
 
     private fun confirmNote(p: ProductData) = if (p.confirmed) "" else " Dane do potwierdzenia."
@@ -735,7 +892,13 @@ class KitchenChatController(
     fun setEatenGrams(t: String) = _state.update { it.copy(eatenGramsText = t) }
     fun setDishName(t: String) = _state.update { it.copy(dishNameText = t) }
 
-    suspend fun removeIngredient(index: Int) { runCall(ToolCall.RemoveIngredient(index.toString())); refresh() }
+    suspend fun removeIngredient(index: Int) {
+        val line = _state.value.evaluation?.lines?.firstOrNull { it.index == index }
+        runCall(ToolCall.RemoveIngredient(index.toString()))
+        if (line != null) com.bioos.domain.quality.CorrectionRecorder.correction(com.bioos.domain.quality.CorrectionContext.CHAT, line.name, if (line.known) com.bioos.domain.quality.OriginalStatus.SURE else com.bioos.domain.quality.OriginalStatus.UNKNOWN,
+            line.product?.id, line.product?.source, com.bioos.domain.quality.ChosenKind.REMOVED, originalName = line.product?.name)
+        refresh()
+    }
 
     /** „Zapisz do dziennika”: tylko ZGŁASZA prośbę — zapis następuje po [confirm]. */
     suspend fun requestSaveMeal() {
@@ -844,6 +1007,38 @@ class KitchenChatController(
         refresh()
     }
 
+    @Volatile private var oneTapSaving = false
+    /** Trwa zapis jednym stuknięciem (nowy interfejs): ekran nie może w tym czasie odrzucać prośby o potwierdzenie. */
+    val isOneTapSaving: Boolean get() = oneTapSaving
+
+    /**
+     * NOWY INTERFEJS: „Zapisz” = JEDNO potwierdzenie (prośba + potwierdzenie w jednym stuknięciu przycisku). Przycisk jest aktywny dopiero, gdy każda pozycja jest rozstrzygnięta;
+     * tu sprawdzamy to jeszcze raz (kod, nie UI), więc nic nie trafia do dziennika z nierozstrzygniętymi pozycjami ani bez stuknięcia. Zapis idzie dotychczasową drogą (`executor.confirm`).
+     * @return czy dziennik został zapisany.
+     */
+    suspend fun saveMealOneTap(): Boolean {
+        refresh()
+        val s = _state.value
+        val unresolved = s.pending.count { it.open || it.status == com.bioos.domain.kitchen.PendingStatus.SKIPPED }
+        if (unresolved > 0) { notice("Rozstrzygnij $unresolved ${if (unresolved == 1) "pozycję" else "pozycji"}, zanim zapiszesz.", NoticeLevel.WARN); return false }
+        if (!s.canSaveMeal) { notice("Zapis jest teraz niedostępny (szkic niegotowy albo już zapisany).", NoticeLevel.WARN); return false }
+        oneTapSaving = true
+        try {
+            requestSaveMeal()
+            if (_state.value.confirm == null) return false     // prośba odrzucona (powód w komunikacie)
+            confirm()
+        } finally { oneTapSaving = false }
+        return _state.value.saved?.matchesDraft == true
+    }
+
+    /** Prośba modelu o zapis w nowym interfejsie: model tylko podpowiada — prośba jest anulowana, a widok przechodzi do przeglądu (zapis wyłącznie przyciskiem „Zapisz”). */
+    suspend fun redirectModelSaveToReview() {
+        val c = _state.value.confirm ?: return
+        if (oneTapSaving || c.pending !is com.bioos.domain.kitchen.PendingAction.SaveMeal) return
+        dismissConfirm()
+        openReview()
+    }
+
     suspend fun requestSaveDish() = requestSave(ToolCall.SaveDish(_state.value.dishNameText.ifBlank { null }))
 
     private suspend fun requestSave(call: ToolCall) {
@@ -876,9 +1071,41 @@ class KitchenChatController(
         refresh()
     }
 
+    /** Także nazwa i kroki przepisu wymagają potwierdzenia przed wyczyszczeniem. */
+    suspend fun requestNewDraft() {
+        val draft = session.drafts.load()
+        if (draft != KitchenDraft()) _state.update { it.copy(confirmNewDraftItems = draft.ingredients.size) }
+        else newDraft()
+    }
+
+    fun dismissNewDraft() { _state.update { it.copy(confirmNewDraftItems = null) } }
+
+    suspend fun confirmNewDraft() { _state.update { it.copy(confirmNewDraftItems = null) }; newDraft() }
+
+    private var draftBackup: com.bioos.domain.kitchen.KitchenDraft? = null
+    private var undoJob: kotlinx.coroutines.Job? = null
+
+    /** Czyści szkic. UI pyta o potwierdzenie, gdy szkic ma pozycje; po wyczyszczeniu przez [DRAFT_UNDO_MS] działa „Cofnij” (kopia szkicu w pamięci). */
     suspend fun newDraft() {
+        val before = session.drafts.load()
         session.executor.newDraft()
         _state.update { it.copy(questions = emptyList(), lastActions = emptyList(), lastIgnored = emptyList(), eatenGramsText = "", dishNameText = "", scanPrompt = null) }
+        if (before != KitchenDraft()) {
+            undoJob?.cancel()
+            draftBackup = before
+            _state.update { it.copy(undoDraftItems = before.ingredients.size) }
+            undoJob = scope.launch { kotlinx.coroutines.delay(DRAFT_UNDO_MS); draftBackup = null; _state.update { it.copy(undoDraftItems = null) } }
+        }
+        refresh()
+    }
+
+    /** Przywraca szkic sprzed „Nowy szkic” (tylko w oknie [DRAFT_UNDO_MS]). */
+    suspend fun undoNewDraft() {
+        val b = draftBackup ?: return
+        undoJob?.cancel(); draftBackup = null
+        session.drafts.save(b)
+        _state.update { it.copy(undoDraftItems = null) }
+        notice("Przywrócono szkic (${b.ingredients.size} pozycji).", NoticeLevel.OK)
         refresh()
     }
 
@@ -896,6 +1123,8 @@ class KitchenListController(private val repo: KitchenRepository, private val pre
     fun conversations() = repo.observeConversations()
     suspend fun create(): Long = repo.newConversation()
     suspend fun delete(id: Long) = repo.deleteConversation(id)
+    /** Puste rozmowy znikają: od razu przy wyjściu z rozmowy ([minAgeMs] = 0) albo po 24 h przy sprzątaniu na starcie. */
+    suspend fun purgeEmpty(minAgeMs: Long = 0L, exceptId: Long? = null): Int = repo.purgeEmpty(minAgeMs, exceptId)
     fun needsAiWarning(): Boolean = !prefs.aiWarningAcknowledged()
     fun acknowledgeAiWarning() = prefs.acknowledgeAiWarning()
 }

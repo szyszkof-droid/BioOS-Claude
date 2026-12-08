@@ -227,7 +227,7 @@ object PageText {
 
 /** Nazwa składnika z linii przepisu („1 1/2 cups all-purpose flour, sifted” → „all-purpose flour”) — do dopasowania do bazy; ilość czyta [QuantityParser] z całej linii. */
 object IngredientLine {
-    private val UNITS = setOf("g", "kg", "dag", "dkg", "ml", "l", "szklanka", "szklanki", "szklanek", "lyzka", "lyzki", "lyzek", "lyzeczka", "lyzeczki", "lyzeczek", "szczypta", "szczypte", "pol", "opakowanie",
+    internal val UNITS = setOf("g", "kg", "dag", "dkg", "ml", "l", "szklanka", "szklanki", "szklanek", "lyzka", "lyzki", "lyzek", "lyzeczka", "lyzeczki", "lyzeczek", "szczypta", "szczypte", "pol", "opakowanie",
         "garsc", "garsci", "plaster", "plasterki", "zabek", "zabki", "cup", "cups", "tbsp", "tbs", "tablespoon", "tablespoons", "tsp", "teaspoon", "teaspoons", "oz", "ounce", "ounces", "lb", "lbs", "pound", "pounds",
         "stick", "sticks", "can", "cans", "pinch", "dash", "large", "medium", "small", "of", "a", "an", "about", "ok", "okolo", "optional", "optionally", "opcjonalnie", "fl", "duze", "duzy", "duza", "srednie", "sredni", "mala", "male", "maly", "pkg", "package", "packages", "to", "do", "or", "lub",
         // polskie jednostki i opakowania z ustrukturyzowanych źródeł („800 Gramy Mięso Mielone”, „1 Sztuka Marchewka”, „2 Łodygi Seler naciowy”); „liść/liście” zostają — to część nazwy („liść laurowy”)
@@ -236,11 +236,6 @@ object IngredientLine {
         "litr", "litry", "litrow", "mililitr", "mililitry", "kilogram", "kilogramy", "dekagram", "dekagramy", "plasterek", "porcja", "porcje", "glowka", "glowki")
     private val NUMBERISH = Regex("""^[\d/.,½¼¾⅓⅔⅛-]+$""")
 
-    fun nameOf(line: String): String {
-        var s = HtmlText.plain(line).replace(Regex("""\([^)]*\)"""), " ").substringBefore(',').trim()
-        val tokens = s.split(Regex("\\s+")).filter { it.isNotEmpty() }.toMutableList()
-        while (tokens.size > 1 && (NUMBERISH.matches(tokens.first()) || PolishText.fold(tokens.first()).trim('.', ':', '-') in UNITS)) tokens.removeAt(0)
-        s = tokens.joinToString(" ").trim(' ', '.', ':', '-')
-        return s.ifBlank { line.trim() }.take(80)
-    }
+    /** Nazwa składnika: klasy reguł w [IngredientNameRules] (przypisy, ceny, nawiasy, uwagi, „do smaku”, opisy przygotowania, liczby/zakresy/miary na początku). */
+    fun nameOf(line: String): String = IngredientNameRules.nameOf(line, UNITS)
 }

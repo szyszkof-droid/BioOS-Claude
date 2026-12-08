@@ -17,6 +17,8 @@ data class UsdaFood(
 
 object UsdaAsset {
     const val SOURCE = "USDA FoodData Central, SR Legacy (wydanie kwiecień 2018), domena publiczna (CC0 1.0)"
+    /** Atrybucja sugerowana przez USDA (prośba, nie wymóg; strona fdc.nal.usda.gov deklaruje domenę publiczną i CC0 1.0) — pokazywana w „O aplikacji” i w nagłówku assetu. */
+    const val ATTRIBUTION = "U.S. Department of Agriculture, Agricultural Research Service, Beltsville Human Nutrition Research Center, FoodData Central"
     val NON_GENERIC = setOf("Baby Foods", "Fast Foods", "Restaurant Foods", "American Indian/Alaska Native Foods", "Meals, Entrees, and Side Dishes")
 
     fun parse(lines: Sequence<String>): List<UsdaFood> = parseWithRows(lines).map { it.first }

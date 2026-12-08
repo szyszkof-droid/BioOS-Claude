@@ -26,8 +26,9 @@ class RefSourcesTest {
         assertEquals("MATVARE:Potato starch", sureName("skrobia ziemniaczana"))
         assertEquals("MATVARE:Spelt flour", sureName("mąka orkiszowa"))
         assertEquals("MATVARE:Rye flour", sureName("mąka żytnia"))
-        assertEquals("MATVARE:Milk, cultured, whole, Kefir, Tine", sureName("kefir"))
-        assertEquals("MATVARE:Cream, sour, low-fat, 18 % fat", sureName("śmietana 18%"))
+        // kefir i śmietana 18% przejęły rekordy „typowy produkt z OFF” (decyzja 76): pewne z „!”, nie z Matvaretabellen
+        assertTrue(sureName("kefir")!!, sureName("kefir")!!.startsWith("OFF_TYPICAL:"))
+        assertTrue(sureName("śmietana 18%")!!, sureName("śmietana 18%")!!.startsWith("OFF_TYPICAL:"))
     }
 
     @Test fun `bez wpisu w slowniku i bez dokladnej nazwy najwyzej do wyboru - nigdy pewne z obcego zrodla`() {
@@ -41,8 +42,10 @@ class RefSourcesTest {
     @Test fun `grupy do wyboru - jogurt grecki i twarog bez domyslnej pozycji, z podpisem inny produkt`() {
         val g = idx.decide("jogurt grecki") as Decision.Choose
         assertTrue(g.options.size >= 2)
+        // twaróg: mapowania na cottage cheese/kvarg usunięte (obcy produkt); sama fraza = „do wyboru” tylko z wariantami, które mają rekord typowy OFF (decyzja 76)
         val t = idx.decide("twaróg") as Decision.Choose
-        assertTrue(t.options.any { it.qualityNote?.startsWith("inny produkt:") == true })
+        assertTrue(t.options.isNotEmpty() && t.options.all { it.source == ProductSource.OFF_TYPICAL })
+        assertTrue(t.note!!.contains("brak danych"))
     }
 
     @Test fun `mapowania odrzucone nie istnieja w slowniku`() {
@@ -72,6 +75,8 @@ class RefSourcesTest {
         val p = idx.decide("pieprz"); assertTrue(p.toString(), p is Decision.Sure && p.isDefault && p.product.name.contains("black", true))
         val w = idx.decide("pieprz biały"); assertTrue(w.toString(), w is Decision.Sure && !w.isDefault && w.product.name.contains("white", true))
         val b = idx.decide("pieprz czarny"); assertTrue(b.toString(), b is Decision.Sure && b.product.name.contains("black", true))
-        for (phrase in listOf("oliwki", "kakao", "masło", "olej")) assertTrue("$phrase musi zostać do wyboru: ${idx.decide(phrase)}", idx.decide(phrase) is Decision.Choose)
+        for (phrase in listOf("oliwki", "kakao", "olej")) assertTrue("$phrase musi zostać do wyboru: ${idx.decide(phrase)}", idx.decide(phrase) is Decision.Choose)
+        // masło: decyzja użytkownika 2026-11-23 — fraza w pełni określona = „typowy produkt z OFF”, pewne z „!” i proweniencją (nie domyślny wybór słownika)
+        val butter = idx.decide("masło"); assertTrue("masło: $butter", butter is Decision.Sure && !butter.isDefault && butter.product.source == ProductSource.OFF_TYPICAL && butter.product.name.endsWith("!"))
     }
 }

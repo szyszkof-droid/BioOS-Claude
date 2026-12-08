@@ -9,7 +9,8 @@ data class FreeDbExerciseEntry(
     val primaryMuscles: String,
     val equipment: String,
     val imagePaths: List<String>,
-    val instructionsEn: List<String>
+    val instructionsEn: List<String>,
+    val secondaryMuscles: List<String> = emptyList()
 )
 
 /** Czyste funkcje Atlasu (bez Androida) — testowane na JVM. */

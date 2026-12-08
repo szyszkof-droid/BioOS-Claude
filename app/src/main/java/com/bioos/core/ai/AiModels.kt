@@ -46,12 +46,3 @@ data class KitchenExtractionResult(
     val estimateSource: String = com.bioos.domain.nutrition.EstimateSource.AI
 )
 
-data class KitchenTurnOutcome(
-    val spokenReply: String,
-    val updatedPotIngredients: List<String>,
-    val updatedRecipeSteps: List<String>,
-    val updatedStepIndex: Int
-)
-
-/** Cel dnia przekazywany do promptu czatu — liczby wylicza kod (DailyTargets), nie model. */
-data class ChatGoalContext(val goalLabel: String, val targetKcal: Int, val targetProteinG: Int)

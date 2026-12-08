@@ -14,6 +14,9 @@ class AiVoiceModelException(val model: String) : Exception(
 /** Błąd już sklasyfikowany tam, gdzie znano dostawcę i model (żeby komunikat wymieniał właściwy model). */
 class AiClassifiedException(val error: AiError) : Exception(error.message)
 
+/** Model nie odpowiedział w limicie czasu (zawieszone połączenie / bardzo wolna odpowiedź): zamiast wiecznego oczekiwania użytkownik dostaje komunikat i przycisk „Ponów”. */
+class AiTimeoutException(val limitMs: Long) : java.io.IOException("Model nie odpowiada (limit ${limitMs / 1000} s).")
+
 enum class AiErrorKind{ MODEL_TYPE, BAD_REQUEST, KEY, FORBIDDEN, MODEL_UNAVAILABLE, LIMIT, SERVER, NETWORK, CONFIG, OTHER }
 
 /**
@@ -36,6 +39,7 @@ object AiErrorClassifier {
             is AiVoiceModelException -> AiError(AiErrorKind.MODEL_TYPE, t.message.orEmpty(), t.message.orEmpty())
             is com.bioos.domain.kitchen.AiConfigException -> AiError(AiErrorKind.CONFIG, t.message.orEmpty(), t.message.orEmpty())
             is AiHttpException -> fromHttp(t, who, modelTxt, model)
+            is AiTimeoutException -> AiError(AiErrorKind.NETWORK, "Model nie odpowiada. Spróbuj ponownie.", "Limit czasu ${t.limitMs / 1000} s minął bez odpowiedzi")
             is IOException -> AiError(
                 AiErrorKind.NETWORK,
                 "Brak połączenia z ${if (provider == null) "usługą AI" else who} (sieć, timeout albo brak internetu). Sprawdź połączenie i spróbuj ponownie.",

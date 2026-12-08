@@ -58,6 +58,7 @@ class AllSourceVariantsTest {
 
     @Test fun `wybrany produkt startowy USDA - lista zawiera warianty z bazy PL, wlasnych i zapisanych z internetu`() = runBlocking {
         val f = Fixture(mutableListOf(usda)); f.catalog.communityFn = { q -> CommunitySearch.search(store, q) }
+        f.catalog.sharedFn = { p -> if (com.bioos.domain.products.PolishText.fold(p) == "serek wiejski") com.bioos.domain.kitchen.SharedResolution.Sure(usda) else com.bioos.domain.kitchen.SharedResolution.Unknown }   // baza startowa przez rozstrzygacz
         val c = f.controller(f.conversation())
         f.llm.reply(json(add("serek wiejski", 200))); c.send("x"); c.join()
         assertEquals(1L, c.state.value.draft.ingredients.single().productId)                 // bez marki: USDA (jedyny lokalny)

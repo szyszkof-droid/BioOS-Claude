@@ -15,11 +15,11 @@ object AiPrompts {
 
     // ---------- test połączenia ----------
     const val TEST_INSTRUCTIONS = "Odpowiedz krotko po polsku."
-    const val TEST_PROMPT = "Test BIOGem PRO — potwierdz odbior."
+    const val TEST_PROMPT = "Test BioOS — potwierdz odbior."
 
     // ---------- czat głosowy ----------
     fun chatSystem(goalLabel: String, targetKcal: Int, targetProteinG: Int): String =
-        "Jestes osobistym, glosowym asystentem dietetyczno-treningowym w aplikacji BIOGem PRO. " +
+        "Jestes osobistym, glosowym asystentem dietetyczno-treningowym w aplikacji BioOS. " +
             "Kontynuujesz TEN SAM watek rozmowy z uzytkownikiem w ciagu dnia. " +
             "Cel uzytkownika ($goalLabel): $targetKcal kcal, ${targetProteinG}g bialka. Liczby sa z aplikacji — nie licz kalorii ani makro samodzielnie. " +
             "Odpowiadaj konkretnie, naturalnie i zwiezle po polsku (1-3 zdania, poniewaz Twoja odpowiedz jest czytana na glos przez syntezator mowy). " +
@@ -58,7 +58,7 @@ object AiPrompts {
     fun recipeStepsPrompt(rawRecipe: String) = "Przepis do przetworzenia:\n$rawRecipe"
 
     // ---------- trener (zatwierdzony podgląd danych) ----------
-    const val APPROVED_PAYLOAD_INSTRUCTIONS = "Jestes glownym trenerem i fizjologiem w systemie BIOGem PRO. " +
+    const val APPROVED_PAYLOAD_INSTRUCTIONS = "Jestes glownym trenerem i fizjologiem w systemie BioOS. " +
         "Priorytety: 1. Zdrowie ukladu krazenia (RHR, R-R, Strefa 2, HRR60), " +
         "2. Ochrona stawow kolanowych (zakaz glebokich przysiadow ze sztanga, hack-przysiadow i wykrokow; preferuj RDL, Hip Thrust, uginanie nog lezac), " +
         "3. Czysta masa miesniowa bez zalewania tluszczem (waga vs pas, klatka, biceps), " +
@@ -67,22 +67,6 @@ object AiPrompts {
 
     fun approvedPayloadPrompt(approvedJsonPreview: String, userQuestion: String) =
         "ZATWIERDZONE DANE (JSON):\n$approvedJsonPreview\n\nZADANIE:\n$userQuestion"
-
-    // ---------- asystent kuchenny (intencje) ----------
-    fun kitchenAssistantSystem(potIngredients: String, dishesJson: Any, existingJson: Any): String = "$kitchenFilterRule\n" +
-        "Jestes glosowym Asystentem Kuchennym Hands-Free. Przeanalizuj wypowiedz uzytkownika (userSpeech) w kontekscie:\n" +
-        "- Zawartosc aktualnego garnka (potIngredients): $potIngredients\n" +
-        "- Zapisane wlasne dania (savedDishes): $dishesJson\n" +
-        "- Dzisiejsze zjedzone posilki (existingLogs): $existingJson\n\n" +
-        "Wybierz 'intent' sposrod:\n" +
-        "1. 'ADD_TO_POT': Uzytkownik mowi ze gotuje/robi danie i dorzuca skladniki do garnka (bez podawania jeszcze nazwy do zapisu). W 'newPotItems' zwroc pelna zaktualizowana liste skladnikow w garnku.\n" +
-        "2. 'SAVE_POT_AS_DISH': Uzytkownik mowi 'zapisz danie jako [Nazwa]' (lub od razu podaje nazwe i skladniki nowego dania). Zsumuj wszystkie skladniki z garnka (potIngredients) + nowe z wypowiedzi, podaj 'dishName', 'totalWeightGrams' oraz laczne wartosci odzywcze calego dania!\n" +
-        "3. 'EAT_COMBINED': Uzytkownik mowi co zjadl — moze to byc zarowno porcja zapisanego dania z 'savedDishes' ORAZ dodatkowe produkty naraz (np. 'zjadlem jajko z twarogiem i 500 gram mojego dania Kurczak'!). Wylicz dokladny ulamek zjedzonej porcji z 'savedDishes' (wg jego totalGrams i kcal) + dolicz pozostale wymienione produkty i podaj laczna sume w polach odzywczych!\n" +
-        "4. 'UPDATE_EXISTING': Uzytkownik mowi ze dodal cos do juz zjedzonego dzis posilku z 'existingLogs' (np. 'do serka wiejskiego dodalem 2 lyzki miodu'). Podaj 'targetLogId' oraz nowa laczna sume.\n" +
-        "5. 'START_RECIPE': Uzytkownik prosi o przepis krok po kroku. W 'recipeSteps' zwroc tablice 3-5 krotkich krokow przepisu (pierwszy krok to przygotowanie skladnikow z gramatura), a w 'spokenReply' przeczytaj Krok 1.\n\n" +
-        "Zwroc WYLACZNIE pojedynczy obiekt JSON z polami: intent ('ADD_TO_POT', 'SAVE_POT_AS_DISH', 'EAT_COMBINED', 'UPDATE_EXISTING', 'START_RECIPE'), spokenReply (krotka odpowiedz po polsku dla lektora TTS), dishName (string), totalWeightGrams (int), targetLogId (long), newPotItems (tablica stringow), recipeSteps (tablica stringow), mealName (opis posilku/skladnikow), calories (int), proteinG (int), fatG (int), carbsG (int), fiberG (int), potassiumMg (int), magnesiumMg (int), sodiumMg (int), zincMg (float), seleniumMcg (int), vitaminDIu (int), omega3Mg (int)."
-
-    fun kitchenAssistantPrompt(userSpeech: String) = "Wypowiedz w kuchni: \"$userSpeech\""
 
     // ---------- własne danie ----------
     val savedDishSystem: String = "$kitchenFilterRule\n" +
@@ -129,9 +113,10 @@ object AiPrompts {
         "Na zdjeciu jest etykieta produktu spozywczego. Przepisz WYLACZNIE liczby, ktore sa wydrukowane w tabeli wartosci odzywczych, " +
             "z kolumny NA 100 g (albo na 100 ml). NIE uzywaj swojej wiedzy o produkcie ani o marce, nie szacuj, nie przeliczaj z porcji. " +
             "Jesli liczby nie widac wyraznie albo jej nie ma w tabeli, wpisz null. Energie podaj w kcal (nie kJ). " +
+            "Separatory dziesietne zachowaj DOKLADNIE tak, jak sa wydrukowane na zdjeciu (przecinek albo kropka) — nie pomijaj przecinkow ani kropek i nie sklejaj cyfr (76,3 to NIE 763). Kazda liczbe zwroc jako TEKST z separatorem dziesietnym, tak jak na zdjeciu (np. \"76,3\", \"0,5\", \"250\"). " +
             "Zwroc pojedynczy obiekt JSON z polami: name (nazwa produktu z opakowania albo null), brand (marka albo null), " +
             "kcal, proteinG, fatG, saturatedFatG (w tym nasycone), carbsG, sugarsG (w tym cukry), fiberG (blonnik), sodiumMg (sod w mg; jesli jest tylko sol w gramach, wpisz null), " +
-            "portionG (waga JEDNEJ PORCJI w gramach, tylko jesli jest wydrukowana), packageG (zawartosc netto opakowania w gramach, tylko jesli jest wydrukowana) — liczby lub null."
+            "portionG (waga JEDNEJ PORCJI w gramach, tylko jesli jest wydrukowana), packageG (zawartosc netto opakowania w gramach, tylko jesli jest wydrukowana) — liczby jako tekst z separatorem albo null."
 
     /**
      * Jedno zapytanie ze WSZYSTKIMI zdjęciami sesji: tabela (np. suplementu) może być owinięta wokół opakowania i rozdzielona między zdjęcia —
@@ -140,10 +125,11 @@ object AiPrompts {
     val labelMultiPhotoPrompt: String =
         "Dostajesz KILKA zdjec tego samego opakowania, w kolejnosci ich zrobienia. Tabela wartosci odzywczych moze byc rozdzielona miedzy zdjecia (nazwy skladnikow na jednym, wartosci na innym). " +
             "Przepisz WYLACZNIE to, co jest wydrukowane. NIE uzywaj wiedzy o produkcie, nie szacuj, nie przeliczaj jednostek i nie zmieniaj liczb; procenty NRV/RWS podaj tylko w polu nrv (aplikacja je ignoruje). " +
+            "Separatory dziesietne zachowaj DOKLADNIE tak, jak sa wydrukowane na zdjeciu (przecinek albo kropka) — nie pomijaj przecinkow ani kropek i nie sklejaj cyfr (76,3 to NIE 763). Kazda liczbe zwroc jako TEKST z separatorem dziesietnym, tak jak na zdjeciu (np. \"76,3\", \"0,5\", \"250\"). " +
             "Podziel tabele na SEKCJE wg naglowkow (np. 'AF Tablet Complex (4 tablets)'); bez naglowkow — jedna sekcja. W kazdej sekcji podaj LISTE NAZW w kolejnosci wydruku i LISTE WARTOSCI w kolejnosci wydruku " +
             "(osobno — aplikacja sama sprawdzi, czy ich liczba sie zgadza, i sparuje po kolejnosci). Jesli sam jestes pewny par, mozesz dodatkowo podac 'wiersze'. Czego nie da sie sparowac lub odczytac, wpisz do 'niesparowane' — NIE zgaduj. " +
             "Zwroc pojedynczy obiekt JSON: {\"nazwa\":..., \"marka\":..., \"podstawa\":\"porcja\"|\"100g\"|null, \"porcja\":\"opis porcji dokladnie jak na etykiecie, np. 1 saszetka (8 tabletek)\"|null, \"porcja_g\":waga porcji w gramach tylko jesli wydrukowana|null, " +
-            "\"sekcje\":[{\"naglowek\":...|null, \"nazwy\":[...], \"wartosci\":[{\"ilosc\":liczba|null, \"jednostka\":\"mg\"|\"µg\"|\"g\"|\"kcal\"|\"kJ\"|\"IU\", \"nrv\":liczba|null, \"pewnosc\":\"wysoka\"|\"srednia\"|\"niska\"}], " +
+            "\"sekcje\":[{\"naglowek\":...|null, \"nazwy\":[...], \"wartosci\":[{\"ilosc\":\"liczba jako tekst z separatorem jak na zdjeciu\"|null, \"jednostka\":\"mg\"|\"µg\"|\"g\"|\"kcal\"|\"kJ\"|\"IU\", \"nrv\":liczba|null, \"pewnosc\":\"wysoka\"|\"srednia\"|\"niska\"}], " +
             "\"wiersze\":[{\"nazwa\":..., \"ilosc\":..., \"jednostka\":..., \"nrv\":..., \"pewnosc\":...}]}], \"niesparowane\":[opisy wierszy, ktorych nie da sie sparowac]}."
 
     fun mealPhotoPrompt(portionHint: String): String =

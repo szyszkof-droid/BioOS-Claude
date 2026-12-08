@@ -105,6 +105,7 @@ fun TrendChart(
                 canvas.nativeCanvas.drawText(fmt(bounds.minY), 4f, h - 6f, paint)
             }
         }
-        Text("${com.bioos.domain.format.PolishDates.formatDayKey(points.first().dayKey)}  →  ${com.bioos.domain.format.PolishDates.formatDayKey(points.last().dayKey)}  (${points.size} pomiarów)", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+        val unitLabel = com.bioos.domain.nutrition.HistoryView.plural(points.size, "pomiar", "pomiary", "pomiarów")
+        Text("${com.bioos.domain.format.PolishDates.formatDayKey(points.first().dayKey)}  →  ${com.bioos.domain.format.PolishDates.formatDayKey(points.last().dayKey)}  (${points.size} $unitLabel)", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
     }
 }

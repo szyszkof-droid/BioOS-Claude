@@ -29,6 +29,7 @@ object SttWire {
     fun geminiPrompt(vocabulary: List<String>): String =
         "Przepisz DOSŁOWNIE po polsku to, co mówi osoba na nagraniu. Zwróć wyłącznie tekst wypowiedzi, bez komentarza, bez cudzysłowów i bez tłumaczenia. " +
             "To krótkie polecenia do aplikacji kuchennej (składniki, gramatury, nazwy produktów z polskich sklepów). " +
+            "Polecenia, które mogą paść: dodaj, usuń, popraw, wpisz, „nie, to było…”, „ile to razem”, „stop”, „wyślij”, „stop i wyślij”." +
             "Zapisuj liczby cyframi (np. 200 g, 2 jajka). Pomocnicza lista nazw, które mogą paść: ${vocabulary.joinToString(", ").ifEmpty { "brak" }}. " +
             "Jeśli na nagraniu nie ma mowy albo słychać tylko szum, zwróć pusty tekst."
 

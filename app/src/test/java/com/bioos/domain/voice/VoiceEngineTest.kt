@@ -21,21 +21,30 @@ import org.junit.Test
 /** Silnik push-to-talk z atrapami mikrofonu, rozpoznawania, KitchenBrain i TTS: kolejność efektów, błędy, przerwania, pomiar czasu, wybór źródła. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class VoiceEngineTest {
+    companion object {
+        /** Nagranie z głośnym tonem (nie cisza): [ms] milisekund, 16 kHz mono. */
+        fun loud(ms: Int): AudioClip { val n = 16 * ms; val b = ByteArray(n * 2); for (i in 0 until n) { val v = (8000 * kotlin.math.sin(i * 0.3)).toInt(); b[2 * i] = (v and 0xFF).toByte(); b[2 * i + 1] = ((v shr 8) and 0xFF).toByte() }; return AudioClip(b, 16_000) }
+        fun silent(ms: Int) = AudioClip(ByteArray(16 * ms * 2), 16_000)
+    }
 
     private class FakeCapture : MicCapture {
         var refuse: AudioLossReason? = null
         var onEvent: ((CaptureEvent) -> Unit)? = null
         var starts = 0; var stops = 0
-        var clip: AudioClip? = AudioClip(ByteArray(32_000), 16_000)
+        var clip: AudioClip? = loud(1000)
+        /** To, co „zostało nagrane” do momentu Stop/utraty dźwięku (flush). */
+        var flushClip: AudioClip? = loud(1000)
+        var flushes = 0
         var lastVad: VadParams? = null
         var lastSource: CaptureSource? = null
-        override fun start(vad: VadParams, source: CaptureSource, onEvent: (CaptureEvent) -> Unit): AudioLossReason? {
+        override fun start(vad: VadParams, source: CaptureSource, continuous: Boolean, onEvent: (CaptureEvent) -> Unit): AudioLossReason? {
             starts++; lastVad = vad; lastSource = source
             if (refuse != null) return refuse
             this.onEvent = onEvent; return null
         }
         override fun stop() { stops++ }
         override fun takeClip(): AudioClip? = clip
+        override fun stopAndTake(): AudioClip? { flushes++; stops++; return flushClip }
         fun emit(e: CaptureEvent) = onEvent!!.invoke(e)
     }
 
@@ -47,11 +56,23 @@ class VoiceEngineTest {
     }
 
     private class FakeHaptics : Haptics { var ticks = 0; override fun tick() { ticks++ } }
+    /** Magazyn plików kolejki w pamięci: id → nagranie (kolejność = kolejność id). */
+    private class FakeStore(initial: List<AudioClip> = emptyList()) : ClipQueueStore {
+        val files = java.util.TreeMap<Long, AudioClip>().also { m -> initial.forEachIndexed { i, c -> m[100L + i] = c } }
+        var saves = 0; var deletes = 0; var purged = 0
+        override fun save(id: Long, clip: AudioClip) { saves++; files[id] = clip }
+        override fun loadAll() = files.map { StoredClip(it.key, it.value) }
+        override fun delete(id: Long) { deletes++; files.remove(id) }
+        override fun purgeStale(maxAgeMs: Long) = purged
+    }
     private class FakeClips : ClipSink { var saved = 0; var cleared = 0; override fun save(clip: AudioClip) { saved++ }; override fun clear() { cleared++ } }
 
     private class FakeStt(override val source: SttSource, var result: SttResult = SttResult.Ok("dodaj dwa jajka"), var delayMs: Long = 0) : SpeechToText {
         val seenVocabulary = mutableListOf<List<String>>(); var calls = 0
-        override suspend fun transcribe(clip: AudioClip, vocabulary: List<String>): SttResult { calls++; seenVocabulary += vocabulary; if (delayMs > 0) delay(delayMs); return result }
+        val seenClips = mutableListOf<AudioClip>()
+        /** Wyniki kolejnych wywołań (gdy pusta — [result]); pozwala testować kolejność nagrań. */
+        val script = ArrayDeque<SttResult>()
+        override suspend fun transcribe(clip: AudioClip, vocabulary: List<String>): SttResult { calls++; seenClips += clip; seenVocabulary += vocabulary; if (delayMs > 0) delay(delayMs); return script.removeFirstOrNull() ?: result }
     }
 
     private class FakeBrain(var reply: BrainReply = BrainReply("Dodano jajka."), var delayMs: Long = 0) : VoiceBrainPort {
@@ -63,12 +84,12 @@ class VoiceEngineTest {
         }
     }
 
-    private class Rig(scope: TestScope, settings: VoiceSettings = VoiceSettings(), avail: SttAvailability = SttAvailability(true, true, true, true), vocabulary: List<String> = emptyList()) {
-        val capture = FakeCapture(); val speech = FakeSpeech(); val haptics = FakeHaptics(); val clips = FakeClips()
+    private class Rig(scope: TestScope, settings: VoiceSettings = VoiceSettings(), avail: SttAvailability = SttAvailability(true, true, true, true), vocabulary: List<String> = emptyList(), initialQueue: List<AudioClip> = emptyList(), params: QueueParams = QueueParams()) {
+        val capture = FakeCapture(); val speech = FakeSpeech(); val haptics = FakeHaptics(); val clips = FakeClips(); val store = FakeStore(initialQueue)
         val gemini = FakeStt(SttSource.GEMINI); val groq = FakeStt(SttSource.GROQ_WHISPER); val brain = FakeBrain()
         var cfg = settings
         val router = SttRouter({ cfg }, { avail }, mapOf(SttSource.GEMINI to gemini, SttSource.GROQ_WHISPER to groq), { vocabulary })
-        val engine = PushToTalkEngine(scope, capture, speech, haptics, router, brain, { cfg }, { scope.currentTime }, clips)
+        val engine = PushToTalkEngine(scope, capture, speech, haptics, router, brain, { cfg }, { scope.currentTime }, clips, store, params)
         val phase get() = engine.state.value.phase
     }
 
@@ -96,7 +117,7 @@ class VoiceEngineTest {
         val r = Rig(this, VoiceSettings(silenceMs = 1100))
         r.engine.onMicTap(); runCurrent()
         assertEquals(1100, r.capture.lastVad!!.silenceMs)
-        r.cfg = VoiceSettings(silenceMs = 99_999); r.engine.onMicTap(); runCurrent(); r.engine.onMicTap(); runCurrent()
+        r.cfg = VoiceSettings(silenceMs = 99_999); r.engine.onDiscard(); runCurrent(); r.engine.onMicTap(); runCurrent()
         assertEquals("wartosc spoza zakresu jest przycinana", VadParams.MAX_SILENCE_MS, r.capture.lastVad!!.silenceMs)
     }
 
@@ -109,11 +130,11 @@ class VoiceEngineTest {
         }
     }
 
-    @Test fun `polaczenie telefoniczne w trakcie sluchania przerywa i zwalnia mikrofon`() = runTest {
-        val r = Rig(this)
+    @Test fun `polaczenie telefoniczne w trakcie mowy - mikrofon zwolniony, a nagranie z ciszy nie idzie do dostawcy`() = runTest {
+        val r = Rig(this); r.capture.flushClip = silent(1000)
         r.engine.onMicTap(); runCurrent(); r.capture.emit(CaptureEvent.SpeechStarted); runCurrent()
         r.capture.emit(CaptureEvent.Lost(AudioLossReason.PHONE_CALL)); runCurrent()
-        assertEquals(VoicePhase.IDLE, r.phase); assertEquals(AudioLossReason.PHONE_CALL.message, r.engine.state.value.notice?.text)
+        assertEquals(VoicePhase.IDLE, r.phase); assertTrue(r.engine.state.value.notice?.text!!.startsWith(AudioLossReason.PHONE_CALL.message))
         assertTrue(r.capture.stops >= 1); assertEquals(0, r.gemini.calls)
     }
 
@@ -125,11 +146,11 @@ class VoiceEngineTest {
         assertEquals(VoicePhase.IDLE, r.phase); assertEquals(1, r.speech.stops)
     }
 
-    @Test fun `aplikacja znika z ekranu - rozmowa konczy sie z komunikatem`() = runTest {
-        val r = Rig(this)
+    @Test fun `aplikacja znika z ekranu przy samej ciszy - komunikat z powodem, nic nie wyslano`() = runTest {
+        val r = Rig(this); r.capture.flushClip = silent(1000)
         r.engine.onMicTap(); runCurrent()
         r.engine.stop(AudioLossReason.APP_BACKGROUND); runCurrent()
-        assertEquals(VoicePhase.IDLE, r.phase); assertEquals(AudioLossReason.APP_BACKGROUND.message, r.engine.state.value.notice?.text)
+        assertEquals(VoicePhase.IDLE, r.phase); assertTrue(r.engine.state.value.notice!!.text.startsWith(AudioLossReason.APP_BACKGROUND.message)); assertEquals(0, r.gemini.calls)
     }
 
     @Test fun `przerwanie odpowiedzi dotknieciem zatrzymuje TTS bez czytania dalej`() = runTest {
@@ -149,11 +170,14 @@ class VoiceEngineTest {
         assertTrue("spozniona odpowiedz nic nie czyta", r.speech.spoken.isEmpty())
     }
 
-    @Test fun `utrata sieci przy rozpoznawaniu - komunikat bez wywolania asystenta`() = runTest {
+    @Test fun `utrata sieci przy rozpoznawaniu - nagranie w kolejce, mikrofon wolny, asystent nie wywolany`() = runTest {
         val r = Rig(this); r.gemini.result = SttResult.Failed(SttFailure.NETWORK, "Rozpoznawanie mowy: brak połączenia z usługą AI.")
-        speakUtterance(r); advanceUntilIdle()
-        assertEquals(VoicePhase.IDLE, r.phase); assertEquals(VoiceNotice("Rozpoznawanie mowy: brak połączenia z usługą AI.", true), r.engine.state.value.notice)
-        assertTrue(r.brain.heard.isEmpty())
+        speakUtterance(r); runCurrent()
+        assertEquals(VoicePhase.IDLE, r.phase)
+        assertTrue(r.engine.state.value.notice!!.text, r.engine.state.value.notice!!.text.contains("ponowię automatycznie"))
+        assertEquals(1, r.engine.state.value.queue.count); assertFalse(r.engine.state.value.queue.needsDecision)
+        assertTrue(r.brain.heard.isEmpty()); assertEquals("plik w kolejce", 1, r.store.files.size)
+        r.engine.release()
     }
 
     @Test fun `halucynacja na ciszy i pusty wynik nie trafiaja do asystenta`() = runTest {
@@ -179,9 +203,9 @@ class VoiceEngineTest {
         val r = Rig(this); r.gemini.delayMs = 1000
         speakUtterance(r); runCurrent()
         assertEquals(VoicePhase.TRANSCRIBING, r.phase)
-        r.engine.onMicTap(); runCurrent()
+        r.engine.onDiscard(); runCurrent()
         advanceUntilIdle()
-        assertEquals(VoicePhase.IDLE, r.phase); assertTrue(r.brain.heard.isEmpty())
+        assertEquals(VoicePhase.IDLE, r.phase); assertTrue(r.brain.heard.isEmpty()); assertTrue("jawne Anuluj kasuje plik", r.store.files.isEmpty())
     }
 
     // ---------- pomiar opóźnienia ----------
@@ -223,7 +247,9 @@ class VoiceEngineTest {
     @Test fun `zadne zrodlo nie jest skonfigurowane - blad konfiguracji, nic nie idzie do sieci`() = runTest {
         val r = Rig(this, avail = SttAvailability(false, false, false, false))
         speakUtterance(r); advanceUntilIdle()
+        // błąd konfiguracji też zachowuje nagranie: po wpisaniu klucza wystarczy „Ponów” (nic nie ginie)
         assertEquals(0, r.gemini.calls + r.groq.calls); assertEquals(VoicePhase.IDLE, r.phase)
+        assertTrue(r.engine.state.value.queue.needsDecision); assertEquals("nagranie zachowane", 1, r.store.files.size)
         assertTrue(r.engine.state.value.notice!!.isError)
     }
 
@@ -291,7 +317,7 @@ class VoiceEngineTest {
         assertNotNull(r.engine.state.value.notice)
         r.engine.onMicTap(); runCurrent()
         assertNull("nowa proba kasuje stary komunikat", r.engine.state.value.notice)
-        r.engine.onMicTap(); runCurrent()                                   // anulowanie
+        r.engine.onDiscard(); runCurrent()                                  // jawne anulowanie
         r.capture.refuse = AudioLossReason.MIC_TAKEN
         r.engine.onMicTap(); runCurrent()
         assertEquals("zamiast starego jest nowy powod odmowy", AudioLossReason.MIC_TAKEN.message, r.engine.state.value.notice?.text)
@@ -332,5 +358,199 @@ class VoiceEngineTest {
         assertTrue(ok.problems.isEmpty()); assertTrue(ok.text().contains("Uprawnienie: jest"))
         val bad = MicProbeInfo(false, "rozmowa telefoniczna", 2, true, emptyList())
         assertEquals(4, bad.problems.size); assertTrue(bad.text().contains("Możliwe przeszkody") && bad.text().contains("BRAK"))
+    }
+
+    // ---------- „Stop” = zakończ i wyślij (błąd utraty danych) ----------
+
+    @Test fun `Stop w trakcie mowy wysyla dotychczasowe nagranie do rozpoznawania i dalej do asystenta`() = runTest {
+        val r = Rig(this)
+        r.engine.onMicTap(); runCurrent(); r.capture.emit(CaptureEvent.SpeechStarted); runCurrent()
+        assertEquals(VoicePhase.CAPTURING, r.phase)
+        r.engine.onMicTap(); advanceUntilIdle()                                         // „Stop” w środku wypowiedzi
+        assertEquals(1, r.capture.flushes); assertEquals(1, r.gemini.calls)
+        assertEquals(listOf("dodaj dwa jajka"), r.brain.heard)
+        assertTrue("po sukcesie plik jest skasowany", r.store.files.isEmpty()); assertTrue(r.store.saves >= 1 && r.store.deletes >= 1)
+    }
+
+    @Test fun `Stop bez wykrytej mowy ale z dzwiekiem tez wysyla nagranie`() = runTest {
+        val r = Rig(this)
+        r.engine.onMicTap(); runCurrent()
+        r.engine.onMicTap(); advanceUntilIdle()
+        assertEquals(1, r.gemini.calls); assertEquals(1, r.brain.heard.size)
+    }
+
+    @Test fun `Stop przy ciszy albo bardzo krotkim nagraniu - komunikat zamiast pustego wyniku, nic nie idzie do dostawcy`() = runTest {
+        val quiet = Rig(this); quiet.capture.flushClip = silent(2000)
+        quiet.engine.onMicTap(); runCurrent(); quiet.engine.onMicTap(); advanceUntilIdle()
+        assertEquals(VoicePhase.IDLE, quiet.phase); assertEquals(0, quiet.gemini.calls)
+        assertTrue(quiet.engine.state.value.notice!!.text, quiet.engine.state.value.notice!!.text.contains("cisza"))
+        val short = Rig(this); short.capture.flushClip = loud(300)
+        short.engine.onMicTap(); runCurrent(); short.engine.onMicTap(); advanceUntilIdle()
+        assertEquals(0, short.gemini.calls); assertTrue(short.engine.state.value.notice!!.text.contains("zbyt krótkie"))
+        val none = Rig(this); none.capture.flushClip = null
+        none.engine.onMicTap(); runCurrent(); none.engine.onMicTap(); advanceUntilIdle()
+        assertEquals(0, none.gemini.calls); assertTrue(none.engine.state.value.notice!!.text.contains("Nie ma nagrania"))
+        assertTrue(none.store.files.isEmpty() && short.store.files.isEmpty() && quiet.store.files.isEmpty())
+    }
+
+    @Test fun `Anuluj w trakcie mowy odrzuca nagranie jawnie - bez wysylania, kolejka pusta`() = runTest {
+        val r = Rig(this)
+        r.engine.onMicTap(); runCurrent(); r.capture.emit(CaptureEvent.SpeechStarted); runCurrent()
+        r.engine.onDiscard(); advanceUntilIdle()
+        assertEquals(VoicePhase.IDLE, r.phase); assertEquals(0, r.gemini.calls); assertEquals(0, r.capture.flushes); assertTrue(r.store.files.isEmpty())
+    }
+
+    @Test fun `dotkniecie w trakcie rozpoznawania nie anuluje po cichu`() = runTest {
+        val r = Rig(this); r.gemini.delayMs = 1000
+        speakUtterance(r); runCurrent()
+        r.engine.onMicTap(); runCurrent()
+        assertEquals(VoicePhase.TRANSCRIBING, r.phase)
+        advanceUntilIdle(); assertEquals(1, r.brain.heard.size)
+    }
+
+    @Test fun `ekran w tle w trakcie nagrywania wysyla dotychczasowe nagranie, a w trakcie rozpoznawania nie przerywa pracy`() = runTest {
+        val r = Rig(this)
+        r.engine.onMicTap(); runCurrent(); r.capture.emit(CaptureEvent.SpeechStarted); runCurrent()
+        r.engine.stop(AudioLossReason.APP_BACKGROUND); advanceUntilIdle()
+        assertEquals(1, r.capture.flushes); assertEquals(listOf("dodaj dwa jajka"), r.brain.heard)
+        val r2 = Rig(this); r2.gemini.delayMs = 1000
+        speakUtterance(r2); runCurrent()
+        r2.engine.stop(AudioLossReason.APP_BACKGROUND); runCurrent()
+        assertEquals(VoicePhase.TRANSCRIBING, r2.phase)
+        advanceUntilIdle(); assertEquals(1, r2.brain.heard.size)
+    }
+
+    // ---------- kolejka nieudanych nagrań ----------
+
+    @Test fun `po bledzie sieci mikrofon slucha dalej, a ponawianie idzie samo az do sukcesu`() = runTest {
+        val r = Rig(this); r.gemini.result = SttResult.Failed(SttFailure.NETWORK, "brak sieci")
+        speakUtterance(r); runCurrent()
+        assertEquals(VoicePhase.IDLE, r.phase); assertEquals(1, r.engine.state.value.queue.count)
+        val starts = r.capture.starts
+        r.engine.onMicTap(); runCurrent(); assertEquals("mikrofon wolny — nowe nagrywanie startuje", starts + 1, r.capture.starts)
+        r.engine.onDiscard(); runCurrent()
+        advanceTimeBy(5_001); runCurrent()                                              // 1. ponowienie po 5 s: znów błąd
+        assertEquals(2, r.gemini.calls); assertEquals(1, r.engine.state.value.queue.count)
+        r.gemini.result = SttResult.Ok("dodaj jajka")
+        advanceTimeBy(15_001); runCurrent()                                             // 2. ponowienie po 15 s: sukces
+        assertEquals(listOf("dodaj jajka"), r.brain.heard); assertEquals(0, r.engine.state.value.queue.count); assertTrue(r.store.files.isEmpty())
+    }
+
+    @Test fun `wyczerpanie prob - decyzja uzytkownika, nic nie jest kasowane po cichu, Ponow zaczyna od nowa`() = runTest {
+        val r = Rig(this); r.gemini.result = SttResult.Failed(SttFailure.NETWORK, "brak sieci")
+        speakUtterance(r); runCurrent()
+        advanceTimeBy(5_001); runCurrent(); advanceTimeBy(15_001); runCurrent(); advanceTimeBy(60_001); runCurrent()
+        assertEquals("1 + 3 ponowienia", 4, r.gemini.calls)
+        val q = r.engine.state.value.queue
+        assertTrue(q.needsDecision); assertEquals(1, q.count); assertTrue(q.headError!!.contains("4 próbach"))
+        assertEquals("plik zachowany", 1, r.store.files.size)
+        advanceTimeBy(600_000); runCurrent(); assertEquals("po wyczerpaniu nie ma dalszych prob", 4, r.gemini.calls)
+        r.gemini.result = SttResult.Ok("dodaj mleko")
+        r.engine.onRetryQueued(); advanceUntilIdle()
+        assertEquals(listOf("dodaj mleko"), r.brain.heard); assertTrue(r.store.files.isEmpty())
+    }
+
+    @Test fun `blad konfiguracji od razu czeka na decyzje bez ponawiania`() = runTest {
+        val r = Rig(this); r.gemini.result = SttResult.Failed(SttFailure.AUTH, "Rozpoznawanie mowy: klucz API jest błędny.")
+        speakUtterance(r); runCurrent()
+        assertTrue(r.engine.state.value.queue.needsDecision)
+        advanceTimeBy(300_000); runCurrent(); assertEquals(1, r.gemini.calls)
+        assertTrue(r.engine.state.value.notice!!.text.contains("Ponów"))
+    }
+
+    @Test fun `Usun nagranie to jawne odrzucenie pierwszego nagrania z kolejki`() = runTest {
+        val r = Rig(this); r.gemini.result = SttResult.Failed(SttFailure.AUTH, "zły klucz")
+        speakUtterance(r); runCurrent()
+        r.engine.onDiscardQueued(); runCurrent()
+        assertEquals(0, r.engine.state.value.queue.count); assertTrue(r.store.files.isEmpty())
+    }
+
+    @Test fun `kolejnosc nagran - nowe nagranie czeka za starszym i trafia do asystenta po nim`() = runTest {
+        val r = Rig(this); r.gemini.result = SttResult.Failed(SttFailure.NETWORK, "brak sieci")
+        speakUtterance(r); runCurrent()                                                  // nagranie nr 1 w kolejce (ponowienie za 5 s)
+        speakUtterance(r); runCurrent()                                                  // nagranie nr 2: starsze jeszcze czeka → dołącza do kolejki (bez żywej próby)
+        assertEquals("nr 2 nie wyprzedza nr 1", 0, r.brain.heard.size); assertEquals(2, r.engine.state.value.queue.count)
+        assertTrue(r.engine.state.value.notice!!.text.contains("Nagrania czekają: 2"))
+        r.gemini.script += listOf(SttResult.Ok("pierwsze"), SttResult.Ok("drugie"))
+        advanceUntilIdle()
+        assertEquals(listOf("pierwsze", "drugie"), r.brain.heard)
+        assertEquals(0, r.engine.state.value.queue.count); assertTrue(r.store.files.isEmpty())
+    }
+
+    @Test fun `pelna kolejka - nowe nagrywanie nie startuje, komunikat zamiast cichej utraty`() = runTest {
+        val r = Rig(this, initialQueue = List(2) { loud(1000) }, params = QueueParams(capacity = 2))
+        assertEquals(2, r.engine.state.value.queue.count)
+        r.engine.onMicTap(); runCurrent()
+        assertEquals(0, r.capture.starts); assertTrue(r.engine.state.value.notice!!.text.contains("pełna"))
+        r.engine.onDiscardQueued(); runCurrent()
+        r.engine.onMicTap(); runCurrent(); assertEquals(1, r.capture.starts)
+    }
+
+    @Test fun `nagrania z poprzedniej rozmowy sa odzyskane po otwarciu, czekaja na decyzje i nic nie idzie do sieci bez wiedzy uzytkownika`() = runTest {
+        val r = Rig(this, initialQueue = listOf(loud(4000), loud(2000)))
+        assertEquals(2, r.engine.state.value.queue.count); assertTrue(r.engine.state.value.queue.needsDecision)
+        assertTrue(r.engine.state.value.notice!!.text.contains("2 nieprzetworzonych nagrań"))
+        advanceTimeBy(300_000); runCurrent(); assertEquals(0, r.gemini.calls)
+        r.engine.onRetryQueued(); advanceUntilIdle()                                     // Ponów: pierwsze, potem drugie (kolejka po kolei)
+        assertEquals(listOf("dodaj dwa jajka", "dodaj dwa jajka"), r.brain.heard); assertEquals(0, r.engine.state.value.queue.count)
+    }
+
+    @Test fun `zbyt stare nagrania sa usuwane z komunikatem przy otwarciu`() = runTest {
+        val store = FakeStore(); store.purged = 3
+        val r = Rig(this, initialQueue = emptyList())
+        val e = PushToTalkEngine(this, r.capture, r.speech, r.haptics, r.router, r.brain, { r.cfg }, { currentTime }, null, store)
+        assertTrue(e.state.value.notice!!.text.contains("Usunięto 3 nieprzetworzonych nagrań"))
+    }
+
+    @Test fun `zamkniecie ekranu w trakcie nagrywania zapisuje nagranie w kolejce, niczego nie kasuje`() = runTest {
+        val r = Rig(this)
+        r.engine.onMicTap(); runCurrent(); r.capture.emit(CaptureEvent.SpeechStarted); runCurrent()
+        r.engine.release(); runCurrent()
+        assertEquals(1, r.store.files.size); assertEquals(0, r.store.deletes)
+        val quiet = Rig(this); quiet.capture.flushClip = silent(1000)
+        quiet.engine.onMicTap(); runCurrent(); quiet.engine.release(); runCurrent()
+        assertTrue("cisza nie jest zapisywana", quiet.store.files.isEmpty())
+    }
+
+    @Test fun `kontrola nagrania - granice dlugosci i ciszy`() {
+        assertNull(ClipCheck.problem(loud(500))); assertNotNull(ClipCheck.problem(loud(499)))
+        assertNotNull(ClipCheck.problem(silent(1000))); assertNotNull(ClipCheck.problem(null))
+        assertEquals(-120.0, ClipCheck.peakDbfs(silent(100)), 0.0)
+        assertTrue(ClipCheck.peakDbfs(loud(100)) > -20.0)
+    }
+
+    @Test fun `plik WAV z kolejki wraca jako to samo nagranie`() {
+        val c = loud(300); val back = Wav.decode(Wav.encode(c.pcm, c.sampleRate))!!
+        assertEquals(c.sampleRate, back.sampleRate); assertTrue(c.pcm.contentEquals(back.pcm))
+        assertNull(Wav.decode(ByteArray(10)))
+    }
+
+    // ---------- programowe wyrównanie głośności ----------
+
+    private fun peakOf(c: AudioClip): Int { var p = 0; for (i in 0 until c.pcm.size / 2) p = maxOf(p, kotlin.math.abs(((c.pcm[2 * i + 1].toInt() shl 8) or (c.pcm[2 * i].toInt() and 0xFF)).toShort().toInt())); return p }
+
+    private fun quiet(ms: Int): AudioClip { val n = 16 * ms; val b = ByteArray(n * 2); for (i in 0 until n) { val v = (1000 * kotlin.math.sin(i * 0.3)).toInt(); b[2 * i] = (v and 0xFF).toByte(); b[2 * i + 1] = ((v shr 8) and 0xFF).toByte() }; return AudioClip(b, 16_000) }
+
+    @Test fun `cicha wypowiedz jest wzmocniona przed rozpoznawaniem, a poziomy trafiaja do stanu`() = runTest {
+        val r = Rig(this, VoiceSettings(diagnostics = true)); r.capture.clip = quiet(1500)
+        speakUtterance(r); advanceUntilIdle()
+        val sent = r.gemini.seenClips.single()
+        assertTrue("do rozpoznawania idzie wzmocnione nagranie (${peakOf(sent)})", peakOf(sent) > 20_000)
+        val lv = r.engine.state.value.lastLevels!!
+        assertTrue(lv.applied && lv.gainDb > 20.0 && lv.peakAfterDbfs > -6.0)
+    }
+
+    @Test fun `z wylaczonym przelacznikiem nagranie idzie bez zmian`() = runTest {
+        val r = Rig(this, VoiceSettings(normalizeLevel = false)); val q = quiet(1500); r.capture.clip = q
+        speakUtterance(r); advanceUntilIdle()
+        assertTrue(q.pcm.contentEquals(r.gemini.seenClips.single().pcm))
+        assertTrue(!r.engine.state.value.lastLevels!!.applied)
+    }
+
+    @Test fun `wyrownanie dotyczy tez nagran z Stop i z kolejki`() = runTest {
+        val r = Rig(this); r.capture.flushClip = quiet(1500)
+        r.engine.onMicTap(); runCurrent(); r.engine.onMicTap(); advanceUntilIdle()
+        assertTrue(peakOf(r.gemini.seenClips.single()) > 20_000)
+        assertTrue("kolejka i bufor dostają to samo nagranie", r.store.files.isEmpty())
     }
 }

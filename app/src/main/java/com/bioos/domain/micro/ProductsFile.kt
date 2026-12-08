@@ -16,7 +16,7 @@ import javax.crypto.spec.SecretKeySpec
 object ProductsLicenses {
     val entries: List<Triple<String, String, String>> = listOf(
         Triple("Open Food Facts", "Open Database License (ODbL) 1.0; zawartość pojedynczych rekordów: Database Contents License (DbCL)", "© współtwórcy Open Food Facts, https://world.openfoodfacts.org"),
-        Triple("USDA FoodData Central", "Domena publiczna (CC0 1.0)", "U.S. Department of Agriculture, Agricultural Research Service, FoodData Central, https://fdc.nal.usda.gov")
+        Triple("USDA FoodData Central", "Domena publiczna (CC0 1.0)", "U.S. Department of Agriculture, Agricultural Research Service, Beltsville Human Nutrition Research Center, FoodData Central, https://fdc.nal.usda.gov")
     )
 }
 

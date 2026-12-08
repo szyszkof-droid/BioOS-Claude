@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="pl"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_stack" name="shell-type"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{width:100%;margin:0;padding:0;background-color:#10141a;color:#dfe2eb;}body{overscroll-behavior:none;font-family:'Inter',sans-serif;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: 'class', theme: { extend: { 'colors': { 'surface-variant': '#31353c', 'surface-container': '#1c2026', 'tertiary-fixed': '#ffdeab', 'on-error': '#690005', 'on-primary-fixed': '#002117', 'surface-container-lowest': '#0a0e14', 'secondary-fixed': '#d4e3ff', 'surface-tint': '#4eddb3', 'surface-container-low': '#181c22', 'tertiary-fixed-dim': '#f9bc4e', 'inverse-surface': '#dfe2eb', 'on-secondary-fixed': '#001c3a', 'on-tertiary-container': '#654600', 'on-error-container': '#ffdad6', 'outline': '#86948d', 'surface-container-highest': '#31353c', 'secondary-container': '#03569c', 'on-primary-container': '#005642', 'outline-variant': '#3c4a44', 'on-secondary': '#00315e', 'on-primary': '#00382a', 'on-background': '#dfe2eb', 'on-secondary-fixed-variant': '#004785', 'primary-fixed-dim': '#4eddb3', 'on-surface': '#dfe2eb', 'inverse-on-surface': '#2d3137', 'on-tertiary-fixed-variant': '#5f4100', 'on-tertiary-fixed': '#271900', 'background': '#10141a', 'inverse-primary': '#006c53', 'on-secondary-container': '#aaccff', 'secondary-fixed-dim': '#a5c8ff', 'surface': '#10141a', 'surface-bright': '#353940', 'primary-container': '#3fd2a9', 'primary': '#62efc4', 'tertiary-container': '#edb245', 'primary-fixed': '#6ffacf', 'on-primary-fixed-variant': '#00513e', 'surface-dim': '#10141a', 'on-surface-variant': '#bbcac2', 'secondary': '#a5c8ff', 'tertiary': '#ffd185', 'error-container': '#93000a', 'on-tertiary': '#422c00', 'error': '#ffb4ab', 'surface-container-high': '#262a31' }, 'borderRadius': { 'DEFAULT': '0.25rem', 'lg': '0.5rem', 'xl': '0.75rem', 'full': '9999px' }, 'spacing': { 'space-md': '0.75rem', 'space-lg': '1rem', 'space-sm': '0.5rem', 'gutter': '0.75rem', 'space-xs': '0.25rem', 'space-xl': '1.25rem', 'margin': '1.25rem' }, 'fontFamily': { 'body-lg': ['Inter'], 'metric-lg': ['Inter'], 'headline-md': ['Inter'], 'headline-lg-mobile': ['Inter'], 'headline-lg': ['Inter'], 'metric-display': ['Inter'], 'headline-sm': ['Inter'], 'label-md': ['Inter'], 'body-md': ['Inter'], 'label-lg': ['Inter'], 'label-sm': ['Inter'], 'metric-md': ['Inter'] }, 'fontSize': { 'body-lg': ['15px', { 'lineHeight': '22px', 'letterSpacing': '0em', 'fontWeight': '400' }], 'metric-lg': ['28px', { 'lineHeight': '32px', 'letterSpacing': '-0.02em', 'fontWeight': '700' }], 'headline-md': ['20px', { 'lineHeight': '26px', 'letterSpacing': '-0.01em', 'fontWeight': '600' }], 'headline-lg-mobile': ['26px', { 'lineHeight': '32px', 'letterSpacing': '-0.02em', 'fontWeight': '700' }], 'headline-lg': ['32px', { 'lineHeight': '38px', 'letterSpacing': '-0.02em', 'fontWeight': '700' }], 'metric-display': ['40px', { 'lineHeight': '44px', 'letterSpacing': '-0.03em', 'fontWeight': '700' }], 'headline-sm': ['16px', { 'lineHeight': '22px', 'letterSpacing': '0em', 'fontWeight': '600' }], 'label-md': ['12px', { 'lineHeight': '16px', 'letterSpacing': '0.02em', 'fontWeight': '500' }], 'body-md': ['13px', { 'lineHeight': '18px', 'letterSpacing': '0em', 'fontWeight': '400' }], 'label-lg': ['14px', { 'lineHeight': '18px', 'letterSpacing': '0.01em', 'fontWeight': '600' }], 'label-sm': ['10px', { 'lineHeight': '12px', 'letterSpacing': '0.04em', 'fontWeight': '600' }], 'metric-md': ['20px', { 'lineHeight': '24px', 'letterSpacing': '-0.01em', 'fontWeight': '600' }] } } } };</script></head><body class="bg-background font-body-lg text-on-surface flex flex-col min-h-screen"><header class="fixed top-0 w-full z-50 pt-safe bg-surface-container/90 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.4)]"><div class="h-16 px-margin flex items-center justify-between"><div class="flex items-center gap-space-sm"><button aria-label="Powrót" class="w-12 h-12 flex items-center justify-center rounded-lg text-on-surface-variant hover:text-on-surface transition-colors" onclick="history.back()" type="button"><span class="material-symbols-outlined text-[24px]">close</span></button><h1 class="font-headline-sm text-headline-sm text-on-surface tracking-tight uppercase truncate">Filtry Atlasu Ćwiczeń</h1></div><div class="flex items-center gap-space-sm"><button class="h-10 px-space-md flex items-center justify-center font-label-md text-label-md text-on-surface-variant hover:text-primary transition-colors tracking-wide uppercase" type="button">Wyczyść filtry</button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center shrink-0"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex flex-col relative w-full pt-16 pb-safe bg-background flex-1"><div class="flex flex-col w-full pb-6">
+<!-- Backdrop / Atmospheric Context Anchor -->
+<div class="px-margin pt-space-sm pb-space-md flex flex-col gap-space-xs">
+<div class="flex items-center justify-between text-on-surface-variant font-label-md text-label-md">
+<span class="flex items-center gap-1.5 font-medium tracking-wide text-primary">
+<span class="material-symbols-outlined text-[16px]">tune</span>
+        MODUŁ: ATLAS ĆWICZEŃ
+      </span>
+<span class="text-on-surface-variant/80 font-mono text-label-sm">BIO-OS v4.2</span>
+</div>
+</div>
+<!-- Bottom Sheet Outer Layer mimicking Native M3 Raised Surface -->
+<div class="mx-space-xs sm:mx-margin bg-surface-container rounded-t-xl sm:rounded-xl shadow-2xl flex flex-col overflow-hidden">
+<!-- Top Modal Handle -->
+<div class="w-full pt-3 pb-2 flex items-center justify-center">
+<div class="w-9 h-1 rounded-full bg-surface-variant"></div>
+</div>
+<!-- Sheet Header Row -->
+<div class="px-space-lg pt-1 pb-space-md flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<h2 class="font-headline-md text-headline-md text-on-surface tracking-tight">Filtry Atlasu</h2>
+<span class="h-6 px-2.5 rounded-full bg-surface-container-lowest text-primary font-label-md text-label-md font-semibold flex items-center gap-1 shadow-sm" id="active-badge">
+<span class="w-1.5 h-1.5 rounded-full bg-primary animate-pulse"></span>
+<span id="active-count-text">3 aktywne</span>
+</span>
+</div>
+<button class="h-10 px-space-sm flex items-center font-label-lg text-label-lg text-on-surface-variant hover:text-primary transition-colors active:scale-95" id="btn-clear-all" type="button">
+        Wyczyść wszystko
+      </button>
+</div>
+<!-- Live Counter Banner -->
+<div class="px-space-lg pb-space-md">
+<div class="w-full py-2.5 px-3.5 rounded-lg bg-surface-container-low flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary text-[18px]">filter_alt</span>
+<span class="font-body-md text-body-md text-on-surface-variant">Pasuje ćwiczeń:</span>
+<span class="font-headline-sm text-headline-sm text-on-surface font-semibold tracking-tight" id="live-counter">18 <span class="font-normal text-on-surface-variant text-label-md">/ 245</span></span>
+</div>
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-primary font-bold px-2 py-0.5 rounded bg-surface-container-highest">Aktywne kryteria</span>
+</div>
+</div>
+<!-- Filter Categories Scroll Area -->
+<div class="px-space-lg flex flex-col gap-space-xl pb-6">
+<!-- Category 1: Główna partia mięśniowa -->
+<section class="flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md font-semibold tracking-wider text-on-surface-variant uppercase flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[16px] text-primary">accessibility_new</span>
+            Główna partia mięśniowa
+          </span>
+<span class="font-label-sm text-label-sm text-on-surface-variant font-mono">10 grup</span>
+</div>
+<div class="grid grid-cols-2 gap-space-xs" id="muscle-group-container">
+<!-- Muscle Chips -->
+<button class="filter-chip col-span-2 min-h-[48px] px-3.5 py-2.5 rounded-lg bg-surface-container-low text-on-surface-variant flex items-center justify-between transition-all active:scale-[0.98]" data-filter="muscle" data-val="all" type="button">
+<span class="font-label-lg text-label-lg">Wszystkie partie</span>
+<span class="material-symbols-outlined text-[18px] opacity-40">select_all</span>
+</button>
+<button class="filter-chip selected min-h-[48px] px-3.5 py-2.5 rounded-lg bg-surface-container-lowest text-primary flex items-center justify-between transition-all active:scale-[0.98]" data-filter="muscle" data-val="chest" type="button">
+<span class="font-label-lg text-label-lg truncate pr-1">Klatka piersiowa</span>
+<div class="flex items-center gap-1 shrink-0">
+<span class="font-label-sm text-label-sm font-semibold opacity-70">34</span>
+<span class="material-symbols-outlined text-[18px]">check</span>
+</div>
+</button>
+<button class="filter-chip selected min-h-[48px] px-3.5 py-2.5 rounded-lg bg-surface-container-lowest text-primary flex items-center justify-between transition-all active:scale-[0.98]" data-filter="muscle" data-val="back" type="button">
+<span class="font-label-lg text-label-lg truncate pr-1">Plecy / Grzbiet</span>
+<div class="flex items-center gap-1 shrink-0">
+<span class="font-label-sm text-label-sm font-semibold opacity-70">42</span>
+<span class="material-symbols-outlined text-[18px]">check</span>
+</div>
+</button>
+<button class="filter-chip min-h-[48px] px-3.5 py-2.5 rounded-lg bg-surface-container-low text-on-surface flex items-center justify-between transition-all active:scale-[0.98]" data-filter="muscle" data-val="shoulders" type="button">
+<span class="font-label-lg text-label-lg truncate pr-1">Barki / Naramienne</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">28</span>
+</button>
+<button class="filter-chip min-h-[48px] px-3.5 py-2.5 rounded-lg bg-surface-container-low text-on-surface flex items-center justify-between transition-all active:scale-[0.98]" data-filter="muscle" data-val="quads" type="button">
+<span class="font-label-lg text-label-lg truncate pr-1">Czworogłowe ud</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">22</span>
+</button>
+<button class="filter-chip min-h-[48px] px-3.5 py-2.5 rounded-lg bg-surface-container-low text-on-surface flex items-center justify-between transition-all active:scale-[0.98]" data-filter="muscle" data-val="hamstrings" type="button">
+<span class="font-label-lg text-label-lg truncate pr-1">Dwugłowe i pośladki</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">26</span>
+</button>
+<button class="filter-chip min-h-[48px] px-3.5 py-2.5 rounded-lg bg-surface-container-low text-on-surface flex items-center justify-between transition-all active:scale-[0.98]" data-filter="muscle" data-val="triceps" type="button">
+<span class="font-label-lg text-label-lg truncate pr-1">Triceps</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">16</span>
+</button>
+<button class="filter-chip min-h-[48px] px-3.5 py-2.5 rounded-lg bg-surface-container-low text-on-surface flex items-center justify-between transition-all active:scale-[0.98]" data-filter="muscle" data-val="biceps" type="button">
+<span class="font-label-lg text-label-lg truncate pr-1">Biceps</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">14</span>
+</button>
+<button class="filter-chip min-h-[48px] px-3.5 py-2.5 rounded-lg bg-surface-container-low text-on-surface flex items-center justify-between transition-all active:scale-[0.98]" data-filter="muscle" data-val="abs" type="button">
+<span class="font-label-lg text-label-lg truncate pr-1">Brzuch i core</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">18</span>
+</button>
+<button class="filter-chip col-span-2 min-h-[48px] px-3.5 py-2.5 rounded-lg bg-surface-container-low text-on-surface flex items-center justify-between transition-all active:scale-[0.98]" data-filter="muscle" data-val="calves" type="button">
+<span class="font-label-lg text-label-lg">Łydki i przedramiona</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">12</span>
+</button>
+</div>
+</section>
+<!-- Category 2: Sprzęt i dostępność -->
+<section class="flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md font-semibold tracking-wider text-on-surface-variant uppercase flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[16px] text-primary">fitness_center</span>
+            Sprzęt i dostępność
+          </span>
+<span class="font-label-sm text-label-sm text-secondary font-medium">Baza profilu</span>
+</div>
+<div class="flex flex-col gap-space-xs" id="equipment-container">
+<!-- Featured Equipment Profile Toggle -->
+<button class="filter-chip selected w-full min-h-[52px] p-3 rounded-xl bg-surface-container-lowest text-primary flex items-center justify-between transition-all active:scale-[0.99]" data-filter="equip" data-val="gym-commercial" type="button">
+<div class="flex items-center gap-2.5 min-w-0">
+<span class="material-symbols-outlined text-[20px] text-tertiary" style="font-variation-settings: 'FILL' 1;">star</span>
+<div class="flex flex-col items-start min-w-0">
+<span class="font-label-lg text-label-lg font-semibold truncate">Mój sprzęt (Siłownia komercyjna)</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant truncate">Sztangi, bramy, maszyny, wolne ciężary</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-[20px] shrink-0">check_circle</span>
+</button>
+<!-- Secondary Equipment Horizontal Flow/Wrap -->
+<div class="flex flex-wrap gap-space-xs pt-1">
+<button class="filter-chip min-h-[48px] px-3.5 py-2 rounded-lg bg-surface-container-low text-on-surface flex items-center gap-2 transition-all active:scale-95" data-filter="equip" data-val="barbell" type="button">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">straighten</span>
+<span class="font-label-lg text-label-lg">Sztanga</span>
+</button>
+<button class="filter-chip min-h-[48px] px-3.5 py-2 rounded-lg bg-surface-container-low text-on-surface flex items-center gap-2 transition-all active:scale-95" data-filter="equip" data-val="dumbbells" type="button">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">exercise</span>
+<span class="font-label-lg text-label-lg">Hantle</span>
+</button>
+<button class="filter-chip min-h-[48px] px-3.5 py-2 rounded-lg bg-surface-container-low text-on-surface flex items-center gap-2 transition-all active:scale-95" data-filter="equip" data-val="cable" type="button">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">vertical_align_center</span>
+<span class="font-label-lg text-label-lg">Wyciągi i bramy</span>
+</button>
+<button class="filter-chip min-h-[48px] px-3.5 py-2 rounded-lg bg-surface-container-low text-on-surface flex items-center gap-2 transition-all active:scale-95" data-filter="equip" data-val="machine" type="button">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">precision_manufacturing</span>
+<span class="font-label-lg text-label-lg">Maszyny izolowane</span>
+</button>
+<button class="filter-chip min-h-[48px] px-3.5 py-2 rounded-lg bg-surface-container-low text-on-surface flex items-center gap-2 transition-all active:scale-95" data-filter="equip" data-val="bodyweight" type="button">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">sports_gymnastics</span>
+<span class="font-label-lg text-label-lg">Kalistenika (Własne ciało)</span>
+</button>
+<button class="filter-chip min-h-[48px] px-3.5 py-2 rounded-lg bg-surface-container-low text-on-surface flex items-center gap-2 transition-all active:scale-95" data-filter="equip" data-val="bench" type="button">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">event_seat</span>
+<span class="font-label-lg text-label-lg">Ławka regulowana</span>
+</button>
+</div>
+</div>
+</section>
+<!-- Category 3: Typ ruchu i złożoność -->
+<section class="flex flex-col gap-space-sm">
+<span class="font-label-md text-label-md font-semibold tracking-wider text-on-surface-variant uppercase flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[16px] text-primary">motion_photos_on</span>
+          Typ ruchu i złożoność
+        </span>
+<div class="flex flex-col gap-space-xs" id="mechanics-container">
+<button class="filter-chip selected min-h-[50px] p-3 rounded-lg bg-surface-container-lowest text-primary flex items-center justify-between transition-all active:scale-[0.99]" data-filter="type" data-val="compound" type="button">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-[20px]">hub</span>
+<div class="flex flex-col items-start">
+<span class="font-label-lg text-label-lg font-semibold">Wielostawowe (złożone)</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Np. Przysiady, Martwe ciągi, Wyciskania</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-[18px]">check</span>
+</button>
+<button class="filter-chip min-h-[50px] p-3 rounded-lg bg-surface-container-low text-on-surface flex items-center justify-between transition-all active:scale-[0.99]" data-filter="type" data-val="isolation" type="button">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-[20px] text-on-surface-variant">adjust</span>
+<div class="flex flex-col items-start">
+<span class="font-label-lg text-label-lg font-medium">Izolowane</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Np. Rozpiętki, Uginania ramion, Wznosy</span>
+</div>
+</div>
+</button>
+<button class="filter-chip min-h-[50px] p-3 rounded-lg bg-surface-container-low text-on-surface flex items-center justify-between transition-all active:scale-[0.99]" data-filter="type" data-val="unilateral" type="button">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-[20px] text-on-surface-variant">conversion_path</span>
+<div class="flex flex-col items-start">
+<span class="font-label-lg text-label-lg font-medium">Jednonóż / Jednorącz (unilateralne)</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Wyrównanie asymetrii i stabilizacja</span>
+</div>
+</div>
+</button>
+</div>
+</section>
+<!-- Category 4: Źródło i baza ćwiczeń -->
+<section class="flex flex-col gap-space-sm">
+<span class="font-label-md text-label-md font-semibold tracking-wider text-on-surface-variant uppercase flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[16px] text-primary">database</span>
+          Źródło i baza
+        </span>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-space-xs" id="source-container">
+<button class="filter-chip min-h-[48px] px-3.5 py-2.5 rounded-lg bg-surface-container-low text-on-surface flex items-center justify-between transition-all active:scale-[0.98]" data-filter="source" data-val="all" type="button">
+<span class="font-label-lg text-label-lg">Wszystkie bazy</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">245</span>
+</button>
+<button class="filter-chip selected min-h-[48px] px-3.5 py-2.5 rounded-lg bg-surface-container-lowest text-primary flex items-center justify-between transition-all active:scale-[0.98]" data-filter="source" data-val="polish" type="button">
+<div class="flex items-center gap-2">
+<span class="text-sm">🇵🇱</span>
+<span class="font-label-lg text-label-lg font-medium">Polski katalog</span>
+</div>
+<span class="material-symbols-outlined text-[18px]">check</span>
+</button>
+<button class="filter-chip min-h-[48px] px-3.5 py-2.5 rounded-lg bg-surface-container-low text-on-surface flex items-center justify-between transition-all active:scale-[0.98]" data-filter="source" data-val="freedb" type="button">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">public</span>
+<span class="font-label-lg text-label-lg">Free-Exercise-DB</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">112</span>
+</button>
+<button class="filter-chip min-h-[48px] px-3.5 py-2.5 rounded-lg bg-surface-container-low text-on-surface flex items-center justify-between transition-all active:scale-[0.98]" data-filter="source" data-val="custom" type="button">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px] text-tertiary">bookmark</span>
+<span class="font-label-lg text-label-lg">Moje własne</span>
+</div>
+<span class="font-label-sm text-label-sm text-tertiary font-semibold">6</span>
+</button>
+</div>
+</section>
+</div>
+<!-- Pinned Bottom Action Zone -->
+<div class="p-space-lg bg-surface-container-high flex flex-col gap-space-sm mt-auto shadow-[0_-8px_20px_rgba(0,0,0,0.3)]">
+<button class="w-full h-16 rounded-xl bg-primary text-on-primary font-headline-sm text-headline-sm font-bold flex items-center justify-center gap-2 transition-transform active:scale-[0.98] shadow-md" id="btn-apply-filters" type="button">
+<span class="material-symbols-outlined text-[22px]">check</span>
+<span>Zastosuj filtry (18 wyników)</span>
+</button>
+<button class="w-full h-12 rounded-xl bg-transparent text-on-surface font-label-lg text-label-lg font-medium flex items-center justify-center hover:text-primary transition-colors active:scale-95" id="btn-cancel" type="button">
+        Anuluj i zamknij
+      </button>
+</div>
+</div>
+</div>
+<script>
+  (function initAtlasFilters() {
+    const clearBtn = document.getElementById('btn-clear-all');
+    const applyBtn = document.getElementById('btn-apply-filters');
+    const cancelBtn = document.getElementById('btn-cancel');
+    const activeBadge = document.getElementById('active-badge');
+    const activeText = document.getElementById('active-count-text');
+    const liveCounter = document.getElementById('live-counter');
+    const filterChips = document.querySelectorAll('.filter-chip');
+
+    function calculateResults(selectedCount) {
+      if (selectedCount === 0) return 245;
+      const base = 245;
+      const drop = Math.min(235, selectedCount * 45);
+      return Math.max(4, base - drop);
+    }
+
+    function updateActiveState() {
+      const selected = document.querySelectorAll('.filter-chip.selected');
+      const count = selected.length;
+      
+      if (activeText) {
+        if (count === 0) {
+          activeText.textContent = 'Brak aktywnych';
+          if (activeBadge) {
+            activeBadge.classList.replace('text-primary', 'text-on-surface-variant');
+            activeBadge.classList.replace('bg-surface-container-lowest', 'bg-surface-container-high');
+          }
+        } else if (count === 1) {
+          activeText.textContent = '1 aktywny';
+          if (activeBadge) {
+            activeBadge.classList.replace('text-on-surface-variant', 'text-primary');
+            activeBadge.classList.replace('bg-surface-container-high', 'bg-surface-container-lowest');
+          }
+        } else if (count < 5) {
+          activeText.textContent = count + ' aktywne';
+          if (activeBadge) {
+            activeBadge.classList.replace('text-on-surface-variant', 'text-primary');
+            activeBadge.classList.replace('bg-surface-container-high', 'bg-surface-container-lowest');
+          }
+        } else {
+          activeText.textContent = count + ' aktywnych';
+          if (activeBadge) {
+            activeBadge.classList.replace('text-on-surface-variant', 'text-primary');
+            activeBadge.classList.replace('bg-surface-container-high', 'bg-surface-container-lowest');
+          }
+        }
+      }
+
+      const results = calculateResults(count);
+      if (liveCounter) {
+        liveCounter.innerHTML = results + ' <span class="font-normal text-on-surface-variant text-label-md">/ 245</span>';
+      }
+      if (applyBtn) {
+        applyBtn.innerHTML = '<span class="material-symbols-outlined text-[22px]">check</span><span>Zastosuj filtry (' + results + ' wyników)</span>';
+      }
+    }
+
+    filterChips.forEach(chip => {
+      chip.addEventListener('click', () => {
+        const isSelected = chip.classList.contains('selected');
+        const filterType = chip.getAttribute('data-filter');
+        const filterVal = chip.getAttribute('data-val');
+
+        // Handle mutually exclusive "all" chips
+        if (filterVal === 'all') {
+          document.querySelectorAll('.filter-chip[data-filter="' + filterType + '"]').forEach(c => {
+            c.classList.remove('selected', 'bg-surface-container-lowest', 'text-primary');
+            c.classList.add('bg-surface-container-low', 'text-on-surface');
+            const check = c.querySelector('.material-symbols-outlined');
+            if (check && check.textContent.trim() === 'check') check.remove();
+          });
+          chip.classList.add('selected', 'bg-surface-container-lowest', 'text-primary');
+          chip.classList.remove('bg-surface-container-low', 'text-on-surface');
+          updateActiveState();
+          return;
+        }
+
+        // Deselect 'all' when specific item toggled
+        const allOption = document.querySelector('.filter-chip[data-filter="' + filterType + '"][data-val="all"]');
+        if (allOption) {
+          allOption.classList.remove('selected', 'bg-surface-container-lowest', 'text-primary');
+          allOption.classList.add('bg-surface-container-low', 'text-on-surface');
+        }
+
+        if (isSelected) {
+          chip.classList.remove('selected', 'bg-surface-container-lowest', 'text-primary');
+          chip.classList.add('bg-surface-container-low', 'text-on-surface');
+          const checkIcon = chip.querySelector('.material-symbols-outlined');
+          if (checkIcon && checkIcon.textContent.trim() === 'check') {
+            checkIcon.remove();
+          }
+        } else {
+          chip.classList.add('selected', 'bg-surface-container-lowest', 'text-primary');
+          chip.classList.remove('bg-surface-container-low', 'text-on-surface');
+          if (!chip.querySelector('.material-symbols-outlined')) {
+            const check = document.createElement('span');
+            check.className = 'material-symbols-outlined text-[18px]';
+            check.textContent = 'check';
+            chip.appendChild(check);
+          }
+        }
+        updateActiveState();
+      });
+    });
+
+    if (clearBtn) {
+      clearBtn.addEventListener('click', () => {
+        filterChips.forEach(chip => {
+          chip.classList.remove('selected', 'bg-surface-container-lowest', 'text-primary');
+          chip.classList.add('bg-surface-container-low', 'text-on-surface');
+          const checkIcon = chip.querySelector('.material-symbols-outlined');
+          if (checkIcon && checkIcon.textContent.trim() === 'check') {
+            checkIcon.remove();
+          }
+        });
+        updateActiveState();
+      });
+    }
+
+    if (applyBtn) {
+      applyBtn.addEventListener('click', () => {
+        applyBtn.classList.add('brightness-110');
+        setTimeout(() => {
+          if (window.history && window.history.length > 1) {
+            window.history.back();
+          }
+        }, 120);
+      });
+    }
+
+    if (cancelBtn) {
+      cancelBtn.addEventListener('click', () => {
+        if (window.history && window.history.length > 1) {
+          window.history.back();
+        }
+      });
+    }
+
+    updateActiveState();
+  })();
+</script></main></body></html>

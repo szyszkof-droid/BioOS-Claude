@@ -1,3 +1,7 @@
+# GPT BioOS · wersja do weryfikacji
+
+[Instrukcja dla Claude, 76 plansz Stitch, dokumentacja i APK na vivo](docs/WERYFIKACJA_GPT_BIOOS.md)
+
 # BioOS — instrukcja użytkownika
 
 BioOS to aplikacja na Androida do treningu siłowego, żywienia i regeneracji (pas Polar H9). Działa **offline**; internet jest potrzebny tylko

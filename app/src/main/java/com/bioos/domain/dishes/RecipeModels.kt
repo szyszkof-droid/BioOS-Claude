@@ -2,7 +2,8 @@ package com.bioos.domain.dishes
 
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.Locale
+import java.math.BigDecimal
+import java.math.RoundingMode
 
 /**
  * Składnik PRZEPISU: miara z przepisu („2 łyżki słonecznika”) + gramatura z danych w nawiasie („≈ 20 g”; „!” przy szacunku) + odwołanie do produktu.
@@ -41,7 +42,7 @@ data class RecipeIngredient(
 
     private fun isPlainGrams(m: String) = Regex("""^\s*[\d.,/\s-]+\s*(g|gram\w*|dag|kg)\b.*""", RegexOption.IGNORE_CASE).matches(m)
 
-    private fun fmt(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else String.format(Locale.US, "%.1f", v)
+    private fun fmt(v: Double) = BigDecimal.valueOf(v).setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString().replace('.', ',')
 }
 
 /** Zapis składników przepisu w `recipes.ingredientsJson` — rozszerzenie formatu dań (`productId`, `name`, `grams`), więc dania z krokami kopiują się bez zmian. */

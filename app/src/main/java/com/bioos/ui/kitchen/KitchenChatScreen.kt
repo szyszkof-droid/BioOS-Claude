@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.bioos.ui.kitchen
 
 import androidx.activity.compose.BackHandler
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
@@ -98,30 +101,68 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
     var pickQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     val picker = remember(c) { com.bioos.data.products.ProductPickerController(c.catalog, scope) }
     androidx.compose.runtime.LaunchedEffect(c) { if (pickLine >= 0 && !picker.state.value.open) picker.open(pickName, pickQuery) }
-    var showWarning by remember { mutableStateOf(list.needsAiWarning()) }
+    val gpt = com.bioos.BuildConfig.BUILD_TYPE == "gpt"
+    fun openLinePicker(line: com.bioos.domain.kitchen.DraftLine) {
+        pickLine = line.index
+        pickName = line.name
+        pickQuery = if (gpt) line.name else ""
+        picker.open(pickName, pickQuery)
+    }
+    fun checkLineOnline(line: com.bioos.domain.kitchen.DraftLine) {
+        pickLine = line.index
+        pickName = line.name
+        pickQuery = line.name
+        picker.openOnline(pickName, pickQuery)
+    }
+    var askAi by rememberSaveable { mutableStateOf(false) }
+    var showWarning by remember { mutableStateOf(!gpt && list.needsAiWarning()) }
     var showInfo by remember { mutableStateOf(false) }
-    var scanning by remember { mutableStateOf(false) }
+    var scanning by rememberSaveable { mutableStateOf(false) }
     var input by rememberSaveable { mutableStateOf("") }
     val scroll = rememberScrollState()
     var draftTopPx by remember { mutableIntStateOf(0) }
     var viewportPx by remember { mutableIntStateOf(0) }
+    var justSent by remember { mutableStateOf(false) }          // użytkownik właśnie wysłał wiadomość: widok pokazuje ogon czatu
+    fun sendInput() {
+        val text = input.trim()
+        if (text.isEmpty()) return
+        justSent = true
+        c.send(text, askAi)
+        input = ""
+    }
+    val toggleAi = {
+        if (!askAi && list.needsAiWarning()) showWarning = true else askAi = !askAi
+    }
+    val inputHint = when {
+        !gpt -> "Napisz lub powiedz, co dodajesz…"
+        askAi -> "Pytanie do asystenta AI"
+        else -> "Produkt, np. serek wiejski"
+    }
+    var openedPositioned by remember { mutableStateOf(false) }  // ustawienie widoku po otwarciu rozmowy (raz)
     val cameraGate = rememberPermissionGate(Perms.camera(), "Bez zgody na aparat nie zeskanuję kodu — możesz dodać produkt w Produktach.") { c.notify(it, NoticeLevel.ERROR) }
 
     val voice = rememberVoiceUi(c)
     voice.consent()
 
     LaunchedEffect(Unit) { c.refresh() }
-    LaunchedEffect(ui.messages.size, ui.busy, ui.questions.size, ui.notices.size, ui.scanPrompt) {
-        // po nowej wiadomości dół czatu jest widoczny (szkic leży tuż pod nim, wystarczy przewinąć)
-        if (draftTopPx > 0) scroll.animateScrollTo((draftTopPx - viewportPx).coerceAtLeast(0))
+    // Pozycja „ogon czatu + początek szkicu” (60% okna na czat, reszta na szkic). Auto-przewijanie TYLKO po nowej wiadomości i tylko gdy użytkownik właśnie wysłał wiadomość
+    // albo widok jest już w tej okolicy; NIGDY przy zmianie busy, wyborze produktu, usunięciu, „Cofnij” (decyzja 101: widok stoi tam, gdzie użytkownik patrzy).
+    fun followTarget() = ChatScrollPolicy.target(draftTopPx, viewportPx)
+    LaunchedEffect(ui.messages.size) {
+        if (openedPositioned && ChatScrollPolicy.shouldScrollOnNewMessage(justSent, scroll.value, draftTopPx, viewportPx)) scroll.animateScrollTo(followTarget())
+        justSent = false
+    }
+    // po otwarciu rozmowy szkic jest widoczny bez stuknięcia: widok ustawia się raz na ogon czatu + początek szkicu
+    LaunchedEffect(draftTopPx, viewportPx, ui.messages.size) {
+        if (!openedPositioned && draftTopPx > 0 && viewportPx > 0 && ui.messages.isNotEmpty()) { scroll.scrollTo(followTarget()); openedPositioned = true }
     }
 
     if (showWarning || showInfo) {
         AlertDialog(
-            onDismissRequest = { if (!showWarning) showInfo = false },
+            onDismissRequest = { if (gpt) showWarning = false; if (!showWarning) showInfo = false },
             title = { Text("Co trafia do dostawcy AI") },
-            text = { Text(AI_WARNING + "\n\n" + VOICE_INFO + "\n\n" + INTERNET_INFO) },
-            confirmButton = { TextButton(onClick = { if (showWarning) { list.acknowledgeAiWarning(); showWarning = false }; showInfo = false }) { Text("Rozumiem") } }
+            text = { Text(if (gpt) "Wpisane składniki są dobierane z katalogu w telefonie. W trybie „Zapytaj AI” treść rozmowy i szkic dania trafiają do wybranego dostawcy. Przycisk „Dyktuj składniki” korzysta z usługi rozpoznawania mowy telefonu." else AI_WARNING + "\n\n" + VOICE_INFO + "\n\n" + INTERNET_INFO) },
+            confirmButton = { TextButton(onClick = { if (showWarning) { list.acknowledgeAiWarning(); showWarning = false; askAi = gpt }; showInfo = false }) { Text("Rozumiem") } }
         )
     }
 
@@ -130,8 +171,51 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
     )
 
     if (scanning) {
-        BackHandler { scanning = false }
-        BarcodeScanner(onCode = { code -> scanning = false; scope.launch { c.onScanned(code) } }, onClose = { scanning = false })
+        val closeScanner = { scanning = false; c.cancelScanTarget() }
+        BackHandler(onBack = closeScanner)
+        BarcodeScanner(onCode = { code ->
+            scanning = false
+            picker.close()
+            pickLine = -1
+            pickQuery = ""
+            scope.launch { c.onScanned(code) }
+        }, onClose = closeScanner)
+        return
+    }
+
+    // NOWY INTERFEJS (flaga w Ustawieniach, domyślnie wyłączona): ten sam stan i ta sama logika, inny układ; wyłączona = dotychczasowy ekran poniżej bez zmian
+    val appForUi = androidx.compose.ui.platform.LocalContext.current.applicationContext as com.bioos.BioOsApp
+    if (com.bioos.ui.newui.rememberNewUi(appForUi.newUi)) {
+        val pickerBar: @Composable () -> Unit = {
+            com.bioos.ui.products.ProductPickerBar(
+                controller = picker, repo = null, query = pickQuery, onQueryChange = { pickQuery = it },
+                onPicked = { p ->
+                    val line = ui.evaluation?.lines?.firstOrNull { it.index == pickLine }
+                    val idx = pickLine; val nm = pickName
+                    pickLine = -1; pickQuery = ""
+                    scope.launch { c.replaceProduct(idx, nm, line?.product != null, p) }
+                },
+                onClose = { picker.close(); pickLine = -1; pickQuery = "" },
+                onScan = { cameraGate { c.scanForLine(pickLine, pickName); scanning = true } },
+                onPhotos = { navigate("products:photos:$pickName") },
+                onNew = { navigate("products:newname:${pickQuery.ifBlank { pickName }}") }
+            )
+        }
+        if (pickLine >= 0) androidx.activity.compose.BackHandler { picker.close(); pickLine = -1; pickQuery = "" }
+        com.bioos.ui.newui.NewKitchenBody(
+            ui = ui, c = c, scope = scope, onBack = onBack, navigate = navigate, pickLine = pickLine,
+            onChangeProduct = ::openLinePicker, onCheckOff = ::checkLineOnline, pickerBar = pickerBar,
+            input = input, onInputChange = { input = it }, onSend = ::sendInput, inputHint = inputHint, askAi = askAi, onToggleAi = toggleAi,
+            onScan = { cameraGate { scanning = true } }, onScanLine = { l -> cameraGate { c.scanForLine(l.index, l.name); scanning = true } }, onShowInfo = { showInfo = true }, voice = voice
+        )
+        ui.confirmNewDraftItems?.let { n ->
+            AlertDialog(
+                onDismissRequest = { c.dismissNewDraft() }, title = { Text("Wyczyścić szkic?") },
+                text = { Text("Szkic ma $n ${if (n == 1) "pozycję" else if (n % 10 in 2..4 && n % 100 !in 12..14) "pozycje" else "pozycji"}. Po wyczyszczeniu przez 10 s będzie można to cofnąć.") },
+                confirmButton = { TextButton(onClick = { scope.launch { c.confirmNewDraft() } }) { Text("Wyczyść szkic") } },
+                dismissButton = { TextButton(onClick = { c.dismissNewDraft() }) { Text("Zostaw") } }
+            )
+        }
         return
     }
 
@@ -140,7 +224,7 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Wróć do listy rozmów") }
             Column(Modifier.weight(1f)) {
-                Text(ui.title.ifBlank { "Rozmowa" }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(com.bioos.domain.kitchen.ConversationTitle.display(ui.title, ui.createdAtMs), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text("Dane idą do dostawcy AI (i)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             // przełącznik szukania w internecie: ikona + krótki napis; wyjaśnienie („wysyłana tylko nazwa produktu”) w oknie informacji (i)
@@ -151,12 +235,12 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
         }
 
         // ---------- JEDEN przewijany ekran: czat (min. ok. 3/4 widocznej wysokości) + pod nim „Szkic dania” ----------
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().onSizeChanged { viewportPx = it.height }) {
-            val chatMin = (maxHeight * 0.75f).coerceAtLeast(240.dp)
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().heightIn(min = 120.dp).onSizeChanged { viewportPx = it.height }) {
+            val chatMin = (maxHeight * 0.5f).coerceAtLeast(200.dp)   // czat min. połowa okna przewijania, pod nim od razu szkic (wcześniej 75% wypychało szkic poza ekran)
             Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
                 Column(Modifier.fillMaxWidth().heightIn(min = chatMin).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (ui.messages.isEmpty() && !ui.busy) Text("Napisz, co dodajesz, np. „200 g serka wiejskiego Piątnica, 2 jajka”. Pominięte zostają tylko rozmowy i komentarze (z widocznym powodem).", style = MaterialTheme.typography.bodyMedium)
-                    ui.messages.forEach { m -> key(m.id) { MessageBubble(m) } }
+                    ui.messages.forEach { m -> key(m.id) { MessageBubble(m, if (gpt && !ui.busy) c::dictate else null) } }
                     ui.proposal?.let { ProposalCard(ui, c, scope) }
                     if (ui.busy) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -203,17 +287,17 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
                     }
                     ui.voiceReview?.let { VoiceReviewCard(it, c, scope) }
                     ui.evaluation?.missingAmount?.takeIf { it.isNotEmpty() }?.let { AmountCard(it, c, scope) }
-                    if (ui.missing.isNotEmpty()) MissingCard(ui, c, scope, navigate, onScanLine = { l -> c.scanForLine(l.index, l.name); cameraGate { scanning = true } })
+                    if (ui.missing.isNotEmpty()) MissingCard(ui, c, scope, navigate, onScanLine = { l -> cameraGate { c.scanForLine(l.index, l.name); scanning = true } }, onCheckOff = ::checkLineOnline)
                     ui.questions.forEach { q -> QuestionCard(q, c, scope, navigate, onScan = { cameraGate { scanning = true } }) }
                     ui.scanPrompt?.let { p -> ScanPromptCard(p, c, scope, navigate) }
                     RawResponseSection(ui, c)
                 }
-                Box(Modifier.onGloballyPositioned { draftTopPx = it.positionInParent().y.toInt() }) { DraftPanel(ui, c, scope, navigate, editingLine = pickLine, onChangeProduct = { l -> pickLine = l.index; pickName = l.name; pickQuery = ""; picker.open(l.name, "") }) }
+                Box(Modifier.onGloballyPositioned { draftTopPx = it.positionInParent().y.toInt() }) { DraftPanel(ui, c, scope, navigate, editingLine = pickLine, viewportKey = viewportPx, onChangeProduct = ::openLinePicker) }
             }
         }
 
         // ---------- wąski pasek podsumowania szkicu: stuknięcie przewija do szkicu ----------
-        ui.summaryBar?.let { bar ->
+        ui.summaryBar?.takeIf { pickLine < 0 }?.let { bar ->
             Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { scope.launch { scroll.animateScrollTo(draftTopPx) } }
             ) {
@@ -222,6 +306,7 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
                         bar.text(), style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                         color = if (bar.aiEstimates > 0 || bar.missing > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    TextButton(onClick = { scope.launch { c.requestNewDraft() } }, enabled = !ui.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("Nowy szkic") }
                     Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Przewiń do szkicu")
                 }
             }
@@ -251,19 +336,38 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
                 scope.launch { c.replaceProduct(idx, nm, line?.product != null, p) }
             },
             onClose = { picker.close(); pickLine = -1; pickQuery = "" },
-            onScan = { c.scanForLine(pickLine, pickName); cameraGate { scanning = true } },
+            onScan = { cameraGate { c.scanForLine(pickLine, pickName); scanning = true } },
             onPhotos = { navigate("products:photos:$pickName") },
             onNew = { navigate("products:newname:${pickQuery.ifBlank { pickName }}") }
         )
+        ui.confirmNewDraftItems?.let { n ->
+            AlertDialog(
+                onDismissRequest = { c.dismissNewDraft() }, title = { Text("Wyczyścić szkic?") },
+                text = { Text("Szkic ma $n ${if (n == 1) "pozycję" else if (n % 10 in 2..4 && n % 100 !in 12..14) "pozycje" else "pozycji"}. Po wyczyszczeniu przez 10 s będzie można to cofnąć.") },
+                confirmButton = { TextButton(onClick = { scope.launch { c.confirmNewDraft() } }) { Text("Wyczyść szkic") } },
+                dismissButton = { TextButton(onClick = { c.dismissNewDraft() }) { Text("Zostaw") } }
+            )
+        }
+        ui.undoDraftItems?.let { n ->
+            Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Szkic wyczyszczony ($n poz.).", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                    TextButton(onClick = { scope.launch { c.undoNewDraft() } }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cofnij") }
+                }
+            }
+        }
+        // wybór produktu: okno z szkicem nie może zapaść się do zera przy klawiaturze — panel trybu kuchennego i główne pole są wtedy ukryte (pasek wyboru ma własne pole)
+        if (pickLine < 0) KitchenSessionPanel(c)
         VoiceIndicator(voice)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (pickLine < 0 && gpt) KitchenInputActions(!ui.busy, askAi, toggleAi, c::dictate)
+        if (pickLine < 0) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f), enabled = !ui.busy, maxLines = 4,
-                placeholder = { Text("Napisz lub powiedz, co dodajesz…") }
+                placeholder = { Text(inputHint) }
             )
-            VoiceMicButton(voice, enabled = !ui.busy)
+            if (com.bioos.BuildConfig.BUILD_TYPE != "gpt") VoiceMicButton(voice, enabled = !ui.busy)
             IconButton(onClick = { cameraGate { scanning = true } }, enabled = !ui.busy, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.QrCodeScanner, contentDescription = "Skanuj kod kreskowy") }
-            IconButton(onClick = { val t = input.trim(); if (t.isNotEmpty()) { c.send(t); input = "" } }, enabled = !ui.busy && input.isNotBlank(), modifier = Modifier.size(48.dp)) {
+            IconButton(onClick = ::sendInput, enabled = !ui.busy && input.isNotBlank(), modifier = Modifier.size(48.dp)) {
                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Wyślij")
             }
         }
@@ -282,7 +386,7 @@ private const val AI_WARNING = "Wiadomości, które tu piszesz, oraz bieżąca l
     "Do dziennika nic nie trafia bez Twojego potwierdzenia."
 
 @Composable
-internal fun MessageBubble(m: ChatMessage) {
+internal fun MessageBubble(m: ChatMessage, onRepeatLookup: ((String) -> Unit)? = null) {
     if (m.role == ChatRole.USER) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer), modifier = Modifier.fillMaxWidth(0.85f)) {
@@ -294,7 +398,7 @@ internal fun MessageBubble(m: ChatMessage) {
     // odpowiedź asystenta = tekst modelu + raport z kodu (to drugie wyróżniamy, bo liczy je aplikacja)
     val i = m.text.indexOf(CODE_MARKER)
     val model = if (i >= 0) m.text.substring(0, i).trim() else m.text
-    val code = if (i >= 0) m.text.substring(i) else ""
+    val code = if (i >= 0) m.text.substring(i + CODE_MARKER.length).trim() else ""   // nagłówek „Z aplikacji (liczy kod, nie model)” jest w karcie — bez drugiego, zdublowanego
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (model.isNotBlank()) Card(Modifier.fillMaxWidth(0.92f)) { Text(model, Modifier.padding(10.dp), style = MaterialTheme.typography.bodyMedium) }
         if (code.isNotBlank()) Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer), modifier = Modifier.fillMaxWidth()) {
@@ -303,16 +407,37 @@ internal fun MessageBubble(m: ChatMessage) {
                 Text(code, style = MaterialTheme.typography.bodySmall)
             }
         }
+        if (onRepeatLookup != null) {
+            for (name in remember(m.detailsJson) { legacyUnparkedChoices(m) }) {
+                OutlinedButton(onClick = { onRepeatLookup(name) }) { Text("Wyszukaj ponownie „$name”") }
+            }
+        }
     }
 }
 
+/** Starsza wersja zapisała jedynie komunikat o częściowym dopasowaniu. Użytkownik może wznowić wyszukiwanie tej jednej pozycji. */
+internal fun legacyUnparkedChoices(message: ChatMessage): List<String> {
+    val saved = message.detailsJson ?: return emptyList()
+    val actions = runCatching { org.json.JSONObject(saved).optJSONArray("actions") }.getOrNull() ?: return emptyList()
+    return buildList {
+        for (i in 0 until actions.length()) {
+            val action = actions.optJSONObject(i) ?: continue
+            if (action.optString("tool") != "AddIngredient" || action.optString("status") != "Ambiguous") continue
+            val text = action.optString("message")
+            if (text.startsWith("W „") && text.contains("” rozpoznano: ") && text.contains("(nic nie zostało dodane)")) {
+                add(text.removePrefix("W „").substringBefore("” rozpoznano: "))
+            }
+        }
+    }.distinct()
+}
+
 /** Kandydat na karcie wyboru: nazwa, marka, kcal/100 g i źródło (własny, baza startowa, baza PL, internet). */
-private fun candidateLabel(p: com.bioos.domain.products.ProductData): String =
+internal fun candidateLabel(p: com.bioos.domain.products.ProductData): String =
     "${p.displayName} — ${fmt(p.nutrients.kcal)} kcal/100 g • ${com.bioos.domain.products.ProductSource.label(p.source)}" + (com.bioos.domain.products.UsdaSourceInfo.description(p)?.let { " ($it)" } ?: "") + com.bioos.domain.products.DataQuality.suffix(p)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun QuestionCard(q: Question, c: KitchenChatController, scope: kotlinx.coroutines.CoroutineScope, navigate: (String) -> Unit, onScan: () -> Unit) {
+internal fun QuestionCard(q: Question, c: KitchenChatController, scope: kotlinx.coroutines.CoroutineScope, navigate: (String) -> Unit, onScan: () -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(q.text, style = MaterialTheme.typography.bodyMedium)
@@ -320,8 +445,11 @@ private fun QuestionCard(q: Question, c: KitchenChatController, scope: kotlinx.c
                 is Question.Alternatives -> q.alternatives.forEach { p ->
                     OutlinedButton(onClick = { scope.launch { c.swapAlternative(q, p) } }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Zamień na: " + candidateLabel(p)) }
                 }
-                is Question.Choose -> q.candidates.forEach { p ->
-                    Button(onClick = { scope.launch { c.choose(q, p) } }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(candidateLabel(p)) }
+                is Question.Choose -> {
+                    q.candidates.forEach { p ->
+                        Button(onClick = { scope.launch { c.choose(q, p) } }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(candidateLabel(p)) }
+                    }
+                    OtherProductSearch(q) { text -> scope.launch { c.searchAnother(q, text) } }
                 }
                 is Question.ChooseOnline -> {
                     q.candidates.forEach { p ->
@@ -331,6 +459,7 @@ private fun QuestionCard(q: Question, c: KitchenChatController, scope: kotlinx.c
                         }
                     }
                     Text(q.attribution, style = MaterialTheme.typography.labelSmall)
+                    OtherProductSearch(q) { text -> scope.launch { c.searchAnother(q, text) } }
                 }
                 is Question.BrandOnly -> {
                     var name by remember(q) { mutableStateOf("") }
@@ -361,11 +490,21 @@ private fun QuestionCard(q: Question, c: KitchenChatController, scope: kotlinx.c
     }
 }
 
+/** Pole „Wpisz inny produkt / szukaj” na karcie wyboru: fraza idzie tym samym rozstrzygaczem co każde dodanie, bez cichego wyboru. */
+@Composable
+private fun OtherProductSearch(key: Any, onSearch: (String) -> Unit) {
+    var text by remember(key) { mutableStateOf("") }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text("Wpisz inny produkt / szukaj") }, singleLine = true, modifier = Modifier.weight(1f))
+        Button(onClick = { onSearch(text) }, enabled = text.isNotBlank(), modifier = Modifier.heightIn(min = 48.dp)) { Text("Szukaj") }
+    }
+}
+
 /** Jedna karta dla wszystkich brakujących produktów (zamiast osobnego komunikatu przy każdym): lista + akcje Szukaj w internecie / Skanuj / Dodaj ręcznie / Pomiń. */
 @Composable
-private fun MissingCard(
+internal fun MissingCard(
     ui: ChatUiState, c: KitchenChatController, scope: kotlinx.coroutines.CoroutineScope, navigate: (String) -> Unit,
-    onScanLine: (com.bioos.domain.kitchen.DraftLine) -> Unit
+    onScanLine: (com.bioos.domain.kitchen.DraftLine) -> Unit, onCheckOff: ((com.bioos.domain.kitchen.DraftLine) -> Unit)? = null
 ) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -380,7 +519,8 @@ private fun MissingCard(
             ui.missing.forEach { l ->
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("${l.index}. ${l.name} — ${fmt(l.grams)} g", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (onCheckOff != null) TextButton(onClick = { onCheckOff(l) }, enabled = !ui.busy) { Text("Sprawdź w Open Food Facts") }
                         TextButton(onClick = { onScanLine(l) }, enabled = !ui.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("Skanuj") }
                         TextButton(onClick = { navigate("products:photos:${l.name}") }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Ze zdjęć") }
                         TextButton(onClick = { navigate("products:newname:${l.name}") }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Dodaj ręcznie") }
@@ -404,7 +544,7 @@ private fun MissingCard(
 
 /** Wyniki wyszukiwania: lista tworzona kodem (marka, nazwa, kcal/100 g, źródło, „Dodaj”), z paginacją. */
 @Composable
-private fun SearchResultsCard(p: com.bioos.data.kitchen.SearchPanel, c: KitchenChatController, scope: kotlinx.coroutines.CoroutineScope) {
+internal fun SearchResultsCard(p: com.bioos.data.kitchen.SearchPanel, c: KitchenChatController, scope: kotlinx.coroutines.CoroutineScope) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(p.title, style = MaterialTheme.typography.titleSmall)
@@ -429,7 +569,7 @@ private fun SearchResultsCard(p: com.bioos.data.kitchen.SearchPanel, c: KitchenC
 }
 
 @Composable
-private fun ScanPromptCard(p: com.bioos.data.kitchen.ScanPrompt, c: KitchenChatController, scope: kotlinx.coroutines.CoroutineScope, navigate: (String) -> Unit) {
+internal fun ScanPromptCard(p: com.bioos.data.kitchen.ScanPrompt, c: KitchenChatController, scope: kotlinx.coroutines.CoroutineScope, navigate: (String) -> Unit) {
     var grams by remember(p) { mutableStateOf("") }
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -449,7 +589,7 @@ private fun ScanPromptCard(p: com.bioos.data.kitchen.ScanPrompt, c: KitchenChatC
 }
 
 @Composable
-private fun RawResponseSection(ui: ChatUiState, c: KitchenChatController) {
+internal fun RawResponseSection(ui: ChatUiState, c: KitchenChatController) {
     val clipboard = LocalClipboardManager.current
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -472,7 +612,7 @@ private fun RawResponseSection(ui: ChatUiState, c: KitchenChatController) {
 }
 
 @Composable
-private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx.coroutines.CoroutineScope, navigate: (String) -> Unit, editingLine: Int = -1, onChangeProduct: (com.bioos.domain.kitchen.DraftLine) -> Unit) {
+private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx.coroutines.CoroutineScope, navigate: (String) -> Unit, editingLine: Int = -1, viewportKey: Int = 0, onChangeProduct: (com.bioos.domain.kitchen.DraftLine) -> Unit) {
     Card(Modifier.fillMaxWidth().padding(8.dp)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -480,7 +620,7 @@ private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx
                 if (ui.evaluation?.lines?.isNotEmpty() == true) TextButton(onClick = { if (ui.showReview) c.closeReview() else c.openReview() }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(if (ui.pendingOpen > 0) "Koniec / podsumuj (${ui.pendingOpen})" else "Koniec / podsumuj")
                 }
-                TextButton(onClick = { scope.launch { c.newDraft() } }, enabled = !ui.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("Nowy szkic") }
+                TextButton(onClick = { scope.launch { c.requestNewDraft() } }, enabled = !ui.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("Nowy szkic") }
             }
             // tryb dopytywania: „na koniec” (domyślny) albo „na bieżąco”
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -497,22 +637,34 @@ private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx
                 onRestore = { item -> scope.launch { c.restorePending(item.id) } },
                 onRemove = { item -> scope.launch { c.removeIngredient(item.id) } },
                 onRemoveSkipped = { scope.launch { c.removeSkipped() } },
-                onClose = { c.closeReview() }
+                onClose = { c.closeReview() },
+                productOf = { item -> ui.evaluation?.lines?.firstOrNull { it.index == item.id }?.product }
             )
             val ev = ui.evaluation
             if (ev == null || ev.lines.isEmpty()) {
                 Text("Szkic jest pusty — napisz, co dodajesz.", style = MaterialTheme.typography.bodySmall)
             } else {
+                val fromSpeech = rememberSpeechLines(ev.lines)
                 ev.lines.forEach { l ->
                     // „Zmień produkt”: edytowana linia ma ramkę i etykietę, pozostałe są przygaszone
                     val editing = editingLine == l.index
+                    val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+                    LaunchedEffect(editing, viewportKey) { if (editing) { kotlinx.coroutines.delay(250); bring.bringIntoView() } }   // ponownie, gdy okno się zmieni (klawiatura, wyniki w pasku wyboru)   // edytowany wiersz zostaje widoczny mimo klawiatury i paska wyboru
                     Row(
-                        Modifier.then(if (editing) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium).padding(6.dp) else if (editingLine >= 0) Modifier.alpha(0.45f) else Modifier),
+                        Modifier.bringIntoViewRequester(bring).then(if (editing) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium).padding(6.dp) else if (editingLine >= 0) Modifier.alpha(0.45f) else Modifier),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
                             if (editing) Text("Edytujesz: ${l.product?.displayName ?: l.name}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                             Text("${l.index}. ${l.product?.displayName ?: l.name} — ${fmt(l.grams)} g", style = MaterialTheme.typography.bodyMedium)
+                            // wartości pozycji liczy KOD z bazy (nie model): kcal/B/T/W dla podanej ilości; bez ilości — bez wartości; szacunek AI z „!”
+                            if (l.needsAmount) Text("brak ilości — bez wartości", style = MaterialTheme.typography.labelMedium, color = androidx.compose.ui.graphics.Color(0xFFE0A800))
+                            else if (l.deviation != null) Text("! ${l.deviation.message} — poza sumą, dopóki nie potwierdzisz", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
+                            else if (l.product != null) {
+                                val f = l.grams / 100.0; val n = l.product.nutrients
+                                Text("${fmt(n.kcal * f)} kcal • B ${fmt(n.proteinG * f)} • T ${fmt(n.fatG * f)} • W ${fmt(n.carbsG * f)}" + (if (l.product.isUnconfirmedAiEstimate) " !" else ""), style = MaterialTheme.typography.labelLarge, color = if (l.product.isUnconfirmedAiEstimate) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                            }
+                            if (l.index in fromSpeech) Text("z mowy — do potwierdzenia", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
                             if (l.product != null) Text(com.bioos.domain.micro.MicroProfile.summary(l.product), style = MaterialTheme.typography.labelSmall, color = if (com.bioos.domain.micro.MicroProfile.aiCount(l.product) > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                             if (l.product != null) com.bioos.domain.products.UsdaSourceInfo.text(l.product)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             if (l.product?.pieceWeightAi == true) {
@@ -570,7 +722,7 @@ private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx
 
             // ---------- zapis ----------
             Text("Typ posiłku", style = MaterialTheme.typography.labelMedium)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 MealType.entries.forEach { t -> FilterChip(selected = ui.mealType == t, onClick = { c.setMealType(t) }, label = { Text(t.label) }) }
             }
             OutlinedTextField(
@@ -599,10 +751,11 @@ private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx
 
 @Composable
 private fun Totals(ev: DraftEvaluation) {
-    val calc = ev.calculation ?: return
+    val calc = ev.calculation ?: run { if (ev.deviating.isNotEmpty()) Text("Suma bez ${ev.deviating.size} ${com.bioos.domain.nutrition.HistoryView.plural(ev.deviating.size, "niepotwierdzonej pozycji", "niepotwierdzonych pozycji", "niepotwierdzonych pozycji")}: ${ev.deviating.joinToString { it.name }}.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error); return }
     val m = calc.totals.macros
     val per100 = calc.per100g.macros
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (ev.deviating.isNotEmpty()) Text("! bez ${ev.deviating.size} ${com.bioos.domain.nutrition.HistoryView.plural(ev.deviating.size, "niepotwierdzonej pozycji", "niepotwierdzonych pozycji", "niepotwierdzonych pozycji")}: ${ev.deviating.joinToString { it.name }}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
         Text(
             (if (ev.partial) "Razem (częściowo, bez nieznanych): " else "Razem: ") + "${fmt(m.kcal)} kcal • B ${fmt(m.proteinG)} g • T ${fmt(m.fatG)} g • W ${fmt(m.carbsG)} g",
             style = MaterialTheme.typography.bodyMedium

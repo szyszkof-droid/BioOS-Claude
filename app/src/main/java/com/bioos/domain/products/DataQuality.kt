@@ -20,6 +20,8 @@ data class QualityParams(
 object DataQuality {
     const val NOTE_ATWATER = "kcal nie zgadza się z makroskładnikami"
     const val NOTE_ATYPICAL = "wartość odbiega od typowej"
+    /** Rekord z pliku OFF v3 oznaczony `dq` (flaga błędu jakości w OFF) albo `inconsistent` (kJ/kcal/makro/zakres kategorii): widoczny, ale nigdy „pewny”. */
+    const val NOTE_OFF_FLAGGED = "dane niespójne w OFF"
 
     fun atwaterConsistent(n: Nutrients100, params: QualityParams = QualityParams()): Boolean {
         val calc = 4 * n.proteinG + 4 * n.carbsG + 9 * n.fatG

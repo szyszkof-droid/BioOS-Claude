@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.bioos.ui.ai
 
 import androidx.compose.foundation.clickable
@@ -47,7 +49,7 @@ fun ModelListEditor(
                 style = MaterialTheme.typography.bodySmall, color = Color.Gray
             )
         } else {
-            Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 models.forEach { m ->
                     InputChip(
                         selected = m == selected,

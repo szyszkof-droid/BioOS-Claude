@@ -40,6 +40,18 @@ object ReadinessMath {
         val from = DayKeys.plusDays(todayKey, -windowDays.toLong())
         val to = DayKeys.plusDays(todayKey, -1)
         val values = records.filter { inRange(it.dayKey, from, to) }.mapNotNull { it.restingBpm }.sorted()
+        return median(values, minDays)
+    }
+
+    /** Przy propozycji cardio uwzględniamy także zapisany pomiar z dzisiejszego poranka. */
+    fun cardioResting(records: List<MorningRecord>, todayKey: String, maximum: Int): Pair<Int, Int?> {
+        val first = DayKeys.plusDays(todayKey, 1L - BASELINE_WINDOW_DAYS)
+        val values = records.filter { inRange(it.dayKey, first, todayKey) && it.hrvSessionId != null }
+            .mapNotNull { it.restingBpm }.filter { it in 1 until maximum }.sorted()
+        return values.size to median(values, BASELINE_MIN_DAYS)
+    }
+
+    private fun median(values: List<Int>, minDays: Int): Int? {
         if (values.size < minDays) return null
         val mid = values.size / 2
         return if (values.size % 2 == 1) values[mid] else ((values[mid - 1] + values[mid]) / 2.0).let { Math.round(it).toInt() }

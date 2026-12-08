@@ -59,7 +59,7 @@ object DayDecider {
                 else -> "HRV ${n0(i.hrvMs)} ms to $pct% normy (${n0(i.hrvBaselineMs)} ms, średnia 7 dni) — poniżej ${(thresholdBelow(lv, p.hrvRatio) * 100).roundToInt()}%."
             }
         } else if (i.hrvMs != null) {
-            reasons += "HRV ${n0(i.hrvMs)} ms — zbieram normę (potrzebne min. ${ReadinessMath.BASELINE_MIN_DAYS} dni pomiarów), więc jeszcze jej nie oceniam."
+            reasons += "HRV ${n0(i.hrvMs)} ms. Do wyznaczenia normy potrzeba co najmniej ${ReadinessMath.BASELINE_MIN_DAYS} dni pomiarów."
         } else {
             reasons += "Brak porannego pomiaru HRV."
         }
@@ -79,7 +79,7 @@ object DayDecider {
         } ?: run { reasons += "Brak oceny gotowości." }
 
         if (levels.isEmpty()) {
-            return DayDecision(DayPlan.FULL, "Pełny plan (brak danych porannych)", reasons + "Bez danych nie zmieniam planu — zmierz HRV, wpisz sen i gotowość, żeby dostać decyzję.", 0, ratio)
+            return DayDecision(DayPlan.FULL, "Pełny plan (brak danych porannych)", reasons + "Plan pozostaje bez zmian do czasu uzupełnienia danych porannych.", 0, ratio)
         }
         val worst = levels.max()
         val strong = levels.count { it >= 2 }
