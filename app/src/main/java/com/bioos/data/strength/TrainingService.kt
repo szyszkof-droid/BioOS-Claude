@@ -143,7 +143,13 @@ class TrainingService(
             val result = PlanGenerator.generate(input)
             val plan = result.plan ?: return@withLock GenerateOutcome.Failed(result.notes.firstOrNull() ?: "Nie udało się wygenerować planu.")
             try {
-                source.inTransaction { replacePlan(plan, clock(), PlanGenerator.signature(input)) }
+                val now = clock()
+                source.inTransaction { replacePlan(plan, now, PlanGenerator.signature(input)) }
+                if (source.getBlock() != null && source.setRecordsSince(0L).isEmpty()) {
+                    val ev = Mesocycle.evaluate(DayKeys.of(now), null, false, profile.experience)
+                    source.saveBlock(ev.block)
+                    _week.value = ev.week
+                }
             } catch (e: Exception) {
                 BioLog.e("Zapis planu nie powiódł się", e)
                 return@withLock GenerateOutcome.Failed("Błąd zapisu planu: ${e.message ?: e::class.java.simpleName}")
@@ -205,6 +211,14 @@ class TrainingService(
         }
     }
 
+    /** Odświeża stan w pamięci po zresetowaniu historii trenera w bazie. */
+    suspend fun resetTrainerState() = withContext(NonCancellable) {
+        mutex.withLock {
+            _week.value = null
+            reloadPlan()
+        }
+    }
+
     /** Trening dnia: serie z objętości tygodnia, ciężar i powtórzenia z double progression, uzasadnienie dla każdego ćwiczenia. */
     suspend fun workoutFor(dayIndex: Int, excludeSessionId: Long? = null): List<PlannedExercise> {
         val stored = (_plan.value as? PlanState.Ready)?.stored ?: return emptyList()
@@ -230,10 +244,12 @@ class TrainingService(
         val history = SessionGrouper.group(source.setRecordsFor(ref).filter { it.sessionId != excludeSessionId })
         val exercise = ref.exercise
         val deload = week?.isDeload == true
+        val small = profile?.let { com.bioos.domain.profile.SexParams.smallStepsEnabled(it) } ?: false
         return if (exercise != null) {
-            com.bioos.domain.strength.DoubleProgression.next(exercise, history, profile?.weightKg ?: 80f, deload, profile?.let { com.bioos.domain.profile.SexParams.smallStepsEnabled(it) } ?: false)
+            com.bioos.domain.strength.DoubleProgression.next(exercise, history, profile?.weightKg ?: 80f, deload, small)
         } else {
-            com.bioos.domain.strength.DoubleProgression.next(com.bioos.domain.strength.ProgressionSpec.CUSTOM, history, deload)
+            val step = if (small) com.bioos.domain.profile.SexParams.SMALL_STEP_KG else com.bioos.domain.strength.ProgressionSpec.CUSTOM.loadStepKg
+            com.bioos.domain.strength.DoubleProgression.next(com.bioos.domain.strength.ProgressionSpec.CUSTOM.copy(loadStepKg = step), history, deload)
         }
     }
 }

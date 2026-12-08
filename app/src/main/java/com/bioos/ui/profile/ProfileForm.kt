@@ -177,6 +177,14 @@ internal fun ProfileFields(
                     label = { Text("Kontuzje / ograniczenia (opcjonalnie)") }, isError = err(ProfileField.INJURIES) != null,
                     modifier = Modifier.fillMaxWidth()
                 )
+                if (draft.injuries.isNotBlank()) {
+                    com.bioos.ui.newui.BioButton(
+                        "Wyczyść ograniczenia (${draft.injuries.trim()})",
+                        { onChange(draft.copy(injuries = "")) },
+                        Modifier.fillMaxWidth(),
+                        kind = com.bioos.ui.newui.BioButtonKind.OUTLINED
+                    )
+                }
                 FieldError(ProfileField.INJURIES)
             }
             ProfilePart.HEART_RATE -> {

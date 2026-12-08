@@ -68,7 +68,11 @@ internal fun SettingsHome(
     }
     BioSectionLabel("Biometria i trening")
     BioCard {
-        SettingsRow(Icons.Outlined.PersonOutline, SettingsPage.PROFILE.title, "Dni treningowe: ${profile.trainingDays} · ${profile.equipment.label}") { onOpen(SettingsPage.PROFILE) }
+        val eqDetail = buildString {
+            append("Dni treningowe: ${profile.trainingDays} · ${profile.equipment.label}")
+            profile.injuries.trim().takeIf { it.isNotEmpty() }?.let { append(" · ograniczenia: $it") }
+        }
+        SettingsRow(Icons.Outlined.PersonOutline, SettingsPage.PROFILE.title, eqDetail) { onOpen(SettingsPage.PROFILE) }
         SettingsRow(Icons.Outlined.FavoriteBorder, SettingsPage.HEART.title, "Tętno spoczynkowe, strefa 2 i korekta kalorii") { onOpen(SettingsPage.HEART) }
         SettingsRow(Icons.Outlined.Straighten, "Pomiary ciała", "Obwody, waga i fotografie") { onRoute(AppRoute.BODY) }
         SettingsRow(Icons.Outlined.FitnessCenter, "Plan treningowy", "Sesje i progresja") { onRoute(AppRoute.STRENGTH) }
@@ -90,7 +94,7 @@ internal fun SettingsHome(
         SettingsRow(Icons.Outlined.Psychology, SettingsPage.MODELS.title, "Dostawcy, klucze i zakres wysyłanych danych") { onOpen(SettingsPage.MODELS) }
         SettingsRow(Icons.Outlined.Notifications, SettingsPage.REMINDERS.title, "Poranek i niedzielny check-in") { onOpen(SettingsPage.REMINDERS) }
         SettingsRow(Icons.Outlined.Backup, SettingsPage.BACKUP.title, "Katalog produktów · eksport danych do CSV") { onOpen(SettingsPage.BACKUP) }
-        SettingsRow(Icons.Outlined.Settings, SettingsPage.APP.title, "Nowy interfejs, wersja i licencje") { onOpen(SettingsPage.APP) }
+        SettingsRow(Icons.Outlined.Settings, SettingsPage.APP.title, "Reset historii trenera, wersja i licencje") { onOpen(SettingsPage.APP) }
     }
 }
 

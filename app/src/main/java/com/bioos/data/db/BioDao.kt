@@ -530,4 +530,58 @@ interface BioDao {
 
     @Query("SELECT * FROM goal_result WHERE dayKey >= :fromDayKey AND dayKey < :toDayKeyExclusive ORDER BY dayKey, goalType")
     suspend fun goalResultsBetween(fromDayKey: String, toDayKeyExclusive: String): List<GoalResultEntity>
+
+    // ---------- Reset historii trenera (zachowuje profil, wagę, obwody, produkty, dania, przepisy i dziennik diety) ----------
+    @Query("DELETE FROM strength_sets")
+    suspend fun clearAllStrengthSets()
+
+    @Query("DELETE FROM telemetry_points")
+    suspend fun clearAllTelemetryPoints()
+
+    @Query("DELETE FROM workout_sessions")
+    suspend fun clearAllWorkoutSessions()
+
+    @Query("DELETE FROM training_block")
+    suspend fun clearTrainingBlock()
+
+    @Query("DELETE FROM volume_adjustment")
+    suspend fun clearAllVolumeAdjustments()
+
+    @Query("DELETE FROM checkin_report")
+    suspend fun clearAllCheckInReports()
+
+    @Query("DELETE FROM hrv_session")
+    suspend fun clearAllHrvSessions()
+
+    @Query("DELETE FROM morning_readiness")
+    suspend fun clearAllMorningReadiness()
+
+    @Query("DELETE FROM calorie_target_state")
+    suspend fun clearCalorieTargetState()
+
+    @Query("DELETE FROM daily_goal_snapshot")
+    suspend fun clearGoalSnapshots()
+
+    @Query("DELETE FROM goal_result")
+    suspend fun clearGoalResults()
+
+    @Query("DELETE FROM day_status")
+    suspend fun clearAllDayStatus()
+
+    @Transaction
+    suspend fun resetTrainerHistory() {
+        clearAllStrengthSets()
+        clearAllTelemetryPoints()
+        clearAllWorkoutSessions()
+        deleteTrainingPlan()
+        clearTrainingBlock()
+        clearAllVolumeAdjustments()
+        clearAllCheckInReports()
+        clearAllHrvSessions()
+        clearAllMorningReadiness()
+        clearCalorieTargetState()
+        clearGoalSnapshots()
+        clearGoalResults()
+        clearAllDayStatus()
+    }
 }

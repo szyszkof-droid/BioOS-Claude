@@ -221,7 +221,12 @@ class CardioGpsModule : BioModule {
                     changing = true
                     try {
                         GpsForegroundService.stop(context)
-                        dao.finishSession(sid, System.currentTimeMillis(), totalDistanceMeters)
+                        val dbPoints = dao.getTelemetryForSession(sid).asReversed().mapNotNull {
+                            val la = it.latitude; val lo = it.longitude
+                            if (la != null && lo != null) GeoPoint(la, lo) else null
+                        }
+                        val finalDistance = maxOf(totalDistanceMeters, TraceDistance.meters(dbPoints))
+                        dao.finishSession(sid, System.currentTimeMillis(), finalDistance)
                         session = null
                     } finally { changing = false }
                 }

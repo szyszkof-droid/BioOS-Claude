@@ -33,7 +33,7 @@ class CyclePrivacyTest {
         val allowed = setOf(
             "CycleEngine.kt", "CycleExplainer.kt", "CycleAvailability.kt", "CycleReminderPlanner.kt", "CycleSignals.kt", "CycleAdjust.kt", "CycleRepository.kt", "CycleReminder.kt", "CycleSection.kt",
             "CorrectionModels.kt", "WeeklyCorrection.kt", "CheckInService.kt", "BioOsApp.kt", "MainActivity.kt", "BodyEvalModule.kt", "CheckInModule.kt",
-            "BioEntities.kt", "BioDao.kt", "BioDatabase.kt", "Migrations.kt", "MigrationSql.kt", "DbBackup.kt", "CalorieTargetService.kt", "AdaptiveCalories.kt", "CheckInReminder.kt"
+            "BioEntities.kt", "BioDao.kt", "BioDatabase.kt", "Migrations.kt", "MigrationSql.kt", "DbBackup.kt", "DatabaseSnapshot.kt", "CalorieTargetService.kt", "AdaptiveCalories.kt", "CheckInReminder.kt"
         )
         val users = root.walkTopDown().filter { it.isFile && it.extension == "kt" && cycleWord.containsMatchIn(it.readText()) }.map { it.name }.toSet()
         assertTrue("Nieoczekiwane pliki z odwołaniami do cyklu: ${users - allowed}", (users - allowed).isEmpty())

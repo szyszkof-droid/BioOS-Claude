@@ -172,8 +172,43 @@ class BioOsApp : Application() {
         com.bioos.data.dishes.RecipeImportService(com.bioos.data.kitchen.ProviderKitchenLlm(aiBridge, configRepository), strictMatcher)
     }
     /** Katalog produktów (ta sama drabina co czat Kuchni i import): wspólny pasek wyboru produktu wyszukuje i zapisuje przez niego. */
-    /** Flaga „Nowy interfejs” (Ustawienia → Eksperymentalne), domyślnie wyłączona. */
-    val newUi: com.bioos.ui.newui.NewUiFlag by lazy { com.bioos.ui.newui.NewUiFlag(this, initial = BuildConfig.BUILD_TYPE == "gpt") }
+    /** Nowy interfejs jest jedynym aktywnym interfejsem aplikacji (przełącznik do starego widoku został wycofany). */
+    val newUi: com.bioos.ui.newui.NewUiFlag by lazy { com.bioos.ui.newui.NewUiFlag(this, initial = true).also { it.set(true) } }
+
+    /**
+     * Resetuje wyłącznie wskazówki i historię trenera (sesje siłowe i cardio, wygenerowany plan, blok treningowy, korekty objętości,
+     * raporty check-in, poranne HRV/gotowość, stan adaptacyjnego celu kcal oraz testowe ćwiczenia własne), pozostawiając
+     * bieżący profil, płeć, wiek, wagę, pomiary ciała, zdjęcia, produkty, dania, przepisy i dziennik żywieniowy.
+     */
+    suspend fun resetTrainerHistory(clearInjuries: Boolean = true): String = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        database.bioDao().resetTrainerHistory()
+        val currentProfile = (profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile
+        if (clearInjuries && currentProfile != null && currentProfile.injuries.isNotBlank()) {
+            profileRepository.save(currentProfile.copy(injuries = ""))
+        }
+        val freshProfile = (profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile ?: currentProfile
+        // Usuń pozostałości testowych ćwiczeń własnych (np. „Testowe wyciskanieR”)
+        configRepository.customExercises.value
+            .filter { it.name.trim().startsWith("Testowe", ignoreCase = true) }
+            .forEach { configRepository.customExerciseLibrary.delete(it.id) }
+        val cfg = configRepository.config.value
+        val z2 = freshProfile?.let { p ->
+            com.bioos.domain.cardio.HeartRateZones.zone2Karvonen(p.effectiveMaxHr(cfg.hrMaxFormula), cfg.restingBpm)
+        }
+        configRepository.updateConfig(
+            cfg.copy(
+                calorieAdjustmentKcal = null,
+                zone2MinBpm = z2?.first ?: cfg.zone2MinBpm,
+                zone2MaxBpm = z2?.last ?: cfg.zone2MaxBpm
+            )
+        )
+        morningDraft.clear()
+        trainingService.resetTrainerState()
+        readinessRepository.refresh()
+        checkInService.resetTrainerState()
+        calorieTargets.refresh()
+        "Zresetowano historię trenera. Twoje dane profilu, waga, pomiary ciała oraz baza produktów i dań zostały zachowane."
+    }
     /** Wspólny szkic poranka (karta na Dziś + pełny ekran „Dziś: check-in poranny”, 2g1). */
     val morningDraft = com.bioos.ui.newui.MorningDraft()
     /** Trasa z intentu (np. stuknięcie przypomnienia porannego → `today:checkin`), do odebrania przez [com.bioos.MainActivity] i ekran główny; ustawiana też przy starcie z zabitej aplikacji. */

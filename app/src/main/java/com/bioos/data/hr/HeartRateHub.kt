@@ -54,12 +54,14 @@ class HeartRateHub(
         while (window.size > WINDOW_SIZE) window.removeFirst()
         val rr = window.toList()
         val a = RrFilter.analyze(rr, filter)
-        // artefakty wśród właśnie dodanych uderzeń (ogon okna)
+        // artefakty w bieżącym oknie 60 uderzeń (nie licznik narastający od startu aplikacji, który blokowałby LiveCoach.advice)
+        val windowArtifacts = a.valid.count { !it }
         val newTail = a.valid.takeLast(added.size)
         val newArtifacts = newTail.count { !it }
         if (newArtifacts > 0) {
-            artifactsTotal += newArtifacts
             rhythmNote = "Wykryto artefakt R-R (skok > ${(filter.maxJump * 100).toInt()}% lub poza zakresem) — możliwy ruch pasa lub pobudzenie dodatkowe; pominięty w HRV"
+        } else if (windowArtifacts == 0) {
+            rhythmNote = "Rytm stabilny"
         }
         val rmssd = if (Hrv.validPairs(a.valid) >= MIN_PAIRS_FOR_LIVE) Hrv.rmssd(rr, a.valid) else null
         bus.updateHeartRate(
@@ -67,7 +69,7 @@ class HeartRateHub(
                 bpm = if (p.bpm > 0) p.bpm else null,
                 rmssdMs = rmssd,
                 rrCountInWindow = rr.size,
-                rhythmJumpsCount = artifactsTotal,
+                rhythmJumpsCount = windowArtifacts,
                 latestRhythmNote = rhythmNote,
                 lastPacketTimestampMs = p.timestampMs,
                 status = if (p.bpm > 0) SensorStatus.LIVE else SensorStatus.CONNECTED_NO_DATA,
@@ -84,7 +86,8 @@ class HeartRateHub(
             SensorStatus.LIVE, SensorStatus.STALE -> {} // te dwa stany wyznaczają pakiety i czas, nie łącze
             else -> {
                 window.clear()
-                bus.updateHeartRate(prev.copy(status = l.status, statusNote = l.note))
+                rhythmNote = "Rytm stabilny"
+                bus.updateHeartRate(prev.copy(status = l.status, statusNote = l.note, rrCountInWindow = 0, rhythmJumpsCount = 0, latestRhythmNote = rhythmNote))
             }
         }
     }

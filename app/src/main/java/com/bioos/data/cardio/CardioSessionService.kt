@@ -12,7 +12,14 @@ import kotlinx.coroutines.flow.map
  */
 class CardioSessionService(private val dao: BioDao) {
     fun observeRecent(limit: Int = 20): Flow<List<CardioSessionRow>> =
-        dao.observeSessionsByType(SessionType.CARDIO_GPS, limit).map { list -> list.map { CardioSessionRow(it.id, it.startedAtMs, it.endedAtMs, it.totalDistanceMeters) } }
+        dao.observeSessionsByType(SessionType.CARDIO_GPS, limit).map { list ->
+            list.map { session ->
+                val pts = dao.getTelemetryForSession(session.id)
+                val bpms = pts.mapNotNull { it.bpm?.takeIf { b -> b > 0 } }
+                val avgBpm = if (bpms.isNotEmpty()) Math.round(bpms.average()).toInt() else null
+                CardioSessionRow(session.id, session.startedAtMs, session.endedAtMs, session.totalDistanceMeters, avgBpm = avgBpm)
+            }
+        }
 
     /** true = usunięto sesję (i jej ślad); false = sesja trwa, nie jest sesją cardio albo już jej nie ma. */
     suspend fun delete(sessionId: Long): Boolean = dao.deleteFinishedCardioSession(sessionId) > 0

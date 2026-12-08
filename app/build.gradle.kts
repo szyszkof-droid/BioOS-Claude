@@ -131,6 +131,7 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
 }
 // Testy interfejsu (Compose) potrzebują aktywności z `ui-test-manifest` (tylko wariant debug): w wariancie release ich nie uruchamiamy
-tasks.configureEach {
-    if (name == "testReleaseUnitTest") (this as Test).exclude("**/com/bioos/ui/*Tests.class")
+tasks.withType<Test>().configureEach {
+    maxHeapSize = "3g"
+    if (name == "testReleaseUnitTest") exclude("**/com/bioos/ui/*Tests.class")
 }

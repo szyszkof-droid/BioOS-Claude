@@ -21,9 +21,19 @@ class GpsTrackerManager(
     private val fusedClient = LocationServices.getFusedLocationProviderClient(context)
     private var tracking = false
 
+    private var lastValidLoc: android.location.Location? = null
+
     private val locationCallback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
             val loc = result.lastLocation ?: return
+            if (loc.hasAccuracy() && loc.accuracy > 35f) return
+            val prev = lastValidLoc
+            if (prev != null) {
+                val dist = prev.distanceTo(loc)
+                val minMove = if (loc.hasAccuracy()) maxOf(2.5f, loc.accuracy * 0.3f) else 2.5f
+                if (dist < minMove) return
+            }
+            lastValidLoc = loc
             bus.updateGps(
                 GpsSnapshot(
                     active = true,

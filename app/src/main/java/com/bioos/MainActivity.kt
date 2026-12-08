@@ -157,6 +157,7 @@ fun BioOsMainApp(app: BioOsApp) {
     val nav = rememberSaveable(saver = com.bioos.ui.nav.RouteState.saver(gpsActive)) {
         com.bioos.ui.nav.RouteState(gpsActive = gpsActive)
     }
+    androidx.activity.compose.BackHandler(enabled = nav.current != AppRoute.TODAY) { nav.back() }
     val newUi = com.bioos.ui.newui.rememberNewUi(app.newUi)
     var goalDraft by rememberSaveable(nav.current) { mutableStateOf<com.bioos.data.goals.Macrocycle?>(null) }
     val goalWizardOpen = newUi && nav.current == AppRoute.GOALS && goalDraft != null
@@ -529,9 +530,22 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository,
             val outcome = saveProfileAction.run(profileDraft, previous = profile)
             when (outcome) {
                 is SaveProfileAction.Outcome.Saved -> {
-                    if (profile.hrMaxBpm != outcome.profile.hrMaxBpm) {
-                        val latest = configRepo.config.value
-                        if (latest.hrMaxFormula != null) configRepo.updateConfig(latest.copy(hrMaxFormula = null))
+                    val latest = configRepo.config.value
+                    val clearFormula = profile.hrMaxBpm != outcome.profile.hrMaxBpm && latest.hrMaxFormula != null
+                    val effFormula = if (clearFormula) null else latest.hrMaxFormula
+                    val uncalibratedZ2 = latest.zone2MinBpm == 110 && latest.zone2MaxBpm == 128
+                    if (clearFormula || uncalibratedZ2) {
+                        val z2 = com.bioos.domain.cardio.HeartRateZones.zone2Karvonen(
+                            outcome.profile.effectiveMaxHr(effFormula),
+                            latest.restingBpm
+                        )
+                        configRepo.updateConfig(
+                            latest.copy(
+                                hrMaxFormula = effFormula,
+                                zone2MinBpm = if (uncalibratedZ2) z2.first else latest.zone2MinBpm,
+                                zone2MaxBpm = if (uncalibratedZ2) z2.last else latest.zone2MaxBpm
+                            )
+                        )
                     }
                     profileErrors = emptyList()
                     profileMessage = ProfileSaveMessage("Profil zapisany, cele przeliczone.", isError = false)
@@ -956,7 +970,7 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository,
         if (page == SettingsPage.BACKUP) com.bioos.ui.products.SettingsBackupSection()
 
         if (page == SettingsPage.APP && newUi != null) {
-            com.bioos.ui.newui.AppInterfaceSettings(newUi)
+            com.bioos.ui.newui.AppInterfaceSettings(newUi, currentInjuries = profile.injuries)
         } else if (page == null) {
             if (newUi != null) {
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))

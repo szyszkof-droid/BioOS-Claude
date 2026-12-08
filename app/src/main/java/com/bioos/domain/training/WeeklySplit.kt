@@ -73,10 +73,11 @@ object WeeklySplitCalculator {
         if (p.total == 0) return null
         val days = trainingDays
 
-        // 1) Siła: udział proporcjonalny do priorytetów, min. 2 dni; gdy są interwały, zostaje dzień na nie.
+        // 1) Siła: udział proporcjonalny do priorytetów, min. 2 dni (lub min. 3 dni przy ≥ 4 dniach, gdy siła ma najwyższy priorytet); gdy są interwały, zostaje dzień na nie.
         var strength = 0
         if (p.strength > 0) {
-            strength = Math.round(days.toDouble() * p.strength / p.total).toInt().coerceAtLeast(STRENGTH_MIN_DAYS)
+            val minDays = if (days >= 4 && p.strength > p.zone2 && p.strength >= p.intervals) 3 else STRENGTH_MIN_DAYS
+            strength = Math.round(days.toDouble() * p.strength / p.total).toInt().coerceAtLeast(minDays)
             val cap = if (p.intervals > 0) days - 1 else days
             strength = strength.coerceAtMost(maxOf(cap, 1))
         }

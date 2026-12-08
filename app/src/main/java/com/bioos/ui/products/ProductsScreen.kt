@@ -588,15 +588,27 @@ internal fun ProductEditorScreen(vm: ProductsViewModel, ed: com.bioos.data.produ
         ed.warnings.forEach { Text("⚠ $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary) }
         ed.errors.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
 
+        if (ed.nameOnly) {
+            Text(
+                "Zmiana samej nazwy zachowuje status szacunku AI (bez oznaczania liczb jako sprawdzonych z opakowaniem). Aby potwierdzić makroskładniki, zaznacz pole poniżej.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = ed.confirmed, onCheckedChange = vm::setConfirmed)
             Text(if (f.portionBased) "Wartości na porcję sprawdzone z opakowaniem" else "Liczby sprawdzone z opakowaniem (wartości na 100 g)", modifier = Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = vm::save, enabled = ed.confirmed) { Text("Zapisz produkt") }
+            Button(
+                onClick = { if (ed.nameOnly && !ed.confirmed) vm.saveName() else vm.save() },
+                enabled = ed.confirmed || (ed.nameOnly && f.name.trim().length >= 2)
+            ) {
+                Text(if (ed.nameOnly && !ed.confirmed) "Zapisz nazwę (pozostaw jako szacunek)" else "Zapisz produkt")
+            }
             OutlinedButton(onClick = vm::closeEditor) { Text("Anuluj") }
         }
-        if (!ed.confirmed) Text(if (f.portionBased) "Zapis wymaga potwierdzenia, że wartości na porcję zgadzają się z opakowaniem (nie na 100 g)." else "Zapis jest zablokowany, dopóki nie potwierdzisz liczb.", style = MaterialTheme.typography.bodySmall)
+        if (!ed.confirmed && !ed.nameOnly) Text(if (f.portionBased) "Zapis wymaga potwierdzenia, że wartości na porcję zgadzają się z opakowaniem (nie na 100 g)." else "Zapis jest zablokowany, dopóki nie potwierdzisz liczb.", style = MaterialTheme.typography.bodySmall)
     }
 }
 

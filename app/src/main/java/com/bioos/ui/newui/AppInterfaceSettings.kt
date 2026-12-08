@@ -27,13 +27,52 @@ private enum class BundledNotice(val title: String, val asset: String) {
 }
 
 @Composable
-internal fun AppInterfaceSettings(flag: NewUiFlag, info: BuildInfo = BuildInfo.current()) {
+internal fun AppInterfaceSettings(
+    flag: NewUiFlag,
+    info: BuildInfo = BuildInfo.current(),
+    currentInjuries: String = "",
+    onResetTrainer: (suspend (Boolean) -> String)? = null
+) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var copied by remember { mutableStateOf(false) }
     var selected by rememberSaveable { mutableStateOf<BundledNotice?>(null) }
+    var confirmReset by rememberSaveable { mutableStateOf(false) }
+    var clearInjuries by rememberSaveable(currentInjuries) { mutableStateOf(currentInjuries.isNotBlank()) }
+    var resetting by remember { mutableStateOf(false) }
+    var resetMessage by rememberSaveable { mutableStateOf<String?>(null) }
+
     BioCard {
-        BioSectionLabel("Wygląd")
-        InterfaceToggle(flag)
+        BioSectionLabel("Stan trenera")
+        Text("Resetuj historię trenera (zacznij od nowa)", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Usuwa wyłącznie historyczne wskazówki dla trenera (zapisane sesje i serie, aktualny plan i blok siłowy, korekty objętości, raporty check-in, poranne pomiary HRV/gotowości oraz testowe ćwiczenia). " +
+                "Twój profil (płeć, wiek, wzrost), bieżąca waga, pomiary obwodów, produkty, dania, przepisy i dziennik diety pozostają bez zmian.",
+            style = MaterialTheme.typography.bodySmall,
+            color = BioTokens.TextSecondary
+        )
+        if (currentInjuries.isNotBlank()) {
+            Text(
+                "! W profilu są wpisane ograniczenia stawów: „$currentInjuries”. Przy resecie możesz je od razu wyzerować.",
+                style = MaterialTheme.typography.bodySmall,
+                color = BioTokens.Warn
+            )
+        }
+        BioButton(
+            if (resetting) "Resetowanie…" else "Resetuj historię trenera",
+            { confirmReset = true },
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+            kind = BioButtonKind.OUTLINED,
+            enabled = !resetting
+        )
+        resetMessage?.let { msg ->
+            Text(
+                msg,
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite }.padding(top = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = BioTokens.Accent
+            )
+        }
     }
     BioCard {
         BioSectionLabel("Zainstalowana wersja")
@@ -58,10 +97,51 @@ internal fun AppInterfaceSettings(flag: NewUiFlag, info: BuildInfo = BuildInfo.c
             BioButton(notice.title, { selected = notice }, Modifier.fillMaxWidth(), kind = BioButtonKind.OUTLINED)
         }
     }
-    SettingsDisclosure("Testy rozpoznawania", "Odczyt etykiet na telefonie i import przepisów przez AI") {
-        LabelEvalSection()
-        HorizontalDivider(color = BioTokens.Outline)
-        RecipeEvalSection()
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { if (!resetting) confirmReset = false },
+            title = { Text("Zresetować historię trenera?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Trener zacznie od czystego konta na Twoich aktualnych danych profilu, wagi i pomiarów. " +
+                            "Usunięte zostaną wyłącznie dawne sesje treningowe, wygenerowany plan, blok siłowy, raporty tygodniowe i historia porannej gotowości."
+                    )
+                    if (currentInjuries.isNotBlank()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = clearInjuries, onCheckedChange = { clearInjuries = it })
+                            Text("Wyczyść wpisane ograniczenia stawów („$currentInjuries”)", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmReset = false }, enabled = !resetting) { Text("Anuluj") }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !resetting,
+                    onClick = {
+                        val action = onResetTrainer ?: (context.applicationContext as? com.bioos.BioOsApp)?.let { app ->
+                            suspend { clear: Boolean -> app.resetTrainerHistory(clear) }
+                        }
+                        if (action != null) {
+                            resetting = true
+                            scope.launch {
+                                try {
+                                    resetMessage = action(clearInjuries)
+                                } finally {
+                                    resetting = false
+                                    confirmReset = false
+                                }
+                            }
+                        } else {
+                            confirmReset = false
+                        }
+                    }
+                ) { Text("Resetuj historię") }
+            }
+        )
     }
     selected?.let { notice ->
         val body by produceState<String?>(null, notice) {

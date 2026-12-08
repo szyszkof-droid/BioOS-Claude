@@ -219,6 +219,10 @@ class CheckInService(
         }
     }
 
+    suspend fun resetTrainerState() = withContext(NonCancellable) {
+        mutex.withLock { reload() }
+    }
+
     companion object {
         private const val DAY_MS = 24L * 3600 * 1000
     }

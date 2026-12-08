@@ -85,9 +85,9 @@ class MeasureAndIgnoredTest {
         assertEquals("Pieprz czarny mielony", e.drafts.draft.ingredients.single().name)
         val e2 = env()
         val r2 = e2.executor.execute(ToolCall.AddIngredient("2 łyżki pieprzu", Quantity()))
-        // produkt bez gęstości i bez wagi łyżki w danych: nic nie jest zgadywane — składnik w szkicu „do uzupełnienia” z konkretnym pytaniem
-        assertTrue(r2.message, r2 is ToolResult.NeedAmount && "podaj gramy" in r2.message)
-        assertEquals(0.0, e2.drafts.draft.ingredients.single().grams, 0.0)
+        // pieprz czarny mielony ma wagę łyżki w tablicy referencyjnej (6,9 g/łyżkę → 13,8 g z oznaczeniem „!”)
+        assertTrue(r2.message, (r2 is ToolResult.Ok && "!" in r2.message) || (r2 is ToolResult.NeedAmount && "podaj gramy" in r2.message))
+        assertEquals(13.8, e2.drafts.draft.ingredients.single().grams, 1e-6)
     }
 
     // ---------- „zignorowane” ----------

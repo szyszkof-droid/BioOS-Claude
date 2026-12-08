@@ -35,7 +35,10 @@ private fun ProfilePart.summary(draft: ProfileDraft): String = when (this) {
     ProfilePart.BODY -> listOfNotNull(draft.sex?.label, ProfileDraft.parseDecimal(draft.weight)?.let(PolishNumbers::kg)).joinToString(" · ")
     ProfilePart.GOAL -> listOfNotNull(draft.goal?.label, ProfileDraft.parseDecimal(draft.targetWeight)?.let(PolishNumbers::kg)).joinToString(" · ")
     ProfilePart.TRAINING -> listOfNotNull(draft.experience?.label, draft.trainingDays?.let { "Dni w tygodniu: $it" }).joinToString(" · ")
-    ProfilePart.EQUIPMENT -> draft.equipment?.label.orEmpty()
+    ProfilePart.EQUIPMENT -> listOfNotNull(
+        draft.equipment?.label,
+        draft.injuries.trim().takeIf { it.isNotEmpty() }?.let { "Ograniczenia: $it" }
+    ).joinToString(" · ")
     ProfilePart.HEART_RATE -> if (draft.hrMax.isBlank()) "! Wzór z wieku" else "${draft.hrMax} bpm · wpis własny"
     ProfilePart.DIET -> listOfNotNull(draft.diet?.label, "Bez laktozy".takeIf { draft.lactoseFree }).joinToString(" · ")
     ProfilePart.SAFETY -> if (draft.safetyAck) "Potwierdzono" else "Wymaga potwierdzenia"
@@ -66,6 +69,10 @@ internal fun NewProfileSettings(
                     Text("Cel: ${profile.goal.label} · ${profile.heightCm} cm", style = MaterialTheme.typography.bodyMedium)
                     Text(profile.equipment.label + " · dni treningowe: ${profile.trainingDays}", color = BioTokens.TextSecondary,
                         style = MaterialTheme.typography.bodySmall)
+                    profile.injuries.trim().takeIf { it.isNotEmpty() }?.let { inj ->
+                        Text("! Aktywne ograniczenia w generatorze planu: $inj", color = BioTokens.Warn,
+                            style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
             items(ProfilePart.entries, key = { it.name }) { part ->

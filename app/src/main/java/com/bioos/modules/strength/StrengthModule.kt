@@ -195,8 +195,10 @@ class StrengthModule : BioModule {
             sessionChecked = true
         }
 
-        // blok treningowy (tydzień narastania / deload, w tym automatyczny przy objawach przemęczenia)
-        LaunchedEffect(profile.experience, profile.priorities, planState, reloadTick) { training.refreshBlock() }
+        // blok treningowy (tydzień narastania / deload, w tym automatyczny przy objawach przemęczenia) — rusza dopiero, gdy istnieje plan lub trwająca sesja
+        LaunchedEffect(profile.experience, profile.priorities, planState, activeSessionId, reloadTick) {
+            if (planState is PlanState.Ready || activeSessionId != null) training.refreshBlock()
+        }
 
         // trening dnia: serie z objętości tygodnia + rekomendacje z progresji; trwająca sesja nie wpływa na rekomendacje
         LaunchedEffect(planState, dayIndex, week, sessionChecked, reloadTick) {
@@ -397,6 +399,10 @@ class StrengthModule : BioModule {
         fun finishSession() {
             val sid = activeSessionId ?: return
             val hadSets = activeSets.isNotEmpty()
+            val plannedKeys = workout.map { it.ref.key }.toSet()
+            val hadPlannedSets = if (plannedKeys.isNotEmpty()) {
+                activeSets.any { ExerciseRef.fromStored(it.exerciseId, it.exerciseName).key in plannedKeys }
+            } else hadSets
             val day = dayIndex
             writeWorkout {
                 dao.finishSession(sid, System.currentTimeMillis())
@@ -407,11 +413,15 @@ class StrengthModule : BioModule {
                     weightText = ""
                     repsText = ""
                 }
-                if (hadSets && readyPlan != null) training.finishDay(day) // rotacja do następnego dnia planu
+                if (hadPlannedSets && readyPlan != null) training.finishDay(day) // rotacja do następnego dnia planu tylko przy wykonaniu pozycji z planu
                 selectedDay = -1
                 if (newUiOn) openSummary(sid, false)
                 reloadTick++
-                logMessage = if (hadSets) "Sesja zakończona. Następny dzień planu wybrany automatycznie." else "Sesja zakończona (bez serii)."
+                logMessage = when {
+                    hadPlannedSets -> "Sesja zakończona. Następny dzień planu wybrany automatycznie."
+                    hadSets -> "Sesja zakończona (tylko ćwiczenia spoza planu — dzień planu pozostaje ten sam)."
+                    else -> "Sesja zakończona (bez serii)."
+                }
             }
         }
 

@@ -418,14 +418,10 @@ class SettingsNavigationTest {
         }
         rule.onNodeWithText("Zamknij").performClick()
         click("Źródła i licencje")
-        click("Testy rozpoznawania")
-        rule.onNodeWithText("Uruchom test odczytu etykiet").assertExists()
-        click("Nowy interfejs")
-        rule.onNodeWithText("Ustawienia BioOS").assertExists()
-        assertEquals(false, com.bioos.ui.newui.NewUiFlag(app).enabled.value)
-        click("Nowy interfejs")
-        rule.onNodeWithTag("new_nav").assertExists()
-        assertEquals(true, com.bioos.ui.newui.NewUiFlag(app).enabled.value)
+        rule.onNodeWithText("Resetuj historię trenera (zacznij od nowa)").assertExists()
+        click("Resetuj historię trenera")
+        rule.onNodeWithText("Zresetować historię trenera?").assertExists()
+        rule.onNodeWithText("Anuluj").performClick()
         assertEquals(original, app.configRepository.config.value)
         assertEquals(profile, (app.profileRepository.state.value as ProfileState.Ready).profile)
     }

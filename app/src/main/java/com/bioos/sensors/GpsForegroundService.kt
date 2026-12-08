@@ -113,17 +113,21 @@ class GpsForegroundService : Service() {
         loggerJob?.cancel()
         val app = application as BioOsApp
         loggerJob = serviceScope.launch {
+            var lastFixTs = 0L
             while (isActive && activeSessionId == sessionId) {
                 delay(3000L)
                 val hr = app.eventBus.heartRate.value
                 val g = app.eventBus.gps.value
                 val freshBpm = if (hr.isFresh()) hr.bpm else null
-                if (g.latitude != null && g.longitude != null) {
+                val hasNewFix = g.latitude != null && g.longitude != null && g.timestampMs > lastFixTs
+                if (hasNewFix || freshBpm != null) {
+                    if (hasNewFix) lastFixTs = g.timestampMs
                     try {
                         app.database.bioDao().insertTelemetryPoint(
                             TelemetryPointEntity(
                                 sessionId = sessionId, timestampMs = System.currentTimeMillis(), bpm = freshBpm, rmssdMs = hr.rmssdMs,
-                                hrStatus = hr.status.name, latitude = g.latitude, longitude = g.longitude, speedMps = g.speedMps
+                                hrStatus = hr.status.name, latitude = if (hasNewFix) g.latitude else null,
+                                longitude = if (hasNewFix) g.longitude else null, speedMps = if (hasNewFix) g.speedMps else 0f
                             )
                         )
                     } catch (e: Exception) { BioLog.e("Zapis telemetrii GPS nie powiódł się", e) }

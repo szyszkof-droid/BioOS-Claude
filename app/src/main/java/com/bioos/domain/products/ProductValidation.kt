@@ -9,7 +9,7 @@ data class ProductCheck(val errors: List<String>, val warnings: List<String>) {
 }
 
 object ProductValidation {
-    const val MAX_KCAL_100G = 900.0 // czysty tłuszcz ≈ 900 kcal/100 g
+    const val MAX_KCAL_100G = 905.0 // czysty tłuszcz ≈ 900–902 kcal/100 g (np. smalec Lard w USDA = 902 kcal)
     const val MAX_PIECE_WEIGHT_G = 2000.0
 
     /** Komunikat błędu dla wagi sztuki albo null. */

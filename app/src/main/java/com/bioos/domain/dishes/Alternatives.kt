@@ -5,7 +5,7 @@ package com.bioos.domain.dishes
  * a nie jeden produkt z połączonej nazwy — pierwsza alternatywa jest domyślna, reszta to propozycje do zamiany jednym stuknięciem.
  */
 object Alternatives {
-    private val SPLIT = Regex("""\s+(?:lub|albo|or)\s+|(?<=\p{L})\s*/\s*(?=\p{L})""", RegexOption.IGNORE_CASE)
+    private val SPLIT = Regex("""\s+(?:lub|albo|or)\s+(?!(?:więcej|wiecej|mniej)\b)|(?<=\p{L})\s*/\s*(?=\p{L})""", RegexOption.IGNORE_CASE)
 
     /** Rozdziela nazwę na alternatywy (≥ 2 niepuste części z literami); inaczej zwraca listę z samą nazwą. Części bez liter (np. „3,2%”) nie są alternatywami. */
     fun split(name: String): List<String> {

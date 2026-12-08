@@ -86,7 +86,7 @@ private fun FormLine.positiveGrams(): Double? =
     grams.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
 
 private fun editableGrams(value: Double): String =
-    if (value.isFinite()) java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString().replace('.', ',') else ""
+    if (value.isFinite()) java.math.BigDecimal.valueOf(value).setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString().replace('.', ',') else ""
 
 /** Stan formularza dania/przepisu — ten sam dla dodawania ręcznego, edycji i szkicu z wklejonego tekstu albo z czatu. */
 data class RecipeFormState(
@@ -517,6 +517,7 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
         error?.let { e -> item { Text(e, color = MaterialTheme.colorScheme.error) } }
     }
     if (pickTarget == PICK_NONE) {
+            error?.let { e -> Text(e, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) }
             FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { save() }, enabled = !saving && !st.needsLoad, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (saving) "Zapisuję…" else "Zapisz") }
                 OutlinedButton(onClick = { leave() }, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (st.recipe && st.draftSaved) "Zostaw szkic" else "Anuluj") }

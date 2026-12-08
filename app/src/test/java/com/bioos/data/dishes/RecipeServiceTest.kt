@@ -79,7 +79,7 @@ class RecipeServiceTest {
     }
 
     @Test fun `wyswietlanie skladnika - miara z przepisu, gramy w nawiasie, wykrzyknik przy szacunku`() {
-        assertEquals("2 łyżki słonecznika (≈ 18 g) !", RecipeIngredient(2, "Pestki słonecznika", 17.8, "2 łyżki słonecznika", estimated = true).display().replace("17.8", "18").replace("≈ 17.8 g", "≈ 18 g"))
+        assertEquals("2 łyżki słonecznika (≈ 17,8 g) !", RecipeIngredient(2, "Pestki słonecznika", 17.8, "2 łyżki słonecznika", estimated = true).display())
         assertEquals("2 łyżki słonecznika (≈ 20 g)", RecipeIngredient(2, "Pestki słonecznika", 20.0, "2 łyżki słonecznika").display())
         assertEquals("250 g twarogu", RecipeIngredient(1, "Twaróg", 250.0, "250 g twarogu").display())            // miara już jest w gramach — bez dublowania
         assertEquals("Twaróg 250 g", RecipeIngredient(1, "Twaróg", 250.0).display())

@@ -144,18 +144,18 @@ fun NewScannerScreen(
             Text(heading, Modifier.weight(1f), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = BioTokens.Text)
             BioChip("Zamknij", onClose, tone = BioTone.NEUTRAL, modifier = Modifier.testTag("scanner_close"))
         }
+        if (!fromSearch) BioSegmentedTabs(listOf("Kod kreskowy", "Etykieta"), tab, { tab = it }, Modifier.padding(top = 8.dp))
         if (tab == 0 && searching && searchBar != null) {
             Box(Modifier.fillMaxWidth().weight(1f).testTag("scanner_search_bar")) {
                 searchState.SaveableStateProvider("name") {
                     searchBar({ p ->
                         searching = false; fromSearch = true; scanning = false; amount = ""
                         view = ScanView.Found(p, ScanView.Kind.LOCAL, "Wybrano z wyszukiwania.")
-                    }, { searching = false })
+                    }, { if (initialMeal != null) onClose() else searching = false })
                 }
             }
             return@Column
         }
-        if (!fromSearch) BioSegmentedTabs(listOf("Kod kreskowy", "Etykieta"), tab, { tab = it }, Modifier.padding(top = 8.dp))
         if (tab == 1) Box(Modifier.weight(1f).fillMaxWidth().testTag("scanner_label_tab")) {
             labelTab(labelCode, { id ->
                 // produkt zapisany z etykiety: jest w „Moich produktach”; pokazujemy go na karcie wyniku (dziennik tylko przyciskiem „Dodaj do dziennika”)

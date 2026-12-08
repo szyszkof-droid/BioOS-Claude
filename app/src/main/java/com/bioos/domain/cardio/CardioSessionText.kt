@@ -5,7 +5,13 @@ import java.time.ZoneId
 import java.util.Locale
 
 /** Wiersz listy „Ostatnie sesje” w Cardio (etap 3.7b); [endedAtMs] = null oznacza sesję TRWAJĄCĄ (nie wolno jej usunąć). */
-data class CardioSessionRow(val id: Long, val startedAtMs: Long, val endedAtMs: Long?, val distanceMeters: Double) {
+data class CardioSessionRow(
+    val id: Long,
+    val startedAtMs: Long,
+    val endedAtMs: Long?,
+    val distanceMeters: Double,
+    val avgBpm: Int? = null
+) {
     val active: Boolean get() = endedAtMs == null
 }
 
@@ -25,10 +31,21 @@ object CardioSessionText {
 
     fun km(meters: Double): String = String.format(Locale.forLanguageTag("pl-PL"), "%.2f km", meters / 1000.0)
 
-    /** „28.11.2026 09:15 • 12 min • 3,21 km” albo „… • trwa” dla sesji w toku. */
+    fun pace(durationMs: Long, meters: Double): String? {
+        if (meters < 100.0 || durationMs < 30_000L) return null
+        val secPerKm = ((durationMs / 1000.0) / (meters / 1000.0)).toInt()
+        if (secPerKm <= 0 || secPerKm > 3600) return null
+        return String.format(Locale.forLanguageTag("pl-PL"), "%d:%02d /km", secPerKm / 60, secPerKm % 60)
+    }
+
+    /** „28.11.2026 09:15 • 12 min • 3,21 km” (oraz średnie tętno / tempo z telemetrii) albo „… • trwa” dla sesji w toku. */
     fun line(r: CardioSessionRow, zone: ZoneId = ZoneId.systemDefault()): String {
         val start = PolishDates.formatDateTime(r.startedAtMs, zone)
         val end = r.endedAtMs ?: return "$start • trwa"
-        return "$start • ${duration(end - r.startedAtMs)} • ${km(r.distanceMeters)}"
+        val durMs = end - r.startedAtMs
+        val base = "$start • ${duration(durMs)} • ${km(r.distanceMeters)}"
+        val hrPart = r.avgBpm?.takeIf { it > 0 }?.let { " • śr. $it bpm" }.orEmpty()
+        val pacePart = if (r.avgBpm != null) pace(durMs, r.distanceMeters)?.let { " • $it" }.orEmpty() else ""
+        return base + hrPart + pacePart
     }
 }
