@@ -192,12 +192,33 @@ object PlanSets {
         val out = linkedMapOf<ItemKey, Int>()
         for ((group, keys) in byGroup) {
             val base = VolumePlanner.weeklySets(group, experience, strengthPriority, week)
-            val daysCount = keys.map { it.dayIndex }.distinct().size.coerceAtLeast(1)
-            val maxBySessionCap = daysCount * VolumeRanges.MAX_SETS_PER_GROUP_PER_SESSION
+            val keysByDay = keys.groupBy { it.dayIndex }
+            val maxBySessionCap = keysByDay.size.coerceAtLeast(1) * VolumeRanges.MAX_SETS_PER_GROUP_PER_SESSION
             // Dodatkowe serie z Tygodniowej Korekty dochodzą tylko w tygodniach narastania i nigdy ponad 20 serii/grupa/tydz. ani 10 serii/grupa/sesję.
             val extra = if (week.isDeload) 0 else (extraSets[group] ?: 0)
             val total = (base + extra).coerceAtMost(minOf(VolumeRanges.ABSOLUTE_MAX, maxBySessionCap)).coerceAtLeast(minOf(base, maxBySessionCap))
-            VolumePlanner.distribute(total, keys.size).forEachIndexed { idx, sets -> out[keys[idx]] = sets }
+            val assigned = linkedMapOf<ItemKey, Int>()
+            VolumePlanner.distribute(total, keys.size).forEachIndexed { idx, sets -> assigned[keys[idx]] = sets }
+
+            // F2: jeśli w jednym dniu jest więcej ćwiczeń na tę samą grupę niż w innym (np. 2 ćwiczenia w dniu A i 1 w dniu B przy 16 seriach -> 6+5=11 w dniu A),
+            // przenosimy nadmiar ponad 10 serii/sesję do dni, które mają jeszcze zapas (< 10 serii).
+            val cap = VolumeRanges.MAX_SETS_PER_GROUP_PER_SESSION
+            fun daySum(dayIdx: Int): Int = keysByDay[dayIdx].orEmpty().sumOf { assigned.getValue(it) }
+            while (true) {
+                val overDay = keysByDay.keys.firstOrNull { daySum(it) > cap } ?: break
+                val fromKey = keysByDay.getValue(overDay)
+                    .filter { assigned.getValue(it) > 1 }
+                    .maxByOrNull { assigned.getValue(it) } ?: break
+                assigned[fromKey] = assigned.getValue(fromKey) - 1
+                val underDay = keysByDay.keys
+                    .filter { it != overDay && daySum(it) < cap }
+                    .minByOrNull { daySum(it) }
+                if (underDay != null) {
+                    val toKey = keysByDay.getValue(underDay).minByOrNull { assigned.getValue(it) }!!
+                    assigned[toKey] = assigned.getValue(toKey) + 1
+                }
+            }
+            out.putAll(assigned)
         }
         return out
     }

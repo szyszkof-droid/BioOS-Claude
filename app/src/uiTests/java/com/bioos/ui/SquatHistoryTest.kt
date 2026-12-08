@@ -25,7 +25,7 @@ class SquatHistoryTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
     @Test fun selectedWeekShowsOnlyFinishedSessionsAndResolvesLegacyExerciseNames() {
-        val db = Room.inMemoryDatabaseBuilder(rule.activity, BioDatabase::class.java).build()
+        val db = Room.inMemoryDatabaseBuilder(rule.activity, BioDatabase::class.java).allowMainThreadQueries().build()
         try {
             val dao = db.bioDao()
             val zone = ZoneId.of("Europe/Warsaw")
@@ -54,13 +54,19 @@ class SquatHistoryTest {
             }
             for (value in listOf("42,5", "45")) {
                 val row = hasText("Seria 1 · $value kg × 8 powt.")
-                rule.waitUntil(5000) { rule.onAllNodes(row).fetchSemanticsNodes().isNotEmpty() }
+                rule.waitUntil(5000) {
+                    org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                    rule.onAllNodes(row).fetchSemanticsNodes().isNotEmpty()
+                }
             }
             rule.onNodeWithText("WYKONANE SERIE · 2").assertExists()
             for ((day, expectedWeight) in listOf("21.10.2026" to "42,5", "27.10.2026" to "45")) {
                 rule.onNodeWithText("$day · 00:00").performClick()
                 val expectedSet = hasText("1. $expectedWeight kg × 8 · RIR 2")
-                rule.waitUntil(5000) { rule.onAllNodes(expectedSet).fetchSemanticsNodes().isNotEmpty() }
+                rule.waitUntil(5000) {
+                    org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                    rule.onAllNodes(expectedSet).fetchSemanticsNodes().isNotEmpty()
+                }
                 rule.onNodeWithTag("strength_summary").assertExists()
                 rule.onNodeWithText("Wróć do serii ćwiczenia").performClick()
                 rule.onNodeWithText(title).assertExists()
@@ -74,7 +80,7 @@ class SquatHistoryTest {
     }
 
     @Test fun squatSetsAppearInOrderUnderTheCorrectTrainingDate() {
-        val db = Room.inMemoryDatabaseBuilder(rule.activity, BioDatabase::class.java).build()
+        val db = Room.inMemoryDatabaseBuilder(rule.activity, BioDatabase::class.java).allowMainThreadQueries().build()
         try {
             val dao = db.bioDao()
             val (older, newer) = runBlocking(Dispatchers.IO) {
@@ -108,6 +114,7 @@ class SquatHistoryTest {
                 val tag = "progress_session_$id"
                 list.performScrollToNode(hasTestTag(tag))
                 rule.waitUntil(10000) {
+                    org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
                     rule.onAllNodes(hasTestTag(tag) and hasText(second)).fetchSemanticsNodes().isNotEmpty()
                 }
                 rule.onNodeWithTag(tag).assert(hasText(date) and hasText(first) and hasText(second))

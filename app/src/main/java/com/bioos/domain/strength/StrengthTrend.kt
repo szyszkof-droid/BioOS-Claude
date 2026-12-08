@@ -3,6 +3,9 @@ package com.bioos.domain.strength
 /** Klasyfikacja trendu pojedynczego ćwiczenia na podstawie ostatnich sesji. */
 enum class ExerciseTrendKind {
     PROGRESSING,
+    /** 1–2 sesje bez nowego rekordu (normalna faza budowania powtórzeń przed osiągnięciem progu stagnacji 3 sesji). */
+    STEADY,
+    /** Co najmniej 3 kolejne sesje bez poprawy wyniku — sygnał do podmiany ćwiczenia lub deloadu. */
     STAGNANT,
     REGRESSING,
     INSUFFICIENT_DATA
@@ -90,7 +93,7 @@ object StrengthTrend {
                     stalled >= stallThreshold -> ExerciseTrendKind.STAGNANT
                     changePct != null && changePct <= REGRESSION_DROP_THRESHOLD -> ExerciseTrendKind.REGRESSING
                     latestScore > prevScore -> ExerciseTrendKind.PROGRESSING
-                    else -> ExerciseTrendKind.STAGNANT
+                    else -> ExerciseTrendKind.STEADY
                 }
                 ExerciseTrend(
                     exerciseKey = key,

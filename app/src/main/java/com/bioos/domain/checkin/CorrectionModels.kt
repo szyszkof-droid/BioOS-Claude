@@ -50,10 +50,6 @@ object Thresholds {
     const val HRV_DROP = 0.03              // spadek tydzień do tygodnia o ≥ 3%
     const val SLEEP_MIN_HOURS = 6.0
     const val WHTR_CAUTION = 0.50          // stosunek talia / wzrost ≥ 0,50 (próg ostrzegawczy na masie)
-    const val MASS_RATE_PCT_MIN = 0.25     // +0,25%..+0,50% masy ciała / tydz.
-    const val MASS_RATE_PCT_MAX = 0.50
-    const val CUT_RATE_PCT_MIN = 0.50      // −0,50%..−1,00% masy ciała / tydz.
-    const val CUT_RATE_PCT_MAX = 1.00
 }
 
 /** Wynik adherence: [ratio] null = brak danych (nie da się ocenić, więc nie zmieniamy diety). */

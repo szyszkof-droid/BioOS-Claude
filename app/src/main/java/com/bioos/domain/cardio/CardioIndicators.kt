@@ -21,7 +21,14 @@ enum class DriftStatus {
     HIGH_OVER_10
 }
 
-/** Wskaźniki jakości sesji cardio (Etap 1: czas w Z2, dryf Pa:HR, wydajność tlenowa, HRR60). */
+/** Rodzaj policzonego dryfu: Pa:HR (stosunek prędkości GPS do tętna) lub sam dryf tętna (bieżnia/rower stacjonarny bez GPS). */
+enum class DriftKind {
+    NONE,
+    PA_HR,
+    HR_ONLY
+}
+
+/** Wskaźniki jakości sesji cardio (Etap 1: czas w Z2, dryf Pa:HR / HR, wydajność tlenowa, opcjonalne HRR60 z próbek schłodzenia). */
 data class CardioSessionMetrics(
     val avgBpm: Int?,
     val maxBpm: Int?,
@@ -33,10 +40,14 @@ data class CardioSessionMetrics(
     val zone2Pct: Int?,
     /** Dryf tętna / Pa:HR w procentach (dodatni = wzrost kosztu tętna w drugiej połowie sesji). */
     val hrDriftPct: Double?,
+    val driftKind: DriftKind = DriftKind.NONE,
     val driftStatus: DriftStatus,
     /** Wydajność tlenowa: pokonane metry na jedno uderzenie serca (m/skurcz). */
     val metersPerBeat: Double?,
-    /** Spadek tętna w 60 s po szczycie / zakończeniu wysiłku (bpm), jeśli próbki obejmują fazę schłodzenia. */
+    /**
+     * Spadek tętna w 60 s po punkcie [endedAtMs] (bpm), jeśli przekazane próbki zawierają okno schłodzenia (+45..75 s po wysiłku).
+     * W standardowej sesji GPS nagrywanie kończy się w chwili naciśnięcia „Zakończ”, więc bez próbek po `endedAtMs` pole ma wartość `null`.
+     */
     val hrr60DropBpm: Int? = null
 )
 
@@ -45,13 +56,15 @@ object CardioIndicators {
     const val DEFAULT_MIN_DRIFT_DURATION_MS = 10 * 60_000L
     private const val WARMUP_SKIP_MS = 2 * 60_000L
     private const val MAX_SAMPLE_GAP_MS = 30_000L
-    private const val MIN_VALID_SPEED_MPS = 0.3f
+    private const val MIN_MOVING_SPEED_MPS = 0.5f
 
     /**
      * Oblicza wskaźniki sesji cardio z próbek telemetrii:
      * - czas i % w Strefie 2 ([zone2]),
-     * - dryf tętna / Pa:HR (pierwsza połowa vs druga połowa po odrzuceniu pierwszych 2 min rozgrzewki, jeśli sesja trwa ≥ 10 min),
-     * - wydajność tlenową (`metry / uderzenie serca`).
+     * - dryf Pa:HR (gdy są próbki z ruchem GPS ≥ 0,5 m/s, z pominięciem postojów) lub dryf HR (gdy brak prędkości GPS),
+     *   po odrzuceniu pierwszych 2 min rozgrzewki dla sesji ≥ 10 min,
+     * - wydajność tlenową (`metry / uderzenie serca`),
+     * - spadek tętna w 60 s (`hrr60DropBpm`), o ile w `samples` znajdują się próbki z okna 45–75 s po `endedAtMs`.
      */
     fun analyze(
         samples: List<CardioSample>,
@@ -76,6 +89,7 @@ object CardioIndicators {
                 timeTrackedHrMs = 0L,
                 zone2Pct = null,
                 hrDriftPct = null,
+                driftKind = DriftKind.NONE,
                 driftStatus = DriftStatus.INSUFFICIENT_DATA,
                 metersPerBeat = null,
                 hrr60DropBpm = null
@@ -108,8 +122,8 @@ object CardioIndicators {
             ((countInZ2 * 100.0) / validHr.size).roundToInt().coerceIn(0, 100)
         }
 
-        // 2. Dryf tętna / Pa:HR (pierwsza połowa vs druga połowa po rozgrzewce)
-        val hrDriftPct = computeDriftPct(validHr, minSamplesForDrift, minDurationForDriftMs)
+        // 2. Dryf Pa:HR (z ruchem GPS) lub dryf HR (stacjonarnie bez GPS) po rozgrzewce
+        val (hrDriftPct, driftKind) = computeDrift(validHr, minSamplesForDrift, minDurationForDriftMs)
         val driftStatus = when {
             hrDriftPct == null -> DriftStatus.INSUFFICIENT_DATA
             hrDriftPct < 5.0 -> DriftStatus.STABLE_UNDER_5
@@ -125,6 +139,9 @@ object CardioIndicators {
             if (totalBeats > 0.0) Math.round((totalDistanceMeters / totalBeats) * 100.0) / 100.0 else null
         } else null
 
+        // 4. HRR60 (jeśli próbki zawierają fazę schłodzenia 45–75 s po endedAtMs)
+        val hrr60DropBpm = endedAtMs?.let { computeHrr60(validHr, it) }
+
         return CardioSessionMetrics(
             avgBpm = avgBpm,
             maxBpm = maxBpm,
@@ -134,23 +151,25 @@ object CardioIndicators {
             timeTrackedHrMs = trackedMs,
             zone2Pct = zone2Pct,
             hrDriftPct = hrDriftPct,
+            driftKind = driftKind,
             driftStatus = driftStatus,
-            metersPerBeat = metersPerBeat
+            metersPerBeat = metersPerBeat,
+            hrr60DropBpm = hrr60DropBpm
         )
     }
 
-    private fun computeDriftPct(
+    private fun computeDrift(
         validHr: List<CardioSample>,
         minSamples: Int,
         minDurationMs: Long
-    ): Double? {
-        if (validHr.size < minSamples) return null
+    ): Pair<Double?, DriftKind> {
+        if (validHr.size < minSamples) return null to DriftKind.NONE
         val firstTs = validHr.first().timestampMs
         val lastTs = validHr.last().timestampMs
-        if (lastTs - firstTs < minDurationMs) return null
+        if (lastTs - firstTs < minDurationMs) return null to DriftKind.NONE
 
         val afterWarmup = validHr.filter { it.timestampMs >= firstTs + WARMUP_SKIP_MS }
-        val steady = if (afterWarmup.size >= minSamples &&
+        val baseSteady = if (afterWarmup.size >= minSamples &&
             afterWarmup.last().timestampMs - afterWarmup.first().timestampMs >= minDurationMs / 2
         ) {
             afterWarmup
@@ -158,33 +177,37 @@ object CardioIndicators {
             validHr
         }
 
+        // Jeżeli sesja ma odczyty prędkości GPS, odrzucamy postoje (< 0,5 m/s, np. światła) i liczymy Pa:HR
+        val movingWithSpeed = baseSteady.filter { it.speedMps != null && it.speedMps >= MIN_MOVING_SPEED_MPS }
+        val usePaHr = movingWithSpeed.size >= minSamples && movingWithSpeed.size * 2 >= baseSteady.size
+        val steady = if (usePaHr) movingWithSpeed else baseSteady
+
         val midTs = (steady.first().timestampMs + steady.last().timestampMs) / 2L
         val firstHalf = steady.filter { it.timestampMs <= midTs }
         val secondHalf = steady.filter { it.timestampMs > midTs }
-        if (firstHalf.size < 2 || secondHalf.size < 2) return null
+        if (firstHalf.size < 2 || secondHalf.size < 2) return null to DriftKind.NONE
 
         val avgBpm1 = firstHalf.map { it.bpm!!.toDouble() }.average()
         val avgBpm2 = secondHalf.map { it.bpm!!.toDouble() }.average()
-        if (avgBpm1 <= 0.0 || avgBpm2 <= 0.0) return null
+        if (avgBpm1 <= 0.0 || avgBpm2 <= 0.0) return null to DriftKind.NONE
 
-        val speed1 = firstHalf.mapNotNull { it.speedMps?.takeIf { s -> s >= MIN_VALID_SPEED_MPS }?.toDouble() }
-        val speed2 = secondHalf.mapNotNull { it.speedMps?.takeIf { s -> s >= MIN_VALID_SPEED_MPS }?.toDouble() }
-        val hasSpeed = speed1.size * 2 >= firstHalf.size && speed2.size * 2 >= secondHalf.size
-
-        val rawDriftPct = if (hasSpeed) {
-            val ef1 = speed1.average() / avgBpm1
-            val ef2 = speed2.average() / avgBpm2
-            if (ef1 <= 0.0) return null
+        val rawDriftPct = if (usePaHr) {
+            val avgSpeed1 = firstHalf.map { it.speedMps!!.toDouble() }.average()
+            val avgSpeed2 = secondHalf.map { it.speedMps!!.toDouble() }.average()
+            val ef1 = avgSpeed1 / avgBpm1
+            val ef2 = avgSpeed2 / avgBpm2
+            if (ef1 <= 0.0) return null to DriftKind.NONE
             ((ef1 - ef2) / ef1) * 100.0
         } else {
             ((avgBpm2 - avgBpm1) / avgBpm1) * 100.0
         }
-        return Math.round(rawDriftPct * 10.0) / 10.0
+        val rounded = Math.round(rawDriftPct * 10.0) / 10.0
+        return rounded to (if (usePaHr) DriftKind.PA_HR else DriftKind.HR_ONLY)
     }
 
     /**
      * Oblicza HRR60 (spadek tętna w 60 sekund po zakończeniu wysiłku), jeśli dostępne są próbki z okna
-     * [effortEndedAtMs] oraz [effortEndedAtMs + 45s .. effortEndedAtMs + 75s].
+     * [effortEndedAtMs - 30s .. effortEndedAtMs + 5s] oraz [effortEndedAtMs + 45s .. effortEndedAtMs + 75s].
      */
     fun computeHrr60(samples: List<CardioSample>, effortEndedAtMs: Long): Int? {
         val valid = samples.filter { it.bpm != null && it.bpm > 0 }
