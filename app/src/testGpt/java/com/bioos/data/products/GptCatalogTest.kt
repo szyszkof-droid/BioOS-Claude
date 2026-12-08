@@ -16,7 +16,7 @@ class GptCatalogTest {
     @Test fun seedIsSearchableAndDoesNotOverwriteLaterImport() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
         val store = SqliteCommunityStore(context)
-        // C7: podniesienie MAX_KCAL_100G z 900.0 do 905.0 przepuszcza smalec (902 kcal/100 g w katalogu referencyjnym)
+        // C7: podniesienie MAX_KCAL_100G z 900.0 do 905.0 przepuszcza „olej słonecznikowy wyborny” (Wyborny, EAN 5905279893245, 901 kcal/100 g w off-pl.gzip)
         assertEquals(22981, store.count())
         for (query in listOf("masło łaciate", "maslo laciate", "łaciate masło")) {
             assertEquals("5900820000257", com.bioos.domain.products.CommunitySearch.search(store, query).first().barcode)

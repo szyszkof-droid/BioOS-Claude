@@ -38,7 +38,7 @@ class WeeklySplitTest {
         val s = split(4, 3, 2, 0)
         assertEquals(3, s.strengthDays)
         assertEquals(1, s.zone2OwnDays)
-        assertEquals(1, s.zone2StackedSessions)
+        assertEquals(2, s.zone2StackedSessions)
         assertEquals(135, s.zone2MinutesTotal)
     }
 

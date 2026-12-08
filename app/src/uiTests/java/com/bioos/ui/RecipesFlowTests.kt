@@ -157,7 +157,6 @@ class RecipesFlowTests {
         // zapis zablokowany do decyzji
         rule.onNodeWithText("Zapisz").assertIsDisplayed()
         rule.onNodeWithText("Zapisz").performClick()
-        rule.onNode(hasScrollAction() and !hasSetTextAction()).performScrollToNode(hasText("Zdecyduj o składnikach", substring = true))
         rule.onNodeWithText("Zdecyduj o składnikach", substring = true).assertIsDisplayed()
         assertTrue("zapis nie może przejść przy niezdecydowanych składnikach", done == "nie")
     }
@@ -195,7 +194,6 @@ class RecipesFlowTests {
         // zapis zablokowany, dopóki przypisania niezatwierdzone
         rule.onNodeWithText("Zapisz").assertIsDisplayed()
         rule.onNodeWithText("Zapisz").performClick()
-        rule.onNode(hasScrollAction() and !hasSetTextAction()).performScrollToNode(hasText("Zatwierdź przypisania produktów", substring = true))
         rule.onNodeWithText("Zatwierdź przypisania produktów", substring = true).assertIsDisplayed()
         assertTrue(done == "nie")
         // zatwierdzenie jednym dotknięciem, potem cofnięcie
@@ -219,7 +217,6 @@ class RecipesFlowTests {
         rule.onNode(hasScrollAction() and !hasSetTextAction()).performScrollToNode(hasText("ilość wspólna dla opcji", substring = true))
         rule.onNodeWithText("Zapisz").assertIsDisplayed()
         rule.onNodeWithText("Zapisz").performClick()
-        rule.onNode(hasScrollAction() and !hasSetTextAction()).performScrollToNode(hasText("Potwierdź ilość wspólną", substring = true))
         rule.onNodeWithText("Potwierdź ilość wspólną", substring = true).assertIsDisplayed()
         assertTrue(done == "nie")
         rule.onNode(hasScrollAction() and !hasSetTextAction()).performScrollToNode(hasText("Potwierdzam ilość"))
