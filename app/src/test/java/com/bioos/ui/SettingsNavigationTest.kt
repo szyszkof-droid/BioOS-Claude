@@ -424,6 +424,17 @@ class SettingsNavigationTest {
         rule.onNodeWithText("Anuluj").performClick()
         assertEquals(original, app.configRepository.config.value)
         assertEquals(profile, (app.profileRepository.state.value as ProfileState.Ready).profile)
+        // B3: potwierdzenie resetu usuwa sesje i blok treningowy, ale zachowuje profil oraz historię celów dnia (daily_goal_snapshot, day_status)
+        val dao = app.database.bioDao()
+        runBlocking(Dispatchers.IO) {
+            dao.insertSession(com.bioos.data.db.WorkoutSessionEntity(type = com.bioos.data.db.SessionType.STRENGTH, startedAtMs = 1000L, endedAtMs = 2000L))
+            dao.putGoalSnapshot(com.bioos.data.db.DailyGoalSnapshotEntity("2026-12-08", 2200, 160, 70, 230, "FORMULA", "MAINTAIN", "AUTO", 1000L))
+            dao.putDayStatus(com.bioos.data.db.DayStatusEntity("2026-12-08", weightLogged = true, entriesComplete = true, loggedKcal = 2100, updatedAtMs = 1000L))
+            app.resetTrainerHistory(clearInjuries = false)
+            assertEquals(0, dao.getRecentSessions(10).size)
+            assertEquals(2200, dao.goalSnapshot("2026-12-08")?.targetKcal)
+            assertEquals(true, dao.dayStatus("2026-12-08")?.entriesComplete)
+        }
     }
 
     private fun capture(name: String = "ustawienia-compose") {

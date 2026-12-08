@@ -144,7 +144,6 @@ fun NewScannerScreen(
             Text(heading, Modifier.weight(1f), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = BioTokens.Text)
             BioChip("Zamknij", onClose, tone = BioTone.NEUTRAL, modifier = Modifier.testTag("scanner_close"))
         }
-        if (!fromSearch) BioSegmentedTabs(listOf("Kod kreskowy", "Etykieta"), tab, { tab = it }, Modifier.padding(top = 8.dp))
         if (tab == 0 && searching && searchBar != null) {
             Box(Modifier.fillMaxWidth().weight(1f).testTag("scanner_search_bar")) {
                 searchState.SaveableStateProvider("name") {
@@ -156,11 +155,12 @@ fun NewScannerScreen(
             }
             return@Column
         }
+        if (!fromSearch) BioSegmentedTabs(listOf("Kod kreskowy", "Etykieta"), tab, { tab = it }, Modifier.padding(top = 8.dp))
         if (tab == 1) Box(Modifier.weight(1f).fillMaxWidth().testTag("scanner_label_tab")) {
             labelTab(labelCode, { id ->
                 // produkt zapisany z etykiety: jest w „Moich produktach”; pokazujemy go na karcie wyniku (dziennik tylko przyciskiem „Dodaj do dziennika”)
                 scope.launch { loadProduct(id)?.let { p -> view = ScanView.Found(p, ScanView.Kind.LOCAL, "Zapisano produkt z etykiety w Moich produktach. Do dziennika dodasz go przyciskiem poniżej."); amount = "" } }
-            }) { msg -> banner = msg; tab = 0; scanning = false }
+            }) { msg -> banner = msg; tab = 0; scanning = false; searching = false }
         } else LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 when {

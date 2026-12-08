@@ -36,7 +36,7 @@ class LabelManualNavigationTest {
         }
         rule.setContent { BioThemeSwitch(app.newUi) { BioOsMainApp(app) } }
         rule.onNodeWithTag("tab_DIET").performClick()
-        rule.onNodeWithContentDescription("Szukaj produktu i dodaj do dziennika").performClick()
+        rule.onNodeWithContentDescription("Skanuj kod kreskowy").performClick()
         rule.onNodeWithText("Etykieta").performClick()
         rule.onNodeWithTag("label_manual").performScrollTo().performClick()
         val name = "Twaróg z etykiety testowej"

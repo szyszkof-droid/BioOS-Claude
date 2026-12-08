@@ -36,6 +36,7 @@ import android.net.Network
 import com.bioos.core.ai.AiBridge
 import com.bioos.core.config.AiProvider
 import com.bioos.core.log.BioLog
+import com.bioos.domain.cardio.effectiveMaxHr
 import com.bioos.sensors.StepCounterManager
 import com.bioos.ui.permissions.Perms
 
@@ -177,29 +178,26 @@ class BioOsApp : Application() {
 
     /**
      * Resetuje wyłącznie wskazówki i historię trenera (sesje siłowe i cardio, wygenerowany plan, blok treningowy, korekty objętości,
-     * raporty check-in, poranne HRV/gotowość, stan adaptacyjnego celu kcal oraz testowe ćwiczenia własne), pozostawiając
+     * raporty check-in, poranne HRV/gotowość oraz stan adaptacyjnego celu kcal), pozostawiając
      * bieżący profil, płeć, wiek, wagę, pomiary ciała, zdjęcia, produkty, dania, przepisy i dziennik żywieniowy.
      */
-    suspend fun resetTrainerHistory(clearInjuries: Boolean = true): String = kotlinx.coroutines.withContext(Dispatchers.IO) {
+    suspend fun resetTrainerHistory(clearInjuries: Boolean = false): String = kotlinx.coroutines.withContext(Dispatchers.IO) {
         database.bioDao().resetTrainerHistory()
         val currentProfile = (profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile
         if (clearInjuries && currentProfile != null && currentProfile.injuries.isNotBlank()) {
             profileRepository.save(currentProfile.copy(injuries = ""))
         }
         val freshProfile = (profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile ?: currentProfile
-        // Usuń pozostałości testowych ćwiczeń własnych (np. „Testowe wyciskanieR”)
-        configRepository.customExercises.value
-            .filter { it.name.trim().startsWith("Testowe", ignoreCase = true) }
-            .forEach { configRepository.customExerciseLibrary.delete(it.id) }
         val cfg = configRepository.config.value
-        val z2 = freshProfile?.let { p ->
-            com.bioos.domain.cardio.HeartRateZones.zone2Karvonen(p.effectiveMaxHr(cfg.hrMaxFormula), cfg.restingBpm)
-        }
+        val uncalibratedZ2 = cfg.zone2MinBpm == 110 && cfg.zone2MaxBpm == 128
+        val z2 = if (uncalibratedZ2) freshProfile?.let { p ->
+            com.bioos.domain.cardio.HeartRateZones.zone2Karvonen(p.ageYears, cfg.restingBpm, p.effectiveMaxHr(cfg.hrMaxFormula), p.sex)
+        } else null
         configRepository.updateConfig(
             cfg.copy(
                 calorieAdjustmentKcal = null,
                 zone2MinBpm = z2?.first ?: cfg.zone2MinBpm,
-                zone2MaxBpm = z2?.last ?: cfg.zone2MaxBpm
+                zone2MaxBpm = z2?.second ?: cfg.zone2MaxBpm
             )
         )
         morningDraft.clear()

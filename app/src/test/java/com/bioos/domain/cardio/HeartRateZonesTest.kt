@@ -30,4 +30,12 @@ class HeartRateZonesTest {
         assertEquals(180, low)  // 160 + 40*0.5
         assertEquals(185, high) // 160 + 40*0.62 = 184.8
     }
+
+    @Test
+    fun zone2_karvonen_age38_resting64_tanaka181() {
+        // C1/B1: wiek 38, RHR 64, Tanaka HRmax = 181 → HRR 117 → 123..137 bpm (nie odwrócone argumenty!)
+        val maxHr = HeartRateZones.estimatedMaxHr(38)
+        assertEquals(181, maxHr)
+        assertEquals(123 to 137, HeartRateZones.zone2Karvonen(38, 64, maxHrOverride = maxHr))
+    }
 }

@@ -536,14 +536,16 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository,
                     val uncalibratedZ2 = latest.zone2MinBpm == 110 && latest.zone2MaxBpm == 128
                     if (clearFormula || uncalibratedZ2) {
                         val z2 = com.bioos.domain.cardio.HeartRateZones.zone2Karvonen(
+                            outcome.profile.ageYears,
+                            latest.restingBpm,
                             outcome.profile.effectiveMaxHr(effFormula),
-                            latest.restingBpm
+                            outcome.profile.sex
                         )
                         configRepo.updateConfig(
                             latest.copy(
                                 hrMaxFormula = effFormula,
                                 zone2MinBpm = if (uncalibratedZ2) z2.first else latest.zone2MinBpm,
-                                zone2MaxBpm = if (uncalibratedZ2) z2.last else latest.zone2MaxBpm
+                                zone2MaxBpm = if (uncalibratedZ2) z2.second else latest.zone2MaxBpm
                             )
                         )
                     }

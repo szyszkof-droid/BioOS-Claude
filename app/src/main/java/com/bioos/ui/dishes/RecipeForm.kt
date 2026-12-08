@@ -514,7 +514,6 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
 
         item { OutlinedTextField(st.steps, { st = st.copy(steps = it) }, label = { Text(if (st.recipeMode) "Kroki (jeden na linię) — wymagane" else "Kroki (opcjonalnie, jeden na linię)") }, minLines = 4, modifier = Modifier.fillMaxWidth()) }
         item { OutlinedTextField(st.notes, { st = st.copy(notes = it) }, label = { Text("Notatki") }, minLines = 2, modifier = Modifier.fillMaxWidth()) }
-        error?.let { e -> item { Text(e, color = MaterialTheme.colorScheme.error) } }
     }
     if (pickTarget == PICK_NONE) {
             error?.let { e -> Text(e, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) }

@@ -153,4 +153,12 @@ class RoutesTest {
         val t = RouteState(); t.go(AppRoute.STRENGTH); t.go(AppRoute.ATLAS); t.selectTab(NewTab.TRAINING); assertEquals("stuknięcie Trening na Atlasie wraca do pierwszego ekranu zakładki", AppRoute.STRENGTH, t.current)
         val u = RouteState(); u.go(AppRoute.ATLAS); u.selectTab(NewTab.TODAY); assertEquals(AppRoute.TODAY, u.current)
     }
+
+    @Test fun `Wstecz po przejsciu przez trzy ekrany wraca do Dzis i nie zapetla sie miedzy zakladkami`() {
+        val s = RouteState()
+        s.selectTab(NewTab.DIET); assertEquals(AppRoute.NUTRITION, s.current)
+        s.selectTab(NewTab.TRAINING); assertEquals(AppRoute.STRENGTH, s.current)
+        s.back(); assertEquals("pierwsze Wstecz wraca do poprzedniego ekranu (Dieta)", AppRoute.NUTRITION, s.current)
+        s.back(); assertEquals("drugie Wstecz wraca na Dziś zamiast zapętlać Dieta ↔ Siła", AppRoute.TODAY, s.current)
+    }
 }

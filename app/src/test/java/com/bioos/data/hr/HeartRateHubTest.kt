@@ -56,7 +56,7 @@ class HeartRateHubTest {
         assertEquals(20.5, bus.heartRate.value.rmssdMs!!, 1.0) // 819 i 840 tików → 799,8 i 820,3 ms
     }
 
-    @Test fun `artefakt R-R jest liczony i opisany, a nie psuje RMSSD`() {
+    @Test fun `artefakt R-R jest liczony i opisany, a nie psuje RMSSD i wypada po 60 czystych uderzeniach oraz przy rozlaczeniu`() {
         feed(20)
         val before = bus.heartRate.value.rmssdMs!!
         hub.onPacket(p(30_000, 480.0)) // pobudzenie dodatkowe
@@ -65,6 +65,14 @@ class HeartRateHubTest {
         assertTrue(s.latestRhythmNote, "artefakt" in s.latestRhythmNote && "20%" in s.latestRhythmNote)
         assertEquals(before, s.rmssdMs!!, 1.0)
         assertEquals(21, s.rrCountInWindow)
+        // po 60 czystych uderzeniach artefakt wypada z okna, więc licznik wraca do 0
+        feed(HeartRateHub.WINDOW_SIZE, startTs = 40_000)
+        assertEquals(0, bus.heartRate.value.rhythmJumpsCount)
+        // nowy artefakt i rozłączenie → licznik również zerowany
+        hub.onPacket(p(120_000, 480.0))
+        assertEquals(1, bus.heartRate.value.rhythmJumpsCount)
+        hub.onLink(HrLink(SensorStatus.DISCONNECTED, "Rozłączono"))
+        assertEquals(0, bus.heartRate.value.rhythmJumpsCount)
     }
 
     @Test fun `okno R-R ma limit 60 uderzen`() {

@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import com.bioos.core.config.ConfigRepository
 import com.bioos.data.profile.ProfileRepository
 import com.bioos.data.profile.SaveProfileAction
+import com.bioos.domain.cardio.effectiveMaxHr
 import com.bioos.domain.profile.ProfileDraft
 import com.bioos.domain.profile.ValidationError
 import kotlinx.coroutines.launch
@@ -110,7 +111,19 @@ private fun ProfileStep(acceptedAtMs: Long, profileRepo: ProfileRepository, conf
             scope.launch {
                 try {
                     when (val outcome = action.run(draft, previous = null, disclaimerAcceptedAtMs = acceptedAtMs)) {
-                        is SaveProfileAction.Outcome.Saved -> configRepo.clearLegacyProfileKeys()
+                        is SaveProfileAction.Outcome.Saved -> {
+                            configRepo.clearLegacyProfileKeys()
+                            val cfg = configRepo.config.value
+                            if (cfg.zone2MinBpm == 110 && cfg.zone2MaxBpm == 128) {
+                                val (z2Min, z2Max) = com.bioos.domain.cardio.HeartRateZones.zone2Karvonen(
+                                    outcome.profile.ageYears,
+                                    cfg.restingBpm,
+                                    outcome.profile.effectiveMaxHr(cfg.hrMaxFormula),
+                                    outcome.profile.sex
+                                )
+                                configRepo.updateConfig(cfg.copy(zone2MinBpm = z2Min, zone2MaxBpm = z2Max))
+                            }
+                        }
                         is SaveProfileAction.Outcome.Invalid -> errors = outcome.errors
                         is SaveProfileAction.Outcome.Failed -> failure = outcome.message
                     }

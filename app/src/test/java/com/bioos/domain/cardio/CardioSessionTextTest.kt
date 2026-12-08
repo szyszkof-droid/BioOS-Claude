@@ -12,9 +12,18 @@ class CardioSessionTextTest {
     private val warsaw = ZoneId.of("Europe/Warsaw")
     private fun ms(h: Int, m: Int) = ZonedDateTime.of(2026, 11, 28, h, m, 0, 0, warsaw).toInstant().toEpochMilli()
 
-    @Test fun `zakonczona sesja - data, czas trwania i dystans z przecinkiem`() {
+    @Test fun `zakonczona sesja - data, czas trwania, dystans z przecinkiem i tempo`() {
         val r = CardioSessionRow(1, ms(9, 15), ms(9, 27), 3210.0)
-        assertEquals("28.11.2026 09:15 • 12 min • 3,21 km", CardioSessionText.line(r, warsaw)); assertFalse(r.active)
+        assertEquals("28.11.2026 09:15 • 12 min • 3,21 km • 3:44 /km", CardioSessionText.line(r, warsaw)); assertFalse(r.active)
+    }
+
+    @Test fun `zakonczona sesja z tetnem oraz granice 100 m i 30 s dla tempa`() {
+        val withHr = CardioSessionRow(3, ms(9, 15), ms(9, 27), 3210.0, avgBpm = 129)
+        assertEquals("28.11.2026 09:15 • 12 min • 3,21 km • śr. 129 bpm • 3:44 /km", CardioSessionText.line(withHr, warsaw))
+        val shortDist = CardioSessionRow(4, ms(9, 15), ms(9, 20), 99.0, avgBpm = 125)
+        assertEquals("28.11.2026 09:15 • 5 min • 0,10 km • śr. 125 bpm", CardioSessionText.line(shortDist, warsaw))
+        val shortTime = CardioSessionRow(5, ms(9, 15), ms(9, 15) + 29_000L, 200.0)
+        assertEquals("28.11.2026 09:15 • < 1 min • 0,20 km", CardioSessionText.line(shortTime, warsaw))
     }
 
     @Test fun `sesja trwajaca - bez czasu i dystansu, oznaczona jako aktywna`() {

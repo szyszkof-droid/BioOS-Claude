@@ -86,7 +86,7 @@ class MeasureAndIgnoredTest {
         val e2 = env()
         val r2 = e2.executor.execute(ToolCall.AddIngredient("2 łyżki pieprzu", Quantity()))
         // pieprz czarny mielony ma wagę łyżki w tablicy referencyjnej (6,9 g/łyżkę → 13,8 g z oznaczeniem „!”)
-        assertTrue(r2.message, (r2 is ToolResult.Ok && "!" in r2.message) || (r2 is ToolResult.NeedAmount && "podaj gramy" in r2.message))
+        assertTrue(r2.message, r2 is ToolResult.Ok && "!" in r2.message)
         assertEquals(13.8, e2.drafts.draft.ingredients.single().grams, 1e-6)
     }
 

@@ -531,7 +531,11 @@ interface BioDao {
     @Query("SELECT * FROM goal_result WHERE dayKey >= :fromDayKey AND dayKey < :toDayKeyExclusive ORDER BY dayKey, goalType")
     suspend fun goalResultsBetween(fromDayKey: String, toDayKeyExclusive: String): List<GoalResultEntity>
 
-    // ---------- Reset historii trenera (zachowuje profil, wagę, obwody, produkty, dania, przepisy i dziennik diety) ----------
+    // ---------- Średnie tętno sesji cardio w jednym zapytaniu SQL (B7) ----------
+    @Query("SELECT sessionId, CAST(ROUND(AVG(bpm)) AS INTEGER) AS avgBpm FROM telemetry_points WHERE bpm IS NOT NULL AND bpm > 0 GROUP BY sessionId")
+    fun observeSessionAvgBpm(): Flow<List<SessionAvgBpm>>
+
+    // ---------- Reset historii trenera (zachowuje profil, wagę, obwody, produkty, dania, przepisy, dziennik diety i historię celów dnia) ----------
     @Query("DELETE FROM strength_sets")
     suspend fun clearAllStrengthSets()
 
@@ -559,15 +563,6 @@ interface BioDao {
     @Query("DELETE FROM calorie_target_state")
     suspend fun clearCalorieTargetState()
 
-    @Query("DELETE FROM daily_goal_snapshot")
-    suspend fun clearGoalSnapshots()
-
-    @Query("DELETE FROM goal_result")
-    suspend fun clearGoalResults()
-
-    @Query("DELETE FROM day_status")
-    suspend fun clearAllDayStatus()
-
     @Transaction
     suspend fun resetTrainerHistory() {
         clearAllStrengthSets()
@@ -580,8 +575,11 @@ interface BioDao {
         clearAllHrvSessions()
         clearAllMorningReadiness()
         clearCalorieTargetState()
-        clearGoalSnapshots()
-        clearGoalResults()
-        clearAllDayStatus()
     }
 }
+
+/** Wynik agregacji `AVG(bpm)` dla sesji w `telemetry_points`. */
+data class SessionAvgBpm(
+    val sessionId: Long,
+    val avgBpm: Int
+)

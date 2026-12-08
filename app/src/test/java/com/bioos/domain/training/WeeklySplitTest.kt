@@ -34,6 +34,14 @@ class WeeklySplitTest {
         assertEquals(0, s.intervalSessions)
     }
 
+    @Test fun `4 dni z priorytetem sily 3 i strefy 2 rownej 2 - 3 dni sily i 1 osobny dzien strefy 2`() {
+        val s = split(4, 3, 2, 0)
+        assertEquals(3, s.strengthDays)
+        assertEquals(1, s.zone2OwnDays)
+        assertEquals(1, s.zone2StackedSessions)
+        assertEquals(135, s.zone2MinutesTotal)
+    }
+
     @Test fun `wszystko po rowno przy 3 dniach - sila min 2 dni, interwaly 1 dzien, strefa 2 dokladana`() {
         val s = split(3, 2, 2, 2)
         assertEquals(2, s.strengthDays)

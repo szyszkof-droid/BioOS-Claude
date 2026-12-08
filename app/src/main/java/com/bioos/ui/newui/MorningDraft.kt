@@ -19,4 +19,14 @@ class MorningDraft {
     var seededDay by mutableStateOf<String?>(null)
 
     fun show(text: String, error: Boolean) { message = text; messageIsError = error }
+
+    fun clear() {
+        weight = ""
+        sleep = ""
+        readiness = null
+        message = null
+        messageIsError = false
+        saving = false
+        seededDay = null
+    }
 }

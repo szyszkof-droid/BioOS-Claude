@@ -8,6 +8,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -17,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.bioos.ui.about.*
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private enum class BundledNotice(val title: String, val asset: String) {
@@ -38,7 +40,7 @@ internal fun AppInterfaceSettings(
     var copied by remember { mutableStateOf(false) }
     var selected by rememberSaveable { mutableStateOf<BundledNotice?>(null) }
     var confirmReset by rememberSaveable { mutableStateOf(false) }
-    var clearInjuries by rememberSaveable(currentInjuries) { mutableStateOf(currentInjuries.isNotBlank()) }
+    var clearInjuries by rememberSaveable(currentInjuries) { mutableStateOf(false) }
     var resetting by remember { mutableStateOf(false) }
     var resetMessage by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -46,7 +48,7 @@ internal fun AppInterfaceSettings(
         BioSectionLabel("Stan trenera")
         Text("Resetuj historię trenera (zacznij od nowa)", style = MaterialTheme.typography.titleMedium)
         Text(
-            "Usuwa wyłącznie historyczne wskazówki dla trenera (zapisane sesje i serie, aktualny plan i blok siłowy, korekty objętości, raporty check-in, poranne pomiary HRV/gotowości oraz testowe ćwiczenia). " +
+            "Usuwa wyłącznie historyczne wskazówki dla trenera (zapisane sesje i serie, aktualny plan i blok siłowy, korekty objętości, raporty check-in oraz poranne pomiary HRV/gotowości). " +
                 "Twój profil (płeć, wiek, wzrost), bieżąca waga, pomiary obwodów, produkty, dania, przepisy i dziennik diety pozostają bez zmian.",
             style = MaterialTheme.typography.bodySmall,
             color = BioTokens.TextSecondary
@@ -122,9 +124,9 @@ internal fun AppInterfaceSettings(
                 TextButton(
                     enabled = !resetting,
                     onClick = {
-                        val action = onResetTrainer ?: (context.applicationContext as? com.bioos.BioOsApp)?.let { app ->
-                            suspend { clear: Boolean -> app.resetTrainerHistory(clear) }
-                        }
+                        val app = context.applicationContext as? com.bioos.BioOsApp
+                        val fallback: (suspend (Boolean) -> String)? = if (app != null) { clear -> app.resetTrainerHistory(clear) } else null
+                        val action = onResetTrainer ?: fallback
                         if (action != null) {
                             resetting = true
                             scope.launch {

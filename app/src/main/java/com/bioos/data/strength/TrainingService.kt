@@ -248,8 +248,7 @@ class TrainingService(
         return if (exercise != null) {
             com.bioos.domain.strength.DoubleProgression.next(exercise, history, profile?.weightKg ?: 80f, deload, small)
         } else {
-            val step = if (small) com.bioos.domain.profile.SexParams.SMALL_STEP_KG else com.bioos.domain.strength.ProgressionSpec.CUSTOM.loadStepKg
-            com.bioos.domain.strength.DoubleProgression.next(com.bioos.domain.strength.ProgressionSpec.CUSTOM.copy(loadStepKg = step), history, deload)
+            com.bioos.domain.strength.DoubleProgression.next(com.bioos.domain.strength.ProgressionSpec.CUSTOM, history, deload)
         }
     }
 }

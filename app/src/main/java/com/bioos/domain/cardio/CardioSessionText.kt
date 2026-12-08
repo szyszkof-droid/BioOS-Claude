@@ -45,7 +45,7 @@ object CardioSessionText {
         val durMs = end - r.startedAtMs
         val base = "$start • ${duration(durMs)} • ${km(r.distanceMeters)}"
         val hrPart = r.avgBpm?.takeIf { it > 0 }?.let { " • śr. $it bpm" }.orEmpty()
-        val pacePart = if (r.avgBpm != null) pace(durMs, r.distanceMeters)?.let { " • $it" }.orEmpty() else ""
+        val pacePart = pace(durMs, r.distanceMeters)?.let { " • $it" }.orEmpty()
         return base + hrPart + pacePart
     }
 }

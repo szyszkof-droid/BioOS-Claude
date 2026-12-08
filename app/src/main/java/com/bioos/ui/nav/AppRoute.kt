@@ -103,8 +103,14 @@ class RouteState(start: AppRoute = AppRoute.TODAY, private val gpsActive: () -> 
         last[Routes.tabOf(route)] = route
     }
 
-    /** Wstecz z planszy bez własnej zakładki (np. Pomiar HRV): poprzedni ekran, a bez historii — Dziś. */
-    fun back() { go(previous?.takeIf { it != current } ?: AppRoute.TODAY) }
+    /** Wstecz: wraca do poprzedniego ekranu (bez nadpisywania historii w pętlę), a przy kolejnym Wstecz lub bez historii — na Dziś. */
+    fun back() {
+        val target = previous?.takeIf { it != current } ?: AppRoute.TODAY
+        if (target == current || deferNavigation?.invoke(target) == true) return
+        previous = null
+        current = target
+        last[Routes.tabOf(target)] = target
+    }
 
     /** Stuknięcie zakładki w pasku: ostatnia trasa tej zakładki albo pierwsza z jej listy; stuknięcie zakładki, w której już jesteśmy, nic nie zmienia (wyjątek: Dziś zamyka Ustawienia). */
     fun selectTab(tab: NewTab) {
