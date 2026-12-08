@@ -628,9 +628,38 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository,
                 config.referenceZonesUseReserve) { useReserve ->
                 configRepo.updateConfig(configRepo.config.value.copy(referenceZonesUseReserve = useReserve))
             }
+            val appObj = context.applicationContext as? BioOsApp
+            val morningRecords = appObj?.readinessRepository?.records?.collectAsState()?.value.orEmpty()
+            val todayKey = com.bioos.ui.newui.rememberDayKey()
+            val maxHr = profile.effectiveMaxHr(config.hrMaxFormula)
+            val (morningDays, morningRestBpm) = remember(morningRecords, todayKey, maxHr) {
+                com.bioos.domain.readiness.ReadinessMath.cardioResting(morningRecords, todayKey, maxHr)
+            }
             com.bioos.ui.newui.BioCard {
                 com.bioos.ui.newui.BioSectionLabel("Wyliczenie zakresu treningowego")
                 com.bioos.ui.newui.SettingsNumber("Tętno spoczynkowe", "bpm", rhr) { rhr = it; savedBanner = null }
+                if (morningRestBpm != null) {
+                    Text(
+                        "Mediana z porannych pomiarów H9 ($morningDays dni w ostatnich 7): $morningRestBpm bpm",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = com.bioos.ui.newui.BioTokens.DataBlue
+                    )
+                    if (rhr != morningRestBpm.toString()) {
+                        com.bioos.ui.newui.BioButton(
+                            "Użyj RHR z porannych pomiarów ($morningRestBpm bpm)",
+                            {
+                                rhr = morningRestBpm.toString()
+                                com.bioos.ui.newui.calculatedZone2(profile, morningRestBpm, config.hrMaxFormula)?.let { (low, high) ->
+                                    z2Min = low.toString()
+                                    z2Max = high.toString()
+                                }
+                                savedBanner = null
+                            },
+                            Modifier.fillMaxWidth(),
+                            kind = com.bioos.ui.newui.BioButtonKind.OUTLINED
+                        )
+                    }
+                }
                 com.bioos.ui.newui.Zone2Preview(profile, rhr, config.hrMaxFormula) { low, high ->
                     z2Min = low.toString()
                     z2Max = high.toString()

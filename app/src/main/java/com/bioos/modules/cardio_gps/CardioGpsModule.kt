@@ -98,7 +98,9 @@ class CardioGpsModule : BioModule {
         var followGps by remember { mutableStateOf(true) }
         // „Ostatnie sesje” (3.7b): lista zakończonych sesji cardio z usuwaniem (sesja i jej ślad GPS); sesja trwająca nie ma „Usuń”
         val sessionService = remember { com.bioos.data.cardio.CardioSessionService(dao) }
-        val recentSessions by remember { sessionService.observeRecent() }.collectAsState(initial = emptyList())
+        val recentSessions by remember(config.zone2MinBpm, config.zone2MaxBpm) {
+            sessionService.observeRecent(zone2 = config.zone2MinBpm..config.zone2MaxBpm)
+        }.collectAsState(initial = emptyList())
         var showSessions by rememberSaveable { mutableStateOf(false) }
         var sessionsMessage by remember { mutableStateOf<String?>(null) }
         val locationGate = rememberPermissionGate(

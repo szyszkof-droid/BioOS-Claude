@@ -531,9 +531,12 @@ interface BioDao {
     @Query("SELECT * FROM goal_result WHERE dayKey >= :fromDayKey AND dayKey < :toDayKeyExclusive ORDER BY dayKey, goalType")
     suspend fun goalResultsBetween(fromDayKey: String, toDayKeyExclusive: String): List<GoalResultEntity>
 
-    // ---------- Średnie tętno sesji cardio w jednym zapytaniu SQL (B7) ----------
+    // ---------- Średnie tętno i próbki sesji cardio w jednym zapytaniu SQL (B7 / Etap 1) ----------
     @Query("SELECT sessionId, CAST(ROUND(AVG(bpm)) AS INTEGER) AS avgBpm FROM telemetry_points WHERE bpm IS NOT NULL AND bpm > 0 GROUP BY sessionId")
     fun observeSessionAvgBpm(): Flow<List<SessionAvgBpm>>
+
+    @Query("SELECT * FROM telemetry_points WHERE sessionId IN (:sessionIds) AND bpm IS NOT NULL AND bpm > 0 ORDER BY sessionId ASC, timestampMs ASC")
+    suspend fun getTelemetryForSessions(sessionIds: List<Long>): List<TelemetryPointEntity>
 
     // ---------- Reset historii trenera (zachowuje profil, wagę, obwody, produkty, dania, przepisy, dziennik diety i historię celów dnia) ----------
     @Query("DELETE FROM strength_sets")

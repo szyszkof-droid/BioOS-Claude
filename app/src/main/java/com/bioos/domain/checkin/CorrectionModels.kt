@@ -46,9 +46,14 @@ object Thresholds {
     const val VOLUME_SMALL = 2
     const val MAX_EXTRA_SETS_PER_GROUP = 4
 
-    // Bezpieczeństwo
+    // Bezpieczeństwo i wskaźniki ciała (Etap 1)
     const val HRV_DROP = 0.03              // spadek tydzień do tygodnia o ≥ 3%
     const val SLEEP_MIN_HOURS = 6.0
+    const val WHTR_CAUTION = 0.50          // stosunek talia / wzrost ≥ 0,50 (próg ostrzegawczy na masie)
+    const val MASS_RATE_PCT_MIN = 0.25     // +0,25%..+0,50% masy ciała / tydz.
+    const val MASS_RATE_PCT_MAX = 0.50
+    const val CUT_RATE_PCT_MIN = 0.50      // −0,50%..−1,00% masy ciała / tydz.
+    const val CUT_RATE_PCT_MAX = 1.00
 }
 
 /** Wynik adherence: [ratio] null = brak danych (nie da się ocenić, więc nie zmieniamy diety). */
@@ -66,8 +71,26 @@ data class Signals(
     val thighDelta: Double? = null,
     val calfDelta: Double? = null,
     val chestDelta4w: Double? = null,
-    val bicepsDelta4w: Double? = null
-)
+    val bicepsDelta4w: Double? = null,
+    /** Aktualna średnia masa ciała z ostatniego tygodnia (lub ostatni pomiar) — do wyliczenia tempa w % masy/tydz. */
+    val currentWeightKg: Double? = null,
+    /** Aktualny obwód talii (cm) z ostatniego pomiaru — do wskaźnika talia/wzrost (WHtR). */
+    val currentWaistCm: Double? = null,
+    /** Wzrost z profilu (cm) — do wskaźnika talia/wzrost (WHtR). */
+    val heightCm: Int? = null
+) {
+    /** Tempo zmiany masy ciała jako % masy ciała na tydzień (np. +0.35 = +0,35%/tydz.). */
+    val weightRatePct: Double?
+        get() = if (weightRate != null && currentWeightKg != null && currentWeightKg > 0.0) {
+            Math.round((weightRate / currentWeightKg) * 10000.0) / 100.0
+        } else null
+
+    /** Stosunek obwodu talii do wzrostu (WHtR, np. 0.51). */
+    val waistToHeightRatio: Double?
+        get() = if (currentWaistCm != null && heightCm != null && heightCm > 0 && currentWaistCm > 0.0) {
+            Math.round((currentWaistCm / heightCm.toDouble()) * 1000.0) / 1000.0
+        } else null
+}
 
 data class CorrectionContext(
     val goal: Goal,
@@ -89,7 +112,9 @@ data class CorrectionContext(
     /** Już aktywne dodatkowe serie na grupę (limit [Thresholds.MAX_EXTRA_SETS_PER_GROUP]). */
     val activeExtraSets: Map<MuscleGroup, Int> = emptyMap(),
     /** Sygnały z dziennika cyklu (null = śledzenie wyłączone). Bez dat — raport jest zapisywany w bazie i nie może ujawniać danych cyklu. */
-    val cycle: CycleCorrectionInput? = null
+    val cycle: CycleCorrectionInput? = null,
+    /** Grupy mięśniowe obecne w aktualnym planie treningowym (C18: nie dokładamy serii grupom nieobecnym w planie, np. czworogłowym przy blokadzie kolan). */
+    val plannedGroups: Set<MuscleGroup> = MuscleGroup.entries.toSet()
 )
 
 /**

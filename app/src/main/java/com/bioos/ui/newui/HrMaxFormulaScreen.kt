@@ -66,6 +66,11 @@ internal fun ZoneRanges(maximum: Int, resting: Int?, useReserve: Boolean, change
     val unit = if (useReserve) "HRR" else "HRmax"
     BioCard {
         BioSectionLabel("Pięć stref tętna")
+        Text(
+            "Orientacyjna tabela 5 stref (Z5 wyznacza próg alarmu w treningu siłowym). Twój cel cardio Strefy 2 używa Karvonena 50–62% HRR.",
+            style = MaterialTheme.typography.bodySmall,
+            color = BioTokens.TextSecondary
+        )
         if (changeMethod != null) {
             Row(Modifier.fillMaxWidth().selectableGroup()) {
                 listOf(true to "Rezerwa (HRR)", false to "% HRmax").forEach { (reserve, label) ->

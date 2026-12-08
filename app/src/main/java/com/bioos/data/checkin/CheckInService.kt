@@ -113,13 +113,16 @@ class CheckInService(
                 val targets = DailyTargets.forToday(profile, decision, 0, override)
 
                 // --- sygnały ---
-                val signals = SignalsBuilder.build(today, profileRepo.weights.value, body.measurements.value)
+                val signals = SignalsBuilder.build(today, profileRepo.weights.value, body.measurements.value, heightCm = profile.heightCm)
 
                 // --- adherence: ostatnie 7 pełnych dni (dziś niepełny) i ostatnie 7 dni treningów ---
                 val window = (1..7).map { DayKeys.plusDays(today, -it.toLong()) }
                 val diet = AdherenceMath.protein(source.proteinPerDay(window.last()), window, targets.proteinG)
                 val records = training.recordsSince(now - 56L * DAY_MS)
-                val planned = ((training.plan.value as? PlanState.Ready)?.stored?.plan?.days?.size)
+                val activePlan = (training.plan.value as? PlanState.Ready)?.stored?.plan
+                val planned = activePlan?.days?.size
+                val plannedGroups = activePlan?.exercises()?.map { it.group }?.toSet()?.takeIf { it.isNotEmpty() }
+                    ?: com.bioos.domain.strength.MuscleGroup.entries.toSet()
                 val sessions = records.filter { it.timestampMs >= now - 7L * DAY_MS }.map { it.sessionId }.distinct().size
                 val trainingAdherence = planned?.let { AdherenceMath.training(sessions, it) }
                 val strength = StrengthTrend.compute(records, now)
@@ -142,7 +145,8 @@ class CheckInService(
                     cycle = cycle?.let { cy ->
                         val periods = cy.periods()
                         com.bioos.domain.cycle.CycleSignals.build(cy.assess(periods, today), periods.map { it.startDayKey }, profileRepo.weights.value, today, cy.effectiveSettings())
-                    }
+                    },
+                    plannedGroups = plannedGroups
                 )
                 val report = WeeklyCorrection.decide(signals, ctx)
                 val stored = source.saveReport(

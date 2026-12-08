@@ -7,6 +7,7 @@ import kotlin.math.roundToInt
 /** Zakres tygodniowej objętości (serie bezpośrednie na grupę mięśniową). */
 object VolumeRanges {
     const val ABSOLUTE_MAX = 20
+    const val MAX_SETS_PER_GROUP_PER_SESSION = 10
 
     /** Początkujący 6–10, średnio zaawansowany 10–16, zaawansowany 14–20 (max 20 serii/grupa/tydz.). */
     fun forExperience(e: Experience): IntRange = when (e) {

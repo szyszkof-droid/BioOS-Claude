@@ -225,16 +225,22 @@ object WeeklyCorrection {
             acc.ideal = "Idealnie: waga ${s2(wr)} kg/tydz., talia ${s1(w2!!)} cm, mięśnie rosną — bez zmian."
         }
 
-        // Reguła 5: biceps odstaje od klatki (okno 4 tyg.) — niezależna od pozostałych
+        // Reguła 5: biceps odstaje od klatki (okno 4 tyg.) — niezależna od pozostałych (tylko gdy biceps jest w planie)
         val cb = s.chestDelta4w
         val bb = s.bicepsDelta4w
-        if (cb != null && bb != null && cb - bb >= T.LAG_GAP_CM) {
+        if (cb != null && bb != null && cb - bb >= T.LAG_GAP_CM && MuscleGroup.BICEPS in c.plannedGroups) {
             acc.matched += 5
             val gap = cb - bb
             val extra = when { gap >= T.LAG_GAP_HUGE_CM -> 4; gap >= T.LAG_GAP_BIG_CM -> 3; else -> 2 }
             volumeChange(5, MuscleGroup.BICEPS, extra, moveFirst = true, c, acc, lagging = true) { applied ->
                 "Biceps odstaje od klatki: w 4 tygodnie klatka ${s1(cb)} cm, biceps ${s1(bb)} cm. Dokładam $applied serie bicepsa tygodniowo i ustawiam biceps na początku sesji."
             }?.let { acc.cands += Cand(it, Area.TRAINING, "Biceps odstaje od klatki — dokładam ${it.extraSets} serie bicepsa.") }
+        }
+
+        // Strażnik proporcji talia / wzrost (WHtR >= 0,50) na masie
+        val whtr = s.waistToHeightRatio
+        if (whtr != null && whtr >= T.WHTR_CAUTION) {
+            acc.advice += "Stosunek talii do wzrostu wynosi ${n2(whtr)} (≥ ${n2(T.WHTR_CAUTION)}) — ostrożnie z nadwyżką kaloryczną, priorytetem jest kontrola obwodu talii."
         }
     }
 
@@ -273,7 +279,7 @@ object WeeklyCorrection {
         }
         if (r9) {
             acc.matched += 9
-            val group = c.weakestGroup
+            val group = c.weakestGroup?.takeIf { it in c.plannedGroups }
             if (group != null) {
                 volumeChange(9, group, T.VOLUME_SMALL, moveFirst = false, c, acc, lagging = false) { applied ->
                     "Waga i talia spadają (${s2(wr)} kg/tydz., talia ${s1(w2!!)} cm), ale siła spadła o ${pct(abs(sc!!))} w 4 tyg. — chronię mięśnie: " +
@@ -421,12 +427,12 @@ object WeeklyCorrection {
         return Change.Volume(rule, group, applied, moveFirst, text(applied), lagging)
     }
 
-    /** Reguła 3: +2 serie dla najwolniej rosnącej grupy spośród bicepsa, klatki, uda (czworogłowe) i łydki. */
+    /** Reguła 3 (C18): +2 serie dla najwolniej rosnącej grupy spośród bicepsa, klatki, uda (czworogłowe) i łydki, ALE tylko z grup obecnych w planie ([CorrectionContext.plannedGroups]). */
     private fun laggingVolume(s: Signals, c: CorrectionContext, acc: Acc, rule: Int): Cand? {
         val options = listOfNotNull(
             s.bicepsDelta?.let { MuscleGroup.BICEPS to it }, s.chestDelta?.let { MuscleGroup.CHEST to it },
             s.thighDelta?.let { MuscleGroup.QUADS to it }, s.calfDelta?.let { MuscleGroup.CALVES to it }
-        )
+        ).filter { it.first in c.plannedGroups }
         val (group, delta) = options.minByOrNull { it.second } ?: return null
         val ch = volumeChange(rule, group, T.VOLUME_SMALL, moveFirst = false, c, acc, lagging = false) { applied ->
             "Najwolniej rośnie „${group.label}” (${s1(delta)} cm w 2–4 tyg.) — dokładam $applied serie tygodniowo."
@@ -435,9 +441,13 @@ object WeeklyCorrection {
     }
 
     private fun trendLines(s: Signals): List<String> = buildList {
-        s.weightRate?.let { add("Waga (średnia 7 dni vs poprzednie 7): ${s2(it)} kg/tydz.") } ?: add("Waga: za mało pomiarów (min. 3 w tygodniu).")
+        s.weightRate?.let { rate ->
+            val pctPart = s.weightRatePct?.let { " (${s2(it)}% masy/tydz.)" }.orEmpty()
+            add("Waga (średnia 7 dni vs poprzednie 7): ${s2(rate)} kg/tydz.$pctPart")
+        } ?: add("Waga: za mało pomiarów (min. 3 w tygodniu).")
         s.prevWeightRate?.let { add("Poprzedni tydzień: ${s2(it)} kg/tydz.") }
         s.waist2w?.let { add("Talia (2 tyg.): ${s1(it)} cm") } ?: add("Talia: potrzebne 2 pomiary w odstępie ok. 2 tygodni.")
+        s.waistToHeightRatio?.let { add("Talia / wzrost (WHtR): ${n2(it)}") }
         s.bicepsDelta?.let { add("Biceps (2–4 tyg.): ${s1(it)} cm") }
         s.chestDelta?.let { add("Klatka (2–4 tyg.): ${s1(it)} cm") }
         s.thighDelta?.let { add("Udo (2–4 tyg.): ${s1(it)} cm") }

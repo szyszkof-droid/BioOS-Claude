@@ -29,12 +29,14 @@ object SignalsBuilder {
         return if (inWeek.size < MIN_ENTRIES_PER_WEEK) null else inWeek.map { it.weightKg.toDouble() }.average()
     }
 
-    fun build(todayKey: String, weights: List<WeightEntry>, measurements: List<BodyMeasurement>): Signals {
+    fun build(todayKey: String, weights: List<WeightEntry>, measurements: List<BodyMeasurement>, heightCm: Int? = null): Signals {
         val m0 = weeklyMean(weights, todayKey, 0)
         val m1 = weeklyMean(weights, todayKey, 1)
         val m2 = weeklyMean(weights, todayKey, 2)
         val rate = if (m0 != null && m1 != null) round(m0 - m1, 2) else null
         val prevRate = if (m1 != null && m2 != null) round(m1 - m2, 2) else null
+        val latestWeight = m0?.let { round(it, 2) } ?: weights.maxByOrNull { it.dayKey }?.weightKg?.toDouble()?.let { round(it, 2) }
+        val latestWaist = MeasurementSeries.series(Site.WAIST, measurements).lastOrNull()?.second?.let { round(it, 1) }
 
         fun delta(site: Site, min: Int, max: Int) = MeasurementSeries.delta(site, measurements, min, max)?.let { round(it.change, 1) }
         return Signals(
@@ -46,7 +48,10 @@ object SignalsBuilder {
             thighDelta = delta(Site.THIGH, 12, 30),
             calfDelta = delta(Site.CALF, 12, 30),
             chestDelta4w = delta(Site.CHEST, 21, 35),
-            bicepsDelta4w = delta(Site.BICEPS, 21, 35)
+            bicepsDelta4w = delta(Site.BICEPS, 21, 35),
+            currentWeightKg = latestWeight,
+            currentWaistCm = latestWaist,
+            heightCm = heightCm
         )
     }
 }

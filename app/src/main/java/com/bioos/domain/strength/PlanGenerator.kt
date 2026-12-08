@@ -192,9 +192,11 @@ object PlanSets {
         val out = linkedMapOf<ItemKey, Int>()
         for ((group, keys) in byGroup) {
             val base = VolumePlanner.weeklySets(group, experience, strengthPriority, week)
-            // Dodatkowe serie z Tygodniowej Korekty dochodzą tylko w tygodniach narastania i nigdy ponad 20 serii/grupa/tydz.
+            val daysCount = keys.map { it.dayIndex }.distinct().size.coerceAtLeast(1)
+            val maxBySessionCap = daysCount * VolumeRanges.MAX_SETS_PER_GROUP_PER_SESSION
+            // Dodatkowe serie z Tygodniowej Korekty dochodzą tylko w tygodniach narastania i nigdy ponad 20 serii/grupa/tydz. ani 10 serii/grupa/sesję.
             val extra = if (week.isDeload) 0 else (extraSets[group] ?: 0)
-            val total = (base + extra).coerceAtMost(VolumeRanges.ABSOLUTE_MAX).coerceAtLeast(base)
+            val total = (base + extra).coerceAtMost(minOf(VolumeRanges.ABSOLUTE_MAX, maxBySessionCap)).coerceAtLeast(minOf(base, maxBySessionCap))
             VolumePlanner.distribute(total, keys.size).forEachIndexed { idx, sets -> out[keys[idx]] = sets }
         }
         return out

@@ -40,6 +40,11 @@ class CardioSessionTextTest {
         assertEquals("0,00 km", CardioSessionText.km(0.0)); assertEquals("0,01 km", CardioSessionText.km(14.0)); assertEquals("12,35 km", CardioSessionText.km(12345.0))
     }
 
+    @Test fun `zakonczona sesja ze wskaznikami Z2 i dryfem Pa_HR`() {
+        val r = CardioSessionRow(6, ms(9, 15), ms(9, 45), 5000.0, avgBpm = 131, zone2Pct = 88, hrDriftPct = 3.4)
+        assertEquals("28.11.2026 09:15 • 30 min • 5,00 km • śr. 131 bpm • 6:00 /km • Z2 88% • dryf +3,4%", CardioSessionText.line(r, warsaw))
+    }
+
     @Test fun `teksty zatwierdzone`() {
         assertEquals("Usunąć sesję i jej ślad GPS? Tej operacji nie można cofnąć.", CardioSessionText.DELETE_CONFIRM)
     }

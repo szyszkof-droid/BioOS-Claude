@@ -358,4 +358,29 @@ class WeeklyCorrectionTest {
         // R4 przy deficycie (cel masa, ale offset ujemny): nic do zmiany
         assertNull(decide(sig(wr = 0.3, waist = 0.8, biceps = 0.1), ctx(offset = -50)).kcal())
     }
+
+    @Test fun `C18 - stagnacja R3 nie doklada serii grupie nieobecnej w planie np czworoglowym przy blokadzie kolan`() {
+        // Udo ma najmniejszy przyrost (-0,2 cm), ale QUADS nie ma w plannedGroups -> wybiera kolejną grupę z planu (CHEST +0,1 cm)
+        val withoutQuads = ctx(offset = 200).copy(plannedGroups = MuscleGroup.entries.toSet() - MuscleGroup.QUADS)
+        val r = decide(sig(wr = 0.0, prev = 0.0, waist = 0.0, biceps = 0.2, chest = 0.1, thigh = -0.2), withoutQuads)
+        val v = r.volume().single()
+        assertEquals(MuscleGroup.CHEST, v.group)
+    }
+
+    @Test fun `etap 1 - tempo zmiany wagi w procentach masy ciala oraz ostrzezenie talia do wzrostu WHtR powyzej 0,50`() {
+        val s = Signals(
+            weightRate = 0.4,
+            waist2w = 0.2,
+            bicepsDelta = 0.3,
+            currentWeightKg = 80.0,
+            currentWaistCm = 92.0,
+            heightCm = 180
+        )
+        assertEquals(0.5, s.weightRatePct!!, 1e-6)
+        assertEquals(0.511, s.waistToHeightRatio!!, 1e-6)
+        val r = decide(s, ctx())
+        assertTrue(r.trends.joinToString(), r.trends.any { "+0,50% masy/tydz." in it })
+        assertTrue(r.trends.joinToString(), r.trends.any { "WHtR): 0,51" in it })
+        assertTrue(r.advice.joinToString(), r.advice.any { "Stosunek talii do wzrostu wynosi 0,51" in it })
+    }
 }
