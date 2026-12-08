@@ -94,3 +94,12 @@ Lint pominięty (`-x lintVital*`): AGP 8.7.3 nie działa na JDK 25 (CLAUDE.md).
 - Wzór HRmax: Tanaka; strefa 2: 123–137.
 - „Kolana” usunięte.
 - Zostają do usunięcia przed użyciem: ćwiczenie „Testowe wyciskanieR” oraz pozostałe dane testowe z sekcji 11 raportu `PRZEGLAD_GPT_BIOOS_2026-12-08.md` (m.in. zgody Bluetooth i lokalizacji).
+
+## 8. Bramka JVM po `e41b598` (tylko pliki testowe) **[uruchomione]**
+
+| Komenda | Wynik |
+|---|---|
+| `./gradlew assembleGpt testDebugUnitTest --rerun-tasks --continue` (lint pominięty, JDK 25) | BUILD SUCCESSFUL, 3 min 23 s. `testDebugUnitTest`: **2645 uruchomionych / 2627 zaliczonych / 0 nieudanych / 18 pominiętych** |
+| `./gradlew testGptUnitTest --tests com.bioos.data.products.GptCatalogTest --rerun-tasks` | **1 / 1 / 0**, BUILD SUCCESSFUL |
+
+Diff `0b980d7..e41b598` zawiera wyłącznie 3 pliki testowe, zgodnie z sekcją 4. Wyniki z telefonu (sekcja 3) pozostają ważne, bo kod aplikacji się nie zmienił. **Etap 0: bramka zielona.** Do decyzji użytkownika zostają punkty z sekcji 5.
