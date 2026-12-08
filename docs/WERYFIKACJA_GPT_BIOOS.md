@@ -21,3 +21,10 @@ Ta gałąź zawiera migawkę roboczej wersji GPT BioOS z 8 grudnia 2026. Punktem
 Zestaw testów cardio w tej wersji przeszedł 8/8 (ekran Compose, poranne dane, wzory HRmax i zakresy). Testy uruchomiono na komputerze.
 
 Bieżący APK zainstalowany na vivo ma SHA-256 `CB57CA6B05F629169D00458DFCDA8D6F27C26DDD4197AB79F9DFC9FA2F6D2B6E`. Starsze sumy kontrolne w mapie plansz dotyczą opisanych tam wcześniejszych prób.
+
+## Wynik przeglądu (8 grudnia 2026)
+
+Przegląd z testami na vivo, ustalenia i propozycje są w trzech dokumentach:
+- [Przegląd GPT BioOS z testami na vivo](PRZEGLAD_GPT_BIOOS_2026-12-08.md): błędy C1–C21 z priorytetami, tabele „dane → decyzja → kod → efekt”, konfrontacja z pierwszą wersją przeglądu.
+- [Propozycja autopilota treningu, cardio i diety](PROPOZYCJA_AUTOPILOT_2026-12-08.md): do decyzji, nic nie wdrożono.
+- [Fineli i Livsmedelsverket: co realnie da się pozyskać](ZRODLA_FINELI_I_LIVSMEDELSVERKET.md).
