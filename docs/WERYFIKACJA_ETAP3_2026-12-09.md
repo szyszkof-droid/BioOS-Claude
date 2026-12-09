@@ -152,3 +152,83 @@ APK zbudowany z `d37802a` (`assembleGpt` 10:41), zainstalowany o 10:49 na `com.b
 5. Ponowna bramka: `./gradlew testDebugUnitTest --rerun-tasks`, `GptCatalogTest`, `assembleGpt`, a po zmianach UI krótki test na vivo.
 
 Dane testowe z tej weryfikacji: produkt „Bananas, raw” (USDA) w Moich produktach. Wpis w dzienniku jest już usunięty.
+
+## 6. Po poprawce `5efb634` (D1–D7 i pamięć kompilatora)
+
+### Bramka JVM **[uruchomione]**
+
+Kolejno, po `./gradlew --stop`:
+
+| Komenda | Wynik |
+|---|---|
+| `./gradlew testDebugUnitTest --rerun-tasks` | **BUILD FAILED: 2671 / 2652 / 1 / 18** |
+| `./gradlew :app:assembleGptDebug` | **BUILD FAILED**: takie zadanie nie istnieje („task 'assembleGptDebug' not found in project ':app'. Some candidates are: 'assembleDebug'”) |
+| `./gradlew assembleGpt` | OK (APK 11:40) |
+| `./gradlew testGptUnitTest --tests com.bioos.data.products.GptCatalogTest --rerun-tasks` | **1 / 1 / 0** |
+
+**Bramka jest czerwona przez jeden test.** Nieudany test to `MultiProductPhotoServiceTest > resolveDetectedItems dopasowuje pozycje z pustym polem ilosci oraz notatka fallbacku marki i obsluga wykluczen`. Asercja w `MultiProductPhotoServiceTest.kt:102`:
+
+```
+expected:<[pozycja wykluczona z produktów spożywczych]>
+but was:<[Pominięto (pozycja wykluczona z produktów spożywczych). Możesz zmienić frazę lub odznaczyć.]>
+```
+
+- Kod notatki dla pozycji wykluczonej się nie zmienił (`MultiProductPhotoService`, gałąź `Excluded`). Błąd jest w oczekiwaniu testu. Wygląda na to, że commit znów powstał bez uruchomienia testów.
+- Asercja pada w środku testu, więc dalsze sprawdzenia (ponowne dopasowanie po poprawie nazwy, wybór kandydata, adopcja) się nie wykonały.
+- **Sprawdziłem je osobno:** tymczasowo zamieniłem tylko tę asercję na `assertTrue(drafts[4].note!!.contains("pozycja wykluczona z produktów spożywczych"))` i uruchomiłem samą klasę. Wynik: **1 / 1 / 0**. Plik od razu przywróciłem; na gałęzi `work/phase3-diet-multiphotos` nic nie zmieniłem.
+- Po tej jednej poprawce bramka powinna dać 2671 / 2653 / 0 / 18. Trzeba to potwierdzić świeżym przebiegiem.
+
+**Polecenie budowania trzeba poprawić.** W projekcie nie ma wariantu `gptDebug`; APK gpt buduje `./gradlew assembleGpt`.
+
+**Pamięć:** `org.gradle.jvmargs` i `kotlin.daemon.jvmargs` podniesione do 4 GB (`gradle.properties`). Komputer ma 31,6 GB RAM, więc to bezpieczne. Wszystkie cztery przebiegi poszły bez braku pamięci (testy i APK budowane po kolei).
+
+### Ocena poprawek
+
+| Uwaga | Ocena |
+|---|---|
+| D1 | **OK [kod] [vivo]** Pole ilości jest puste: pozycje z AI dostają `gramsText = ""`, a ręczne `""`. Etykieta „Gramy (wymagane)”. Gotowość wymaga podanej ilości (`toDiaryDecision`). Waga z opakowania to tylko chip „Całe opakowanie: X g”. `DEFAULT_GRAMS` usunięte; jest test „domyślne puste pole ilości nie jest gotowe do zapisu”. |
+| D2 | **OK [kod]** Dla `portionBased` pole „Porcje (etykieta porcji)”, przyciski −/1 porcja/+, podgląd kcal × porcje, `DiaryDecision.Ready(portions = …)` bez przeliczania przez 100 g. Produkty porcjowe nie mają „Użyj w Kuchni”. Jest test. |
+| D3 | **OK [kod] [vivo]** Pozycja ręczna ma `partialRead = false`; po poprawie nazwy flaga znika. |
+| D4 | **OK [kod]** Notatka „dopasowano bez marki X”; sprawdzona testem (fałszywy rozstrzygacz). |
+| D5 | **OK [kod] [vivo]** Nowy wpis w `AiDataCatalog`: „Zdjęcie wielu produktów („Wiele z foto”)” — zdjęcie 1600 px (JPEG 88%) i wskazówka, bez profilu, wagi i dziennika. Ogólna notka o zapasowym kluczu Groq (`BACKUP_NOTE`) już istniała. Nagłówek karty pokazuje aktywnego dostawcę. |
+| D6 | **OK [kod]** Dekodowanie przez istniejący `LabelPhotoFile.decode` (`inSampleSize` do 1600 px, obrót wg EXIF) w `withContext(Dispatchers.IO)`; plik z aparatu kasowany w `finally`. |
+| D7 | **OK [kod] [vivo]** Odznaczane są tylko identyfikatory zwrócone jako `ScanLogResult.Added`. |
+
+Testy: `MultiProductPhotoTest` ma 5 testów (dodane D1 i D2), `MultiProductPhotoServiceTest` 1 rozbudowany (D3, D4, wykluczenia, wybór kandydata, adopcja); ten drugi pada na asercji opisanej wyżej.
+
+### Telefon **[vivo]**
+
+APK z `5efb634` (`assembleGpt` 11:40) zainstalowany o 11:41. Vivo znów zapytało o zgodę na instalację z USB; potwierdziłem, bo to zlecona instalacja.
+
+- **Nagłówek:** „Zdjęcie wielu produktów (Google Gemini)”, czyli aktywny dostawca (D5). Opis: „Aby dodać produkt do dziennika, podaj zjedzoną ilość (lub kliknij podpowiedź z opakowania) i wybierz posiłek.”
+- **„+ Dopisz pozycję ręcznie”:** pole „Gramy (wymagane)” jest puste (D1).
+- **„banan” po „Dopasuj po nazwie”:**
+  - wynik „Bananas, raw · Dopasowano — podaj ilość (g)”, bez napisu o częściowym odczycie (D3);
+  - podsumowanie „Pozycji: 1 • dopasowano: 1 • z podaną ilością: 0 • brakuje ilości: 1”;
+  - przycisk zablokowany: „Podaj ilość przy dopasowanych produktach” (D1).
+- **Po wpisaniu 120 g:** „Dopasowano i podano ilość ✓”, podgląd „dla 120 g: 107 kcal”, przycisk „Wybierz posiłek powyżej (gotowe: 1)”.
+- **Po „Przekąska” i „Dodaj gotowe pozycje (1) do dziennika”:**
+  - „Dodano do dziennika (1 poz., +107 kcal): Bananas, raw: 120 g”;
+  - pozycja odznaczona (D7, przypadek pozytywny);
+  - wpis potem usunąłem z dziennika.
+- **Drobiazg (P3):** odznaczona, już dodana pozycja pokazuje status „Dopasowano — podaj ilość (g)”, bo `isReadyToAdd` jest fałszem dla odznaczonej. Lepiej: „Dodano do dziennika ✓”.
+
+**NIE sprawdzono na telefonie:**
+- chip „Całe opakowanie: X g” i notatka „dopasowano bez marki” — pojawiają się tylko po odczycie zdjęcia przez AI (zdjęcie produktów z Twoim kluczem, bez Twojej zgody tego nie robię);
+- produkt porcjowy w tym widoku (D2);
+- dekodowanie dużego zdjęcia i obrót EXIF (D6);
+- odrzucenie zapisu jednej z pozycji (D7, przypadek negatywny).
+
+Te elementy są sprawdzone tylko w kodzie i testach.
+
+### Decyzja
+
+**Etapu 3 jeszcze nie zamykam:** bramka ma 1 nieudany test.
+
+Do zrobienia:
+1. Poprawić asercję w `MultiProductPhotoServiceTest.kt:102` (np. `contains` albo pełny tekst „Pominięto (…). Możesz zmienić frazę lub odznaczyć.”).
+2. Ponowić `./gradlew testDebugUnitTest --rerun-tasks`, `GptCatalogTest` i `assembleGpt`.
+
+Merytorycznie D1–D7 są poprawione. Ponowny test na telefonie nie jest potrzebny, jeśli zmieni się tylko test.
+
+Otwarte pytanie z sekcji 5 pkt 3 (posiłek czy zakupy lub składniki) zostaje bez odpowiedzi. Obecne rozwiązanie zakłada posiłek z wymaganą ilością zjedzoną, co jest bezpieczne.
