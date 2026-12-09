@@ -276,3 +276,88 @@ Po tej poprawce zostają nieużywane importy (`Sex`, `Goal`, `Experience`, `Equi
 ## Dodatek B. Sonda progresji
 
 Tymczasowy `ReviewCardioProgressionProbeTest`: profil `validProfile()` z 3 dniami i priorytetami siła 3 / strefa 2 = 1–3 / interwały 1. Wypisywał `CardioProgression.recommend` dla przypadków z F1 i F2. Wyniki są w tabeli F1 i w liście F2. Nie trafił do repozytorium.
+
+## 6. Po poprawce `d4b430a` (T1, F1–F6)
+
+### Bramka JVM **[uruchomione]**
+
+| Komenda | Wynik |
+|---|---|
+| `./gradlew assembleGpt testDebugUnitTest --rerun-tasks` | **BUILD SUCCESSFUL** (4 min 3 s) |
+| `testDebugUnitTest`: uruchomione / zaliczone / nieudane / pominięte | **2665 / 2647 / 0 / 18** |
+| `./gradlew testGptUnitTest --tests com.bioos.data.products.GptCatalogTest --rerun-tasks` | **1 / 1 / 0** |
+
+**Bramka Etapu 2 jest w 100% zielona.**
+
+- Względem przebiegu z kopii tymczasowej (2663) przybyły 2 testy w `CardioProgressionTest`.
+- Klasy z tego etapu i z poprzednich uwag:
+
+| Klasa | Wynik |
+|---|---|
+| `CardioProgressionTest` | 7/7 |
+| `MeasurementGuideTest` | 3/3 |
+| `CardioIndicatorsTest` | 5/5 |
+| `CardioSessionTextTest` | 7/7 |
+| `WeeklyCorrectionTest` | 37/37 |
+| `SquatHistoryTest` | 2/2 (trzeci zielony przebieg z rzędu) |
+
+Uwaga do polecenia: filtr `--tests com.bioos.ui.settings.GptCatalogTest` kończy się błędem „No tests found for given includes”. Test leży w `app/src/testGpt/java/com/bioos/data/products/GptCatalogTest.kt`, pakiet `com.bioos.data.products`. Wynik powyżej pochodzi z poprawnej nazwy.
+
+### Ocena poprawek **[kod] [sonda]**
+
+| Uwaga | Ocena |
+|---|---|
+| T1 | **OK.** Oba testy używają `validProfile().copy(...)` i dwuargumentowego `WeightEntry`, a nieużywane importy usunięto. |
+| F1 | **OK co do liczb.** `maxMin = maxOf(baseMin, priorityCap)`: przy priorytecie 1 cel zostaje 60 min ze statusem „utrzymaj 60 min (górna granica celu)”; jest na to test. Tekst: patrz R1. |
+| F2 | **OK.** Ocena tylko z 14 dni, a po przerwie powrót do bazy z komunikatem. Cel liczony od mediany wykonanego czasu + 5 min, nie niżej niż baza i nie niżej niż wykonane (do 60 min). Sesja 20 min zostaje przy bazie. Testy na 20 min, 3×60 min i 90 dni. |
+| F3 | **OK.** Pamięć podręczna i licznik odświeżeń są w `companion object`, więc każda instancja widzi unieważnienie. Do tego wspólna instancja `BioOsApp.cardioSessions`. |
+| F4 | **OK.** Odliczanie 60 → 1 s na ekranie Cardio. Próbki dalej co 15 s (15, 30, 45, 60 s, w oknie 45–75 s). Na końcu „zapisany ✓” albo „niepełny: brak sygnału z pasa H9”, a po 8 s napis znika. |
+| F5 | **OK.** Etykieta „min cardio”. |
+| F6 | **OK.** „1 dzień temu” / „N dni temu”, „3–4 sesje” / „≥ 5 sesji”, KDoc zgodny z kodem. |
+
+Sonda po poprawce (`ReviewCardioProgressionProbe2Test`, tymczasowa, usunięta po przebiegu; sesje stabilne: 90% w strefie 2, dryf +2%):
+
+| Priorytet strefy 2 | Sesje (ostatnie 14 dni) | Cel | Status i komunikat |
+|---|---|---|---|
+| 1 | brak | 60 | STEADY, „Buduj bazę… ok. 60 min” |
+| 1 | 1 × 60 min | 60 | STEADY, „utrzymaj 60 min (górna granica celu)” |
+| 2 | 1 × 45 min | 50 | PROGRESS, „+5 min (cel: 50 min)” ✓ |
+| 2 | 1 × 50 min | 50 | PROGRESS, „**+5 min** (cel: 50 min)”, choć zrobiono już 50 |
+| 2 | 1 × 60 min albo 3 × 60 min | 60 | PROGRESS, „**+15 min** (cel: 60 min)”, choć zrobiono już 60 |
+| 2 | 1 × 75 min | 60 | PROGRESS, „**+15 min** (cel: 60 min)”, mniej niż zrobione (górna granica 60) |
+| 3 | 1 × 60 min | 60 | PROGRESS, „**+10 min** (cel: 60 min)”, choć zrobiono już 60 |
+| 2 | 1 × 20 min | 45 | STEADY, „krótsza od bazy — dąż do pełnych 45 min” ✓ |
+| 2 | najnowsza 20 min, starsza 60 min | 60 | PROGRESS, „+15 min (cel: 60 min)” |
+| 2 | 1 × 45 min sprzed 90 dni | 45 | STEADY, „Przerwa… wracamy do bazowego czasu 45 min” ✓ |
+
+### R1 · P3 · „Progresja o +X min” liczona od bazy, a nie od wykonanego czasu **[sonda]**
+
+Po F2 cel zależy od tego, co faktycznie zrobiono, ale przyrost w komunikacie i status `PROGRESS_DURATION` nadal liczą się od bazy (`actualDelta = rawTarget − baseMin`). W 5 z 11 przypadków sondy aplikacja pisze „progresja o +X min”, choć cel jest równy wykonanemu czasowi albo niższy.
+
+Liczby celu są rozsądne, więc to nie blokuje zamknięcia. Propozycja na później:
+- przyrost = `rawTarget − medianRounded`;
+- gdy ≤ 0, status `STEADY` i „utrzymaj X min (górna granica celu)”;
+- test dla sesji 50 i 60 min przy priorytecie 2.
+
+Do rozważenia przy okazji: przy dwóch sesjach mediana bierze dłuższą (20 i 60 min dają cel 60). Bezpieczniej byłoby wziąć krótszą albo najnowszą.
+
+### Telefon
+
+Nie sprawdzałem ponownie, bo polecenie dotyczyło tylko bramki JVM.
+
+- APK z `d4b430a` jest zbudowany, ale **nie zainstalowany**: vivo ma nadal `c0c099c`.
+- `adb` widzi telefon jako „unauthorized”, bo serwer adb uruchomił się na nowo i trzeba zatwierdzić „Zezwolić na debugowanie USB” na telefonie.
+- Odliczania HRR60 (F4) i wspólnej pamięci podręcznej (F3) i tak nie da się sprawdzić bez H9 i sesji w terenie. Sesja testowa z sekcji 4 pozostaje aktualna; przed nią trzeba zainstalować APK z `d4b430a`.
+
+### Decyzja
+
+**Etap 2 można zamknąć.** Bramka jest zielona (2665 / 2647 / 0 / 18, `GptCatalogTest` 1/1), a T1 i F1–F6 są poprawione.
+
+Zostaje R1 (P3, komunikat progresji) i obserwacja stagnacji po deloadzie. Do sprawdzenia na telefonie z H9 po instalacji `d4b430a`:
+- HRR60 i odliczanie;
+- % w strefie 2;
+- Pa:HR;
+- m/skurcz;
+- zmiana celu następnego dnia.
+
+Gałęzie `work/phase0-foundation`, `work/phase1-indicators` i `work/phase2-autopilot` nie są scalone z `main`; to decyzja Twoja albo Lead Engineera.
