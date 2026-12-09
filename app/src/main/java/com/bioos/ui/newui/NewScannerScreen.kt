@@ -69,7 +69,9 @@ fun NewScannerScreen(
     searchBar: (@Composable (onPicked: (ProductData) -> Unit, onClose: () -> Unit) -> Unit)? = null,
     startInSearch: Boolean = false, initialMeal: MealType? = null,
     onEdit: ((ProductData) -> Unit)? = null, deleteProduct: (suspend (Long) -> Unit)? = null,
-    editor: (@Composable () -> Unit)? = null
+    editor: (@Composable () -> Unit)? = null,
+    /** Zakładka „Wiele z foto” (Etap 3: rozpoznawanie wielu produktów z jednego zdjęcia przez Gemini / AI Vision + StrictIngredientMatcher). */
+    multiPhotoTab: (@Composable () -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -137,11 +139,14 @@ fun NewScannerScreen(
     }
 
     Column(Modifier.fillMaxSize().imePadding().testTag("new_scanner")) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val heading = if (tab == 0 && (searching || fromSearch) && initialMeal != null) {
                 "Dodaj produkt · ${initialMeal.label.replaceFirstChar { it.uppercase() }}"
             } else "Skaner etykiet"
             Text(heading, Modifier.weight(1f), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = BioTokens.Text)
+            if (tab == 0 && searching && multiPhotoTab != null) {
+                BioChip("Wiele z foto", { searching = false; fromSearch = false; scanning = false; tab = 2 }, tone = BioTone.OK, modifier = Modifier.testTag("scanner_open_multi_photo"))
+            }
             BioChip("Zamknij", onClose, tone = BioTone.NEUTRAL, modifier = Modifier.testTag("scanner_close"))
         }
         if (tab == 0 && searching && searchBar != null) {
@@ -155,12 +160,15 @@ fun NewScannerScreen(
             }
             return@Column
         }
-        if (!fromSearch) BioSegmentedTabs(listOf("Kod kreskowy", "Etykieta"), tab, { tab = it }, Modifier.padding(top = 8.dp))
+        val tabLabels = if (multiPhotoTab != null) listOf("Kod kreskowy", "Etykieta", "Wiele z foto") else listOf("Kod kreskowy", "Etykieta")
+        if (!fromSearch) BioSegmentedTabs(tabLabels, tab, { tab = it }, Modifier.padding(top = 8.dp))
         if (tab == 1) Box(Modifier.weight(1f).fillMaxWidth().testTag("scanner_label_tab")) {
             labelTab(labelCode, { id ->
                 // produkt zapisany z etykiety: jest w „Moich produktach”; pokazujemy go na karcie wyniku (dziennik tylko przyciskiem „Dodaj do dziennika”)
                 scope.launch { loadProduct(id)?.let { p -> view = ScanView.Found(p, ScanView.Kind.LOCAL, "Zapisano produkt z etykiety w Moich produktach. Do dziennika dodasz go przyciskiem poniżej."); amount = "" } }
             }) { msg -> banner = msg; tab = 0; scanning = false; searching = false }
+        } else if (tab == 2 && multiPhotoTab != null) Box(Modifier.weight(1f).fillMaxWidth().testTag("scanner_multi_photo_tab")) {
+            multiPhotoTab()
         } else LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 when {

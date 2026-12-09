@@ -137,4 +137,22 @@ object AiPrompts {
             "2. Jesli na zdjeciu widac tabele wartosci odzywczych, uzyj danych z tabeli. Jesli na zdjeciu widac TYLKO PRZOD OPAKOWANIA / LOGO MARKI (bez tabeli kcal) lub talerz z jedzeniem, UZYJ SWOJEJ WIEDZY O TYM PRODUKCIE/MARCE (np. piwo Super Bock / lager ma ok. 44 kcal w 100 ml, czyli ~110 kcal w 250 ml!). " +
             "3. ZJEDZONA/WYPITA ILOSC PODANA PRZEZ UZYTKOWNIKA: '${portionHint.ifEmpty { "cala porcja widoczna na zdjeciu" }}'. Przelicz wszystko proporcjonalnie dla tej ilosci. " +
             "4. Zwroc pojedynczy obiekt JSON z polami: mealName (rozpoznana marka/produkt + ilosc po polsku), calories (int > 0), proteinG (int), fatG (int), carbsG (int), fiberG (int), potassiumMg (int), magnesiumMg (int), sodiumMg (int), zincMg (float), seleniumMcg (int), vitaminDIu (int), omega3Mg (int)."
+
+    /**
+     * Zbiorcze zdjęcie wielu produktów spożywczych (np. zakupy na blacie, półka w lodówce, składniki przed gotowaniem).
+     * Model odczytuje wyłącznie widoczne nazwy (lub częściowe fragmenty nazw z opakowania), marki oraz wydrukowaną masę/gramaturę (jeśli widoczna).
+     * Żadnych kalorii ani makro z głowy — dopasowanie do bazy produktów wykonuje kod ([com.bioos.data.dishes.StrictIngredientMatcher]).
+     */
+    fun multiProductPhotoPrompt(hintText: String = ""): String {
+        val hint = hintText.trim().takeIf { it.isNotEmpty() }?.let { " Wskazowka uzytkownika: '$it'." }.orEmpty()
+        return "Na zdjeciu znajduje sie jeden lub WIELE produktow spozywczych (opakowania, warzywa, owoce, nabial, mieso, napoje). " +
+            "Wypisz KAZDY widoczny produkt osobno w tablicy JSON 'items'. " +
+            "Dla kazdego produktu podaj: " +
+            "1) 'name': polska nazwa produktu lub odczytany z opakowania fragment nazwy (np. 'Serek wiejski lekki', 'Skyr naturalny', 'Banan', albo czesciowy odczyt jesli czesc napisu jest zaslonieta), " +
+            "2) 'brand': marka odczytana z opakowania (np. 'Piątnica', 'Łaciate') albo null, " +
+            "3) 'grams': waga netto z opakowania w gramach (np. 200, 150, 500) tylko jesli jest wydrukowana lub jednoznaczna; w przeciwnym razie null, " +
+            "4) 'partial': true, jesli nazwa byla częściowo zasłonięta/niepełna i moze wymagac recznej poprawki, false gdy odczyt jest pewny. " +
+            "NIE obliczaj kalorii ani makroskladnikow.$hint " +
+            "Zwroc WYLACZNIE czysty obiekt JSON: {\"items\": [{\"name\": \"...\", \"brand\": \"...\", \"grams\": 200, \"partial\": false}]}"
+    }
 }

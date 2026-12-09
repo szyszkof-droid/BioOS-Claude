@@ -237,6 +237,50 @@ class AiBridge(private val providers: AiProviders = AiProviders()) {
         )
     }
 
+    /**
+     * Rozpoznawanie wielu produktów z jednego zdjęcia (Gemini / dostawca z Ustawień).
+     * Model zwraca wyłącznie listę odczytanych nazw/części nazw, marek i widocznych gramatur z opakowań — bez wymyślania kalorii.
+     * Dopasowanie każdego produktu do zweryfikowanej bazy wykonuje [com.bioos.data.products.MultiProductPhotoService] przez [com.bioos.data.dishes.StrictIngredientMatcher].
+     */
+    suspend fun detectProductsInPhoto(
+        bitmap: Bitmap,
+        hintText: String = "",
+        provider: AiProvider,
+        model: String,
+        apiKey: String,
+        backupGroqKey: String = ""
+    ): Result<List<com.bioos.domain.products.DetectedPhotoItem>> = withContext(Dispatchers.IO) {
+        val key = apiKey.trim()
+        val backup = backupGroqKey.trim()
+        if (key.isEmpty() && backup.isEmpty()) {
+            return@withContext Result.failure(IllegalStateException("Brak klucza API w Ustawieniach — wklej klucz (np. Gemini), aby odczytywać produkty ze zdjęcia."))
+        }
+        if (model.isBlank()) {
+            return@withContext Result.failure(IllegalStateException("Brak wybranego modelu AI w Ustawieniach (wybierz model obsługujący obraz, np. Gemini)."))
+        }
+
+        val baos = ByteArrayOutputStream()
+        scaleBitmap(bitmap, 1600).compress(Bitmap.CompressFormat.JPEG, 88, baos)
+        val b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+        val prompt = AiPrompts.multiProductPhotoPrompt(hintText)
+
+        val primary = if (key.isNotEmpty()) providers.callVision(provider, model, key, prompt, b64)
+        else Result.failure(IllegalStateException("Brak klucza"))
+        val res = if (primary.isSuccess) primary else if (backup.isNotEmpty()) providers.callGroqBackupVision(backup, prompt, b64) else primary
+
+        res.fold(
+            onSuccess = { raw ->
+                val items = com.bioos.domain.products.MultiProductPhotoParser.parseVisionJson(raw)
+                if (items.isNotEmpty()) {
+                    Result.success(items)
+                } else {
+                    Result.failure(IllegalStateException("Nie udało się rozpoznać produktów na zdjęciu — zrób zdjęcie bliżej opakowań albo dopisz nazwy ręcznie."))
+                }
+            },
+            onFailure = { Result.failure(it) }
+        )
+    }
+
     private fun scaleBitmap(src: Bitmap, maxDim: Int): Bitmap {
         if (src.width <= maxDim && src.height <= maxDim) return src
         val ratio = src.width.toFloat() / src.height.toFloat()

@@ -117,7 +117,7 @@ class CardioProgressionTest {
         assertEquals(CardioProgressionStatus.STEADY, shortRec.status)
         assertTrue(shortRec.reason.contains("krótsza od bazy"))
 
-        // 2) Trzy stabilne sesje po 60 min przy priorytecie 2 -> nie obniżamy celu poniżej wykonanych 60 min
+        // 2) Trzy stabilne sesje po 60 min przy priorytecie 2 -> nie obniżamy celu poniżej wykonanych 60 min, a status to STEADY (R1)
         val s60 = (1..3).map { idx ->
             val st = nowMs - idx * 2 * dayMs
             CardioSessionRow(
@@ -138,6 +138,42 @@ class CardioProgressionTest {
             nowMs = nowMs
         )
         assertEquals(60, rec60.targetMinutes)
+        assertEquals(CardioProgressionStatus.STEADY, rec60.status)
+        assertTrue(rec60.reason.contains("utrzymaj 60 min (górna granica celu)"))
+
+        // 2b) R1: Pojedyncza sesja 50 min przy priorytecie 2 (sufit 50 min) -> cel 50 min i status STEADY (bez fałszywego "+5 min")
+        val s50Start = nowMs - dayMs
+        val s50 = CardioSessionRow(
+            id = 25L,
+            startedAtMs = s50Start,
+            endedAtMs = s50Start + 50 * 60_000L,
+            distanceMeters = 7800.0,
+            avgBpm = 129,
+            zone2Pct = 88,
+            hrDriftPct = 2.4
+        )
+        val rec50 = CardioProgression.recommend(
+            profile = profile(zone2Prio = 2),
+            recentSessions = listOf(s50),
+            zone2Target = zone2,
+            dayPlan = DayPlan.FULL,
+            nowMs = nowMs
+        )
+        assertEquals(50, rec50.targetMinutes)
+        assertEquals(CardioProgressionStatus.STEADY, rec50.status)
+        assertTrue(rec50.reason.contains("utrzymaj 50 min (górna granica celu)"))
+
+        // 2c) R1: Para sesji [20 min, 60 min] bierze ostrożniejszą dolną medianę (20 min) -> cel 45 min (baza) i STEADY
+        val pairRec = CardioProgression.recommend(
+            profile = profile(zone2Prio = 2),
+            recentSessions = listOf(shortSession, s60.first()),
+            zone2Target = zone2,
+            dayPlan = DayPlan.FULL,
+            nowMs = nowMs
+        )
+        assertEquals(45, pairRec.targetMinutes)
+        assertEquals(CardioProgressionStatus.STEADY, pairRec.status)
+        assertTrue(pairRec.reason.contains("krótsza od bazy"))
 
         // 3) Sesja sprzed 90 dni (> 14 dni przerwy) -> powrót do bazy 45 min ze statusem STEADY
         val oldStart = nowMs - 90 * dayMs

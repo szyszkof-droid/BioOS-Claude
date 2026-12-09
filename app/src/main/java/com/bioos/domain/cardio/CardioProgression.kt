@@ -133,14 +133,15 @@ object CardioProgression {
                     val durations = stableRecent
                         .map { ((it.endedAtMs!! - it.startedAtMs) / 60_000L).toInt() }
                         .sorted()
-                    val medianRaw = durations[durations.size / 2]
+                    val medianRaw = durations[(durations.size - 1) / 2]
                     val medianRounded = ((medianRaw + 2) / STEP_MINUTES) * STEP_MINUTES
                     // F2: jeśli użytkownik robił już stabilnie dłuższe sesje (np. 60 min), nie obniżamy mu celu poniżej wykonanej mediany (do MAX_HIGH_PRIORITY_MINUTES)
                     val effectiveMax = maxOf(maxMin, medianRounded.coerceAtMost(MAX_HIGH_PRIORITY_MINUTES))
                     // F2: cel = min(effectiveMax, max(baseMin, mediana_wykonanych + 5 min))
                     val candidate = (medianRounded + STEP_MINUTES).coerceAtMost(effectiveMax)
                     rawTarget = maxOf(baseMin, candidate)
-                    val actualDelta = rawTarget - baseMin
+                    // R1: przyrost czasu liczymy względem faktycznie wykonanego czasu (medianRounded), a nie czasu bazowego (baseMin)
+                    val actualDelta = rawTarget - medianRounded
                     when {
                         medianRounded + STEP_MINUTES <= baseMin -> {
                             status = CardioProgressionStatus.STEADY

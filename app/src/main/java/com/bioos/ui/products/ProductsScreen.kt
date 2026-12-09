@@ -161,6 +161,8 @@ fun ProductsScreen(
     }
 
     if (newUi && scannerOpen) {
+        val app = context.applicationContext as? com.bioos.BioOsApp
+        val bridge = remember(configRepo) { AiBridge.create(configRepo) }
         com.bioos.ui.newui.NewScannerScreen(
             cameraAvailable = scannerCamera, cameraNote = scannerNote, onRequestCamera = { cameraGate { scannerCamera = true; scannerNote = null } },
             lookup = { repo.lookupBarcode(it) }, confirmProduct = { repo.confirmOff(it) }, loadProduct = { repo.get(it) },
@@ -173,7 +175,27 @@ fun ProductsScreen(
             diary = scannerDiary, searchBar = scannerSearch, startInSearch = scannerSearchStart,
             initialMeal = if (scannerSearchStart) searchMeal else null,
             onEdit = vm::edit, deleteProduct = repo::delete,
-            editor = if (ed == null) null else ({ ProductEditorScreen(vm, ed) { configRepo } })
+            editor = if (ed == null) null else ({ ProductEditorScreen(vm, ed) { configRepo } }),
+            multiPhotoTab = if (app == null) null else ({
+                com.bioos.ui.newui.MultiProductPhotoView(
+                    service = app.multiProductPhotoService,
+                    detectFromBitmap = { bmp, hint ->
+                        val cfg = configRepo.config.value
+                        bridge.detectProductsInPhoto(
+                            bitmap = bmp,
+                            hintText = hint,
+                            provider = cfg.aiProvider,
+                            model = cfg.activeModelName(),
+                            apiKey = configRepo.getApiKey(cfg.aiProvider),
+                            backupGroqKey = configRepo.getApiKey(com.bioos.core.config.AiProvider.GROQ)
+                        )
+                    },
+                    diary = scannerDiary,
+                    initialMeal = searchMeal,
+                    searchBar = scannerSearch,
+                    onUseInKitchen = onUseInKitchen?.let { use -> { p, g -> scannerOpen = false; use(p, g) } }
+                )
+            })
         )
         return
     }

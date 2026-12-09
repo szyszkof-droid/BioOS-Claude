@@ -172,6 +172,19 @@ class BioOsApp : Application() {
     val recipeImport: com.bioos.data.dishes.RecipeImportService by lazy {
         com.bioos.data.dishes.RecipeImportService(com.bioos.data.kitchen.ProviderKitchenLlm(aiBridge, configRepository), strictMatcher)
     }
+    /** Rozpoznawanie wielu produktów ze zdjęcia (Etap 3): dopasowuje pozycje odczytane przez AI Vision przez ten sam [strictMatcher] i adoptuje pozycje referencyjne przy wyborze. */
+    val multiProductPhotoService: com.bioos.data.products.MultiProductPhotoService by lazy {
+        com.bioos.data.products.MultiProductPhotoService(
+            resolver = strictMatcher,
+            adoptCandidate = { p ->
+                when (val r = productRepository.adoptOnline(p)) {
+                    is com.bioos.data.products.AdoptResult.Added -> r.product
+                    is com.bioos.data.products.AdoptResult.Existing -> r.product
+                    is com.bioos.data.products.AdoptResult.Rejected -> null
+                }
+            }
+        )
+    }
     /** Katalog produktów (ta sama drabina co czat Kuchni i import): wspólny pasek wyboru produktu wyszukuje i zapisuje przez niego. */
     /** Nowy interfejs jest jedynym aktywnym interfejsem aplikacji (przełącznik do starego widoku został wycofany). */
     val newUi: com.bioos.ui.newui.NewUiFlag by lazy { com.bioos.ui.newui.NewUiFlag(this, initial = true).also { it.set(true) } }
