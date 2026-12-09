@@ -279,3 +279,113 @@ Otwarte:
 - test „Wiele z foto” na prawdziwym zdjęciu z Twoim kluczem AI, po Twojej zgodzie.
 
 Gałęzie `work/phase0-foundation` … `work/phase3-diet-multiphotos` nie są scalone z `main`; to decyzja Twoja albo Lead Engineera.
+
+## 8. Zmiany UX: `727b67d`
+
+Zakres:
+1. Powrót z wyszukiwarki i skanera otwartych z Dziennika do Dziennika.
+2. Wyszukiwanie wielu produktów po przecinku i tolerancja przestawionych liter (Damerau-Levenshtein).
+3. Szybki „+”, zasobnik „Wybrano (N)” i okno osobnych ilości.
+4. Pełnoekranowy wybór produktu w Kuchni i w edycji składników wpisu.
+5. Status „Odznaczono — nie trafi do dziennika”.
+
+### Bramka JVM **[uruchomione]**
+
+Na `727b67d` (kolejno, po `./gradlew --stop`):
+
+| Komenda | Wynik |
+|---|---|
+| `./gradlew testDebugUnitTest --rerun-tasks` | **BUILD FAILED** (`compileDebugKotlin`) |
+| `./gradlew :app:testGptUnitTest --tests "com.bioos.GptCatalogTest" --rerun-tasks` | **BUILD FAILED** (`compileGptKotlin`); ten filtr i tak nie znalazłby testu, bo test jest w `com.bioos.data.products` |
+| `./gradlew :app:testGptUnitTest --tests com.bioos.data.products.GptCatalogTest --rerun-tasks` | **BUILD FAILED** (`compileGptKotlin`) |
+| `./gradlew :app:assembleGpt` | **BUILD FAILED** (`compileGptKotlin`) |
+
+### K1 · P1 · Kod aplikacji się nie kompiluje **[uruchomione]**
+
+```
+e: NewScannerScreen.kt:250:29 No parameter with name 'label' found.
+e: NewScannerScreen.kt:264:29 No value passed for parameter 'text'.
+e: NewScannerScreen.kt:395:25 No parameter with name 'label' found.
+e: NewScannerScreen.kt:397:25 No value passed for parameter 'text'.
+```
+
+`BioChip` ma parametr `text` (`BioComponents.kt:67`), a dwa nowe wywołania używają `label =`: chip „+ Dobierz kolejny produkt” i chipy posiłków w oknie ilości. Commit nie przeszedł nawet kompilacji, więc nie był budowany ani testowany przed wypchnięciem. To już trzeci taki przypadek z rzędu (T1 w Etapie 2, test w `5efb634`, teraz kompilacja).
+
+Poprawka (dwie linie, nazwa parametru):
+
+```diff
+-                            label = "+ Dobierz kolejny produkt",
++                            text = "+ Dobierz kolejny produkt",
+-                        label = t.label.replaceFirstChar { it.uppercase() },
++                        text = t.label.replaceFirstChar { it.uppercase() },
+```
+
+### Przebieg na kopii tymczasowej z tą poprawką (bez commita) **[uruchomione]**
+
+| Komenda | Wynik |
+|---|---|
+| `./gradlew testDebugUnitTest --rerun-tasks` | **2672 / 2654 / 0 / 18** |
+| `./gradlew :app:testGptUnitTest --tests com.bioos.data.products.GptCatalogTest --rerun-tasks` | **1 / 1 / 0** |
+| `./gradlew :app:assembleGpt` | OK (APK 12:51) |
+
+- Przybył 1 test (`ProductPickerControllerTest` 10/10, w tym „wyszukiwanie po przecinku … z tolerancją przestawionych liter i szybki plus nie zamyka wyszukiwarki”).
+- Istniejące testy wyszukiwania i literówek przechodzą z nową odległością edycyjną: `ProductSearchTest` 15/15, `PhoneticTest` 11/11.
+- Kopię usunąłem; na gałęzi `work/phase3-diet-multiphotos` nic nie zmieniłem.
+
+### Uwagi z kodu **[kod]**
+
+- **K2 · P3 · Damerau-Levenshtein działa szerzej niż wyszukiwarka.** `PolishText.levenshtein` jest używane przez `ProductSearch.tokenScore`, a z niego korzystają:
+  - automatyczny wybór w drabinie czatu Kuchni (`AutoPick`, `ProductLookup`, `DefaultKitchenToolExecutor`);
+  - dobór kategorii USDA przy uzupełnianiu mikro (`MicroSources`);
+  - `ProductAudit` i `CodeCalls`;
+  - import OFF.
+
+  Przestawienie liter kosztuje teraz 1 zamiast 2, czyli tyle co każda inna literówka. Mieści się to w dotychczasowym budżecie (1 edycja dla słów 4–6 znaków, 2 dla dłuższych; słowa < 4 znaki bez literówek), więc ryzyko jest małe. Rozpoznawacz składników (zamrożony, decyzja 69) z tej funkcji nie korzysta.
+
+  Propozycja: test regresji, że znane fałszywe pary (np. „Społem” ≠ „Sól kuchenna”) nadal nie pasują, oraz para z przestawieniem w czacie.
+- **K3 · P3 · „+” zapisuje produkt w bazie.** `pickWithoutClosing` adoptuje produkt z polskiej bazy lub internetu do „Moich produktów” („do potwierdzenia”) już przy „+”. Odznaczenie go nie usuwa. Działa tak samo jak dotychczasowy pojedynczy wybór, ale przy „+” łatwiej zebrać przypadkowe produkty. Dzięki temu okno ilości ma prawdziwe `id`, więc pola ilości nie są współdzielone (sprawdzone na telefonie).
+- **OK:**
+  - okno ilości startuje z pustymi polami („Ilość (wymagane)”), więc decyzja 41 jest zachowana;
+  - produkty porcjowe mają osobne pole porcji;
+  - zapis idzie tą samą `ScannerDiary.decide` (blokada przy odchyleniu od etykiety);
+  - każdy produkt to osobny wpis;
+  - powrót do Dziennika działa tylko dla wejść z Dziennika (skan i szukanie są wywoływane wyłącznie z `NutritionModule`).
+- **Uwaga do diffu:** `NewKitchenBody.kt`, `NewScannerScreen.kt` i `ProductPicker.kt` mają w statystyce razem ok. 2660 zmienionych linii, ale bez białych znaków i końców linii to tylko ok. 500. Reszta to zmiana końców linii w commicie. Utrudnia to przegląd; lepiej trzymać jeden styl końców linii (`.gitattributes`).
+
+### Telefon **[vivo]** (APK z kopii: `727b67d` + 2-liniowa poprawka K1)
+
+Zainstalowany o 12:52; vivo poprosiło o zgodę na instalację z USB, potwierdziłem. Poprawka zmienia tylko nazwę parametru, więc zachowanie jest takie jak w `727b67d` po naprawie kompilacji.
+
+| Sprawdzenie | Wynik |
+|---|---|
+| Dziennik → „Dodaj do śniadania” → Wstecz | wraca do Dziennika ✓ |
+| Dziennik → „Skan kodu” → Wstecz | wraca do Dziennika ✓ |
+| Dziennik → „Szukaj” → zamknięcie | wraca do Dziennika ✓ |
+| „twarog, malso, jajko” | Klawiatura vivo sama poprawiła „malso” na „masło”. Wyniki: twarogi, masła i jajka z kilku źródeł. |
+| „jajko, malso” („malso” na końcu, bez autokorekty) | wśród wyników „Masło 82% (Lumiko)”, „Masło (Łosickie)”, „Masło (ekstra, ok. 82%) — typowa wartość OFF !” ✓ |
+| „+” przy Jajka (Selgros), Twaróg 6% (Lidl), Masło 82% (Lumiko) | wyszukiwarka zostaje otwarta; „Wybrano (3)”, chipy „… ×”, przycisk „+” zmienia się w „Usuń z wybranych” ✓ |
+| „Podaj ilości (3) →” | „Wybrane produkty (3)”, posiłek z góry Śniadanie, puste pola „Ilość (wymagane)”, przycisk „Podaj ilość dla wszystkich produktów (1/3)” do czasu uzupełnienia ✓ |
+| 120 g, 100 g, 10 g → „Dodaj osobno do dziennika (3)” | „Dodano osobno do dziennika (3 poz., +428 kcal)”, czyli 245 + 108 + 75; w Śniadaniu 3 osobne wpisy ✓ |
+| Kuchnia → „Zmień produkt” przy pozycji szkicu | wybór produktu na całej wysokości między nagłówkiem a dolnym paskiem ✓ (zamknięty bez wyboru, szkic bez zmian) |
+
+**Sprzątanie:**
+- 3 testowe wpisy usunięte z dziennika (Śniadanie „jeszcze pusto”).
+- W „Moich produktach” zostały produkty zapisane przez „+” (K3): Jajka (Selgros), Twaróg 6% (Lidl), Masło 82% (Lumiko). To dane testowe do usunięcia przed prawdziwym użyciem.
+- Na vivo jest teraz APK z kopii; po poprawce K1 trzeba zainstalować APK z commita.
+
+**NIE sprawdzono na telefonie:**
+- pełny ekran wyboru przy edycji składników wpisu (`LogIngredientsDialog`) i w przeglądzie Kuchni (`NewReviewScreen`);
+- „+ Dobierz kolejny produkt” z karty wyniku;
+- produkt porcjowy w oknie ilości;
+- status „Odznaczono — nie trafi do dziennika” w „Wiele z foto”;
+- odrzucenie zapisu jednej z pozycji w oknie ilości.
+
+### Decyzja
+
+**`727b67d` nie przechodzi bramki: kod się nie kompiluje (K1).** Z dwulinijkową poprawką bramka jest zielona (2672 / 2654 / 0 / 18, `GptCatalogTest` 1/1), a wszystkie zamówione ścieżki UX działają na telefonie.
+
+Do zrobienia:
+1. Wypchnąć poprawkę K1.
+2. Ponowić `testDebugUnitTest --rerun-tasks`, `GptCatalogTest` (nazwa `com.bioos.data.products.GptCatalogTest`) i `assembleGpt`, potem zainstalować APK z commita.
+3. Zalecane: test regresji do K2.
+4. Prośba o proces: przed każdym wypchnięciem uruchomić lokalnie przynajmniej `./gradlew assembleGpt testDebugUnitTest`.
