@@ -222,11 +222,54 @@ class CardioGpsModule : BioModule {
                     if (session?.id != sid || changing) return@launch
                     changing = true
                     try {
+                        val finishMs = System.currentTimeMillis()
+                        val endHr = bus.heartRate.value
+                        val endBpm = endHr.bpm
+                        val hasEndHr = endHr.isFresh(finishMs) && endBpm != null && endBpm > 0
+                        if (hasEndHr) {
+                            runCatching {
+                                dao.insertTelemetryPoint(
+                                    TelemetryPointEntity(
+                                        sessionId = sid,
+                                        timestampMs = finishMs,
+                                        bpm = endBpm,
+                                        rmssdMs = endHr.rmssdMs,
+                                        hrStatus = endHr.status.name
+                                    )
+                                )
+                            }
+                        }
                         GpsForegroundService.stop(context)
                         val dbPts = dao.getTelemetryForSession(sid).asReversed()
                         val finalDistance = if (dbPts.any { it.latitude != null && it.longitude != null }) computeTotalDistance(dbPts) else totalDistanceMeters
-                        dao.finishSession(sid, System.currentTimeMillis(), finalDistance)
+                        dao.finishSession(sid, finishMs, finalDistance)
+                        sessionService.invalidateSession(sid)
                         session = null
+                        if (hasEndHr) {
+                            val bgScope = (context.applicationContext as? com.bioos.BioOsApp)?.appScope ?: scope
+                            bgScope.launch {
+                                for (step in 1..4) {
+                                    delay(15_000L)
+                                    val now = System.currentTimeMillis()
+                                    val snap = bus.heartRate.value
+                                    val sampleBpm = snap.bpm
+                                    if (snap.isFresh(now) && sampleBpm != null && sampleBpm > 0) {
+                                        runCatching {
+                                            dao.insertTelemetryPoint(
+                                                TelemetryPointEntity(
+                                                    sessionId = sid,
+                                                    timestampMs = now,
+                                                    bpm = sampleBpm,
+                                                    rmssdMs = snap.rmssdMs,
+                                                    hrStatus = "HRR60"
+                                                )
+                                            )
+                                            sessionService.invalidateSession(sid)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     } finally { changing = false }
                 }
                 return
@@ -298,6 +341,22 @@ class CardioGpsModule : BioModule {
             val resting = measuredRest ?: config.restingBpm
             val suggested = com.bioos.ui.newui.calculatedZone2(profile, resting, config.hrMaxFormula)?.let { it.first..it.second }
             val maxSource = config.hrMaxFormula?.let { "wzór ${it.label}" } ?: if (profile.hrMaxBpm != null) "z profilu" else "oszacowanie z wieku"
+            val todayRecord = remember(records, today) { records.firstOrNull { it.dayKey == today } }
+            val hrvBaseline = remember(records, today) { ReadinessMath.baseline(records, today) }
+            val dayDecision = remember(todayRecord, hrvBaseline) {
+                com.bioos.domain.readiness.DayDecider.decide(
+                    com.bioos.domain.readiness.DayInputs(todayRecord?.rmssdMs, hrvBaseline?.meanMs, todayRecord?.sleepHours, todayRecord?.readiness)
+                )
+            }
+            val cardioPlan = remember(profile, recentSessions, config.zone2MinBpm, config.zone2MaxBpm, dayDecision.plan) {
+                com.bioos.domain.cardio.CardioProgression.recommend(
+                    profile = profile,
+                    recentSessions = recentSessions,
+                    zone2Target = config.zone2MinBpm..config.zone2MaxBpm,
+                    dayPlan = dayDecision.plan,
+                    nowMs = System.currentTimeMillis()
+                )
+            }
             com.bioos.ui.newui.NewCardioScreen(
                 startedAt = session?.startedAtMs, now = nowMs, ready = loaded && !changing,
                 distance = totalDistanceMeters.takeIf { hasTrack }, gps = gps, steps = steps, bpm = liveBpm,
@@ -313,7 +372,8 @@ class CardioGpsModule : BioModule {
                 maximumSource = "HRmax $maximum bpm · $maxSource", updateRest = measuredRest != null && resting != config.restingBpm,
                 onMorning = { navigateTo(com.bioos.ui.nav.AppRoute.HRV.id) },
                 sessionCount = recentSessions.size, showSessions = showSessions, onToggleSessions = { showSessions = !showSessions },
-                onSessionAction = ::changeSession, routeMap = routeMap, sessions = { sessions(true) }
+                onSessionAction = ::changeSession, routeMap = routeMap, sessions = { sessions(true) },
+                planHeadline = cardioPlan.headline, planReason = cardioPlan.reason
             )
             return
         }

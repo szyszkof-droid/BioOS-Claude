@@ -245,7 +245,7 @@ class BioOsApp : Application() {
     lateinit var starterImport: com.bioos.data.products.StarterImportService
         private set
 
-    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    internal val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val diaryDeletions by lazy { com.bioos.modules.nutrition.DiaryDeletions(database, appScope) }
     val diaryMealCopies by lazy { com.bioos.modules.nutrition.DiaryMealCopies(database, appScope) }
 

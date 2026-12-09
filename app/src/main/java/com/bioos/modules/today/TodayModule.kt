@@ -56,6 +56,7 @@ class TodayModule : BioModule {
     private lateinit var bus: BioEventBus
     private lateinit var configRepo: ConfigRepository
     private lateinit var profileRepo: ProfileRepository
+    private lateinit var bodyRepo: com.bioos.data.body.BodyRepository
     private lateinit var calorieTargets: CalorieTargetService
     private lateinit var training: TrainingService
     private lateinit var readiness: ReadinessRepository
@@ -64,7 +65,7 @@ class TodayModule : BioModule {
     private lateinit var dao: com.bioos.data.db.BioDao
 
     override fun bind(deps: ModuleDeps) {
-        bus = deps.bus; configRepo = deps.configRepo; profileRepo = deps.profileRepo; calorieTargets = deps.calorieTargets
+        bus = deps.bus; configRepo = deps.configRepo; profileRepo = deps.profileRepo; bodyRepo = deps.bodyRepository; calorieTargets = deps.calorieTargets
         training = deps.trainingService; readiness = deps.readiness; morningHrv = deps.morningHrv; navigateTo = deps.navigateTo; dao = deps.dao
     }
 
@@ -297,7 +298,16 @@ class TodayModule : BioModule {
                 goalLabel = profile.goal.label, morning = morning,
                 hrv = { HrvEntry(baseline) },
                 training = trainingState,
-                more = { H9Card(bus); RemindersStatus(onOpenCheckIn = { navigateTo("checkin") }) }
+                more = {
+                    val weights by profileRepo.weights.collectAsState()
+                    val measurements by bodyRepo.measurements.collectAsState()
+                    val hygiene = remember(todayKey, weights, records, measurements) {
+                        com.bioos.domain.readiness.MeasurementGuide.evaluate(todayKey, weights, records, measurements)
+                    }
+                    MeasurementHygieneCard(hygiene, onOpenBody = { navigateTo("body_eval") })
+                    H9Card(bus)
+                    RemindersStatus(onOpenCheckIn = { navigateTo("checkin") })
+                }
             )
             return
         }
@@ -453,6 +463,35 @@ class TodayModule : BioModule {
                 }
                 status.lastStatus?.let { Text("Ostatnie zdarzenie: $it", style = MaterialTheme.typography.labelSmall, color = GRAY) }
                 TextButton(onClick = onOpenCheckIn) { Text("Ustawienia przypomnień (Check-in)") }
+            }
+        }
+    }
+
+    @Composable
+    private fun MeasurementHygieneCard(
+        status: com.bioos.domain.readiness.MeasurementHygieneStatus,
+        onOpenBody: () -> Unit
+    ) {
+        val tone = when {
+            status.allOptimal -> com.bioos.ui.newui.BioTone.OK
+            status.checkInReady -> com.bioos.ui.newui.BioTone.NEUTRAL
+            else -> com.bioos.ui.newui.BioTone.WARN
+        }
+        com.bioos.ui.newui.BioCard(tone = tone) {
+            com.bioos.ui.newui.BioSectionLabel("Higiena pomiarów · 7 dni")
+            Text(status.headline, style = MaterialTheme.typography.titleMedium, color = com.bioos.ui.newui.BioTokens.Text)
+            Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                status.items.forEach { line ->
+                    Text("• $line", style = MaterialTheme.typography.bodySmall, color = com.bioos.ui.newui.BioTokens.TextSecondary)
+                }
+            }
+            if (!status.waistReady || !status.fullBodyReady) {
+                com.bioos.ui.newui.BioButton(
+                    text = "Uzupełnij obwody ciała",
+                    onClick = onOpenBody,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    kind = com.bioos.ui.newui.BioButtonKind.OUTLINED
+                )
             }
         }
     }

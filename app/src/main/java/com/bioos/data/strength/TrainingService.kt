@@ -251,4 +251,12 @@ class TrainingService(
             com.bioos.domain.strength.DoubleProgression.next(com.bioos.domain.strength.ProgressionSpec.CUSTOM, history, deload)
         }
     }
+
+    /** Trend progresji i stagnacji ćwiczeń z ostatnich [windowDays] dni ([com.bioos.domain.strength.StrengthTrend.analyzeExercises], Etap 2). */
+    suspend fun exerciseTrends(excludeSessionId: Long? = null, windowDays: Int = 56): Map<String, com.bioos.domain.strength.ExerciseTrend> {
+        val now = clock()
+        val records = source.setRecordsSince(now - windowDays * 24L * 3600 * 1000)
+            .filter { it.sessionId != excludeSessionId }
+        return com.bioos.domain.strength.StrengthTrend.analyzeExercises(records).associateBy { it.exerciseKey }
+    }
 }

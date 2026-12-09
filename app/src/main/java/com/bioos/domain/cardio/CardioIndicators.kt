@@ -96,16 +96,22 @@ object CardioIndicators {
             )
         }
 
-        val avgBpm = validHr.map { it.bpm!! }.average().roundToInt()
-        val maxBpm = validHr.maxOf { it.bpm!! }
+        val effortHr = if (endedAtMs != null) {
+            validHr.filter { it.timestampMs <= endedAtMs + 5_000L }.ifEmpty { validHr }
+        } else {
+            validHr
+        }
+
+        val avgBpm = effortHr.map { it.bpm!! }.average().roundToInt()
+        val maxBpm = effortHr.maxOf { it.bpm!! }
 
         // 1. Czas w Strefie 2 (ważony odstępami czasu między kolejnymi odczytami z limitem luki 30 s)
         var inZ2Ms = 0L
         var belowZ2Ms = 0L
         var aboveZ2Ms = 0L
-        for (i in validHr.indices) {
-            val current = validHr[i]
-            val nextTs = validHr.getOrNull(i + 1)?.timestampMs ?: endedAtMs ?: current.timestampMs
+        for (i in effortHr.indices) {
+            val current = effortHr[i]
+            val nextTs = effortHr.getOrNull(i + 1)?.timestampMs ?: endedAtMs ?: current.timestampMs
             val dt = (nextTs - current.timestampMs).coerceIn(0L, MAX_SAMPLE_GAP_MS)
             val bpm = current.bpm!!
             when {
@@ -118,12 +124,12 @@ object CardioIndicators {
         val zone2Pct = if (trackedMs > 0L) {
             ((inZ2Ms * 100.0) / trackedMs).roundToInt().coerceIn(0, 100)
         } else {
-            val countInZ2 = validHr.count { it.bpm!! in zone2 }
-            ((countInZ2 * 100.0) / validHr.size).roundToInt().coerceIn(0, 100)
+            val countInZ2 = effortHr.count { it.bpm!! in zone2 }
+            ((countInZ2 * 100.0) / effortHr.size).roundToInt().coerceIn(0, 100)
         }
 
         // 2. Dryf Pa:HR (z ruchem GPS) lub dryf HR (stacjonarnie bez GPS) po rozgrzewce
-        val (hrDriftPct, driftKind) = computeDrift(validHr, minSamplesForDrift, minDurationForDriftMs)
+        val (hrDriftPct, driftKind) = computeDrift(effortHr, minSamplesForDrift, minDurationForDriftMs)
         val driftStatus = when {
             hrDriftPct == null -> DriftStatus.INSUFFICIENT_DATA
             hrDriftPct < 5.0 -> DriftStatus.STABLE_UNDER_5

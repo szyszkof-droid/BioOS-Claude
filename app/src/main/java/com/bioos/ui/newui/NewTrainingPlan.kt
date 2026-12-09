@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.bioos.data.strength.PlanState
 import com.bioos.domain.strength.DoubleProgression
+import com.bioos.domain.strength.ExerciseTrend
 import com.bioos.domain.strength.PlannedExercise
 import com.bioos.domain.strength.StrengthFormat
 import com.bioos.domain.strength.WeekInfo
@@ -35,12 +36,20 @@ internal fun NewTrainingPlan(
     loading: Boolean, loadError: Boolean, onRetry: () -> Unit,
     feelWeak: Boolean, onWeak: (Boolean) -> Unit, sessionActive: Boolean, alertBpm: Int?, message: String?, feedback: SnackbarHostState,
     onSelect: (PlannedExercise) -> Unit, onStart: () -> Unit, onAtlas: (PlannedExercise) -> Unit,
-    onSwap: (PlannedExercise) -> Unit, onAdd: () -> Unit, onSettings: () -> Unit
+    onSwap: (PlannedExercise) -> Unit, onAdd: () -> Unit, onSettings: () -> Unit,
+    trends: Map<String, ExerciseTrend> = emptyMap()
 ) {
     val plan = (planState as? PlanState.Ready)?.stored?.plan
     val day = plan?.days?.getOrNull(dayIndex)
     var infoKey by rememberSaveable(dayIndex) { mutableStateOf<String?>(null) }
     val info = workout.firstOrNull { it.ref.key == infoKey }
+    val stalledExercises = remember(workout, done, trends) {
+        workout.filter { ex ->
+            (done[ex.ref.key] ?: 0) < ex.sets &&
+                (ex.decision.stalledSessions >= DoubleProgression.STALL_NOTICE_AFTER ||
+                    trends[ex.ref.key]?.needsSwapOrDeload == true)
+        }
+    }
     val background = if (alertBpm != null) BioTokens.DangerContainer else BioTokens.Background
     Column(Modifier.fillMaxSize().background(background).testTag("training_plan")) {
         if (alertBpm != null) Text("! Alert tętna: $alertBpm BPM · odłóż ciężar", Modifier.padding(12.dp),
@@ -82,6 +91,27 @@ internal fun NewTrainingPlan(
                         }
                     }
                 }
+                if (!loading && !loadError && stalledExercises.isNotEmpty()) {
+                    item {
+                        val firstStalled = stalledExercises.first()
+                        val names = stalledExercises.joinToString { it.ref.name }
+                        BioCard(tone = BioTone.WARN, modifier = Modifier.testTag("stagnation_rotation_card")) {
+                            BioSectionLabel("Rotacja ćwiczeń · Stagnacja")
+                            Text(
+                                "Brak postępu od ≥ ${DoubleProgression.STALL_NOTICE_AFTER} sesji: $names. Rozważ podmianę na zamiennik w nowym bloku lub deload.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = BioTokens.Text
+                            )
+                            BioButton(
+                                text = "Wybierz zamiennik: ${firstStalled.ref.name}",
+                                onClick = { onSwap(firstStalled) },
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("stagnation_swap_btn"),
+                                kind = BioButtonKind.OUTLINED,
+                                icon = Icons.Outlined.SwapHoriz
+                            )
+                        }
+                    }
+                }
                 item { BioSectionLabel("Kolejność wykonywania") }
                 when {
                     loadError -> item {
@@ -91,8 +121,15 @@ internal fun NewTrainingPlan(
                     loading -> item { Text("Wczytywanie ćwiczeń…", color = BioTokens.TextSecondary) }
                     workout.isEmpty() -> item { Text("Brak ćwiczeń w tym dniu.", color = BioTokens.TextSecondary) }
                     else -> items(workout, key = { it.position }) { exercise ->
-                        ExercisePlanRow(exercise, done[exercise.ref.key] ?: 0, feelWeak, onSelect,
-                            onInfo = { infoKey = it.ref.key }, onSwap = onSwap)
+                        ExercisePlanRow(
+                            exercise = exercise,
+                            done = done[exercise.ref.key] ?: 0,
+                            weak = feelWeak,
+                            trend = trends[exercise.ref.key],
+                            onSelect = onSelect,
+                            onInfo = { infoKey = it.ref.key },
+                            onSwap = onSwap
+                        )
                     }
                 }
             }
@@ -129,23 +166,33 @@ internal fun NewTrainingPlan(
 }
 
 @Composable
-private fun ExercisePlanRow(exercise: PlannedExercise, done: Int, weak: Boolean, onSelect: (PlannedExercise) -> Unit,
+private fun ExercisePlanRow(exercise: PlannedExercise, done: Int, weak: Boolean, trend: ExerciseTrend?,
+                            onSelect: (PlannedExercise) -> Unit,
                             onInfo: (PlannedExercise) -> Unit, onSwap: (PlannedExercise) -> Unit) {
     val d = exercise.decision
     val kg = if (weak) DoubleProgression.feelWeakWeight(d.weightKg) else d.weightKg
     val load = if (kg == 0f) "masa ciała" else "${StrengthFormat.kg(kg).replace('.', ',')} kg"
+    val stalledCount = maxOf(d.stalledSessions, trend?.stalledSessions ?: 0)
+    val isStalled = stalledCount >= DoubleProgression.STALL_NOTICE_AFTER || trend?.needsSwapOrDeload == true
     BioCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).heightIn(min = BioTokens.MinTouch).clickable(onClickLabel = "Otwórz serię") { onSelect(exercise) }) {
                 Text("${exercise.position + 1}. ${exercise.ref.name}", style = MaterialTheme.typography.titleMedium)
                 Text("$done/${exercise.sets} serii · $load × ${d.targetReps}", style = MaterialTheme.typography.bodyMedium, color = BioTokens.Accent)
                 Text("Zakres ${d.repRange}", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
+                if (isStalled && done < exercise.sets) {
+                    Text(
+                        "! Stagnacja ($stalledCount sesje bez postępu) — rozważ zamiennik",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = BioTokens.Warn
+                    )
+                }
             }
             IconButton({ onInfo(exercise) }, Modifier.size(BioTokens.MinTouch)) {
                 Icon(Icons.Outlined.Info, "Informacje: ${exercise.ref.name}", tint = BioTokens.TextSecondary)
             }
             if (done < exercise.sets) IconButton({ onSwap(exercise) }, Modifier.size(BioTokens.MinTouch)) {
-                Icon(Icons.Outlined.SwapHoriz, "Zamień: ${exercise.ref.name}", tint = BioTokens.TextSecondary)
+                Icon(Icons.Outlined.SwapHoriz, "Zamień: ${exercise.ref.name}", tint = if (isStalled) BioTokens.Warn else BioTokens.TextSecondary)
             } else Icon(Icons.Outlined.Check, "Serie zakończone", Modifier.size(BioTokens.MinTouch).padding(12.dp), tint = BioTokens.Accent)
         }
         Text("Przerwa ${exercise.restSeconds.first}–${exercise.restSeconds.last} s", Modifier.padding(top = 6.dp),

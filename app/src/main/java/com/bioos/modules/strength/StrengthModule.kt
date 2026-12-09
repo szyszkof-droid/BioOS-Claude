@@ -170,6 +170,7 @@ class StrengthModule : BioModule {
         val readyPlan = (planState as? PlanState.Ready)?.stored
         val dayIndex = readyPlan?.let { if (selectedDay in it.plan.days.indices) selectedDay else it.nextDayIndex } ?: 0
         var workout by remember(planState, dayIndex) { mutableStateOf<List<PlannedExercise>>(emptyList()) }
+        var exerciseTrends by remember(planState, dayIndex) { mutableStateOf<Map<String, com.bioos.domain.strength.ExerciseTrend>>(emptyMap()) }
         var loadingWorkout by remember(planState, dayIndex) { mutableStateOf(true) }
         var workoutError by remember(planState, dayIndex) { mutableStateOf(false) }
         val ownRest = custom?.restSeconds?.takeIf { newUiOn }
@@ -206,12 +207,19 @@ class StrengthModule : BioModule {
             loadingWorkout = true
             workoutError = false
             try {
-                workout = if (planState is PlanState.Ready) training.workoutFor(dayIndex, activeSessionNow) else emptyList()
+                if (planState is PlanState.Ready) {
+                    workout = training.workoutFor(dayIndex, activeSessionNow)
+                    exerciseTrends = training.exerciseTrends(activeSessionNow)
+                } else {
+                    workout = emptyList()
+                    exerciseTrends = emptyMap()
+                }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
                 if (!newUiOn) throw e
                 workout = emptyList()
+                exerciseTrends = emptyMap()
                 workoutError = true
             } finally { loadingWorkout = false }
         }
@@ -492,7 +500,8 @@ class StrengthModule : BioModule {
                     page = StrengthPage.SERIES
                 },
                 onAtlas = { openNewAtlas(it.ref) }, onSwap = ::swap,
-                onAdd = { page = StrengthPage.PICK }, onSettings = { page = StrengthPage.SETTINGS }
+                onAdd = { page = StrengthPage.PICK }, onSettings = { page = StrengthPage.SETTINGS },
+                trends = exerciseTrends
             )
             return
         }

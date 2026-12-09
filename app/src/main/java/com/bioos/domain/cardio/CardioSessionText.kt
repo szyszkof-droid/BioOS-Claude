@@ -14,7 +14,8 @@ data class CardioSessionRow(
     val zone2Pct: Int? = null,
     val hrDriftPct: Double? = null,
     val driftKind: DriftKind = DriftKind.NONE,
-    val metersPerBeat: Double? = null
+    val metersPerBeat: Double? = null,
+    val hrr60DropBpm: Int? = null
 ) {
     val active: Boolean get() = endedAtMs == null
 }
@@ -42,7 +43,7 @@ object CardioSessionText {
         return String.format(Locale.forLanguageTag("pl-PL"), "%d:%02d /km", secPerKm / 60, secPerKm % 60)
     }
 
-    /** „28.11.2026 09:15 • 12 min • 3,21 km” (oraz średnie tętno / tempo / % w Z2 / dryf / wydajność z telemetrii) albo „… • trwa” dla sesji w toku. */
+    /** „28.11.2026 09:15 • 12 min • 3,21 km” (oraz średnie tętno / tempo / % w Z2 / dryf / wydajność / HRR60 z telemetrii) albo „… • trwa” dla sesji w toku. */
     fun line(r: CardioSessionRow, zone: ZoneId = ZoneId.systemDefault()): String {
         val start = PolishDates.formatDateTime(r.startedAtMs, zone)
         val end = r.endedAtMs ?: return "$start • trwa"
@@ -55,6 +56,7 @@ object CardioSessionText {
         val driftLabel = if (r.driftKind == DriftKind.PA_HR) "Pa:HR" else "dryf"
         val driftPart = r.hrDriftPct?.let { String.format(pl, " • $driftLabel %+.1f%%", it) }.orEmpty()
         val effPart = r.metersPerBeat?.let { String.format(pl, " • %.2f m/skurcz", it) }.orEmpty()
-        return base + hrPart + pacePart + z2Part + driftPart + effPart
+        val hrrPart = r.hrr60DropBpm?.let { " • HRR60 −$it bpm" }.orEmpty()
+        return base + hrPart + pacePart + z2Part + driftPart + effPart + hrrPart
     }
 }

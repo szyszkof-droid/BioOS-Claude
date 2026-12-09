@@ -22,7 +22,8 @@ internal fun NewCardioScreen(
     bpm: Int?, target: IntRange, calculated: IntRange?, onApply: () -> Unit, follow: Boolean, onFollow: () -> Unit,
     sessionCount: Int, showSessions: Boolean, onToggleSessions: () -> Unit, onSessionAction: () -> Unit,
     routeMap: @Composable () -> Unit, sessions: @Composable () -> Unit,
-    restingSource: String, maximumSource: String, updateRest: Boolean, onMorning: () -> Unit
+    restingSource: String, maximumSource: String, updateRest: Boolean, onMorning: () -> Unit,
+    planHeadline: String? = null, planReason: String? = null
 ) {
     val active = startedAt != null
     val fix = active && gps.active && gps.latitude != null && gps.longitude != null
@@ -32,6 +33,14 @@ internal fun NewCardioScreen(
             BioCard {
                 BioSectionLabel("Cardio i GPS")
                 Text(if (active) "Sesja w toku" else "Trening w terenie", style = MaterialTheme.typography.headlineSmall)
+                if (planHeadline != null) {
+                    Text(planHeadline, style = MaterialTheme.typography.bodyMedium, color = BioTokens.DataBlue,
+                        modifier = Modifier.padding(top = 4.dp).testTag("cardio_plan_headline"))
+                }
+                if (planReason != null && !active) {
+                    Text(planReason, style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary,
+                        modifier = Modifier.padding(top = 2.dp).testTag("cardio_plan_reason"))
+                }
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     val seconds = startedAt?.let { (now - it).coerceAtLeast(0) / 1000 }
                     CardioMetric("Czas sesji", seconds?.let { String.format(Locale.ROOT, "%02d:%02d:%02d",

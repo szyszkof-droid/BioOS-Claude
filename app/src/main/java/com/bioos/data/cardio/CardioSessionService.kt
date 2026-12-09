@@ -10,23 +10,27 @@ import com.bioos.domain.cardio.DriftKind
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 
 /**
- * Lista i usuwanie sesji cardio (3.7b + Etap 1: wskaźniki % w Z2, dryf Pa:HR/HR oraz m/skurcz).
- * Telemetria ZAKOŃCZONEJ sesji (`endedAtMs != null`) nie zmienia się już w bazie, dlatego wskaźniki dla zakończonych
- * sesji są pamiętane w [metricsCache] po kluczu `(sessionId, zone2Min, zone2Max)` i liczone poza wątkiem UI (`flowOn(Dispatchers.Default)`).
+ * Lista i usuwanie sesji cardio (3.7b + Etap 1–2: wskaźniki % w Z2, dryf Pa:HR/HR, m/skurcz oraz HRR60 po zakończeniu).
+ * Telemetria ZAKOŃCZONEJ sesji (`endedAtMs != null`) jest pamiętana w [metricsCache] po kluczu `(sessionId, zone2Min, zone2Max)`
+ * i liczona poza wątkiem UI (`flowOn(Dispatchers.Default)`). Podczas 60-sekundowego zbierania HRR60 po zatrzymaniu sesji
+ * [invalidateSession] odświeża wpis w pamięci podręcznej.
  */
 class CardioSessionService(private val dao: BioDao) {
     private data class CacheKey(val sessionId: Long, val z2Min: Int, val z2Max: Int)
     private val metricsCache = ConcurrentHashMap<CacheKey, CardioSessionMetrics>()
+    private val refreshTick = MutableStateFlow(0L)
 
     fun observeRecent(limit: Int = 20, zone2: IntRange? = null): Flow<List<CardioSessionRow>> =
         combine(
             dao.observeSessionsByType(SessionType.CARDIO_GPS, limit),
-            dao.observeSessionAvgBpm()
-        ) { list, avgRows ->
+            dao.observeSessionAvgBpm(),
+            refreshTick
+        ) { list, avgRows, _ ->
             val avgBySession = avgRows.associate { it.sessionId to it.avgBpm }
             if (zone2 != null) {
                 val missingFinishedIds = list
@@ -64,16 +68,23 @@ class CardioSessionService(private val dao: BioDao) {
                     zone2Pct = metrics?.zone2Pct,
                     hrDriftPct = metrics?.hrDriftPct,
                     driftKind = metrics?.driftKind ?: DriftKind.NONE,
-                    metersPerBeat = metrics?.metersPerBeat
+                    metersPerBeat = metrics?.metersPerBeat,
+                    hrr60DropBpm = metrics?.hrr60DropBpm
                 )
             }
         }.flowOn(Dispatchers.Default)
+
+    /** Odświeża zapisane w pamięci podręcznej wskaźniki dla sesji [sessionId] (np. po dopisaniu próbek schłodzenia HRR60). */
+    fun invalidateSession(sessionId: Long) {
+        metricsCache.keys.removeIf { it.sessionId == sessionId }
+        refreshTick.value = refreshTick.value + 1L
+    }
 
     /** true = usunięto sesję (i jej ślad); false = sesja trwa, nie jest sesją cardio albo już jej nie ma. */
     suspend fun delete(sessionId: Long): Boolean {
         val removed = dao.deleteFinishedCardioSession(sessionId) > 0
         if (removed) {
-            metricsCache.keys.removeIf { it.sessionId == sessionId }
+            invalidateSession(sessionId)
         }
         return removed
     }

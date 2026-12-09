@@ -91,17 +91,20 @@ class CardioIndicatorsTest {
         assertEquals(DriftStatus.MODERATE_5_TO_10, m.driftStatus)
     }
 
-    @Test fun `computeHrr60 liczy spadek tetna w 60 sekund po zakonczeniu wysilku i jest podpiete w analyze`() {
+    @Test fun `computeHrr60 liczy spadek tetna w 60 sekund po zakonczeniu wysilku i nie zaburza sredniego tetna sesji`() {
         val startMs = 0L
         val endMs = 600_000L
         val samples = listOf(
-            CardioSample(endMs - 10_000L, 152),
-            CardioSample(endMs, 155),
-            CardioSample(endMs + 30_000L, 138),
-            CardioSample(endMs + 60_000L, 127)
+            CardioSample(endMs - 10_000L, 130),
+            CardioSample(endMs, 134),
+            CardioSample(endMs + 30_000L, 118),
+            CardioSample(endMs + 60_000L, 106)
         )
         assertEquals(28, CardioIndicators.computeHrr60(samples, endMs))
         val m = CardioIndicators.analyze(samples, startMs, endMs, 1500.0, zone2)
         assertEquals(28, m.hrr60DropBpm)
+        // Próbki schłodzenia po endMs (+30s, +60s) nie zaniżają średniego tętna ani % w Strefie 2 z samego wysiłku (130 i 134 bpm -> śr. 132 bpm, 100% w Z2)
+        assertEquals(132, m.avgBpm)
+        assertEquals(100, m.zone2Pct)
     }
 }
