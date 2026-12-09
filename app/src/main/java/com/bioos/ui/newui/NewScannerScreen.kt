@@ -247,7 +247,7 @@ fun NewScannerScreen(
                     BioChip(if (fromSearch) "Wróć do wyboru produktu" else "Szukaj po nazwie", ::backToResults, tone = BioTone.NEUTRAL, modifier = Modifier.testTag("scanner_search_open"))
                     if (fromSearch && view is ScanView.Found && diary != null && multiSearchBar != null) {
                         BioChip(
-                            label = "+ Dobierz kolejny produkt",
+                            text = "+ Dobierz kolejny produkt",
                             onClick = {
                                 val currentProd = (view as? ScanView.Found)?.product
                                 if (currentProd != null) {
@@ -392,7 +392,7 @@ private fun BatchSelectedProductsSection(
             BioChipRow(Modifier.testTag("batch_meal_chips")) {
                 MealType.entries.forEach { t ->
                     BioChip(
-                        label = t.label.replaceFirstChar { it.uppercase() },
+                        text = t.label.replaceFirstChar { it.uppercase() },
                         onClick = { onMealChange(t) },
                         tone = if (t == meal) BioTone.OK else BioTone.NEUTRAL
                     )

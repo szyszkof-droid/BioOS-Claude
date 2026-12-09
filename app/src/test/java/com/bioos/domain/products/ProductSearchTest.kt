@@ -69,4 +69,24 @@ class ProductSearchTest {
         assertEquals(0.0, ProductSearch.tokenScore("kot", "kit"), 1e-9) // 3 litery: zero błędów
         assertEquals(0.0, ProductSearch.tokenScore("mleko", "mieso"), 1e-9)
     }
+
+    @Test fun `damerau-levenshtein - przestawienie sasiednich liter pasuje (malso do maslo), a falszywe pary jak Spolem i Sol kuchenna nie pasuja`() {
+        assertEquals(1, PolishText.levenshtein("malso", "maslo"))
+        assertTrue(ProductSearch.tokenScore("malso", "maslo") >= 0.6)
+        assertEquals(maslo, top("malso"))
+
+        val sol = p(20, "Sól kuchenna")
+        val spolem = p(21, "Majonez Kielecki", "Społem")
+        assertTrue(ProductSearch.search("Społem", listOf(sol)).isEmpty())
+        assertTrue(ProductSearch.search("Sól kuchenna", listOf(spolem)).isEmpty())
+    }
+
+    @Test fun `searchMulti - wyszukiwanie po przecinku znajduje wszystkie wymienione produkty`() {
+        val twarog = p(30, "Twaróg półtłusty", "Piątnica")
+        val catalog = all + twarog
+        val hits = ProductSearch.searchMulti("twarog, malso, jajko", catalog).map { it.product }
+        assertTrue(twarog in hits)
+        assertTrue(maslo in hits)
+        assertTrue(jajka in hits)
+    }
 }
