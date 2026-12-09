@@ -136,6 +136,11 @@ fun NewKitchenBody(
             IconButton(onClick = onShowInfo, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.Info, contentDescription = "Co jest wysyłane do AI i do internetu", tint = BioTokens.TextSecondary) }
         }
 
+        if (pickLine >= 0) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                pickerBar()
+            }
+        } else {
         Box(Modifier.weight(1f).fillMaxWidth().heightIn(min = 120.dp)) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (pickLine < 0) KitchenSessionPanel(c, part = SessionPart.STATUS, counters = counters)
@@ -202,7 +207,7 @@ fun NewKitchenBody(
         }
 
         // ---------- dolny pasek ----------
-        if (pickLine >= 0) pickerBar() else BioBottomActionBar {
+        BioBottomActionBar {
             if (sessionActive) {
                 KitchenSessionPanel(c, part = SessionPart.ACTIONS)
                 KitchenReviewAction(counters, lines.isNotEmpty(), c::openReview)
@@ -220,6 +225,7 @@ fun NewKitchenBody(
                     IconButton(onClick = onSend, enabled = !ui.busy && input.isNotBlank(), modifier = Modifier.size(48.dp)) { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Wyślij", tint = BioTokens.Accent) }
                 }
             }
+        }
         }
     }
 }
@@ -408,6 +414,11 @@ fun NewReviewScreen(ui: ChatUiState, c: KitchenChatController, scope: CoroutineS
             }
             Text("Przegląd przed zapisem", style = MaterialTheme.typography.titleLarge, color = BioTokens.Text)
         }
+        if (pickLine >= 0) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                pickerBar()
+            }
+        } else {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val saved = ui.saved?.takeIf { it.matchesDraft }
             val status = when {
@@ -473,10 +484,11 @@ fun NewReviewScreen(ui: ChatUiState, c: KitchenChatController, scope: CoroutineS
                 }
             }
         }
-        if (pickLine >= 0) pickerBar() else ReviewBottomBar(
+        ReviewBottomBar(
             unresolved = unresolved, portionKcal = entry?.kcal, canSaveMeal = ui.canSaveMeal && entry != null, partial = ev?.partial == true,
             onSave = { scope.launch { c.saveMealOneTap() } }
         )
+        }
     }
 }
 

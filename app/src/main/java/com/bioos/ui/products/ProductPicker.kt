@@ -1,35 +1,42 @@
 package com.bioos.ui.products
 
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -43,6 +50,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -55,6 +63,11 @@ import com.bioos.domain.products.ProductData
 import com.bioos.domain.products.ProductSource
 import kotlinx.coroutines.launch
 
+internal fun isSamePickedProduct(a: ProductData, b: ProductData): Boolean =
+    (a.id != 0L && b.id != 0L && a.id == b.id) ||
+        (!a.barcode.isNullOrBlank() && a.barcode == b.barcode) ||
+        (a.name.equals(b.name, ignoreCase = true) && a.brand.orEmpty().equals(b.brand.orEmpty(), ignoreCase = true))
+
 /**
  * Wspólny pasek wyboru produktu, przypięty nad klawiaturą (imePadding): nagłówek „Edytujesz: …” z X, lista wyników tuż nad polem, pole wyszukiwania i trzy ikony
  * (aparat → skan kodu / zdjęcia etykiety, plus → nowy produkt, AI → szacunek dla wpisanej nazwy). Pola dotykowe ≥ 48 dp. Cała logika siedzi w [ProductPickerController].
@@ -63,6 +76,7 @@ import kotlinx.coroutines.launch
  * [query]/[onQueryChange] pozwalają wywołującemu trzymać wpisany tekst w `rememberSaveable` (przeżywa obrót ekranu, okno uprawnień i powrót z aparatu).
  * [onScan] / [onPhotos] = null ukrywają pozycję menu aparatu (wywołujący sam obsługuje skan i zdjęcia).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProductPickerBar(
     controller: ProductPickerController,
@@ -76,7 +90,11 @@ fun ProductPickerBar(
     /** Własny przepływ „nowy produkt” (np. formularz Produktów w Kuchni); null = wbudowane okno z repozytorium. */
     onNew: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
-    expanded: Boolean = false
+    expanded: Boolean = false,
+    /** Szybki „+” przy produkcie na liście wyników (zbieranie jednego lub wielu produktów przed podaniem ilości). */
+    onQuickAdd: ((ProductData) -> Unit)? = null,
+    selectedProducts: List<ProductData> = emptyList(),
+    onProceedSelected: (() -> Unit)? = null
 ) {
     val ui by controller.state.collectAsState()
     if (!ui.open) return
@@ -113,7 +131,35 @@ fun ProductPickerBar(
             val hits: @Composable () -> Unit = {
                 if (ui.hits.isNotEmpty()) LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = expanded)) {
                     items(ui.hits, key = { (it.product.barcode ?: "") + "|" + it.product.id + "|" + it.product.name + "|" + it.product.brand }) { h ->
-                        HitRow(h) { scope.launch { controller.pick(h)?.let { onPicked(it) } } }
+                        val isSelected = selectedProducts.any { isSamePickedProduct(it, h.product) }
+                        HitRow(
+                            h = h,
+                            onClick = {
+                                scope.launch {
+                                    if (selectedProducts.isNotEmpty() && onQuickAdd != null && onProceedSelected != null) {
+                                        val saved = controller.pickWithoutClosing(h) ?: return@launch
+                                        if (selectedProducts.none { isSamePickedProduct(it, saved) }) {
+                                            onQuickAdd(saved)
+                                        }
+                                        controller.close()
+                                        onProceedSelected()
+                                    } else {
+                                        controller.pick(h)?.let { onPicked(it) }
+                                    }
+                                }
+                            },
+                            isSelected = isSelected,
+                            onQuickAdd = if (onQuickAdd == null) null else ({
+                                scope.launch {
+                                    if (isSelected) {
+                                        val match = selectedProducts.firstOrNull { isSamePickedProduct(it, h.product) } ?: h.product
+                                        onQuickAdd(match)
+                                    } else {
+                                        controller.pickWithoutClosing(h)?.let(onQuickAdd)
+                                    }
+                                }
+                            })
+                        )
                     }
                 }
             }
@@ -123,7 +169,11 @@ fun ProductPickerBar(
             ui.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 OutlinedTextField(
-                    value = query, onValueChange = { onQueryChange(it); controller.setQuery(it) }, singleLine = true, label = { Text("Szukaj produktu") },
+                    value = query,
+                    onValueChange = { onQueryChange(it); controller.setQuery(it) },
+                    singleLine = true,
+                    label = { Text("Szukaj produktu") },
+                    placeholder = { Text("np. twaróg, masło, jajko") },
                     modifier = Modifier.weight(1f).heightIn(min = 56.dp)
                 )
                 if (onScan != null || onPhotos != null) {
@@ -140,20 +190,94 @@ fun ProductPickerBar(
                     if (ui.aiBusy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Default.AutoAwesome, contentDescription = "Szacunek AI dla wpisanej nazwy")
                 }
             }
+            if (onQuickAdd != null) {
+                Text(
+                    text = "Wskazówka: możesz wpisać kilka produktów po przecinku (np. „twaróg, masło, jajko”) i dodawać je przyciskiem „+”, a potem podać ilości na jednym ekranie.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (selectedProducts.isNotEmpty() && onProceedSelected != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth().testTag("picker_selected_bar")
+                ) {
+                    Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(
+                                text = "Wybrano (${selectedProducts.size})",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Button(
+                                onClick = {
+                                    controller.close()
+                                    onProceedSelected()
+                                },
+                                modifier = Modifier.heightIn(min = 44.dp).testTag("picker_proceed_selected")
+                            ) {
+                                Text("Podaj ilości (${selectedProducts.size}) →")
+                            }
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            selectedProducts.forEach { sp ->
+                                FilterChip(
+                                    selected = true,
+                                    onClick = { onQuickAdd?.invoke(sp) },
+                                    label = { Text("${sp.displayName} ×") }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             if (expanded) hits()
         }
     }
 }
 
 @Composable
-private fun HitRow(h: PickerHit, onClick: () -> Unit) {
+private fun HitRow(
+    h: PickerHit,
+    onClick: () -> Unit,
+    isSelected: Boolean = false,
+    onQuickAdd: (() -> Unit)? = null
+) {
     val p = h.product
-    Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick).padding(vertical = 6.dp)) {
-        Text((if (h.isDefault) "★ " else "") + p.displayName, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
-        Text(
-            "${"%.0f".format(p.nutrients.kcal)} kcal/100 g • ${h.sourceLabel}" + h.flags.joinToString("") { " • $it" },
-            style = MaterialTheme.typography.labelSmall, color = if (h.flags.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-        )
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Column(
+            modifier = Modifier.weight(1f).clickable(onClick = onClick).padding(vertical = 6.dp)
+        ) {
+            Text((if (h.isDefault) "★ " else "") + p.displayName, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                "${"%.0f".format(p.nutrients.kcal)} kcal/100 g • ${h.sourceLabel}" + h.flags.joinToString("") { " • $it" },
+                style = MaterialTheme.typography.labelSmall, color = if (h.flags.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (onQuickAdd != null) {
+            val tag = "picker_quick_add_${p.id}_${p.name}"
+            if (isSelected) {
+                FilledTonalIconButton(
+                    onClick = onQuickAdd,
+                    modifier = Modifier.size(48.dp).testTag(tag)
+                ) {
+                    Icon(Icons.Default.Check, contentDescription = "Usuń z wybranych: ${p.displayName}")
+                }
+            } else {
+                OutlinedIconButton(
+                    onClick = onQuickAdd,
+                    modifier = Modifier.size(48.dp).testTag(tag)
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "Dodaj do wybranych: ${p.displayName}")
+                }
+            }
+        }
     }
 }
 

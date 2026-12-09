@@ -439,6 +439,7 @@ private fun MultiPhotoItemCard(
     val statusBadge = when (item.status) {
         MultiPhotoMatchStatus.MATCHED -> when {
             alreadySaved && !item.included -> "Dodano do dziennika ✓"
+            !item.included -> "Odznaczono — nie trafi do dziennika"
             hasValidQuantity -> "Dopasowano i podano ilość ✓"
             isPortionBased -> "Dopasowano — podaj liczbę porcji"
             else -> "Dopasowano — podaj ilość (g)"

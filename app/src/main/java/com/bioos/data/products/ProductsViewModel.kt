@@ -107,16 +107,22 @@ class ProductsViewModel(
     val starterAvailable: Boolean get() = starter != null
 
     private fun filter(query: String, list: List<ProductData>): List<ProductData> =
-        if (query.isBlank()) list else ProductSearch.search(query, list).map { it.product }
+        if (query.isBlank()) list else ProductSearch.searchMulti(query, list).map { it.product }
 
     private var communityJob: Job? = null
 
     private fun searchCommunity(q: String) {
         val svc = community ?: return
         communityJob?.cancel()
-        if (q.trim().length < 2) { _state.update { it.copy(communityHits = emptyList()) }; return }
+        val terms = ProductSearch.splitCommaQueries(q).filter { it.length >= 2 }
+        if (terms.isEmpty() && q.trim().length < 2) { _state.update { it.copy(communityHits = emptyList()) }; return }
         communityJob = viewModelScope.launch {
-            val hits = runCatching { com.bioos.domain.products.CommunitySearch.search(svc.store0, q, 10) }.getOrDefault(emptyList())
+            val activeTerms = if (terms.isNotEmpty()) terms else listOf(q.trim())
+            val perTerm = if (activeTerms.size > 1) 6 else 10
+            val hits = runCatching {
+                activeTerms.flatMap { term -> com.bioos.domain.products.CommunitySearch.search(svc.store0, term, perTerm) }
+                    .distinctBy { "${it.barcode.orEmpty()}|${it.name.lowercase()}|${it.brand?.lowercase().orEmpty()}" }
+            }.getOrDefault(emptyList())
             _state.update { if (it.query == q) it.copy(communityHits = hits, communityBusy = false) else it }
         }
     }

@@ -77,6 +77,33 @@ object ProductSearch {
         return if (i > 0) tokens.subList(0, i) else tokens
     }
 
+    /** Rozbija zapytanie po przecinku na osobne frazy (np. „twaróg, masło, jajko” → ["twaróg", "masło", "jajko"]). */
+    fun splitCommaQueries(raw: String): List<String> =
+        raw.split(',')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+
+    /**
+     * Wyszukiwanie obsługujące wiele fraz rozdzielonych przecinkiem (np. „twaróg, masło, jajko”):
+     * dla pojedynczej frazy działa identycznie jak [search], a dla wielu fraz po przecinku zwraca połączone
+     * trafienia pasujące do poszczególnych składników (bez duplikatów).
+     */
+    fun searchMulti(query: String, products: List<ProductData>, limit: Int = 30, strict: Boolean = false): List<ProductHit> {
+        val terms = splitCommaQueries(query).filter { it.length >= 2 }
+        if (terms.size <= 1) return search(terms.firstOrNull() ?: query, products, limit, strict)
+        val perTermLimit = maxOf(8, limit / terms.size)
+        val seen = HashSet<String>()
+        val combined = ArrayList<ProductHit>()
+        for (term in terms) {
+            for (hit in search(term, products, perTermLimit, strict)) {
+                val p = hit.product
+                val key = "${p.barcode.orEmpty()}|${p.id}|${p.name.lowercase()}|${p.brand?.lowercase().orEmpty()}"
+                if (seen.add(key)) combined += hit
+            }
+        }
+        return combined.take(limit)
+    }
+
     /** Dokładny kod kreskowy (lokalnie). */
     fun byBarcode(raw: String, products: List<ProductData>): ProductData? {
         val code = Ean.clean(raw)

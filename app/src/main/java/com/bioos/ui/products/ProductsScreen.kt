@@ -101,7 +101,17 @@ fun ProductsScreen(
     /** „Dodaj do dziennika” ze skanera/wyszukiwania (2f3, nowy układ): zapis jedną drogą silnika dań; null = plansza bez tej akcji. */
     scannerDiary: com.bioos.ui.newui.ScannerDiaryPorts? = null,
     /** Pasek wyszukiwania produktu na planszy (wspólny pasek wyboru), budowany tam, gdzie jest katalog produktów. */
-    scannerSearch: (@androidx.compose.runtime.Composable (onPicked: (ProductData) -> Unit, onClose: () -> Unit) -> Unit)? = null
+    scannerSearch: (@androidx.compose.runtime.Composable (onPicked: (ProductData) -> Unit, onClose: () -> Unit) -> Unit)? = null,
+    /** Rozszerzony pasek wyszukiwania z przyciskiem „+” do wyboru wielu produktów naraz i przejścia do okna wpisywania ilości. */
+    scannerMultiSearch: (@androidx.compose.runtime.Composable (
+        selected: List<ProductData>,
+        onPickedSingle: (ProductData) -> Unit,
+        onToggleSelect: (ProductData) -> Unit,
+        onProceedBatch: () -> Unit,
+        onClose: () -> Unit
+    ) -> Unit)? = null,
+    /** Powrót do Dziennika po zamknięciu lub cofnięciu wyszukiwarki/skanera otwartych z Dziennika (np. „Dodaj do śniadania/obiadu”). */
+    onReturnToDiary: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
@@ -127,8 +137,15 @@ fun ProductsScreen(
     var scannerNote by remember { mutableStateOf<String?>(null) }
     var scannerSearchStart by remember { mutableStateOf(false) }
     var searchMeal by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<com.bioos.domain.dishes.MealType?>(null) }
+    var returnToDiaryOnClose by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val closeScanner: () -> Unit = {
+        val backToDiary = returnToDiaryOnClose
+        scannerOpen = false
+        returnToDiaryOnClose = false
+        if (backToDiary) onReturnToDiary?.invoke()
+    }
     androidx.compose.runtime.DisposableEffect(newUi && scannerOpen) { ScannerChrome.open.value = newUi && scannerOpen; onDispose { ScannerChrome.open.value = false } }
-    BackHandler(enabled = ed != null || ui.scanning || showAll || scannerOpen) { if (ed != null) vm.closeEditor() else if (scannerOpen) scannerOpen = false else if (ui.scanning) vm.stopScan() else showAll = false }
+    BackHandler(enabled = ed != null || ui.scanning || showAll || scannerOpen) { if (ed != null) vm.closeEditor() else if (scannerOpen) closeScanner() else if (ui.scanning) vm.stopScan() else showAll = false }
     val cameraGate = rememberPermissionGate(Perms.camera(), "Bez zgody na aparat nie zeskanuję kodu — możesz go wpisać ręcznie.") { msg ->
         if (newUi) { scannerCamera = false; scannerNote = msg; scannerOpen = true } else vm.showMessage(msg)
     }
@@ -136,6 +153,7 @@ fun ProductsScreen(
     val startScan: () -> Unit = {
         searchMeal = null
         scannerSearchStart = false
+        returnToDiaryOnClose = false
         if (newUi) cameraGate { scannerCamera = true; scannerNote = null; scannerOpen = true }
         else cameraGate { vm.startScan() }
     }
@@ -144,11 +162,17 @@ fun ProductsScreen(
     val productsAction by ProductsRequests.action.collectAsState()
     LaunchedEffect(productsAction) {
         when (val action = productsAction) {
-            ProductsAction.Scan -> { searchMeal = null; ProductsRequests.action.value = null; startScan() }
+            ProductsAction.Scan -> {
+                searchMeal = null
+                ProductsRequests.action.value = null
+                startScan()
+                returnToDiaryOnClose = true
+            }
             is ProductsAction.Search -> {
                 searchMeal = action.meal
+                returnToDiaryOnClose = true
                 // nowy układ: „Szukaj produktu” = ta sama plansza z polem wyszukiwania nad kartą wyniku (bez kamery, bez prośby o zgodę)
-                if (newUi && scannerSearch != null) { scannerCamera = false; scannerNote = null; scannerSearchStart = true; scannerOpen = true; ProductsRequests.action.value = null }
+                if (newUi && (scannerSearch != null || scannerMultiSearch != null)) { scannerCamera = false; scannerNote = null; scannerSearchStart = true; scannerOpen = true; ProductsRequests.action.value = null }
                 else { kotlinx.coroutines.delay(300); runCatching { queryFocus.requestFocus() }; ProductsRequests.action.value = null }
             }
             null -> Unit
@@ -166,13 +190,13 @@ fun ProductsScreen(
         com.bioos.ui.newui.NewScannerScreen(
             cameraAvailable = scannerCamera, cameraNote = scannerNote, onRequestCamera = { cameraGate { scannerCamera = true; scannerNote = null } },
             lookup = { repo.lookupBarcode(it) }, confirmProduct = { repo.confirmOff(it) }, loadProduct = { repo.get(it) },
-            onUseInKitchen = { p, g -> scannerOpen = false; onUseInKitchen?.invoke(p, g) },
+            onUseInKitchen = { p, g -> scannerOpen = false; returnToDiaryOnClose = false; onUseInKitchen?.invoke(p, g) },
             labelTab = { code, saved, done ->
                 LabelPhotosScreen(repo, configRepo, LabelStart(barcode = code), onSaved = saved, newLayout = true,
                     startWithCamera = scannerCamera && code.isBlank(), onDone = done)
             },
-            onClose = { scannerOpen = false },
-            diary = scannerDiary, searchBar = scannerSearch, startInSearch = scannerSearchStart,
+            onClose = closeScanner,
+            diary = scannerDiary, searchBar = scannerSearch, multiSearchBar = scannerMultiSearch, startInSearch = scannerSearchStart,
             initialMeal = if (scannerSearchStart) searchMeal else null,
             onEdit = vm::edit, deleteProduct = repo::delete,
             editor = if (ed == null) null else ({ ProductEditorScreen(vm, ed) { configRepo } }),
@@ -195,7 +219,7 @@ fun ProductsScreen(
                     diary = scannerDiary,
                     initialMeal = searchMeal,
                     searchBar = scannerSearch,
-                    onUseInKitchen = onUseInKitchen?.let { use -> { p, g -> scannerOpen = false; use(p, g) } }
+                    onUseInKitchen = onUseInKitchen?.let { use -> { p, g -> scannerOpen = false; returnToDiaryOnClose = false; use(p, g) } }
                 )
             })
         )

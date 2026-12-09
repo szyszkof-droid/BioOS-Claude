@@ -122,4 +122,34 @@ class ProductPickerControllerTest {
         assertEquals("Mleko 3,2%", hits.first().product.name); assertTrue(hits.first().isDefault); assertEquals(1, hits.count { it.isDefault })
         assertEquals("nic nie wybrane po cichu", 3, cat.all().size); assertTrue(c.state.value.open)
     }
+
+    @Test fun `wyszukiwanie po przecinku znajduje wiele produktow naraz z tolerancja przestawionych liter i szybki plus nie zamyka wyszukiwarki`() = runBlocking {
+        val cat = Kit.FakeCatalog(mutableListOf(
+            Kit.product(1, "Masło ekstra 82%", "Mlekovita", Kit.cottage),
+            Kit.product(2, "Jajko kurze", null, Kit.rice)
+        ))
+        cat.online = false
+        cat.communityCountValue = 1
+        cat.communityFn = { q ->
+            if (q.lowercase().contains("twar")) listOf(community("Twaróg półtłusty", "Piątnica", "590002"))
+            else emptyList()
+        }
+        val c = ProductPickerController(cat, CoroutineScope(Dispatchers.Unconfined))
+        c.open("Szukaj produktu")
+        c.setQuery("twarog, malso, jajko")
+        c.runSearch("twarog, malso, jajko")
+        val names = c.state.value.hits.map { it.product.name }.toSet()
+        assertTrue("powinno znaleźć Twaróg półtłusty: $names", "Twaróg półtłusty" in names)
+        assertTrue("powinno znaleźć Masło ekstra 82% mimo 'malso': $names", "Masło ekstra 82%" in names)
+        assertTrue("powinno znaleźć Jajko kurze: $names", "Jajko kurze" in names)
+
+        val picked1 = c.pickWithoutClosing(c.state.value.hits.first { it.product.name == "Twaróg półtłusty" })!!
+        assertNotEquals(0L, picked1.id)
+        assertTrue("po pickWithoutClosing wyszukiwarka zostaje otwarta", c.state.value.open)
+
+        val picked2 = c.pickWithoutClosing(c.state.value.hits.first { it.product.name == "Masło ekstra 82%" })!!
+        assertEquals(1L, picked2.id)
+        assertTrue(c.state.value.open)
+    }
 }
+

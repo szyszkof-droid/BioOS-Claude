@@ -77,37 +77,63 @@ class ProductPickerController(
     fun setQuery(q: String) {
         _state.update { it.copy(query = q, message = null) }
         searchJob?.cancel()
-        if (q.trim().length < 2) { _state.update { it.copy(hits = emptyList(), noResults = false, offerOnline = false, busy = false) }; return }
+        val hasTerm = ProductSearch.splitCommaQueries(q).any { it.length >= 2 } || q.trim().length >= 2
+        if (!hasTerm) { _state.update { it.copy(hits = emptyList(), noResults = false, offerOnline = false, busy = false) }; return }
         searchJob = scope.launch { kotlinx.coroutines.delay(300); runSearch(q) }
     }
 
-    /** Wyszukiwanie lokalne + baza PL (+ internet, gdy włączony i nic nie ma). Wołane też z testów (bez debounce). */
+    /** Wyszukiwanie lokalne + baza PL (+ internet, gdy włączony i nic nie ma). Obsługuje też wiele fraz po przecinku (np. „twaróg, masło, jajko”). Wołane też z testów (bez debounce). */
     suspend fun runSearch(q: String) {
         _state.update { it.copy(busy = true) }
         val excl = exclusions()
         fun ok(p: ProductData) = ExclusionFilter.matchProduct(p, excl) == null
-        // kolejność wg użycia (Moje domyślne → ostatnio użyte → najczęstsze) — tylko kolejność, wybiera użytkownik; ★ przy „Moim domyślnym”
-        val ranked = ProductSearch.search(q, catalog.all().filter(::ok), 20)
-        val ordered = catalog.orderByUsage(ranked.map { it.product }, q)
-        val defRef = catalog.defaultRefFor(q)
-        val own = ordered.map { p -> PickerHit(p, SearchTier.of(p).label, isDefault = defRef != null && com.bioos.domain.ingredients.ProductRefs.of(p) == defRef) }
-        val seen = own.mapNotNull { it.product.barcode }.toMutableSet()
-        val community = catalog.searchCommunityAll(q, 20).filter(::ok).filter { it.barcode == null || seen.add(it.barcode!!) }
-            .map { PickerHit(it, "polska baza (Open Food Facts)") }
-        var hits = own + community
-        var message: String? = null
+        val allOk = catalog.all().filter(::ok)
         val enabled = catalog.onlineEnabled()
-        if (hits.isEmpty() && enabled == true) {
-            when (val on = catalog.searchOnline(q)) {
-                is OnlineLookup.Hits -> hits = on.products.filter(::ok).map { PickerHit(it, "internet (Open Food Facts)") }
-                is OnlineLookup.RateLimited -> message = "Limit zapytań do internetu — spróbuj za ${on.retryAfterSec} s."
-                is OnlineLookup.Failed -> message = on.message
-                else -> Unit
+        val rawTerms = ProductSearch.splitCommaQueries(q).filter { it.length >= 2 }
+        val terms = if (rawTerms.isNotEmpty()) rawTerms else listOf(q.trim())
+        val perTermLimit = if (terms.size > 1) 8 else 20
+
+        val combinedHits = ArrayList<PickerHit>()
+        val globalSeenKeys = HashSet<String>()
+        var message: String? = null
+
+        for (term in terms) {
+            if (term.length < 2) continue
+            // kolejność wg użycia (Moje domyślne → ostatnio użyte → najczęstsze) — tylko kolejność, wybiera użytkownik; ★ przy „Moim domyślnym”
+            val ranked = ProductSearch.search(term, allOk, perTermLimit)
+            val ordered = catalog.orderByUsage(ranked.map { it.product }, term)
+            val defRef = catalog.defaultRefFor(term)
+            val own = ordered.map { p -> PickerHit(p, SearchTier.of(p).label, isDefault = defRef != null && com.bioos.domain.ingredients.ProductRefs.of(p) == defRef) }
+            val seenBarcodes = own.mapNotNull { it.product.barcode }.toMutableSet()
+            val community = catalog.searchCommunityAll(term, perTermLimit).filter(::ok).filter { it.barcode == null || seenBarcodes.add(it.barcode!!) }
+                .map { PickerHit(it, "polska baza (Open Food Facts)") }
+            var termHits = own + community
+            if (termHits.isEmpty() && enabled == true) {
+                when (val on = catalog.searchOnline(term)) {
+                    is OnlineLookup.Hits -> termHits = on.products.filter(::ok).map { PickerHit(it, "internet (Open Food Facts)") }
+                    is OnlineLookup.RateLimited -> if (message == null) message = "Limit zapytań do internetu — spróbuj za ${on.retryAfterSec} s."
+                    is OnlineLookup.Failed -> if (message == null) message = on.message
+                    else -> Unit
+                }
+            }
+            for (hit in termHits) {
+                val p = hit.product
+                val key = "${p.barcode.orEmpty()}|${p.id}|${p.name.lowercase()}|${p.brand?.lowercase().orEmpty()}"
+                if (globalSeenKeys.add(key)) {
+                    combinedHits += hit
+                }
             }
         }
+
         // odpowiedź na stare zapytanie nie nadpisuje nowszego
         _state.update {
-            if (it.query != q) it else it.copy(hits = hits, busy = false, message = message, noResults = hits.isEmpty(), offerOnline = hits.isEmpty() && enabled != true)
+            if (it.query != q) it else it.copy(
+                hits = combinedHits,
+                busy = false,
+                message = message,
+                noResults = combinedHits.isEmpty(),
+                offerOnline = combinedHits.isEmpty() && enabled != true
+            )
         }
     }
 
@@ -117,14 +143,25 @@ class ProductPickerController(
         val q = initial.query
         if (catalog.onlineEnabled() != true) { _state.update { if (it.query == q && it.open) it.copy(askOnlineConsent = true) else it }; return }
         _state.update { it.copy(busy = true, offerOnline = false) }
-        when (val on = catalog.searchOnline(q)) {
-            is OnlineLookup.Hits -> {
-                val hits = on.products.filter { ExclusionFilter.matchProduct(it, exclusions()) == null }.map { PickerHit(it, "internet (Open Food Facts)") }
-                _state.update { if (!it.open || it.query != q) it else it.copy(hits = hits, busy = false, noResults = hits.isEmpty()) }
+        val terms = ProductSearch.splitCommaQueries(q).filter { it.length >= 2 }.ifEmpty { listOf(q) }
+        val allHits = ArrayList<PickerHit>()
+        var errMsg: String? = null
+        for (term in terms) {
+            when (val on = catalog.searchOnline(term)) {
+                is OnlineLookup.Hits -> {
+                    allHits += on.products.filter { ExclusionFilter.matchProduct(it, exclusions()) == null }.map { PickerHit(it, "internet (Open Food Facts)") }
+                }
+                is OnlineLookup.RateLimited -> if (errMsg == null) errMsg = "Limit zapytań do internetu — spróbuj za ${on.retryAfterSec} s."
+                is OnlineLookup.Failed -> if (errMsg == null) errMsg = on.message
+                else -> Unit
             }
-            is OnlineLookup.RateLimited -> _state.update { if (!it.open || it.query != q) it else it.copy(busy = false, message = "Limit zapytań do internetu — spróbuj za ${on.retryAfterSec} s.") }
-            is OnlineLookup.Failed -> _state.update { if (!it.open || it.query != q) it else it.copy(busy = false, message = on.message) }
-            else -> _state.update { if (!it.open || it.query != q) it else it.copy(busy = false, noResults = true, message = "Brak produktów w Open Food Facts dla „$q”.") }
+        }
+        if (allHits.isNotEmpty()) {
+            _state.update { if (!it.open || it.query != q) it else it.copy(hits = allHits, busy = false, noResults = false) }
+        } else if (errMsg != null) {
+            _state.update { if (!it.open || it.query != q) it else it.copy(busy = false, message = errMsg) }
+        } else {
+            _state.update { if (!it.open || it.query != q) it else it.copy(busy = false, noResults = true, message = "Brak produktów w Open Food Facts dla „$q”.") }
         }
     }
 
@@ -136,11 +173,17 @@ class ProductPickerController(
 
     /** Wybór wyniku: zapis w bazie (z bazy PL / internetu jako „do potwierdzenia”) i zwrot produktu; null = nie udało się (komunikat w stanie). */
     suspend fun pick(hit: PickerHit): ProductData? {
+        val saved = pickWithoutClosing(hit) ?: return null
+        close()
+        return saved
+    }
+
+    /** Szybki „+” na liście wyników: zapisuje/adoptuje produkt w bazie (id ≠ 0) i zwraca go BEZ zamykania wyszukiwarki, aby można było dobrać kolejne produkty. */
+    suspend fun pickWithoutClosing(hit: PickerHit): ProductData? {
         val p = hit.product
         ExclusionFilter.matchProduct(p, exclusions())?.let { _state.update { s -> s.copy(message = ExclusionFilter.message(p.displayName, it)) }; return null }
         val saved = if (p.id != 0L) p else catalog.adopt(p)
         if (saved == null) { _state.update { it.copy(message = "Nie udało się zapisać produktu „${p.name}” — dane są niespójne.") }; return null }
-        close()
         return saved
     }
 

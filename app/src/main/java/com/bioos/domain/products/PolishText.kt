@@ -43,15 +43,23 @@ object PolishText {
         if (a == b) return 0
         if (a.isEmpty()) return b.length
         if (b.isEmpty()) return a.length
+        var prevPrev = IntArray(b.length + 1)
         var prev = IntArray(b.length + 1) { it }
         var cur = IntArray(b.length + 1)
         for (i in 1..a.length) {
             cur[0] = i
             for (j in 1..b.length) {
                 val cost = if (a[i - 1] == b[j - 1]) 0 else 1
-                cur[j] = minOf(cur[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost)
+                var best = minOf(cur[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost)
+                if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) {
+                    best = minOf(best, prevPrev[j - 2] + 1)
+                }
+                cur[j] = best
             }
-            val tmp = prev; prev = cur; cur = tmp
+            val tmp = prevPrev
+            prevPrev = prev
+            prev = cur
+            cur = tmp
         }
         return prev[b.length]
     }

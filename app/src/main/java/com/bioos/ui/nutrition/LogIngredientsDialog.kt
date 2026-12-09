@@ -165,7 +165,8 @@ fun LogIngredientsDialog(
                             closePick()
                         },
                         onClose = { closePick() },
-                        modifier = Modifier.align(Alignment.BottomCenter)
+                        modifier = Modifier.fillMaxSize(),
+                        expanded = true
                     )
                 }
                 if (newUi) com.bioos.ui.newui.NewLogEditScreen(
@@ -232,7 +233,8 @@ fun LogIngredientsDialog(
                                 closePick()
                             },
                             onClose = { closePick() },
-                            modifier = Modifier.align(Alignment.BottomCenter)
+                            modifier = Modifier.fillMaxSize(),
+                            expanded = true
                         )
                     },
                     add = if (missing) null else com.bioos.ui.newui.NewLogAdd(

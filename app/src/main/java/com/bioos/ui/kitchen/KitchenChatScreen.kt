@@ -198,7 +198,9 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
                 onClose = { picker.close(); pickLine = -1; pickQuery = "" },
                 onScan = { cameraGate { c.scanForLine(pickLine, pickName); scanning = true } },
                 onPhotos = { navigate("products:photos:$pickName") },
-                onNew = { navigate("products:newname:${pickQuery.ifBlank { pickName }}") }
+                onNew = { navigate("products:newname:${pickQuery.ifBlank { pickName }}") },
+                modifier = Modifier.fillMaxSize(),
+                expanded = true
             )
         }
         if (pickLine >= 0) androidx.activity.compose.BackHandler { picker.close(); pickLine = -1; pickQuery = "" }
@@ -234,8 +236,8 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
             IconButton(onClick = { showInfo = true }, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.Info, contentDescription = "Co jest wysyłane do AI i do internetu") }
         }
 
-        // ---------- JEDEN przewijany ekran: czat (min. ok. 3/4 widocznej wysokości) + pod nim „Szkic dania” ----------
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().heightIn(min = 120.dp).onSizeChanged { viewportPx = it.height }) {
+        // ---------- JEDEN przewijany ekran: czat (min. ok. 3/4 widocznej wysokości) + pod nim „Szkic dania” (ukryty podczas pełnoekranowego wyboru produktu) ----------
+        if (pickLine < 0) BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().heightIn(min = 120.dp).onSizeChanged { viewportPx = it.height }) {
             val chatMin = (maxHeight * 0.5f).coerceAtLeast(200.dp)   // czat min. połowa okna przewijania, pod nim od razu szkic (wcześniej 75% wypychało szkic poza ekran)
             Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
                 Column(Modifier.fillMaxWidth().heightIn(min = chatMin).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -325,21 +327,25 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
             }
         }
 
-        // ---------- pole wiadomości: przypięte do dołu ekranu (imePadding na całej kolumnie) ----------
+        // ---------- pole wiadomości lub pełnoekranowy wybór produktu ----------
         if (pickLine >= 0) androidx.activity.compose.BackHandler { picker.close(); pickLine = -1; pickQuery = "" }
-        if (pickLine >= 0) com.bioos.ui.products.ProductPickerBar(
-            controller = picker, repo = null, query = pickQuery, onQueryChange = { pickQuery = it },
-            onPicked = { p ->
-                val line = ui.evaluation?.lines?.firstOrNull { it.index == pickLine }
-                val idx = pickLine; val nm = pickName
-                pickLine = -1; pickQuery = ""
-                scope.launch { c.replaceProduct(idx, nm, line?.product != null, p) }
-            },
-            onClose = { picker.close(); pickLine = -1; pickQuery = "" },
-            onScan = { cameraGate { c.scanForLine(pickLine, pickName); scanning = true } },
-            onPhotos = { navigate("products:photos:$pickName") },
-            onNew = { navigate("products:newname:${pickQuery.ifBlank { pickName }}") }
-        )
+        if (pickLine >= 0) Box(Modifier.weight(1f).fillMaxWidth()) {
+            com.bioos.ui.products.ProductPickerBar(
+                controller = picker, repo = null, query = pickQuery, onQueryChange = { pickQuery = it },
+                onPicked = { p ->
+                    val line = ui.evaluation?.lines?.firstOrNull { it.index == pickLine }
+                    val idx = pickLine; val nm = pickName
+                    pickLine = -1; pickQuery = ""
+                    scope.launch { c.replaceProduct(idx, nm, line?.product != null, p) }
+                },
+                onClose = { picker.close(); pickLine = -1; pickQuery = "" },
+                onScan = { cameraGate { c.scanForLine(pickLine, pickName); scanning = true } },
+                onPhotos = { navigate("products:photos:$pickName") },
+                onNew = { navigate("products:newname:${pickQuery.ifBlank { pickName }}") },
+                modifier = Modifier.fillMaxSize(),
+                expanded = true
+            )
+        }
         ui.confirmNewDraftItems?.let { n ->
             AlertDialog(
                 onDismissRequest = { c.dismissNewDraft() }, title = { Text("Wyczyścić szkic?") },

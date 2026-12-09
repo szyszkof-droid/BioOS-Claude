@@ -378,7 +378,26 @@ fun BioOsMainApp(app: BioOsApp) {
                                     expanded = true, controller = picker, repo = app.productRepository, query = q, onQueryChange = { q = it },
                                     onPicked = { picker.close(); onPicked(it) }, onClose = { picker.close(); onClose() }
                                 )
-                            }
+                            },
+                            scannerMultiSearch = { selected, onPickedSingle, onToggleSelect, onProceedBatch, onClose ->
+                                val sScope = androidx.compose.runtime.rememberCoroutineScope()
+                                val picker = remember { com.bioos.data.products.ProductPickerController(app.productCatalog, sScope) }
+                                var q by rememberSaveable { mutableStateOf("") }
+                                androidx.compose.runtime.LaunchedEffect(Unit) { picker.open("Szukaj produktu", q) }
+                                com.bioos.ui.products.ProductPickerBar(
+                                    expanded = true,
+                                    controller = picker,
+                                    repo = app.productRepository,
+                                    query = q,
+                                    onQueryChange = { q = it },
+                                    onPicked = { picker.close(); onPickedSingle(it) },
+                                    onClose = { picker.close(); onClose() },
+                                    onQuickAdd = onToggleSelect,
+                                    selectedProducts = selected,
+                                    onProceedSelected = onProceedBatch
+                                )
+                            },
+                            onReturnToDiary = { nav.go(com.bioos.ui.nav.AppRoute.NUTRITION) }
                         )
                     },
                     deps = com.bioos.ui.dishes.DishUiDeps(app.dishLibrary, app.dishService, app.productRepository, app.recipeImport, app.recipeKitchen, app.recipeService, app.productCatalog, { app.configRepository }, app.recipeLink, app.sharedRecipeText, app.choiceMemory, app.ingredientIndex.state) { convId -> app.kitchenOpenRequest.value = convId; navTarget.value = "kitchen" }
