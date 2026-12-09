@@ -40,14 +40,23 @@ object IngredientDict {
         val rules = UsdaNameMap.rules.associateBy { it.description }
         val usda = foods.filter { includeNonGeneric || it.generic }.map { f ->
             val names = ArrayList<String>(f.commonNames)
-            byId[f.fdcId]?.forEach { names += it.pl; names += it.en }
+            val plFromDict = ArrayList<String>()
+            byId[f.fdcId]?.forEach { names += it.pl; names += it.en; plFromDict += it.pl }
             rules[f.description]?.let { names += it.name; names += it.aliases }
-            UsdaProductBuilder.toProduct(f, names).let { p -> notes[f.fdcId]?.let { n -> p.copy(qualityNote = n) } ?: p }
+            val plLabel = com.bioos.domain.products.PolishProductDisplay.labelFromDict(f.description, plFromDict)
+            UsdaProductBuilder.toProduct(f, names).let { p ->
+                val withNote = notes[f.fdcId]?.let { n -> p.copy(qualityNote = n) } ?: p
+                if (plLabel != null) withNote.copy(polishLabel = plLabel) else withNote
+            }
         }
         val ref = refs.map { f ->
             val names = ArrayList<String>()
-            byId[f.productId]?.forEach { names += it.pl; names += it.en }
-            RefFoodAsset.toProduct(f, names, notes[f.productId])
+            val plFromDict = ArrayList<String>()
+            byId[f.productId]?.forEach { names += it.pl; names += it.en; plFromDict += it.pl }
+            val plLabel = com.bioos.domain.products.PolishProductDisplay.labelFromDict(f.nameEn, plFromDict)
+            RefFoodAsset.toProduct(f, names, notes[f.productId]).let { p ->
+                if (plLabel != null) p.copy(polishLabel = plLabel) else p
+            }
         }
         return usda + ref
     }

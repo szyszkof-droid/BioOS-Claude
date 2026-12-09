@@ -101,7 +101,12 @@ fun NewDietaScreen(
     todayKey: String, targets: MacroSums, dao: BioDao, todayLogs: List<NutritionLogEntity>, statusMessage: String,
     undoBar: @Composable () -> Unit, todayEntry: @Composable (NutritionLogEntity) -> Unit, more: @Composable () -> Unit,
     onOpenKitchen: () -> Unit, onOpenScanner: () -> Unit, onOpenSearch: () -> Unit,
-    onAddToMeal: ((MealType) -> Unit)? = null, loadProductSource: suspend (Long) -> String? = { null }, mealCopies: DiaryMealCopies? = null
+    onAddToMeal: ((MealType) -> Unit)? = null, loadProductSource: suspend (Long) -> String? = { null }, mealCopies: DiaryMealCopies? = null,
+    dietMode: com.bioos.domain.nutrition.DietTrackingMode = com.bioos.domain.nutrition.DietTrackingMode.DETAILED,
+    onDietModeChange: ((com.bioos.domain.nutrition.DietTrackingMode) -> Unit)? = null,
+    todaySatiety: Int? = null,
+    onRecordSatiety: ((Int) -> Unit)? = null,
+    simpleAdvice: com.bioos.domain.nutrition.SimpleDietAdvice? = null
 ) {
     var offset by rememberSaveable { mutableIntStateOf(0) }
     var showMore by rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
@@ -164,7 +169,27 @@ fun NewDietaScreen(
                                 value = candidates.any { DiaryEnergy.isLabel(loadProductSource(it)) }
                             }.value
                         }
-                        DaySummaryCard(eaten, if (isToday) targets else null, dayKey, past = !isToday, hasLabelWarning = hasLabelWarning)
+                        if (isToday && dietMode == com.bioos.domain.nutrition.DietTrackingMode.SIMPLE && simpleAdvice != null) {
+                            SimpleDietModeCard(
+                                advice = simpleAdvice,
+                                onDietModeChange = onDietModeChange,
+                                todaySatiety = todaySatiety,
+                                onRecordSatiety = onRecordSatiety
+                            )
+                        } else {
+                            DaySummaryCard(eaten, if (isToday) targets else null, dayKey, past = !isToday, hasLabelWarning = hasLabelWarning)
+                        }
+                    }
+                    if (isToday && dietMode == com.bioos.domain.nutrition.DietTrackingMode.DETAILED && (onDietModeChange != null || onRecordSatiety != null)) {
+                        item {
+                            DietSatietyAndModeStrip(
+                                dietMode = dietMode,
+                                onDietModeChange = onDietModeChange,
+                                todaySatiety = todaySatiety,
+                                onRecordSatiety = onRecordSatiety,
+                                simpleAdvice = simpleAdvice
+                            )
+                        }
                     }
                     items(groups, key = { "$dayKey:${it.label}" }) { g ->
                         val meal = g.type
@@ -333,6 +358,111 @@ fun MealGroupCard(g: MealGroup<NutritionLogEntity>, onAdd: ((MealType) -> Unit)?
             }
             BioButton(label, { onAdd(meal) }, Modifier.align(Alignment.Start).padding(top = 6.dp).testTag("add_${meal.id}"),
                 kind = BioButtonKind.OUTLINED, icon = Icons.Outlined.Add)
+        }
+    }
+}
+
+@Composable
+private fun SimpleDietModeCard(
+    advice: com.bioos.domain.nutrition.SimpleDietAdvice,
+    onDietModeChange: ((com.bioos.domain.nutrition.DietTrackingMode) -> Unit)?,
+    todaySatiety: Int?,
+    onRecordSatiety: ((Int) -> Unit)?
+) {
+    val tone = when (advice.action) {
+        com.bioos.domain.nutrition.SimpleDietAction.REDISTRIBUTE_OVERFULL,
+        com.bioos.domain.nutrition.SimpleDietAction.REDUCE_FOOD -> BioTone.WARN
+        com.bioos.domain.nutrition.SimpleDietAction.KEEP_CURRENT -> BioTone.OK
+        else -> BioTone.NEUTRAL
+    }
+    BioCard(Modifier.testTag("simple_diet_card"), tone = tone) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            BioSectionLabel("Tryb prosty diety", tone = tone)
+            if (onDietModeChange != null) {
+                BioChip(
+                    text = "Tryb dokładny",
+                    onClick = { onDietModeChange(com.bioos.domain.nutrition.DietTrackingMode.DETAILED) },
+                    tone = BioTone.NEUTRAL,
+                    modifier = Modifier.testTag("diet_mode_detailed")
+                )
+            }
+        }
+        Text(advice.headline, style = MaterialTheme.typography.titleMedium, color = BioTokens.Text, modifier = Modifier.padding(top = 6.dp))
+        Text(advice.foodAction, style = MaterialTheme.typography.bodyMedium, color = BioTokens.Text, modifier = Modifier.padding(top = 4.dp))
+        Text(advice.explanation, style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary, modifier = Modifier.padding(top = 4.dp))
+        Text(
+            "Białko docelowe: ${advice.proteinRange.minG}–${advice.proteinRange.maxG} g/dzień (${com.bioos.domain.format.PolishNumbers.dec1(advice.proteinRange.minPerKg)}–${com.bioos.domain.format.PolishNumbers.dec1(advice.proteinRange.maxPerKg)} g/kg)",
+            style = MaterialTheme.typography.labelMedium,
+            color = BioTokens.DataBlue,
+            modifier = Modifier.padding(top = 6.dp)
+        )
+        if (onRecordSatiety != null) {
+            SatietyRow(todaySatiety = todaySatiety, onRecordSatiety = onRecordSatiety, modifier = Modifier.padding(top = 10.dp))
+        }
+    }
+}
+
+@Composable
+private fun DietSatietyAndModeStrip(
+    dietMode: com.bioos.domain.nutrition.DietTrackingMode,
+    onDietModeChange: ((com.bioos.domain.nutrition.DietTrackingMode) -> Unit)?,
+    todaySatiety: Int?,
+    onRecordSatiety: ((Int) -> Unit)?,
+    simpleAdvice: com.bioos.domain.nutrition.SimpleDietAdvice?
+) {
+    BioCard(Modifier.testTag("diet_satiety_card")) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            BioSectionLabel("Sytość i tryb diety")
+            if (onDietModeChange != null) {
+                BioChip(
+                    text = if (dietMode == com.bioos.domain.nutrition.DietTrackingMode.DETAILED) "Przełącz na tryb prosty" else "Tryb dokładny",
+                    onClick = {
+                        onDietModeChange(
+                            if (dietMode == com.bioos.domain.nutrition.DietTrackingMode.DETAILED)
+                                com.bioos.domain.nutrition.DietTrackingMode.SIMPLE
+                            else com.bioos.domain.nutrition.DietTrackingMode.DETAILED
+                        )
+                    },
+                    tone = BioTone.NEUTRAL,
+                    modifier = Modifier.testTag("diet_mode_toggle")
+                )
+            }
+        }
+        if (onRecordSatiety != null) {
+            SatietyRow(todaySatiety = todaySatiety, onRecordSatiety = onRecordSatiety, modifier = Modifier.padding(top = 6.dp))
+        }
+        simpleAdvice?.let { adv ->
+            Text(
+                "Przedział białka: ${adv.proteinRange.minG}–${adv.proteinRange.maxG} g/dzień",
+                style = MaterialTheme.typography.bodySmall,
+                color = BioTokens.DataBlue,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+            if (adv.action == com.bioos.domain.nutrition.SimpleDietAction.REDISTRIBUTE_OVERFULL) {
+                Text(adv.foodAction, style = MaterialTheme.typography.bodySmall, color = BioTokens.Warn, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SatietyRow(todaySatiety: Int?, onRecordSatiety: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val current = com.bioos.domain.nutrition.SatietyLevel.fromScore(todaySatiety)
+        Text(
+            if (current != null) "Sytość dziś: ${current.score}/5 (${current.label})" else "Sytość dziś (1 = głodny, 5 = przejedzony):",
+            style = MaterialTheme.typography.bodySmall,
+            color = BioTokens.TextSecondary
+        )
+        BioChipRow(Modifier.testTag("satiety_chips")) {
+            com.bioos.domain.nutrition.SatietyLevel.entries.forEach { lvl ->
+                BioChip(
+                    text = "${lvl.score}",
+                    onClick = { onRecordSatiety(lvl.score) },
+                    tone = if (todaySatiety == lvl.score) BioTone.OK else BioTone.NEUTRAL,
+                    modifier = Modifier.testTag("satiety_${lvl.score}")
+                )
+            }
         }
     }
 }

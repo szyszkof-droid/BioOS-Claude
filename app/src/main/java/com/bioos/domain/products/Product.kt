@@ -29,6 +29,8 @@ object ProductSource {
         LABEL -> "z etykiety"
         LABEL_PHOTO -> "ze zdjęć etykiety (sprawdzone z opakowaniem)"
         USDA -> "USDA FoodData Central"
+        MATVARE -> "Matvaretabellen (Mattilsynet)"
+        CIQUAL -> "CIQUAL 2020 (ANSES)"
         AI_ESTIMATE -> "szacunek AI !"
         OFF_TYPICAL -> "typowa wartość z produktów OFF !"
         else -> "nieznane źródło"
@@ -82,10 +84,15 @@ data class ProductData(
     /** Adnotacja jakości danych z polskiej bazy ([DataQuality]): „wartość odbiega od typowej” / „kcal nie zgadza się z makroskładnikami”. Nie jest zapisywana; null = brak uwag. */
     val qualityNote: String? = null,
     /** Tagi kategorii Open Food Facts (`en:colas`, `en:gummi-candies`…); pusta = brak informacji. Kategoria idzie po tych tagach, nie po tekście nazwy. Nie jest zapisywana w Room. */
-    val categories: List<String> = emptyList()
+    val categories: List<String> = emptyList(),
+    /** Polska nazwa wyświetlana dla pozycji referencyjnej (USDA/Matvaretabellen/CIQUAL), wyznaczona ze słownika bez zmiany `name` używanego przez rozpoznawacz. */
+    val polishLabel: String? = null
 ) {
     /** Szacunek AI jeszcze niepotwierdzony przez użytkownika — w UI oznaczany „!”. */
     val isUnconfirmedAiEstimate: Boolean get() = source == ProductSource.AI_ESTIMATE && !confirmed
 
-    val displayName: String get() = if (brand.isNullOrBlank()) name else "$name ($brand)"
+    val displayName: String get() {
+        val base = PolishProductDisplay.displayTitle(this)
+        return if (brand.isNullOrBlank()) base else "$base ($brand)"
+    }
 }

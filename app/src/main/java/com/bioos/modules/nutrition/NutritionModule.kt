@@ -312,6 +312,27 @@ class NutritionModule : BioModule {
                 return
             }
             val loadSource: suspend (Long) -> String? = remember(app) { { id -> app.productRepository.get(id)?.source } }
+            val bodyMeasurements by app.bodyRepository.measurements.collectAsState()
+            val satietyEntries = remember(config.satietyLogRaw) {
+                com.bioos.domain.nutrition.SimpleDietAdvisor.decodeSatiety(config.satietyLogRaw)
+            }
+            val todaySatiety = remember(satietyEntries, todayKey) {
+                satietyEntries.firstOrNull { it.dayKey == todayKey }?.score
+            }
+            val waistDeltaCm = remember(bodyMeasurements) {
+                com.bioos.domain.body.MeasurementSeries.delta(com.bioos.domain.body.Site.WAIST, bodyMeasurements, 5, 21)?.change
+            }
+            val simpleAdvice = remember(profile, todayKey, weights, waistDeltaCm, satietyEntries) {
+                com.bioos.domain.nutrition.SimpleDietAdvisor.evaluate(
+                    com.bioos.domain.nutrition.SimpleDietAdvisor.Input(
+                        profile = profile,
+                        todayKey = todayKey,
+                        weights = weights,
+                        waistDeltaCm = waistDeltaCm,
+                        satietyEntries = satietyEntries
+                    )
+                )
+            }
             com.bioos.ui.newui.NewDietaScreen(
                 todayKey = todayKey, targets = MacroSums(targetKcal, targetProt, targetFat, targetCarbs), dao = dao, todayLogs = todayLogs, statusMessage = statusMessage,
                 undoBar = {
@@ -391,7 +412,21 @@ class NutritionModule : BioModule {
                     }
                 },
                 onOpenKitchen = { navigateTo(com.bioos.ui.nav.Routes.KITCHEN_NEW) }, onOpenScanner = { navigateTo("products:scan") }, onOpenSearch = { navigateTo("products:search") },
-                onAddToMeal = { navigateTo("products:search:${it.id}") }, loadProductSource = loadSource, mealCopies = app.diaryMealCopies
+                onAddToMeal = { navigateTo("products:search:${it.id}") }, loadProductSource = loadSource, mealCopies = app.diaryMealCopies,
+                dietMode = config.dietTrackingMode,
+                onDietModeChange = { newMode ->
+                    configRepo.updateConfig(configRepo.config.value.copy(dietTrackingMode = newMode))
+                },
+                todaySatiety = todaySatiety,
+                onRecordSatiety = { score ->
+                    val updated = satietyEntries.filterNot { it.dayKey == todayKey } + com.bioos.domain.nutrition.SatietyEntry(todayKey, score)
+                    configRepo.updateConfig(
+                        configRepo.config.value.copy(
+                            satietyLogRaw = com.bioos.domain.nutrition.SimpleDietAdvisor.encodeSatiety(updated)
+                        )
+                    )
+                },
+                simpleAdvice = simpleAdvice
             )
             return
         }

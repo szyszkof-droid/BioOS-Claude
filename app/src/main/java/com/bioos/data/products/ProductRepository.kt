@@ -147,8 +147,15 @@ class ProductRepository(
     suspend fun adoptCatalog(found: ProductData): AdoptResult {
         val check = ProductValidation.check(found.name, found.nutrients)
         if (!check.ok) return AdoptResult.Rejected("Dane „${found.name}” ze źródła referencyjnego są niespójne — nie zapisuję: ${check.errors.joinToString(" ")}")
-        store.findByNameSource(found.name, found.source)?.let { return AdoptResult.Existing(it) }
-        val clean = found.copy(id = 0L, confirmed = true)
+        val polishName = com.bioos.domain.products.PolishProductDisplay.resolvePolishName(found) ?: found.name
+        store.findByNameSource(polishName, found.source)?.let { return AdoptResult.Existing(it) }
+        if (polishName != found.name) {
+            store.findByNameSource(found.name, found.source)?.let { return AdoptResult.Existing(it) }
+        }
+        val mergedAliases = if (polishName != found.name) {
+            (found.aliases + found.name).filter { !it.equals(polishName, ignoreCase = true) }.distinct()
+        } else found.aliases
+        val clean = found.copy(id = 0L, name = polishName, aliases = mergedAliases, confirmed = true)
         val id = store.insert(clean, clock())
         return AdoptResult.Added(clean.copy(id = id))
     }

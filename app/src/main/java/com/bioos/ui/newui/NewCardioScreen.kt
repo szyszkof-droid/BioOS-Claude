@@ -23,7 +23,9 @@ internal fun NewCardioScreen(
     sessionCount: Int, showSessions: Boolean, onToggleSessions: () -> Unit, onSessionAction: () -> Unit,
     routeMap: @Composable () -> Unit, sessions: @Composable () -> Unit,
     restingSource: String, maximumSource: String, updateRest: Boolean, onMorning: () -> Unit,
-    planHeadline: String? = null, planReason: String? = null, hrr60Notice: String? = null
+    planHeadline: String? = null, planReason: String? = null, hrr60Notice: String? = null,
+    dfaNote: String? = null,
+    treadmillSection: (@Composable () -> Unit)? = null
 ) {
     val active = startedAt != null
     val fix = active && gps.active && gps.latitude != null && gps.longitude != null
@@ -67,6 +69,10 @@ internal fun NewCardioScreen(
                 Text(zone, color = if (bpm == null || bpm > target.last) BioTokens.Warn else if (bpm in target) BioTokens.DataBlue else BioTokens.TextSecondary)
                 Text("Cel strefy 2: ${target.first}–${target.last} bpm", color = BioTokens.DataBlue)
                 Text("Spokojne cardio · tempo pozwalające swobodnie mówić pełnymi zdaniami.", style = MaterialTheme.typography.bodyMedium)
+                if (dfaNote != null) {
+                    Text(dfaNote, style = MaterialTheme.typography.bodySmall, color = BioTokens.Accent,
+                        modifier = Modifier.padding(top = 4.dp).testTag("cardio_dfa_note"))
+                }
                 if (!active) {
                     Text("Proponowany zakres: " + (calculated?.let { "${it.first}–${it.last} bpm" } ?: "—"), style = MaterialTheme.typography.titleMedium)
                     Text(restingSource, style = MaterialTheme.typography.bodySmall)
@@ -77,6 +83,7 @@ internal fun NewCardioScreen(
                     BioButton("Poranny pomiar z H9", onMorning, Modifier.fillMaxWidth(), kind = BioButtonKind.OUTLINED)
                 }
             }
+            if (treadmillSection != null) treadmillSection()
             BioSectionLabel("Trasa GPS")
             Text(when {
                 fix -> "Dokładność: ${gps.accuracyMeters?.let { "±${PolishNumbers.trimmed(it.toDouble())} m" } ?: "—"} · Prędkość: ${PolishNumbers.dec1(gps.speedMps * 3.6)} km/h"

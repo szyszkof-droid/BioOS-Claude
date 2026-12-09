@@ -372,6 +372,37 @@ class CardioGpsModule : BioModule {
                     nowMs = System.currentTimeMillis()
                 )
             }
+            val app = remember(context) { context.applicationContext as? com.bioos.BioOsApp }
+            val ftmsScanner = remember(context) { com.bioos.sensors.TreadmillFtmsScanner(context) }
+            val ftmsState by ftmsScanner.state.collectAsState()
+            DisposableEffect(ftmsScanner) { onDispose { ftmsScanner.stop() } }
+            val treadmillLogs = remember(config.treadmillLogsRaw) {
+                com.bioos.domain.cardio.TreadmillAcsm.decodeLogs(config.treadmillLogsRaw)
+            }
+            var dfaNote by remember { mutableStateOf<String?>(null) }
+            DisposableEffect(app, activeSessionId) {
+                val hub = app?.heartRateHub
+                if (hub == null || activeSessionId == null) {
+                    dfaNote = null
+                    onDispose {}
+                } else {
+                    val rrBuf = ArrayDeque<Double>()
+                    val remove = hub.addListener { pkt ->
+                        if (pkt.rrMs.isNotEmpty()) {
+                            val snapshot = synchronized(rrBuf) {
+                                pkt.rrMs.forEach { rrBuf.addLast(it) }
+                                while (rrBuf.size > 180) rrBuf.removeFirst()
+                                if (rrBuf.size >= 40) rrBuf.toList() else null
+                            }
+                            if (snapshot != null) {
+                                val res = com.bioos.domain.hrv.DfaAlpha1.compute(snapshot)
+                                dfaNote = res.summary
+                            }
+                        }
+                    }
+                    onDispose { remove() }
+                }
+            }
             com.bioos.ui.newui.NewCardioScreen(
                 startedAt = session?.startedAtMs, now = nowMs, ready = loaded && !changing,
                 distance = totalDistanceMeters.takeIf { hasTrack }, gps = gps, steps = steps, bpm = liveBpm,
@@ -388,7 +419,34 @@ class CardioGpsModule : BioModule {
                 onMorning = { navigateTo(com.bioos.ui.nav.AppRoute.HRV.id) },
                 sessionCount = recentSessions.size, showSessions = showSessions, onToggleSessions = { showSessions = !showSessions },
                 onSessionAction = ::changeSession, routeMap = routeMap, sessions = { sessions(true) },
-                planHeadline = cardioPlan.headline, planReason = cardioPlan.reason, hrr60Notice = hrr60Notice
+                planHeadline = cardioPlan.headline, planReason = cardioPlan.reason, hrr60Notice = hrr60Notice,
+                dfaNote = dfaNote,
+                treadmillSection = {
+                    com.bioos.ui.cardio.TreadmillSectionCard(
+                        ftmsState = ftmsState,
+                        liveBpm = liveBpm,
+                        weightKg = profile.weightKg,
+                        zone2Target = config.zone2MinBpm..config.zone2MaxBpm,
+                        restingBpm = resting,
+                        recentLogs = treadmillLogs,
+                        todayKey = today,
+                        onToggleFtmsScan = {
+                            if (ftmsState.active) {
+                                ftmsScanner.stop()
+                            } else {
+                                bleGate { ftmsScanner.startScan() }
+                            }
+                        },
+                        onSaveLog = { entry ->
+                            val updated = listOf(entry) + treadmillLogs
+                            configRepo.updateConfig(
+                                configRepo.config.value.copy(
+                                    treadmillLogsRaw = com.bioos.domain.cardio.TreadmillAcsm.encodeLogs(updated)
+                                )
+                            )
+                        }
+                    )
+                }
             )
             return
         }

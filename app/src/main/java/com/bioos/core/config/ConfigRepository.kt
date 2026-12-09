@@ -84,6 +84,11 @@ class ConfigRepository internal constructor(private val prefs: SharedPreferences
             zone5AlertEnabled = prefs.getBoolean("zone5_alert", false),
             cardioZone2PulseEnabled = prefs.getBoolean("zone2_pulse", false),
             zoneAlertDelaySeconds = prefs.getInt("zone_alert_delay", 5).takeIf { it in listOf(5, 10, 15) } ?: 5,
+            dietTrackingMode = runCatching {
+                com.bioos.domain.nutrition.DietTrackingMode.valueOf(prefs.getString("diet_tracking_mode", "DETAILED") ?: "DETAILED")
+            }.getOrDefault(com.bioos.domain.nutrition.DietTrackingMode.DETAILED),
+            satietyLogRaw = prefs.getString("satiety_log_raw", "").orEmpty(),
+            treadmillLogsRaw = prefs.getString("treadmill_logs_raw", "").orEmpty(),
             referenceZonesUseReserve = prefs.getBoolean("zones_use_reserve", true),
             restingBpm = prefs.getInt("resting_bpm", 64),
             baselineRmssdMs = prefs.getFloat("baseline_rmssd_ms", 42.0f),
@@ -161,6 +166,9 @@ class ConfigRepository internal constructor(private val prefs: SharedPreferences
             .putBoolean("zone5_alert", newConfig.zone5AlertEnabled)
             .putBoolean("zone2_pulse", newConfig.cardioZone2PulseEnabled)
             .putInt("zone_alert_delay", newConfig.zoneAlertDelaySeconds)
+            .putString("diet_tracking_mode", newConfig.dietTrackingMode.name)
+            .putString("satiety_log_raw", newConfig.satietyLogRaw)
+            .putString("treadmill_logs_raw", newConfig.treadmillLogsRaw)
             .putBoolean("zones_use_reserve", newConfig.referenceZonesUseReserve)
             .putInt("resting_bpm", newConfig.restingBpm)
             .putFloat("baseline_rmssd_ms", newConfig.baselineRmssdMs)
