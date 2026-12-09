@@ -1,7 +1,6 @@
 package com.bioos.ui.newui
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.launch
@@ -37,32 +36,37 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import com.bioos.data.products.LabelPhotoFile
 import com.bioos.data.products.MultiProductPhotoService
 import com.bioos.data.products.ScanLogResult
 import com.bioos.domain.dishes.MealType
 import com.bioos.domain.format.PolishNumbers
 import com.bioos.domain.products.DetectedPhotoItem
-import com.bioos.domain.products.DiaryDecision
 import com.bioos.domain.products.MultiPhotoDraftItem
 import com.bioos.domain.products.MultiPhotoMatchStatus
 import com.bioos.domain.products.MultiProductPhotoParser
 import com.bioos.domain.products.ProductCardModel
 import com.bioos.domain.products.ProductData
+import com.bioos.domain.products.ScannerDiary
+import com.bioos.domain.products.ScannerRules
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * Widok „Wiele z foto” (Etap 3): użytkownik robi jedno zdjęcie wielu produktów (np. zakupy na blacie, składniki posiłku)
- * lub wybiera je z galerii.
- * 1. Model Vision (Gemini / dostawca z Ustawień) odczytuje widoczne nazwy lub części nazw, marki i gramatury z opakowań.
+ * Widok „Wiele z foto” (Etap 3): użytkownik robi jedno zdjęcie wielu produktów lub wybiera je z galerii.
+ * 1. Model Vision (dostawca z Ustawień) odczytuje widoczne nazwy lub części nazw, marki i wydrukowaną wagę opakowania.
  * 2. [MultiProductPhotoService] dopasowuje każdy odczytany produkt przez [com.bioos.data.dishes.StrictIngredientMatcher] do zweryfikowanej bazy.
- * 3. Pozycje rozpoznane jednoznacznie są od razu zaznaczone i gotowe do dodania jednym kliknięciem.
- * 4. Pozycje częściowo czytelne lub nierozpoznane w 100% użytkownik może na miejscu poprawić ręcznie i kliknąć „Dopasuj” albo wskazać z wyszukiwarki.
+ * 3. Zgodnie z decyzją 41 (D1) pole ilości jest początkowo puste i wymagane przed dodaniem do dziennika; waga z opakowania jest jedynie podpowiedzią (chipem).
+ * 4. Produkty porcjowe ([ProductData.portionBased], D2) przyjmują liczbę porcji zamiast gramów.
+ * 5. Zdjęcie z aparatu/galerii jest skalowane z użyciem `inSampleSize` i obracane wg EXIF na `Dispatchers.IO` ([LabelPhotoFile], D6).
  */
 @Composable
 fun MultiProductPhotoView(
     service: MultiProductPhotoService,
     detectFromBitmap: suspend (Bitmap, String) -> Result<List<DetectedPhotoItem>>,
+    providerLabel: String = "AI",
     diary: ScannerDiaryPorts? = null,
     initialMeal: MealType? = null,
     searchBar: (@Composable (onPicked: (ProductData) -> Unit, onClose: () -> Unit) -> Unit)? = null,
@@ -82,44 +86,66 @@ fun MultiProductPhotoView(
     var pickingForItemId by remember { mutableStateOf<Int?>(null) }
     var savingAll by remember { mutableStateOf(false) }
 
-    fun processBitmap(bmp: Bitmap) {
-        scope.launch {
-            busyMessage = "Odczytuję produkty ze zdjęcia (AI Vision) i dopasowuję do bazy…"
-            errorMessage = null
-            summaryBanner = null
-            val detectedRes = detectFromBitmap(bmp, hintText)
-            detectedRes.fold(
-                onSuccess = { detected ->
-                    val resolved = service.resolveDetectedItems(detected)
-                    items = resolved
-                    nextManualId = (resolved.maxOfOrNull { it.id } ?: 0) + 1
-                    busyMessage = null
-                },
-                onFailure = { err ->
-                    busyMessage = null
-                    errorMessage = err.message ?: "Nie udało się odczytać produktów ze zdjęcia."
-                }
-            )
-        }
+    suspend fun analyzeBitmap(bmp: Bitmap) {
+        busyMessage = "Odczytuję produkty ze zdjęcia ($providerLabel) i dopasowuję do bazy…"
+        errorMessage = null
+        summaryBanner = null
+        val detectedRes = detectFromBitmap(bmp, hintText)
+        detectedRes.fold(
+            onSuccess = { detected ->
+                val resolved = service.resolveDetectedItems(detected)
+                items = resolved
+                nextManualId = (resolved.maxOfOrNull { it.id } ?: 0) + 1
+                busyMessage = null
+            },
+            onFailure = { err ->
+                busyMessage = null
+                errorMessage = err.message ?: "Nie udało się odczytać produktów ze zdjęcia."
+            }
+        )
     }
 
     val hdCameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        if (!ok) return@rememberLauncherForActivityResult
-        val bmp = runCatching { BitmapFactory.decodeFile(photoFile.absolutePath) }.getOrNull()
-        runCatching { photoFile.delete() }
-        if (bmp != null) processBitmap(bmp) else errorMessage = "Nie udało się wczytać zdjęcia z aparatu."
+        if (!ok) {
+            runCatching { photoFile.delete() }
+            return@rememberLauncherForActivityResult
+        }
+        scope.launch {
+            busyMessage = "Wczytuję zdjęcie…"
+            errorMessage = null
+            val bmp = withContext(Dispatchers.IO) {
+                try {
+                    LabelPhotoFile.decode(photoFile, maxDim = 1600)
+                } finally {
+                    runCatching { photoFile.delete() }
+                }
+            }
+            if (bmp != null) analyzeBitmap(bmp) else {
+                busyMessage = null
+                errorMessage = "Nie udało się wczytać zdjęcia z aparatu."
+            }
+        }
     }
 
     val fallbackCameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp ->
-        if (bmp != null) processBitmap(bmp)
+        if (bmp != null) {
+            scope.launch { analyzeBitmap(bmp) }
+        }
     }
 
     val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val bmp = runCatching {
-            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-        }.getOrNull()
-        if (bmp != null) processBitmap(bmp) else errorMessage = "Nie udało się otworzyć wybranego obrazu."
+        scope.launch {
+            busyMessage = "Wczytuję obraz z galerii…"
+            errorMessage = null
+            val bmp = withContext(Dispatchers.IO) {
+                LabelPhotoFile.decode(context, uri, maxDim = 1600)
+            }
+            if (bmp != null) analyzeBitmap(bmp) else {
+                busyMessage = null
+                errorMessage = "Nie udało się otworzyć wybranego obrazu."
+            }
+        }
     }
 
     val activePickerItemId = pickingForItemId
@@ -142,8 +168,10 @@ fun MultiProductPhotoView(
         return
     }
 
-    val readyList = remember(items) { MultiProductPhotoParser.readyToSave(items) }
-    val unresolvedCount = remember(items) { items.count { it.included && !it.isReadyToAdd } }
+    val readyEntries = remember(items) { MultiProductPhotoParser.readyEntries(items) }
+    val matchedCount = remember(items) { items.count { it.isProductMatched } }
+    val missingAmountCount = remember(items) { items.count { it.isProductMatched && !it.isReadyToAdd } }
+    val unresolvedCount = remember(items) { items.count { it.included && !it.isProductMatched } }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().testTag("multi_photo_view"),
@@ -153,13 +181,13 @@ fun MultiProductPhotoView(
         item {
             BioCard(tone = BioTone.NEUTRAL) {
                 Text(
-                    "Zdjęcie wielu produktów (Gemini / AI Vision)",
+                    "Zdjęcie wielu produktów ($providerLabel)",
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = BioTokens.Text
                 )
                 Text(
-                    "Zrób jedno zdjęcie kilku produktów na blacie. AI odczyta widoczne nazwy lub ich fragmenty, a aplikacja dopasuje je do bazy produktów. Pozycje niepełne poprawisz ręcznie jednym ruchem przed dodaniem.",
+                    "Zrób jedno zdjęcie kilku produktów. AI odczyta widoczne nazwy lub ich fragmenty, a aplikacja dopasuje je do bazy produktów. Aby dodać produkt do dziennika, podaj zjedzoną ilość (lub kliknij podpowiedź z opakowania) i wybierz posiłek.",
                     fontSize = 12.sp,
                     color = BioTokens.TextSecondary,
                     modifier = Modifier.padding(top = 4.dp)
@@ -167,7 +195,7 @@ fun MultiProductPhotoView(
                 OutlinedTextField(
                     value = hintText,
                     onValueChange = { hintText = it },
-                    label = { Text("Wskazówka do zdjęcia (opcjonalnie, np. zakupy na śniadanie)") },
+                    label = { Text("Wskazówka do zdjęcia (opcjonalnie, np. produkty na śniadanie)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("multi_photo_hint")
                 )
@@ -199,14 +227,15 @@ fun MultiProductPhotoView(
                         text = "+ Dopisz pozycję ręcznie",
                         onClick = {
                             val newId = nextManualId++
-                            val manualDetected = DetectedPhotoItem(rawName = "", partialRead = true)
+                            // D3: ręcznie dopisana pozycja ma partialRead = false i puste pole ilości (D1)
+                            val manualDetected = DetectedPhotoItem(rawName = "", partialRead = false)
                             items = items + MultiPhotoDraftItem(
                                 id = newId,
                                 detected = manualDetected,
                                 editedPhrase = "",
-                                gramsText = "100",
+                                gramsText = "",
                                 status = MultiPhotoMatchStatus.UNKNOWN,
-                                note = "Wpisz nazwę lub fragment nazwy i kliknij „Dopasuj”."
+                                note = "Wpisz nazwę lub fragment nazwy i kliknij „Dopasuj po nazwie”."
                             )
                         },
                         tone = BioTone.NEUTRAL,
@@ -253,10 +282,16 @@ fun MultiProductPhotoView(
 
         if (items.isNotEmpty()) {
             item {
-                BioCard(tone = if (unresolvedCount == 0 && readyList.isNotEmpty()) BioTone.OK else BioTone.WARN) {
+                BioCard(tone = if (unresolvedCount == 0 && missingAmountCount == 0 && readyEntries.isNotEmpty()) BioTone.OK else BioTone.WARN) {
+                    val statusParts = buildList {
+                        add("Pozycji: ${items.size}")
+                        add("dopasowano: $matchedCount")
+                        add("z podaną ilością: ${readyEntries.size}")
+                        if (missingAmountCount > 0) add("brakuje ilości: $missingAmountCount")
+                        if (unresolvedCount > 0) add("do wyboru/poprawy: $unresolvedCount")
+                    }
                     Text(
-                        "Rozpoznano: ${items.size} poz. • gotowe do dodania: ${readyList.size}" +
-                            if (unresolvedCount > 0) " • do ręcznej poprawy/wyboru: $unresolvedCount" else "",
+                        statusParts.joinToString(" • "),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = BioTokens.Text,
@@ -264,7 +299,7 @@ fun MultiProductPhotoView(
                     )
                     if (diary != null) {
                         Text(
-                            "Wybierz posiłek dla dodawanych produktów:",
+                            "Wybierz posiłek dla pozycji dodawanych do dziennika:",
                             fontSize = 12.sp,
                             color = BioTokens.TextSecondary,
                             modifier = Modifier.padding(top = 8.dp)
@@ -278,18 +313,19 @@ fun MultiProductPhotoView(
                                 )
                             }
                         }
-                        val canSaveAll = readyList.isNotEmpty() && meal != null && !savingAll
+                        val canSaveAll = readyEntries.isNotEmpty() && meal != null && !savingAll
                         val buttonLabel = when {
                             savingAll -> "Dodaję produkty…"
-                            readyList.isEmpty() -> "Najpierw dopasuj co najmniej 1 produkt"
-                            meal == null -> "Wybierz posiłek powyżej (gotowe: ${readyList.size})"
-                            else -> "Dodaj wszystkie dopasowane (${readyList.size}) do dziennika"
+                            matchedCount == 0 -> "Najpierw dopasuj co najmniej 1 produkt"
+                            readyEntries.isEmpty() -> "Podaj ilość przy dopasowanych produktach"
+                            meal == null -> "Wybierz posiłek powyżej (gotowe: ${readyEntries.size})"
+                            else -> "Dodaj gotowe pozycje (${readyEntries.size}) do dziennika"
                         }
                         BioButton(
                             text = buttonLabel,
                             onClick = {
                                 val chosenMeal = meal ?: return@BioButton
-                                if (readyList.isEmpty() || savingAll) return@BioButton
+                                if (readyEntries.isEmpty() || savingAll) return@BioButton
                                 scope.launch {
                                     savingAll = true
                                     errorMessage = null
@@ -298,23 +334,20 @@ fun MultiProductPhotoView(
                                     var lastTodayKcal: Int? = null
                                     val addedNames = ArrayList<String>()
                                     val rejectedMessages = ArrayList<String>()
+                                    // D7: zapamiętujemy wyłącznie identyfikatory pozycji faktycznie zapisanych w dzienniku
+                                    val actuallyAddedIds = HashSet<Int>()
 
-                                    for ((product, grams) in readyList) {
-                                        val decision = if (product.portionBased) {
-                                            val portionW = product.pieceWeightG?.takeIf { it > 0.0 } ?: 100.0
-                                            DiaryDecision.Ready(grams = null, portions = (grams / portionW).coerceIn(0.5, 20.0))
-                                        } else {
-                                            DiaryDecision.Ready(grams = grams, portions = null)
-                                        }
-                                        when (val r = diary.add(product, decision, chosenMeal)) {
+                                    for (entry in readyEntries) {
+                                        when (val r = diary.add(entry.product, entry.decision, chosenMeal)) {
                                             is ScanLogResult.Added -> {
                                                 addedCount++
                                                 totalKcal += r.kcal
                                                 lastTodayKcal = r.todayKcal
                                                 addedNames += r.description
+                                                actuallyAddedIds += entry.itemId
                                             }
                                             is ScanLogResult.Rejected -> {
-                                                rejectedMessages += "${product.displayName}: ${r.message}"
+                                                rejectedMessages += "${entry.product.displayName}: ${r.message}"
                                             }
                                         }
                                     }
@@ -322,9 +355,7 @@ fun MultiProductPhotoView(
                                     if (addedCount > 0) {
                                         val todaySuffix = lastTodayKcal?.let { " • Dziś razem: ${groupDigits(it)} kcal" }.orEmpty()
                                         summaryBanner = "Dodano do dziennika ($addedCount poz., +$totalKcal kcal): ${addedNames.joinToString(", ")}$todaySuffix"
-                                        // Odznacz dodane już pozycje, zostawiając ewentualne nierozpoznane do poprawy
-                                        val addedIds = items.filter { it.isReadyToAdd }.map { it.id }.toSet()
-                                        items = items.map { if (it.id in addedIds) it.copy(included = false) else it }
+                                        items = items.map { if (it.id in actuallyAddedIds) it.copy(included = false) else it }
                                     }
                                     if (rejectedMessages.isNotEmpty()) {
                                         errorMessage = rejectedMessages.joinToString("\n")
@@ -370,7 +401,7 @@ fun MultiProductPhotoView(
                     onUseInKitchen = onUseInKitchen?.let { use ->
                         {
                             val p = item.selectedProduct
-                            if (p != null) use(p, item.parsedGrams())
+                            if (p != null && !p.portionBased) use(p, item.parsedGrams())
                         }
                     }
                 )
@@ -392,6 +423,7 @@ private fun MultiPhotoItemCard(
     onRemove: () -> Unit,
     onUseInKitchen: (() -> Unit)?
 ) {
+    val isPortionBased = item.selectedProduct?.portionBased == true
     val cardTone = when {
         !item.included -> BioTone.NEUTRAL
         item.isReadyToAdd -> BioTone.OK
@@ -399,7 +431,11 @@ private fun MultiPhotoItemCard(
         else -> BioTone.WARN
     }
     val statusBadge = when (item.status) {
-        MultiPhotoMatchStatus.MATCHED -> "Dopasowano ✓"
+        MultiPhotoMatchStatus.MATCHED -> when {
+            item.isReadyToAdd -> "Dopasowano i podano ilość ✓"
+            isPortionBased -> "Dopasowano — podaj liczbę porcji"
+            else -> "Dopasowano — podaj ilość (g)"
+        }
         MultiPhotoMatchStatus.AMBIGUOUS -> "Wybierz wariant (${item.candidates.size})"
         MultiPhotoMatchStatus.EXCLUDED -> "Wykluczone w profilu"
         MultiPhotoMatchStatus.UNKNOWN -> "Do ręcznej poprawy"
@@ -434,11 +470,22 @@ private fun MultiPhotoItemCard(
         }
 
         item.selectedProduct?.let { p ->
-            val grams = item.parsedGrams()
-            val kcalForGrams = grams?.let { Math.round(p.nutrients.kcal * it / 100.0).toInt() }
+            // D2: dla produktów porcjowych wartości są NA PORCJĘ, a dla zwykłych — NA 100 G
+            val previewSuffix = if (p.portionBased) {
+                val portions = item.parsedPortions()
+                val kcalForPortions = portions?.let { Math.round(p.nutrients.kcal * it).toInt() }
+                if (portions != null && kcalForPortions != null) {
+                    " → dla ${PolishNumbers.trimmed(portions)} porcji: $kcalForPortions kcal"
+                } else ""
+            } else {
+                val grams = item.parsedGrams()
+                val kcalForGrams = grams?.let { Math.round(p.nutrients.kcal * it / 100.0).toInt() }
+                if (grams != null && kcalForGrams != null) {
+                    " → dla ${PolishNumbers.trimmed(grams)} g: $kcalForGrams kcal"
+                } else ""
+            }
             Text(
-                text = "${ProductCardModel.value(p)} • ${ProductCardModel.subtitle(p)}" +
-                    (kcalForGrams?.let { " → dla ${PolishNumbers.trimmed(grams)} g: $it kcal" } ?: ""),
+                text = "${ProductCardModel.value(p)} • ${ProductCardModel.subtitle(p)}$previewSuffix",
                 fontSize = 12.sp,
                 color = BioTokens.TextSecondary,
                 modifier = Modifier.padding(top = 4.dp)
@@ -483,16 +530,70 @@ private fun MultiPhotoItemCard(
                 onValueChange = onPhraseChange,
                 label = { Text("Nazwa ze zdjęcia (popraw ręcznie)") },
                 singleLine = true,
-                modifier = Modifier.weight(1.6f).testTag("multi_photo_phrase_${item.id}")
+                modifier = Modifier.weight(1.5f).testTag("multi_photo_phrase_${item.id}")
             )
+            val amountLabel = if (isPortionBased) {
+                "Porcje${item.selectedProduct?.portionLabel?.let { " ($it)" }.orEmpty()}"
+            } else {
+                "Gramy (wymagane)"
+            }
             OutlinedTextField(
                 value = item.gramsText,
                 onValueChange = onGramsChange,
-                label = { Text("Gramy") },
+                label = { Text(amountLabel) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                modifier = Modifier.weight(0.75f).testTag("multi_photo_grams_${item.id}")
+                modifier = Modifier.weight(0.85f).testTag("multi_photo_grams_${item.id}")
             )
+        }
+
+        // D1 & D2: podpowiedzi ilości (waga z opakowania jako świadomy chip do kliknięcia, porcja ze ScannerRules albo przyciski -/+ dla porcji)
+        val packageGrams = item.detected.suggestedGrams?.takeIf { !isPortionBased && it in 1.0..5000.0 }
+        val portionChip = item.selectedProduct?.takeIf { !it.portionBased }?.let { ScannerRules.portionChip(it) }
+        if (isPortionBased || packageGrams != null || portionChip != null) {
+            BioChipRow(Modifier.padding(top = 6.dp)) {
+                if (isPortionBased) {
+                    BioChip(
+                        text = "−",
+                        onClick = { onGramsChange(ScannerDiary.stepPortions(item.gramsText, up = false)) },
+                        tone = BioTone.NEUTRAL,
+                        modifier = Modifier.testTag("multi_photo_portions_minus_${item.id}")
+                    )
+                    BioChip(
+                        text = "1 porcja",
+                        onClick = { onGramsChange("1") },
+                        tone = BioTone.NEUTRAL,
+                        modifier = Modifier.testTag("multi_photo_portion_one_${item.id}")
+                    )
+                    BioChip(
+                        text = "+",
+                        onClick = { onGramsChange(ScannerDiary.stepPortions(item.gramsText, up = true)) },
+                        tone = BioTone.NEUTRAL,
+                        modifier = Modifier.testTag("multi_photo_portions_plus_${item.id}")
+                    )
+                } else {
+                    packageGrams?.let { pkgG ->
+                        val formatted = PolishNumbers.trimmed(pkgG)
+                        BioChip(
+                            text = "Całe opakowanie: $formatted g",
+                            onClick = { onGramsChange(formatted) },
+                            tone = if (item.gramsText.trim() == formatted) BioTone.OK else BioTone.NEUTRAL,
+                            modifier = Modifier.testTag("multi_photo_pkg_chip_${item.id}")
+                        )
+                    }
+                    portionChip?.let { c ->
+                        val formatted = PolishNumbers.trimmed(c.grams)
+                        if (packageGrams == null || PolishNumbers.trimmed(packageGrams) != formatted) {
+                            BioChip(
+                                text = c.label,
+                                onClick = { onGramsChange(formatted) },
+                                tone = if (item.gramsText.trim() == formatted) BioTone.OK else BioTone.NEUTRAL,
+                                modifier = Modifier.testTag("multi_photo_portion_chip_${item.id}")
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         BioChipRow(Modifier.padding(top = 8.dp)) {
@@ -510,7 +611,7 @@ private fun MultiPhotoItemCard(
                     modifier = Modifier.testTag("multi_photo_search_${item.id}")
                 )
             }
-            if (onUseInKitchen != null && item.selectedProduct != null) {
+            if (onUseInKitchen != null && item.selectedProduct != null && !isPortionBased) {
                 BioChip(
                     text = "Użyj w Kuchni",
                     onClick = onUseInKitchen,

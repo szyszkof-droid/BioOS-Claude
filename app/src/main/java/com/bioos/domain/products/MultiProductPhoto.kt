@@ -1,13 +1,13 @@
 package com.bioos.domain.products
 
-import com.bioos.domain.format.PolishNumbers
 import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Pojedynczy produkt odczytany przez AI Vision (Gemini / dostawca z Ustawień) ze zbiorczego zdjęcia produktów.
+ * Pojedynczy produkt odczytany przez AI Vision ze zbiorczego zdjęcia produktów.
  * Zasada BioOS: model NIE wymyśla kalorii ani makro z głowy — odczytuje wyłącznie widoczne nazwy (lub części nazw),
- * marki oraz wydrukowaną na opakowaniu gramaturę (jeśli jest widoczna). Dopasowanie do zweryfikowanych produktów robi kod.
+ * marki oraz wydrukowaną na opakowaniu gramaturę (jeśli jest widoczna).
+ * Zgodnie z decyzją 41 waga z opakowania służy wyłącznie jako opcjonalna podpowiedź (chip), a nie automatyczna ilość w dzienniku.
  */
 data class DetectedPhotoItem(
     val rawName: String,
@@ -35,48 +35,81 @@ enum class MultiPhotoMatchStatus {
     UNKNOWN
 }
 
+/** Gotowy do zapisu w dzienniku wpis ze zdjęcia wielu produktów (D7: zachowuje [itemId], żeby odznaczać tylko faktycznie zapisane pozycje). */
+data class ReadyMultiPhotoEntry(
+    val itemId: Int,
+    val product: ProductData,
+    val decision: DiaryDecision.Ready
+)
+
 data class MultiPhotoDraftItem(
     val id: Int,
     val detected: DetectedPhotoItem,
     val editedPhrase: String,
-    val gramsText: String,
+    /** Pole ilości (gramy dla zwykłego produktu, liczba porcji dla [ProductData.portionBased]); domyślnie puste (D1, decyzja 41). */
+    val gramsText: String = "",
     val status: MultiPhotoMatchStatus,
     val selectedProduct: ProductData? = null,
     val candidates: List<ProductData> = emptyList(),
     val note: String? = null,
     val included: Boolean = true
 ) {
-    /** Gramatura z pola tekstowego (obsługuje przecinek/kropkę oraz przelicznik jednostek z [ScannerRules.amount], gdy produkt jest wybrany). */
+    /**
+     * Dla produktu liczonego w porcjach ([ProductData.portionBased], D2 / decyzje 46 i 51):
+     * parsuje liczbę porcji (0,01..20) bez żadnego przeliczania przez wymyślone 100 g.
+     */
+    fun parsedPortions(): Double? {
+        val p = selectedProduct ?: return null
+        if (!p.portionBased) return null
+        val n = ScannerDiary.parsePortions(gramsText) ?: return null
+        return n.takeIf { it > 0.0 && it <= ScannerDiary.MAX_PORTIONS }
+    }
+
+    /**
+     * Dla zwykłego produktu (na 100 g): parsuje gramaturę z pola tekstowego (obsługuje przecinek/kropkę oraz przelicznik jednostek z [ScannerRules.amount]).
+     * Dla produktów porcjowych ([ProductData.portionBased]) zwraca `null` (D2).
+     */
     fun parsedGrams(): Double? {
+        val p = selectedProduct
+        if (p?.portionBased == true) return null
         val raw = gramsText.trim()
         if (raw.isEmpty()) return null
         val direct = raw.replace(',', '.').removeSuffix("g").trim().toDoubleOrNull()
         if (direct != null && direct in 0.1..5000.0) return direct
-        val p = selectedProduct ?: return null
+        if (p == null) return null
         val res = ScannerRules.amount(p, raw) as? com.bioos.domain.kitchen.AmountResult.Ok ?: return null
         return res.grams.takeIf { it in 0.1..5000.0 }
     }
 
-    /** Czy pozycja jest gotowa do zbiorczego zapisu w dzienniku (zaznaczona, ma wybrany produkt i poprawną gramaturę). */
-    val isReadyToAdd: Boolean
+    /** Czy pozycja ma dopasowany i dopuszczony produkt (niezależnie od tego, czy wpisano już ilość do dziennika). */
+    val isProductMatched: Boolean
         get() {
             if (!included) return false
             val p = selectedProduct ?: return false
-            val g = parsedGrams() ?: return false
-            if (g <= 0.0) return false
             val blockedByDeviation = !p.confirmed && ScannerRules.deviationNote(p) != null
             return !blockedByDeviation
         }
+
+    /** Decyzja zapisu do dziennika: wymaga dopasowanego produktu ORAZ jawnie podanej ilości (gramów lub porcji — D1 i D2). */
+    fun toDiaryDecision(): DiaryDecision.Ready? {
+        if (!isProductMatched) return null
+        val p = selectedProduct ?: return null
+        return if (p.portionBased) {
+            val portions = parsedPortions() ?: return null
+            DiaryDecision.Ready(grams = null, portions = portions)
+        } else {
+            val grams = parsedGrams() ?: return null
+            DiaryDecision.Ready(grams = grams, portions = null)
+        }
+    }
+
+    /** Czy pozycja jest gotowa do zbiorczego zapisu w dzienniku (zaznaczona, ma wybrany produkt i jawnie wpisaną ilość). */
+    val isReadyToAdd: Boolean
+        get() = toDiaryDecision() != null
 }
 
 object MultiProductPhotoParser {
     const val MAX_ITEMS = 20
-    const val DEFAULT_GRAMS = 100.0
-
-    fun formatInitialGrams(grams: Double?): String {
-        val g = grams?.takeIf { it in 1.0..5000.0 } ?: DEFAULT_GRAMS
-        return PolishNumbers.trimmed(g)
-    }
 
     /**
      * Parsuje odpowiedź JSON z modelu Vision do listy [DetectedPhotoItem].
@@ -116,7 +149,15 @@ object MultiProductPhotoParser {
         return out
     }
 
-    /** Zwraca listę par `(ProductData, Double)` gotowych do zapisu w dzienniku lub wysłania do Kuchni. */
+    /** Zwraca wpisy gotowe do zapisu w dzienniku wraz z identyfikatorem pozycji ([ReadyMultiPhotoEntry], D1/D2/D7). */
+    fun readyEntries(items: List<MultiPhotoDraftItem>): List<ReadyMultiPhotoEntry> =
+        items.mapNotNull { item ->
+            val p = item.selectedProduct ?: return@mapNotNull null
+            val dec = item.toDiaryDecision() ?: return@mapNotNull null
+            ReadyMultiPhotoEntry(itemId = item.id, product = p, decision = dec)
+        }
+
+    /** Zwraca listę par `(ProductData, Double)` dla pozycji wagowych z jawnie podaną gramaturą (D1: pozycje bez ilości są pomijane). */
     fun readyToSave(items: List<MultiPhotoDraftItem>): List<Pair<ProductData, Double>> =
         items.mapNotNull { item ->
             if (!item.isReadyToAdd) null

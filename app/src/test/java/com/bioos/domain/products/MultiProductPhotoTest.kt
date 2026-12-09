@@ -2,6 +2,7 @@ package com.bioos.domain.products
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -14,6 +15,17 @@ class MultiProductPhotoTest {
         nutrients = Nutrients100(kcal = 64.0, proteinG = 12.0, fatG = 0.0, carbsG = 4.1),
         source = ProductSource.OWN,
         confirmed = true
+    )
+
+    private val sachet = ProductData(
+        id = 11L,
+        name = "Elektrolity",
+        brand = "Plusssz",
+        nutrients = Nutrients100(kcal = 18.0, proteinG = 0.0, fatG = 0.0, carbsG = 4.2),
+        source = ProductSource.OWN,
+        confirmed = true,
+        portionBased = true,
+        portionLabel = "1 saszetka"
     )
 
     @Test fun `parseVisionJson odczytuje obiekt items z blokow markdown i normalizuje gramature`() {
@@ -61,10 +73,57 @@ class MultiProductPhotoTest {
         assertEquals(2, parsed.size)
         assertEquals("Mleko 2%", parsed[0].rawName)
         assertEquals("Twaróg chudy", parsed[1].rawName)
-        assertNull(parsed[1].suggestedGrams) // 99999 g odrzucone -> null (domyślne 100 g w formularzu)
+        assertNull(parsed[1].suggestedGrams) // 99999 g odrzucone -> null (brak sugestii opakowania)
     }
 
-    @Test fun `readyToSave filtruje tylko zaznaczone i dopasowane pozycje z poprawna gramatura`() {
+    @Test fun `domyslne puste pole ilosci nie jest gotowe do zapisu dopoki uzytkownik nie poda ilosci`() {
+        val itemEmptyGrams = MultiPhotoDraftItem(
+            id = 1,
+            detected = DetectedPhotoItem("Skyr naturalny", "Piątnica", 150.0),
+            editedPhrase = "Skyr naturalny Piątnica",
+            status = MultiPhotoMatchStatus.MATCHED,
+            selectedProduct = skyr,
+            included = true
+        )
+        assertEquals("", itemEmptyGrams.gramsText)
+        assertTrue(itemEmptyGrams.isProductMatched)
+        assertFalse(itemEmptyGrams.isReadyToAdd)
+        assertNull(itemEmptyGrams.toDiaryDecision())
+        assertTrue(MultiProductPhotoParser.readyToSave(listOf(itemEmptyGrams)).isEmpty())
+        assertTrue(MultiProductPhotoParser.readyEntries(listOf(itemEmptyGrams)).isEmpty())
+
+        val itemFilled = itemEmptyGrams.copy(gramsText = "150")
+        assertTrue(itemFilled.isReadyToAdd)
+        assertEquals(DiaryDecision.Ready(grams = 150.0, portions = null), itemFilled.toDiaryDecision())
+    }
+
+    @Test fun `produkt liczony w porcjach parsuje porcje i tworzy DiaryDecision z portions zamiast gramow`() {
+        val portionItem = MultiPhotoDraftItem(
+            id = 1,
+            detected = DetectedPhotoItem("Elektrolity", "Plusssz", null),
+            editedPhrase = "Elektrolity Plusssz",
+            gramsText = "1,5",
+            status = MultiPhotoMatchStatus.MATCHED,
+            selectedProduct = sachet,
+            included = true
+        )
+        assertNull(portionItem.parsedGrams())
+        assertEquals(1.5, portionItem.parsedPortions()!!, 0.01)
+        assertTrue(portionItem.isReadyToAdd)
+
+        val decision = portionItem.toDiaryDecision()
+        assertNotNull(decision)
+        assertNull(decision!!.grams)
+        assertEquals(1.5, decision.portions!!, 0.01)
+
+        val entries = MultiProductPhotoParser.readyEntries(listOf(portionItem))
+        assertEquals(1, entries.size)
+        assertEquals(1, entries[0].itemId)
+        assertEquals(sachet, entries[0].product)
+        assertEquals(1.5, entries[0].decision.portions!!, 0.01)
+    }
+
+    @Test fun `readyToSave filtruje tylko zaznaczone i dopasowane pozycje z podana gramatura`() {
         val itemReady = MultiPhotoDraftItem(
             id = 1,
             detected = DetectedPhotoItem("Skyr naturalny", "Piątnica", 150.0),

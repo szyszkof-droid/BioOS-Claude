@@ -177,19 +177,21 @@ fun ProductsScreen(
             onEdit = vm::edit, deleteProduct = repo::delete,
             editor = if (ed == null) null else ({ ProductEditorScreen(vm, ed) { configRepo } }),
             multiPhotoTab = if (app == null) null else ({
+                val cfg by configRepo.config.collectAsState()
                 com.bioos.ui.newui.MultiProductPhotoView(
                     service = app.multiProductPhotoService,
                     detectFromBitmap = { bmp, hint ->
-                        val cfg = configRepo.config.value
+                        val activeCfg = configRepo.config.value
                         bridge.detectProductsInPhoto(
                             bitmap = bmp,
                             hintText = hint,
-                            provider = cfg.aiProvider,
-                            model = cfg.activeModelName(),
-                            apiKey = configRepo.getApiKey(cfg.aiProvider),
+                            provider = activeCfg.aiProvider,
+                            model = activeCfg.activeModelName(),
+                            apiKey = configRepo.getApiKey(activeCfg.aiProvider),
                             backupGroqKey = configRepo.getApiKey(com.bioos.core.config.AiProvider.GROQ)
                         )
                     },
+                    providerLabel = cfg.aiProvider.displayName,
                     diary = scannerDiary,
                     initialMeal = searchMeal,
                     searchBar = scannerSearch,

@@ -44,6 +44,11 @@ object AiDataCatalog {
             listOf("Zdjęcie zmniejszone do 1024 px (JPEG) i Twój opis porcji.")
         ),
         AiDataFeature(
+            "Zdjęcie wielu produktów („Wiele z foto”)",
+            "Po zrobieniu zdjęcia lub wyborze obrazu z galerii w zakładce „Wiele z foto”.",
+            listOf("Zdjęcie zmniejszone do 1600 px (JPEG 88%) oraz opcjonalna wskazówka tekstowa. Bez Twojego profilu, wagi i dziennika.")
+        ),
+        AiDataFeature(
             "Asystent kuchenny i czat głosowy",
             "Gdy włączysz notatki głosowe lub „Cichy nasłuch” i coś powiesz.",
             listOf(
