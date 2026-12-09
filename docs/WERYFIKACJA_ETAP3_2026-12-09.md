@@ -389,3 +389,58 @@ Do zrobienia:
 2. Ponowić `testDebugUnitTest --rerun-tasks`, `GptCatalogTest` (nazwa `com.bioos.data.products.GptCatalogTest`) i `assembleGpt`, potem zainstalować APK z commita.
 3. Zalecane: test regresji do K2.
 4. Prośba o proces: przed każdym wypchnięciem uruchomić lokalnie przynajmniej `./gradlew assembleGpt testDebugUnitTest`.
+
+## 9. Po poprawce `d249b98` (K1, K2, końce linii)
+
+### Bramka JVM **[uruchomione]**
+
+Kolejno, po `./gradlew --stop`:
+
+| Komenda | Wynik |
+|---|---|
+| `./gradlew testDebugUnitTest --rerun-tasks` | **BUILD SUCCESSFUL** (3 min 46 s): **2674 / 2656 / 0 / 18** |
+| `./gradlew :app:testGptUnitTest --tests com.bioos.data.products.GptCatalogTest --rerun-tasks` | **1 / 1 / 0** |
+| `./gradlew :app:assembleGpt` | **BUILD SUCCESSFUL** (APK 13:24) |
+
+**Bramka jest w 100% zielona.**
+
+- Względem kopii z sekcji 8 (2672) przybyły 2 testy w `ProductSearchTest` (17/17):
+  - Damerau-Levenshtein: „malso” → „Masło”, a „Społem” ↔ „Sól kuchenna” nadal bez dopasowania;
+  - `searchMulti` dla „twarog, malso, jajko”.
+- `ProductPickerControllerTest` 10/10, `SquatHistoryTest` 2/2 (szósty zielony przebieg z rzędu).
+
+### Ocena poprawek **[kod]**
+
+| Uwaga | Ocena |
+|---|---|
+| K1 | **OK.** `label =` → `text =` w `NewScannerScreen.kt:250` i `:395`, tak jak w poprawce z sekcji 8. |
+| K2 | **OK.** Testy regresji zgodne z propozycją. |
+| Końce linii | Bez białych znaków różnica `727b67d..d249b98` to tylko powyższe 2 linie kodu i 20 linii testów. `NewKitchenBody.kt`, `NewScannerScreen.kt` i `ProductPicker.kt` wróciły do CRLF, czyli do stanu sprzed `727b67d`. Względem `2d16187` diff tych plików jest czysty (poza zmianami treści i wcięciem nowych bloków). |
+
+**Uwaga do końców linii (P3, bez wpływu na zamknięcie):**
+- W całym repozytorium końce linii są mieszane: 326 plików CRLF, 802 LF, 3 mieszane, 92 binarne.
+- `.gitattributes` ma tylko regułę LFS dla APK.
+- Każde przełączenie pliku między CRLF a LF da znów kilkaset „zmienionych” linii.
+- Propozycja (osobny, uzgodniony commit): `* text=auto` w `.gitattributes` i jednorazowe `git add --renormalize .`. To decyzja Twoja albo Lead Engineera, bo dotknie wielu plików.
+
+### Telefon **[vivo]**
+
+- Zainstalowany czysty APK z `d249b98` (`assembleGpt` 13:24, instalacja 13:24:45). Vivo poprosiło o zgodę na instalację z USB; potwierdziłem, bo to zlecona instalacja.
+- Usunięte 3 testowe produkty z „Moich produktów” (Dieta → Produkty i dania → Produkty, wyszukiwanie, „Usuń”, potwierdzenie w oknie „Usunąć produkt?”):
+  - **Jajka (Selgros)**, kod 5904413624301 → „Usunięto produkt: Jajka”;
+  - **Twaróg 6% (Lidl)**, kod 5902150595700 → „Usunięto produkt: Twaróg 6%”;
+  - **Masło 82% (Lumiko)**, kod 4047905016350 → „Usunięto produkt: Masło 82%”.
+- Licznik „Twoje produkty” spadł z 34 do **31**. Te same produkty nadal widać w wynikach jako pozycje polskiej bazy z przyciskiem „Dodaj do moich produktów”, zgodnie z oczekiwaniem.
+- Nie ruszałem innych produktów: twarogi z Polmlek i OSM Czarnków oraz Bananas, raw były w bazie przed testem UX.
+- Ścieżek UX z sekcji 8 nie powtarzałem: kod względem testowanej kopii różni się tylko końcami linii i testami.
+
+### Decyzja
+
+**Etap 3 razem ze zmianami UX (`727b67d` + `d249b98`) można zamknąć.** Bramka jest zielona (2674 / 2656 / 0 / 18, `GptCatalogTest` 1/1, `assembleGpt` OK), a ścieżki UX są sprawdzone na telefonie (sekcja 8).
+
+Otwarte:
+- posiłek czy zakupy lub składniki w „Wiele z foto” (sekcja 5 pkt 3);
+- test na prawdziwym zdjęciu z Twoim kluczem AI (za Twoją zgodą);
+- K3 („+” zapisuje produkt do „Moich produktów”);
+- porządek końców linii;
+- scalenie gałęzi Etapów 0–3 z `main`.
