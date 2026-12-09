@@ -35,9 +35,9 @@ class MeasurementGuideTest {
 
     @Test fun `komplet 3 wazen, 3 pomiarow H9 oraz aktualna talia i obwody daje allOptimal`() {
         val weights = listOf(
-            WeightEntry("2026-12-03", 100L, 81.4f),
-            WeightEntry("2026-12-06", 200L, 81.2f),
-            WeightEntry("2026-12-08", 300L, 81.1f)
+            WeightEntry("2026-12-03", 81.4f),
+            WeightEntry("2026-12-06", 81.2f),
+            WeightEntry("2026-12-08", 81.1f)
         )
         val records = listOf(
             MorningRecord("2026-12-04", 100L, rmssdMs = 42.0, restingBpm = 56, hrvSessionId = 1L),
@@ -46,7 +46,7 @@ class MeasurementGuideTest {
         )
         val measurements = listOf(
             BodyMeasurement(
-                dayKey = "2026-12-05",
+                dayKey = "2026-12-07",
                 timestampMs = 500L,
                 readings = mapOf(
                     Site.WAIST to Reading(82.0, 82.2),
@@ -65,20 +65,22 @@ class MeasurementGuideTest {
         assertTrue(status.weightReady)
         assertEquals(3, status.hrvDaysLast7)
         assertTrue(status.hrvReady)
-        assertEquals(3, status.waistDaysAgo)
+        assertEquals(1, status.waistDaysAgo)
         assertTrue(status.waistReady)
-        assertEquals(3, status.fullBodyDaysAgo)
+        assertEquals(1, status.fullBodyDaysAgo)
         assertTrue(status.fullBodyReady)
         assertTrue(status.checkInReady)
         assertTrue(status.allOptimal)
         assertEquals("Dane do Check-inu kompletne ✓", status.headline)
+        assertTrue(status.items[2].contains("1 dzień temu"))
+        assertTrue(status.items[3].contains("1 dzień temu"))
     }
 
     @Test fun `przeterminowana talia starsza niz 7 dni blokuje checkInReady`() {
         val weights = listOf(
-            WeightEntry("2026-12-04", 100L, 81.4f),
-            WeightEntry("2026-12-06", 200L, 81.2f),
-            WeightEntry("2026-12-08", 300L, 81.1f)
+            WeightEntry("2026-12-04", 81.4f),
+            WeightEntry("2026-12-06", 81.2f),
+            WeightEntry("2026-12-08", 81.1f)
         )
         val measurements = listOf(
             BodyMeasurement(
@@ -97,5 +99,6 @@ class MeasurementGuideTest {
         assertEquals(13, status.waistDaysAgo)
         assertFalse(status.waistReady)
         assertFalse(status.checkInReady)
+        assertTrue(status.items[2].contains("13 dni temu"))
     }
 }

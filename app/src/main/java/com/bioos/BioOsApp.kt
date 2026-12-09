@@ -246,6 +246,7 @@ class BioOsApp : Application() {
         private set
 
     internal val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val cardioSessions by lazy { com.bioos.data.cardio.CardioSessionService(database.bioDao()) }
     val diaryDeletions by lazy { com.bioos.modules.nutrition.DiaryDeletions(database, appScope) }
     val diaryMealCopies by lazy { com.bioos.modules.nutrition.DiaryMealCopies(database, appScope) }
 

@@ -11,19 +11,32 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 
 /**
  * Lista i usuwanie sesji cardio (3.7b + Etap 1–2: wskaźniki % w Z2, dryf Pa:HR/HR, m/skurcz oraz HRR60 po zakończeniu).
- * Telemetria ZAKOŃCZONEJ sesji (`endedAtMs != null`) jest pamiętana w [metricsCache] po kluczu `(sessionId, zone2Min, zone2Max)`
+ * Telemetria ZAKOŃCZONEJ sesji (`endedAtMs != null`) jest pamiętana we współdzielonym [metricsCache] po kluczu `(sessionId, zone2Min, zone2Max)`
  * i liczona poza wątkiem UI (`flowOn(Dispatchers.Default)`). Podczas 60-sekundowego zbierania HRR60 po zatrzymaniu sesji
- * [invalidateSession] odświeża wpis w pamięci podręcznej.
+ * [invalidateSession] odświeża wpis w pamięci podręcznej dla wszystkich otwartych i nowo tworzonych widoków (F3).
  */
 class CardioSessionService(private val dao: BioDao) {
     private data class CacheKey(val sessionId: Long, val z2Min: Int, val z2Max: Int)
-    private val metricsCache = ConcurrentHashMap<CacheKey, CardioSessionMetrics>()
-    private val refreshTick = MutableStateFlow(0L)
+
+    companion object {
+        private val metricsCache = ConcurrentHashMap<CacheKey, CardioSessionMetrics>()
+        private val refreshTick = MutableStateFlow(0L)
+        private val _hrr60Status = MutableStateFlow<String?>(null)
+    }
+
+    /** Aktualny komunikat 60-sekundowego pomiaru schłodzenia HRR60 po zakończeniu sesji (F4). */
+    val hrr60Status: StateFlow<String?> = _hrr60Status.asStateFlow()
+
+    fun updateHrr60Status(message: String?) {
+        _hrr60Status.value = message
+    }
 
     fun observeRecent(limit: Int = 20, zone2: IntRange? = null): Flow<List<CardioSessionRow>> =
         combine(

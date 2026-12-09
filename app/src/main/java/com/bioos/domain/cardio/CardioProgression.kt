@@ -8,7 +8,7 @@ import java.util.Locale
 enum class CardioProgressionStatus {
     /** Stabilna baza tlenowa (≥ 75% czasu w Z2 i dryf < 5%) — wydłużenie czasu sesji o +5 min. */
     PROGRESS_DURATION,
-    /** Utrzymanie bazowego czasu sesji (brak historii tętna lub umiarkowany dryf 5–10%). */
+    /** Utrzymanie bazowego lub górnego czasu sesji (brak historii tętna, powrót po przerwie, umiarkowany dryf 5–10% lub osiągnięta górna granica). */
     STEADY,
     /** Wysoki dryf tętna (> 10%) w ostatniej sesji — skrócenie lub utrzymanie krótszego czasu sesji. */
     HOLD_HIGH_DRIFT,
@@ -38,12 +38,13 @@ data class CardioPlanRecommendation(
  * Autopilot i progresja cardio (Etap 2):
  * - wylicza tygodniowy plan sesji Strefy 2 i interwałów z [WeeklySplitCalculator],
  * - zlicza wykonane sesje cardio (≥ 15 min) w ostatnich 7 dniach,
- * - dobiera docelowy czas dzisiejszej sesji Strefy 2 na podstawie jakości ostatnich sesji (% w Z2 oraz dryfu Pa:HR / HR)
- *   oraz dzisiejszej gotowości ([DayPlan]).
+ * - dobiera docelowy czas dzisiejszej sesji Strefy 2 na podstawie jakości i rzeczywistego czasu trwania sesji
+ *   z ostatnich 14 dni (% w Z2 oraz dryfu Pa:HR / HR) oraz dzisiejszej gotowości ([DayPlan]).
  */
 object CardioProgression {
     const val MIN_COUNTED_SESSION_MINUTES = 15
     const val MIN_QUALIFYING_PROGRESSION_MINUTES = 20
+    const val PROGRESSION_WINDOW_DAYS = 14
     const val DEFAULT_BASE_MINUTES = 30
     const val MIN_TARGET_MINUTES = 25
     const val MAX_STANDARD_MINUTES = 50
@@ -68,35 +69,44 @@ object CardioProgression {
         val plannedWeeklyMin = split?.zone2MinutesTotal ?: 0
         val baseMin = (split?.zone2MinutesPerSession?.takeIf { it > 0 } ?: DEFAULT_BASE_MINUTES)
             .coerceIn(MIN_TARGET_MINUTES, MAX_HIGH_PRIORITY_MINUTES)
-        val maxMin = if (profile.priorities.zone2 >= 3) MAX_HIGH_PRIORITY_MINUTES else MAX_STANDARD_MINUTES
+        val priorityCap = if (profile.priorities.zone2 >= 3) MAX_HIGH_PRIORITY_MINUTES else MAX_STANDARD_MINUTES
+        // F1: limit nigdy nie może być niższy niż czas bazowy wynikający z podziału tygodnia (np. 60 min przy priorytecie 1 i 2 sesjach)
+        val maxMin = maxOf(baseMin, priorityCap)
 
-        val windowStartMs = nowMs - 7L * DAY_MS
+        val window7dStartMs = nowMs - 7L * DAY_MS
+        val window14dStartMs = nowMs - PROGRESSION_WINDOW_DAYS * DAY_MS
         val finished = recentSessions
             .filter { it.endedAtMs != null && it.endedAtMs > it.startedAtMs }
             .sortedByDescending { it.startedAtMs }
 
         val completed7d = finished.filter { row ->
-            row.startedAtMs in windowStartMs..nowMs &&
+            row.startedAtMs in window7dStartMs..nowMs &&
                 (row.endedAtMs!! - row.startedAtMs) >= MIN_COUNTED_SESSION_MINUTES * 60_000L
         }
         val completedSessions = completed7d.size
         val completedMinutes = completed7d.sumOf { ((it.endedAtMs!! - it.startedAtMs) / 60_000L).toInt() }
 
-        // Sesje z pełną telemetrią tętna i czasem ≥ 20 min służą do oceny progresji czasu trwania
-        val evaluated = finished.filter { row ->
+        // Wszystkie sesje kwalifikujące się do oceny jakości (≥ 20 min i z pomiarem tętna)
+        val allQualifying = finished.filter { row ->
             val durMin = (row.endedAtMs!! - row.startedAtMs) / 60_000L
             durMin >= MIN_QUALIFYING_PROGRESSION_MINUTES && row.zone2Pct != null
         }
+        // F2: do progresji bierzemy wyłącznie sesje z ostatnich 14 dni; starsze oznaczają powrót do bazy po przerwie
+        val evaluated = allQualifying.filter { it.startedAtMs in window14dStartMs..nowMs }
 
         val latest = evaluated.firstOrNull()
         val pl = Locale.forLanguageTag("pl-PL")
 
         var rawTarget = baseMin
         var status = CardioProgressionStatus.STEADY
-        var baseReason: String
+        val baseReason: String
 
         if (latest == null) {
-            baseReason = "Buduj bazę tlenową w Strefie 2 (${zone2Target.first}–${zone2Target.last} bpm) przez ok. $baseMin min."
+            baseReason = if (allQualifying.isNotEmpty()) {
+                "Przerwa w sesjach z pomiarem tętna (> $PROGRESSION_WINDOW_DAYS dni) — wracamy do bazowego czasu $baseMin min w Strefie 2 (${zone2Target.first}–${zone2Target.last} bpm)."
+            } else {
+                "Buduj bazę tlenową w Strefie 2 (${zone2Target.first}–${zone2Target.last} bpm) przez ok. $baseMin min."
+            }
         } else {
             val z2 = latest.zone2Pct ?: 0
             val drift = latest.hrDriftPct
@@ -117,19 +127,54 @@ object CardioProgression {
                     baseReason = "W ostatniej sesji tylko $z2% czasu w Strefie 2 — utrzymaj $rawTarget min i zwolnij, gdy tętno przekracza ${zone2Target.last} bpm."
                 }
                 drift != null && drift < 5.0 && z2 >= STABLE_Z2_MIN_PCT -> {
-                    val streak = evaluated.take(3).takeWhile { s ->
+                    val stableRecent = evaluated.take(3).takeWhile { s ->
                         (s.zone2Pct ?: 0) >= STABLE_Z2_MIN_PCT && s.hrDriftPct != null && s.hrDriftPct < 5.0
-                    }.size.coerceAtLeast(1)
-                    rawTarget = (baseMin + streak * STEP_MINUTES).coerceAtMost(maxMin)
-                    status = CardioProgressionStatus.PROGRESS_DURATION
-                    baseReason = String.format(
-                        pl,
-                        "Stabilna baza tlenowa (%d%% w Z2, dryf %+.1f%% < 5%%) — progresja czasu sesji o +%d min (cel: %d min).",
-                        z2,
-                        drift,
-                        streak * STEP_MINUTES,
-                        rawTarget
-                    )
+                    }
+                    val durations = stableRecent
+                        .map { ((it.endedAtMs!! - it.startedAtMs) / 60_000L).toInt() }
+                        .sorted()
+                    val medianRaw = durations[durations.size / 2]
+                    val medianRounded = ((medianRaw + 2) / STEP_MINUTES) * STEP_MINUTES
+                    // F2: jeśli użytkownik robił już stabilnie dłuższe sesje (np. 60 min), nie obniżamy mu celu poniżej wykonanej mediany (do MAX_HIGH_PRIORITY_MINUTES)
+                    val effectiveMax = maxOf(maxMin, medianRounded.coerceAtMost(MAX_HIGH_PRIORITY_MINUTES))
+                    // F2: cel = min(effectiveMax, max(baseMin, mediana_wykonanych + 5 min))
+                    val candidate = (medianRounded + STEP_MINUTES).coerceAtMost(effectiveMax)
+                    rawTarget = maxOf(baseMin, candidate)
+                    val actualDelta = rawTarget - baseMin
+                    when {
+                        medianRounded + STEP_MINUTES <= baseMin -> {
+                            status = CardioProgressionStatus.STEADY
+                            baseReason = String.format(
+                                pl,
+                                "Stabilna sesja (%d min, %d%% w Z2, dryf %+.1f%%), ale krótsza od bazy — dąż do pełnych %d min przed kolejnym wydłużeniem.",
+                                medianRaw,
+                                z2,
+                                drift,
+                                baseMin
+                            )
+                        }
+                        actualDelta <= 0 -> {
+                            status = CardioProgressionStatus.STEADY
+                            baseReason = String.format(
+                                pl,
+                                "Stabilna baza tlenowa (%d%% w Z2, dryf %+.1f%% < 5%%) — utrzymaj %d min (górna granica celu).",
+                                z2,
+                                drift,
+                                rawTarget
+                            )
+                        }
+                        else -> {
+                            status = CardioProgressionStatus.PROGRESS_DURATION
+                            baseReason = String.format(
+                                pl,
+                                "Stabilna baza tlenowa (%d%% w Z2, dryf %+.1f%% < 5%%) — progresja czasu sesji o +%d min (cel: %d min).",
+                                z2,
+                                drift,
+                                actualDelta,
+                                rawTarget
+                            )
+                        }
+                    }
                 }
                 else -> {
                     rawTarget = baseMin
@@ -159,10 +204,11 @@ object CardioProgression {
         val reason: String
 
         val totalPlannedSessions = plannedZ2 + plannedIntervals
+        // F5: completedMinutes to łączny czas sesji cardio ≥ 15 min, więc etykieta mówi wprost „min cardio”
         val weekProgressText = if (totalPlannedSessions > 0) {
-            "Tydzień (7 dni): $completedSessions/$totalPlannedSessions sesji ($completedMinutes/${plannedWeeklyMin} min Z2)"
+            "Tydzień (7 dni): $completedSessions/$totalPlannedSessions sesji ($completedMinutes/$plannedWeeklyMin min cardio)"
         } else {
-            "Ostatnie 7 dni: $completedSessions sesji ($completedMinutes min)"
+            "Ostatnie 7 dni: $completedSessions sesji ($completedMinutes min cardio)"
         }
 
         when (dayPlan) {

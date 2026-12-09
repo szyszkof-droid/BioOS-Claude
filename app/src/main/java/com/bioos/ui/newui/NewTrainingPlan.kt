@@ -181,8 +181,9 @@ private fun ExercisePlanRow(exercise: PlannedExercise, done: Int, weak: Boolean,
                 Text("$done/${exercise.sets} serii · $load × ${d.targetReps}", style = MaterialTheme.typography.bodyMedium, color = BioTokens.Accent)
                 Text("Zakres ${d.repRange}", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
                 if (isStalled && done < exercise.sets) {
+                    val unit = if (stalledCount in 2..4) "sesje" else "sesji"
                     Text(
-                        "! Stagnacja ($stalledCount sesje bez postępu) — rozważ zamiennik",
+                        "! Stagnacja ($stalledCount $unit bez postępu) — rozważ zamiennik",
                         style = MaterialTheme.typography.bodySmall,
                         color = BioTokens.Warn
                     )

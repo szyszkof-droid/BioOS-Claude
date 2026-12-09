@@ -26,13 +26,15 @@ data class MeasurementHygieneStatus(
  * - min. 3 poranne ważenia,
  * - min. 3 poranne pomiary z pasem Polar H9 (do normy HRV i mediany RHR),
  * - pomiar talii z ostatnich 7 dni,
- * - pełne obwody (klatka, biceps / min. 3 miejsca) z ostatnich 28 dni.
+ * - pełne obwody (klatka i biceps lub min. 2 obwody poza talią) z ostatnich 28 dni.
  */
 object MeasurementGuide {
     const val MIN_WEEKLY_WEIGHT_DAYS = 3
     const val MIN_WEEKLY_HRV_DAYS = 3
     const val WAIST_MAX_AGE_DAYS = 7
     const val FULL_BODY_MAX_AGE_DAYS = 28
+
+    private fun dniTemu(days: Int): String = if (days == 1) "1 dzień temu" else "$days dni temu"
 
     fun evaluate(
         todayKey: String,
@@ -88,13 +90,13 @@ object MeasurementGuide {
             when (waistDaysAgo) {
                 null -> "Talia (co tydzień): brak pomiaru — zmierz talię 2× przed Check-inem"
                 0 -> "Talia (co tydzień): zmierzona dziś ✓"
-                else -> "Talia (co tydzień): $waistDaysAgo dni temu" +
+                else -> "Talia (co tydzień): ${dniTemu(waistDaysAgo)}" +
                     if (waistReady) " ✓" else " — czas na cotygodniowy pomiar"
             },
             when (fullBodyDaysAgo) {
                 null -> "Pełne obwody (co 2–4 tyg.): brak zapisu (klatka, biceps, udo)"
                 0 -> "Pełne obwody (co 2–4 tyg.): zmierzone dziś ✓"
-                else -> "Pełne obwody (co 2–4 tyg.): $fullBodyDaysAgo dni temu" +
+                else -> "Pełne obwody (co 2–4 tyg.): ${dniTemu(fullBodyDaysAgo)}" +
                     if (fullBodyReady) " ✓" else " — warto odświeżyć obwody"
             }
         )

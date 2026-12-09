@@ -96,8 +96,9 @@ class CardioGpsModule : BioModule {
         var loaded by remember { mutableStateOf(false) }
         var changing by remember { mutableStateOf(false) }
         var followGps by remember { mutableStateOf(true) }
-        // „Ostatnie sesje” (3.7b): lista zakończonych sesji cardio z usuwaniem (sesja i jej ślad GPS); sesja trwająca nie ma „Usuń”
-        val sessionService = remember { com.bioos.data.cardio.CardioSessionService(dao) }
+        // „Ostatnie sesje” (3.7b): wspólna instancja w BioOsApp (F3), aby powrót na ekran w trakcie 60 s zbierania HRR60 widział odświeżoną pamięć podręczną
+        val sessionService = remember { (context.applicationContext as? com.bioos.BioOsApp)?.cardioSessions ?: com.bioos.data.cardio.CardioSessionService(dao) }
+        val hrr60Notice by sessionService.hrr60Status.collectAsState()
         val recentSessions by remember(config.zone2MinBpm, config.zone2MaxBpm) {
             sessionService.observeRecent(zone2 = config.zone2MinBpm..config.zone2MaxBpm)
         }.collectAsState(initial = emptyList())
@@ -248,26 +249,40 @@ class CardioGpsModule : BioModule {
                         if (hasEndHr) {
                             val bgScope = (context.applicationContext as? com.bioos.BioOsApp)?.appScope ?: scope
                             bgScope.launch {
-                                for (step in 1..4) {
-                                    delay(15_000L)
-                                    val now = System.currentTimeMillis()
-                                    val snap = bus.heartRate.value
-                                    val sampleBpm = snap.bpm
-                                    if (snap.isFresh(now) && sampleBpm != null && sampleBpm > 0) {
-                                        runCatching {
-                                            dao.insertTelemetryPoint(
-                                                TelemetryPointEntity(
-                                                    sessionId = sid,
-                                                    timestampMs = now,
-                                                    bpm = sampleBpm,
-                                                    rmssdMs = snap.rmssdMs,
-                                                    hrStatus = "HRR60"
+                                var savedInWindow = false
+                                for (sec in 60 downTo 1) {
+                                    sessionService.updateHrr60Status(
+                                        "Pomiar spadku tętna po wysiłku (HRR60): stój spokojnie i nie zdejmuj pasa H9 (${sec} s)…"
+                                    )
+                                    delay(1_000L)
+                                    val elapsed = 61 - sec
+                                    if (elapsed % 15 == 0) {
+                                        val now = System.currentTimeMillis()
+                                        val snap = bus.heartRate.value
+                                        val sampleBpm = snap.bpm
+                                        if (snap.isFresh(now) && sampleBpm != null && sampleBpm > 0) {
+                                            runCatching {
+                                                dao.insertTelemetryPoint(
+                                                    TelemetryPointEntity(
+                                                        sessionId = sid,
+                                                        timestampMs = now,
+                                                        bpm = sampleBpm,
+                                                        rmssdMs = snap.rmssdMs,
+                                                        hrStatus = "HRR60"
+                                                    )
                                                 )
-                                            )
-                                            sessionService.invalidateSession(sid)
+                                                if (elapsed >= 45) savedInWindow = true
+                                                sessionService.invalidateSession(sid)
+                                            }
                                         }
                                     }
                                 }
+                                sessionService.updateHrr60Status(
+                                    if (savedInWindow) "Pomiar HRR60 zapisany w historii sesji ✓"
+                                    else "Pomiar HRR60 niepełny: brak sygnału z pasa H9 po 45–60 s."
+                                )
+                                delay(8_000L)
+                                sessionService.updateHrr60Status(null)
                             }
                         }
                     } finally { changing = false }
@@ -373,7 +388,7 @@ class CardioGpsModule : BioModule {
                 onMorning = { navigateTo(com.bioos.ui.nav.AppRoute.HRV.id) },
                 sessionCount = recentSessions.size, showSessions = showSessions, onToggleSessions = { showSessions = !showSessions },
                 onSessionAction = ::changeSession, routeMap = routeMap, sessions = { sessions(true) },
-                planHeadline = cardioPlan.headline, planReason = cardioPlan.reason
+                planHeadline = cardioPlan.headline, planReason = cardioPlan.reason, hrr60Notice = hrr60Notice
             )
             return
         }

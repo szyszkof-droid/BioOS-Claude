@@ -23,7 +23,7 @@ internal fun NewCardioScreen(
     sessionCount: Int, showSessions: Boolean, onToggleSessions: () -> Unit, onSessionAction: () -> Unit,
     routeMap: @Composable () -> Unit, sessions: @Composable () -> Unit,
     restingSource: String, maximumSource: String, updateRest: Boolean, onMorning: () -> Unit,
-    planHeadline: String? = null, planReason: String? = null
+    planHeadline: String? = null, planReason: String? = null, hrr60Notice: String? = null
 ) {
     val active = startedAt != null
     val fix = active && gps.active && gps.latitude != null && gps.longitude != null
@@ -33,6 +33,10 @@ internal fun NewCardioScreen(
             BioCard {
                 BioSectionLabel("Cardio i GPS")
                 Text(if (active) "Sesja w toku" else "Trening w terenie", style = MaterialTheme.typography.headlineSmall)
+                if (hrr60Notice != null) {
+                    Text(hrr60Notice, style = MaterialTheme.typography.bodyMedium, color = BioTokens.Accent,
+                        modifier = Modifier.padding(top = 4.dp).testTag("cardio_hrr60_notice"))
+                }
                 if (planHeadline != null) {
                     Text(planHeadline, style = MaterialTheme.typography.bodyMedium, color = BioTokens.DataBlue,
                         modifier = Modifier.padding(top = 4.dp).testTag("cardio_plan_headline"))
