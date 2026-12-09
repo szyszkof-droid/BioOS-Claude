@@ -232,3 +232,50 @@ Do zrobienia:
 Merytorycznie D1–D7 są poprawione. Ponowny test na telefonie nie jest potrzebny, jeśli zmieni się tylko test.
 
 Otwarte pytanie z sekcji 5 pkt 3 (posiłek czy zakupy lub składniki) zostaje bez odpowiedzi. Obecne rozwiązanie zakłada posiłek z wymaganą ilością zjedzoną, co jest bezpieczne.
+
+## 7. Zamknięcie bramki: `2d16187`
+
+Zakres `2d16187`:
+- poprawiona asercja w `MultiProductPhotoServiceTest.kt:102` (pełny tekst „Pominięto (…). Możesz zmienić frazę lub odznaczyć.”);
+- status „Dodano do dziennika ✓” dla odznaczonych, zapisanych już pozycji (`savedItemIds`, czyszczone przy nowym zdjęciu).
+
+### Bramka JVM **[uruchomione]**
+
+Kolejno, po `./gradlew --stop`:
+
+| Komenda | Wynik |
+|---|---|
+| `./gradlew testDebugUnitTest --rerun-tasks` | **BUILD SUCCESSFUL** (3 min 32 s): **2671 / 2653 / 0 / 18** |
+| `./gradlew testGptUnitTest --tests com.bioos.data.products.GptCatalogTest --rerun-tasks` | **1 / 1 / 0** |
+| `./gradlew assembleGpt` | **BUILD SUCCESSFUL** (APK 12:07) |
+
+**Bramka Etapu 3 jest w 100% zielona.**
+
+| Klasa | Wynik |
+|---|---|
+| `MultiProductPhotoServiceTest` | 1/1 |
+| `MultiProductPhotoTest` | 5/5 |
+| `CardioProgressionTest` | 7/7 |
+| `SquatHistoryTest` | 2/2 (piąty zielony przebieg z rzędu) |
+
+Liczby zgadzają się z przewidywaniem z sekcji 6 (2671 / 2653 / 0 / 18).
+
+### Ocena zmiany **[kod]**
+
+Status „Dodano do dziennika ✓” jest OK.
+
+Drobiazg (P3, bez wpływu na zamknięcie): pozycja odznaczona ręcznie (niezapisana) z wpisaną ilością pokazuje „Dopasowano — podaj ilość (g)”. Dzieje się tak, bo `toDiaryDecision()` zwraca `null` dla odznaczonych. Lepiej np. „Odznaczono — nie trafi do dziennika”.
+
+### Telefon
+
+Nie instalowałem `2d16187`; polecenie dotyczyło tylko bramki JVM. Na vivo jest `5efb634`, który różni się od `2d16187` tylko statusem odznaczonej pozycji. Do sprawdzenia przy okazji: po zapisie pozycja pokazuje „Dodano do dziennika ✓”.
+
+### Decyzja
+
+**Etap 3 można zamknąć.** D1–D7 są poprawione, a bramka jest zielona.
+
+Otwarte:
+- pytanie, czy zdjęcie wielu produktów to posiłek, czy zakupy lub składniki (sekcja 5 pkt 3; obecnie posiłek z wymaganą ilością);
+- test „Wiele z foto” na prawdziwym zdjęciu z Twoim kluczem AI, po Twojej zgodzie.
+
+Gałęzie `work/phase0-foundation` … `work/phase3-diet-multiphotos` nie są scalone z `main`; to decyzja Twoja albo Lead Engineera.
