@@ -85,11 +85,13 @@ fun MultiProductPhotoView(
     var meal by rememberSaveable(initialMeal) { mutableStateOf(initialMeal) }
     var pickingForItemId by remember { mutableStateOf<Int?>(null) }
     var savingAll by remember { mutableStateOf(false) }
+    var savedItemIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
 
     suspend fun analyzeBitmap(bmp: Bitmap) {
         busyMessage = "Odczytuję produkty ze zdjęcia ($providerLabel) i dopasowuję do bazy…"
         errorMessage = null
         summaryBanner = null
+        savedItemIds = emptySet()
         val detectedRes = detectFromBitmap(bmp, hintText)
         detectedRes.fold(
             onSuccess = { detected ->
@@ -355,6 +357,7 @@ fun MultiProductPhotoView(
                                     if (addedCount > 0) {
                                         val todaySuffix = lastTodayKcal?.let { " • Dziś razem: ${groupDigits(it)} kcal" }.orEmpty()
                                         summaryBanner = "Dodano do dziennika ($addedCount poz., +$totalKcal kcal): ${addedNames.joinToString(", ")}$todaySuffix"
+                                        savedItemIds = savedItemIds + actuallyAddedIds
                                         items = items.map { if (it.id in actuallyAddedIds) it.copy(included = false) else it }
                                     }
                                     if (rejectedMessages.isNotEmpty()) {
@@ -374,6 +377,7 @@ fun MultiProductPhotoView(
             items(items, key = { it.id }) { item ->
                 MultiPhotoItemCard(
                     item = item,
+                    alreadySaved = item.id in savedItemIds,
                     hasSearchBar = searchBar != null,
                     onToggleInclude = { checked ->
                         items = items.map { if (it.id == item.id) it.copy(included = checked) else it }
@@ -413,6 +417,7 @@ fun MultiProductPhotoView(
 @Composable
 private fun MultiPhotoItemCard(
     item: MultiPhotoDraftItem,
+    alreadySaved: Boolean,
     hasSearchBar: Boolean,
     onToggleInclude: (Boolean) -> Unit,
     onPhraseChange: (String) -> Unit,
@@ -424,6 +429,7 @@ private fun MultiPhotoItemCard(
     onUseInKitchen: (() -> Unit)?
 ) {
     val isPortionBased = item.selectedProduct?.portionBased == true
+    val hasValidQuantity = item.toDiaryDecision() != null
     val cardTone = when {
         !item.included -> BioTone.NEUTRAL
         item.isReadyToAdd -> BioTone.OK
@@ -432,7 +438,8 @@ private fun MultiPhotoItemCard(
     }
     val statusBadge = when (item.status) {
         MultiPhotoMatchStatus.MATCHED -> when {
-            item.isReadyToAdd -> "Dopasowano i podano ilość ✓"
+            alreadySaved && !item.included -> "Dodano do dziennika ✓"
+            hasValidQuantity -> "Dopasowano i podano ilość ✓"
             isPortionBased -> "Dopasowano — podaj liczbę porcji"
             else -> "Dopasowano — podaj ilość (g)"
         }
@@ -463,7 +470,7 @@ private fun MultiPhotoItemCard(
                 Text(
                     text = statusBadge,
                     fontSize = 12.sp,
-                    color = if (item.isReadyToAdd) BioTokens.Accent else BioTokens.Warn
+                    color = if (hasValidQuantity || (alreadySaved && !item.included)) BioTokens.Accent else BioTokens.Warn
                 )
             }
             BioChip("Usuń", onRemove, tone = BioTone.NEUTRAL)

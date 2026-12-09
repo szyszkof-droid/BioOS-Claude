@@ -99,7 +99,7 @@ class MultiProductPhotoServiceTest {
         // 5. Wykluczona pozycja -> EXCLUDED i odznaczona z zapisu
         assertEquals(MultiPhotoMatchStatus.EXCLUDED, drafts[4].status)
         assertFalse(drafts[4].included)
-        assertEquals("pozycja wykluczona z produktów spożywczych", drafts[4].note)
+        assertEquals("Pominięto (pozycja wykluczona z produktów spożywczych). Możesz zmienić frazę lub odznaczyć.", drafts[4].note)
 
         // Po ręcznym poprawieniu nazwy przez użytkownika na "Serek wiejski lekki" i kliknięciu "Dopasuj" (D3: partialRead znika):
         val rematched = service.rematchItem(drafts[3], "Serek wiejski lekki")
