@@ -92,12 +92,14 @@ object TreadmillAcsm {
         zone2Target: IntRange,
         restingBpm: Int = 60
     ): TreadmillTarget? {
+        // Nierealna strefa 2 (literówka w ustawieniach, odwrócony zakres): brak rekomendacji zamiast wyjątku w coerceIn (E3)
+        if (zone2Target.first < 60 || zone2Target.last <= zone2Target.first || zone2Target.last > 230) return null
         val valid = recentLogs.filter { it.speedKmh > 0.5 && it.avgBpm in 50..220 }
         if (valid.isEmpty()) return null
 
         val last = valid.first()
         val targetMidBpm = (zone2Target.first + zone2Target.last) / 2
-        val effectiveRest = restingBpm.coerceIn(35, zone2Target.first - 15)
+        val effectiveRest = restingBpm.coerceIn(35, maxOf(35, zone2Target.first - 15))
 
         // Estymacja kosztu O₂ (ponad spoczynkowe 3,5) na 1 bpm rezerwy tętna z ostatnich maks. 3 sesji
         val sampleLogs = valid.take(3)
