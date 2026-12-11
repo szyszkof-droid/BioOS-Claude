@@ -14,7 +14,23 @@ data class FtmsTreadmillSample(
     val negativeElevationGainM: Double? = null,
     val elapsedTimeSec: Int? = null,
     val heartRateBpm: Int? = null
-)
+) {
+    /**
+     * Łączy bieżący stan bieżni z kolejnym powiadomieniem FTMS (np. gdy bieżnia dzieli ramkę na kilka pakietów BLE
+     * przy MTU 20 B i drugi pakiet ma bit More Data = 1 bez prędkości).
+     */
+    fun mergeWith(next: FtmsTreadmillSample): FtmsTreadmillSample = FtmsTreadmillSample(
+        speedKmh = next.speedKmh ?: speedKmh,
+        avgSpeedKmh = next.avgSpeedKmh ?: avgSpeedKmh,
+        totalDistanceMeters = next.totalDistanceMeters ?: totalDistanceMeters,
+        inclinationPct = next.inclinationPct ?: inclinationPct,
+        rampAngleDeg = next.rampAngleDeg ?: rampAngleDeg,
+        positiveElevationGainM = next.positiveElevationGainM ?: positiveElevationGainM,
+        negativeElevationGainM = next.negativeElevationGainM ?: negativeElevationGainM,
+        elapsedTimeSec = next.elapsedTimeSec ?: elapsedTimeSec,
+        heartRateBpm = next.heartRateBpm ?: heartRateBpm
+    )
+}
 
 /**
  * Deterministyczny parser binarny pakietów BLE FTMS Treadmill Data (UUID 0x2ACD).

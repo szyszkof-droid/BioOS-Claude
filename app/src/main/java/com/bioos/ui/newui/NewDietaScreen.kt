@@ -105,7 +105,7 @@ fun NewDietaScreen(
     dietMode: com.bioos.domain.nutrition.DietTrackingMode = com.bioos.domain.nutrition.DietTrackingMode.DETAILED,
     onDietModeChange: ((com.bioos.domain.nutrition.DietTrackingMode) -> Unit)? = null,
     todaySatiety: Int? = null,
-    onRecordSatiety: ((Int) -> Unit)? = null,
+    onRecordSatiety: ((Int?) -> Unit)? = null,
     simpleAdvice: com.bioos.domain.nutrition.SimpleDietAdvice? = null
 ) {
     var offset by rememberSaveable { mutableIntStateOf(0) }
@@ -367,7 +367,7 @@ private fun SimpleDietModeCard(
     advice: com.bioos.domain.nutrition.SimpleDietAdvice,
     onDietModeChange: ((com.bioos.domain.nutrition.DietTrackingMode) -> Unit)?,
     todaySatiety: Int?,
-    onRecordSatiety: ((Int) -> Unit)?
+    onRecordSatiety: ((Int?) -> Unit)?
 ) {
     val tone = when (advice.action) {
         com.bioos.domain.nutrition.SimpleDietAction.REDISTRIBUTE_OVERFULL,
@@ -390,12 +390,14 @@ private fun SimpleDietModeCard(
         Text(advice.headline, style = MaterialTheme.typography.titleMedium, color = BioTokens.Text, modifier = Modifier.padding(top = 6.dp))
         Text(advice.foodAction, style = MaterialTheme.typography.bodyMedium, color = BioTokens.Text, modifier = Modifier.padding(top = 4.dp))
         Text(advice.explanation, style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary, modifier = Modifier.padding(top = 4.dp))
-        Text(
-            "Białko docelowe: ${advice.proteinRange.minG}–${advice.proteinRange.maxG} g/dzień (${com.bioos.domain.format.PolishNumbers.dec1(advice.proteinRange.minPerKg)}–${com.bioos.domain.format.PolishNumbers.dec1(advice.proteinRange.maxPerKg)} g/kg)",
-            style = MaterialTheme.typography.labelMedium,
-            color = BioTokens.DataBlue,
-            modifier = Modifier.padding(top = 6.dp)
-        )
+        if (!advice.explanation.contains("g/dzień")) {
+            Text(
+                "Białko docelowe: ${advice.proteinRange.minG}–${advice.proteinRange.maxG} g/dzień (${com.bioos.domain.format.PolishNumbers.dec1(advice.proteinRange.minPerKg)}–${com.bioos.domain.format.PolishNumbers.dec1(advice.proteinRange.maxPerKg)} g/kg)",
+                style = MaterialTheme.typography.labelMedium,
+                color = BioTokens.DataBlue,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+        }
         if (onRecordSatiety != null) {
             SatietyRow(todaySatiety = todaySatiety, onRecordSatiety = onRecordSatiety, modifier = Modifier.padding(top = 10.dp))
         }
@@ -407,7 +409,7 @@ private fun DietSatietyAndModeStrip(
     dietMode: com.bioos.domain.nutrition.DietTrackingMode,
     onDietModeChange: ((com.bioos.domain.nutrition.DietTrackingMode) -> Unit)?,
     todaySatiety: Int?,
-    onRecordSatiety: ((Int) -> Unit)?,
+    onRecordSatiety: ((Int?) -> Unit)?,
     simpleAdvice: com.bioos.domain.nutrition.SimpleDietAdvice?
 ) {
     BioCard(Modifier.testTag("diet_satiety_card")) {
@@ -446,11 +448,11 @@ private fun DietSatietyAndModeStrip(
 }
 
 @Composable
-private fun SatietyRow(todaySatiety: Int?, onRecordSatiety: (Int) -> Unit, modifier: Modifier = Modifier) {
+private fun SatietyRow(todaySatiety: Int?, onRecordSatiety: (Int?) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         val current = com.bioos.domain.nutrition.SatietyLevel.fromScore(todaySatiety)
         Text(
-            if (current != null) "Sytość dziś: ${current.score}/5 (${current.label})" else "Sytość dziś (1 = głodny, 5 = przejedzony):",
+            if (current != null) "Sytość dziś: ${current.score}/5 (${current.label} · kliknij ponownie, aby wyczyścić)" else "Sytość dziś (1 = głodny, 5 = przejedzony):",
             style = MaterialTheme.typography.bodySmall,
             color = BioTokens.TextSecondary
         )
@@ -458,7 +460,7 @@ private fun SatietyRow(todaySatiety: Int?, onRecordSatiety: (Int) -> Unit, modif
             com.bioos.domain.nutrition.SatietyLevel.entries.forEach { lvl ->
                 BioChip(
                     text = "${lvl.score}",
-                    onClick = { onRecordSatiety(lvl.score) },
+                    onClick = { onRecordSatiety(if (todaySatiety == lvl.score) null else lvl.score) },
                     tone = if (todaySatiety == lvl.score) BioTone.OK else BioTone.NEUTRAL,
                     modifier = Modifier.testTag("satiety_${lvl.score}")
                 )

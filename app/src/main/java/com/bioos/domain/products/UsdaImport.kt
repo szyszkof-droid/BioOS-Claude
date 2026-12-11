@@ -286,9 +286,13 @@ object UsdaSourceInfo {
     fun description(p: ProductData): String? {
         if (p.source != ProductSource.USDA) return null
         return UsdaNameMap.rules.firstOrNull { it.name == p.name }?.description
+            ?: UsdaNameMap.rules.firstOrNull { it.description == p.name }?.description
             ?: p.aliases.firstOrNull { a -> UsdaNameMap.rules.any { it.description == a } }
             ?: p.polishLabel?.takeIf { it.isNotBlank() && it != p.name }?.let { p.name }
-            ?: p.aliases.lastOrNull { it.contains(',') && it.any { c -> c in 'A'..'Z' } }
+            ?: p.aliases.lastOrNull { a ->
+                a.contains(',') && a.any { c -> c in 'A'..'Z' } &&
+                    UsdaNameMap.rules.none { it.name.equals(a, ignoreCase = true) }
+            }
     }
 
     /** Tekst do pokazania przy produkcie z USDA; null dla innych źródeł. */

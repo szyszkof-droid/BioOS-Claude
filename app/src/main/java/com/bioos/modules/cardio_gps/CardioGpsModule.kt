@@ -444,6 +444,19 @@ class CardioGpsModule : BioModule {
                                     treadmillLogsRaw = com.bioos.domain.cardio.TreadmillAcsm.encodeLogs(updated)
                                 )
                             )
+                        },
+                        onConnectFtmsDevice = { address ->
+                            bleGate { ftmsScanner.connect(address) }
+                        },
+                        onDeleteLog = { idx ->
+                            if (idx in treadmillLogs.indices) {
+                                val updated = treadmillLogs.filterIndexed { i, _ -> i != idx }
+                                configRepo.updateConfig(
+                                    configRepo.config.value.copy(
+                                        treadmillLogsRaw = com.bioos.domain.cardio.TreadmillAcsm.encodeLogs(updated)
+                                    )
+                                )
+                            }
                         }
                     )
                 }

@@ -419,7 +419,8 @@ class NutritionModule : BioModule {
                 },
                 todaySatiety = todaySatiety,
                 onRecordSatiety = { score ->
-                    val updated = satietyEntries.filterNot { it.dayKey == todayKey } + com.bioos.domain.nutrition.SatietyEntry(todayKey, score)
+                    val base = satietyEntries.filterNot { it.dayKey == todayKey }
+                    val updated = if (score != null) base + com.bioos.domain.nutrition.SatietyEntry(todayKey, score) else base
                     configRepo.updateConfig(
                         configRepo.config.value.copy(
                             satietyLogRaw = com.bioos.domain.nutrition.SimpleDietAdvisor.encodeSatiety(updated)

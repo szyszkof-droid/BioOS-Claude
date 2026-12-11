@@ -138,7 +138,7 @@ object SimpleDietAdvisor {
                     avgSatiety7d = avgSatiety,
                     proteinRange = pRange
                 )
-                overfull && ratePct >= 0.15 -> SimpleDietAdvice(
+                overfull && ratePct >= 0.25 -> SimpleDietAdvice(
                     action = SimpleDietAction.REDISTRIBUTE_OVERFULL,
                     headline = "Tempo dobre, ale zgłaszasz przejedzenie",
                     foodAction = "$rateText · sytość ${n1(avgSatiety!!)}/5 → nie dokładaj kalorii; rozłóż jedzenie na więcej posiłków albo zamień część objętości na gęstsze produkty (oliwa, ryż, masło orzechowe) i trzymaj białko w przedziale ${pRange.minG}–${pRange.maxG} g.",
@@ -148,7 +148,7 @@ object SimpleDietAdvisor {
                     avgSatiety7d = avgSatiety,
                     proteinRange = pRange
                 )
-                ratePct < 0.15 -> {
+                ratePct < 0.25 -> {
                     val overfullHint = if (overfull) " Ponieważ zgłaszasz przejedzenie (${n1(avgSatiety!!)}/5), dodaj kalorie płynne lub gęste (np. łyżka oliwy do obiadu albo koktajl z bananem i masłem orzechowym)."
                     else " Np. łyżka oliwy do obiadu, banan z masłem orzechowym albo większa porcja ryżu/kaszy."
                     SimpleDietAdvice(

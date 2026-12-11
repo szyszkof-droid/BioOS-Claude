@@ -126,4 +126,18 @@ class PolishProductDisplayTest {
         assertEquals(legacyId, (res as AdoptResult.Existing).product.id)
         assertEquals(1, store.rows.size)
     }
+
+    @Test fun `UsdaSourceInfo description dla starego rekordu USDA zwraca angielski opis a nie polski alias (E4)`() {
+        val legacyBanana = ProductData(
+            id = 42L,
+            name = "Bananas, raw",
+            aliases = listOf("banan", "banany", "banana", "bananas", "Banan, surowy"),
+            nutrients = Nutrients100(kcal = 89.0, proteinG = 1.1, fatG = 0.3, carbsG = 22.8),
+            source = ProductSource.USDA,
+            confirmed = true
+        )
+        assertEquals("Banan, surowy", legacyBanana.displayName)
+        assertEquals("Bananas, raw", UsdaSourceInfo.description(legacyBanana))
+        assertTrue(UsdaSourceInfo.text(legacyBanana)!!.contains("„Bananas, raw”"))
+    }
 }

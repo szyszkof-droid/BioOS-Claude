@@ -15,6 +15,8 @@ import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelUuid
 import com.bioos.domain.cardio.FtmsTreadmillParser
 import com.bioos.domain.cardio.FtmsTreadmillSample
@@ -23,24 +25,42 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+data class FtmsDiscoveredDevice(
+    val address: String,
+    val name: String,
+    val rssi: Int
+)
 
 data class FtmsUiState(
     val active: Boolean = false,
+    val scanning: Boolean = false,
     val connected: Boolean = false,
     val deviceName: String? = null,
     val statusText: String = "Niepołączono z bieżnią FTMS",
-    val latest: FtmsTreadmillSample? = null
+    val latest: FtmsTreadmillSample? = null,
+    val discovered: List<FtmsDiscoveredDevice> = emptyList()
 )
 
 /**
  * Odbiornik Bluetooth Low Energy dla bieżni zgodnych z Fitness Machine Service (FTMS 0x1826 / Treadmill Data 0x2ACD).
- * Pozwala na spike na bieżni na siłowni oraz odczyt prędkości, nachylenia, przewyższenia i dystansu na żywo obok tętna z Polar H9.
+ * Pozwala na szybki test i połączenie z wybraną bieżnią na siłowni (lista urządzeń z RSSI, limit skanowania 30 s)
+ * oraz łączony odczyt podzielonych pakietów prędkości, nachylenia, przewyższenia i dystansu obok tętna z Polar H9.
  */
 class TreadmillFtmsScanner(context: Context) {
+    companion object {
+        const val SCAN_TIMEOUT_MS = 30_000L
+    }
+
     private val appContext = context.applicationContext
     private val ftmsServiceUuid = UUID.fromString(FtmsTreadmillParser.FTMS_SERVICE_UUID)
     private val treadmillCharUuid = UUID.fromString(FtmsTreadmillParser.TREADMILL_DATA_CHAR_UUID)
     private val cccdUuid = UUID.fromString(FtmsTreadmillParser.CLIENT_CONFIG_DESCRIPTOR_UUID)
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val discoveredDevices = ConcurrentHashMap<String, BluetoothDevice>()
+    private val discoveredMeta = ConcurrentHashMap<String, FtmsDiscoveredDevice>()
 
     private val _state = MutableStateFlow(FtmsUiState())
     val state: StateFlow<FtmsUiState> = _state.asStateFlow()
@@ -48,8 +68,31 @@ class TreadmillFtmsScanner(context: Context) {
     private var scanCallback: ScanCallback? = null
     private var gatt: BluetoothGatt? = null
 
+    private val timeoutRunnable = Runnable {
+        if (scanCallback == null) return@Runnable
+        stopScanOnly()
+        val list = sortedDiscovered()
+        if (list.isEmpty()) {
+            _state.value = FtmsUiState(
+                active = false,
+                scanning = false,
+                statusText = "Nie znaleziono bieżni FTMS w pobliżu (limit 30 s)."
+            )
+        } else {
+            _state.value = _state.value.copy(
+                active = true,
+                scanning = false,
+                discovered = list,
+                statusText = "Zakończono skanowanie — wybierz bieżnię z listy (${list.size})."
+            )
+        }
+    }
+
     private val bluetoothAdapter: BluetoothAdapter?
         get() = (appContext.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+
+    private fun sortedDiscovered(): List<FtmsDiscoveredDevice> =
+        discoveredMeta.values.sortedByDescending { it.rssi }
 
     @SuppressLint("MissingPermission")
     fun startScan(): Boolean {
@@ -64,15 +107,29 @@ class TreadmillFtmsScanner(context: Context) {
             return false
         }
         stop()
-        _state.value = FtmsUiState(active = true, statusText = "Szukam bieżni Bluetooth FTMS (0x1826)…")
+        discoveredDevices.clear()
+        discoveredMeta.clear()
+        _state.value = FtmsUiState(
+            active = true,
+            scanning = true,
+            statusText = "Szukam bieżni Bluetooth FTMS (0x1826, maks. 30 s)…"
+        )
         val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(ftmsServiceUuid)).build()
         val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
         val cb = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) {
                 val device = result.device ?: return
-                val name = runCatching { device.name }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Bieżnia FTMS (${device.address})"
-                stopScanOnly()
-                connectTo(device, name)
+                val addr = device.address ?: return
+                val name = runCatching { device.name }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Bieżnia FTMS ($addr)"
+                discoveredDevices[addr] = device
+                discoveredMeta[addr] = FtmsDiscoveredDevice(addr, name, result.rssi)
+                val list = sortedDiscovered()
+                _state.value = _state.value.copy(
+                    active = true,
+                    scanning = true,
+                    discovered = list,
+                    statusText = "Znaleziono bieżnie FTMS (${list.size}) — wybierz właściwą z listy."
+                )
             }
 
             override fun onScanFailed(errorCode: Int) {
@@ -83,6 +140,7 @@ class TreadmillFtmsScanner(context: Context) {
         scanCallback = cb
         return try {
             scanner.startScan(listOf(filter), settings, cb)
+            mainHandler.postDelayed(timeoutRunnable, SCAN_TIMEOUT_MS)
             true
         } catch (e: Exception) {
             scanCallback = null
@@ -91,8 +149,18 @@ class TreadmillFtmsScanner(context: Context) {
         }
     }
 
+    /** Łączy z wybraną przez użytkownika bieżnią z listy wyników skanowania (E2). */
+    @SuppressLint("MissingPermission")
+    fun connect(address: String) {
+        val device = discoveredDevices[address] ?: return
+        val name = discoveredMeta[address]?.name ?: "Bieżnia FTMS ($address)"
+        stopScanOnly()
+        connectTo(device, name)
+    }
+
     @SuppressLint("MissingPermission")
     private fun stopScanOnly() {
+        mainHandler.removeCallbacks(timeoutRunnable)
         val cb = scanCallback ?: return
         scanCallback = null
         if (Perms.granted(appContext, Perms.ble())) {
@@ -102,7 +170,13 @@ class TreadmillFtmsScanner(context: Context) {
 
     @SuppressLint("MissingPermission")
     private fun connectTo(device: BluetoothDevice, name: String) {
-        _state.value = FtmsUiState(active = true, deviceName = name, statusText = "Łączenie z $name…")
+        _state.value = FtmsUiState(
+            active = true,
+            scanning = false,
+            deviceName = name,
+            discovered = sortedDiscovered(),
+            statusText = "Łączenie z $name…"
+        )
         gatt = runCatching {
             device.connectGatt(appContext, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
         }.getOrNull()
@@ -119,6 +193,8 @@ class TreadmillFtmsScanner(context: Context) {
         if (g != null && Perms.granted(appContext, Perms.ble())) {
             runCatching { g.disconnect(); g.close() }
         }
+        discoveredDevices.clear()
+        discoveredMeta.clear()
         _state.value = FtmsUiState(active = false, statusText = "Niepołączono z bieżnią FTMS")
     }
 
@@ -128,7 +204,13 @@ class TreadmillFtmsScanner(context: Context) {
             if (g !== gatt) { runCatching { g.close() }; return }
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> {
-                    _state.value = _state.value.copy(active = true, connected = true, statusText = "Połączono z ${_state.value.deviceName ?: "bieżnią"} — odczyt FTMS…")
+                    _state.value = _state.value.copy(
+                        active = true,
+                        scanning = false,
+                        connected = true,
+                        discovered = emptyList(),
+                        statusText = "Połączono z ${_state.value.deviceName ?: "bieżnią"} — odczyt FTMS…"
+                    )
                     if (Perms.granted(appContext, Perms.ble())) g.discoverServices()
                 }
                 BluetoothProfile.STATE_DISCONNECTED -> {
@@ -174,10 +256,12 @@ class TreadmillFtmsScanner(context: Context) {
 
     private fun handleBytes(bytes: ByteArray?) {
         val sample = bytes?.let { FtmsTreadmillParser.parse(it) } ?: return
+        val merged = _state.value.latest?.mergeWith(sample) ?: sample
         _state.value = _state.value.copy(
             active = true,
+            scanning = false,
             connected = true,
-            latest = sample,
+            latest = merged,
             statusText = "FTMS na żywo (${_state.value.deviceName ?: "bieżnia"})"
         )
     }

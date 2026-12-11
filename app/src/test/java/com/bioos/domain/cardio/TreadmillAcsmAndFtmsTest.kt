@@ -117,4 +117,37 @@ class TreadmillAcsmAndFtmsTest {
         assertEquals(5.0, truncated!!.speedKmh!!, 0.01)
         assertNull(truncated.totalDistanceMeters)
     }
+
+    @Test fun `mergeWith laczy podzielone pakiety FTMS bez nadpisywania predkosci brakiem z kolejnej ramki (E1)`() {
+        // Pakiet 1: bit0=0 (speed = 6.00 km/h), bit2=1 (distance = 1200 m)
+        val p1 = byteArrayOf(
+            0x04, 0x00,
+            0x58, 0x02,
+            0xB0.toByte(), 0x04, 0x00
+        )
+        // Pakiet 2: bit0=1 (More Data, brak speed), bit3=1 (inclination = 7.5%, ramp = 4.0 deg), bit10=1 (elapsed = 600 s)
+        val p2 = byteArrayOf(
+            0x09, 0x04,
+            0x4B, 0x00,
+            0x28, 0x00,
+            0x58, 0x02
+        )
+        val s1 = FtmsTreadmillParser.parse(p1)!!
+        val s2 = FtmsTreadmillParser.parse(p2)!!
+        assertNull(s2.speedKmh)
+
+        val merged = s1.mergeWith(s2)
+        assertEquals(6.00, merged.speedKmh!!, 0.001)
+        assertEquals(1200, merged.totalDistanceMeters)
+        assertEquals(7.5, merged.inclinationPct!!, 0.01)
+        assertEquals(4.0, merged.rampAngleDeg!!, 0.01)
+        assertEquals(600, merged.elapsedTimeSec)
+    }
+
+    @Test fun `recommendNext zwraca null zamiast wyjatku przy nierealnej dolnej granicy strefy 2 (E3)`() {
+        val log = listOf(TreadmillSessionLog("2026-12-11", speedKmh = 5.5, inclinePct = 6.0, avgBpm = 140))
+        assertNull(TreadmillAcsm.recommendNext(log, zone2Target = 11..130, restingBpm = 64))
+        assertNull(TreadmillAcsm.recommendNext(log, zone2Target = 40..45, restingBpm = 64))
+        assertNull(TreadmillAcsm.recommendNext(log, zone2Target = 140..130, restingBpm = 64))
+    }
 }

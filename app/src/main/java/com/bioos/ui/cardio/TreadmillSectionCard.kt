@@ -15,25 +15,30 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.bioos.domain.cardio.TreadmillAcsm
+import com.bioos.domain.cardio.TreadmillGait
 import com.bioos.domain.cardio.TreadmillSessionLog
 import com.bioos.sensors.FtmsUiState
 import com.bioos.ui.newui.BioButton
 import com.bioos.ui.newui.BioButtonKind
 import com.bioos.ui.newui.BioCard
+import com.bioos.ui.newui.BioChip
+import com.bioos.ui.newui.BioChipRow
 import com.bioos.ui.newui.BioSectionLabel
 import com.bioos.ui.newui.BioTokens
+import com.bioos.ui.newui.BioTone
 import java.util.Locale
 
 /**
  * Panel bieżni na ekranie Cardio (Etap 4):
- * - skanowanie i podgląd Bluetooth FTMS (0x1826 / 0x2ACD) obok tętna z pasa Polar H9,
- * - kalkulator kosztu tlenowego ACSM (chód / bieg: prędkość + nachylenie → VO₂, METs, VO₂/uderzenie),
- * - zapis sesji bieżni i autopilot prędkości/nachylenia na kolejną sesję Strefy 2.
+ * - skanowanie i wybór bieżni Bluetooth FTMS (0x1826 / 0x2ACD) obok tętna z pasa Polar H9,
+ * - kalkulator kosztu tlenowego ACSM (auto / chód / bieg: prędkość + nachylenie → VO₂, METs, VO₂/skurcz),
+ * - zapis i usuwanie sesji bieżni oraz autopilot prędkości/nachylenia na kolejną sesję Strefy 2.
  */
 @Composable
 fun TreadmillSectionCard(
@@ -46,15 +51,19 @@ fun TreadmillSectionCard(
     todayKey: String,
     onToggleFtmsScan: () -> Unit,
     onSaveLog: (TreadmillSessionLog) -> Unit,
+    onConnectFtmsDevice: ((String) -> Unit)? = null,
+    onDeleteLog: ((Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val pl = remember { Locale.forLanguageTag("pl-PL") }
     var expanded by rememberSaveable { mutableStateOf(false) }
-    var speedText by rememberSaveable { mutableStateOf(recentLogs.firstOrNull()?.let { String.format(Locale.US, "%.1f", it.speedKmh) } ?: "5.5") }
-    var inclineText by rememberSaveable { mutableStateOf(recentLogs.firstOrNull()?.let { String.format(Locale.US, "%.1f", it.inclinePct) } ?: "6.0") }
+    var speedText by rememberSaveable { mutableStateOf(recentLogs.firstOrNull()?.let { String.format(pl, "%.1f", it.speedKmh) } ?: "5,5") }
+    var inclineText by rememberSaveable { mutableStateOf(recentLogs.firstOrNull()?.let { String.format(pl, "%.1f", it.inclinePct) } ?: "6,0") }
     var bpmText by rememberSaveable { mutableStateOf(liveBpm?.toString() ?: recentLogs.firstOrNull()?.avgBpm?.toString().orEmpty()) }
+    var gaitName by rememberSaveable { mutableStateOf(TreadmillGait.AUTO.name) }
     var savedMsg by remember { mutableStateOf<String?>(null) }
 
+    val gait = remember(gaitName) { runCatching { TreadmillGait.valueOf(gaitName) }.getOrDefault(TreadmillGait.AUTO) }
     val recommendation = remember(recentLogs, zone2Target, restingBpm) {
         TreadmillAcsm.recommendNext(recentLogs, zone2Target, restingBpm)
     }
@@ -90,10 +99,25 @@ fun TreadmillSectionCard(
             color = if (ftmsState.connected) BioTokens.Accent else BioTokens.TextSecondary,
             modifier = Modifier.padding(top = 6.dp).testTag("ftms_status")
         )
+
+        // Lista wykrytych bieżni FTMS — świadomy wybór urządzenia na siłowni (E2)
+        if (!ftmsState.connected && ftmsState.discovered.isNotEmpty() && onConnectFtmsDevice != null) {
+            Column(Modifier.fillMaxWidth().padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ftmsState.discovered.forEach { dev ->
+                    BioButton(
+                        text = "Połącz: ${dev.name} (${dev.rssi} dBm)",
+                        onClick = { onConnectFtmsDevice(dev.address) },
+                        modifier = Modifier.fillMaxWidth().testTag("ftms_pick_${dev.address}"),
+                        kind = BioButtonKind.OUTLINED
+                    )
+                }
+            }
+        }
+
         ftmsState.latest?.let { s ->
             val liveSpeed = s.speedKmh
             val liveInc = s.inclinationPct ?: 0.0
-            val liveAcsm = liveSpeed?.let { TreadmillAcsm.compute(it, liveInc, weightKg.toDouble(), liveBpm) }
+            val liveAcsm = liveSpeed?.let { TreadmillAcsm.compute(it, liveInc, weightKg.toDouble(), liveBpm, gait) }
             val parts = buildList {
                 liveSpeed?.let { add("${String.format(pl, "%.1f", it)} km/h") }
                 s.inclinationPct?.let { add("nachylenie ${String.format(pl, "%.1f", it)}%") }
@@ -113,7 +137,12 @@ fun TreadmillSectionCard(
 
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BioButton(
-                text = if (ftmsState.active) "Rozłącz FTMS" else "Skanuj bieżnię FTMS",
+                text = when {
+                    ftmsState.connected -> "Rozłącz FTMS"
+                    ftmsState.scanning -> "Zatrzymaj skan"
+                    ftmsState.active -> "Wyczyść FTMS"
+                    else -> "Skanuj bieżnię FTMS"
+                },
                 onClick = onToggleFtmsScan,
                 modifier = Modifier.weight(1f).testTag("ftms_toggle"),
                 kind = if (ftmsState.active) BioButtonKind.OUTLINED else BioButtonKind.GHOST
@@ -128,6 +157,20 @@ fun TreadmillSectionCard(
 
         if (expanded) {
             Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                BioChipRow(Modifier.testTag("treadmill_gait_chips")) {
+                    listOf(
+                        TreadmillGait.AUTO to "Auto",
+                        TreadmillGait.WALK to "Chód",
+                        TreadmillGait.RUN to "Bieg"
+                    ).forEach { (g, label) ->
+                        BioChip(
+                            text = label,
+                            onClick = { gaitName = g.name },
+                            tone = if (gait == g) BioTone.OK else BioTone.NEUTRAL,
+                            modifier = Modifier.testTag("treadmill_gait_${g.name}")
+                        )
+                    }
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = speedText,
@@ -155,12 +198,13 @@ fun TreadmillSectionCard(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth().testTag("treadmill_bpm_input")
                 )
+
                 val parsedSpeed = speedText.trim().replace(',', '.').toDoubleOrNull()
                 val parsedIncline = inclineText.trim().replace(',', '.').toDoubleOrNull() ?: 0.0
                 val parsedBpm = bpmText.trim().toIntOrNull() ?: liveBpm
 
-                if (parsedSpeed != null && parsedSpeed > 0.5) {
-                    val acsm = TreadmillAcsm.compute(parsedSpeed, parsedIncline, weightKg.toDouble(), parsedBpm)
+                if (parsedSpeed != null && parsedSpeed in 0.5..25.0 && parsedIncline in 0.0..30.0) {
+                    val acsm = TreadmillAcsm.compute(parsedSpeed, parsedIncline, weightKg.toDouble(), parsedBpm, gait)
                     val modeText = if (acsm.usedRunningFormula) "bieg" else "chód"
                     val perBeatText = acsm.vo2PerBeat?.let { " · ${String.format(pl, "%.3f", it)} ml O₂/skurcz" }.orEmpty()
                     Text(
@@ -170,16 +214,17 @@ fun TreadmillSectionCard(
                         modifier = Modifier.testTag("treadmill_acsm_preview")
                     )
                 }
+
                 BioButton(
                     text = "Zapisz sesję bieżni do autopilota",
                     onClick = {
                         val sp = parsedSpeed
                         val hr = parsedBpm
-                        if (sp != null && sp > 0.5 && hr != null && hr in 50..220) {
-                            onSaveLog(TreadmillSessionLog(todayKey, sp, parsedIncline.coerceAtLeast(0.0), hr))
+                        if (sp != null && sp in 0.5..25.0 && parsedIncline in 0.0..30.0 && hr != null && hr in 50..220) {
+                            onSaveLog(TreadmillSessionLog(todayKey, sp, parsedIncline, hr))
                             savedMsg = "Zapisano sesję (${String.format(pl, "%.1f", sp)} km/h, ${String.format(pl, "%.1f", parsedIncline)}%, $hr bpm) ✓"
                         } else {
-                            savedMsg = "Podaj poprawną prędkość (> 0,5 km/h) oraz średnie tętno (50–220 bpm)."
+                            savedMsg = "Podaj prędkość (0,5–25 km/h), nachylenie (0–30%) oraz śr. tętno (50–220 bpm)."
                         }
                     },
                     modifier = Modifier.fillMaxWidth().testTag("treadmill_save"),
@@ -187,6 +232,36 @@ fun TreadmillSectionCard(
                 )
                 savedMsg?.let { msg ->
                     Text(msg, style = MaterialTheme.typography.bodySmall, color = if (msg.endsWith("✓")) BioTokens.Accent else BioTokens.Warn)
+                }
+
+                if (recentLogs.isNotEmpty() && onDeleteLog != null) {
+                    Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            "Ostatnie zapisane sesje bieżni:",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = BioTokens.TextSecondary
+                        )
+                        recentLogs.take(5).forEachIndexed { idx, log ->
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    "${log.dayKey} · ${String.format(pl, "%.1f", log.speedKmh)} km/h · ${String.format(pl, "%.1f", log.inclinePct)}% · ${log.avgBpm} bpm",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = BioTokens.Text,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                BioChip(
+                                    text = "Usuń",
+                                    onClick = { onDeleteLog(idx) },
+                                    tone = BioTone.WARN,
+                                    modifier = Modifier.testTag("treadmill_delete_$idx")
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
