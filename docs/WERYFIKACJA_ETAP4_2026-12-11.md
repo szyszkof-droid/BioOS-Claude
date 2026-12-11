@@ -418,3 +418,37 @@ Bez poprawki 4 z 6 takich przebiegów osobno padało. Sześć zielonych z rzędu
 Do zrobienia:
 1. Lead Engineer wprowadza poprawkę wyżej albo równoważną (zapis stanu po operacjach w tle na wątku głównym) i wypycha ją.
 2. Powtarzam całą bramkę na commicie z gałęzi. Przy 0 błędach scalam `work/phase4-treadmill-diet-polish` do `main` i instaluję finalny APK `gpt`.
+
+## 7. Weryfikacja `eb3af17` i scalenie do `main` **[uruchomione] [kod]**
+
+### Werdykt
+
+**Bramka jest zielona (0 błędów). `work/phase4-treadmill-diet-polish` scalone do `main` przez przewinięcie: `origin/main` przeszło z `d249b98` na `eb3af17`.**
+
+`eb3af17` zmienia te same 2 pliki co poprawka z sekcji 6 (`AppInterfaceSettings.kt`, `QualitySettings.kt`). Kod jest identyczny z proponowanym diffem, inna jest tylko treść jednego komentarza.
+
+### Bramka
+
+Kolejno, po `./gradlew --stop` (czysta kopia gałęzi na `eb3af17`):
+
+| Komenda | Wynik |
+|---|---|
+| `./gradlew :app:testDebugUnitTest --tests "com.bioos.ui.SettingsNavigationTest" --rerun-tasks` | BUILD SUCCESSFUL (2 min 8 s): **9 / 9 / 0 / 0** |
+| `./gradlew :app:testDebugUnitTest --rerun-tasks` | BUILD SUCCESSFUL (2 min 54 s): **2699 / 2681 / 0 / 18** |
+| `./gradlew :app:testGptUnitTest --tests "com.bioos.data.products.GptCatalogTest" --rerun-tasks` | BUILD SUCCESSFUL (1 min 8 s): **1 / 1 / 0** |
+| `./gradlew :app:assembleGpt` | BUILD SUCCESSFUL (29 s), APK 11.12 23:19:25 |
+
+Pierwszy krok uruchamia `SettingsNavigationTest` osobno zaraz po zatrzymaniu Gradle. Bez poprawki ten wariant padał w 4 z 6 przebiegów. Z poprawką przeszedł tu oraz wcześniej 6 razy na kopii (sekcja 6).
+
+### Telefon **[vivo]**
+
+APK z `eb3af17` zainstalowany 11.12 o 23:45:30. Najpierw trzeba było ponownie zatwierdzić debugowanie USB na telefonie. Okno vivo „Continue installing” potwierdziłem, bo instalacja była w poleceniu.
+
+| Co | Wynik |
+|---|---|
+| Ustawienia → Interfejs i aplikacja | „5.0.0-BIOGem-PRO-GPT”, „Data kompilacji: 2026-12-11 23:18”, „Rewizja kodu: eb3af17”, „Schemat bazy: v37” |
+| Źródła i licencje → Krój pisma Inter | Okno od razu pokazuje treść licencji („Copyright 2020 The Inter Project Authors … SIL Open Font License, Version 1.1”), bez wiszącego „Wczytywanie…”; „Zamknij” działa |
+
+**NIE sprawdzono na telefonie:**
+- usuwania dziennika poprawek po zmianie z `eb3af17` (nie usuwałem dziennika na telefonie);
+- rzeczy wymienionych jako niesprawdzone w sekcji 5 (wybór bieżni FTMS z listy, łączenie podzielonych pakietów, wyjątek E3, próg porady „utrzymaj”).
