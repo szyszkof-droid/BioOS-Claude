@@ -147,13 +147,15 @@ internal fun AppInterfaceSettings(
     }
     selected?.let { notice ->
         val body by produceState<String?>(null, notice) {
-            value = withContext(Dispatchers.IO) {
+            val text = withContext(Dispatchers.IO) {
                 try {
                     context.assets.open(notice.asset).bufferedReader(Charsets.UTF_8).use { it.readText() }
                 } catch (_: IOException) {
                     "! Nie udało się odczytać dokumentu."
                 }
             }
+            // Zapis stanu na wątku głównym: w testach (UnconfinedTestDispatcher) kontynuacja po IO wraca na wątku roboczym i zapis bywa gubiony
+            withContext(Dispatchers.Main) { value = text }
         }
         AlertDialog(onDismissRequest = { selected = null }, title = { Text(notice.title) }, text = {
             Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {

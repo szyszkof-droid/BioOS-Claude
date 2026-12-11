@@ -26,7 +26,9 @@ import androidx.compose.ui.unit.dp
 import com.bioos.BioOsApp
 import com.bioos.domain.quality.DefaultSuggestion
 import com.bioos.domain.quality.QualityStats
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /** Tekst odsetka pewnych zmienionych przez użytkownika (null = brak danych, nigdy „0%”). */
@@ -41,7 +43,7 @@ fun QualitySettings(onCleared: () -> Unit = {}) {
     var stats by remember { mutableStateOf<Result<QualityStats>?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    fun reload() { scope.launch { stats = runCatching { app.correctionLog.stats() } } }
+    fun reload() { scope.launch { val r = runCatching { app.correctionLog.stats() }; withContext(Dispatchers.Main) { stats = r } } }
     LaunchedEffect(Unit) { reload() }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -77,7 +79,7 @@ fun QualitySettings(onCleared: () -> Unit = {}) {
     if (confirmDelete) AlertDialog(
         onDismissRequest = { confirmDelete = false }, title = { Text("Usunąć dziennik poprawek?") },
         text = { Text("Zostaną usunięte wszystkie zdarzenia i liczniki. Zapamiętane domyślne wybory zostają. Tej operacji nie można cofnąć.") },
-        confirmButton = { TextButton(onClick = { confirmDelete = false; scope.launch { app.correctionLog.clearAll(); message = "Dziennik usunięty."; onCleared(); reload() } }) { Text("Usuń dziennik") } },
+        confirmButton = { TextButton(onClick = { confirmDelete = false; scope.launch { app.correctionLog.clearAll(); withContext(Dispatchers.Main) { message = "Dziennik usunięty."; onCleared(); reload() } } }) { Text("Usuń dziennik") } },
         dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Anuluj") }}
     )
 }
@@ -91,7 +93,8 @@ fun DefaultSuggestionsSettings(revision: Int = 0, redesigned: Boolean = false, o
     var result by remember(revision, refresh) { mutableStateOf<Result<List<DefaultSuggestion>>?>(null) }
     var pending by remember { mutableStateOf<DefaultSuggestion?>(null) }
     LaunchedEffect(revision, refresh) {
-        result = runCatching { app.correctionLog.suggestions(app.choiceMemory.all().map { it.phraseKey }.toSet()) }
+        val r = runCatching { app.correctionLog.suggestions(app.choiceMemory.all().map { it.phraseKey }.toSet()) }
+        withContext(Dispatchers.Main) { result = r } // zapis na wątku głównym (patrz AppInterfaceSettings)
     }
     fun accept(s: DefaultSuggestion) {
         if (app.choiceMemory.remember(s.phrase, s.productRef, s.productName, explicit = true)) {
