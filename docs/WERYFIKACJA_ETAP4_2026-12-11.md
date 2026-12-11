@@ -238,3 +238,91 @@ Otwarte z poprzednich etapów, bez zmian:
 - test na prawdziwym zdjęciu z Twoim kluczem (tylko za zgodą);
 - K3 z Etapu 3 („+” zapisuje produkt w „Moich produktach”);
 - porządek końców linii (`.gitattributes`).
+
+## 5. Weryfikacja poprawek `3c000b6` (K1, E1–E6) **[uruchomione] [kod] [vivo]**
+
+### Werdykt
+
+**Bramka jest znowu czerwona: `testDebugUnitTest` 2699 / 2679 / 2 / 18.** Nie scaliłem gałęzi do `main`.
+
+1. **E3 nie jest poprawione, tylko dostało test.** Nowy test `recommendNext zwraca null zamiast wyjatku przy nierealnej dolnej granicy strefy 2 (E3)` pada na `IllegalArgumentException: Cannot coerce value to an empty range: maximum -4 is less than minimum 35` (`TreadmillAcsm.kt:100`). Plik `TreadmillAcsm.kt` w tym commicie się nie zmienił.
+2. **`SettingsNavigationTest` › `preferencjeProduktowOdswiezajaPropozycjeIZapamietujaDecyzjeOnline` przekroczył czas oczekiwania** (`ComposeTimeoutException … 10000 ms`, `SettingsNavigationTest.kt:385`). `3c000b6` nie zmienia ustawień. Test okazał się niestabilny niezależnie od Etapu 4 (szczegóły niżej).
+
+Pozostałe poprawki są dobre w kodzie. Na telefonie działa wszystko, co było do sprawdzenia: E4, E5, E2 oraz przełącznik Auto/Chód/Bieg i przecinki.
+
+**Z jednolinijkowym zabezpieczeniem E3 pełna bramka jest zielona: 2699 / 2681 / 0 / 18** (kopia robocza, nic nie wypchnięte).
+
+### Bramka
+
+Kolejno, po `./gradlew --stop`:
+
+| Komenda | Wynik |
+|---|---|
+| `./gradlew :app:testDebugUnitTest --rerun-tasks` | **BUILD FAILED** (3 min 27 s): **2699 / 2679 / 2 / 18** |
+| `./gradlew :app:testGptUnitTest --tests "com.bioos.data.products.GptCatalogTest" --rerun-tasks` | BUILD SUCCESSFUL: **1 / 1 / 0** |
+| `./gradlew :app:assembleGpt` | BUILD SUCCESSFUL (APK 11.12 16:27:31) |
+| kopia `3c000b6` + zabezpieczenie E3 (2 linie w `TreadmillAcsm.kt`), `testDebugUnitTest --rerun-tasks` | BUILD SUCCESSFUL: **2699 / 2681 / 0 / 18** |
+| `3c000b6`, sam `SettingsNavigationTest` (2 przebiegi) | 9 / 8 / 1 w obu, ale za każdym razem inny test: `preferencjeProduktow…` (`:385`), potem `interfejsPokazujeWersjeILicencje…` (`:416`) |
+| `d249b98` (dzisiejszy `main`), sam `SettingsNavigationTest` (2 przebiegi) | 9 / 8 / 1 w obu: `interfejsPokazujeWersjeILicencje…` (`:416`) |
+
+Przybyły 3 testy: E1 i E3 w `TreadmillAcsmAndFtmsTest`, E4 w `PolishProductDisplayTest`.
+
+Proponowana poprawka E3 (sprawdzona na kopii, daje zieloną bramkę):
+
+```diff
+     ): TreadmillTarget? {
++        // nierealna strefa 2 (literówka w ustawieniach, odwrócony zakres): brak rekomendacji zamiast wyjątku w coerceIn
++        if (zone2Target.first < 50 || zone2Target.last <= zone2Target.first) return null
+         val valid = recentLogs.filter { it.speedKmh > 0.5 && it.avgBpm in 50..220 }
+```
+
+Plik z poprawką: `phase4_e3_fix.diff` (kopia w folderze roboczym).
+
+**`SettingsNavigationTest`:** ten test jest niestabilny już na `main` (`d249b98`). Uruchomiony osobno padł we wszystkich 4 przebiegach (2 na `d249b98`, 2 na `3c000b6`), zawsze na przekroczeniu 10 s w `waitUntil`, za każdym razem na jednym z dwóch testów. W pełnych przebiegach zwykle przechodzi: zielony w pełnych bramkach `d249b98`, `a5b90b9` (dwa przebiegi z poprawką K1) i `3c000b6` z poprawką E3; padł tylko w pełnej bramce `3c000b6`. To nie jest regresja Etapu 4, ale przez niego wynik bramki zależy od przypadku. Propozycja: osobny commit stabilizujący, np. dłuższy limit w `waitFor` albo `rule.waitForIdle()` przed `waitUntil`, żeby bramka była powtarzalna.
+
+### Poprawki w kodzie **[kod]**
+
+| Uwaga | Stan | Co zrobiono |
+|---|---|---|
+| K1 | OK | `masłem`/`Masłem` w `allowedWords` (`SexTest.kt:149`), dokładnie jak w propozycji |
+| E1 | OK | `FtmsTreadmillSample.mergeWith` łączy pola (`nowe ?: stare`); skaner łączy każdy pakiet z poprzednim stanem; test na parze pakietów (prędkość z pierwszego, nachylenie i czas z drugiego) |
+| E2 | OK | Skan zbiera listę bieżni posortowaną po sile sygnału; połączenie dopiero po kliknięciu „Połącz: nazwa (RSSI dBm)”; limit 30 s (`Handler.postDelayed`, kasowany przy każdym zatrzymaniu) z komunikatem „nie znaleziono” albo „wybierz bieżnię z listy” |
+| E3 | **NIE** | Jest tylko test; `recommendNext` bez zmian, test pada |
+| E4 | OK | `UsdaSourceInfo.description` najpierw sprawdza, czy `name` to angielski opis z `UsdaNameMap`; reguła zapasowa pomija polskie nazwy z `UsdaNameMap`; test na „Bananas, raw” |
+| E5 | OK | Ponowne kliknięcie zaznaczonej sytości czyści dzisiejszy wpis; w rozwiniętym kalkulatorze lista 5 ostatnich sesji z „Usuń” |
+| E6 | OK | Białko raz na karcie trybu prostego; próg porady „utrzymaj” w masie podniesiony do +0,25%/tydz. (zgodny z nagłówkiem); przecinki w polach; walidacja prędkości 0,5–25 km/h i nachylenia 0–30%; przełącznik Auto/Chód/Bieg (dla podglądu i odczytu na żywo); literówka w KDoc poprawiona |
+
+Uwagi drobne (nie blokują):
+- Czyszczenie sytości działa tylko dla dzisiejszego dnia. Wpisu z poprzedniego dnia nie da się już wyczyścić. Ostatni wpis testowy był z dzisiaj, więc tu nie przeszkadzało.
+- Wybór chód/bieg nie trafia do zapisanej sesji ani do autopilota (`recommendNext` dalej sam rozpoznaje chód lub bieg po prędkości).
+- Lista sesji pokazuje 5 z maks. 10 zapisanych. Starsze da się usunąć dopiero po usunięciu nowszych.
+
+### Telefon **[vivo]**
+
+APK z `3c000b6` zainstalowany 11.12 o 16:28:28 (vivo „Continue installing” potwierdzone, bo instalacja była w poleceniu).
+
+| Co | Wynik |
+|---|---|
+| E5, Dieta: sytość | Przed: „Sytość dziś: 3/5 (W sam raz · kliknij ponownie, aby wyczyścić)” (wpis testowy z 11.12). Po kliknięciu 3: „Sytość dziś (1 = głodny, 5 = przejedzony):”, żaden przycisk nie zaznaczony; zostaje tak po wyjściu z Diety i powrocie. |
+| E6, tryb prosty | Białko jeden raz („Optymalny przedział białka dla 80,0 kg: 128–160 g/dzień (1,6–2,0 g/kg).”). Powrót do trybu dokładnego. |
+| E4, Produkty i dania | „Banan, surowy” → „Źródło: USDA FoodData Central, SR Legacy (wydanie kwiecień 2018) • pozycja źródłowa: „Bananas, raw” • wartości na 100 g z tej pozycji”. |
+| E2, Skanuj bieżnię FTMS | „Szukam bieżni Bluetooth FTMS (0x1826, maks. 30 s)…”, przycisk „Zatrzymaj skan”. Po ok. 30 s samo: „Nie znaleziono bieżni FTMS w pobliżu (limit 30 s).”, przycisk wraca do „Skanuj bieżnię FTMS”. Mój pomiar: zmiana widoczna w odczycie po 35 s, przy odczytach ekranu co kilka sekund. |
+| E2/E6, kalkulator | Przełącznik „Auto / Chód / Bieg”, pola „5,5” i „6,0” z przecinkiem. 5,5 km/h i 6%: „Bieg” daje „ACSM (bieg): 26,8 ml/kg/min (7,7 MET) · 0,185 ml O₂/skurcz” (ręcznie 18,33 + 4,95 + 3,5 = 26,78; 26,78 / 145 = 0,185). „Chód” i „Auto” dają 22,6 (6,5 MET). |
+| E5, Cardio: lista sesji | „Ostatnie zapisane sesje bieżni: 2026-12-11 · 5,5 km/h · 6,0% · 145 bpm” z „Usuń”. Po „Usuń” lista znika, a karta wraca do „Połącz bieżnię Bluetooth (FTMS) albo zapisz 1 sesję poniżej…” (bez rekomendacji); zostaje tak po wyjściu z Cardio i powrocie. |
+
+**Dane testowe z 11.12 są usunięte:** sytość 3/5 i sesja bieżni 5,5 km/h, 6%, 145 bpm. Tryb diety: dokładny.
+
+**NIE sprawdzono na telefonie:**
+- lista znalezionych bieżni i połączenie z wybraną (E2): w pobliżu nie ma bieżni FTMS;
+- łączenie podzielonych pakietów (E1): sprawdzone tylko testem;
+- wyjątek przy strefie 2 poniżej 50 bpm (E3): nie zmieniałem ustawień stref; błąd potwierdza test JVM;
+- próg porady „utrzymaj” w trybie prostym (E6): na telefonie jest za mało ważeń na trend.
+
+### Decyzja
+
+**`3c000b6` nie przechodzi bramki, więc nie scalam do `main`.**
+
+Do zrobienia:
+1. **E3:** dodać zabezpieczenie w `TreadmillAcsm.recommendNext` (diff wyżej) i wypchnąć.
+2. **`SettingsNavigationTest`:** ustabilizować osobnym commitem (problem jest już na `main`). Scalenie dopiero po pełnym zielonym przebiegu `--rerun-tasks` na commicie z gałęzi.
+3. Po zielonej bramce na commicie z gałęzi scalić `work/phase4-treadmill-diet-polish` do `main`.
