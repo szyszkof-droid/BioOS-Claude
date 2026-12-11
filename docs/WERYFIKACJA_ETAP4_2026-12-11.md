@@ -326,3 +326,95 @@ Do zrobienia:
 1. **E3:** dodać zabezpieczenie w `TreadmillAcsm.recommendNext` (diff wyżej) i wypchnąć.
 2. **`SettingsNavigationTest`:** ustabilizować osobnym commitem (problem jest już na `main`). Scalenie dopiero po pełnym zielonym przebiegu `--rerun-tasks` na commicie z gałęzi.
 3. Po zielonej bramce na commicie z gałęzi scalić `work/phase4-treadmill-diet-polish` do `main`.
+
+## 6. Weryfikacja `717a9b0` (E3) i `00bc0c0` (stabilizacja `SettingsNavigationTest`) **[uruchomione] [kod]**
+
+### Werdykt
+
+**Bramka jest czerwona już na pierwszym kroku.** `SettingsNavigationTest` uruchomiony osobno: **9 / 7 / 2 / 0**. Nie scaliłem gałęzi do `main` i nie instalowałem APK. `main` zostaje na `d249b98`.
+
+- **E3 jest poprawione.** Pełny zestaw testów jest zielony: 2699 / 2681 / 0 / 18. `GptCatalogTest` i `assembleGpt` też przechodzą.
+- **Dłuższe limity czasu z `00bc0c0` nie stabilizują testu.** Przyczyną nie jest wolna maszyna. Wynik odczytu zapisany w tle z wątku IO czasem nie dociera do ekranu. Opis i poprawka sprawdzona na kopii są niżej.
+
+### Bramka
+
+Kolejno, po `./gradlew --stop` (kopia gałęzi na `00bc0c0`):
+
+| Komenda | Wynik |
+|---|---|
+| `./gradlew :app:testDebugUnitTest --tests "com.bioos.ui.SettingsNavigationTest" --rerun-tasks` | **BUILD FAILED (3 min): 9 / 7 / 2 / 0.** Pady: `interfejsPokazujeWersjeILicencje…` (`:419`) i `preferencjeProduktow…` (`:387`), oba `ComposeTimeoutException` po pełnych 25 000 ms |
+| `./gradlew :app:testDebugUnitTest --rerun-tasks` | BUILD SUCCESSFUL (2 min 49 s): **2699 / 2681 / 0 / 18**. `SettingsNavigationTest` przechodzi 9/9 w 12 s |
+| `./gradlew :app:testGptUnitTest --tests "com.bioos.data.products.GptCatalogTest" --rerun-tasks` | BUILD SUCCESSFUL: **1 / 1 / 0** |
+| `./gradlew :app:assembleGpt` | BUILD SUCCESSFUL (APK 11.12 22:25:44) |
+
+### E3 **[kod]**
+
+`recommendNext` zwraca `null`, gdy `zone2Target.first < 60`, gdy `last <= first` albo gdy `last > 230`. Dodatkowo `coerceIn(35, maxOf(35, first - 15))`: przy tej osłonie jest to nadmiarowe, ale nieszkodliwe. Próg 60 bpm jest ostrzejszy niż moja propozycja (50), ale realna strefa 2 zawsze go przekracza. Przy `null` miejsca wywołania (`CardioGpsModule` ×2, `TreadmillSectionCard`) po prostu nie pokazują rekomendacji. Test E3 z `3c000b6` przechodzi.
+
+### `SettingsNavigationTest`: przyczyna **[uruchomione]**
+
+**Kiedy pada:**
+- `00bc0c0` wydłuża limit z 10 do 25 s i dodaje `waitForIdle()`. To nie pomaga: przy porażce test czeka pełne 25 s, a w udanym przebiegu ten sam warunek spełnia się po 1–2 ms. Nic tu nie jest wolne, test po prostu stoi.
+- Osobno, zaraz po `./gradlew --stop`, test padł w **4 z 6** przebiegów. Przy rozgrzanym Gradle przeszedł 2 z 2, a w pełnym zestawie przechodzi.
+
+**Co pokazała diagnostyka** (tymczasowe logi tylko w kopii roboczej):
+- Okno „Krój pisma Inter” jest otwarte, ale tekst stoi na „Wczytywanie…”.
+- Logi z `produceState` pokazują, że plik został odczytany (4470 znaków) i `value` zostało ustawione. Stało się to jednak na wątku `DefaultDispatcher-worker-N`, a nie na głównym.
+- `compose-ui-test` 1.7.6 uruchamia efekty na `UnconfinedTestDispatcher`. Po `withContext(Dispatchers.IO)` nie wraca on na wątek główny, więc stan Compose jest zapisywany z wątku IO.
+- W przebiegach, które padają, ten zapis nigdy nie trafia na ekran. Nie pomaga `waitForIdle()`, opróżnienie głównej pętli, `mainClock.advanceTimeByFrame()` / `advanceTimeBy(1000)` ani `Snapshot.sendApplyNotifications()`. Żaden wątek IO nie pracuje i nie ma połkniętego wyjątku.
+- Ten sam wzorzec występuje w „Produkty i preferencje” (`QualitySettings.kt`). Po `clearAll()` i `suggestions()`, które są funkcjami zawieszającymi, `message`, `onCleared()` i `result` są ustawiane na wątku, na którym wróciła kontynuacja.
+- Na telefonie efekty Compose działają na wątku głównym, więc ten problem dotyczy środowiska testowego, a nie użytkownika. To wniosek z działania dyspozytorów; na telefonie tego nie sprawdzałem.
+
+**Odrzucona poprawka:** `createAndroidComposeRule<ComponentActivity>(effectContext = StandardTestDispatcher())`. Daje **9 / 0 / 9**: wszystkie testy padają na „Cannot access database on the main thread”, bo zapytania Room uruchamiają się wtedy na wątku głównym.
+
+### Proponowana poprawka (2 pliki, bez zmian w testach)
+
+Wynik operacji w tle jest przypisywany do stanu na wątku głównym. Na telefonie nic się nie zmienia, bo efekty i tak działają na wątku głównym. W teście zapis przechodzi przez główną pętlę Robolectric.
+
+```diff
+--- a/app/src/main/java/com/bioos/ui/newui/AppInterfaceSettings.kt
+         val body by produceState<String?>(null, notice) {
+-            value = withContext(Dispatchers.IO) {
++            val text = withContext(Dispatchers.IO) {
+                 try {
+                     context.assets.open(notice.asset).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                 } catch (_: IOException) {
+                     "! Nie udało się odczytać dokumentu."
+                 }
+             }
++            // zapis stanu na wątku głównym: w testach (UnconfinedTestDispatcher) kontynuacja wraca na wątku IO i zapis bywa gubiony
++            withContext(Dispatchers.Main) { value = text }
+         }
+--- a/app/src/main/java/com/bioos/ui/quality/QualitySettings.kt
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.withContext
+-    fun reload() { scope.launch { stats = runCatching { app.correctionLog.stats() } } }
++    fun reload() { scope.launch { val r = runCatching { app.correctionLog.stats() }; withContext(Dispatchers.Main) { stats = r } } }
+-  … scope.launch { app.correctionLog.clearAll(); message = "Dziennik usunięty."; onCleared(); reload() } …
++  … scope.launch { app.correctionLog.clearAll(); withContext(Dispatchers.Main) { message = "Dziennik usunięty."; onCleared(); reload() } } …
+-        result = runCatching { app.correctionLog.suggestions(app.choiceMemory.all().map { it.phraseKey }.toSet()) }
++        val r = runCatching { app.correctionLog.suggestions(app.choiceMemory.all().map { it.phraseKey }.toSet()) }
++        withContext(Dispatchers.Main) { result = r } // zapis na wątku głównym (patrz AppInterfaceSettings)
+```
+
+Pełny plik: `phase4_settings_flaky_fix.diff` (kopia w folderze roboczym).
+
+**Sprawdzenie na kopii `00bc0c0` z tą poprawką:**
+
+| Przebieg | Wynik |
+|---|---|
+| z logami, osobno, 4 × po `--stop` z `--rerun-tasks` | 4 × **9 / 9 / 0**. Odczyt na `DefaultDispatcher-worker`, przypisanie na „SDK 35 Main Thread”; licencja widoczna po 1–2 ms |
+| czysta wersja (diff wyżej), osobno, 2 × po `--stop` z `--rerun-tasks` | 2 × BUILD SUCCESSFUL: **9 / 9 / 0** (2 min, 2 min 4 s) |
+| czysta wersja, pełny `testDebugUnitTest --rerun-tasks` | BUILD SUCCESSFUL (3 min 37 s): **2699 / 2681 / 0 / 18** |
+
+Bez poprawki 4 z 6 takich przebiegów osobno padało. Sześć zielonych z rzędu przy tej częstości porażek to mocny sygnał, ale nie dowód.
+
+**NIE sprawdzono na telefonie:** okna licencji i usuwania dziennika poprawek po tej zmianie (zmiana nie dotyczy działania na telefonie; APK `00bc0c0` nie był instalowany).
+
+### Decyzja
+
+**`00bc0c0` nie przechodzi pierwszego kroku bramki, więc nie scalam do `main` i nie instaluję APK.**
+
+Do zrobienia:
+1. Lead Engineer wprowadza poprawkę wyżej albo równoważną (zapis stanu po operacjach w tle na wątku głównym) i wypycha ją.
+2. Powtarzam całą bramkę na commicie z gałęzi. Przy 0 błędach scalam `work/phase4-treadmill-diet-polish` do `main` i instaluję finalny APK `gpt`.
