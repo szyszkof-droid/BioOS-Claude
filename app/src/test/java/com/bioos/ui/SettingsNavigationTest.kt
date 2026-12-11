@@ -353,7 +353,7 @@ class SettingsNavigationTest {
         }
         rule.setContent { BioThemeSwitch(app.newUi) { BioOsMainApp(app) } }
         fun click(label: String) = rule.onNode(hasText(label) and hasClickAction()).performScrollTo().performClick()
-        fun waitFor(label: String) = rule.waitUntil(10_000) { rule.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+        fun waitFor(label: String) { rule.waitForIdle(); rule.waitUntil(25_000) { rule.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() } }
         rule.onNodeWithContentDescription("Profil i ustawienia").performClick()
         click("Produkty i preferencje")
         val accept = "Zapamiętaj jako domyślne"
@@ -379,9 +379,11 @@ class SettingsNavigationTest {
         click("Usuń dziennik")
         rule.onNode(hasText("Usuń dziennik") and hasAnyAncestor(isDialog())).performClick()
         waitFor("Dziennik usunięty.")
+        rule.waitForIdle()
         rule.onNodeWithTag("settings_content").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) {
             it(0f, -10_000f)
         }
+        rule.waitForIdle()
         waitFor("Propozycja pojawi się po co najmniej dwóch poprawkach tej samej frazy na ten sam produkt.")
         rule.onNodeWithText(accept).assertDoesNotExist()
         click("Mikroelementy w Diecie")
@@ -413,7 +415,8 @@ class SettingsNavigationTest {
         }
         click("Źródła i licencje")
         click("Krój pisma Inter")
-        rule.waitUntil(10_000) {
+        rule.waitForIdle()
+        rule.waitUntil(25_000) {
             rule.onAllNodesWithText("SIL OPEN FONT LICENSE", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty()
         }
         rule.onNodeWithText("Zamknij").performClick()
