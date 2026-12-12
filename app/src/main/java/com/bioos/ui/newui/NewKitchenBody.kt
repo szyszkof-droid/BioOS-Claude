@@ -144,13 +144,7 @@ fun NewKitchenBody(
             }
         } else {
         val bodyScroll = rememberScrollState()
-        val firstConfirmKey = cards.firstOrNull()?.let { cCard ->
-            when (cCard) {
-                is ConfirmCard.Pending -> "p:${cCard.item.id}:${cCard.item.status}"
-                is ConfirmCard.PieceWeight -> "w:${cCard.q.product.id}"
-                is ConfirmCard.Skipped -> "s:${cCard.u.seq}"
-            }
-        }
+        val firstConfirmKey = cards.firstOrNull()
         val confirmBringIntoView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
         androidx.compose.runtime.LaunchedEffect(firstConfirmKey) {
             if (firstConfirmKey != null) {

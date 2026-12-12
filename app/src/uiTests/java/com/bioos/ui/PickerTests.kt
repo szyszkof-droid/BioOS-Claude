@@ -23,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -134,6 +135,7 @@ class PickerTests {
                 onQueryChange = {},
                 onPicked = {},
                 onClose = {},
+                expanded = true,
                 onQuickAdd = { p ->
                     selected.value = selected.value.filterNot { com.bioos.ui.newui.isSameBatchProduct(it, p) }
                 },
@@ -144,10 +146,11 @@ class PickerTests {
         }
         rule.runOnIdle { c.open("Szukaj produktu") }
         rule.onNodeWithText("Wybrano (5)").assertIsDisplayed()
-        rule.onNodeWithText("Chleb wiejski (Mister) ×").performClick()
+        rule.onNodeWithText("Chleb wiejski (Mister) ×").performScrollTo().performClick()
         rule.waitForIdle()
         assertEquals(4, selected.value.size)
         assert(selected.value.any { it.displayName == "Pomidor, surowy" })
+        assert(selected.value.any { it.displayName == "Ogórek ze skórką, surowy" })
         assert(selected.value.none { it.name == "Chleb wiejski" })
         rule.onNodeWithText("Wybrano (4)").assertIsDisplayed()
     }
