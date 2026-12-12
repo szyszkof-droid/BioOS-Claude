@@ -150,6 +150,43 @@ class ProductPickerControllerTest {
         val picked2 = c.pickWithoutClosing(c.state.value.hits.first { it.product.name == "Masło ekstra 82%" })!!
         assertEquals(1L, picked2.id)
         assertTrue(c.state.value.open)
+        assertTrue("zapytanie po przecinku oznacza grupy fraz", c.state.value.hits.all { it.termGroup != null })
+    }
+
+    @Test fun `searchReference zwraca surowe warzywa przed zupa o marce Pan Pomidor a pickTransient nie zapisuje do bazy`() = runBlocking {
+        val tomatoRef = ProductData(
+            id = 0L,
+            name = "Tomatoes, red, ripe, raw, year round average",
+            brand = null,
+            barcode = null,
+            aliases = listOf("pomidor", "pomidory"),
+            nutrients = Nutrients100(18.0, 0.9, 0.2, 3.9),
+            source = ProductSource.USDA,
+            confirmed = true,
+            polishLabel = "Pomidor, surowy"
+        )
+        val panPomidorSoup = community("Krupnik z ziemniakami", "Pan Pomidor", "590999")
+        val cat = object : Kit.FakeCatalog(mutableListOf()) {
+            override suspend fun searchReference(query: String, limit: Int): List<ProductData> =
+                if (query.lowercase().contains("pomidor")) listOf(tomatoRef) else emptyList()
+        }
+        cat.online = false
+        cat.communityCountValue = 1
+        cat.communityFn = { q -> if (q.lowercase().contains("pomidor")) listOf(panPomidorSoup) else emptyList() }
+
+        val c = ProductPickerController(cat, CoroutineScope(Dispatchers.Unconfined))
+        c.open("Szukaj produktu")
+        c.setQuery("pomidor")
+        c.runSearch("pomidor")
+
+        val hits = c.state.value.hits
+        assertTrue(hits.isNotEmpty())
+        assertEquals("Pomidor, surowy", hits.first().product.displayName)
+        assertEquals("baza referencyjna (USDA)", hits.first().sourceLabel)
+
+        val transient = c.pickTransient(hits.first())!!
+        assertEquals(0L, transient.id)
+        assertEquals("pickTransient nie dodaje produktu do Twoich produktów", 0, cat.all().size)
     }
 }
 

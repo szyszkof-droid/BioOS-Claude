@@ -62,7 +62,9 @@ class RoomProductCatalog(
     /** Użycie produktów (dziennik, poprawki) do kolejności opcji wyboru; null = kolejność źródła. */
     private val usage: (suspend () -> Map<Long, com.bioos.domain.products.UsageStat>)? = null,
     /** Fraza → odwołanie do produktu z „Moich domyślnych” (pamięć wyborów); null = brak. */
-    private val defaultRef: ((String) -> String?)? = null
+    private val defaultRef: ((String) -> String?)? = null,
+    /** Katalog referencyjny (USDA, Matvaretabellen, CIQUAL) do wyszukiwania świeżych/nieprzetworzonych produktów. */
+    private val referenceCatalog: (suspend () -> List<ProductData>)? = null
 ) : ProductCatalog {
     override fun defaultRefFor(phrase: String): String? = defaultRef?.invoke(phrase)
 
@@ -99,6 +101,13 @@ class RoomProductCatalog(
 
     override suspend fun searchCommunityAll(query: String, limit: Int): List<ProductData> =
         community?.let { runCatching { com.bioos.domain.products.CommunitySearch.search(it, query, limit) }.getOrDefault(emptyList()) }.orEmpty()
+
+    override suspend fun searchReference(query: String, limit: Int): List<ProductData> {
+        val loader = referenceCatalog ?: return emptyList()
+        val catalog = runCatching { loader() }.getOrDefault(emptyList())
+        if (catalog.isEmpty()) return emptyList()
+        return com.bioos.domain.products.ProductSearch.search(query, catalog, limit).map { it.product.copy(id = 0L) }
+    }
 
     override suspend fun estimatePieceWeight(product: ProductData): PieceWeightOutcome {
         val llm = estimator ?: return PieceWeightOutcome.Off

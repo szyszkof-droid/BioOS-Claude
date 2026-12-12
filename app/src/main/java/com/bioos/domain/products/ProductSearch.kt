@@ -42,9 +42,13 @@ object ProductSearch {
         for (p in products) {
             // nazwa złożona z alternatyw („olej lub roztopione masło”) nie jest produktem: nigdy nie jest dopasowywana
             if (com.bioos.domain.dishes.Alternatives.isComposite(p.name)) continue
-            // słowa po polach (nazwa, marka, aliasy); sklejone sąsiednie słowa pozwalają znaleźć „decomoreno” w „Deco Moreno”
+            // słowa po polach (nazwa, polska etykieta, marka, aliasy); sklejone sąsiednie słowa pozwalają znaleźć „decomoreno” w „Deco Moreno”
             val nameTokens = PolishText.tokens(p.name).let { t -> if (queryHasW) t else headNoun(t) }
-            val fields = (listOf(p.brand.orEmpty()) + p.aliases).map { PolishText.tokens(it) } + listOf(nameTokens)
+            val polishTokens = p.polishLabel?.let { PolishText.tokens(it).let { t -> if (queryHasW) t else headNoun(t) } }.orEmpty()
+            val brandTokens = PolishText.tokens(p.brand.orEmpty())
+            val aliasFields = p.aliases.map { PolishText.tokens(it) }
+            val nonBrandFields = listOf(nameTokens, polishTokens) + aliasFields
+            val fields = listOf(brandTokens) + nonBrandFields
             val cTokens = fields.flatten().distinct()
             if (cTokens.isEmpty()) continue
             val cJoined = fields.flatMap { f -> f.zipWithNext { a, b -> a + b } }
@@ -62,8 +66,19 @@ object ProductSearch {
             if (misses > allowedMisses || misses == qTokens.size) continue
             var score = total / qTokens.size
             if (VariantRank.isUnrequestedClarifiedButter(qTokens, p)) score -= 0.15
+            // dopasowanie WYŁĄCZNIE po marce (np. „Krupnik” marki „Pan Pomidor” dla zapytania „pomidor”) przegrywa z dopasowaniem nazwy produktu
+            if (brandTokens.isNotEmpty()) {
+                val nonBrandTokens = nonBrandFields.flatten().distinct()
+                val nonBrandAll = nonBrandTokens + nonBrandFields.flatMap { f -> f.zipWithNext { a, b -> a + b } }
+                val anyNonBrand = nonBrandTokens.isNotEmpty() && qTokens.any { q ->
+                    (if (q.length >= JOIN_MIN_LEN) nonBrandAll else nonBrandTokens).maxOf { tokenScore(q, it) } >= MIN_TOKEN_SCORE
+                }
+                if (!anyNonBrand) score -= 0.25
+            }
             // dokładna nazwa (po normalizacji) wygrywa; potwierdzone przed niepotwierdzonymi
-            if (PolishText.tokens(p.name) == qTokens) score += 0.2
+            if (PolishText.tokens(p.name) == qTokens || p.polishLabel?.let { PolishText.tokens(it) == qTokens } == true) score += 0.2
+            else if (nameTokens.firstOrNull() == qTokens.firstOrNull() && qTokens.size == 1 ||
+                polishTokens.firstOrNull() == qTokens.firstOrNull() && qTokens.size == 1) score += 0.08
             if (!p.confirmed) score -= 0.05
             if (p.qualityNote != null) score -= 0.1   // wartości odbiegające od typowych (baza PL) zawsze za zwykłymi wariantami tej samej nazwy
             hits += ProductHit(p, score)

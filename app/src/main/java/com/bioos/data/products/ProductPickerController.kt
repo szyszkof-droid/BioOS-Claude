@@ -17,7 +17,14 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** Wynik wyszukiwania na pasku wyboru: produkt, skąd pochodzi i ostrzeżenia („do potwierdzenia !”, „szacunek AI !”). */
-data class PickerHit(val product: ProductData, val sourceLabel: String, /** ★ „Moje domyślne” dla wpisanej frazy (tylko oznaczenie, nic nie jest wybrane). */ val isDefault: Boolean = false) {
+data class PickerHit(
+    val product: ProductData,
+    val sourceLabel: String,
+    /** ★ „Moje domyślne” dla wpisanej frazy (tylko oznaczenie, nic nie jest wybrane). */
+    val isDefault: Boolean = false,
+    /** Fraza z zapytania wieloskładnikowego po przecinku (do grupowania wyników na liście); null dla pojedynczego zapytania. */
+    val termGroup: String? = null
+) {
     val flags: List<String> get() = buildList {
         if (product.source == ProductSource.AI_ESTIMATE) add("szacunek AI !") else if (!product.confirmed) add("do potwierdzenia !")
         product.qualityNote?.let { add("⚠ $it") }
@@ -97,20 +104,60 @@ class ProductPickerController(
         val globalSeenKeys = HashSet<String>()
         var message: String? = null
 
+        val groupTerms = terms.size > 1
+        fun refSourceLabel(src: String): String = when (src) {
+            ProductSource.USDA -> "baza referencyjna (USDA)"
+            ProductSource.MATVARE -> "baza referencyjna (Matvaretabellen)"
+            ProductSource.CIQUAL -> "baza referencyjna (CIQUAL)"
+            else -> "baza referencyjna"
+        }
+
         for (term in terms) {
             if (term.length < 2) continue
+            val groupTag = if (groupTerms) term else null
             // kolejność wg użycia (Moje domyślne → ostatnio użyte → najczęstsze) — tylko kolejność, wybiera użytkownik; ★ przy „Moim domyślnym”
             val ranked = ProductSearch.search(term, allOk, perTermLimit)
             val ordered = catalog.orderByUsage(ranked.map { it.product }, term)
             val defRef = catalog.defaultRefFor(term)
-            val own = ordered.map { p -> PickerHit(p, SearchTier.of(p).label, isDefault = defRef != null && com.bioos.domain.ingredients.ProductRefs.of(p) == defRef) }
+            val own = ordered.map { p ->
+                PickerHit(p, SearchTier.of(p).label, isDefault = defRef != null && com.bioos.domain.ingredients.ProductRefs.of(p) == defRef, termGroup = groupTag)
+            }
             val seenBarcodes = own.mapNotNull { it.product.barcode }.toMutableSet()
-            val community = catalog.searchCommunityAll(term, perTermLimit).filter(::ok).filter { it.barcode == null || seenBarcodes.add(it.barcode!!) }
-                .map { PickerHit(it, "polska baza (Open Food Facts)") }
-            var termHits = own + community
+            val ownNames = own.flatMap { listOf(it.product.name.lowercase(), it.product.displayName.lowercase()) }.toMutableSet()
+
+            val reference = catalog.searchReference(term, perTermLimit)
+                .filter(::ok)
+                .filter { p -> p.name.lowercase() !in ownNames && p.displayName.lowercase() !in ownNames }
+            val community = catalog.searchCommunityAll(term, perTermLimit)
+                .filter(::ok)
+                .filter { it.barcode == null || seenBarcodes.add(it.barcode!!) }
+
+            val extCombined: List<PickerHit> = if (reference.isEmpty()) {
+                community.map { PickerHit(it, "polska baza (Open Food Facts)", termGroup = groupTag) }
+            } else if (community.isEmpty()) {
+                reference.map { PickerHit(it, refSourceLabel(it.source), termGroup = groupTag) }
+            } else {
+                val labelByProduct = java.util.IdentityHashMap<ProductData, String>()
+                reference.forEach { labelByProduct[it] = refSourceLabel(it.source) }
+                community.forEach { labelByProduct[it] = "polska baza (Open Food Facts)" }
+                val merged = ProductSearch.search(term, reference + community, perTermLimit)
+                val mergedSet = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<ProductData, Boolean>())
+                val out = ArrayList<PickerHit>(merged.size + 4)
+                for (m in merged) {
+                    mergedSet.add(m.product)
+                    out += PickerHit(m.product, labelByProduct[m.product] ?: "polska baza (Open Food Facts)", termGroup = groupTag)
+                }
+                for (c in community) {
+                    if (out.size >= perTermLimit) break
+                    if (mergedSet.add(c)) out += PickerHit(c, "polska baza (Open Food Facts)", termGroup = groupTag)
+                }
+                out
+            }
+
+            var termHits = own + extCombined
             if (termHits.isEmpty() && enabled == true) {
                 when (val on = catalog.searchOnline(term)) {
-                    is OnlineLookup.Hits -> termHits = on.products.filter(::ok).map { PickerHit(it, "internet (Open Food Facts)") }
+                    is OnlineLookup.Hits -> termHits = on.products.filter(::ok).map { PickerHit(it, "internet (Open Food Facts)", termGroup = groupTag) }
                     is OnlineLookup.RateLimited -> if (message == null) message = "Limit zapytań do internetu — spróbuj za ${on.retryAfterSec} s."
                     is OnlineLookup.Failed -> if (message == null) message = on.message
                     else -> Unit
@@ -146,10 +193,12 @@ class ProductPickerController(
         val terms = ProductSearch.splitCommaQueries(q).filter { it.length >= 2 }.ifEmpty { listOf(q) }
         val allHits = ArrayList<PickerHit>()
         var errMsg: String? = null
+        val groupTerms = terms.size > 1
         for (term in terms) {
+            val groupTag = if (groupTerms) term else null
             when (val on = catalog.searchOnline(term)) {
                 is OnlineLookup.Hits -> {
-                    allHits += on.products.filter { ExclusionFilter.matchProduct(it, exclusions()) == null }.map { PickerHit(it, "internet (Open Food Facts)") }
+                    allHits += on.products.filter { ExclusionFilter.matchProduct(it, exclusions()) == null }.map { PickerHit(it, "internet (Open Food Facts)", termGroup = groupTag) }
                 }
                 is OnlineLookup.RateLimited -> if (errMsg == null) errMsg = "Limit zapytań do internetu — spróbuj za ${on.retryAfterSec} s."
                 is OnlineLookup.Failed -> if (errMsg == null) errMsg = on.message
@@ -185,6 +234,16 @@ class ProductPickerController(
         val saved = if (p.id != 0L) p else catalog.adopt(p)
         if (saved == null) { _state.update { it.copy(message = "Nie udało się zapisać produktu „${p.name}” — dane są niespójne.") }; return null }
         return saved
+    }
+
+    /**
+     * Wybór bez natychmiastowego zapisu do „Twoich produktów” (id może pozostać 0 dla baz referencyjnych/OFF PL):
+     * sprawdza tylko wykluczenia z Profilu; produkt trafia do bazy dopiero przy faktycznym zapisie wpisu do dziennika.
+     */
+    fun pickTransient(hit: PickerHit): ProductData? {
+        val p = hit.product
+        ExclusionFilter.matchProduct(p, exclusions())?.let { _state.update { s -> s.copy(message = ExclusionFilter.message(p.displayName, it)) }; return null }
+        return p
     }
 
     /** Ikona AI: szacunek dla wpisanej nazwy (osobne walidowane zapytanie, zapis ze źródłem AI_ESTIMATE i „!”). Zwraca produkt albo null z komunikatem. */

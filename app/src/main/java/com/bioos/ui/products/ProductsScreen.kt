@@ -199,6 +199,7 @@ fun ProductsScreen(
             diary = scannerDiary, searchBar = scannerSearch, multiSearchBar = scannerMultiSearch, startInSearch = scannerSearchStart,
             initialMeal = if (scannerSearchStart) searchMeal else null,
             onEdit = vm::edit, deleteProduct = repo::delete,
+            adoptProduct = if (app == null) null else ({ p -> app.productCatalog.adopt(p) }),
             editor = if (ed == null) null else ({ ProductEditorScreen(vm, ed) { configRepo } }),
             multiPhotoTab = if (app == null) null else ({
                 val cfg by configRepo.config.collectAsState()

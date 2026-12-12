@@ -10,23 +10,29 @@ import kotlin.math.roundToInt
  */
 object LogEdit {
     enum class Unit { GRAMS, PORTIONS }
+    enum class Style { PARENS, COLON }
 
-    /** [name] = nazwa przed nawiasem, [amount] = zjedzone, [rest] = część „z ilu” (np. „z 425 g ~”) — pokazywana, nie edytowana. */
-    data class Parsed(val name: String, val amount: Double, val unit: Unit, val rest: String)
+    /** [name] = nazwa przed nawiasem/dwukropkiem, [amount] = zjedzone, [rest] = część „z ilu” (np. „z 425 g ~”) — pokazywana, nie edytowana. */
+    data class Parsed(val name: String, val amount: Double, val unit: Unit, val rest: String, val style: Style = Style.PARENS)
 
     private val GRAMS = Regex("""^(.*) \((\d+(?:[.,]\d+)?) g( z .*)?\)$""")
     private val PORTIONS = Regex("""^(.*) \((\d+(?:[.,]\d+)?)( z \d+(?:[.,]\d+)? porcji.*)\)$""")
+    private val COLON_GRAMS = Regex("""^(.+?):\s*(\d+(?:[.,]\d+)?)\s*g$""")
 
     fun parse(description: String): Parsed? {
         val d = description.trim()
-        PORTIONS.matchEntire(d)?.let { return Parsed(it.groupValues[1], it.groupValues[2].replace(',', '.').toDouble(), Unit.PORTIONS, it.groupValues[3].trim()) }
-        GRAMS.matchEntire(d)?.let { return Parsed(it.groupValues[1], it.groupValues[2].replace(',', '.').toDouble(), Unit.GRAMS, it.groupValues[3].trim()) }
+        PORTIONS.matchEntire(d)?.let { return Parsed(it.groupValues[1], it.groupValues[2].replace(',', '.').toDouble(), Unit.PORTIONS, it.groupValues[3].trim(), Style.PARENS) }
+        GRAMS.matchEntire(d)?.let { return Parsed(it.groupValues[1], it.groupValues[2].replace(',', '.').toDouble(), Unit.GRAMS, it.groupValues[3].trim(), Style.PARENS) }
+        COLON_GRAMS.matchEntire(d)?.let { return Parsed(it.groupValues[1].trim(), it.groupValues[2].replace(',', '.').toDouble(), Unit.GRAMS, "", Style.COLON) }
         return null
     }
 
     fun fmt(v: Double): String = if (v == v.toLong().toDouble()) v.toLong().toString() else "%.1f".format(java.util.Locale.US, v).replace('.', ',')
 
     fun describe(p: Parsed, name: String = p.name, amount: Double = p.amount): String {
+        if (p.style == Style.COLON && p.unit == Unit.GRAMS && p.rest.isEmpty()) {
+            return "$name: ${fmt(amount)} g"
+        }
         val unit = if (p.unit == Unit.GRAMS) " g" else ""
         val rest = if (p.rest.isEmpty()) "" else " ${p.rest}"
         return "$name (${fmt(amount)}$unit$rest)"

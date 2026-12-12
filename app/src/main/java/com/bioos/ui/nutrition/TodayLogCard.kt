@@ -45,7 +45,9 @@ fun TodayLogCard(
 ) {
     val toggleEdit = {
         if (isEditingLog) setEditingLogId(null)
-        else {
+        else if (compact && item.ingredientsJson != null) {
+            setEditIngredientsLog(item)
+        } else {
             val parsed = com.bioos.domain.nutrition.LogEdit.parse(item.mealDescription)
             setEditingLogId(item.id)
             onEditingLogText(parsed?.name ?: item.mealDescription)

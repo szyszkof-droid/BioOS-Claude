@@ -56,9 +56,10 @@ fun PendingLineCard(
     product: ProductData? = null, onCheckOff: (() -> Unit)? = null, onScan: (() -> Unit)? = null
 ) {
     val tone = if (item.status == PendingStatus.SKIPPED) BioTone.NEUTRAL else BioTone.WARN
+    val displayTitle = product?.displayName ?: item.name
     BioCard(modifier.testTag("pending_${item.id}"), tone = tone) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(item.name + if (item.grams > 0) ", ${Math.round(item.grams)} g" else "", Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = BioTokens.Text)
+            Text(displayTitle + if (item.grams > 0) ", ${Math.round(item.grams)} g" else "", Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = BioTokens.Text)
             Text(ConfirmModel.statusLabel(item), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (item.status == PendingStatus.NEEDS_AMOUNT || item.status == PendingStatus.UNKNOWN) BioTokens.Danger else BioTokens.Warn)
         }
         ConfirmModel.reason(item)?.let { Text(it, fontSize = 12.sp, color = BioTokens.TextSecondary, modifier = Modifier.padding(top = 2.dp)) }
@@ -84,7 +85,7 @@ fun PendingLineCard(
         }
         if (item.status == PendingStatus.NEEDS_AMOUNT || item.status == PendingStatus.UNKNOWN || (item.status == PendingStatus.NEEDS_CHOICE && item.grams <= 0)) {
             com.bioos.ui.common.AmountField(
-                product, item.name, onAmount, Modifier.fillMaxWidth().padding(top = 6.dp), tag = "grams_${item.id}", label = "ilość",
+                product, displayTitle, onAmount, Modifier.fillMaxWidth().padding(top = 6.dp), tag = "grams_${item.id}", label = "ilość",
                 button = { enabled, click, l -> BioButton(l, click, enabled = enabled) }
             )
         }

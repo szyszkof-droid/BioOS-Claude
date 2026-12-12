@@ -172,6 +172,7 @@ fun NewDietaScreen(
                         if (isToday && dietMode == com.bioos.domain.nutrition.DietTrackingMode.SIMPLE && simpleAdvice != null) {
                             SimpleDietModeCard(
                                 advice = simpleAdvice,
+                                eatenProteinG = eaten.proteinG,
                                 onDietModeChange = onDietModeChange,
                                 todaySatiety = todaySatiety,
                                 onRecordSatiety = onRecordSatiety
@@ -365,6 +366,7 @@ fun MealGroupCard(g: MealGroup<NutritionLogEntity>, onAdd: ((MealType) -> Unit)?
 @Composable
 private fun SimpleDietModeCard(
     advice: com.bioos.domain.nutrition.SimpleDietAdvice,
+    eatenProteinG: Int,
     onDietModeChange: ((com.bioos.domain.nutrition.DietTrackingMode) -> Unit)?,
     todaySatiety: Int?,
     onRecordSatiety: ((Int?) -> Unit)?
@@ -390,14 +392,20 @@ private fun SimpleDietModeCard(
         Text(advice.headline, style = MaterialTheme.typography.titleMedium, color = BioTokens.Text, modifier = Modifier.padding(top = 6.dp))
         Text(advice.foodAction, style = MaterialTheme.typography.bodyMedium, color = BioTokens.Text, modifier = Modifier.padding(top = 4.dp))
         Text(advice.explanation, style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary, modifier = Modifier.padding(top = 4.dp))
-        if (!advice.explanation.contains("g/dzień")) {
-            Text(
-                "Białko docelowe: ${advice.proteinRange.minG}–${advice.proteinRange.maxG} g/dzień (${com.bioos.domain.format.PolishNumbers.dec1(advice.proteinRange.minPerKg)}–${com.bioos.domain.format.PolishNumbers.dec1(advice.proteinRange.maxPerKg)} g/kg)",
-                style = MaterialTheme.typography.labelMedium,
-                color = BioTokens.DataBlue,
-                modifier = Modifier.padding(top = 6.dp)
-            )
-        }
+        val proteinTargetMin = advice.proteinRange.minG.coerceAtLeast(1)
+        val proteinProgress = (eatenProteinG.toFloat() / proteinTargetMin.toFloat()).coerceIn(0f, 1f)
+        Text(
+            "Białko dziś: $eatenProteinG g z ${advice.proteinRange.minG}–${advice.proteinRange.maxG} g (${com.bioos.domain.format.PolishNumbers.dec1(advice.proteinRange.minPerKg)}–${com.bioos.domain.format.PolishNumbers.dec1(advice.proteinRange.maxPerKg)} g/kg)",
+            style = MaterialTheme.typography.labelMedium,
+            color = if (eatenProteinG >= advice.proteinRange.minG) BioTokens.Accent else BioTokens.DataBlue,
+            modifier = Modifier.padding(top = 8.dp).testTag("simple_diet_protein")
+        )
+        androidx.compose.material3.LinearProgressIndicator(
+            progress = { proteinProgress },
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp).height(6.dp),
+            color = if (eatenProteinG >= advice.proteinRange.minG) BioTokens.Accent else BioTokens.DataBlue,
+            trackColor = BioTokens.SurfaceRaised
+        )
         if (onRecordSatiety != null) {
             SatietyRow(todaySatiety = todaySatiety, onRecordSatiety = onRecordSatiety, modifier = Modifier.padding(top = 10.dp))
         }
@@ -452,9 +460,11 @@ private fun SatietyRow(todaySatiety: Int?, onRecordSatiety: (Int?) -> Unit, modi
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         val current = com.bioos.domain.nutrition.SatietyLevel.fromScore(todaySatiety)
         Text(
-            if (current != null) "Sytość dziś: ${current.score}/5 (${current.label} · kliknij ponownie, aby wyczyścić)" else "Sytość dziś (1 = głodny, 5 = przejedzony):",
+            if (current != null) "Sytość dziś: ${current.score}/5 · ${current.label}" else "Sytość dziś (1 = głodny, 5 = przejedzony):",
             style = MaterialTheme.typography.bodySmall,
-            color = BioTokens.TextSecondary
+            color = BioTokens.TextSecondary,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
         )
         BioChipRow(Modifier.testTag("satiety_chips")) {
             com.bioos.domain.nutrition.SatietyLevel.entries.forEach { lvl ->

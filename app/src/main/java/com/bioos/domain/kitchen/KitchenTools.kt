@@ -34,6 +34,8 @@ interface ProductCatalog {
     suspend fun communityCount(): Int = 0
     /** Wszystkie trafienia z bazy PL (do listy wyników, np. „produkty marki X”) — [limit] ponad domyślne 8. */
     suspend fun searchCommunityAll(query: String, limit: Int): List<ProductData> = searchCommunity(query)
+    /** Baza referencyjna (USDA SR Legacy, Matvaretabellen, CIQUAL) z polskimi etykietami i wagami sztuk — wyniki niezapisane w bazie użytkownika (id = 0). */
+    suspend fun searchReference(query: String, limit: Int = 8): List<ProductData> = emptyList()
     /** Szacunek AI wagi jednej sztuki produktu (osobne, walidowane zapytanie); zapisany przy produkcie ze znacznikiem „!” (szacunek AI). */
     suspend fun estimatePieceWeight(product: ProductData): PieceWeightOutcome = PieceWeightOutcome.Off
     /** Szacunek AI dla produktu spoza baz (osobne, walidowane zapytanie). Zapisany produkt ma źródło AI_ESTIMATE i jest „do potwierdzenia”. */

@@ -27,6 +27,74 @@ object LiquidDensity {
     }
 }
 
+/**
+ * Konserwatywne, jawnie oznaczane („!”) założenia wag popularnych produktów codziennych (sztuki, kromki/plastry, łyżki),
+ * używane TYLKO wtedy, gdy dany produkt (z bazy / OFF) nie ma własnej wagi sztuki ani gęstości.
+ * Celowo pomija mąki, ryże i niejednoznaczne produkty (tam dalej prosimy o gramy).
+ */
+object AssumedCulinaryMeasures {
+    data class WeightHit(val grams: Double, val what: String)
+
+    private fun joined(vararg names: String): String =
+        " " + names.filter { it.isNotBlank() }.joinToString(" ") { PolishText.fold(it) } + " "
+
+    private fun hasAny(t: String, vararg keys: String): Boolean = keys.any { t.contains(it) }
+
+    fun pieceWeight(product: ProductData): WeightHit? {
+        val t = joined(product.displayName, product.name, product.aliases.joinToString(" "))
+        return when {
+            hasAny(t, "jajk", "jajo", " egg", "egg,") && !hasAny(t, "makaron", "likier", "ajerkoniak", "sos", "proszk", "majonez", "bialk", "zolt") ->
+                WeightHit(55.0, "jajko M (55 g)")
+            hasAny(t, "banan") && !hasAny(t, "chips", "susz", "lod", "sok", "jogurt", "koktajl", "ciast") ->
+                WeightHit(120.0, "średni banan bez skórki")
+            hasAny(t, "pomidor", "tomato") && !hasAny(t, "sos", "zup", "przecier", "koncentrat", "sok", "susz", "ketchup", "passat", "krupnik") ->
+                WeightHit(120.0, "średni pomidor")
+            hasAny(t, "ogorek", "ogork", "cucumber") && !hasAny(t, "zup", "salatk") ->
+                WeightHit(150.0, "ogórek")
+            hasAny(t, "jablk", "apple") && !hasAny(t, "sok", "mus", "ocet", "szarlotk", "chips", "ciast") ->
+                WeightHit(150.0, "średnie jabłko")
+            hasAny(t, "bulka", "bulk", "kajzerk", "grahamk", "bagietk") && !hasAny(t, "tarta", "tartej") ->
+                WeightHit(60.0, "bułka")
+            else -> null
+        }
+    }
+
+    fun sliceWeight(product: ProductData, unitWord: String): WeightHit? {
+        val u = PolishText.fold(unitWord)
+        val t = joined(product.displayName, product.name, product.aliases.joinToString(" "))
+        val isKromka = u.startsWith("kromk") || u.startsWith("kromek")
+        val isPlaster = u.startsWith("plaster") || u.startsWith("plastr")
+        return when {
+            hasAny(t, "chleb", "pieczyw", "tost", "bagietk", "razow", "zytni", "graham") ->
+                WeightHit(35.0, "kromka pieczywa")
+            isPlaster && hasAny(t, "ser ", "sera", "cheddar", "gouda", "mozzarella", "edam", "ementaler", "zolty", "cheese") && !hasAny(t, "serek", "twarog") ->
+                WeightHit(20.0, "plaster sera")
+            isPlaster && hasAny(t, "szynk", "poledwic", "wedlin", "salami", "kielbas", "boczek", "baleron", "kabanos", "indyk", "kurczak") ->
+                WeightHit(15.0, "plaster wędliny")
+            isKromka && hasAny(t, "bulka", "bulk") ->
+                WeightHit(30.0, "kromka bułki")
+            else -> null
+        }
+    }
+
+    fun spoonWeight(unit: HouseUnit, vararg names: String): WeightHit? {
+        if (unit != HouseUnit.TBSP && unit != HouseUnit.TSP) return null
+        val t = joined(*names)
+        val isTbsp = unit == HouseUnit.TBSP
+        return when {
+            hasAny(t, "maslo orzechow", "pasta orzechow", "krem orzechow", "tahini", "peanut butter") ->
+                WeightHit(if (isTbsp) 20.0 else 7.0, "pasta/masło orzechowe")
+            hasAny(t, "maslo", "masla", "margaryn", "smalec", "butter") && !hasAny(t, "maslank", "ciast", "herbatnik") ->
+                WeightHit(if (isTbsp) 15.0 else 5.0, "masło/tłuszcz")
+            hasAny(t, "majonez", "mayonnaise", "ketchup", "musztard", "dzem", "konfitur", "hummus", "powidl") ->
+                WeightHit(if (isTbsp) 15.0 else 5.0, "sos/smarowidło")
+            hasAny(t, "cukier", "ksylitol", "erytrytol", "kakao", "platki owsian", "siemie", "chia") && !hasAny(t, "maka", "maki") ->
+                WeightHit(if (isTbsp) 10.0 else 4.0, "produkt sypki")
+            else -> null
+        }
+    }
+}
+
 sealed class MeasureOutcome {
     data class Grams(val grams: Double, val note: String, val warn: Boolean) : MeasureOutcome()
     data class Unresolved(val question: String) : MeasureOutcome()
@@ -60,6 +128,17 @@ object MeasureResolver {
                 return MeasureOutcome.Grams(ml * d.gPerMl, "${fmt(ml)} ml × ${"%.2f".format(java.util.Locale.US, d.gPerMl)} g/ml (założenie: ${d.what}) !", true)
             }
         }
-        return MeasureOutcome.Unresolved("„$measure ${spokenName.trim()}”: nie znam gęstości ani wagi tej miary — podaj gramy albo ml.")
+        lq.house?.let { h ->
+            AssumedCulinaryMeasures.spoonWeight(h, product.displayName, product.name, spokenName)?.let { hit ->
+                val count = lq.houseCount ?: 1.0
+                val g = hit.grams * count
+                return MeasureOutcome.Grams(g, "założenie: ${hit.what} (${fmt(hit.grams)} g)", true)
+            }
+        }
+        val target = spokenName.trim().ifEmpty { product.displayName }
+        return MeasureOutcome.Unresolved(
+            if (target.isNotEmpty()) "Nie znam wagi miary „$measure” dla „$target” — podaj gramy albo ml."
+            else "Nie znam wagi miary „$measure” — podaj gramy albo ml."
+        )
     }
 }

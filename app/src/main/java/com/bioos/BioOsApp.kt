@@ -224,11 +224,53 @@ class BioOsApp : Application() {
     val morningDraft = com.bioos.ui.newui.MorningDraft()
     /** Trasa z intentu (np. stuknięcie przypomnienia porannego → `today:checkin`), do odebrania przez [com.bioos.MainActivity] i ekran główny; ustawiana też przy starcie z zabitej aplikacji. */
     val pendingRoute = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    private val referenceCatalogMutex = kotlinx.coroutines.sync.Mutex()
+    @Volatile private var cachedReferenceCatalog: Pair<Boolean, List<com.bioos.domain.products.ProductData>>? = null
+
+    /** Wczytuje i buforuje bazę referencyjną (USDA + Matvaretabellen + CIQUAL) z polskimi nazwami i wagami sztuk do wyszukiwania produktów bez zapisu do Room (id = 0). */
+    suspend fun loadReferenceCatalog(): List<com.bioos.domain.products.ProductData> {
+        val showNonGeneric = usdaPrefs.showNonGeneric.value
+        cachedReferenceCatalog?.takeIf { it.first == showNonGeneric }?.let { return it.second }
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            referenceCatalogMutex.lock()
+            try {
+                cachedReferenceCatalog?.takeIf { it.first == showNonGeneric }?.let { return@withContext it.second }
+                val dict = com.bioos.domain.ingredients.IngredientDict.parse(
+                    assets.open("ingredient_dict.tsv").bufferedReader(Charsets.UTF_8).use { it.readLines() }.asSequence()
+                )
+                val rows = com.bioos.data.products.RoomUsdaStore(database.bioDao()).rows(showNonGeneric)
+                val foods = if (rows.isNotEmpty()) {
+                    val cats = rows.associate { it.categoryId to it.category }
+                    rows.mapNotNull { com.bioos.domain.products.UsdaAsset.parseRow(it.row, cats) }
+                } else {
+                    assets.open("usda_sr_legacy.tsv").bufferedReader(Charsets.UTF_8).use { r ->
+                        com.bioos.domain.products.UsdaAsset.parse(r.lineSequence())
+                    }
+                }
+                fun refs(name: String, source: String) = com.bioos.domain.ingredients.RefFoodAsset.parse(
+                    assets.open(name).bufferedReader(Charsets.UTF_8).use { it.readLines() }.asSequence(), source
+                )
+                val catalog = com.bioos.domain.ingredients.IngredientDict.catalog(
+                    foods,
+                    dict,
+                    includeNonGeneric = showNonGeneric,
+                    refs = refs("matvare_foods.tsv", com.bioos.domain.products.ProductSource.MATVARE) +
+                        refs("ciqual_foods.tsv", com.bioos.domain.products.ProductSource.CIQUAL)
+                ).map { it.copy(id = 0L) }
+                cachedReferenceCatalog = showNonGeneric to catalog
+                catalog
+            } finally {
+                referenceCatalogMutex.unlock()
+            }
+        }
+    }
+
     val productCatalog: com.bioos.domain.kitchen.ProductCatalog by lazy {
         val dao = database.bioDao()
         com.bioos.data.kitchen.RoomProductCatalog(
             com.bioos.data.products.RoomProductStore(dao), productRepository, productSearch, communityImport.store0,
-            estimator = com.bioos.data.kitchen.ProviderKitchenLlm(aiBridge, configRepository), microFill = microFill, microScope = appScope
+            estimator = com.bioos.data.kitchen.ProviderKitchenLlm(aiBridge, configRepository), microFill = microFill, microScope = appScope,
+            referenceCatalog = { loadReferenceCatalog() }
         )
     }
     /** Przepisy (tabela `recipes`, osobna od dań): zapis, szkice importu, „Zrobiłem” → danie. */

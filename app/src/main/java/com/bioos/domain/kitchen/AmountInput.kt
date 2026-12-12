@@ -22,6 +22,7 @@ object AmountInput {
     private val GRAMS = Regex("""^(\d+(?:[.,]\d+)?)\s*(?:g|gr|gram|gramy|gramów|gramow)\.?$""", RegexOption.IGNORE_CASE)
 
     private val PIECES = Regex("""^(\d+(?:[.,]\d+)?)\s*(?:szt|sztuk|sztuki|sztuka|sz)\.?$""", RegexOption.IGNORE_CASE)
+    private val SLICES = Regex("""^(\d+(?:[.,]\d+)?)\s*(kromk[aięe]|kromek|plaster(?:ek|ki|ków|kow)?|plastry|plastrów|plastrow)\.?$""", RegexOption.IGNORE_CASE)
 
     private fun fmt(v: Double) = if (Math.abs(v - Math.rint(v)) < 0.05) Math.round(v).toString() else "%.1f".format(java.util.Locale("pl", "PL"), v)
 
@@ -31,21 +32,44 @@ object AmountInput {
         if (t.isEmpty()) return AmountResult.Bad("Wpisz ilość, np. 200 ml, 1 łyżka, 150 g.")
         if (PLAIN.matches(t)) return grams(t.replace(',', '.').toDouble(), "")
         GRAMS.matchEntire(t)?.let { return grams(it.groupValues[1].replace(',', '.').toDouble(), "") }
+        val name = product?.displayName ?: spokenName
+        SLICES.matchEntire(t)?.let { m ->
+            val count = m.groupValues[1].replace(',', '.').toDouble()
+            val unitWord = m.groupValues[2]
+            if (product != null) {
+                AssumedCulinaryMeasures.sliceWeight(product, unitWord)?.let { hit ->
+                    val g = hit.grams * count
+                    return grams(g, "${fmt(count)} $unitWord × ${fmt(hit.grams)} g = ${fmt(g)} g ! — założenie: ${hit.what}", assumed = true)
+                }
+                return AmountResult.Bad("Nie znam wagi miary „$unitWord” dla „$name” — podaj gramy.")
+            }
+            return AmountResult.Bad("Podaj dokładną ilość w gramach, ml albo sztukach.")
+        }
         val pieceCount = PIECES.matchEntire(t)?.groupValues?.get(1)?.replace(',', '.')?.toDouble()
         val q = QuantityParser.parse(t).let { if (pieceCount != null) it.copy(pieces = pieceCount) else it }
         if (!q.hasAmount && q.pieces == null) return AmountResult.Bad("Nie rozpoznano ilości. Wpisz np. 200 ml, 1 łyżka, 2 szt. albo 150 g.")
         if (q.smallAmount || q.range || (pieceCount == null && q.pieceUnit != null)) return AmountResult.Bad("Podaj dokładną ilość w gramach, ml albo sztukach.")
-        val name = product?.name ?: spokenName
         q.pieces?.let { n ->
             if (q.grams != null || q.ml != null || q.house != null) return AmountResult.Bad("Wpisz jedną ilość, np. 200 ml albo 2 szt.")
-            val each = product?.pieceWeightG?.takeIf { it > 0 }
-                ?: return AmountResult.Bad("Nie znam wagi sztuki${name.takeIf { it.isNotBlank() }?.let { " „$it”" }.orEmpty()} — podaj gramy.")
-            val g = each * n
-            return grams(g, "${fmt(n)} szt. × ${fmt(each)} g" + (if (product.pieceWeightAi) " (szacunek AI)" else if (product.pieceWeightDefault) " (waga z USDA)" else "") + " = ${fmt(g)} g", assumed = product.pieceWeightAi)
+            val knownEach = product?.pieceWeightG?.takeIf { it > 0 }
+            if (knownEach != null) {
+                val g = knownEach * n
+                return grams(g, "${fmt(n)} szt. × ${fmt(knownEach)} g" + (if (product.pieceWeightAi) " (szacunek AI)" else if (product.pieceWeightDefault) " (waga z USDA)" else "") + " = ${fmt(g)} g", assumed = product.pieceWeightAi)
+            }
+            if (product != null) {
+                AssumedCulinaryMeasures.pieceWeight(product)?.let { hit ->
+                    val g = hit.grams * n
+                    return grams(g, "${fmt(n)} szt. × ${fmt(hit.grams)} g = ${fmt(g)} g ! — założenie: ${hit.what}", assumed = true)
+                }
+            }
+            return AmountResult.Bad("Nie znam wagi sztuki${name.takeIf { it.isNotBlank() }?.let { " „$it”" }.orEmpty()} — podaj gramy.")
         }
         val outcome = if (product != null) MeasureResolver.resolve(t, product, spokenName)
         else MeasureResolver.gramsWithoutProduct(t, spokenName)?.let { MeasureOutcome.Grams(it, "z listy znanych gęstości płynów", true) }
-            ?: MeasureOutcome.Unresolved("„$t ${spokenName.trim()}”: nie znam gęstości ani wagi tej miary — podaj gramy albo ml.")
+            ?: MeasureOutcome.Unresolved(
+                spokenName.trim().takeIf { it.isNotEmpty() }?.let { "Nie znam wagi miary „$t” dla „$it” — podaj gramy albo ml." }
+                    ?: "Nie znam wagi miary „$t” — podaj gramy albo ml."
+            )
         return when (outcome) {
             is MeasureOutcome.Unresolved -> AmountResult.Bad(outcome.question)
             is MeasureOutcome.Grams -> grams(outcome.grams, "$t = ${fmt(outcome.grams)} g" + (if (outcome.warn) " ! — ${assumption(outcome.note)}" else ""), assumed = outcome.warn)

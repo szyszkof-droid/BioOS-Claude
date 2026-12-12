@@ -106,8 +106,11 @@ class ProductsViewModel(
     val onlineAvailable: Boolean get() = search != null
     val starterAvailable: Boolean get() = starter != null
 
+    private val plLocale = java.util.Locale.forLanguageTag("pl-PL")
+
     private fun filter(query: String, list: List<ProductData>): List<ProductData> =
-        if (query.isBlank()) list else ProductSearch.searchMulti(query, list).map { it.product }
+        if (query.isBlank()) list.sortedBy { it.displayName.lowercase(plLocale) }
+        else ProductSearch.searchMulti(query, list).map { it.product }
 
     private var communityJob: Job? = null
 

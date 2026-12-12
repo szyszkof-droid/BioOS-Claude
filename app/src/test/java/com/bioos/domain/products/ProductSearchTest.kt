@@ -89,4 +89,31 @@ class ProductSearchTest {
         assertTrue(maslo in hits)
         assertTrue(jajka in hits)
     }
+
+    @Test fun `polishLabel jest indeksowany a dopasowanie tylko po marce przegrywa z nazwa produktu`() {
+        val tomatoRef = ProductData(
+            id = 0L,
+            name = "Tomatoes, red, ripe, raw, year round average",
+            brand = null,
+            barcode = null,
+            aliases = listOf("pomidory"),
+            nutrients = Nutrients100(18.0, 0.9, 0.2, 3.9),
+            source = ProductSource.USDA,
+            confirmed = true,
+            polishLabel = "Pomidor, surowy"
+        )
+        val soupBrand = ProductData(
+            id = 0L,
+            name = "Krupnik z ziemniakami",
+            brand = "Pan Pomidor",
+            barcode = "590111",
+            aliases = emptyList(),
+            nutrients = Nutrients100(45.0, 1.5, 1.0, 7.0),
+            source = ProductSource.OFF,
+            confirmed = false
+        )
+        val hits = ProductSearch.search("pomidor", listOf(soupBrand, tomatoRef))
+        assertEquals(tomatoRef, hits.first().product)
+        assertTrue("zupa marki Pan Pomidor nadal znajdowana po marce", ProductSearch.search("Pan Pomidor", listOf(soupBrand, tomatoRef)).first().product == soupBrand)
+    }
 }

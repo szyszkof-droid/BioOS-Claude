@@ -4,8 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -23,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.AlertDialog
@@ -76,7 +76,6 @@ internal fun isSamePickedProduct(a: ProductData, b: ProductData): Boolean =
  * [query]/[onQueryChange] pozwalają wywołującemu trzymać wpisany tekst w `rememberSaveable` (przeżywa obrót ekranu, okno uprawnień i powrót z aparatu).
  * [onScan] / [onPhotos] = null ukrywają pozycję menu aparatu (wywołujący sam obsługuje skan i zdjęcia).
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProductPickerBar(
     controller: ProductPickerController,
@@ -94,7 +93,9 @@ fun ProductPickerBar(
     /** Szybki „+” przy produkcie na liście wyników (zbieranie jednego lub wielu produktów przed podaniem ilości). */
     onQuickAdd: ((ProductData) -> Unit)? = null,
     selectedProducts: List<ProductData> = emptyList(),
-    onProceedSelected: (() -> Unit)? = null
+    onProceedSelected: (() -> Unit)? = null,
+    /** Czy wybór wyniku od razu zapisuje produkt w „Twoich produktach”; false = odroczona adopcja dopiero przy zapisie do dziennika. */
+    adoptOnPick: Boolean = true
 ) {
     val ui by controller.state.collectAsState()
     if (!ui.open) return
@@ -128,38 +129,100 @@ fun ProductPickerBar(
                 }
                 IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.Close, contentDescription = "Zamknij wybór produktu") }
             }
+            var expandedGroups by remember(ui.query) { mutableStateOf<Set<String>>(emptySet()) }
+            val hasGroups = remember(ui.hits) { ui.hits.any { it.termGroup != null } }
+            val groupedHits = remember(ui.hits, hasGroups) {
+                if (!hasGroups) emptyList()
+                else {
+                    val map = LinkedHashMap<String, MutableList<PickerHit>>()
+                    for (h in ui.hits) {
+                        val g = h.termGroup ?: "Wyniki"
+                        map.getOrPut(g) { ArrayList() }.add(h)
+                    }
+                    map.entries.map { it.key to it.value.toList() }
+                }
+            }
+
+            fun hitClick(h: PickerHit) {
+                scope.launch {
+                    if (selectedProducts.isNotEmpty() && onQuickAdd != null && onProceedSelected != null) {
+                        val picked = if (adoptOnPick) controller.pickWithoutClosing(h) else controller.pickTransient(h)
+                        picked ?: return@launch
+                        if (selectedProducts.none { isSamePickedProduct(it, picked) }) {
+                            onQuickAdd(picked)
+                        }
+                        controller.close()
+                        onProceedSelected()
+                    } else {
+                        val picked = if (adoptOnPick) controller.pick(h) else controller.pickTransient(h)?.also { controller.close() }
+                        picked?.let { onPicked(it) }
+                    }
+                }
+            }
+
+            fun hitQuickAdd(h: PickerHit, isSelected: Boolean) {
+                if (onQuickAdd == null) return
+                scope.launch {
+                    if (isSelected) {
+                        val match = selectedProducts.firstOrNull { isSamePickedProduct(it, h.product) } ?: h.product
+                        onQuickAdd(match)
+                    } else {
+                        val picked = if (adoptOnPick) controller.pickWithoutClosing(h) else controller.pickTransient(h)
+                        picked?.let(onQuickAdd)
+                    }
+                }
+            }
+
             val hits: @Composable () -> Unit = {
                 if (ui.hits.isNotEmpty()) LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = expanded)) {
-                    items(ui.hits, key = { (it.product.barcode ?: "") + "|" + it.product.id + "|" + it.product.name + "|" + it.product.brand }) { h ->
-                        val isSelected = selectedProducts.any { isSamePickedProduct(it, h.product) }
-                        HitRow(
-                            h = h,
-                            onClick = {
-                                scope.launch {
-                                    if (selectedProducts.isNotEmpty() && onQuickAdd != null && onProceedSelected != null) {
-                                        val saved = controller.pickWithoutClosing(h) ?: return@launch
-                                        if (selectedProducts.none { isSamePickedProduct(it, saved) }) {
-                                            onQuickAdd(saved)
+                    if (hasGroups) {
+                        groupedHits.forEach { (groupLabel, list) ->
+                            val isExp = groupLabel in expandedGroups
+                            val visible = if (isExp) list else list.take(4)
+                            item(key = "grp_hdr_$groupLabel") {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "„$groupLabel” (${list.size})",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    if (list.size > 4) {
+                                        TextButton(
+                                            onClick = {
+                                                expandedGroups = if (isExp) expandedGroups - groupLabel else expandedGroups + groupLabel
+                                            },
+                                            modifier = Modifier.heightIn(min = 36.dp)
+                                        ) {
+                                            Text(if (isExp) "Zwiń" else "Pokaż więcej (${list.size - 4})")
                                         }
-                                        controller.close()
-                                        onProceedSelected()
-                                    } else {
-                                        controller.pick(h)?.let { onPicked(it) }
                                     }
                                 }
-                            },
-                            isSelected = isSelected,
-                            onQuickAdd = if (onQuickAdd == null) null else ({
-                                scope.launch {
-                                    if (isSelected) {
-                                        val match = selectedProducts.firstOrNull { isSamePickedProduct(it, h.product) } ?: h.product
-                                        onQuickAdd(match)
-                                    } else {
-                                        controller.pickWithoutClosing(h)?.let(onQuickAdd)
-                                    }
-                                }
-                            })
-                        )
+                            }
+                            items(visible, key = { "g:$groupLabel|" + (it.product.barcode ?: "") + "|" + it.product.id + "|" + it.product.name + "|" + it.product.brand }) { h ->
+                                val isSelected = selectedProducts.any { isSamePickedProduct(it, h.product) }
+                                HitRow(
+                                    h = h,
+                                    onClick = { hitClick(h) },
+                                    isSelected = isSelected,
+                                    onQuickAdd = if (onQuickAdd == null) null else ({ hitQuickAdd(h, isSelected) })
+                                )
+                            }
+                        }
+                    } else {
+                        items(ui.hits, key = { (it.product.barcode ?: "") + "|" + it.product.id + "|" + it.product.name + "|" + it.product.brand }) { h ->
+                            val isSelected = selectedProducts.any { isSamePickedProduct(it, h.product) }
+                            HitRow(
+                                h = h,
+                                onClick = { hitClick(h) },
+                                isSelected = isSelected,
+                                onQuickAdd = if (onQuickAdd == null) null else ({ hitQuickAdd(h, isSelected) })
+                            )
+                        }
                     }
                 }
             }
@@ -171,9 +234,15 @@ fun ProductPickerBar(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { onQueryChange(it); controller.setQuery(it) },
-                    singleLine = true,
+                    singleLine = false,
+                    maxLines = 3,
                     label = { Text("Szukaj produktu") },
                     placeholder = { Text("np. twaróg, masło, jajko") },
+                    trailingIcon = if (query.isNotEmpty()) ({
+                        IconButton(onClick = { onQueryChange(""); controller.setQuery("") }) {
+                            Icon(Icons.Default.Clear, contentDescription = "Wyczyść wyszukiwanie")
+                        }
+                    }) else null,
                     modifier = Modifier.weight(1f).heightIn(min = 56.dp)
                 )
                 if (onScan != null || onPhotos != null) {
@@ -185,7 +254,14 @@ fun ProductPickerBar(
                         }
                     }
                 }
-                if (repo != null || onNew != null) IconButton(onClick = { if (onNew != null) onNew() else newDialog = true }, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.Add, contentDescription = "Dodaj jako nowy produkt") }
+                if (repo != null || onNew != null) {
+                    TextButton(
+                        onClick = { if (onNew != null) onNew() else newDialog = true },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text("Nowy")
+                    }
+                }
                 IconButton(onClick = { scope.launch { controller.estimateAi()?.let { onPicked(it) } } }, enabled = !ui.aiBusy, modifier = Modifier.size(48.dp)) {
                     if (ui.aiBusy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Default.AutoAwesome, contentDescription = "Szacunek AI dla wpisanej nazwy")
                 }
@@ -221,12 +297,15 @@ fun ProductPickerBar(
                                 Text("Podaj ilości (${selectedProducts.size}) →")
                             }
                         }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             selectedProducts.forEach { sp ->
                                 FilterChip(
                                     selected = true,
                                     onClick = { onQuickAdd?.invoke(sp) },
-                                    label = { Text("${sp.displayName} ×") }
+                                    label = { Text("${sp.displayName} ×", maxLines = 1) }
                                 )
                             }
                         }

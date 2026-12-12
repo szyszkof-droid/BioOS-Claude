@@ -53,4 +53,20 @@ class LogEditTest {
         val r = LogEdit.rescale(log("Ser (100 g z 100 g)", extra = "zelazo=2.0;wapn=100.0"), 50.0) as LogEdit.Result.Ok
         assertEquals("zelazo=1.0;wapn=50.0", r.log.microExtra)
     }
+
+    @Test fun `format skanera z dwukropkiem (Nazwa: N g) parsuje sie i przelicza proporcjonalnie`() {
+        val p = LogEdit.parse("Twaróg półtłusty (Polmlek): 150 g")!!
+        assertEquals("Twaróg półtłusty (Polmlek)", p.name)
+        assertEquals(150.0, p.amount, 0.0)
+        assertEquals(LogEdit.Unit.GRAMS, p.unit)
+        assertEquals(LogEdit.Style.COLON, p.style)
+
+        val r = LogEdit.rescale(log("Twaróg półtłusty (Polmlek): 150 g", kcal = 180, p = 27, t = 6, w = 5), 200.0) as LogEdit.Result.Ok
+        assertEquals("Twaróg półtłusty (Polmlek): 200 g", r.log.mealDescription)
+        assertEquals(240, r.log.calories)
+        assertEquals(36, r.log.proteinG)
+
+        val renamed = LogEdit.rename(log("Twaróg półtłusty (Polmlek): 150 g"), "Twaróg własny")
+        assertEquals("Twaróg własny: 150 g", renamed.mealDescription)
+    }
 }

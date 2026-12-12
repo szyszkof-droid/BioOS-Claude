@@ -11,8 +11,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -79,7 +87,9 @@ fun NewScannerScreen(
         onToggleSelect: (ProductData) -> Unit,
         onProceedBatch: () -> Unit,
         onClose: () -> Unit
-    ) -> Unit)? = null
+    ) -> Unit)? = null,
+    /** Opcjonalna adopcja produktu spoza bazy (id == 0L) przy kliknięciu „Potwierdzone z opakowaniem” lub „Edytuj produkt”. */
+    adoptProduct: (suspend (ProductData) -> ProductData?)? = null
 ) {
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -95,25 +105,68 @@ fun NewScannerScreen(
     val addedState = added
     LaunchedEffect(addedState?.logId) { if (addedState?.undoable == true) { kotlinx.coroutines.delay(com.bioos.modules.nutrition.DiaryUndo.WINDOW_MS); added = added?.copy(undoable = false) } }
 
-    // Lista produktów wybranych przyciskiem „+” z wyszukiwarki do szybkiego dodania jako osobne wpisy dziennika
-    var selectedBatch by remember { mutableStateOf<List<ProductData>>(emptyList()) }
-    var batchAmounts by remember { mutableStateOf<Map<Long, String>>(emptyMap()) }
-    var batchPortions by remember { mutableStateOf<Map<Long, String>>(emptyMap()) }
-    var inBatchMode by remember { mutableStateOf(false) }
-    var batchMeal by rememberSaveable(initialMeal) { mutableStateOf(initialMeal) }
+    val draft by BatchLogDraftStore.state.collectAsState()
+    val usePersistentDraft = diary != null && multiSearchBar != null
+    var localSelectedBatch by remember { mutableStateOf<List<ProductData>>(emptyList()) }
+    var localBatchAmounts by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var localBatchPortions by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var localInBatchMode by remember { mutableStateOf(false) }
+    var localBatchMeal by rememberSaveable(initialMeal) { mutableStateOf(initialMeal) }
 
-    fun isSameBatchProduct(a: ProductData, b: ProductData): Boolean =
-        (a.id != 0L && b.id != 0L && a.id == b.id) ||
-            (!a.barcode.isNullOrBlank() && a.barcode == b.barcode) ||
-            (a.name.equals(b.name, ignoreCase = true) && a.brand.orEmpty().equals(b.brand.orEmpty(), ignoreCase = true))
+    // Przy ponownym wejściu do wyszukiwarki z Dziennika zachowujemy niezapisany szkic i ustawiamy posiłek, jeśli był pusty
+    LaunchedEffect(usePersistentDraft, initialMeal) {
+        if (usePersistentDraft) {
+            if (initialMeal != null && draft.meal == null) {
+                BatchLogDraftStore.update { it.copy(meal = initialMeal) }
+            }
+            if (draft.inBatchMode && draft.selected.isNotEmpty()) {
+                searching = false
+            }
+        }
+    }
+
+    val selectedBatch: List<ProductData> = if (usePersistentDraft) draft.selected else localSelectedBatch
+    val batchAmounts: Map<String, String> = if (usePersistentDraft) draft.amounts else localBatchAmounts
+    val batchPortions: Map<String, String> = if (usePersistentDraft) draft.portions else localBatchPortions
+    val inBatchMode: Boolean = if (usePersistentDraft) draft.inBatchMode else localInBatchMode
+    val batchMeal: MealType? = if (usePersistentDraft) (draft.meal ?: initialMeal) else localBatchMeal
+
+    fun setSelectedBatch(next: List<ProductData>) {
+        if (usePersistentDraft) BatchLogDraftStore.update { it.copy(selected = next) } else localSelectedBatch = next
+    }
+    fun setBatchAmount(key: String, text: String) {
+        if (usePersistentDraft) BatchLogDraftStore.update { it.copy(amounts = it.amounts + (key to text)) } else localBatchAmounts = localBatchAmounts + (key to text)
+    }
+    fun setBatchPortion(key: String, text: String) {
+        if (usePersistentDraft) BatchLogDraftStore.update { it.copy(portions = it.portions + (key to text)) } else localBatchPortions = localBatchPortions + (key to text)
+    }
+    fun setInBatchMode(value: Boolean) {
+        if (usePersistentDraft) BatchLogDraftStore.update { it.copy(inBatchMode = value) } else localInBatchMode = value
+    }
+    fun setBatchMeal(value: MealType?) {
+        if (usePersistentDraft) BatchLogDraftStore.update { it.copy(meal = value) } else localBatchMeal = value
+    }
 
     fun toggleBatchProduct(p: ProductData) {
-        selectedBatch = if (selectedBatch.any { isSameBatchProduct(it, p) }) {
+        val next = if (selectedBatch.any { isSameBatchProduct(it, p) }) {
             selectedBatch.filterNot { isSameBatchProduct(it, p) }
         } else {
             selectedBatch + p
         }
+        setSelectedBatch(next)
     }
+
+    var confirmDiscard by remember { mutableStateOf(false) }
+    val requestClose: () -> Unit = {
+        if (selectedBatch.isNotEmpty()) confirmDiscard = true
+        else {
+            if (usePersistentDraft) BatchLogDraftStore.clear()
+            onClose()
+        }
+    }
+    val listState = rememberLazyListState()
+    var highlightMissingKey by remember { mutableStateOf<String?>(null) }
+    var batchHintMessage by remember { mutableStateOf<String?>(null) }
 
     fun search(raw: String) {
         if (busy) return
@@ -133,11 +186,13 @@ fun NewScannerScreen(
     fun backToResults() {
         searching = true
         fromSearch = false
-        inBatchMode = false
+        setInBatchMode(false)
         scanning = false
         view = null
         amount = ""
         banner = null
+        highlightMissingKey = null
+        batchHintMessage = null
     }
     if (editor != null) {
         editor()
@@ -150,11 +205,31 @@ fun NewScannerScreen(
             editingId = null
         }
     }
-    androidx.activity.compose.BackHandler(enabled = fromSearch && (view is ScanView.Found || inBatchMode) && deleting == null) { backToResults() }
+    androidx.activity.compose.BackHandler(enabled = (fromSearch || inBatchMode) && (view is ScanView.Found || inBatchMode) && deleting == null && !confirmDiscard) { backToResults() }
     androidx.activity.compose.BackHandler(
-        enabled = tab == 0 && searching && (searchBar != null || multiSearchBar != null) && (initialMeal != null || startInSearch)
+        enabled = tab == 0 && searching && (searchBar != null || multiSearchBar != null) && (initialMeal != null || startInSearch) && !confirmDiscard
     ) {
-        onClose()
+        requestClose()
+    }
+    if (confirmDiscard) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text("Odrzucić wybrane produkty?") },
+            text = { Text("Masz ${selectedBatch.size} wybranych produktów bez zapisania do dziennika.") },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmDiscard = false }) { Text("Zostań") } },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    confirmDiscard = false
+                    if (usePersistentDraft) BatchLogDraftStore.clear() else {
+                        localSelectedBatch = emptyList()
+                        localBatchAmounts = emptyMap()
+                        localBatchPortions = emptyMap()
+                        localInBatchMode = false
+                    }
+                    onClose()
+                }) { Text("Odrzuć i zamknij") }
+            }
+        )
     }
     deleting?.let { p ->
         androidx.compose.material3.AlertDialog(
@@ -176,27 +251,27 @@ fun NewScannerScreen(
 
     Column(Modifier.fillMaxSize().imePadding().testTag("new_scanner")) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val heading = if (tab == 0 && (searching || fromSearch) && initialMeal != null) {
-                "Dodaj produkt · ${initialMeal.label.replaceFirstChar { it.uppercase() }}"
+            val heading = if (tab == 0 && (searching || fromSearch || inBatchMode) && initialMeal != null) {
+                "Dodaj · ${initialMeal.label.replaceFirstChar { it.uppercase() }}"
             } else "Skaner etykiet"
-            Text(heading, Modifier.weight(1f), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = BioTokens.Text)
+            Text(heading, Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = BioTokens.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (tab == 0 && searching && multiPhotoTab != null) {
-                BioChip("Wiele z foto", { searching = false; fromSearch = false; inBatchMode = false; scanning = false; tab = 2 }, tone = BioTone.OK, modifier = Modifier.testTag("scanner_open_multi_photo"))
+                BioChip("Wiele z foto", { searching = false; fromSearch = false; setInBatchMode(false); scanning = false; tab = 2 }, tone = BioTone.NEUTRAL, modifier = Modifier.testTag("scanner_open_multi_photo"))
             }
-            BioChip("Zamknij", onClose, tone = BioTone.NEUTRAL, modifier = Modifier.testTag("scanner_close"))
+            BioChip("Zamknij", requestClose, tone = BioTone.NEUTRAL, modifier = Modifier.testTag("scanner_close"))
         }
         if (tab == 0 && searching && hasAnySearchBar) {
             Box(Modifier.fillMaxWidth().weight(1f).testTag("scanner_search_bar")) {
                 searchState.SaveableStateProvider("name") {
-                    val closeSearch = { if (initialMeal != null || startInSearch) onClose() else searching = false }
+                    val closeSearch = { if (initialMeal != null || startInSearch) requestClose() else searching = false }
                     val pickSingle: (ProductData) -> Unit = { p ->
                         if (selectedBatch.isNotEmpty() && diary != null) {
                             if (selectedBatch.none { isSameBatchProduct(it, p) }) {
-                                selectedBatch = selectedBatch + p
+                                setSelectedBatch(selectedBatch + p)
                             }
-                            searching = false; fromSearch = true; inBatchMode = true; scanning = false
+                            searching = false; fromSearch = true; setInBatchMode(true); scanning = false
                         } else {
-                            searching = false; fromSearch = true; inBatchMode = false; scanning = false; amount = ""
+                            searching = false; fromSearch = true; setInBatchMode(false); scanning = false; amount = ""
                             view = ScanView.Found(p, ScanView.Kind.LOCAL, "Wybrano z wyszukiwania.")
                         }
                     }
@@ -207,7 +282,7 @@ fun NewScannerScreen(
                             ::toggleBatchProduct,
                             {
                                 if (selectedBatch.isNotEmpty()) {
-                                    searching = false; fromSearch = true; inBatchMode = true; scanning = false; view = null
+                                    searching = false; fromSearch = true; setInBatchMode(true); scanning = false; view = null
                                 }
                             },
                             closeSearch
@@ -228,10 +303,10 @@ fun NewScannerScreen(
             }) { msg -> banner = msg; tab = 0; scanning = false; searching = false }
         } else if (tab == 2 && multiPhotoTab != null) Box(Modifier.weight(1f).fillMaxWidth().testTag("scanner_multi_photo_tab")) {
             multiPhotoTab()
-        } else LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        } else LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 when {
-                    fromSearch -> Unit
+                    fromSearch || inBatchMode -> Unit
                     !cameraAvailable && startInSearch -> Unit          // tryb wyszukiwania: bez karty „Aparat jest niedostępny” i prośby o zgodę
                     cameraAvailable && scanning -> Box(Modifier.fillMaxWidth().height(240.dp).clip(RoundedCornerShape(16.dp)).testTag("scanner_camera")) { camera { code -> ean = code; search(code) } }
                     !cameraAvailable -> BioCard(tone = BioTone.WARN, modifier = Modifier.testTag("scanner_no_camera")) {
@@ -241,10 +316,35 @@ fun NewScannerScreen(
                     else -> BioChipRow { BioChip("Skanuj ponownie", { scanning = true; view = null; banner = null }, tone = BioTone.OK, modifier = Modifier.testTag("scanner_rescan")) }
                 }
             }
-            added?.let { a -> item { AddedBar(a, onUndo = { scope.launch { val ok = diary?.undo?.invoke(a.logId) == true; added = AddedInfo(a.logId, if (ok) "Cofnięto: ${a.label}" else "Nie udało się cofnąć — wpisu już nie ma.", null, false, a.label) } }) } }
+            added?.let { a ->
+                item {
+                    AddedBar(
+                        a = a,
+                        onUndo = {
+                            scope.launch {
+                                val ids = a.logIds.ifEmpty { listOf(a.logId) }
+                                var undoneCount = 0
+                                for (id in ids) {
+                                    if (diary?.undo?.invoke(id) == true) undoneCount++
+                                }
+                                val msg = when {
+                                    undoneCount > 1 -> "Cofnięto $undoneCount wpisów z dziennika."
+                                    undoneCount == 1 -> "Cofnięto: ${a.label}"
+                                    else -> "Nie udało się cofnąć — wpisu już nie ma."
+                                }
+                                added = AddedInfo(a.logId, msg, null, false, a.label, emptyList())
+                            }
+                        },
+                        onBackToDiary = if (initialMeal != null || startInSearch) ({
+                            if (usePersistentDraft) BatchLogDraftStore.clear()
+                            onClose()
+                        }) else null
+                    )
+                }
+            }
             if (hasAnySearchBar) item {
                 BioChipRow {
-                    BioChip(if (fromSearch) "Wróć do wyboru produktu" else "Szukaj po nazwie", ::backToResults, tone = BioTone.NEUTRAL, modifier = Modifier.testTag("scanner_search_open"))
+                    BioChip(if (fromSearch || inBatchMode) "Wróć do wyboru produktu" else "Szukaj po nazwie", ::backToResults, tone = BioTone.NEUTRAL, modifier = Modifier.testTag("scanner_search_open"))
                     if (fromSearch && view is ScanView.Found && diary != null && multiSearchBar != null) {
                         BioChip(
                             text = "+ Dobierz kolejny produkt",
@@ -252,21 +352,21 @@ fun NewScannerScreen(
                                 val currentProd = (view as? ScanView.Found)?.product
                                 if (currentProd != null) {
                                     if (selectedBatch.none { isSameBatchProduct(it, currentProd) }) {
-                                        selectedBatch = selectedBatch + currentProd
+                                        setSelectedBatch(selectedBatch + currentProd)
                                     }
                                     if (amount.isNotBlank()) {
-                                        batchAmounts = batchAmounts + (currentProd.id to amount)
+                                        setBatchAmount(batchProductKey(currentProd), amount)
                                     }
                                 }
                                 backToResults()
                             },
-                            tone = BioTone.OK,
+                            tone = BioTone.NEUTRAL,
                             modifier = Modifier.testTag("scan_add_more_products")
                         )
                     }
                 }
             }
-            if (!fromSearch) item {
+            if (!fromSearch && !inBatchMode) item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         value = ean, onValueChange = { ean = it }, label = { Text("Kod kreskowy (EAN)") }, singleLine = true,
@@ -277,38 +377,122 @@ fun NewScannerScreen(
             }
             banner?.let { b -> item { BioCard(tone = BioTone.OK) { Text(b, fontSize = 13.sp, color = BioTokens.Text, modifier = Modifier.testTag("scanner_banner")) } } }
             if (inBatchMode && selectedBatch.isNotEmpty() && diary != null) {
-                item {
-                    BatchSelectedProductsSection(
-                        products = selectedBatch,
-                        amounts = batchAmounts,
-                        portions = batchPortions,
-                        meal = batchMeal,
-                        onMealChange = { batchMeal = it },
-                        onAmountChange = { id, text -> batchAmounts = batchAmounts + (id to text) },
-                        onPortionsChange = { id, text -> batchPortions = batchPortions + (id to text) },
-                        onRemoveProduct = { p ->
+                val decisionsByKey = selectedBatch.associate { p ->
+                    val k = batchProductKey(p)
+                    val amt = batchAmounts[k].orEmpty()
+                    val prt = batchPortions[k].orEmpty()
+                    k to ScannerDiary.decide(DiaryForm(p, amt, batchMeal, p.portionBased, prt))
+                }
+                val readyProducts = selectedBatch.mapNotNull { p ->
+                    val d = decisionsByKey[batchProductKey(p)] as? DiaryDecision.Ready ?: return@mapNotNull null
+                    p to d
+                }
+                val headerItemsBeforeBatch = 1 + (if (added != null) 1 else 0) + (if (hasAnySearchBar) 1 else 0) + (if (banner != null) 1 else 0)
+                item(key = "batch_header") {
+                    BioCard(tone = BioTone.NEUTRAL, modifier = Modifier.testTag("batch_selected_section")) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(
+                                text = "Wybrane produkty (${selectedBatch.size})",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = BioTokens.Text
+                            )
+                            BioChip("+ Dobierz kolejny", ::backToResults, tone = BioTone.NEUTRAL, modifier = Modifier.testTag("batch_add_more"))
+                        }
+                        Text(
+                            text = "Podaj ilość dla każdego produktu poniżej — każdy zapisze się w dzienniku jako osobna pozycja.",
+                            fontSize = 12.sp,
+                            color = BioTokens.TextSecondary,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                        Text("Posiłek", fontSize = 12.sp, color = BioTokens.TextSecondary, modifier = Modifier.padding(top = 8.dp))
+                        BioChipRow(Modifier.testTag("batch_meal_chips")) {
+                            MealType.entries.forEach { t ->
+                                BioChip(
+                                    text = t.label.replaceFirstChar { it.uppercase() },
+                                    onClick = { setBatchMeal(t); batchHintMessage = null },
+                                    tone = if (t == batchMeal) BioTone.OK else BioTone.NEUTRAL
+                                )
+                            }
+                        }
+                    }
+                }
+                itemsIndexed(selectedBatch, key = { _, p -> "batch_${batchProductKey(p)}" }) { index, p ->
+                    val pKey = batchProductKey(p)
+                    BatchProductCard(
+                        p = p,
+                        amount = batchAmounts[pKey].orEmpty(),
+                        portions = batchPortions[pKey].orEmpty(),
+                        decision = decisionsByKey[pKey],
+                        isLast = index == selectedBatch.lastIndex,
+                        highlighted = highlightMissingKey == pKey,
+                        onAmountChange = { text ->
+                            setBatchAmount(pKey, text)
+                            if (highlightMissingKey == pKey) highlightMissingKey = null
+                            batchHintMessage = null
+                        },
+                        onPortionsChange = { text ->
+                            setBatchPortion(pKey, text)
+                            if (highlightMissingKey == pKey) highlightMissingKey = null
+                            batchHintMessage = null
+                        },
+                        onRemove = {
                             val next = selectedBatch.filterNot { isSameBatchProduct(it, p) }
-                            selectedBatch = next
+                            setSelectedBatch(next)
                             if (next.isEmpty()) backToResults()
                         },
-                        onConfirmProduct = { p ->
+                        onConfirm = {
                             scope.launch {
-                                if (confirmProduct(p.id)) {
-                                    loadProduct(p.id)?.let { updated ->
-                                        selectedBatch = selectedBatch.map { if (it.id == p.id) updated else it }
+                                val target = if (p.id != 0L) p else adoptProduct?.invoke(p) ?: p
+                                if (target.id != 0L && confirmProduct(target.id)) {
+                                    loadProduct(target.id)?.let { updated ->
+                                        val oldKey = batchProductKey(p)
+                                        val newKey = batchProductKey(updated)
+                                        setSelectedBatch(selectedBatch.map { if (isSameBatchProduct(it, p)) updated else it })
+                                        if (oldKey != newKey) {
+                                            batchAmounts[oldKey]?.let { setBatchAmount(newKey, it) }
+                                            batchPortions[oldKey]?.let { setBatchPortion(newKey, it) }
+                                        }
                                     }
                                 }
                             }
-                        },
-                        onAddMoreFromSearch = ::backToResults,
+                        }
+                    )
+                }
+                item(key = "batch_footer") {
+                    BatchSaveFooter(
+                        products = selectedBatch,
+                        readyProducts = readyProducts,
+                        meal = batchMeal,
+                        hintMessage = batchHintMessage,
                         diary = diary,
-                        onBatchAdded = { info, addedProductIds ->
+                        onMissingTap = {
+                            val firstMissingIdx = selectedBatch.indexOfFirst { p -> decisionsByKey[batchProductKey(p)] !is DiaryDecision.Ready }
+                            if (batchMeal == null) {
+                                batchHintMessage = "Wybierz posiłek u góry ekranu."
+                                scope.launch { listState.animateScrollToItem(headerItemsBeforeBatch) }
+                            } else if (firstMissingIdx >= 0) {
+                                val missingProd = selectedBatch[firstMissingIdx]
+                                highlightMissingKey = batchProductKey(missingProd)
+                                batchHintMessage = "Uzupełnij ilość dla: ${missingProd.displayName}"
+                                scope.launch { listState.animateScrollToItem(headerItemsBeforeBatch + 1 + firstMissingIdx) }
+                            }
+                        },
+                        onBatchAdded = { info, addedKeys ->
                             added = info
-                            val remaining = selectedBatch.filterNot { it.id in addedProductIds }
-                            selectedBatch = remaining
+                            highlightMissingKey = null
+                            batchHintMessage = null
+                            val remaining = selectedBatch.filterNot { batchProductKey(it) in addedKeys }
                             if (remaining.isEmpty()) {
-                                inBatchMode = false
+                                if (usePersistentDraft) BatchLogDraftStore.clear() else {
+                                    localSelectedBatch = emptyList()
+                                    localBatchAmounts = emptyMap()
+                                    localBatchPortions = emptyMap()
+                                    localInBatchMode = false
+                                }
                                 view = null
+                            } else {
+                                setSelectedBatch(remaining)
                             }
                         }
                     )
@@ -316,12 +500,21 @@ fun NewScannerScreen(
             } else when (val v = view) {
                 is ScanView.Found -> item {
                     if (fromSearch) BioChipRow {
-                        onEdit?.let { edit -> BioChip("Edytuj produkt", { editingId = v.product.id; edit(v.product) }, tone = BioTone.NEUTRAL) }
-                        if (deleteProduct != null) BioChip("Usuń produkt", { deleting = v.product }, tone = BioTone.DANGER)
+                        if (v.product.id != 0L) {
+                            onEdit?.let { edit -> BioChip("Edytuj produkt", { editingId = v.product.id; edit(v.product) }, tone = BioTone.NEUTRAL) }
+                            if (deleteProduct != null) BioChip("Usuń z bazy", { deleting = v.product }, tone = BioTone.DANGER)
+                        }
                     }
                     ScanResultCard(
                         p = v.product, note = v.note, amount = amount, onAmount = { amount = it },
-                        onConfirm = { scope.launch { if (confirmProduct(v.product.id)) loadProduct(v.product.id)?.let { view = v.copy(product = it) } } },
+                        onConfirm = {
+                            scope.launch {
+                                val target = if (v.product.id != 0L) v.product else adoptProduct?.invoke(v.product) ?: v.product
+                                if (target.id != 0L && confirmProduct(target.id)) {
+                                    loadProduct(target.id)?.let { view = v.copy(product = it) }
+                                }
+                            }
+                        },
                         onUse = { g -> onUseInKitchen(v.product, g) },
                         diary = diary,
                         initialMeal = initialMeal,
@@ -336,167 +529,145 @@ fun NewScannerScreen(
     }
 }
 
-/**
- * Okienko zbiorczego uzupełniania ilości dla produktów wybranych przyciskiem „+” z wyszukiwarki:
- * każdy produkt ma własne pole ilości (gramy/ml/szt. lub porcje) i trafia do dziennika jako OSOBNY wpis.
- */
 @Composable
-private fun BatchSelectedProductsSection(
+private fun BatchProductCard(
+    p: ProductData,
+    amount: String,
+    portions: String,
+    decision: DiaryDecision?,
+    isLast: Boolean,
+    highlighted: Boolean,
+    onAmountChange: (String) -> Unit,
+    onPortionsChange: (String) -> Unit,
+    onRemove: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    val focusManager = LocalFocusManager.current
+    val deviation = ScannerRules.deviationNote(p)
+    val chip = ScannerRules.portionChip(p)
+    val amountRes = if (!p.portionBased) ScannerRules.amount(p, amount) else null
+    val imeAction = if (isLast) ImeAction.Done else ImeAction.Next
+    val keyboardActions = KeyboardActions(
+        onNext = { focusManager.moveFocus(FocusDirection.Down) },
+        onDone = { focusManager.clearFocus() }
+    )
+
+    BioCard(
+        tone = when {
+            highlighted -> BioTone.DANGER
+            decision is DiaryDecision.Ready -> BioTone.OK
+            deviation != null || !p.confirmed -> BioTone.WARN
+            else -> BioTone.NEUTRAL
+        },
+        modifier = Modifier.testTag("batch_product_${p.id}")
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.weight(1f)) {
+                Text(p.displayName, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = BioTokens.Text)
+                Text(
+                    text = "${ProductCardModel.value(p)} · ${ProductCardModel.subtitle(p)}",
+                    fontSize = 12.sp,
+                    color = BioTokens.TextSecondary
+                )
+            }
+            BioChip("Usuń", onRemove, tone = BioTone.NEUTRAL, modifier = Modifier.testTag("batch_remove_${p.id}"))
+        }
+
+        if (deviation != null) {
+            Text("Uwaga ! — $deviation", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = BioTokens.Warn, modifier = Modifier.padding(top = 4.dp))
+        }
+        if (!p.confirmed) {
+            BioChipRow(Modifier.padding(top = 6.dp)) {
+                BioChip("Potwierdzone z opakowaniem", onConfirm, tone = BioTone.WARN)
+            }
+        }
+
+        if (p.portionBased) {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                BioChip("−", { onPortionsChange(ScannerDiary.stepPortions(portions, up = false)) }, tone = BioTone.NEUTRAL)
+                OutlinedTextField(
+                    value = portions,
+                    onValueChange = onPortionsChange,
+                    label = { Text("Liczba porcji${p.portionLabel?.let { " ($it)" }.orEmpty()}") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = imeAction),
+                    keyboardActions = keyboardActions,
+                    modifier = Modifier.weight(1f).testTag("batch_amount_${p.id}")
+                )
+                BioChip("+", { onPortionsChange(ScannerDiary.stepPortions(portions, up = true)) }, tone = BioTone.NEUTRAL)
+            }
+            val parsedPortions = (decision as? DiaryDecision.Ready)?.portions ?: portions.trim().replace(',', '.').toDoubleOrNull()
+            if (parsedPortions != null && parsedPortions > 0.0) {
+                val kcal = Math.round(p.nutrients.kcal * parsedPortions)
+                Text("Wpis: $kcal kcal (${com.bioos.domain.format.PolishNumbers.trimmed(parsedPortions)} porcji)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = BioTokens.Accent, modifier = Modifier.padding(top = 4.dp))
+            }
+        } else {
+            OutlinedTextField(
+                value = amount,
+                onValueChange = onAmountChange,
+                label = { Text("Ilość (wymagane)") },
+                placeholder = { Text(AmountInput.PLACEHOLDER) },
+                singleLine = true,
+                isError = highlighted || amountRes is AmountResult.Bad,
+                keyboardOptions = KeyboardOptions(imeAction = imeAction),
+                keyboardActions = keyboardActions,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("batch_amount_${p.id}")
+            )
+            chip?.let { c ->
+                BioChipRow(Modifier.padding(top = 4.dp)) {
+                    BioChip(c.label, { onAmountChange(com.bioos.domain.format.PolishNumbers.trimmed(c.grams)) }, tone = BioTone.NEUTRAL)
+                }
+            }
+            when (amountRes) {
+                is AmountResult.Ok -> {
+                    val g = amountRes.grams
+                    val kcal = Math.round(p.nutrients.kcal * g / 100.0)
+                    val b = com.bioos.domain.format.PolishNumbers.trimmed(Math.round(p.nutrients.proteinG * g / 10.0) / 10.0)
+                    val t = com.bioos.domain.format.PolishNumbers.trimmed(Math.round(p.nutrients.fatG * g / 10.0) / 10.0)
+                    val w = com.bioos.domain.format.PolishNumbers.trimmed(Math.round(p.nutrients.carbsG * g / 10.0) / 10.0)
+                    Text(
+                        text = "${amountRes.label} → $kcal kcal · B $b g · T $t g · W $w g",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (amountRes.assumed) BioTokens.Warn else BioTokens.Accent,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                    portionSanityWarning(p, g)?.let { warn ->
+                        Text(warn, fontSize = 12.sp, color = BioTokens.Warn, modifier = Modifier.padding(top = 2.dp))
+                    }
+                }
+                is AmountResult.Bad -> Text(amountRes.message, fontSize = 12.sp, color = BioTokens.Danger, modifier = Modifier.padding(top = 4.dp))
+                null -> Text("Podaj ilość (np. 150 g, 200 ml, 2 szt.).", fontSize = 12.sp, color = if (highlighted) BioTokens.Danger else BioTokens.TextSecondary, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun BatchSaveFooter(
     products: List<ProductData>,
-    amounts: Map<Long, String>,
-    portions: Map<Long, String>,
+    readyProducts: List<Pair<ProductData, DiaryDecision.Ready>>,
     meal: MealType?,
-    onMealChange: (MealType) -> Unit,
-    onAmountChange: (Long, String) -> Unit,
-    onPortionsChange: (Long, String) -> Unit,
-    onRemoveProduct: (ProductData) -> Unit,
-    onConfirmProduct: (ProductData) -> Unit,
-    onAddMoreFromSearch: () -> Unit,
+    hintMessage: String?,
     diary: ScannerDiaryPorts,
-    onBatchAdded: (AddedInfo, Set<Long>) -> Unit
+    onMissingTap: () -> Unit,
+    onBatchAdded: (AddedInfo, Set<String>) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
 
-    val decisions: Map<Long, DiaryDecision> = remember(products, amounts, portions, meal) {
-        products.associate { p ->
-            val amt = amounts[p.id].orEmpty()
-            val prt = portions[p.id].orEmpty()
-            p.id to ScannerDiary.decide(DiaryForm(p, amt, meal, p.portionBased, prt))
-        }
-    }
-    val readyProducts = products.mapNotNull { p ->
-        val d = decisions[p.id] as? DiaryDecision.Ready ?: return@mapNotNull null
-        p to d
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.testTag("batch_selected_section")) {
-        BioCard(tone = BioTone.OK) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(
-                    text = "Wybrane produkty (${products.size})",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = BioTokens.Text
-                )
-                BioChip("+ Dobierz kolejny", onAddMoreFromSearch, tone = BioTone.NEUTRAL, modifier = Modifier.testTag("batch_add_more"))
-            }
-            Text(
-                text = "Podaj ilość dla każdego produktu poniżej — każdy zapisze się w dzienniku jako osobna pozycja.",
-                fontSize = 12.sp,
-                color = BioTokens.TextSecondary,
-                modifier = Modifier.padding(top = 4.dp)
-            )
-            Text("Posiłek", fontSize = 12.sp, color = BioTokens.TextSecondary, modifier = Modifier.padding(top = 8.dp))
-            BioChipRow(Modifier.testTag("batch_meal_chips")) {
-                MealType.entries.forEach { t ->
-                    BioChip(
-                        text = t.label.replaceFirstChar { it.uppercase() },
-                        onClick = { onMealChange(t) },
-                        tone = if (t == meal) BioTone.OK else BioTone.NEUTRAL
-                    )
-                }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        hintMessage?.let { hint ->
+            BioCard(tone = BioTone.WARN) {
+                Text(hint, fontSize = 12.sp, color = BioTokens.Text)
             }
         }
-
-        products.forEach { p ->
-            val amt = amounts[p.id].orEmpty()
-            val prt = portions[p.id].orEmpty()
-            val decision = decisions[p.id]
-            val deviation = ScannerRules.deviationNote(p)
-            val chip = ScannerRules.portionChip(p)
-            val amountRes = if (!p.portionBased) ScannerRules.amount(p, amt) else null
-
-            BioCard(
-                tone = when {
-                    decision is DiaryDecision.Ready -> BioTone.OK
-                    deviation != null || !p.confirmed -> BioTone.WARN
-                    else -> BioTone.NEUTRAL
-                },
-                modifier = Modifier.testTag("batch_product_${p.id}")
-            ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column(Modifier.weight(1f)) {
-                        Text(p.displayName, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = BioTokens.Text)
-                        Text(
-                            text = "${ProductCardModel.value(p)} · ${ProductCardModel.subtitle(p)}",
-                            fontSize = 12.sp,
-                            color = BioTokens.TextSecondary
-                        )
-                    }
-                    BioChip("Usuń", { onRemoveProduct(p) }, tone = BioTone.NEUTRAL, modifier = Modifier.testTag("batch_remove_${p.id}"))
-                }
-
-                if (deviation != null) {
-                    Text("Uwaga ! — $deviation", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = BioTokens.Warn, modifier = Modifier.padding(top = 4.dp))
-                }
-                if (!p.confirmed) {
-                    BioChipRow(Modifier.padding(top = 6.dp)) {
-                        BioChip("Potwierdzone z opakowaniem", { onConfirmProduct(p) }, tone = BioTone.WARN)
-                    }
-                }
-
-                if (p.portionBased) {
-                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        BioChip("−", { onPortionsChange(p.id, ScannerDiary.stepPortions(prt, up = false)) }, tone = BioTone.NEUTRAL)
-                        OutlinedTextField(
-                            value = prt,
-                            onValueChange = { onPortionsChange(p.id, it) },
-                            label = { Text("Liczba porcji${p.portionLabel?.let { " ($it)" }.orEmpty()}") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier.weight(1f).testTag("batch_amount_${p.id}")
-                        )
-                        BioChip("+", { onPortionsChange(p.id, ScannerDiary.stepPortions(prt, up = true)) }, tone = BioTone.NEUTRAL)
-                    }
-                    val parsedPortions = (decision as? DiaryDecision.Ready)?.portions ?: prt.trim().replace(',', '.').toDoubleOrNull()
-                    if (parsedPortions != null && parsedPortions > 0.0) {
-                        val kcal = Math.round(p.nutrients.kcal * parsedPortions)
-                        Text("Wpis: $kcal kcal (${com.bioos.domain.format.PolishNumbers.trimmed(parsedPortions)} porcji)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = BioTokens.Accent, modifier = Modifier.padding(top = 4.dp))
-                    }
-                } else {
-                    OutlinedTextField(
-                        value = amt,
-                        onValueChange = { onAmountChange(p.id, it) },
-                        label = { Text("Ilość (wymagane)") },
-                        placeholder = { Text(AmountInput.PLACEHOLDER) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("batch_amount_${p.id}")
-                    )
-                    chip?.let { c ->
-                        BioChipRow(Modifier.padding(top = 4.dp)) {
-                            BioChip(c.label, { onAmountChange(p.id, com.bioos.domain.format.PolishNumbers.trimmed(c.grams)) }, tone = BioTone.NEUTRAL)
-                        }
-                    }
-                    when (amountRes) {
-                        is AmountResult.Ok -> {
-                            val g = amountRes.grams
-                            val kcal = Math.round(p.nutrients.kcal * g / 100.0)
-                            val b = com.bioos.domain.format.PolishNumbers.trimmed(Math.round(p.nutrients.proteinG * g / 10.0) / 10.0)
-                            val t = com.bioos.domain.format.PolishNumbers.trimmed(Math.round(p.nutrients.fatG * g / 10.0) / 10.0)
-                            val w = com.bioos.domain.format.PolishNumbers.trimmed(Math.round(p.nutrients.carbsG * g / 10.0) / 10.0)
-                            Text(
-                                text = "${amountRes.label} → $kcal kcal · B $b g · T $t g · W $w g",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (amountRes.assumed) BioTokens.Warn else BioTokens.Accent,
-                                modifier = Modifier.padding(top = 4.dp)
-                            )
-                        }
-                        is AmountResult.Bad -> Text(amountRes.message, fontSize = 12.sp, color = BioTokens.Danger, modifier = Modifier.padding(top = 4.dp))
-                        null -> Text("Podaj ilość (np. 150 g, 200 ml, 2 szt.).", fontSize = 12.sp, color = BioTokens.TextSecondary, modifier = Modifier.padding(top = 4.dp))
-                    }
-                }
-            }
-        }
-
         errorText?.let { err ->
             BioCard(tone = BioTone.DANGER) {
                 Text(err, fontSize = 12.sp, color = BioTokens.Text)
             }
         }
-
         val allReady = readyProducts.size == products.size && products.isNotEmpty() && meal != null
         val buttonLabel = when {
             saving -> "Dodaję osobno do dziennika…"
@@ -507,13 +678,18 @@ private fun BatchSelectedProductsSection(
         BioButton(
             text = buttonLabel,
             onClick = {
-                val targetMeal = meal ?: return@BioButton
-                if (!allReady || saving) return@BioButton
+                if (saving) return@BioButton
+                val targetMeal = meal
+                if (targetMeal == null || !allReady) {
+                    onMissingTap()
+                    return@BioButton
+                }
                 scope.launch {
                     saving = true
                     errorText = null
                     val addedDescriptions = mutableListOf<String>()
-                    val addedIds = mutableSetOf<Long>()
+                    val addedKeys = mutableSetOf<String>()
+                    val addedLogIds = mutableListOf<Long>()
                     val errors = mutableListOf<String>()
                     var lastLogId = 0L
                     var lastToday: Int? = null
@@ -522,7 +698,8 @@ private fun BatchSelectedProductsSection(
                     for ((product, readyDecision) in readyProducts) {
                         when (val r = diary.add(product, readyDecision, targetMeal)) {
                             is ScanLogResult.Added -> {
-                                addedIds += product.id
+                                addedKeys += batchProductKey(product)
+                                addedLogIds += r.logId
                                 addedDescriptions += "${r.description} (${r.kcal} kcal)"
                                 lastLogId = r.logId
                                 lastToday = r.todayKcal
@@ -535,17 +712,22 @@ private fun BatchSelectedProductsSection(
                     }
 
                     if (errors.isNotEmpty()) {
-                        errorText = errors.joinToString("\n")
+                        errorText = errors.joinToString("
+")
                     }
-                    if (addedIds.isNotEmpty()) {
-                        val summary = "Dodano osobno do dziennika (${addedIds.size} poz., +$totalKcal kcal): ${addedDescriptions.joinToString(" • ")}"
-                        onBatchAdded(AddedInfo(lastLogId, summary, lastToday, addedIds.size == 1, addedDescriptions.last()), addedIds)
+                    if (addedKeys.isNotEmpty()) {
+                        val summary = "Dodano osobno do dziennika (${addedKeys.size} poz., +$totalKcal kcal): ${addedDescriptions.joinToString(" • ")}"
+                        onBatchAdded(
+                            AddedInfo(lastLogId, summary, lastToday, true, addedDescriptions.last(), addedLogIds),
+                            addedKeys
+                        )
                     }
                     saving = false
                 }
             },
             modifier = Modifier.fillMaxWidth().testTag("batch_add_diary"),
-            enabled = allReady && !saving,
+            enabled = !saving,
+            kind = if (allReady) BioButtonKind.PRIMARY else BioButtonKind.OUTLINED,
             height = BioTokens.PrimaryActionHeight
         )
     }
@@ -555,15 +737,23 @@ private fun BatchSelectedProductsSection(
 class ScannerDiaryPorts(
     val preview: suspend (productId: Long, grams: Double) -> com.bioos.data.dishes.DishService.ProductPreview?,
     val add: suspend (ProductData, DiaryDecision.Ready, MealType) -> ScanLogResult,
-    val undo: suspend (logId: Long) -> Boolean
+    val undo: suspend (logId: Long) -> Boolean,
+    val previewTransient: ((ProductData, Double) -> com.bioos.data.dishes.DishService.ProductPreview?)? = null
 )
 
-/** Ostatnio dodany wpis: [undoable] = okno „Cofnij” jeszcze otwarte; [today] = neutralne „Dziś razem: N kcal”. */
-data class AddedInfo(val logId: Long, val text: String, val today: Int?, val undoable: Boolean, val label: String = text)
+/** Ostatnio dodany wpis (lub seria wpisów): [undoable] = okno „Cofnij” jeszcze otwarte; [today] = neutralne „Dziś razem: N kcal”. */
+data class AddedInfo(
+    val logId: Long,
+    val text: String,
+    val today: Int?,
+    val undoable: Boolean,
+    val label: String = text,
+    val logIds: List<Long> = listOf(logId)
+)
 
-/** Pasek po dodaniu — wygląd jak „Cofnij” w Diecie (karta: tekst + przycisk „Cofnij”). */
+/** Pasek po dodaniu — wygląd jak „Cofnij” w Diecie (karta: tekst + przycisk „Cofnij” i opcjonalny szybki powrót do dziennika). */
 @Composable
-fun AddedBar(a: AddedInfo, onUndo: () -> Unit) {
+fun AddedBar(a: AddedInfo, onUndo: () -> Unit, onBackToDiary: (() -> Unit)? = null) {
     BioCard(tone = BioTone.OK, modifier = Modifier.testTag("scan_added")) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) {
@@ -571,6 +761,11 @@ fun AddedBar(a: AddedInfo, onUndo: () -> Unit) {
                 a.today?.let { Text("Dziś razem: ${groupDigits(it)} kcal", fontSize = 12.sp, color = BioTokens.TextSecondary, modifier = Modifier.testTag("scan_added_today")) }
             }
             if (a.undoable) BioChip("Cofnij", onUndo, tone = BioTone.NEUTRAL, modifier = Modifier.testTag("scan_undo"))
+        }
+        if (onBackToDiary != null) {
+            BioChipRow(Modifier.padding(top = 6.dp)) {
+                BioChip("Wróć do dziennika", onBackToDiary, tone = BioTone.NEUTRAL, modifier = Modifier.testTag("scan_back_to_diary"))
+            }
         }
     }
 }
@@ -603,9 +798,15 @@ fun ScanResultCard(
     val decision = ScannerDiary.decide(form)
     val previewGrams = ScannerDiary.previewGrams(form)
     var preview by remember { mutableStateOf<com.bioos.data.dishes.DishService.ProductPreview?>(null) }
-    LaunchedEffect(p.id, p.confirmed, previewGrams) {
+    LaunchedEffect(p.id, p.name, p.confirmed, previewGrams) {
         preview = null
-        if (diary != null && previewGrams != null) { kotlinx.coroutines.delay(150); preview = runCatching { diary.preview(p.id, previewGrams) }.getOrNull() }
+        if (diary != null && previewGrams != null) {
+            kotlinx.coroutines.delay(150)
+            preview = runCatching {
+                if (p.id != 0L) diary.preview(p.id, previewGrams)
+                else diary.previewTransient?.invoke(p, previewGrams)
+            }.getOrNull()
+        }
     }
     // klawiatura otwarta przy polu „Ilość”: przewiń tak, żeby pole i przeliczenie („200 ml = 206,3 g”) były nad klawiaturą (jak w edycji wpisu)
     val amountReq = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
@@ -641,7 +842,12 @@ fun ScanResultCard(
             if (diary != null && p.portionBased) BioChipRow(Modifier.padding(top = 4.dp)) { BioChip("Podaj w porcjach", { portionMode = true }, tone = BioTone.NEUTRAL, modifier = Modifier.testTag("scan_to_portions")) }
             chip?.let { c -> BioChipRow(Modifier.padding(top = 4.dp)) { BioChip(c.label, { onAmount(com.bioos.domain.format.PolishNumbers.trimmed(c.grams)) }, tone = BioTone.NEUTRAL, modifier = Modifier.testTag("scan_portion_chip")) } }
             when (result) {
-                is AmountResult.Ok -> Text(result.label, fontSize = 12.sp, color = if (result.assumed) BioTokens.Warn else BioTokens.TextSecondary, modifier = Modifier.testTag("scan_amount_label").bringIntoViewRequester(labelReq))
+                is AmountResult.Ok -> {
+                    Text(result.label, fontSize = 12.sp, color = if (result.assumed) BioTokens.Warn else BioTokens.TextSecondary, modifier = Modifier.testTag("scan_amount_label").bringIntoViewRequester(labelReq))
+                    portionSanityWarning(p, result.grams)?.let { warn ->
+                        Text(warn, fontSize = 12.sp, color = BioTokens.Warn, modifier = Modifier.padding(top = 2.dp).testTag("scan_portion_warning"))
+                    }
+                }
                 is AmountResult.Bad -> Text(result.message, fontSize = 12.sp, color = BioTokens.Danger, modifier = Modifier.testTag("scan_amount_error"))
                 null -> if (use !is KitchenUse.PortionProduct && diary == null) Text("Bez ilości: pole ilości pojawi się w szkicu w Kuchni.", fontSize = 12.sp, color = BioTokens.TextSecondary, modifier = Modifier.testTag("scan_amount_hint"))
             }

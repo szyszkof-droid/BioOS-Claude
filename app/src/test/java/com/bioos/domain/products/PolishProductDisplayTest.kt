@@ -140,4 +140,12 @@ class PolishProductDisplayTest {
         assertEquals("Bananas, raw", UsdaSourceInfo.description(legacyBanana))
         assertTrue(UsdaSourceInfo.text(legacyBanana)!!.contains("„Bananas, raw”"))
     }
+
+    @Test fun `dodatkowe popularne opisy USDA maja polskie nazwy wyswietlane`() {
+        fun usda(name: String) = ProductData(0L, name, null, null, emptyList(), Nutrients100(100.0, 1.0, 1.0, 1.0), ProductSource.USDA, confirmed = true)
+        assertEquals("Majonez klasyczny", usda("Salad dressing, mayonnaise, regular").displayName)
+        assertEquals("Kapusta kiszona", usda("Sauerkraut, canned, solids and liquids").displayName)
+        assertEquals("Pieprz czarny mielony", usda("Spices, pepper, black").displayName)
+        assertEquals("Żelki owocowe", usda("Candies, gumdrops, starch jelly pieces").displayName)
+    }
 }

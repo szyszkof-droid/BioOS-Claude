@@ -44,7 +44,19 @@ object PolishProductDisplay {
         "Beans, kidney, red, mature seeds, raw" to "Fasola czerwona, sucha",
         "Beans, kidney, red, mature seeds, canned, drained solids" to "Fasola czerwona konserwowa (z puszki)",
         "Beans, black, mature seeds, raw" to "Fasola czarna, sucha",
-        "Beans, black turtle, mature seeds, canned" to "Fasola czarna konserwowa (z puszki)"
+        "Beans, black turtle, mature seeds, canned" to "Fasola czarna konserwowa (z puszki)",
+        "Salad dressing, mayonnaise, regular" to "Majonez klasyczny",
+        "Salad dressing, mayonnaise, light" to "Majonez lekki",
+        "Sauerkraut, canned, solids and liquids" to "Kapusta kiszona",
+        "Spices, pepper, black" to "Pieprz czarny mielony",
+        "Candies, gumdrops, starch jelly pieces" to "Żelki owocowe",
+        "Salt, table" to "Sól kuchenna",
+        "Sugars, granulated" to "Cukier biały",
+        "Butter, without salt" to "Masło niesolone",
+        "Butter, salted" to "Masło solone",
+        "Egg, whole, raw, fresh" to "Jajko kurze, surowe",
+        "Oil, olive, salad or cooking" to "Oliwa z oliwek",
+        "Oil, canola" to "Olej rzepakowy"
     )
 
     fun capitalizePl(raw: String): String {

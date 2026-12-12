@@ -83,4 +83,23 @@ class AmountInputTest {
         val m = ok(AmountInput.parse("250 ml", prod("Mleko")))
         assertEquals(1, m.label.count { it == '!' }); assertTrue(m.label, m.label.contains("1,03") && !m.label.contains("1.03"))
     }
+
+    @Test fun `popularne miary kulinarne (jajka, kromki chleba, lyzka masla, plaster sera) dzialaja z jawnym zalozeniem`() {
+        val eggs = ok(AmountInput.parse("2 szt.", prod("Jajka z wolnego wybiegu")))
+        assertEquals(110.0, eggs.grams, 0.01)
+        assertTrue(eggs.assumed)
+        assertEquals(1, eggs.label.count { it == '!' })
+
+        val bread = ok(AmountInput.parse("2 kromki", prod("Chleb wiejski")))
+        assertEquals(70.0, bread.grams, 0.01)
+        assertTrue(bread.assumed)
+
+        val butter = ok(AmountInput.parse("1 łyżka", prod("Masło ekstra 82%")))
+        assertEquals(15.0, butter.grams, 0.01)
+        assertTrue(butter.assumed)
+
+        val cheeseSlice = ok(AmountInput.parse("2 plastry", prod("Ser żółty")))
+        assertEquals(40.0, cheeseSlice.grams, 0.01)
+        assertTrue(cheeseSlice.assumed)
+    }
 }

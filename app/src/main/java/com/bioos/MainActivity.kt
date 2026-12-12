@@ -287,7 +287,8 @@ fun BioOsMainApp(app: BioOsApp) {
             )
         },
         bottomBar = bottom@{
-            if (goalWizardOpen || (newUi && WindowInsets.isImeVisible)) return@bottom
+            val scannerBarOpen by com.bioos.ui.products.ScannerChrome.open.collectAsState()
+            if (goalWizardOpen || (newUi && (WindowInsets.isImeVisible || scannerBarOpen))) return@bottom
             if (newUi) com.bioos.ui.newui.BioNavigationBar(com.bioos.ui.nav.Routes.tabOf(nav.current), onSelect = { nav.selectTab(it) }) else {
             val navItems = modules.map { mod ->
                 com.bioos.ui.nav.NavItem(
@@ -355,18 +356,29 @@ fun BioOsMainApp(app: BioOsApp) {
                         val kitchenScope = androidx.compose.runtime.rememberCoroutineScope()
                         com.bioos.ui.products.ProductsScreen(
                             app.productRepository, app.configRepository, app.productSearch, app.starterImport, app.communityImport, app.microFill, app.productsBackup, app.dishService,
-                            // plansza skanera poza rozmową: „Użyj w Kuchni” = nowa rozmowa z produktem w szkicu (bez zapisu do dziennika)
-                            onUseInKitchen = { p, g -> kitchenScope.launch { com.bioos.data.kitchen.KitchenEntry.openNewWithProduct(app.kitchenRepository, app.kitchenOpenRequest, app.kitchenPendingAdd, p.name, p.id, g); navTarget.value = "kitchen" } },
-                            // „Dodaj do dziennika” ze skanera (2f3): jedna droga zapisu (silnik dań), tylko dziś; suma dnia z dziennika
-                            scannerDiary = remember {
-                                val logger = com.bioos.data.products.ScannerLogger(app.dishService) {
-                                    val day = com.bioos.domain.nutrition.DayKeys.of(System.currentTimeMillis())
-                                    app.database.bioDao().observeNutritionForDay(day).first().sumOf { it.calories }
+                            // plansza skanera poza rozmową: „Użyj w Kuchni” = nowa rozmowa z produktem w szkicu (adopcja produktu dopiero tu, nie przy podglądzie)
+                            onUseInKitchen = { p, g ->
+                                kitchenScope.launch {
+                                    val saved = if (p.id != 0L) p else app.productCatalog.adopt(p) ?: p
+                                    com.bioos.data.kitchen.KitchenEntry.openNewWithProduct(app.kitchenRepository, app.kitchenOpenRequest, app.kitchenPendingAdd, saved.displayName, saved.id, g)
+                                    navTarget.value = "kitchen"
                                 }
+                            },
+                            // „Dodaj do dziennika” ze skanera (2f3): jedna droga zapisu (silnik dań), tylko dziś; adopcja produktu dopiero przy zapisie
+                            scannerDiary = remember {
+                                val logger = com.bioos.data.products.ScannerLogger(
+                                    dishes = app.dishService,
+                                    todayKcal = {
+                                        val day = com.bioos.domain.nutrition.DayKeys.of(System.currentTimeMillis())
+                                        app.database.bioDao().observeNutritionForDay(day).first().sumOf { it.calories }
+                                    },
+                                    adopt = { p -> app.productCatalog.adopt(p) }
+                                )
                                 com.bioos.ui.newui.ScannerDiaryPorts(
                                     preview = { id, g -> app.dishService.previewProduct(id, g) },
                                     add = { p, ready, meal -> logger.add(p, ready, meal) },
-                                    undo = { logger.undo(it) }
+                                    undo = { logger.undo(it) },
+                                    previewTransient = { p, g -> app.dishService.previewTransientProduct(p, g) }
                                 )
                             },
                             scannerSearch = { onPicked, onClose ->
@@ -376,25 +388,31 @@ fun BioOsMainApp(app: BioOsApp) {
                                 androidx.compose.runtime.LaunchedEffect(Unit) { picker.open("Szukaj produktu", q) }
                                 com.bioos.ui.products.ProductPickerBar(
                                     expanded = true, controller = picker, repo = app.productRepository, query = q, onQueryChange = { q = it },
-                                    onPicked = { picker.close(); onPicked(it) }, onClose = { picker.close(); onClose() }
+                                    onPicked = { picker.close(); onPicked(it) }, onClose = { picker.close(); onClose() },
+                                    adoptOnPick = false
                                 )
                             },
                             scannerMultiSearch = { selected, onPickedSingle, onToggleSelect, onProceedBatch, onClose ->
                                 val sScope = androidx.compose.runtime.rememberCoroutineScope()
                                 val picker = remember { com.bioos.data.products.ProductPickerController(app.productCatalog, sScope) }
-                                var q by rememberSaveable { mutableStateOf("") }
+                                val draftState by com.bioos.ui.newui.BatchLogDraftStore.state.collectAsState()
+                                var q by rememberSaveable { mutableStateOf(draftState.query) }
                                 androidx.compose.runtime.LaunchedEffect(Unit) { picker.open("Szukaj produktu", q) }
                                 com.bioos.ui.products.ProductPickerBar(
                                     expanded = true,
                                     controller = picker,
                                     repo = app.productRepository,
                                     query = q,
-                                    onQueryChange = { q = it },
+                                    onQueryChange = { nextQ ->
+                                        q = nextQ
+                                        com.bioos.ui.newui.BatchLogDraftStore.update { it.copy(query = nextQ) }
+                                    },
                                     onPicked = { picker.close(); onPickedSingle(it) },
                                     onClose = { picker.close(); onClose() },
                                     onQuickAdd = onToggleSelect,
                                     selectedProducts = selected,
-                                    onProceedSelected = onProceedBatch
+                                    onProceedSelected = onProceedBatch,
+                                    adoptOnPick = false
                                 )
                             },
                             onReturnToDiary = { nav.go(com.bioos.ui.nav.AppRoute.NUTRITION) }

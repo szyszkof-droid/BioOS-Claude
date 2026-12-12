@@ -193,6 +193,29 @@ class DishService(
         return ProductPreview(calc.totals.macros, !calc.allProductsConfirmed, calc.totals.micros.incomplete)
     }
 
+    /** Podgląd wartości produktu spoza bazy (id = 0, np. z bazy referencyjnej lub OFF PL) bez wcześniejszego zapisywania do „Twoich produktów”. */
+    fun previewTransientProduct(product: ProductData, grams: Double): ProductPreview? {
+        if (!grams.isFinite() || grams <= 0.0) return null
+        val draft = DishDraft(
+            name = product.name,
+            ingredients = listOf(
+                Ingredient(
+                    product.id.takeIf { it != 0L },
+                    product.name,
+                    grams,
+                    product.nutrients,
+                    product.confirmed,
+                    product.micro,
+                    product.source
+                )
+            ),
+            cookedWeightG = null,
+            portions = null
+        )
+        val calc = DishCalc.compute(draft) as? DishCalculation.Ok ?: return null
+        return ProductPreview(calc.totals.macros, !calc.allProductsConfirmed, calc.totals.micros.incomplete)
+    }
+
     /**
      * Dodanie produktu ze skanera/wyszukiwania do dziennika (2f3): jednoskładnikowe danie BEZ zapisywania dania, ta sama droga co zapis z Kuchni ([logDraft]); czas wpisu = teraz (tylko dziś).
      * Produkt z OFF „do potwierdzenia” dozwolony (wpis ma znacznik „!”), ale produkt z ostrzeżeniem o odchyleniu od typowej wartości (decyzja 108) jest ODRZUCANY do potwierdzenia z opakowaniem.

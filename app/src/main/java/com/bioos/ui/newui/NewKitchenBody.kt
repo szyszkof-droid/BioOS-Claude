@@ -202,7 +202,7 @@ fun NewKitchenBody(
                 if (!sessionActive && lines.isNotEmpty()) KitchenReviewAction(counters, true, c::openReview)
                 RecipeWorkPanel(ui, c, scope)
                 ui.undoDraftItems?.let { n -> BioCard(tone = BioTone.OK) { Row(verticalAlignment = Alignment.CenterVertically) { Text("Szkic wyczyszczony ($n poz.).", Modifier.weight(1f), fontSize = 14.sp, color = BioTokens.Text); BioButton("Cofnij", { scope.launch { c.undoNewDraft() } }, kind = BioButtonKind.GHOST) } } }
-                Box(Modifier.heightIn(min = 8.dp))
+                Box(Modifier.heightIn(min = 88.dp))
             }
         }
 
