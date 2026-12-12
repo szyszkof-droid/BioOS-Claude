@@ -106,7 +106,8 @@ fun NewDietaScreen(
     onDietModeChange: ((com.bioos.domain.nutrition.DietTrackingMode) -> Unit)? = null,
     todaySatiety: Int? = null,
     onRecordSatiety: ((Int?) -> Unit)? = null,
-    simpleAdvice: com.bioos.domain.nutrition.SimpleDietAdvice? = null
+    simpleAdvice: com.bioos.domain.nutrition.SimpleDietAdvice? = null,
+    loadProductsById: (suspend (Set<Long>) -> Map<Long, com.bioos.domain.products.ProductData>)? = null
 ) {
     var offset by rememberSaveable { mutableIntStateOf(0) }
     var showMore by rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
@@ -115,8 +116,18 @@ fun NewDietaScreen(
     val logs = if (isToday) todayLogs else key(dayKey) {
         remember(dao, dayKey) { dao.observeNutritionForDay(dayKey).map { rows -> rows.map(ProductLogTitle::forDisplay) } }.collectAsState(initial = null).value
     }
+    val productsById by produceState(emptyMap<Long, com.bioos.domain.products.ProductData>(), logs, loadProductsById) {
+        val rows = logs.orEmpty()
+        val loader = loadProductsById
+        if (loader == null || rows.isEmpty()) {
+            value = emptyMap()
+        } else {
+            val ids = com.bioos.domain.nutrition.ExactMacroSums.referencedProductIds(rows)
+            value = if (ids.isEmpty()) emptyMap() else runCatching { loader(ids) }.getOrDefault(emptyMap())
+        }
+    }
     val eaten = logs?.takeIf { it.isNotEmpty() }?.let { rows ->
-        DietaSums.eaten(rows.map { LogMacros(it.dayKey, it.calories, it.proteinG, it.fatG, it.carbsG) })
+        com.bioos.domain.nutrition.ExactMacroSums.sum(rows, productsById)
     }
     val scope = rememberCoroutineScope()
     var pasteMessage by remember(dayKey) { mutableStateOf<String?>(null) }
@@ -203,7 +214,8 @@ fun NewDietaScreen(
                                 } catch (e: android.database.SQLException) { pasteMessage = "! Nie udało się wkleić posiłku." }
                             }
                         }) else null
-                        MealGroupCard(g, onAdd = if (isToday) onAddToMeal else null, onPaste = paste, pasteEnabled = pendingCopies.none { it.meal == meal }) { e ->
+                        val mealExact = remember(g.items, productsById) { com.bioos.domain.nutrition.ExactMacroSums.sum(g.items, productsById) }
+                        MealGroupCard(g, onAdd = if (isToday) onAddToMeal else null, onPaste = paste, pasteEnabled = pendingCopies.none { it.meal == meal }, exactSums = mealExact) { e ->
                             if (isToday) todayEntry(e) else DiaryEntryRow(e, loadProductSource = loadProductSource)
                         }
                     }
@@ -315,6 +327,7 @@ private fun MacroCell(label: String, value: Int?, goal: Int?, color: Color, modi
 
 @Composable
 fun MealGroupCard(g: MealGroup<NutritionLogEntity>, onAdd: ((MealType) -> Unit)?, onPaste: (() -> Unit)? = null, pasteEnabled: Boolean = true,
+                  exactSums: MacroSums? = null,
                   entry: @Composable (NutritionLogEntity) -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(true) }
     val icon = when (g.type) {
@@ -333,9 +346,13 @@ fun MealGroupCard(g: MealGroup<NutritionLogEntity>, onAdd: ((MealType) -> Unit)?
             Icon(icon, null, tint = if (g.type == MealType.LUNCH) BioTokens.Warn else BioTokens.Accent, modifier = Modifier.size(20.dp))
             Text(g.label, style = MaterialTheme.typography.titleSmall, color = BioTokens.Text, modifier = Modifier.weight(0.85f))
             Column(horizontalAlignment = Alignment.End, modifier = Modifier.weight(1.15f, fill = false)) {
-                Text(if (g.isEmpty) "jeszcze pusto" else "${groupDigits(g.kcal)} kcal", style = MaterialTheme.typography.labelLarge,
+                val shownKcal = exactSums?.kcal ?: g.kcal
+                val shownP = exactSums?.proteinG ?: g.items.sumOf { it.proteinG }
+                val shownF = exactSums?.fatG ?: g.items.sumOf { it.fatG }
+                val shownC = exactSums?.carbsG ?: g.items.sumOf { it.carbsG }
+                Text(if (g.isEmpty) "jeszcze pusto" else "${groupDigits(shownKcal)} kcal", style = MaterialTheme.typography.labelLarge,
                     color = if (g.isEmpty) BioTokens.TextSecondary else BioTokens.Text, modifier = Modifier.testTag("meal_kcal"))
-                if (!g.isEmpty) Text("B: ${g.items.sumOf { it.proteinG }} g · T: ${g.items.sumOf { it.fatG }} g · W: ${g.items.sumOf { it.carbsG }} g",
+                if (!g.isEmpty) Text("B: $shownP g · T: $shownF g · W: $shownC g",
                     style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary, textAlign = androidx.compose.ui.text.style.TextAlign.End)
             }
             if (!g.isEmpty) Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, tint = BioTokens.TextSecondary, modifier = Modifier.size(18.dp))

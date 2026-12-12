@@ -102,6 +102,7 @@ class ProductPickerController(
 
         val combinedHits = ArrayList<PickerHit>()
         val globalSeenKeys = HashSet<String>()
+        val globalSeenSignatures = HashSet<String>()
         var message: String? = null
 
         val groupTerms = terms.size > 1
@@ -166,7 +167,8 @@ class ProductPickerController(
             for (hit in termHits) {
                 val p = hit.product
                 val key = "${p.barcode.orEmpty()}|${p.id}|${p.name.lowercase()}|${p.brand?.lowercase().orEmpty()}"
-                if (globalSeenKeys.add(key)) {
+                val sig = dedupSignature(p)
+                if (globalSeenKeys.add(key) && globalSeenSignatures.add(sig)) {
                     combinedHits += hit
                 }
             }
@@ -269,4 +271,28 @@ class ProductPickerController(
     fun pickCreated(product: ProductData): ProductData { close(); return product }
 
     fun showMessage(text: String) = _state.update { it.copy(message = text) }
+
+    companion object {
+        /**
+         * Sygnatura deduplikacji niemal identycznych wyników (P3-8):
+         * usuwa duplikaty typu „Jogurt naturalny (Zott)” ×2 oraz „Banan” + „Banan, surowy” z tym samym kcal/100 g,
+         * zachowując pierwszy (wyżej oceniony) wpis i nie łącząc produktów różnych marek ani o wyraźnie różnej kaloryczności.
+         */
+        internal fun dedupSignature(p: ProductData): String {
+            val brandFold = com.bioos.domain.products.PolishText.fold(p.brand.orEmpty()).trim()
+            var nameFold = com.bioos.domain.products.PolishText.fold(p.displayName).trim()
+            if (brandFold.isNotEmpty() && nameFold.endsWith(" ($brandFold)")) {
+                nameFold = nameFold.removeSuffix(" ($brandFold)").trim()
+            }
+            if (brandFold.isEmpty()) {
+                nameFold = nameFold
+                    .removeSuffix(", surowy")
+                    .removeSuffix(", surowa")
+                    .removeSuffix(", surowe")
+                    .trim()
+            }
+            val kcalBucket = kotlin.math.round(p.nutrients.kcal / 3.0).toInt()
+            return "$nameFold|$brandFold|$kcalBucket"
+        }
+    }
 }

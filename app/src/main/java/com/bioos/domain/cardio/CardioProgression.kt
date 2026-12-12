@@ -59,7 +59,9 @@ object CardioProgression {
         recentSessions: List<CardioSessionRow>,
         zone2Target: IntRange,
         dayPlan: DayPlan = DayPlan.FULL,
-        nowMs: Long
+        nowMs: Long,
+        heavyLegsBlocked: Boolean = false,
+        heavyLegsReason: String? = null
     ): CardioPlanRecommendation {
         val split = WeeklySplitCalculator.compute(profile.trainingDays, profile.priorities)
         val plannedZ2 = split?.zone2Sessions ?: 0
@@ -197,7 +199,8 @@ object CardioProgression {
 
         val hiitAllowed = plannedIntervals > 0 &&
             dayPlan == DayPlan.FULL &&
-            status != CardioProgressionStatus.HOLD_HIGH_DRIFT
+            status != CardioProgressionStatus.HOLD_HIGH_DRIFT &&
+            !heavyLegsBlocked
 
         val targetMinutes: Int
         val finalStatus: CardioProgressionStatus
@@ -232,8 +235,9 @@ object CardioProgression {
                 headline = "$weekProgressText$stackedNote • cel sesji: $targetMinutes min"
                 val intervalNote = when {
                     plannedIntervals <= 0 -> ""
-                    hiitAllowed -> " Interwały (${plannedIntervals}×/tydz.): dozwolone w osobnym dniu od siły."
-                    else -> " Interwały (${plannedIntervals}×/tydz.): odłóż na dzień z pełną gotowością i niskim dryfem."
+                    heavyLegsBlocked -> " " + (heavyLegsReason ?: "Interwały 4×4 wstrzymane w oknie 24 h od ciężkiego dnia nóg.")
+                    hiitAllowed -> " Interwały 4×4 (${plannedIntervals}×/tydz.): dozwolone w osobnym dniu od siły."
+                    else -> " Interwały 4×4 (${plannedIntervals}×/tydz.): odłóż na dzień z pełną gotowością i niskim dryfem."
                 }
                 reason = baseReason + intervalNote
             }

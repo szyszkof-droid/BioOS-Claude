@@ -1,6 +1,7 @@
 package com.bioos.ui.newui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Edit
@@ -41,14 +42,23 @@ fun DiaryEntryRow(item: NutritionLogEntity, loadProductSource: suspend (Long) ->
         else -> ProductSource.label(source)
     }
     val pending = Estimates.needsConfirmation(item.estimateSource, item.estimateConfirmed)
+    var showOffInfo by remember(item.id) { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(portion?.name ?: item.mealDescription, style = MaterialTheme.typography.titleSmall, color = BioTokens.Text)
+                val badgeMod = Modifier
+                    .background(BioTokens.SurfaceRaised, BioTokens.shapes.small)
+                    .let { m -> if (source == ProductSource.OFF) m.clickable { showOffInfo = !showOffInfo } else m }
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
                 Text(if (pending) "! $label" else label,
-                    Modifier.background(BioTokens.SurfaceRaised, BioTokens.shapes.small).padding(horizontal = 6.dp, vertical = 2.dp),
+                    badgeMod,
                     style = MaterialTheme.typography.labelSmall,
                     color = when { pending -> BioTokens.Warn; source == ProductSource.OFF -> BioTokens.DataBlue; else -> BioTokens.TextSecondary })
+            }
+            if (showOffInfo && source == ProductSource.OFF) {
+                Text("OFF = Open Food Facts, dane społeczności — warto porównać z opakowaniem.",
+                    style = MaterialTheme.typography.labelSmall, color = BioTokens.TextSecondary)
             }
             val amount = portion?.let {
                 if (it.unit == LogEdit.Unit.GRAMS) "${LogEdit.fmt(it.amount)} g · " else "Liczba porcji: ${LogEdit.fmt(it.amount)} · "

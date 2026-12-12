@@ -26,6 +26,8 @@ import com.bioos.data.strength.PlanState
 import com.bioos.domain.strength.DoubleProgression
 import com.bioos.domain.strength.ExerciseTrend
 import com.bioos.domain.strength.PlannedExercise
+import com.bioos.domain.strength.DailyStrengthCorrector
+import com.bioos.domain.strength.SessionTimeEstimator
 import com.bioos.domain.strength.StrengthFormat
 import com.bioos.domain.strength.WeekInfo
 
@@ -37,7 +39,11 @@ internal fun NewTrainingPlan(
     feelWeak: Boolean, onWeak: (Boolean) -> Unit, sessionActive: Boolean, alertBpm: Int?, message: String?, feedback: SnackbarHostState,
     onSelect: (PlannedExercise) -> Unit, onStart: () -> Unit, onAtlas: (PlannedExercise) -> Unit,
     onSwap: (PlannedExercise) -> Unit, onAdd: () -> Unit, onSettings: () -> Unit,
-    trends: Map<String, ExerciseTrend> = emptyMap()
+    trends: Map<String, ExerciseTrend> = emptyMap(),
+    budgetResult: SessionTimeEstimator.BudgetResult? = null,
+    maxSessionMinutes: Int = SessionTimeEstimator.DEFAULT_MAX_MINUTES,
+    dailyCorrector: DailyStrengthCorrector.Result? = null,
+    onToggleSkipDailyCorrector: (() -> Unit)? = null
 ) {
     val plan = (planState as? PlanState.Ready)?.stored?.plan
     val day = plan?.days?.getOrNull(dayIndex)
@@ -61,8 +67,19 @@ internal fun NewTrainingPlan(
                     if (day != null) {
                         Text("Dzień ${dayIndex + 1} z ${plan.days.size}", style = MaterialTheme.typography.labelMedium, color = BioTokens.Accent)
                         Text(day.name, style = MaterialTheme.typography.headlineMedium)
-                        if (!loading && !loadError) Text("Ćwiczenia: ${workout.size} · Serie robocze: ${workout.sumOf { it.sets }}",
-                            style = MaterialTheme.typography.bodyMedium, color = BioTokens.TextSecondary)
+                        if (!loading && !loadError) {
+                            val estMin = budgetResult?.estimatedMinutes ?: SessionTimeEstimator.estimateMinutes(workout)
+                            val timePart = if (estMin > 0) " · Szac. czas: ~$estMin min" else ""
+                            Text("Ćwiczenia: ${workout.size} · Serie robocze: ${workout.sumOf { it.sets }}$timePart",
+                                style = MaterialTheme.typography.bodyMedium, color = BioTokens.TextSecondary)
+                            if (budgetResult != null && budgetResult.trimmedSets > 0) {
+                                Text("Dopasowano do limitu $maxSessionMinutes min (−${budgetResult.trimmedSets} serii; bazowo ~${budgetResult.originalMinutes} min).",
+                                    style = MaterialTheme.typography.bodySmall, color = BioTokens.Accent)
+                            } else if (budgetResult != null && budgetResult.overBudget && maxSessionMinutes > 0) {
+                                Text("Plan przekracza limit $maxSessionMinutes min (~${budgetResult.estimatedMinutes} min) przy minimalnych 2 seriach na ćwiczenie.",
+                                    style = MaterialTheme.typography.bodySmall, color = BioTokens.Warn)
+                            }
+                        }
                         week?.let {
                             val total = it.accumulationWeeks
                             Text(if (it.isDeload) "Tydzień odciążenia" else "Akumulacja · tydzień ${it.weekInBlock} z $total",
@@ -88,6 +105,22 @@ internal fun NewTrainingPlan(
                                 Text("−10% zalecanego ciężaru", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
                             }
                             Switch(checked = feelWeak, onCheckedChange = null)
+                        }
+                    }
+                }
+                if (!loading && !loadError && dailyCorrector != null && (dailyCorrector.applied || dailyCorrector.skippedByUser)) {
+                    item {
+                        BioCard(tone = if (dailyCorrector.applied) BioTone.WARN else BioTone.NEUTRAL, modifier = Modifier.testTag("daily_corrector_card")) {
+                            BioSectionLabel(if (dailyCorrector.applied) "Dzienny korektor (HRV / sen)" else "Dzienny korektor")
+                            dailyCorrector.headline?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
+                            dailyCorrector.reason?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary) }
+                            if (onToggleSkipDailyCorrector != null) {
+                                BioButton(
+                                    if (dailyCorrector.applied) "Pomiń dziś (pełny plan)" else "Przywróć dzienny korektor",
+                                    onToggleSkipDailyCorrector,
+                                    kind = BioButtonKind.OUTLINED
+                                )
+                            }
                         }
                     }
                 }

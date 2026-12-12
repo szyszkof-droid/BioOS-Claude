@@ -88,12 +88,13 @@ class StrengthModule : BioModule {
     private lateinit var configRepo: ConfigRepository
     private lateinit var profileRepo: ProfileRepository
     private lateinit var training: TrainingService
+    private lateinit var readiness: com.bioos.data.readiness.ReadinessRepository
     private lateinit var navigateTo: (String) -> Unit
 
-    override fun bind(deps: ModuleDeps) { attach(deps.bus, deps.dao, deps.configRepo, deps.profileRepo, deps.calorieTargets, deps.trainingService); navigateTo = deps.navigateTo }
+    override fun bind(deps: ModuleDeps) { attach(deps.bus, deps.dao, deps.configRepo, deps.profileRepo, deps.calorieTargets, deps.trainingService, deps.readiness); navigateTo = deps.navigateTo }
 
-    private fun attach(bus: BioEventBus, dao: BioDao, configRepo: ConfigRepository, profileRepo: ProfileRepository, calorieTargets: CalorieTargetService, trainingService: TrainingService) {
-        this.bus = bus; this.dao = dao; this.configRepo = configRepo; this.profileRepo = profileRepo; this.training = trainingService
+    private fun attach(bus: BioEventBus, dao: BioDao, configRepo: ConfigRepository, profileRepo: ProfileRepository, calorieTargets: CalorieTargetService, trainingService: TrainingService, readinessRepo: com.bioos.data.readiness.ReadinessRepository) {
+        this.bus = bus; this.dao = dao; this.configRepo = configRepo; this.profileRepo = profileRepo; this.training = trainingService; this.readiness = readinessRepo
     }
 
     private fun fmtKg(v: Float): String = com.bioos.domain.strength.StrengthFormat.kg(v)
@@ -146,7 +147,8 @@ class StrengthModule : BioModule {
         var exerciseName by rememberSaveable { mutableStateOf("") }
         var weightText by rememberSaveable { mutableStateOf("") }
         var repsText by rememberSaveable { mutableStateOf("") }
-        var rirText by rememberSaveable { mutableStateOf("2") }
+        var rirText by rememberSaveable { mutableStateOf("") }
+        var skipDailyCorrectorToday by rememberSaveable { mutableStateOf(false) }
         var editedWeightFor by rememberSaveable { mutableStateOf<String?>(null) }
         var editedRepsFor by rememberSaveable { mutableStateOf<String?>(null) }
         var writing by remember { mutableStateOf(false) }
@@ -169,7 +171,31 @@ class StrengthModule : BioModule {
         var recommended by remember(currentRef.key) { mutableStateOf<ProgressionDecision?>(null) }
         val readyPlan = (planState as? PlanState.Ready)?.stored
         val dayIndex = readyPlan?.let { if (selectedDay in it.plan.days.indices) selectedDay else it.nextDayIndex } ?: 0
-        var workout by remember(planState, dayIndex) { mutableStateOf<List<PlannedExercise>>(emptyList()) }
+        var rawWorkout by remember(planState, dayIndex) { mutableStateOf<List<PlannedExercise>>(emptyList()) }
+        val readinessRecords by readiness.records.collectAsState()
+        val todayKey = com.bioos.ui.newui.rememberDayKey()
+        val todayDecision = remember(readinessRecords, todayKey) {
+            val todayRec = readinessRecords.firstOrNull { it.dayKey == todayKey }
+            val base = com.bioos.domain.readiness.ReadinessMath.baseline(readinessRecords, todayKey)
+            com.bioos.domain.readiness.DayDecider.decide(
+                com.bioos.domain.readiness.DayInputs(todayRec?.rmssdMs, base?.meanMs, todayRec?.sleepHours, todayRec?.readiness)
+            )
+        }
+        val dailyCorrectorResult = remember(rawWorkout, todayDecision, config.dailyStrengthCorrectorEnabled, skipDailyCorrectorToday) {
+            com.bioos.domain.strength.DailyStrengthCorrector.apply(
+                workout = rawWorkout,
+                decision = todayDecision,
+                enabled = config.dailyStrengthCorrectorEnabled,
+                skippedToday = skipDailyCorrectorToday
+            )
+        }
+        val budgetResult = remember(dailyCorrectorResult.adjusted, config.maxStrengthSessionMinutes) {
+            com.bioos.domain.strength.SessionTimeEstimator.applyBudget(
+                workout = dailyCorrectorResult.adjusted,
+                maxMinutes = config.maxStrengthSessionMinutes
+            )
+        }
+        val workout = budgetResult.adjusted
         var exerciseTrends by remember(planState, dayIndex) { mutableStateOf<Map<String, com.bioos.domain.strength.ExerciseTrend>>(emptyMap()) }
         var loadingWorkout by remember(planState, dayIndex) { mutableStateOf(true) }
         var workoutError by remember(planState, dayIndex) { mutableStateOf(false) }
@@ -208,17 +234,17 @@ class StrengthModule : BioModule {
             workoutError = false
             try {
                 if (planState is PlanState.Ready) {
-                    workout = training.workoutFor(dayIndex, activeSessionNow)
+                    rawWorkout = training.workoutFor(dayIndex, activeSessionNow)
                     exerciseTrends = training.exerciseTrends(activeSessionNow)
                 } else {
-                    workout = emptyList()
+                    rawWorkout = emptyList()
                     exerciseTrends = emptyMap()
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
                 if (!newUiOn) throw e
-                workout = emptyList()
+                rawWorkout = emptyList()
                 exerciseTrends = emptyMap()
                 workoutError = true
             } finally { loadingWorkout = false }
@@ -391,6 +417,7 @@ class StrengthModule : BioModule {
                     restForSetMs = now
                     restTarget = currentRest.first
                     bpmAtRestStart = liveBpm; measuredHrr60Drop = null; peakBpmDuringSet = liveBpm
+                    rirText = ""
                     logMessage = "Zapisano: ${custom?.name ?: name} ${if (newUiOn) setKg(kg) else fmtKg(kg)} kg × $reps (RIR $rir)." +
                         if (h9NoPermission) " Pas H9 nie został połączony: brak zgody Bluetooth — połącz go na ekranie Dziś." else ""
                     // po wykonaniu zaplanowanych serii przechodzimy do następnego ćwiczenia z planu
@@ -501,7 +528,11 @@ class StrengthModule : BioModule {
                 },
                 onAtlas = { openNewAtlas(it.ref) }, onSwap = ::swap,
                 onAdd = { page = StrengthPage.PICK }, onSettings = { page = StrengthPage.SETTINGS },
-                trends = exerciseTrends
+                trends = exerciseTrends,
+                budgetResult = budgetResult,
+                maxSessionMinutes = config.maxStrengthSessionMinutes,
+                dailyCorrector = dailyCorrectorResult,
+                onToggleSkipDailyCorrector = { skipDailyCorrectorToday = !skipDailyCorrectorToday }
             )
             return
         }
@@ -525,9 +556,15 @@ class StrengthModule : BioModule {
             }
             val validation = com.bioos.domain.strength.SetEntry.validate(currentRef.name, weightText, repsText, rirText)
             val inputError = when {
+                rirText.isBlank() -> "Wybierz RIR (zapas powtórzeń) przed zapisem serii."
                 validation is com.bioos.domain.strength.SetEntryResult.Error -> validation.message
                 weightText.replace(',', '.').toFloatOrNull()?.isFinite() != true -> "Podaj skończoną wartość ciężaru."
                 else -> null
+            }
+            val rirCalibrationHint = remember(sets) {
+                com.bioos.domain.strength.RirCalibrator.feedback(
+                    sets.map { com.bioos.domain.strength.RirCalibrator.LoggedSetSample(it.weightKg, it.reps, it.rir, it.restSecondsBeforeSet) }
+                )
             }
             ActiveSetScreen(
                 exerciseName = custom?.name ?: exerciseName, onName = { exerciseName = it; logMessage = null }, planned = planned, ownSetCount = custom?.workingSets,
@@ -539,6 +576,7 @@ class StrengthModule : BioModule {
                 onSwap = planned?.takeIf { sets.size < it.sets && !writing }?.let { { swap(it) } },
                 canSave = inputError == null && !writing && sessionChecked && recommended != null,
                 onFinish = if (activeSessionId != null && !writing) ::finishSession else null,
+                rirHint = rirCalibrationHint,
                 editor = {
                     ActiveSetEditor(weightText, repsText, rirText, kgStep,
                         onWeight = { weightText = it; editedWeightFor = currentRef.key; logMessage = null },
@@ -570,6 +608,33 @@ class StrengthModule : BioModule {
         ) {
             if (newUiOn) item { BioButton("Wróć do planu dnia", ::backToPlan, kind = BioButtonKind.GHOST) }
             if (settingsVisible && (!newUiOn || !showHistoryTab)) item { WeeklySplitCard(profile) }
+            if (settingsVisible && (!newUiOn || !showHistoryTab)) item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Autopilot siły", style = MaterialTheme.typography.titleSmall)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Dzienny korektor objętości (HRV / sen)", style = MaterialTheme.typography.bodyMedium)
+                                Text("Domyślnie wyłączony. Gdy HRV lub sen są niskie, proponuje −20% serii (z możliwością pominięcia).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Switch(
+                                checked = config.dailyStrengthCorrectorEnabled,
+                                onCheckedChange = { enabled -> configRepo.updateConfig(config.copy(dailyStrengthCorrectorEnabled = enabled)) }
+                            )
+                        }
+                        Text("Limit długości sesji", style = MaterialTheme.typography.bodyMedium)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            for (limit in com.bioos.domain.strength.SessionTimeEstimator.ALLOWED_LIMITS) {
+                                FilterChip(
+                                    selected = config.maxStrengthSessionMinutes == limit,
+                                    onClick = { configRepo.updateConfig(config.copy(maxStrengthSessionMinutes = limit)) },
+                                    label = { Text(if (limit == 0) "Bez limitu" else "$limit min") }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             if (settingsVisible) item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     FilterChip(selected = !showHistoryTab, onClick = { showHistoryTab = false }, label = { Text("Trening dnia") }, modifier = Modifier.weight(1f))

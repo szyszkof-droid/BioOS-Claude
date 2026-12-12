@@ -89,6 +89,8 @@ class ConfigRepository internal constructor(private val prefs: SharedPreferences
             }.getOrDefault(com.bioos.domain.nutrition.DietTrackingMode.DETAILED),
             satietyLogRaw = prefs.getString("satiety_log_raw", "").orEmpty(),
             treadmillLogsRaw = prefs.getString("treadmill_logs_raw", "").orEmpty(),
+            dailyStrengthCorrectorEnabled = prefs.getBoolean("daily_strength_corrector", false),
+            maxStrengthSessionMinutes = prefs.getInt("max_strength_session_min", 75).takeIf { it in com.bioos.domain.strength.SessionTimeEstimator.ALLOWED_LIMITS } ?: 75,
             referenceZonesUseReserve = prefs.getBoolean("zones_use_reserve", true),
             restingBpm = prefs.getInt("resting_bpm", 64),
             baselineRmssdMs = prefs.getFloat("baseline_rmssd_ms", 42.0f),
@@ -169,6 +171,8 @@ class ConfigRepository internal constructor(private val prefs: SharedPreferences
             .putString("diet_tracking_mode", newConfig.dietTrackingMode.name)
             .putString("satiety_log_raw", newConfig.satietyLogRaw)
             .putString("treadmill_logs_raw", newConfig.treadmillLogsRaw)
+            .putBoolean("daily_strength_corrector", newConfig.dailyStrengthCorrectorEnabled)
+            .putInt("max_strength_session_min", newConfig.maxStrengthSessionMinutes)
             .putBoolean("zones_use_reserve", newConfig.referenceZonesUseReserve)
             .putInt("resting_bpm", newConfig.restingBpm)
             .putFloat("baseline_rmssd_ms", newConfig.baselineRmssdMs)

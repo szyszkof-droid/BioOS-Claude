@@ -50,13 +50,17 @@ internal fun HrTestScreen(hub: HeartRateHub, profile: UserProfile, config: UserP
 
     LaunchedEffect(hub, startTime) {
         if (startTime == null) return@LaunchedEffect
+        val peakFilter = com.bioos.domain.cardio.SustainedHrPeakFilter()
         callbackFlow {
             val remove = hub.addListener { packet ->
                 if (packet.timestampMs >= startTime && packet.bpm > 0) trySend(packet.bpm)
             }
             awaitClose { remove() }
         }.buffer(Channel.UNLIMITED).collect { sample ->
-            if (sample > (value.toIntOrNull() ?: 0)) value = sample.toString()
+            val sustained = peakFilter.offer(sample)
+            if (sustained != null && sustained > (value.toIntOrNull() ?: 0)) {
+                value = sustained.toString()
+            }
         }
     }
 
@@ -92,7 +96,7 @@ internal fun HrTestScreen(hub: HeartRateHub, profile: UserProfile, config: UserP
             }, Modifier.fillMaxWidth(), enabled = !saving)
         } else {
             Text("Tętno szczytowe · " + (bpm?.let { "$it bpm" } ?: "—"), style = MaterialTheme.typography.headlineSmall)
-            if (bpm == null) Text("Oczekiwanie na odczyt z pasa", color = BioTokens.TextSecondary)
+            if (bpm == null) Text("Oczekiwanie na 3 spójne odczyty z pasa (filtr zakłóceń)", color = BioTokens.TextSecondary)
             BioButton("Zakończ pomiar", { started = null }, Modifier.fillMaxWidth(), kind = BioButtonKind.OUTLINED)
         }
     }

@@ -42,7 +42,9 @@ data class UserProfileConfig(
     val zoneAlertDelaySeconds: Int = 5,
     val dietTrackingMode: com.bioos.domain.nutrition.DietTrackingMode = com.bioos.domain.nutrition.DietTrackingMode.DETAILED,
     val satietyLogRaw: String = "",
-    val treadmillLogsRaw: String = ""
+    val treadmillLogsRaw: String = "",
+    val dailyStrengthCorrectorEnabled: Boolean = false,
+    val maxStrengthSessionMinutes: Int = 75
 ) {
     fun recipeModelFor(provider: AiProvider): String = recipeModels[provider].orEmpty().trim().ifBlank { modelFor(provider) }
     fun recipeModelChoice(provider: AiProvider): String = recipeModels[provider].orEmpty()

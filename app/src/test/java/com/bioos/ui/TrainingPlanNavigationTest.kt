@@ -77,20 +77,25 @@ class TrainingPlanNavigationTest {
         org.junit.Assert.assertNotEquals(first.ref.key, replacement.ref.key)
         org.junit.Assert.assertEquals(chosen.id, replacement.ref.id)
         rule.onNodeWithText(replacement.ref.name).assertIsDisplayed()
-        rule.waitUntil(10_000) { rule.onAllNodes(hasTestTag("set_save") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("set_save").fetchSemanticsNodes().isNotEmpty() }
+        // RIR nie ma domyślnej wartości — przed wyborem przycisk zapisu jest zablokowany
+        rule.onNodeWithTag("set_save").assertIsNotEnabled()
         capture("trening-seria-compose")
         val content = rule.onNodeWithTag("set_content")
         content.performScrollToNode(hasText("Zamień ćwiczenie"))
         rule.onNodeWithText("Zamień ćwiczenie").performClick()
         rule.onNodeWithText("Zastosuj zamianę").assertExists()
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
-        rule.onNodeWithTag("set_save").assertIsEnabled()
         val moreWeight = hasContentDescription("Zwiększ: Obciążenie (kg)")
         content.performScrollToNode(moreWeight)
         rule.onNode(moreWeight).performClick()
         rule.onNodeWithContentDescription("Zwiększ: Powtórzenia").performClick()
+        content.performScrollToNode(hasTestTag("rir_chip_2"))
+        rule.onNodeWithTag("rir_chip_2").performClick()
+        rule.waitUntil(10_000) { rule.onAllNodes(hasTestTag("set_save") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("set_save").assertIsEnabled()
         rule.onNodeWithText("Zapisz serię 1").performClick()
-        rule.waitUntil(10_000) { rule.onAllNodes(hasText("Zapisz serię 2") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Zapisz serię 2").fetchSemanticsNodes().isNotEmpty() }
         val dao = app.database.bioDao()
         val saved = runBlocking(Dispatchers.IO) { dao.getSetsForSession(dao.getActiveSession(SessionType.STRENGTH)!!.id).single() }
         org.junit.Assert.assertEquals(replacement.ref.id, saved.exerciseId)
@@ -113,6 +118,9 @@ class TrainingPlanNavigationTest {
             app.eventBus.updateHeartRate(HeartRateSnapshot(bpm = 200, lastPacketTimestampMs = System.currentTimeMillis() - 15_000, status = SensorStatus.LIVE))
         }
         rule.onNodeWithTag("set_hr_alert").assertDoesNotExist()
+        content.performScrollToNode(hasTestTag("rir_chip_2"))
+        rule.onNodeWithTag("rir_chip_2").performClick()
+        rule.waitUntil(10_000) { rule.onAllNodes(hasText("Zapisz serię 2") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Zapisz serię 2").performClick()
         rule.waitUntil(10_000) { runBlocking(Dispatchers.IO) { dao.getSetsForSession(saved.sessionId).size == 2 } }
         val second = runBlocking(Dispatchers.IO) { dao.getSetsForSession(saved.sessionId).last() }
@@ -269,15 +277,21 @@ class TrainingPlanNavigationTest {
         rule.onNodeWithText("Zapisz w moich ćwiczeniach").performScrollTo().performClick()
         rule.onNodeWithText("Własne").assertIsSelected()
         rule.onNodeWithText(exercise).performClick()
-        rule.waitUntil(10000) { rule.onAllNodes(hasTestTag("set_save") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(10000) { rule.onAllNodesWithTag("set_save").fetchSemanticsNodes().isNotEmpty() }
         val fields = rule.onNodeWithTag("set_content")
         fun numberField(label: String) = hasSetTextAction() and hasText(label)
         fields.performScrollToNode(numberField("Obciążenie (kg)"))
         rule.onNode(numberField("Obciążenie (kg)")).performTextReplacement("22,5")
         fields.performScrollToNode(numberField("Powtórzenia"))
         rule.onNode(numberField("Powtórzenia")).performTextReplacement("12")
+        fields.performScrollToNode(hasTestTag("rir_chip_2"))
+        rule.onNodeWithTag("rir_chip_2").performClick()
+        rule.waitUntil(10000) { rule.onAllNodes(hasTestTag("set_save") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("set_save").performClick()
         rule.waitUntil(10000) { rule.onAllNodesWithText("Zapisz serię 2").fetchSemanticsNodes().isNotEmpty() }
+        fields.performScrollToNode(hasTestTag("rir_chip_2"))
+        rule.onNodeWithTag("rir_chip_2").performClick()
+        rule.waitUntil(10000) { rule.onAllNodes(hasTestTag("set_save") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("set_save").performClick()
         rule.waitUntil(10000) { rule.onAllNodesWithText("Zapisz serię 3").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("set_content").performScrollToNode(hasText("Zakończ trening"))

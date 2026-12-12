@@ -33,7 +33,7 @@ internal fun ActiveSetScreen(
     target: String?, message: String?, bpm: Int?, alert: Boolean, alertThreshold: Int, sessionStart: Long?, nowMs: Long,
     favorite: Boolean, onFavorite: () -> Unit, onBack: () -> Unit, onAtlas: () -> Unit, onSave: () -> Unit,
     canSave: Boolean, onFinish: (() -> Unit)?, editor: @Composable () -> Unit, rest: @Composable () -> Unit,
-    onSwap: (() -> Unit)? = null, ownSetCount: Int? = null, zone5Threshold: Int? = null, live: @Composable () -> Unit
+    onSwap: (() -> Unit)? = null, ownSetCount: Int? = null, zone5Threshold: Int? = null, rirHint: String? = null, live: @Composable () -> Unit
 ) {
     val number = sets.size + 1
     val targetSets = planned?.sets ?: ownSetCount
@@ -82,6 +82,11 @@ internal fun ActiveSetScreen(
                 }
             }
             if (sessionStart != null || sets.isNotEmpty()) item(key = "rest") { rest() }
+            if (rirHint != null) item(key = "rir_hint") {
+                BioCard(tone = BioTone.WARN, modifier = Modifier.testTag("rir_calibration_hint")) {
+                    Text(rirHint, style = MaterialTheme.typography.bodySmall, color = BioTokens.Text)
+                }
+            }
             item(key = "entry") { BioCard { BioSectionLabel("Rejestracja serii $number"); editor() } }
             if (sessionStart == null && sets.isEmpty()) item(key = "rest") { rest() }
             item { live() }
@@ -122,13 +127,17 @@ internal fun ActiveSetEditor(weight: String, reps: String, rir: String, step: Fl
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         for (r in 0..3) {
             val selected = reserve == r || (r == 3 && reserve != null && reserve > 3)
-            BioChip(if (r == 3) "3+" else "$r", { onRir(r.toString()) }, Modifier.weight(1f),
+            BioChip(if (r == 3) "3+" else "$r", { onRir(r.toString()) }, Modifier.weight(1f).testTag("rir_chip_$r"),
                 tone = if (selected) BioTone.OK else BioTone.NEUTRAL)
         }
     }
-    if (reserve !in 0..2) SetStepper("Dokładny RIR", rir, onRir, "1", KeyboardType.Number,
-        minus = reserve?.takeIf { it > 0 }?.let { { onRir((it - 1).toString()) } },
-        plus = if ((reserve ?: 0) < 10) ({ onRir(((reserve ?: 0) + 1).toString()) }) else null)
+    if (reserve == null) {
+        Text("Wybierz RIR (ile powtórzeń zostało w zapasie), aby zapisać serię.", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
+    } else if (reserve !in 0..2) {
+        SetStepper("Dokładny RIR", rir, onRir, "1", KeyboardType.Number,
+            minus = reserve.takeIf { it > 0 }?.let { { onRir((it - 1).toString()) } },
+            plus = if (reserve < 10) ({ onRir((reserve + 1).toString()) }) else null)
+    }
     if (onReset != null) BioButton("Użyj zalecenia", onReset, kind = BioButtonKind.GHOST)
 }
 

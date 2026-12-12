@@ -25,6 +25,8 @@ internal fun NewCardioScreen(
     restingSource: String, maximumSource: String, updateRest: Boolean, onMorning: () -> Unit,
     planHeadline: String? = null, planReason: String? = null, hrr60Notice: String? = null,
     dfaNote: String? = null,
+    safetyAlert: com.bioos.domain.cardio.LiveCardioSafetyGuard.SafetyAlert? = null,
+    intervalSection: (@Composable () -> Unit)? = null,
     treadmillSection: (@Composable () -> Unit)? = null
 ) {
     val active = startedAt != null
@@ -32,6 +34,13 @@ internal fun NewCardioScreen(
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (safetyAlert != null) {
+                BioCard(tone = BioTone.DANGER, modifier = Modifier.testTag("cardio_safety_alert")) {
+                    BioSectionLabel("Bezpieczeństwo sesji", tone = BioTone.DANGER)
+                    Text(safetyAlert.title, style = MaterialTheme.typography.titleMedium, color = BioTokens.Danger)
+                    Text(safetyAlert.message, style = MaterialTheme.typography.bodySmall)
+                }
+            }
             BioCard {
                 BioSectionLabel("Cardio i GPS")
                 Text(if (active) "Sesja w toku" else "Trening w terenie", style = MaterialTheme.typography.headlineSmall)
@@ -83,6 +92,7 @@ internal fun NewCardioScreen(
                     BioButton("Poranny pomiar z H9", onMorning, Modifier.fillMaxWidth(), kind = BioButtonKind.OUTLINED)
                 }
             }
+            if (intervalSection != null) intervalSection()
             if (treadmillSection != null) treadmillSection()
             BioSectionLabel("Trasa GPS")
             Text(when {

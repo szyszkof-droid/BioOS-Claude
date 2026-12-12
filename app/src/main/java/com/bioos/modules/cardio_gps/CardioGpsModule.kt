@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.toArgb
 import com.bioos.ui.newui.BioTokens
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,6 +67,7 @@ class CardioGpsModule : BioModule {
     private lateinit var profileRepo: ProfileRepository
 
     private lateinit var readiness: ReadinessRepository
+    private lateinit var training: com.bioos.data.strength.TrainingService
     private lateinit var navigateTo: (String) -> Unit
 
     override fun bind(deps: ModuleDeps) {
@@ -74,6 +76,7 @@ class CardioGpsModule : BioModule {
         configRepo = deps.configRepo
         profileRepo = deps.profileRepo
         readiness = deps.readiness
+        training = deps.trainingService
         navigateTo = deps.navigateTo
     }
 
@@ -363,14 +366,45 @@ class CardioGpsModule : BioModule {
                     com.bioos.domain.readiness.DayInputs(todayRecord?.rmssdMs, hrvBaseline?.meanMs, todayRecord?.sleepHours, todayRecord?.readiness)
                 )
             }
-            val cardioPlan = remember(profile, recentSessions, config.zone2MinBpm, config.zone2MaxBpm, dayDecision.plan) {
+            val planState by training.plan.collectAsState()
+            var heavyLegsCheck by remember { mutableStateOf(com.bioos.domain.cardio.HeavyLegsInterference.CheckResult(false, 0, 0, null)) }
+            LaunchedEffect(planState, activeSessionId) {
+                val now24 = System.currentTimeMillis()
+                val nextDayWorkout = runCatching {
+                    val stored = (planState as? com.bioos.data.strength.PlanState.Ready)?.stored
+                    if (stored != null) training.workoutFor(stored.nextDayIndex, null) else emptyList()
+                }.getOrDefault(emptyList())
+                val recentLegSets = runCatching {
+                    dao.getSetsSince(now24 - 24L * 3600L * 1000L).count { set ->
+                        val ref = com.bioos.domain.strength.ExerciseRef.fromStored(set.exerciseId, set.exerciseName)
+                        com.bioos.domain.cardio.HeavyLegsInterference.isLegGroup(ref.exercise?.primary)
+                    }
+                }.getOrDefault(0)
+                heavyLegsCheck = com.bioos.domain.cardio.HeavyLegsInterference.check(nextDayWorkout, recentLegSets)
+            }
+            val cardioPlan = remember(profile, recentSessions, config.zone2MinBpm, config.zone2MaxBpm, dayDecision.plan, heavyLegsCheck) {
                 com.bioos.domain.cardio.CardioProgression.recommend(
                     profile = profile,
                     recentSessions = recentSessions,
                     zone2Target = config.zone2MinBpm..config.zone2MaxBpm,
                     dayPlan = dayDecision.plan,
-                    nowMs = System.currentTimeMillis()
+                    nowMs = System.currentTimeMillis(),
+                    heavyLegsBlocked = heavyLegsCheck.blockHiit,
+                    heavyLegsReason = heavyLegsCheck.reason
                 )
+            }
+            var intervalMode by rememberSaveable { mutableStateOf(false) }
+            var sessionRecentBpms by remember(activeSessionId) { mutableStateOf<List<Int>>(emptyList()) }
+            var sessionRhythmBaseline by remember(activeSessionId) { mutableIntStateOf(hr.rhythmJumpsCount) }
+            LaunchedEffect(activeSessionId, liveBpm, nowMs) {
+                if (activeSessionId != null && liveBpm != null && liveBpm > 0) {
+                    sessionRecentBpms = (sessionRecentBpms + liveBpm).takeLast(8)
+                }
+            }
+            val sessionRhythmJumps = if (activeSessionId != null) (hr.rhythmJumpsCount - sessionRhythmBaseline).coerceAtLeast(0) else 0
+            val safetyAlert = remember(activeSessionId, sessionRecentBpms, maximum, sessionRhythmJumps) {
+                if (activeSessionId == null) null
+                else com.bioos.domain.cardio.LiveCardioSafetyGuard.evaluate(sessionRecentBpms, maximum, sessionRhythmJumps)
             }
             val app = remember(context) { context.applicationContext as? com.bioos.BioOsApp }
             val ftmsScanner = remember(context) { com.bioos.sensors.TreadmillFtmsScanner(context) }
@@ -421,6 +455,49 @@ class CardioGpsModule : BioModule {
                 onSessionAction = ::changeSession, routeMap = routeMap, sessions = { sessions(true) },
                 planHeadline = cardioPlan.headline, planReason = cardioPlan.reason, hrr60Notice = hrr60Notice,
                 dfaNote = dfaNote,
+                safetyAlert = safetyAlert,
+                intervalSection = if (profile.priorities.intervals > 0 || intervalMode) {
+                    {
+                        val workZone = com.bioos.domain.cardio.IntervalProtocol.workZone(maximum)
+                        val easyZone = com.bioos.domain.cardio.IntervalProtocol.easyZone(maximum)
+                        com.bioos.ui.newui.BioCard(
+                            tone = if (heavyLegsCheck.blockHiit) com.bioos.ui.newui.BioTone.WARN else com.bioos.ui.newui.BioTone.NEUTRAL,
+                            modifier = Modifier.testTag("cardio_interval_card")
+                        ) {
+                            com.bioos.ui.newui.BioSectionLabel("Interwały 4×4 · Protokół norweski")
+                            Text("Cel pracy (85–95% HRmax): ${workZone.first}–${workZone.last} bpm · Odpoczynek: ${easyZone.first}–${easyZone.last} bpm",
+                                style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
+                            if (!cardioPlan.hiitAllowedToday) {
+                                Text(
+                                    heavyLegsCheck.reason ?: "Dziś interwały 4×4 są wstrzymane (gotowość / dryf) — wybierz spokojną Strefę 2.",
+                                    style = MaterialTheme.typography.bodySmall, color = BioTokens.Warn
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(
+                                    selected = !intervalMode,
+                                    onClick = { intervalMode = false },
+                                    label = { Text("Strefa 2") }
+                                )
+                                FilterChip(
+                                    selected = intervalMode,
+                                    onClick = { intervalMode = true },
+                                    label = { Text("Tryb 4×4 (38 min)") }
+                                )
+                            }
+                            if (intervalMode) {
+                                val elapsedSec = session?.startedAtMs?.let { ((nowMs - it) / 1000L).coerceAtLeast(0L) } ?: 0L
+                                val phase = com.bioos.domain.cardio.IntervalProtocol.phaseAt(elapsedSec, maximum)
+                                val mm = phase.remainingSeconds / 60
+                                val ss = phase.remainingSeconds % 60
+                                Text("${phase.label} · pozostało %02d:%02d".format(java.util.Locale.ROOT, mm, ss),
+                                    style = MaterialTheme.typography.titleMedium, color = if (phase.kind == com.bioos.domain.cardio.IntervalProtocol.PhaseKind.WORK) BioTokens.Warn else BioTokens.Accent)
+                                LinearProgressIndicator(progress = { phase.progress }, modifier = Modifier.fillMaxWidth())
+                                Text(phase.cue, style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
+                            }
+                        }
+                    }
+                } else null,
                 treadmillSection = {
                     com.bioos.ui.cardio.TreadmillSectionCard(
                         ftmsState = ftmsState,

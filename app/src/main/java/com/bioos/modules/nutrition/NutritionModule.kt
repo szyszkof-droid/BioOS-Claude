@@ -312,6 +312,9 @@ class NutritionModule : BioModule {
                 return
             }
             val loadSource: suspend (Long) -> String? = remember(app) { { id -> app.productRepository.get(id)?.source } }
+            val loadProductsById: suspend (Set<Long>) -> Map<Long, com.bioos.domain.products.ProductData> = remember(app) {
+                { ids -> ids.mapNotNull { id -> app.productRepository.get(id)?.let { id to it } }.toMap() }
+            }
             val bodyMeasurements by app.bodyRepository.measurements.collectAsState()
             val satietyEntries = remember(config.satietyLogRaw) {
                 com.bioos.domain.nutrition.SimpleDietAdvisor.decodeSatiety(config.satietyLogRaw)
@@ -417,6 +420,7 @@ class NutritionModule : BioModule {
                 onDietModeChange = { newMode ->
                     configRepo.updateConfig(configRepo.config.value.copy(dietTrackingMode = newMode))
                 },
+                loadProductsById = loadProductsById,
                 todaySatiety = todaySatiety,
                 onRecordSatiety = { score ->
                     val base = satietyEntries.filterNot { it.dayKey == todayKey }

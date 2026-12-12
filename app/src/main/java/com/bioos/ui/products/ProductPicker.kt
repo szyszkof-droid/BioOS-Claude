@@ -343,9 +343,10 @@ private fun HitRow(
             modifier = Modifier.weight(1f).clickable(onClick = onClick).padding(vertical = 6.dp)
         ) {
             Text((if (h.isDefault) "★ " else "") + p.displayName, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+            val hasSevereFlag = h.flags.any { it.startsWith("⚠") || it.contains("szacunek AI", ignoreCase = true) }
             Text(
                 "${"%.0f".format(p.nutrients.kcal)} kcal/100 g • ${h.sourceLabel}" + h.flags.joinToString("") { " • $it" },
-                style = MaterialTheme.typography.labelSmall, color = if (h.flags.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                style = MaterialTheme.typography.labelSmall, color = if (hasSevereFlag) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         if (onQuickAdd != null) {

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -198,7 +199,7 @@ fun RecipesScreen(deps: DishUiDeps, newUi: Boolean = com.bioos.ui.newui.defaultN
                 onDuplicate = { scope.launch { message = when (val r = deps.recipes.duplicate(c.id, cards.map { it.name })) { is RecipeSaveResult.Saved -> "Utworzono kopię przepisu."; is RecipeSaveResult.Rejected -> r.message } } }
             )
         }
-        item { androidx.compose.foundation.layout.Spacer(Modifier.padding(4.dp)) }
+        item { androidx.compose.foundation.layout.Spacer(Modifier.height(120.dp)) }
     }
 }
 
