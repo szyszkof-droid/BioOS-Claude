@@ -117,3 +117,43 @@ APK: `efa5978` z poprawkami C1–C5, zainstalowany 12.12 o 01:26:27 (okno vivo �
 1. Lead Engineer poprawia błędy kompilacji C1–C5 (diff wyżej) i aktualizuje 3 testy interfejsu do nowych napisów („Dodaj · …”, „Usuń z bazy”, „Nowy”).
 2. Ponowna pełna bramka na commicie z gałęzi (0 błędów). Wtedy gotowe do scalenia z `main`, o ile nie trzeba czekać na U1–U2.
 3. U1 (test usuwania chipsa przy kilku produktach z id = 0) i U2 (pole „Ustaw” w Kuchni) najlepiej w tym samym kroku. U3–U7 mogą poczekać.
+
+## 3. Weryfikacja `b5f86af` (poprawki C1–C5, U1–U7) **[uruchomione] [kod]**
+
+### Werdykt
+
+**`b5f86af` znowu się nie kompiluje, więc gałęzi NIE scalam.** Na telefonie nic nie instalowałem, bo oficjalnego APK z `b5f86af` nie da się zbudować. `main` zostaje na `eb3af17`.
+
+C1–C5 są poprawione: C4 przez zmianę kolejności parametrów `ScannerLogger` (`adopt` przed `todayKcal`), a 3 testy interfejsu zaktualizowano. Nowy błąd kompilacji pochodzi z poprawki U2.
+
+### Bramka (czysta kopia `b5f86af`, po `./gradlew --stop`)
+
+| Komenda | Wynik |
+|---|---|
+| `testDebugUnitTest --rerun-tasks` | **BUILD FAILED na kompilacji: 0 testów** |
+| `SettingsNavigationTest` osobno | BUILD FAILED na kompilacji |
+| `testGptUnitTest --tests GptCatalogTest` | BUILD FAILED na kompilacji |
+| `assembleGpt` | BUILD FAILED (`compileGptKotlin`) |
+
+**Błąd C6:** `NewKitchenBody.kt:148–151` (przewijanie do „Do potwierdzenia”, U2) używa wariantów, których `ConfirmCard` nie ma: `ConfirmCard.Pending`, `.item.status`, `ConfirmCard.PieceWeight.q`, `ConfirmCard.Skipped` i `.u.seq`.
+- Prawdziwe warianty są w `ConfirmModel.kt:33`: `Line(item)`, `SkippedUtterance(item)`, `PieceWeight(question)` i `Other(question)`.
+- Kompilator zgłasza też „'when' expression must be exhaustive”.
+- **Proponowana poprawka:** `val firstConfirmKey = cards.firstOrNull()`. To klasy `data`, więc klucz `LaunchedEffect` zmienia się przy zmianie pierwszej karty. Diff: `phase5b_kitchen_fix.diff`.
+
+### Informacyjnie: kopia `b5f86af` + jedna linia C6 (nie jest bramką)
+
+- **Kompilacja** aplikacji i testów: OK.
+- **`testDebugUnitTest --rerun-tasks`:** **2707 / 2688 / 1 / 18**.
+  - Pada nowy test U1: `PickerTests.usuwanieJednegoChipsaPrzyWieluProduktachZIdZeroUsuwaTylkoTenJeden`, „expected:<4> but was:<5>”. Kliknięcie chipsa nie usunęło niczego.
+  - Test klika „Chleb wiejski (Mister) ×”, który jest trzecim chipsem w poziomym, przewijanym wierszu, prawdopodobnie poza widocznym obszarem. Bez `performScrollTo()` kliknięcie może trafić poza wiersz.
+  - Do wyjaśnienia przez Lead Engineera: czy poprawić test (przewinąć do chipsa), czy kliknięcie chipsa naprawdę nie działa. Przed tym testu U1 nie da się uznać za potwierdzony.
+- **Na telefonie z tą kopią nic nie sprawdzałem.** Polecenie wymagało oficjalnego APK z gałęzi bez lokalnych poprawek.
+
+### NIE sprawdzono na telefonie
+
+Wszystkich punktów U1–U7 z `b5f86af` (brak oficjalnego APK). Na telefonie nadal jest nieoficjalny build `efa5978` z poprawkami C1–C5 z sekcji 1–2.
+
+### Do zrobienia
+
+1. Lead Engineer: C6 (np. `cards.firstOrNull()` jako klucz) i test U1 (przewinięcie do chipsa przed kliknięciem albo poprawka zachowania).
+2. Ponowna bramka na czystym commicie z gałęzi. Przy 0 błędach: oficjalny APK na vivo, kontrola U1–U7, scalenie do `main` i APK z `main` na vivo.
