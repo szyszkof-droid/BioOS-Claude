@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -94,6 +95,7 @@ import kotlinx.coroutines.launch
  * Układ: nagłówek, karta sesji, stały pasek liczników, jedna linia ostatniej odpowiedzi asystenta (także błąd z „Ponów”), „Do potwierdzenia” u góry szkicu, szkic z kcal/B/T/W,
  * dolny pasek akcji (Odrzuć/Stop/Wyślij w sesji; pole tekstu, mikrofon i skaner poza sesją). Rozmowa jest za przyciskiem „Pokaż rozmowę”.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun NewKitchenBody(
     ui: ChatUiState, c: KitchenChatController, scope: CoroutineScope, onBack: () -> Unit, navigate: (String) -> Unit,
@@ -141,8 +143,23 @@ fun NewKitchenBody(
                 pickerBar()
             }
         } else {
+        val bodyScroll = rememberScrollState()
+        val firstConfirmKey = cards.firstOrNull()?.let { cCard ->
+            when (cCard) {
+                is ConfirmCard.Pending -> "p:${cCard.item.id}:${cCard.item.status}"
+                is ConfirmCard.PieceWeight -> "w:${cCard.q.product.id}"
+                is ConfirmCard.Skipped -> "s:${cCard.u.seq}"
+            }
+        }
+        val confirmBringIntoView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+        androidx.compose.runtime.LaunchedEffect(firstConfirmKey) {
+            if (firstConfirmKey != null) {
+                kotlinx.coroutines.delay(140)
+                runCatching { confirmBringIntoView.bringIntoView() }
+            }
+        }
         Box(Modifier.weight(1f).fillMaxWidth().heightIn(min = 120.dp)) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.fillMaxSize().verticalScroll(bodyScroll).padding(horizontal = 20.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (pickLine < 0) KitchenSessionPanel(c, part = SessionPart.STATUS, counters = counters)
                 LastAssistantLine(ui, c, showChat, onToggleChat = { showChat = !showChat }, navigate = navigate)
                 if (showChat) Column(Modifier.fillMaxWidth().testTag("conversation"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -164,9 +181,14 @@ fun NewKitchenBody(
 
                 // ---------- DO POTWIERDZENIA (u góry szkicu) ----------
                 if (cards.isNotEmpty() || ui.missing.isNotEmpty()) {
-                    BioSectionLabel(if (counters.toConfirm > 0) "! Do potwierdzenia (${counters.toConfirm})" else "! Do potwierdzenia", tone = BioTone.WARN, modifier = Modifier.testTag("to_confirm"))
-                    ConfirmCards(cards, ui, c, scope, navigate, onScan, app, onChangeProduct, onCheckOff, onScanLine)
-                    if (ui.missing.isNotEmpty()) MissingCard(ui, c, scope, navigate, onScanLine = onScanLine)
+                    Column(
+                        modifier = Modifier.fillMaxWidth().bringIntoViewRequester(confirmBringIntoView),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        BioSectionLabel(if (counters.toConfirm > 0) "! Do potwierdzenia (${counters.toConfirm})" else "! Do potwierdzenia", tone = BioTone.WARN, modifier = Modifier.testTag("to_confirm"))
+                        ConfirmCards(cards, ui, c, scope, navigate, onScan, app, onChangeProduct, onCheckOff, onScanLine)
+                        if (ui.missing.isNotEmpty()) MissingCard(ui, c, scope, navigate, onScanLine = onScanLine)
+                    }
                 }
 
                 // ---------- SZKIC ----------

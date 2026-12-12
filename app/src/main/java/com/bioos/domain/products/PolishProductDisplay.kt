@@ -56,7 +56,17 @@ object PolishProductDisplay {
         "Butter, salted" to "Masło solone",
         "Egg, whole, raw, fresh" to "Jajko kurze, surowe",
         "Oil, olive, salad or cooking" to "Oliwa z oliwek",
-        "Oil, canola" to "Olej rzepakowy"
+        "Oil, canola" to "Olej rzepakowy",
+        "Spices, marjoram, dried" to "Majeranek suszony",
+        "Spices, oregano, dried" to "Oregano suszone",
+        "Spices, basil, dried" to "Bazylia suszona",
+        "Spices, thyme, dried" to "Tymianek suszony",
+        "Spices, paprika" to "Papryka słodka mielona",
+        "Spices, cinnamon, ground" to "Cynamon mielony",
+        "Spices, turmeric, ground" to "Kurkuma mielona",
+        "Spices, garlic powder" to "Czosnek granulowany",
+        "Spices, ginger, ground" to "Imbir mielony",
+        "Spices, cumin seed" to "Kmin rzymski"
     )
 
     fun capitalizePl(raw: String): String {

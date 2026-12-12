@@ -135,7 +135,7 @@ class NewScannerTests {
                 )
             }
         }
-        rule.onNodeWithText("Dodaj produkt · Drugie śniadanie").assertIsDisplayed()
+        rule.onNodeWithText("Dodaj · Drugie śniadanie").assertIsDisplayed()
         rule.onNodeWithTag("scanner_search_bar").assertIsDisplayed()
         rule.onNodeWithTag("scanner_no_camera").assertDoesNotExist()                                // w trybie wyszukiwania nie ma karty „brak aparatu”
         rule.onNodeWithText("WYBIERZ_MLEKO").performClick(); rule.waitForIdle()
@@ -172,10 +172,10 @@ class NewScannerTests {
         rule.onNodeWithText("Wróć do wyboru produktu").performClick()
         rule.onNodeWithText("twaro").assertExists()
         rule.onNodeWithText("Wynik testowy").performClick()
-        rule.onNodeWithText("Usuń produkt").performClick()
+        rule.onNodeWithText("Usuń z bazy").performClick()
         rule.onNodeWithText("Anuluj").performClick()
         org.junit.Assert.assertNull(deleted)
-        rule.onNodeWithText("Usuń produkt").performClick()
+        rule.onNodeWithText("Usuń z bazy").performClick()
         rule.onNodeWithText("Usuń").performClick()
         rule.onNodeWithText("twaro").assertExists()
         org.junit.Assert.assertEquals(product.id, deleted)

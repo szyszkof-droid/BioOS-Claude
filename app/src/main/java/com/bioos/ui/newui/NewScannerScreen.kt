@@ -18,6 +18,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -148,12 +150,22 @@ fun NewScannerScreen(
     }
 
     fun toggleBatchProduct(p: ProductData) {
-        val next = if (selectedBatch.any { isSameBatchProduct(it, p) }) {
-            selectedBatch.filterNot { isSameBatchProduct(it, p) }
+        if (usePersistentDraft) {
+            BatchLogDraftStore.update { cur ->
+                val next = if (cur.selected.any { isSameBatchProduct(it, p) }) {
+                    cur.selected.filterNot { isSameBatchProduct(it, p) }
+                } else {
+                    cur.selected + p
+                }
+                cur.copy(selected = next)
+            }
         } else {
-            selectedBatch + p
+            localSelectedBatch = if (localSelectedBatch.any { isSameBatchProduct(it, p) }) {
+                localSelectedBatch.filterNot { isSameBatchProduct(it, p) }
+            } else {
+                localSelectedBatch + p
+            }
         }
-        setSelectedBatch(next)
     }
 
     var confirmDiscard by remember { mutableStateOf(false) }
@@ -328,7 +340,10 @@ fun NewScannerScreen(
                                     if (diary?.undo?.invoke(id) == true) undoneCount++
                                 }
                                 val msg = when {
-                                    undoneCount > 1 -> "Cofnięto $undoneCount wpisów z dziennika."
+                                    undoneCount > 1 -> {
+                                        val word = if (undoneCount % 10 in 2..4 && undoneCount % 100 !in 12..14) "wpisy" else "wpisów"
+                                        "Cofnięto $undoneCount $word z dziennika."
+                                    }
                                     undoneCount == 1 -> "Cofnięto: ${a.label}"
                                     else -> "Nie udało się cofnąć — wpisu już nie ma."
                                 }
@@ -543,6 +558,13 @@ private fun BatchProductCard(
     onConfirm: () -> Unit
 ) {
     val focusManager = LocalFocusManager.current
+    val amountFocus = remember(batchProductKey(p)) { FocusRequester() }
+    LaunchedEffect(highlighted) {
+        if (highlighted) {
+            kotlinx.coroutines.delay(180)
+            runCatching { amountFocus.requestFocus() }
+        }
+    }
     val deviation = ScannerRules.deviationNote(p)
     val chip = ScannerRules.portionChip(p)
     val amountRes = if (!p.portionBased) ScannerRules.amount(p, amount) else null
@@ -592,7 +614,7 @@ private fun BatchProductCard(
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = imeAction),
                     keyboardActions = keyboardActions,
-                    modifier = Modifier.weight(1f).testTag("batch_amount_${p.id}")
+                    modifier = Modifier.weight(1f).focusRequester(amountFocus).testTag("batch_amount_${p.id}")
                 )
                 BioChip("+", { onPortionsChange(ScannerDiary.stepPortions(portions, up = true)) }, tone = BioTone.NEUTRAL)
             }
@@ -611,7 +633,7 @@ private fun BatchProductCard(
                 isError = highlighted || amountRes is AmountResult.Bad,
                 keyboardOptions = KeyboardOptions(imeAction = imeAction),
                 keyboardActions = keyboardActions,
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("batch_amount_${p.id}")
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp).focusRequester(amountFocus).testTag("batch_amount_${p.id}")
             )
             chip?.let { c ->
                 BioChipRow(Modifier.padding(top = 4.dp)) {
@@ -712,8 +734,7 @@ private fun BatchSaveFooter(
                     }
 
                     if (errors.isNotEmpty()) {
-                        errorText = errors.joinToString("
-")
+                        errorText = errors.joinToString("\n")
                     }
                     if (addedKeys.isNotEmpty()) {
                         val summary = "Dodano osobno do dziennika (${addedKeys.size} poz., +$totalKcal kcal): ${addedDescriptions.joinToString(" • ")}"
@@ -754,13 +775,26 @@ data class AddedInfo(
 /** Pasek po dodaniu — wygląd jak „Cofnij” w Diecie (karta: tekst + przycisk „Cofnij” i opcjonalny szybki powrót do dziennika). */
 @Composable
 fun AddedBar(a: AddedInfo, onUndo: () -> Unit, onBackToDiary: (() -> Unit)? = null) {
+    var secondsLeft by remember(a.logId, a.undoable) {
+        mutableIntStateOf(if (a.undoable) ((com.bioos.modules.nutrition.DiaryUndo.WINDOW_MS + 999L) / 1000L).toInt() else 0)
+    }
+    LaunchedEffect(a.logId, a.undoable) {
+        if (!a.undoable) { secondsLeft = 0; return@LaunchedEffect }
+        while (secondsLeft > 1) {
+            kotlinx.coroutines.delay(1_000L)
+            secondsLeft -= 1
+        }
+    }
     BioCard(tone = BioTone.OK, modifier = Modifier.testTag("scan_added")) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(a.text, fontSize = 14.sp, color = BioTokens.Text, modifier = Modifier.testTag("scan_added_text"))
                 a.today?.let { Text("Dziś razem: ${groupDigits(it)} kcal", fontSize = 12.sp, color = BioTokens.TextSecondary, modifier = Modifier.testTag("scan_added_today")) }
             }
-            if (a.undoable) BioChip("Cofnij", onUndo, tone = BioTone.NEUTRAL, modifier = Modifier.testTag("scan_undo"))
+            if (a.undoable) {
+                val undoLabel = if (secondsLeft > 0) "Cofnij ($secondsLeft s)" else "Cofnij"
+                BioChip(undoLabel, onUndo, tone = BioTone.NEUTRAL, modifier = Modifier.testTag("scan_undo"))
+            }
         }
         if (onBackToDiary != null) {
             BioChipRow(Modifier.padding(top = 6.dp)) {

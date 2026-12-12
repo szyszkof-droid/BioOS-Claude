@@ -115,4 +115,40 @@ class PickerTests {
         rule.onNodeWithContentDescription("Zamknij wybór produktu").assertIsDisplayed()
         rule.onNodeWithText("Napisz lub powiedz…").assertIsDisplayed()
     }
+
+    @Test fun usuwanieJednegoChipsaPrzyWieluProduktachZIdZeroUsuwaTylkoTenJeden() {
+        val c = controller(emptyList())
+        val initial = listOf(
+            ProductData(0L, "Twaróg półtłusty", "Piątnica", "59001", emptyList(), Nutrients100(100.0, 18.0, 3.0, 3.0), ProductSource.OFF, false),
+            ProductData(0L, "Masło ekstra 82%", "Mlekovita", "59002", emptyList(), Nutrients100(740.0, 0.7, 82.0, 0.7), ProductSource.OFF, false),
+            ProductData(0L, "Chleb wiejski", "Mister", "59003", emptyList(), Nutrients100(250.0, 7.0, 2.0, 50.0), ProductSource.OFF, false),
+            ProductData(0L, "Tomatoes, red, ripe, raw, year round average", null, null, listOf("pomidor"), Nutrients100(18.0, 0.9, 0.2, 3.9), ProductSource.USDA, true, polishLabel = "Pomidor, surowy"),
+            ProductData(0L, "Cucumber, with peel, raw", null, null, listOf("ogórek"), Nutrients100(15.0, 0.7, 0.1, 3.6), ProductSource.USDA, true, polishLabel = "Ogórek ze skórką, surowy")
+        )
+        val selected = mutableStateOf(initial)
+        rule.setContent {
+            ProductPickerBar(
+                controller = c,
+                repo = null,
+                query = "",
+                onQueryChange = {},
+                onPicked = {},
+                onClose = {},
+                onQuickAdd = { p ->
+                    selected.value = selected.value.filterNot { com.bioos.ui.newui.isSameBatchProduct(it, p) }
+                },
+                selectedProducts = selected.value,
+                onProceedSelected = {},
+                adoptOnPick = false
+            )
+        }
+        rule.runOnIdle { c.open("Szukaj produktu") }
+        rule.onNodeWithText("Wybrano (5)").assertIsDisplayed()
+        rule.onNodeWithText("Chleb wiejski (Mister) ×").performClick()
+        rule.waitForIdle()
+        assertEquals(4, selected.value.size)
+        assert(selected.value.any { it.displayName == "Pomidor, surowy" })
+        assert(selected.value.none { it.name == "Chleb wiejski" })
+        rule.onNodeWithText("Wybrano (4)").assertIsDisplayed()
+    }
 }

@@ -57,7 +57,7 @@ private val DRY_GRAIN_STEMS = listOf("ryz", "makaron", "kasz", "platki", "owsian
 fun portionSanityWarning(product: ProductData, grams: Double): String? {
     if (!grams.isFinite() || grams <= 0.0) return null
     val kcal = product.nutrients.kcal * grams / 100.0
-    val norm = PolishText.normalize("${product.displayName} ${product.name}")
+    val norm = PolishText.fold("${product.displayName} ${product.name}")
     val isDryGrain = product.nutrients.kcal >= 280.0 &&
         !norm.contains("gotowan") && !norm.contains("cooked") &&
         DRY_GRAIN_STEMS.any { norm.contains(it) }

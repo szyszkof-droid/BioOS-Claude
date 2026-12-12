@@ -146,6 +146,7 @@ class PolishProductDisplayTest {
         assertEquals("Majonez klasyczny", usda("Salad dressing, mayonnaise, regular").displayName)
         assertEquals("Kapusta kiszona", usda("Sauerkraut, canned, solids and liquids").displayName)
         assertEquals("Pieprz czarny mielony", usda("Spices, pepper, black").displayName)
+        assertEquals("Majeranek suszony", usda("Spices, marjoram, dried").displayName)
         assertEquals("Żelki owocowe", usda("Candies, gumdrops, starch jelly pieces").displayName)
     }
 }

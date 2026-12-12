@@ -54,7 +54,7 @@ class LogEditTest {
         assertEquals("zelazo=1.0;wapn=50.0", r.log.microExtra)
     }
 
-    @Test fun `format skanera z dwukropkiem (Nazwa: N g) parsuje sie i przelicza proporcjonalnie`() {
+    @Test fun `format skanera z dwukropkiem parsuje sie i przelicza proporcjonalnie`() {
         val p = LogEdit.parse("Twaróg półtłusty (Polmlek): 150 g")!!
         assertEquals("Twaróg półtłusty (Polmlek)", p.name)
         assertEquals(150.0, p.amount, 0.0)

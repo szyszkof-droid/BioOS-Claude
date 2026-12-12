@@ -44,6 +44,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -51,6 +52,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -257,7 +260,10 @@ fun ProductPickerBar(
                 if (repo != null || onNew != null) {
                     TextButton(
                         onClick = { if (onNew != null) onNew() else newDialog = true },
-                        modifier = Modifier.heightIn(min = 48.dp)
+                        modifier = Modifier
+                            .widthIn(min = 48.dp)
+                            .heightIn(min = 48.dp)
+                            .semantics { contentDescription = "Dodaj jako nowy produkt" }
                     ) {
                         Text("Nowy")
                     }
@@ -302,11 +308,14 @@ fun ProductPickerBar(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             selectedProducts.forEach { sp ->
-                                FilterChip(
-                                    selected = true,
-                                    onClick = { onQuickAdd?.invoke(sp) },
-                                    label = { Text("${sp.displayName} ×", maxLines = 1) }
-                                )
+                                val chipKey = if (sp.id != 0L) "id:${sp.id}" else "tmp:${sp.source}|${sp.barcode.orEmpty()}|${sp.name}|${sp.brand.orEmpty()}"
+                                key(chipKey) {
+                                    FilterChip(
+                                        selected = true,
+                                        onClick = { onQuickAdd?.invoke(sp) },
+                                        label = { Text("${sp.displayName} ×", maxLines = 1) }
+                                    )
+                                }
                             }
                         }
                     }

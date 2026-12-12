@@ -172,7 +172,7 @@ fun NewDietaScreen(
                         if (isToday && dietMode == com.bioos.domain.nutrition.DietTrackingMode.SIMPLE && simpleAdvice != null) {
                             SimpleDietModeCard(
                                 advice = simpleAdvice,
-                                eatenProteinG = eaten.proteinG,
+                                eatenProteinG = eaten?.proteinG ?: 0,
                                 onDietModeChange = onDietModeChange,
                                 todaySatiety = todaySatiety,
                                 onRecordSatiety = onRecordSatiety
@@ -475,6 +475,15 @@ private fun SatietyRow(todaySatiety: Int?, onRecordSatiety: (Int?) -> Unit, modi
                     modifier = Modifier.testTag("satiety_${lvl.score}")
                 )
             }
+        }
+        if (current != null) {
+            Text(
+                "Dotknij ponownie wybranej cyfry, aby wyczyścić.",
+                style = MaterialTheme.typography.labelSmall,
+                color = BioTokens.TextSecondary,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
         }
     }
 }

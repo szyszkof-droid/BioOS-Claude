@@ -19,8 +19,8 @@ sealed class ScanLogResult {
  */
 class ScannerLogger(
     private val dishes: DishService,
-    private val todayKcal: suspend () -> Int?,
-    private val adopt: (suspend (ProductData) -> ProductData?)? = null
+    private val adopt: (suspend (ProductData) -> ProductData?)? = null,
+    private val todayKcal: suspend () -> Int?
 ) {
     suspend fun add(p: ProductData, ready: DiaryDecision.Ready, meal: MealType): ScanLogResult {
         val persisted = if (p.id != 0L) p else adopt?.invoke(p)
