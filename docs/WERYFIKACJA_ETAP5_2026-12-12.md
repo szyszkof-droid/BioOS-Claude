@@ -157,3 +157,49 @@ Wszystkich punktów U1–U7 z `b5f86af` (brak oficjalnego APK). Na telefonie nad
 
 1. Lead Engineer: C6 (np. `cards.firstOrNull()` jako klucz) i test U1 (przewinięcie do chipsa przed kliknięciem albo poprawka zachowania).
 2. Ponowna bramka na czystym commicie z gałęzi. Przy 0 błędach: oficjalny APK na vivo, kontrola U1–U7, scalenie do `main` i APK z `main` na vivo.
+
+## 4. Weryfikacja `831c770` i scalenie do `main` **[uruchomione] [vivo]**
+
+### Werdykt
+
+**Bramka zielona (0 nieudanych) i kontrola U1–U7 na telefonie OK.** `work/phase5-diet-ux-polish` scalone do `main` przez przewinięcie: `origin/main` przeszło z `eb3af17` na **`831c770`**. Na vivo został APK zbudowany z `main`.
+
+`831c770` = `b5f86af` + poprawka C6 (`firstConfirmKey = cards.firstOrNull()`, tak jak proponowano) + test U1 przewija do chipsa (`performScrollTo()`) przed kliknięciem.
+
+### Bramka (czysta kopia `831c770`, po `./gradlew --stop`, 12.12 przed 10:18)
+
+| Komenda | Wynik |
+|---|---|
+| `testDebugUnitTest --rerun-tasks` | BUILD SUCCESSFUL (3 min 50 s): **2707 / 2689 / 0 / 18** |
+| `SettingsNavigationTest` osobno, zaraz po `--stop` | 9 / 9 / 0 |
+| 6 klas Etapu 5 (`Phase5DietUxTest` i in.) | 62 / 62 / 0 |
+| `testGptUnitTest --tests com.bioos.data.products.GptCatalogTest` | 1 / 1 / 0 |
+| `assembleGpt` | OK (APK 10:18:02) |
+
+W poleceniu było `com.bioos.app.GptCatalogTest`; klasa jest w pakiecie `com.bioos.data.products`. Rano telefon zniknął z ADB, więc kontrolę zrobiłem wieczorem. Gałąź się w tym czasie nie zmieniła i bramki nie powtarzałem.
+
+### Telefon (APK z `831c770` z bramki, zainstalowany 21:59:41)
+
+| Punkt | Wynik |
+|---|---|
+| U1 | 5 wybranych, w tym 4 z id = 0: Ogórek ze skórką, Pomidory suszone i Pomidory w puszce (USDA) oraz Chleb (Mister) (OFF). Usunięcie „Ogórek… ×” daje 5 → 4, a „Pomidory suszone ×” 4 → 3; za każdym razem znika tylko jeden chips, pozostałe produkty z id = 0 zostają |
+| Pasek „Wybrano” | jeden wiersz, napisy chipsów się nie nakładają; rozwinięta grupa ma „Zwiń” |
+| U2 (Kuchnia) | po wysłaniu „banan” karta „Do potwierdzenia” sama się przewija; pole „ilość” i „Ustaw” są widoczne bez szukania (dół karty lekko przycięty, ale pole i przycisk są w pełni dostępne) |
+| U3 | „Cofnij (6 s)” → „Cofnij (1 s)”: licznik odlicza, okno ok. 10 s |
+| U4 | „Cofnięto 2 wpisy z dziennika.” |
+| U5 | pod przyciskami 1–5: „Dotknij ponownie wybranej cyfry, aby wyczyścić.”; przyciski nie przeskakują; ponowne dotknięcie czyści |
+| U6 | zapis przy brakującej ilości przewija do „Pomidory w puszce”, podświetla pole na czerwono, ustawia w nim kursor i otwiera klawiaturę |
+| U7 | „Majeranek suszony”; kolejność „Pieprz… → Płatki owsiane → Pomidor, surowy → Pomidory…”, „Żelki” po „Ziemniaki” |
+
+### Stan telefonu na koniec
+
+- APK z `main` zbudowany z czystej kopii `origin/main` = `831c770` (`assembleGpt` 22:18), zainstalowany 22:18:46.
+- „Interfejs i aplikacja” pokazuje „Rewizja kodu: 831c770” (bez „+zmiany”), „Data kompilacji: 2026-12-12 22:16”.
+- Dziennik 12.12 pusty, sytość wyczyszczona, tryb dokładny (jak przed kontrolą), rozmowa z Kuchni usunięta.
+- „Twoje produkty”: 57. Z tej kontroli doszły Chleb (Mister) i Pomidory w puszce. Pozostałe nowe pozycje (np. Olej kokosowy, Olej słonecznikowy, Oliwa z oliwek, Smalec) nie pochodzą z moich testów.
+
+### NIE sprawdzono na telefonie
+
+- „Wiele z foto”: zgodnie z poleceniem zostaje na osobny test z kluczem API.
+- Szkicu po zabiciu procesu.
+- Ołówka przy starych wpisach bez składników.
