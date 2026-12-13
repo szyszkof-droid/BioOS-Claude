@@ -47,3 +47,34 @@ Uwagi drobne (poza zakresem N1–N6):
 - „Wiele z foto” (odłożone przez użytkownika).
 - Zapisu serii i kalibracji RIR (zapis tworzy sesję treningową).
 - Rozwijania menu przepisów do końca: nie otwierałem „Z tekstu”, „Nowy przepis” ani „Importuj z linku”.
+
+## Etap 7b: szlif wizualny Siły (`a50199a`) **[uruchomione] [vivo]**
+
+**Werdykt:** bramka zielona, a wygląd na telefonie spójny. Gałąź scalona do `main` przez przewinięcie: `origin/main` przeszło z `f2853ca` na **`a50199a`**. Na vivo został APK z `main`.
+
+### Bramka (czysta kopia `a50199a`, po `./gradlew --stop`)
+
+| Komenda | Wynik |
+|---|---|
+| `:app:testDebugUnitTest --rerun-tasks` | **2720 / 2702 / 0 / 18**, w tym `TrainingPlanNavigationTest` 6/6 |
+| `SettingsNavigationTest` osobno | 9 / 9 / 0 |
+| `GptCatalogTest` | 1 / 1 / 0 |
+| `:app:assembleGpt` | OK (APK 10:29) |
+
+### Telefon (APK z `a50199a`, zainstalowany 13:43:53)
+
+Pierwsza próba instalacji o 10:30 się nie odbyła: telefon zniknął z ADB, a potem był zablokowany (instalator przerwany: „User rejected permissions”). Udało się po odblokowaniu.
+
+| Punkt | Wynik |
+|---|---|
+| „Słabszy dzień”, wyłączony | ✓ wyraźny obrys i szary uchwyt |
+| „Słabszy dzień”, włączony | ✓ zielony tor i ciemny uchwyt. Ciężar 47,5 → 43 kg (−10%); po wyłączeniu z powrotem 47,5 kg (stan przywrócony) |
+| Ustawienia planu (ikona w nagłówku) | ✓ ciemne karty: „PODZIAŁ TYGODNIA”, „AUTOPILOT SIŁY” (wyraźny przełącznik, zielony chips „✓ 75 min”), „BLOK TRENINGOWY”, „PLAN TYGODNIA” (zielony chips aktywnego dnia „✓ 1. Full Body A ★”, ciemny przycisk „Wygeneruj plan od nowa”) |
+| Zakładki „Trening dnia” / „Historia sesji (0)” | ✓ aktywna zielona z ✓, nieaktywna ciemna; brak liliowych kart i chipsów |
+
+**Uwaga drobna:** „Historia sesji (0)” bez sesji pokazuje sam nagłówek „ZAPISANE SESJE W BAZIE TELEFONU” i pusty ekran. Brakuje komunikatu typu „Brak zapisanych sesji”.
+
+### Stan końcowy
+
+- APK z czystego `main` = `a50199a` (`assembleGpt` 13:47), zainstalowany 13:48:27; „Rewizja kodu: a50199a”, „Data kompilacji: 2026-12-13 13:46”.
+- Nic nie zapisane, a „Słabszy dzień” wyłączony jak przed testem.
