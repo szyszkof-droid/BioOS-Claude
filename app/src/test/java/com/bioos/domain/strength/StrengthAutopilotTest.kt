@@ -23,7 +23,7 @@ class StrengthAutopilotTest {
             weightKg = 60f,
             targetReps = 8,
             repRange = RepRange(6, 12),
-            kind = ProgressionKind.KEEP,
+            kind = ProgressionKind.HOLD,
             reason = "test",
             stalledSessions = 0
         )

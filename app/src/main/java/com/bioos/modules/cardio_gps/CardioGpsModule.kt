@@ -377,7 +377,7 @@ class CardioGpsModule : BioModule {
                 val recentLegSets = runCatching {
                     dao.getSetsSince(now24 - 24L * 3600L * 1000L).count { set ->
                         val ref = com.bioos.domain.strength.ExerciseRef.fromStored(set.exerciseId, set.exerciseName)
-                        com.bioos.domain.cardio.HeavyLegsInterference.isLegGroup(ref.exercise?.primary)
+                        com.bioos.domain.cardio.HeavyLegsInterference.isLegGroup(ref.exercise?.group)
                     }
                 }.getOrDefault(0)
                 heavyLegsCheck = com.bioos.domain.cardio.HeavyLegsInterference.check(nextDayWorkout, recentLegSets)

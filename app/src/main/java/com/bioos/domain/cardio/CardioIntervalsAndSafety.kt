@@ -139,7 +139,7 @@ object HeavyLegsInterference {
 
     fun check(nextDayWorkout: List<PlannedExercise>, recent24hLegSets: Int): CheckResult {
         val nextLegSets = nextDayWorkout
-            .filter { isLegGroup(it.group) || isLegGroup(it.ref.exercise?.primary) }
+            .filter { isLegGroup(it.group) || isLegGroup(it.ref.exercise?.group) }
             .sumOf { it.sets }
         return when {
             recent24hLegSets >= HEAVY_LEG_SETS_THRESHOLD -> CheckResult(

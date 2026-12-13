@@ -60,7 +60,7 @@ class CardioIntervalsAndSafetyTest {
 
     @Test
     fun `HeavyLegsInterference blokuje interwaly w oknie 24h przed lub po ciezkich nogach i wspolpracuje z CardioProgression`() {
-        val dummyDecision = ProgressionDecision(80f, 8, RepRange(6, 10), ProgressionKind.KEEP, "t", 0)
+        val dummyDecision = ProgressionDecision(80f, 8, RepRange(6, 10), ProgressionKind.HOLD, "t", 0)
         val heavyLegsDay = listOf(
             PlannedExercise(0, ExerciseRef.fromName("Przysiad ze sztangą"), MuscleGroup.QUADS, 4, dummyDecision, 150..180),
             PlannedExercise(1, ExerciseRef.fromName("Martwy ciąg rumuński"), MuscleGroup.HAMSTRINGS, 3, dummyDecision, 150..180)

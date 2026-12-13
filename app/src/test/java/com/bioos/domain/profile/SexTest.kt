@@ -146,7 +146,7 @@ class SexTest {
     @Test fun `w tekstach aplikacji nie ma form rodzajowych 1 osoby (zrobilem, zapisalem i podobne)`() {
         val root = File("src/main/java")
         assertTrue("brak katalogu źródeł: ${root.absolutePath}", root.exists())
-        val allowedWords = setOf("ródłem", "tyłem", "Wysyłam", "wysyłam", "masłem", "Masłem")
+        val allowedWords = setOf("ródłem", "tyłem", "Wysyłam", "wysyłam", "masłem", "Masłem", "interwałem", "Interwałem")
         val skipFiles = setOf("FinalReply.kt") /* FinalReply: wzorzec wykrywania „dodałem…” w odpowiedzi modelu, nie tekst UI */ // stary kod: nietykalny do polecenia „usuń”
         val word = Regex("\\b[A-Za-ząćęłńóśźżĄĆĘŁŃÓŚŹŻ]+(?:łem|łam)\\b")
         val offenders = mutableListOf<String>()
