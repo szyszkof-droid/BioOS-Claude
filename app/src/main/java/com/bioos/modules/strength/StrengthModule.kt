@@ -650,39 +650,42 @@ class StrengthModule : BioModule {
             }
             if (settingsVisible) item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    FilterChip(selected = !showHistoryTab, onClick = { showHistoryTab = false }, label = { Text("Trening dnia") }, modifier = Modifier.weight(1f))
-                    FilterChip(
-                        selected = showHistoryTab,
+                    BioChip(
+                        text = "Trening dnia",
+                        onClick = { showHistoryTab = false },
+                        modifier = Modifier.weight(1f),
+                        tone = if (!showHistoryTab) BioTone.OK else BioTone.NEUTRAL
+                    )
+                    BioChip(
+                        text = "Historia sesji (${allSessions.size})",
                         onClick = { showHistoryTab = true; if (inspectedHistorySessionId == null) inspectedHistorySessionId = allSessions.firstOrNull()?.id },
-                        label = { Text("Historia sesji (${allSessions.size})") },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        tone = if (showHistoryTab) BioTone.OK else BioTone.NEUTRAL
                     )
                 }
             }
 
             if (showHistoryTab) {
-                item { Text("Zapisane sesje w bazie telefonu:", style = MaterialTheme.typography.titleMedium) }
+                item { BioSectionLabel("Zapisane sesje w bazie telefonu") }
                 val fmt = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault())
                 items(allSessions) { ses ->
                     val isSelected = inspectedHistorySessionId == ses.id
-                    Card(
+                    BioCard(
                         modifier = Modifier.fillMaxWidth().testTag("history_session_${ses.id}").clickable {
                             if (newUiOn && ses.endedAtMs != null) openSummary(ses.id, true)
                             else inspectedHistorySessionId = ses.id
                         },
-                        colors = CardDefaults.cardColors(containerColor = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant)
+                        tone = if (isSelected) BioTone.OK else BioTone.NEUTRAL
                     ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            val status = if (ses.endedAtMs == null) "W TOKU" else "Zakończona"
-                            Text("Sesja • ${fmt.format(Date(ses.startedAtMs))} ($status)", style = MaterialTheme.typography.titleSmall)
-                            val cnt = setCounts.firstOrNull { it.sessionId == ses.id }
-                            com.bioos.domain.strength.SessionHistory.note(ses.startedAtMs, ses.endedAtMs, cnt?.sets ?: 0, cnt?.hrSets ?: 0)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                            if (newUiOn && ses.endedAtMs != null) Text("Otwórz podsumowanie", color = MaterialTheme.colorScheme.primary)
-                            if (isSelected && (!newUiOn || ses.endedAtMs == null)) {
-                                if (inspectedHistorySets.isEmpty()) Text("Brak zapisanych serii.", style = MaterialTheme.typography.bodySmall)
-                                else inspectedHistorySets.reversed().forEachIndexed { idx, s ->
-                                    Text("${idx + 1}. ${s.exerciseName}: ${s.weightKg} kg × ${s.reps} (RIR ${s.rir} = RPE ${10 - s.rir}, przerwa ${s.restSecondsBeforeSet}s, szczyt ${s.peakBpm ?: "—"} BPM)", style = MaterialTheme.typography.bodySmall)
-                                }
+                        val status = if (ses.endedAtMs == null) "W TOKU" else "Zakończona"
+                        Text("Sesja • ${fmt.format(Date(ses.startedAtMs))} ($status)", style = MaterialTheme.typography.titleSmall, color = BioTokens.Text)
+                        val cnt = setCounts.firstOrNull { it.sessionId == ses.id }
+                        com.bioos.domain.strength.SessionHistory.note(ses.startedAtMs, ses.endedAtMs, cnt?.sets ?: 0, cnt?.hrSets ?: 0)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary) }
+                        if (newUiOn && ses.endedAtMs != null) Text("Otwórz podsumowanie", style = MaterialTheme.typography.labelMedium, color = BioTokens.Accent)
+                        if (isSelected && (!newUiOn || ses.endedAtMs == null)) {
+                            if (inspectedHistorySets.isEmpty()) Text("Brak zapisanych serii.", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
+                            else inspectedHistorySets.reversed().forEachIndexed { idx, s ->
+                                Text("${idx + 1}. ${s.exerciseName}: ${s.weightKg} kg × ${s.reps} (RIR ${s.rir} = RPE ${10 - s.rir}, przerwa ${s.restSecondsBeforeSet}s, szczyt ${s.peakBpm ?: "—"} BPM)", style = MaterialTheme.typography.bodySmall, color = BioTokens.Text)
                             }
                         }
                     }
@@ -691,81 +694,79 @@ class StrengthModule : BioModule {
                 // ---------- tydzień w bloku ----------
                 if (settingsVisible) item {
                     week?.takeIf { LivePanels.blockCardVisible(planState is PlanState.Ready, true) }?.let { w ->
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = if (w.isDeload) Color(0xFF3A2F12) else MaterialTheme.colorScheme.surfaceVariant),
+                        BioCard(
+                            tone = if (w.isDeload) BioTone.WARN else BioTone.NEUTRAL,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(if (w.isDeload) "Tydzień DELOAD" else "Blok treningowy", style = MaterialTheme.typography.titleSmall)
-                                Text(w.reason, style = MaterialTheme.typography.bodySmall)
-                            }
+                            BioSectionLabel(if (w.isDeload) "Tydzień odciążenia" else "Blok treningowy", tone = if (w.isDeload) BioTone.WARN else BioTone.NEUTRAL)
+                            Text(w.reason, style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
                         }
                     }
                 }
 
                 // ---------- plan ----------
                 if (settingsVisible) item {
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            when (val ps = planState) {
-                                PlanState.Loading -> Text("Wczytuję plan…", style = MaterialTheme.typography.bodySmall)
-                                PlanState.None -> {
-                                    Text("Plan tygodnia", style = MaterialTheme.typography.titleSmall)
+                    BioCard(modifier = Modifier.fillMaxWidth()) {
+                        when (val ps = planState) {
+                            PlanState.Loading -> Text("Wczytuję plan…", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
+                            PlanState.None -> {
+                                BioSectionLabel("Plan tygodnia")
+                                Text(
+                                    "Nie masz jeszcze planu siłowego. Wygeneruję go z Twoich priorytetów, dni, sprzętu i ograniczeń z Profilu " +
+                                        "(Full Body / Góra-Dół / Push-Pull-Nogi zależnie od liczby dni siłowych). Plan możesz potem edytować jednym tapnięciem.",
+                                    style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary
+                                )
+                            }
+                            is PlanState.Ready -> {
+                                val stored = ps.stored
+                                BioSectionLabel("Plan tygodnia")
+                                Text("${stored.plan.split.label} (${stored.plan.days.size} dni siłowych)", style = MaterialTheme.typography.titleSmall, color = BioTokens.Text)
+                                if (training.isStale(stored, profile)) {
                                     Text(
-                                        "Nie masz jeszcze planu siłowego. Wygeneruję go z Twoich priorytetów, dni, sprzętu i ograniczeń z Profilu " +
-                                            "(Full Body / Góra-Dół / Push-Pull-Nogi zależnie od liczby dni siłowych). Plan możesz potem edytować jednym tapnięciem.",
-                                        style = MaterialTheme.typography.bodySmall
+                                        "Ustawienia w Profilu zmieniły się od wygenerowania planu (dni, sprzęt, ograniczenia lub wykluczenia). Wygeneruj plan od nowa, jeśli ma to uwzględnić — Twoje edycje planu zostaną wtedy zastąpione.",
+                                        style = MaterialTheme.typography.bodySmall, color = BioTokens.Warn
                                     )
                                 }
-                                is PlanState.Ready -> {
-                                    val stored = ps.stored
-                                    Text("Plan: ${stored.plan.split.label} (${stored.plan.days.size} dni siłowych)", style = MaterialTheme.typography.titleSmall)
-                                    if (training.isStale(stored, profile)) {
-                                        Text(
-                                            "Ustawienia w Profilu zmieniły się od wygenerowania planu (dni, sprzęt, ograniczenia lub wykluczenia). Wygeneruj plan od nowa, jeśli ma to uwzględnić — Twoje edycje planu zostaną wtedy zastąpione.",
-                                            style = MaterialTheme.typography.bodySmall, color = Color(0xFFFACC15)
+                                BioChipRow {
+                                    stored.plan.days.forEachIndexed { idx, d ->
+                                        BioChip(
+                                            text = "${idx + 1}. ${d.name}" + if (idx == stored.nextDayIndex) " ★" else "",
+                                            onClick = { selectedDay = idx; if (newUiOn) backToPlan() },
+                                            tone = if (dayIndex == idx) BioTone.OK else BioTone.NEUTRAL
                                         )
                                     }
-                                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        stored.plan.days.forEachIndexed { idx, d ->
-                                            FilterChip(
-                                                selected = dayIndex == idx,
-                                                onClick = { selectedDay = idx; if (newUiOn) backToPlan() },
-                                                label = { Text("${idx + 1}. ${d.name}" + if (idx == stored.nextDayIndex) " ★" else "") }
-                                            )
-                                        }
-                                    }
-                                    Text("★ = następny dzień w rotacji", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
                                 }
+                                Text("★ = następny dzień w rotacji", style = MaterialTheme.typography.labelSmall, color = BioTokens.TextSecondary)
                             }
-                            val canGenerate = !generating && planState !is PlanState.Loading
-                            if (planState is PlanState.Ready && !confirmRegenerate) {
-                                OutlinedButton(onClick = { confirmRegenerate = true }, enabled = canGenerate, modifier = Modifier.fillMaxWidth()) {
-                                    Text("Wygeneruj plan od nowa")
-                                }
-                            } else if (planState !is PlanState.Loading) {
-                                if (confirmRegenerate) Text("To zastąpi obecny plan wraz z Twoimi zamiennikami. Na pewno?", style = MaterialTheme.typography.bodySmall, color = Color(0xFFFACC15))
-                                Button(
-                                    onClick = {
-                                        scope.launch {
-                                            generating = true
-                                            try {
-                                                when (val r = training.generatePlan()) {
-                                                    is TrainingService.GenerateOutcome.Created -> {
-                                                        selectedDay = -1
-                                                        if (newUiOn) backToPlan()
-                                                        planMessage = (listOf("Plan wygenerowany.") + r.notes).joinToString("\n")
-                                                    }
-                                                    is TrainingService.GenerateOutcome.Failed -> planMessage = r.message
-                                                }
-                                            } finally { generating = false; confirmRegenerate = false }
-                                        }
-                                    },
-                                    enabled = canGenerate, modifier = Modifier.fillMaxWidth()
-                                ) { Text(if (generating) "Generuję…" else if (planState is PlanState.None) "Wygeneruj plan tygodnia" else "Tak, wygeneruj od nowa") }
-                            }
-                            planMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFF60A5FA)) }
                         }
+                        val canGenerate = !generating && planState !is PlanState.Loading
+                        if (planState is PlanState.Ready && !confirmRegenerate) {
+                            BioButton("Wygeneruj plan od nowa", { confirmRegenerate = true }, Modifier.fillMaxWidth(), kind = BioButtonKind.OUTLINED, enabled = canGenerate)
+                        } else if (planState !is PlanState.Loading) {
+                            if (confirmRegenerate) Text("To zastąpi obecny plan wraz z Twoimi zamiennikami. Na pewno?", style = MaterialTheme.typography.bodySmall, color = BioTokens.Warn)
+                            BioButton(
+                                text = if (generating) "Generuję…" else if (planState is PlanState.None) "Wygeneruj plan tygodnia" else "Tak, wygeneruj od nowa",
+                                onClick = {
+                                    scope.launch {
+                                        generating = true
+                                        try {
+                                            when (val r = training.generatePlan()) {
+                                                is TrainingService.GenerateOutcome.Created -> {
+                                                    selectedDay = -1
+                                                    if (newUiOn) backToPlan()
+                                                    planMessage = (listOf("Plan wygenerowany.") + r.notes).joinToString("\n")
+                                                }
+                                                is TrainingService.GenerateOutcome.Failed -> planMessage = r.message
+                                            }
+                                        } finally { generating = false; confirmRegenerate = false }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                kind = BioButtonKind.PRIMARY,
+                                enabled = canGenerate
+                            )
+                        }
+                        planMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = BioTokens.DataBlue) }
                     }
                 }
 

@@ -115,7 +115,17 @@ internal fun NewTrainingPlan(
                                 Text("Słabszy dzień", style = MaterialTheme.typography.titleMedium)
                                 Text("−10% zalecanego ciężaru", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
                             }
-                            Switch(checked = feelWeak, onCheckedChange = null)
+                            Switch(
+                                checked = feelWeak,
+                                onCheckedChange = null,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = BioTokens.OnAccent,
+                                    checkedTrackColor = BioTokens.Accent,
+                                    uncheckedThumbColor = BioTokens.TextSecondary,
+                                    uncheckedTrackColor = BioTokens.SurfaceRaised,
+                                    uncheckedBorderColor = BioTokens.TextSecondary
+                                )
+                            )
                         }
                     }
                 }

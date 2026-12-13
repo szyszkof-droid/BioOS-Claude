@@ -1,19 +1,17 @@
 package com.bioos.ui.profile
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.bioos.domain.profile.UserProfile
 import com.bioos.domain.training.GoalConflicts
 import com.bioos.domain.training.WeeklySplitCalculator
+import com.bioos.ui.newui.BioCard
+import com.bioos.ui.newui.BioSectionLabel
+import com.bioos.ui.newui.BioTokens
 
 /**
  * Podział tygodnia policzony z priorytetów profilu (WeeklySplitCalculator) + ostrzeżenia o sprzecznych ustawieniach.
@@ -28,13 +26,12 @@ fun WeeklySplitCard(profile: UserProfile, modifier: Modifier = Modifier) {
         GoalConflicts.warnings(profile.goal, profile.trainingDays, profile.priorities)
     }
 
-    Card(modifier = modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text("Podział tygodnia (${profile.trainingDays} dni, cel: ${profile.goal.label})", style = MaterialTheme.typography.titleSmall)
-            split.summaryLines().forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium) }
-            warnings.forEach {
-                Text("⚠ $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            }
+    BioCard(modifier = modifier.fillMaxWidth()) {
+        BioSectionLabel("Podział tygodnia")
+        Text("${profile.trainingDays} dni · cel: ${profile.goal.label}", style = MaterialTheme.typography.titleSmall, color = BioTokens.Text)
+        split.summaryLines().forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium, color = BioTokens.Text) }
+        warnings.forEach {
+            Text("⚠ $it", color = BioTokens.Warn, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
