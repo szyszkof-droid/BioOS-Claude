@@ -116,6 +116,7 @@ class NewProductsDishesTests {
         rule.onNodeWithText("2 składniki do sprawdzenia").assertIsDisplayed()
         rule.onNodeWithText("Przejrzyj składniki").assertIsDisplayed()
         rule.onNodeWithText("Gotuj").assertIsDisplayed()
+        rule.onNodeWithTag("recipes_fab_toggle").assertIsDisplayed().performClick()
         rule.onNodeWithContentDescription("Importuj przepis z linku").assertIsDisplayed()
         rule.onNodeWithContentDescription("Dodaj nowy przepis ręcznie").assertIsDisplayed()
         rule.onNodeWithContentDescription("Importuj przepis z wklejonego tekstu").assertIsDisplayed()

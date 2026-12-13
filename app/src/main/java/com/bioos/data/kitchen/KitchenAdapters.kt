@@ -106,7 +106,12 @@ class RoomProductCatalog(
         val loader = referenceCatalog ?: return emptyList()
         val catalog = runCatching { loader() }.getOrDefault(emptyList())
         if (catalog.isEmpty()) return emptyList()
-        return com.bioos.domain.products.ProductSearch.search(query, catalog, limit).map { it.product.copy(id = 0L) }
+        // Szukamy w szerszej puli i zwracamy najpierw pozycje z polską nazwą, aby angielskie wpisy USDA nie wypychały podstawowych produktów (N2).
+        val poolLimit = (limit * 4).coerceAtLeast(40)
+        val allHits = com.bioos.domain.products.ProductSearch.search(query, catalog, poolLimit)
+            .map { it.product.copy(id = 0L) }
+        val (polish, rawEnglish) = allHits.partition { com.bioos.domain.products.PolishProductDisplay.hasPolishName(it) }
+        return polish.take(limit) + rawEnglish.take(limit)
     }
 
     override suspend fun estimatePieceWeight(product: ProductData): PieceWeightOutcome {

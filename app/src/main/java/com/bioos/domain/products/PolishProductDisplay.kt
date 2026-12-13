@@ -93,6 +93,9 @@ object PolishProductDisplay {
         return null
     }
 
+    /** Czy produkt referencyjny ma polską nazwę wyświetlaną (ze słownika lub mapy nazw, bez surowego angielskiego opisu). */
+    fun hasPolishName(p: ProductData): Boolean = resolvePolishName(p) != null
+
     /** Nazwa bazowa do wyświetlania w UI (bez marki): polska nazwa dla pozycji referencyjnej lub `p.name`. */
     fun displayTitle(p: ProductData): String = resolvePolishName(p) ?: p.name
 }

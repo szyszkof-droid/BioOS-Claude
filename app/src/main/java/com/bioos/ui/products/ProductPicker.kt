@@ -227,6 +227,30 @@ fun ProductPickerBar(
                             )
                         }
                     }
+                    if (ui.extraEnglishHits.isNotEmpty()) {
+                        item(key = "extra_english_toggle") {
+                            TextButton(
+                                onClick = { controller.toggleExtraEnglish() },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("picker_toggle_extra_english")
+                            ) {
+                                Text(
+                                    if (ui.showExtraEnglish) "Ukryj pozycje angielskie"
+                                    else "Pokaż pozycje angielskie z baz źródłowych (${ui.extraEnglishHits.size})"
+                                )
+                            }
+                        }
+                        if (ui.showExtraEnglish) {
+                            items(ui.extraEnglishHits, key = { "en|" + (it.product.barcode ?: "") + "|" + it.product.id + "|" + it.product.name + "|" + it.product.brand }) { h ->
+                                val isSelected = selectedProducts.any { isSamePickedProduct(it, h.product) }
+                                HitRow(
+                                    h = h,
+                                    onClick = { hitClick(h) },
+                                    isSelected = isSelected,
+                                    onQuickAdd = if (onQuickAdd == null) null else ({ hitQuickAdd(h, isSelected) })
+                                )
+                            }
+                        }
+                    }
                 }
             }
             if (!expanded) hits()

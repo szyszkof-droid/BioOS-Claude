@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -185,14 +186,15 @@ fun NewRecipeCardView(
     }
 }
 
-/** Plansza „Moje przepisy” (Dieta: moje przepisy): wyszukiwanie, ulubione, karty; FAB-y „Z tekstu”, „Nowy przepis” i główny „Importuj przepis” (z linku). */
+/** Plansza „Moje przepisy” (Dieta: moje przepisy): wyszukiwanie, ulubione, karty; zwijany FAB „Dodaj przepis” z opcjami „Z tekstu”, „Nowy przepis” i „Importuj z linku” (N5). */
 @Composable
 fun NewRecipesList(
     message: String?, onDismissMessage: () -> Unit, cardsEmpty: Boolean, shown: List<RecipeCard>, query: String, onQuery: (String) -> Unit, favoritesOnly: Boolean, onFavorites: () -> Unit,
     card: @Composable (RecipeCard) -> Unit, onImportLink: () -> Unit, onImportText: () -> Unit, onNew: () -> Unit
 ) {
+    var fabExpanded by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().imePadding().testTag("new_recipes")) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = FabZone.BOTTOM_SPACE_3), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = if (fabExpanded) FabZone.BOTTOM_SPACE_3 else FabZone.BOTTOM_SPACE_1), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { Text("Moje przepisy", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = BioTokens.Text) }
             message?.let { m -> item { MessageCard(m, onDismissMessage) } }
             item { Column { SearchAndFavorites(query, onQuery, favoritesOnly, onFavorites) } }
@@ -207,9 +209,19 @@ fun NewRecipesList(
             items(shown, key = { it.id }) { card(it) }
         }
         FabColumn {
-            BioFab("Z tekstu", onImportText, contentDescription = "Importuj przepis z wklejonego tekstu")
-            BioFab("Nowy przepis", onNew, contentDescription = "Dodaj nowy przepis ręcznie")
-            BioFab("Importuj przepis", onImportLink, icon = Icons.Default.Add, primary = true, contentDescription = "Importuj przepis z linku")
+            if (fabExpanded) {
+                BioFab("Z tekstu", { fabExpanded = false; onImportText() }, contentDescription = "Importuj przepis z wklejonego tekstu")
+                BioFab("Nowy przepis", { fabExpanded = false; onNew() }, contentDescription = "Dodaj nowy przepis ręcznie")
+                BioFab("Importuj z linku", { fabExpanded = false; onImportLink() }, contentDescription = "Importuj przepis z linku")
+            }
+            BioFab(
+                text = if (fabExpanded) "Zamknij" else "Dodaj przepis",
+                onClick = { fabExpanded = !fabExpanded },
+                modifier = Modifier.testTag("recipes_fab_toggle"),
+                icon = if (fabExpanded) Icons.Default.Close else Icons.Default.Add,
+                primary = true,
+                contentDescription = if (fabExpanded) "Zamknij menu dodawania przepisu" else "Dodaj przepis"
+            )
         }
     }
 }

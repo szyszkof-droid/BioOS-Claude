@@ -132,7 +132,7 @@ internal fun ActiveSetEditor(weight: String, reps: String, rir: String, step: Fl
         }
     }
     if (reserve == null) {
-        Text("Wybierz RIR (ile powtórzeń zostało w zapasie), aby zapisać serię.", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
+        Text("Wybierz RIR (zapas powtórzeń), aby zapisać serię.", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
     } else if (reserve !in 0..2) {
         SetStepper("Dokładny RIR", rir, onRir, "1", KeyboardType.Number,
             minus = reserve.takeIf { it > 0 }?.let { { onRir((it - 1).toString()) } },

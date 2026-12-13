@@ -63,6 +63,12 @@ import com.bioos.ui.newui.SetRestCard
 import com.bioos.ui.newui.setKg
 import com.bioos.ui.newui.BioButton
 import com.bioos.ui.newui.BioButtonKind
+import com.bioos.ui.newui.BioCard
+import com.bioos.ui.newui.BioChip
+import com.bioos.ui.newui.BioChipRow
+import com.bioos.ui.newui.BioSectionLabel
+import com.bioos.ui.newui.BioTokens
+import com.bioos.ui.newui.BioTone
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
@@ -554,9 +560,10 @@ class StrengthModule : BioModule {
                 val load = "${setKg(shownWeight(it.weightKg))} kg × ${it.targetReps}"
                 if (custom?.startReps != null && it.kind == com.bioos.domain.strength.ProgressionKind.START) load else "$load · zakres ${it.repRange}"
             }
-            val validation = com.bioos.domain.strength.SetEntry.validate(currentRef.name, weightText, repsText, rirText)
-            val inputError = when {
-                rirText.isBlank() -> "Wybierz RIR (zapas powtórzeń) przed zapisem serii."
+            val rirMissing = rirText.isBlank()
+            // Walidujemy ciężar i powtórzenia osobno; informacja o wyborze RIR jest wyświetlana raz — bezpośrednio pod chipami RIR (N4).
+            val validation = com.bioos.domain.strength.SetEntry.validate(currentRef.name, weightText, repsText, if (rirMissing) "2" else rirText)
+            val nonRirError = when {
                 validation is com.bioos.domain.strength.SetEntryResult.Error -> validation.message
                 weightText.replace(',', '.').toFloatOrNull()?.isFinite() != true -> "Podaj skończoną wartość ciężaru."
                 else -> null
@@ -568,13 +575,13 @@ class StrengthModule : BioModule {
             }
             ActiveSetScreen(
                 exerciseName = custom?.name ?: exerciseName, onName = { exerciseName = it; logMessage = null }, planned = planned, ownSetCount = custom?.workingSets,
-                sets = sets, sessionSets = activeSets.asReversed(), target = target, message = inputError?.takeIf { recommended != null } ?: logMessage,
+                sets = sets, sessionSets = activeSets.asReversed(), target = target, message = nonRirError?.takeIf { recommended != null } ?: logMessage,
                 bpm = liveBpm, alert = isHighHrAlert, alertThreshold = config.hrAlertBpm, zone5Threshold = zone5Threshold,
                 sessionStart = allSessions.firstOrNull { it.id == activeSessionId }?.startedAtMs, nowMs = nowMs,
                 favorite = currentRef.key in favorites, onFavorite = { configRepo.toggleFavoriteExercise(currentRef.key) },
                 onBack = ::backToPlan, onAtlas = { openNewAtlas(currentRef) }, onSave = ::saveSet,
                 onSwap = planned?.takeIf { sets.size < it.sets && !writing }?.let { { swap(it) } },
-                canSave = inputError == null && !writing && sessionChecked && recommended != null,
+                canSave = !rirMissing && nonRirError == null && !writing && sessionChecked && recommended != null,
                 onFinish = if (activeSessionId != null && !writing) ::finishSession else null,
                 rirHint = rirCalibrationHint,
                 editor = {
@@ -609,28 +616,34 @@ class StrengthModule : BioModule {
             if (newUiOn) item { BioButton("Wróć do planu dnia", ::backToPlan, kind = BioButtonKind.GHOST) }
             if (settingsVisible && (!newUiOn || !showHistoryTab)) item { WeeklySplitCard(profile) }
             if (settingsVisible && (!newUiOn || !showHistoryTab)) item {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Autopilot siły", style = MaterialTheme.typography.titleSmall)
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Dzienny korektor objętości (HRV / sen)", style = MaterialTheme.typography.bodyMedium)
-                                Text("Domyślnie wyłączony. Gdy HRV lub sen są niskie, proponuje −20% serii (z możliwością pominięcia).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Switch(
-                                checked = config.dailyStrengthCorrectorEnabled,
-                                onCheckedChange = { enabled -> configRepo.updateConfig(config.copy(dailyStrengthCorrectorEnabled = enabled)) }
-                            )
+                BioCard(modifier = Modifier.fillMaxWidth().testTag("strength_autopilot_card")) {
+                    BioSectionLabel("Autopilot siły")
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Dzienny korektor objętości (HRV / sen)", style = MaterialTheme.typography.titleSmall, color = BioTokens.Text)
+                            Text("Domyślnie wyłączony. Gdy HRV lub sen są niskie, proponuje −20% serii (z możliwością pominięcia).", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
                         }
-                        Text("Limit długości sesji", style = MaterialTheme.typography.bodyMedium)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            for (limit in com.bioos.domain.strength.SessionTimeEstimator.ALLOWED_LIMITS) {
-                                FilterChip(
-                                    selected = config.maxStrengthSessionMinutes == limit,
-                                    onClick = { configRepo.updateConfig(config.copy(maxStrengthSessionMinutes = limit)) },
-                                    label = { Text(if (limit == 0) "Bez limitu" else "$limit min") }
-                                )
-                            }
+                        Switch(
+                            checked = config.dailyStrengthCorrectorEnabled,
+                            onCheckedChange = { enabled -> configRepo.updateConfig(config.copy(dailyStrengthCorrectorEnabled = enabled)) },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = BioTokens.OnAccent,
+                                checkedTrackColor = BioTokens.Accent,
+                                uncheckedThumbColor = BioTokens.TextSecondary,
+                                uncheckedTrackColor = BioTokens.SurfaceRaised,
+                                uncheckedBorderColor = BioTokens.TextSecondary
+                            )
+                        )
+                    }
+                    Text("Limit długości sesji", style = MaterialTheme.typography.titleSmall, color = BioTokens.Text)
+                    BioChipRow {
+                        for (limit in com.bioos.domain.strength.SessionTimeEstimator.ALLOWED_LIMITS) {
+                            val selected = config.maxStrengthSessionMinutes == limit
+                            BioChip(
+                                text = if (limit == 0) "Bez limitu" else "$limit\u00A0min",
+                                onClick = { configRepo.updateConfig(config.copy(maxStrengthSessionMinutes = limit)) },
+                                tone = if (selected) BioTone.OK else BioTone.NEUTRAL
+                            )
                         }
                     }
                 }

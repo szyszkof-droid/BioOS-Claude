@@ -13,6 +13,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -65,18 +66,23 @@ internal fun NewTrainingPlan(
             item {
                 BioCard {
                     if (day != null) {
-                        Text("Dzień ${dayIndex + 1} z ${plan.days.size}", style = MaterialTheme.typography.labelMedium, color = BioTokens.Accent)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Dzień ${dayIndex + 1} z ${plan.days.size}", style = MaterialTheme.typography.labelMedium, color = BioTokens.Accent)
+                            IconButton(onClick = onSettings, modifier = Modifier.size(BioTokens.MinTouch).testTag("training_plan_settings_icon")) {
+                                Icon(Icons.Outlined.Settings, contentDescription = "Ustawienia planu i autopilot", tint = BioTokens.TextSecondary)
+                            }
+                        }
                         Text(day.name, style = MaterialTheme.typography.headlineMedium)
                         if (!loading && !loadError) {
                             val estMin = budgetResult?.estimatedMinutes ?: SessionTimeEstimator.estimateMinutes(workout)
-                            val timePart = if (estMin > 0) " · Szac. czas: ~$estMin min" else ""
+                            val timePart = if (estMin > 0) " · Szac.\u00A0czas:\u00A0~$estMin\u00A0min" else ""
                             Text("Ćwiczenia: ${workout.size} · Serie robocze: ${workout.sumOf { it.sets }}$timePart",
                                 style = MaterialTheme.typography.bodyMedium, color = BioTokens.TextSecondary)
                             if (budgetResult != null && budgetResult.trimmedSets > 0) {
-                                Text("Dopasowano do limitu $maxSessionMinutes min (−${budgetResult.trimmedSets} serii; bazowo ~${budgetResult.originalMinutes} min).",
+                                Text("Dopasowano do limitu $maxSessionMinutes\u00A0min (−${budgetResult.trimmedSets} serii; bazowo ~${budgetResult.originalMinutes}\u00A0min).",
                                     style = MaterialTheme.typography.bodySmall, color = BioTokens.Accent)
                             } else if (budgetResult != null && budgetResult.overBudget && maxSessionMinutes > 0) {
-                                Text("Plan przekracza limit $maxSessionMinutes min (~${budgetResult.estimatedMinutes} min) przy minimalnych 2 seriach na ćwiczenie.",
+                                Text("Plan przekracza limit $maxSessionMinutes\u00A0min (~${budgetResult.estimatedMinutes}\u00A0min) przy minimalnych 2 seriach na ćwiczenie.",
                                     style = MaterialTheme.typography.bodySmall, color = BioTokens.Warn)
                             }
                         }
@@ -89,7 +95,12 @@ internal fun NewTrainingPlan(
                             Text(it.reason, style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
                         }
                     } else {
-                        Text("Dzisiejszy plan", style = MaterialTheme.typography.headlineMedium)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Dzisiejszy plan", style = MaterialTheme.typography.headlineMedium)
+                            IconButton(onClick = onSettings, modifier = Modifier.size(BioTokens.MinTouch).testTag("training_plan_settings_icon")) {
+                                Icon(Icons.Outlined.Settings, contentDescription = "Ustawienia planu i autopilot", tint = BioTokens.TextSecondary)
+                            }
+                        }
                         Text(if (planState is PlanState.Loading) "Wczytywanie planu…" else "Brak planu siłowego.",
                             color = BioTokens.TextSecondary, style = MaterialTheme.typography.bodyMedium)
                     }

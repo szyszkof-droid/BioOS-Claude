@@ -60,6 +60,7 @@ internal fun CardTag.toProductTag() = ProductTag(text, tone.toBio())
 
 /** Strefa FAB-ów w prawym dolnym rogu: ukryta przy otwartej klawiaturze (FAB-y nie nachodzą na pola); lista pod nią ma odstęp [BOTTOM_SPACE_2], żeby przyciski kart były osiągalne. */
 object FabZone {
+    val BOTTOM_SPACE_1: Dp = 112.dp
     val BOTTOM_SPACE_2: Dp = 200.dp
     val BOTTOM_SPACE_3: Dp = 260.dp
     fun visible(imeVisible: Boolean): Boolean = !imeVisible

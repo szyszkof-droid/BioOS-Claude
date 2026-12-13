@@ -5,6 +5,7 @@ import com.bioos.domain.kitchen.ExclusionFilter
 import com.bioos.domain.kitchen.FoodExclusion
 import com.bioos.domain.kitchen.OnlineLookup
 import com.bioos.domain.kitchen.ProductCatalog
+import com.bioos.domain.products.PolishProductDisplay
 import com.bioos.domain.products.ProductData
 import com.bioos.domain.products.ProductSearch
 import com.bioos.domain.products.ProductSource
@@ -37,6 +38,9 @@ data class PickerState(
     val targetLabel: String = "",
     val query: String = "",
     val hits: List<PickerHit> = emptyList(),
+    /** Surowe angielskie pozycje z baz źródłowych (USDA/Matvaretabellen/CIQUAL), ukryte za przyciskiem „Pokaż pozycje angielskie” gdy są polskie wyniki. */
+    val extraEnglishHits: List<PickerHit> = emptyList(),
+    val showExtraEnglish: Boolean = false,
     val busy: Boolean = false,
     val aiBusy: Boolean = false,
     val message: String? = null,
@@ -81,11 +85,17 @@ class ProductPickerController(
     /** Zamknięcie (X albo wstecz): wraca zwykły widok, nic się nie zmienia. */
     fun close() { searchJob?.cancel(); _state.value = PickerState() }
 
+    /** Rozwija lub zwija opcjonalną sekcję surowych pozycji angielskich z baz źródłowych. */
+    fun toggleExtraEnglish() = _state.update { it.copy(showExtraEnglish = !it.showExtraEnglish) }
+
     fun setQuery(q: String) {
         _state.update { it.copy(query = q, message = null) }
         searchJob?.cancel()
         val hasTerm = ProductSearch.splitCommaQueries(q).any { it.length >= 2 } || q.trim().length >= 2
-        if (!hasTerm) { _state.update { it.copy(hits = emptyList(), noResults = false, offerOnline = false, busy = false) }; return }
+        if (!hasTerm) {
+            _state.update { it.copy(hits = emptyList(), extraEnglishHits = emptyList(), showExtraEnglish = false, noResults = false, offerOnline = false, busy = false) }
+            return
+        }
         searchJob = scope.launch { kotlinx.coroutines.delay(300); runSearch(q) }
     }
 
@@ -101,8 +111,11 @@ class ProductPickerController(
         val perTermLimit = if (terms.size > 1) 8 else 20
 
         val combinedHits = ArrayList<PickerHit>()
+        val combinedExtraEnglish = ArrayList<PickerHit>()
         val globalSeenKeys = HashSet<String>()
-        val globalSeenSignatures = HashSet<String>()
+        val indexBySignature = HashMap<String, Int>()
+        val extraSeenKeys = HashSet<String>()
+        val extraSeenSignatures = HashSet<String>()
         var message: String? = null
 
         val groupTerms = terms.size > 1
@@ -124,24 +137,29 @@ class ProductPickerController(
                 PickerHit(p, SearchTier.of(p).label, isDefault = defRef != null && com.bioos.domain.ingredients.ProductRefs.of(p) == defRef, termGroup = groupTag)
             }
             val seenBarcodes = own.mapNotNull { it.product.barcode }.toMutableSet()
-            val ownNames = own.flatMap { listOf(it.product.name.lowercase(), it.product.displayName.lowercase()) }.toMutableSet()
+            // Tylko potwierdzone własne produkty tłumią dokładne trafienia referencyjne (niepotwierdzony wpis OFF nie blokuje potwierdzonego USDA — N1).
+            val confirmedOwnNames = own
+                .filter { it.product.confirmed }
+                .flatMap { listOf(it.product.name.lowercase(), it.product.displayName.lowercase()) }
+                .toMutableSet()
 
-            val reference = catalog.searchReference(term, perTermLimit)
+            val referenceAll = catalog.searchReference(term, perTermLimit)
                 .filter(::ok)
-                .filter { p -> p.name.lowercase() !in ownNames && p.displayName.lowercase() !in ownNames }
+                .filter { p -> p.name.lowercase() !in confirmedOwnNames && p.displayName.lowercase() !in confirmedOwnNames }
+            val (polishRef, rawEnglishRef) = referenceAll.partition { PolishProductDisplay.hasPolishName(it) }
             val community = catalog.searchCommunityAll(term, perTermLimit)
                 .filter(::ok)
                 .filter { it.barcode == null || seenBarcodes.add(it.barcode!!) }
 
-            val extCombined: List<PickerHit> = if (reference.isEmpty()) {
+            val extCombined: List<PickerHit> = if (polishRef.isEmpty()) {
                 community.map { PickerHit(it, "polska baza (Open Food Facts)", termGroup = groupTag) }
             } else if (community.isEmpty()) {
-                reference.map { PickerHit(it, refSourceLabel(it.source), termGroup = groupTag) }
+                polishRef.map { PickerHit(it, refSourceLabel(it.source), termGroup = groupTag) }
             } else {
                 val labelByProduct = java.util.IdentityHashMap<ProductData, String>()
-                reference.forEach { labelByProduct[it] = refSourceLabel(it.source) }
+                polishRef.forEach { labelByProduct[it] = refSourceLabel(it.source) }
                 community.forEach { labelByProduct[it] = "polska baza (Open Food Facts)" }
-                val merged = ProductSearch.search(term, reference + community, perTermLimit)
+                val merged = ProductSearch.search(term, polishRef + community, perTermLimit)
                 val mergedSet = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<ProductData, Boolean>())
                 val out = ArrayList<PickerHit>(merged.size + 4)
                 for (m in merged) {
@@ -156,6 +174,12 @@ class ProductPickerController(
             }
 
             var termHits = own + extCombined
+            var termExtraEnglish = rawEnglishRef.map { PickerHit(it, refSourceLabel(it.source), termGroup = groupTag) }
+            // Gdy nie ma żadnego polskiego wyniku ani z bazy OFF PL, promujemy pozycje angielskie bezpośrednio do wyników.
+            if (termHits.isEmpty() && termExtraEnglish.isNotEmpty()) {
+                termHits = termExtraEnglish
+                termExtraEnglish = emptyList()
+            }
             if (termHits.isEmpty() && enabled == true) {
                 when (val on = catalog.searchOnline(term)) {
                     is OnlineLookup.Hits -> termHits = on.products.filter(::ok).map { PickerHit(it, "internet (Open Food Facts)", termGroup = groupTag) }
@@ -167,9 +191,25 @@ class ProductPickerController(
             for (hit in termHits) {
                 val p = hit.product
                 val key = "${p.barcode.orEmpty()}|${p.id}|${p.name.lowercase()}|${p.brand?.lowercase().orEmpty()}"
+                if (!globalSeenKeys.add(key)) continue
                 val sig = dedupSignature(p)
-                if (globalSeenKeys.add(key) && globalSeenSignatures.add(sig)) {
+                val existingIdx = indexBySignature[sig]
+                if (existingIdx == null) {
+                    indexBySignature[sig] = combinedHits.size
                     combinedHits += hit
+                } else {
+                    val existing = combinedHits[existingIdx]
+                    if (hitTrustRank(p) > hitTrustRank(existing.product)) {
+                        combinedHits[existingIdx] = hit.copy(isDefault = existing.isDefault || hit.isDefault)
+                    }
+                }
+            }
+            for (hit in termExtraEnglish) {
+                val p = hit.product
+                val key = "${p.barcode.orEmpty()}|${p.id}|${p.name.lowercase()}|${p.brand?.lowercase().orEmpty()}"
+                val sig = dedupSignature(p)
+                if (key !in globalSeenKeys && sig !in indexBySignature && extraSeenKeys.add(key) && extraSeenSignatures.add(sig)) {
+                    combinedExtraEnglish += hit
                 }
             }
         }
@@ -178,6 +218,8 @@ class ProductPickerController(
         _state.update {
             if (it.query != q) it else it.copy(
                 hits = combinedHits,
+                extraEnglishHits = combinedExtraEnglish,
+                showExtraEnglish = false,
                 busy = false,
                 message = message,
                 noResults = combinedHits.isEmpty(),
@@ -293,6 +335,19 @@ class ProductPickerController(
             }
             val kcalBucket = kotlin.math.round(p.nutrients.kcal / 3.0).toInt()
             return "$nameFold|$brandFold|$kcalBucket"
+        }
+
+        /**
+         * Priorytet wiarygodności przy deduplikacji identycznych pozycji (N1):
+         * 4 = potwierdzony własny / z etykiety, 3 = potwierdzony referencyjny z polską nazwą (USDA/Matvaretabellen/CIQUAL),
+         * 2 = inny potwierdzony, 1 = niepotwierdzony (np. kopia OFF „do potwierdzenia !”), 0 = szacunek AI.
+         */
+        internal fun hitTrustRank(p: ProductData): Int = when {
+            p.confirmed && (p.source == ProductSource.OWN || p.source == ProductSource.LABEL || p.source == ProductSource.LABEL_PHOTO) -> 4
+            p.confirmed && ProductSource.isReference(p.source) && PolishProductDisplay.hasPolishName(p) -> 3
+            p.confirmed -> 2
+            p.source != ProductSource.AI_ESTIMATE -> 1
+            else -> 0
         }
     }
 }
