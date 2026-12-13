@@ -58,3 +58,54 @@ Uwagi niżej są niekrytyczne.
 - Chipa wagi przy `grams_confidence=low` (nie wystąpił).
 - Robienia nowego zdjęcia (zgodnie z poleceniem użyto galerii).
 - „Użyj w Kuchni”.
+
+## Etap 8b: warianty, filtr szumu, wsteczna kontrola OFF, przypięte „Cofnij”, suma w oknie usuwania (`94a0ad6`) **[uruchomione] [vivo]**
+
+**Werdykt: NIE scalone.** Bramka zielona, 4 z 5 punktów na telefonie przechodzą, ale filtr szumu dla Nescafé nie działa na nazwie z Etapu 8. `main` zostaje na `bbfb2ae`. Na vivo jest APK z `94a0ad6` (gałąź, nie `main`).
+
+### Bramka (czysta kopia `94a0ad6`, po `./gradlew --stop`, z `--rerun-tasks`)
+
+| Komenda | Wynik |
+|---|---|
+| `testDebugUnitTest --tests …Phase8MultiPhotoAndOffTest` | 8 / 8 / 0 (zgodnie z oczekiwaniem) |
+| `ProductCardModelTest` 10, `MultiProductPhotoServiceTest` 1, `ProductPickerControllerTest` 11 | 22 / 22 / 0 |
+| `testDebugUnitTest` (całość) | **2728 / 2710 / 0 / 18**, w tym `SexTest` 14/14, `SettingsNavigationTest` 9/9 |
+| `SettingsNavigationTest` osobno, zaraz po `--stop` | 9 / 9 / 0 |
+| `testGptUnitTest --tests "*GptCatalogTest"` | 1 / 1 / 0 |
+| `assembleGpt` | OK (APK 16:35) |
+
+### Telefon (APK z `94a0ad6`, zainstalowany 16:36:28; to samo zdjęcie z galerii, raz do Gemini: 1584 ms, 1815 tokenów)
+
+| Punkt | Wynik |
+|---|---|
+| Wsteczna kontrola OFF | ✓ Produkty → „złoty mazur”: zapisany wcześniej „Ser złoty mazur (Mlekpol)” (347 kcal, W 17 g) ma czerwony znacznik „dane niespójne w OFF”. Spójny „Złoty mazur (Mlekpol)” (W 0 g) jest bez znacznika |
+| Jogurt Carrefour Extra | ✓ z zastrzeżeniem. Tym razem AI odczytało „…Carrefour Extra” i jogurt dopasował się od razu, bez sekcji wariantów. Po wpisaniu nazwy z Etapu 8 („Jogurt wysokobiałkowy naturalny Carrefour”) i „Dopasuj po nazwie”: MATCHED „Wysokobiałkowy Jogurt Naturalny (Carrefour Extra) 62 kcal”, adnotacja „dopasowano (inny zbliżony wariant poniżej)”, sekcja „Inny wariant w bazie (stuknij, aby zmienić):”. Stuknięcie 2% zmienia produkt (62,2 kcal), a 62 kcal przechodzi pod spód |
+| Nescafé bez szumu | **✗.** Odczyt AI w tym przebiegu: „Kawa rozpuszczalna Crema Nescafe” → 4 kandydatów: „Kawa”, dwie Inki (kawa zbożowa), Jacobs Krönung. Bez kremów, ale też bez właściwej „Nescafé Crema”. Po wpisaniu nazwy z Etapu 8 („Kawa Nescafe Crema”) i „Dopasuj po nazwie”: **„Krem orzechowy z kawałkami orzechów (Go on)”, „Krem z orzechów ziemnych z kawałkami (Go Vege)” ×2 na górze**, a „Nescafé Crema (Nestlé) (296 kcal) ⚠” na końcu. „Kakao Creme” odpadło |
+| Przypięte „Cofnij” | ✓ usunięcie ostatniej karty (Nescafé) pokazuje „Usunięto „Kawa Nescafe Crema”. [✓ Cofnij]” przypięte u dołu ekranu, bez przewijania; „Cofnij” przywraca kartę |
+| Okno usuwania wpisu | ✓ po zapisie 5 pozycji: SPOŻYTO 413, okno „413 → 320 kcal”; dalej nagłówek 230 = „przed” w następnym oknie (230 → 173 → 139 → 0) |
+
+### Przyczyna błędu Nescafé (potwierdzona testem)
+
+`MultiProductPhotoService.strictTokenMatch` uznaje słowa za zgodne, gdy jeden rdzeń jest prefiksem drugiego (od 4 znaków). `PolishText.canon("kawa")` = „kawa”, `canon("kawałkami")` = „kawałk”, więc „kawałkami” spełnia wymóg kategorii „kawa” i dopasowanie słowa z zapytania. Istniejący test 8b używa skróconej nazwy „Krem orzechowy” (bez „z kawałkami orzechów”), dlatego przechodzi. Prawdziwe rekordy z bazy mają pełną nazwę.
+
+Tymczasowy test z nazwami z telefonu na niezmienionym `94a0ad6`: **FAILED** (`brand=null: Krem orzechowy z kawałkami orzechów`).
+
+**Propozycja poprawki** (diff `phase8b_nescafe_noise_fix.diff` w folderze roboczym, poza repo): prefiks rdzenia tylko dla rdzeni od 5 znaków albo przy różnicy 1 znaku, plus test regresji `Phase8bFallbackNoiseTest` z pełnymi nazwami. W kopii roboczej: test z telefonu i testy Phase8/MultiPhoto 15/15, pełny `testDebugUnitTest --rerun-tasks` **2729 / 2711 / 0 / 18**. Na telefonie poprawki NIE sprawdzano.
+
+### Uwagi (niekrytyczne)
+
+1. Baner po zapisie: „+413 kcal … • Dziś razem: 414 kcal” przy SPOŻYTO 413. „Dziś razem” sumuje zaokrąglone wpisy (93+90+58+34+139), czyli ten sam rozjazd o 1 kcal, który 8b usunął z okna usuwania.
+2. „Nescafé Crema (Nestlé)” ma teraz ⚠ (wsteczna kontrola), więc nawet po poprawce będzie ostatnia na liście. To zgodne z decyzją 75, ale jedyny właściwy kandydat jest oznaczony jako niespójny.
+3. Odczyt AI tego samego zdjęcia różni się między przebiegami („…Carrefour” / „…Carrefour Extra”, „Kawa Nescafe Crema” / „Kawa rozpuszczalna Crema Nescafe”), więc punkty zależne od nazwy sprawdzałem też przez „Dopasuj po nazwie” z nazwą z Etapu 8.
+4. W „Produktach” przycisk „+ Dodaj własny” i „Skanuj kod” zasłaniają dolną kartę wyników (np. znaczniki „Ser złoty mazur”).
+
+### Stan końcowy
+
+- `main` = `bbfb2ae` (bez zmian). Na vivo APK z `94a0ad6`.
+- Wpisy testowe (5) usunięte, dziennik 13.12 pusty, tryb diety prosty.
+- W „Twoich produktach” mogła przybyć adopcja „Jogurt Wysokobiałkowy Naturalny 2% (Carrefour Extra)” (wybrana jako wariant).
+
+### NIE sprawdzono na telefonie
+
+- Proponowanej poprawki filtra (tylko JVM).
+- Chipa wagi przy `grams_confidence=low` (nie wystąpił).
