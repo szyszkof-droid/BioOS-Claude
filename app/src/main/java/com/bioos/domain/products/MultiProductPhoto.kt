@@ -131,7 +131,9 @@ object MultiProductPhotoParser {
             val name = optCleanString(obj, "name", "rawName", "product", "nazwa", "produkt") ?: continue
             if (name.length < 2) continue
             val brand = optCleanString(obj, "brand", "marka")
-            val grams = optPositiveGrams(obj, "grams", "suggestedGrams", "weightG", "packageG", "gramy")
+            val gramsConfidence = optCleanString(obj, "grams_confidence", "gramsConfidence", "pewnosc_gramatury")?.lowercase()
+            val rawGrams = optPositiveGrams(obj, "grams", "suggestedGrams", "weightG", "packageG", "gramy")
+            val grams = if (gramsConfidence == "low" || gramsConfidence == "niska") null else rawGrams
             val partial = obj.optBoolean("partial", false) ||
                 obj.optBoolean("partialRead", false) ||
                 obj.optBoolean("czesciowe", false)

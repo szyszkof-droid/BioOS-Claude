@@ -102,6 +102,8 @@ fun ProductsScreen(
     scannerDiary: com.bioos.ui.newui.ScannerDiaryPorts? = null,
     /** Pasek wyszukiwania produktu na planszy (wspólny pasek wyboru), budowany tam, gdzie jest katalog produktów. */
     scannerSearch: (@androidx.compose.runtime.Composable (onPicked: (ProductData) -> Unit, onClose: () -> Unit) -> Unit)? = null,
+    /** Pasek wyszukiwania ze wstępnie wpisaną frazą (np. „Wybierz z katalogu” w „Wiele z foto”). */
+    scannerSearchWithQuery: (@androidx.compose.runtime.Composable (initialQuery: String, onPicked: (ProductData) -> Unit, onClose: () -> Unit) -> Unit)? = null,
     /** Rozszerzony pasek wyszukiwania z przyciskiem „+” do wyboru wielu produktów naraz i przejścia do okna wpisywania ilości. */
     scannerMultiSearch: (@androidx.compose.runtime.Composable (
         selected: List<ProductData>,
@@ -218,8 +220,9 @@ fun ProductsScreen(
                     },
                     providerLabel = cfg.aiProvider.displayName,
                     diary = scannerDiary,
-                    initialMeal = searchMeal,
+                    initialMeal = searchMeal ?: (productsAction as? ProductsAction.Search)?.meal,
                     searchBar = scannerSearch,
+                    searchBarWithQuery = scannerSearchWithQuery,
                     onUseInKitchen = onUseInKitchen?.let { use -> { p, g -> scannerOpen = false; returnToDiaryOnClose = false; use(p, g) } }
                 )
             })

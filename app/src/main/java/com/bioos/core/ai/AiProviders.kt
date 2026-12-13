@@ -142,7 +142,14 @@ class AiProviders(private val backupGroqModel: () -> String = { "" }) {
             .put("model", m)
             .put("messages", msgs)
             .put("temperature", 0.1)
-        return executePost("https://api.groq.com/openai/v1/chat/completions", "Authorization", "Bearer $apiKey", payload).map { AiParsers.extractChatCompletionText(it) }
+        val t0 = System.currentTimeMillis()
+        return executePost("https://api.groq.com/openai/v1/chat/completions", "Authorization", "Bearer $apiKey", payload).mapCatching { body ->
+            val text = AiParsers.extractChatCompletionText(body)
+            val finish = AiParsers.chatFinishReason(body)
+            val ms = System.currentTimeMillis() - t0
+            BioLog.i("AI/groq-vision model=$m zdjecia=${base64Jpegs.size} czas=${ms}ms finish=$finish dlugosc=${text.length}")
+            text
+        }
     }
 
     private fun callGemini(model: String, apiKey: String, instructions: String, prompt: String, forceJson: Boolean, o: TextOptions? = null): Result<String> {
@@ -176,7 +183,14 @@ class AiProviders(private val backupGroqModel: () -> String = { "" }) {
         val payload = JSONObject()
             .put("contents", JSONArray().put(JSONObject().put("parts", parts)))
             .put("generationConfig", JSONObject().put("responseMimeType", "application/json"))
-        return executePost("https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent", "x-goog-api-key", apiKey, payload).map { AiParsers.extractGeminiText(it) }
+        val t0 = System.currentTimeMillis()
+        return executePost("https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent", "x-goog-api-key", apiKey, payload).mapCatching { body ->
+            val r = AiParsers.parseGeminiReply(body)
+            val ms = System.currentTimeMillis() - t0
+            BioLog.i("AI/gemini-vision model=$m zdjecia=${base64Jpegs.size} czas=${ms}ms finish=${r.finishReason} " +
+                "tokeny(wejscie/wyjscie/myslenie/razem)=${r.promptTokens}/${r.outputTokens}/${r.thoughtsTokens}/${r.totalTokens} dlugosc=${r.text.length}")
+            r.text
+        }
     }
 
     private fun callOpenAiResponses(model: String, apiKey: String, instructions: String, prompt: String, o: TextOptions? = null): Result<String> {
@@ -199,7 +213,14 @@ class AiProviders(private val backupGroqModel: () -> String = { "" }) {
         val contentArr = JSONArray().put(JSONObject().put("type", "input_text").put("text", prompt))
         base64Jpegs.forEach { b -> contentArr.put(JSONObject().put("type", "input_image").put("image_url", "data:image/jpeg;base64,$b")) }
         val payload = JSONObject().put("model", m).put("input", JSONArray().put(JSONObject().put("role", "user").put("content", contentArr))).put("store", false)
-        return executePost("https://api.openai.com/v1/responses", "Authorization", "Bearer $apiKey", payload).map { AiParsers.extractOpenAiText(it) }
+        val t0 = System.currentTimeMillis()
+        return executePost("https://api.openai.com/v1/responses", "Authorization", "Bearer $apiKey", payload).mapCatching { body ->
+            val text = AiParsers.extractOpenAiText(body)
+            val incomplete = AiParsers.openAiIncompleteReason(body)
+            val ms = System.currentTimeMillis() - t0
+            BioLog.i("AI/openai-vision model=$m zdjecia=${base64Jpegs.size} czas=${ms}ms niepelna=$incomplete dlugosc=${text.length}")
+            text
+        }
     }
 }
 

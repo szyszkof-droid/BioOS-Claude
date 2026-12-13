@@ -45,7 +45,8 @@ object OffParser {
             omega3Mg = num("omega-3-fat_100g")?.let { it * 1000 }
         )
         if (!ProductValidation.check(display, nutrients).ok) return OffResult.Incomplete(display, barcode) // dane wewnętrznie sprzeczne
-        return OffResult.Found(ProductData(name = display, brand = brand, barcode = barcode, nutrients = nutrients, source = ProductSource.OFF, confirmed = false))
+        val qualityNote = DataQuality.onlineOffQualityNote(nutrients)
+        return OffResult.Found(ProductData(name = display, brand = brand, barcode = barcode, nutrients = nutrients, source = ProductSource.OFF, confirmed = false, qualityNote = qualityNote))
     }
 
     /** Wynik wyszukiwania po nazwie: tylko produkty z KOMPLETNYMI wartościami (reszta jest policzona w [skipped], nie zgadujemy braków). */

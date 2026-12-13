@@ -65,8 +65,14 @@ class OffNameSource(private val fetch: OffNameFetch, private val limiter: RateLi
         val parsed = OffParser.parseSearch(body) ?: return SourceOutcome.Unavailable("Odpowiedź Open Food Facts jest nieczytelna.")
         val polishByCode = parsed.hits.associate { it.product.barcode to it.polish }
         val ranked = ProductSearch.search(query, parsed.hits.map { it.product }, limit = parsed.hits.size.coerceAtLeast(1))
-        val ordered = ranked.sortedWith(compareByDescending<com.bioos.domain.products.ProductHit> { polishByCode[it.product.barcode] == true }.thenByDescending { it.score })
-        val distinct = ordered.map { it.product }.distinctBy { it.barcode }.distinctBy { PolishText.tokens(it.displayName) }
+        val ordered = ranked.sortedWith(
+            compareBy<com.bioos.domain.products.ProductHit> { it.product.qualityNote != null }
+                .thenByDescending { polishByCode[it.product.barcode] == true }
+                .thenByDescending { it.score }
+        )
+        val distinct = ordered.map { it.product }
+            .distinctBy { it.barcode }
+            .distinctBy { ProductPickerController.dedupSignature(it) }
         return SourceOutcome.Hits(distinct.take(limit))
     }
 }

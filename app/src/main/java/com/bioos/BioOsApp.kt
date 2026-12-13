@@ -182,6 +182,19 @@ class BioOsApp : Application() {
                     is com.bioos.data.products.AdoptResult.Existing -> r.product
                     is com.bioos.data.products.AdoptResult.Rejected -> null
                 }
+            },
+            searchFallback = { query ->
+                val excl = com.bioos.domain.kitchen.ProfileExclusions.of((profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile)
+                fun ok(p: com.bioos.domain.products.ProductData) = com.bioos.domain.kitchen.ExclusionFilter.matchProduct(p, excl) == null
+                val local = com.bioos.domain.products.ProductSearch.search(query, productCatalog.all().filter(::ok), 5).map { it.product }
+                val ref = productCatalog.searchReference(query, 5)
+                    .filter { ok(it) && com.bioos.domain.products.PolishProductDisplay.hasPolishName(it) }
+                val community = productCatalog.searchCommunityAll(query, 5).filter(::ok)
+                val combined = local + ref + community
+                if (combined.isNotEmpty()) combined
+                else if (productCatalog.onlineEnabled() == true) {
+                    (productCatalog.searchOnline(query) as? com.bioos.domain.kitchen.OnlineLookup.Hits)?.products?.filter(::ok).orEmpty()
+                } else emptyList()
             }
         )
     }

@@ -667,6 +667,11 @@ class StrengthModule : BioModule {
 
             if (showHistoryTab) {
                 item { BioSectionLabel("Zapisane sesje w bazie telefonu") }
+                if (allSessions.isEmpty()) item {
+                    BioCard {
+                        Text("Brak zapisanych sesji.", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
+                    }
+                }
                 val fmt = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault())
                 items(allSessions) { ses ->
                     val isSelected = inspectedHistorySessionId == ses.id

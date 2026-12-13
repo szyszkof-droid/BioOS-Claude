@@ -150,9 +150,10 @@ object AiPrompts {
             "Dla kazdego produktu podaj: " +
             "1) 'name': polska nazwa produktu lub odczytany z opakowania fragment nazwy (np. 'Serek wiejski lekki', 'Skyr naturalny', 'Banan', albo czesciowy odczyt jesli czesc napisu jest zaslonieta), " +
             "2) 'brand': marka odczytana z opakowania (np. 'Piątnica', 'Łaciate') albo null, " +
-            "3) 'grams': waga netto z opakowania w gramach (np. 200, 150, 500) tylko jesli jest wydrukowana lub jednoznaczna; w przeciwnym razie null, " +
-            "4) 'partial': true, jesli nazwa byla częściowo zasłonięta/niepełna i moze wymagac recznej poprawki, false gdy odczyt jest pewny. " +
+            "3) 'grams': waga netto z opakowania w gramach (np. 200, 150, 500) WYLACZNIE gdy liczba wraz z jednostka (g, ml, kg, l) jest wyraznie czytelna na zdjeciu — NIE zgaduj wagi kubka ani opakowania z ksztaltu lub pamieci; jesli nie mozesz odczytac dokladnej liczby, zwroc null, " +
+            "4) 'grams_confidence': 'high' gdy liczba z jednostka jest wyraznie wydrukowana i czytelna na zdjeciu, 'low' lub null gdy niepewna albo brak, " +
+            "5) 'partial': true, jesli nazwa byla czesciowo zaslonieta/niepelna i moze wymagac recznej poprawki, false gdy odczyt jest pewny. " +
             "NIE obliczaj kalorii ani makroskladnikow.$hint " +
-            "Zwroc WYLACZNIE czysty obiekt JSON: {\"items\": [{\"name\": \"...\", \"brand\": \"...\", \"grams\": 200, \"partial\": false}]}"
+            "Zwroc WYLACZNIE czysty obiekt JSON: {\"items\": [{\"name\": \"...\", \"brand\": \"...\", \"grams\": 200, \"grams_confidence\": \"high\", \"partial\": false}]}"
     }
 }

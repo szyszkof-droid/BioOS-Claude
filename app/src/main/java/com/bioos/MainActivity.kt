@@ -392,6 +392,17 @@ fun BioOsMainApp(app: BioOsApp) {
                                     adoptOnPick = false
                                 )
                             },
+                            scannerSearchWithQuery = { initialQuery, onPicked, onClose ->
+                                val sScope = androidx.compose.runtime.rememberCoroutineScope()
+                                val picker = remember { com.bioos.data.products.ProductPickerController(app.productCatalog, sScope) }
+                                var q by rememberSaveable(initialQuery) { mutableStateOf(initialQuery) }
+                                androidx.compose.runtime.LaunchedEffect(initialQuery) { picker.open("Szukaj produktu", q) }
+                                com.bioos.ui.products.ProductPickerBar(
+                                    expanded = true, controller = picker, repo = app.productRepository, query = q, onQueryChange = { q = it },
+                                    onPicked = { picker.close(); onPicked(it) }, onClose = { picker.close(); onClose() },
+                                    adoptOnPick = false
+                                )
+                            },
                             scannerMultiSearch = { selected, onPickedSingle, onToggleSelect, onProceedBatch, onClose ->
                                 val sScope = androidx.compose.runtime.rememberCoroutineScope()
                                 val picker = remember { com.bioos.data.products.ProductPickerController(app.productCatalog, sScope) }

@@ -28,6 +28,20 @@ object DataQuality {
         return abs(n.kcal - calc) <= maxOf(params.atwaterTolerancePct * calc, params.atwaterToleranceKcal)
     }
 
+    /**
+     * Kontrola spójności makroskładników dla wyników Open Food Facts online (Ważne 3):
+     * uwzględnia błonnik (2 kcal/g zamiast 4 kcal/g) i wyłapuje błędne rekordy społecznościowe
+     * (np. ser 347 kcal z wpisanym W = 17 g/100 g → 4B+9T+4W = 415 kcal, różnica 68 kcal > 15%).
+     */
+    fun onlineOffQualityNote(n: Nutrients100): String? {
+        if (n.proteinG + n.fatG + n.carbsG > 102.0) return NOTE_OFF_FLAGGED
+        val fiber = (n.fiberG ?: 0.0).coerceIn(0.0, n.carbsG)
+        val calc = 4 * n.proteinG + 9 * n.fatG + 4 * (n.carbsG - fiber) + 2 * fiber
+        val diff = abs(n.kcal - calc)
+        val limit = maxOf(0.15 * maxOf(n.kcal, calc), 25.0)
+        return if (diff > limit) NOTE_OFF_FLAGGED else null
+    }
+
     private fun nameKey(p: ProductData) = PolishText.tokens(p.name).joinToString(" ")
 
     private fun median(values: List<Double>): Double {

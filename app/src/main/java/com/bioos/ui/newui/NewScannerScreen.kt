@@ -263,7 +263,7 @@ fun NewScannerScreen(
 
     Column(Modifier.fillMaxSize().imePadding().testTag("new_scanner")) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val heading = if (tab == 0 && (searching || fromSearch || inBatchMode) && initialMeal != null) {
+            val heading = if (((tab == 0 && (searching || fromSearch || inBatchMode)) || tab == 2) && initialMeal != null) {
                 "Dodaj · ${initialMeal.label.replaceFirstChar { it.uppercase() }}"
             } else "Skaner etykiet"
             Text(heading, Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = BioTokens.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)

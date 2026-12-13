@@ -249,8 +249,21 @@ class ProductPickerController(
                 else -> Unit
             }
         }
-        if (allHits.isNotEmpty()) {
-            _state.update { if (!it.open || it.query != q) it else it.copy(hits = allHits, busy = false, noResults = false) }
+        val dedupedOnline = ArrayList<PickerHit>(allHits.size)
+        val onlineBySig = HashMap<String, Int>()
+        for (hit in allHits) {
+            val sig = dedupSignature(hit.product)
+            val idx = onlineBySig[sig]
+            if (idx == null) {
+                onlineBySig[sig] = dedupedOnline.size
+                dedupedOnline += hit
+            } else if (hitTrustRank(hit.product) > hitTrustRank(dedupedOnline[idx].product)) {
+                dedupedOnline[idx] = hit
+            }
+        }
+        val sortedOnline = dedupedOnline.sortedBy { it.product.qualityNote != null }
+        if (sortedOnline.isNotEmpty()) {
+            _state.update { if (!it.open || it.query != q) it else it.copy(hits = sortedOnline, busy = false, noResults = false) }
         } else if (errMsg != null) {
             _state.update { if (!it.open || it.query != q) it else it.copy(busy = false, message = errMsg) }
         } else {
@@ -332,21 +345,33 @@ class ProductPickerController(
                     .removeSuffix(", surowa")
                     .removeSuffix(", surowe")
                     .trim()
+            } else {
+                // Drobne 9: dla tej samej marki i tych samych kcal scalamy warianty typu „Ser złoty mazur (Mlekpol)” i „Złoty mazur (Mlekpol)”.
+                for (prefix in BRANDED_CATEGORY_PREFIXES) {
+                    if (nameFold.startsWith(prefix) && nameFold.length > prefix.length + 2) {
+                        nameFold = nameFold.removePrefix(prefix).trim()
+                        break
+                    }
+                }
             }
             val kcalBucket = kotlin.math.round(p.nutrients.kcal / 3.0).toInt()
             return "$nameFold|$brandFold|$kcalBucket"
         }
 
+        private val BRANDED_CATEGORY_PREFIXES = listOf(
+            "ser ", "serek ", "jogurt ", "mleko ", "maslo ", "chleb ", "sok ", "napoj ", "woda ", "makaron ", "ryz ", "kasza "
+        )
+
         /**
-         * Priorytet wiarygodności przy deduplikacji identycznych pozycji (N1):
+         * Priorytet wiarygodności przy deduplikacji identycznych pozycji (N1 + Ważne 3):
          * 4 = potwierdzony własny / z etykiety, 3 = potwierdzony referencyjny z polską nazwą (USDA/Matvaretabellen/CIQUAL),
-         * 2 = inny potwierdzony, 1 = niepotwierdzony (np. kopia OFF „do potwierdzenia !”), 0 = szacunek AI.
+         * 2 = inny potwierdzony, 1 = niepotwierdzony spójny (np. kopia OFF „do potwierdzenia !”), 0 = szacunek AI lub niespójny OFF.
          */
         internal fun hitTrustRank(p: ProductData): Int = when {
             p.confirmed && (p.source == ProductSource.OWN || p.source == ProductSource.LABEL || p.source == ProductSource.LABEL_PHOTO) -> 4
             p.confirmed && ProductSource.isReference(p.source) && PolishProductDisplay.hasPolishName(p) -> 3
             p.confirmed -> 2
-            p.source != ProductSource.AI_ESTIMATE -> 1
+            p.source != ProductSource.AI_ESTIMATE && p.qualityNote == null -> 1
             else -> 0
         }
     }
