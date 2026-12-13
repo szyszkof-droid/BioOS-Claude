@@ -370,7 +370,10 @@ fun BioOsMainApp(app: BioOsApp) {
                                     dishes = app.dishService,
                                     todayKcal = {
                                         val day = com.bioos.domain.nutrition.DayKeys.of(System.currentTimeMillis())
-                                        app.database.bioDao().observeNutritionForDay(day).first().sumOf { it.calories }
+                                        val rows = app.database.bioDao().observeNutritionForDay(day).first()
+                                        val ids = com.bioos.domain.nutrition.ExactMacroSums.referencedProductIds(rows)
+                                        val prods = if (ids.isEmpty()) emptyMap() else ids.mapNotNull { id -> app.productRepository.get(id)?.let { id to it } }.toMap()
+                                        com.bioos.domain.nutrition.ExactMacroSums.sum(rows, prods).kcal
                                     },
                                     adopt = { p -> app.productCatalog.adopt(p) }
                                 )

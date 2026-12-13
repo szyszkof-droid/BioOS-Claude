@@ -228,7 +228,11 @@ class MultiProductPhotoService(
             val cc = PolishText.canon(c)
             if (qc.isEmpty() || cc.isEmpty()) return false
             if (qc == cc) return true
-            return qc.length >= 4 && cc.length >= 4 && (cc.startsWith(qc) || qc.startsWith(cc))
+            val minLen = minOf(qc.length, cc.length)
+            val diff = kotlin.math.abs(qc.length - cc.length)
+            if (minLen >= 5 && diff <= 2 && (cc.startsWith(qc) || qc.startsWith(cc))) return true
+            if (minLen >= 4 && diff <= 1 && (cc.startsWith(qc) || qc.startsWith(cc))) return true
+            return false
         }
 
         /**

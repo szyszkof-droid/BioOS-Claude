@@ -292,7 +292,7 @@ class Phase8MultiPhotoAndOffTest {
             source = ProductSource.OFF,
             confirmed = false
         )
-        val nutCream = ProductData(
+        val nutCreamShort = ProductData(
             id = 0L,
             name = "Krem orzechowy",
             brand = "Go On",
@@ -300,26 +300,63 @@ class Phase8MultiPhotoAndOffTest {
             source = ProductSource.OFF,
             confirmed = false
         )
-        val nescafeCrema = ProductData(
+        val nutCreamChunks = ProductData(
             id = 0L,
-            name = "Kawa rozpuszczalna Nescafe Crema",
-            brand = "Nescafe",
-            nutrients = Nutrients100(120.0, 12.0, 0.2, 10.0),
+            name = "Krem orzechowy z kawałkami orzechów",
+            brand = "Go on",
+            nutrients = Nutrients100(590.0, 26.0, 48.0, 14.0),
+            source = ProductSource.OFF,
+            confirmed = false
+        )
+        val peanutCreamChunks = ProductData(
+            id = 0L,
+            name = "Krem z orzechów ziemnych z kawałkami",
+            brand = "Go Vege",
+            nutrients = Nutrients100(595.0, 26.0, 49.0, 12.0),
+            source = ProductSource.OFF,
+            confirmed = false
+        )
+        val nescafeCremaNestle = ProductData(
+            id = 0L,
+            name = "Nescafé Crema",
+            brand = "Nestlé",
+            nutrients = Nutrients100(296.0, 14.0, 0.2, 41.0),
             source = ProductSource.OFF,
             confirmed = false
         )
 
-        assertFalse(MultiProductPhotoService.isRelevantFallbackCandidate("Kawa Nescafe Crema", "Nescafe", kakaoCreme))
-        assertFalse(MultiProductPhotoService.isRelevantFallbackCandidate("Kawa Nescafe Crema", "Nescafe", nutCream))
-        assertTrue(MultiProductPhotoService.isRelevantFallbackCandidate("Kawa Nescafe Crema", "Nescafe", nescafeCrema))
+        // Regresja: „kawa” (rdzeń 4 znaki) NIE może dopasować się jako prefiks do „kawałkami” („kawalk”)
+        for (brand in listOf("Nescafe", null)) {
+            assertFalse(MultiProductPhotoService.isRelevantFallbackCandidate("Kawa Nescafe Crema", brand, kakaoCreme))
+            assertFalse(MultiProductPhotoService.isRelevantFallbackCandidate("Kawa Nescafe Crema", brand, nutCreamShort))
+            assertFalse(MultiProductPhotoService.isRelevantFallbackCandidate("Kawa Nescafe Crema", brand, nutCreamChunks))
+            assertFalse(MultiProductPhotoService.isRelevantFallbackCandidate("Kawa Nescafe Crema", brand, peanutCreamChunks))
+            assertTrue(MultiProductPhotoService.isRelevantFallbackCandidate("Kawa Nescafe Crema", brand, nescafeCremaNestle))
+        }
 
-        // Gdy fallback zwraca wyłącznie szum, pozycja zostaje UNKNOWN zamiast pokazywać kremy czekoladowe
+        // Gdy fallback zwraca miks kremów z kawałkami i właściwej Nescafé Crema, zostaje wyłącznie Nescafé Crema
+        val serviceWithMix = MultiProductPhotoService(
+            resolver = SharedResolver { SharedResolution.Unknown },
+            searchFallback = { listOf(nutCreamChunks, peanutCreamChunks, kakaoCreme, nescafeCremaNestle) }
+        )
+        val manualNescafe = MultiPhotoDraftItem(
+            id = 1,
+            detected = DetectedPhotoItem(rawName = "Kawa Nescafe Crema", brand = null, suggestedGrams = null),
+            editedPhrase = "Kawa Nescafe Crema",
+            gramsText = "",
+            status = MultiPhotoMatchStatus.UNKNOWN
+        )
+        val rematched = serviceWithMix.rematchItem(manualNescafe, "Kawa Nescafe Crema")
+        assertEquals(MultiPhotoMatchStatus.AMBIGUOUS, rematched.status)
+        assertEquals(listOf("Nescafé Crema"), rematched.candidates.map { it.name })
+
+        // Gdy fallback zwraca wyłącznie szum, pozycja zostaje UNKNOWN zamiast pokazywać kremy orzechowe
         val serviceNoiseOnly = MultiProductPhotoService(
             resolver = SharedResolver { SharedResolution.Unknown },
-            searchFallback = { listOf(kakaoCreme, nutCream) }
+            searchFallback = { listOf(kakaoCreme, nutCreamShort, nutCreamChunks, peanutCreamChunks) }
         )
         val resNoise = serviceNoiseOnly.resolveDetectedItems(
-            listOf(DetectedPhotoItem(rawName = "Kawa Crema", brand = "Nescafe", suggestedGrams = null))
+            listOf(DetectedPhotoItem(rawName = "Kawa Nescafe Crema", brand = null, suggestedGrams = null))
         )
         assertEquals(MultiPhotoMatchStatus.UNKNOWN, resNoise.single().status)
         assertTrue(resNoise.single().candidates.isEmpty())
