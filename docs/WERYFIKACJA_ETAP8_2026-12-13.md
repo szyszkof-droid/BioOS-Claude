@@ -151,7 +151,7 @@ Jogurt tym razem dopasował się od razu do wariantu 62 kcal („…Carrefour Ex
 
 - `main` = `188c45c`.
 - Wpisy testowe (5) usunięte, dziennik 13.12 pusty („SPOŻYTO —”), tryb diety prosty.
-- Na vivo: APK z `188c45c` zbudowany w kopii bramki (ten sam commit co `main`). Czysty APK z `main` (`assembleGpt` 20:13, kopia `wt-main8c`) zbudowany, ale instalacja się nie odbyła: telefon zniknął z ADB w trakcie (`device not found`). Do zainstalowania po ponownym podłączeniu.
+- APK z czystego `main` = `188c45c` (`assembleGpt` 20:13, świeża kopia), zainstalowany 20:37:02. „Interfejs i aplikacja”: „Rewizja kodu: 188c45c”, „Data kompilacji: 2026-12-13 20:11”. Pierwsza próba instalacji o 20:13 nie przeszła: telefon zniknął z ADB, a po podłączeniu był „unauthorized”. Udało się po zatwierdzeniu debugowania USB na telefonie.
 
 ### NIE sprawdzono na telefonie
 
