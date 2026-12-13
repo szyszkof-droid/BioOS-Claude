@@ -42,6 +42,13 @@ object DataQuality {
         return if (diff > limit) NOTE_OFF_FLAGGED else null
     }
 
+    /**
+     * Efektywna uwaga jakości produktu (P2-4): uwzględnia także już zapisane, niepotwierdzone
+     * rekordy Open Food Facts (również zapisane przed Etapem 8, bez zapisanej kolumny qualityNote).
+     */
+    fun effectiveQualityNote(p: ProductData): String? =
+        p.qualityNote ?: if (!p.confirmed && p.source == ProductSource.OFF) onlineOffQualityNote(p.nutrients) else null
+
     private fun nameKey(p: ProductData) = PolishText.tokens(p.name).joinToString(" ")
 
     private fun median(values: List<Double>): Double {
@@ -65,5 +72,5 @@ object DataQuality {
     }
 
     /** Dopisek do wiersza z wartościami (UI): pusty, gdy brak uwag. */
-    fun suffix(p: ProductData): String = p.qualityNote?.let { " • ⚠ $it" }.orEmpty()
+    fun suffix(p: ProductData): String = effectiveQualityNote(p)?.let { " • ⚠ $it" }.orEmpty()
 }

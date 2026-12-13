@@ -28,7 +28,7 @@ data class PickerHit(
 ) {
     val flags: List<String> get() = buildList {
         if (product.source == ProductSource.AI_ESTIMATE) add("szacunek AI !") else if (!product.confirmed) add("do potwierdzenia !")
-        product.qualityNote?.let { add("⚠ $it") }
+        com.bioos.domain.products.DataQuality.effectiveQualityNote(product)?.let { add("⚠ $it") }
     }
 }
 
@@ -261,7 +261,7 @@ class ProductPickerController(
                 dedupedOnline[idx] = hit
             }
         }
-        val sortedOnline = dedupedOnline.sortedBy { it.product.qualityNote != null }
+        val sortedOnline = dedupedOnline.sortedBy { com.bioos.domain.products.DataQuality.effectiveQualityNote(it.product) != null }
         if (sortedOnline.isNotEmpty()) {
             _state.update { if (!it.open || it.query != q) it else it.copy(hits = sortedOnline, busy = false, noResults = false) }
         } else if (errMsg != null) {
@@ -371,7 +371,7 @@ class ProductPickerController(
             p.confirmed && (p.source == ProductSource.OWN || p.source == ProductSource.LABEL || p.source == ProductSource.LABEL_PHOTO) -> 4
             p.confirmed && ProductSource.isReference(p.source) && PolishProductDisplay.hasPolishName(p) -> 3
             p.confirmed -> 2
-            p.source != ProductSource.AI_ESTIMATE && p.qualityNote == null -> 1
+            p.source != ProductSource.AI_ESTIMATE && com.bioos.domain.products.DataQuality.effectiveQualityNote(p) == null -> 1
             else -> 0
         }
     }

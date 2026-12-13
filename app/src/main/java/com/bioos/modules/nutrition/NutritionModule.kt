@@ -279,6 +279,18 @@ class NutritionModule : BioModule {
             var deleteError by remember { mutableStateOf<String?>(null) }
             val deletions = app.diaryDeletions
             val pending by deletions.pending.collectAsState()
+            val loadSource: suspend (Long) -> String? = remember(app) { { id -> app.productRepository.get(id)?.source } }
+            val loadProductsById: suspend (Set<Long>) -> Map<Long, com.bioos.domain.products.ProductData> = remember(app) {
+                { ids -> ids.mapNotNull { id -> app.productRepository.get(id)?.let { id to it } }.toMap() }
+            }
+            val deleteProductsById by produceState(emptyMap<Long, com.bioos.domain.products.ProductData>(), todayLogs, deleteId) {
+                if (deleteId == null || todayLogs.isEmpty()) {
+                    value = emptyMap()
+                } else {
+                    val ids = com.bioos.domain.nutrition.ExactMacroSums.referencedProductIds(todayLogs)
+                    value = if (ids.isEmpty()) emptyMap() else runCatching { loadProductsById(ids) }.getOrDefault(emptyMap())
+                }
+            }
             val requestDelete: (NutritionLogEntity) -> Unit = { entry ->
                 deleteError = null
                 deleteId = entry.id
@@ -301,7 +313,8 @@ class NutritionModule : BioModule {
                                 } finally { deleting = false }
                             }
                         }
-                    })
+                    },
+                    productsById = deleteProductsById)
             }
             editIngredientsLog?.let { l ->
                 com.bioos.ui.nutrition.LogIngredientsDialog(
@@ -310,10 +323,6 @@ class NutritionModule : BioModule {
                     onRequestDelete = { requestDelete(l) }, newUi = true, otherDayKcal = todayLogs.filterNot { it.id == l.id }.sumOf { it.calories }
                 ) { msg -> finishIngredientEdit(msg) }
                 return
-            }
-            val loadSource: suspend (Long) -> String? = remember(app) { { id -> app.productRepository.get(id)?.source } }
-            val loadProductsById: suspend (Set<Long>) -> Map<Long, com.bioos.domain.products.ProductData> = remember(app) {
-                { ids -> ids.mapNotNull { id -> app.productRepository.get(id)?.let { id to it } }.toMap() }
             }
             val bodyMeasurements by app.bodyRepository.measurements.collectAsState()
             val satietyEntries = remember(config.satietyLogRaw) {

@@ -1,6 +1,9 @@
 package com.bioos.domain.products
 
+import com.bioos.data.db.ProductEntity
 import com.bioos.data.products.MultiProductPhotoService
+import com.bioos.data.products.PickerHit
+import com.bioos.data.products.ProductMapper
 import com.bioos.data.products.ProductPickerController
 import com.bioos.domain.kitchen.Kit
 import com.bioos.domain.kitchen.OnlineLookup
@@ -10,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -213,5 +217,153 @@ class Phase8MultiPhotoAndOffTest {
         assertEquals("Złoty mazur", winner.product.name)
         assertNull(winner.product.qualityNote)
         assertNotNull(mazurFlagged.qualityNote)
+    }
+
+    @Test
+    fun `8b P2-1 niemal identyczne warianty jogurtu dopasowuja sie automatycznie a rozne mleka zostaja AMBIGUOUS`() = runBlocking {
+        val jogurt62 = ProductData(
+            id = 21L,
+            name = "Jogurt naturalny",
+            brand = "Carrefour Extra",
+            barcode = "590111",
+            nutrients = Nutrients100(62.0, 3.8, 3.0, 4.9),
+            source = ProductSource.OFF,
+            confirmed = false
+        )
+        val jogurt622 = ProductData(
+            id = 22L,
+            name = "Jogurt naturalny",
+            brand = "Carrefour Extra",
+            barcode = "590112",
+            nutrients = Nutrients100(62.2, 3.9, 3.0, 4.8),
+            source = ProductSource.OFF,
+            confirmed = false
+        )
+        val mleko2 = ProductData(
+            id = 23L,
+            name = "Mleko 2%",
+            brand = "Łaciate",
+            nutrients = Nutrients100(50.0, 3.3, 2.0, 4.8),
+            source = ProductSource.OWN,
+            confirmed = true
+        )
+        val mleko32 = ProductData(
+            id = 24L,
+            name = "Mleko 3,2%",
+            brand = "Łaciate",
+            nutrients = Nutrients100(60.0, 3.2, 3.2, 4.7),
+            source = ProductSource.OWN,
+            confirmed = true
+        )
+
+        val resolver = SharedResolver { phrase ->
+            when {
+                phrase.lowercase().contains("jogurt") -> SharedResolution.Choose(listOf(jogurt62, jogurt622))
+                phrase.lowercase().contains("mleko") -> SharedResolution.Choose(listOf(mleko2, mleko32))
+                else -> SharedResolution.Unknown
+            }
+        }
+        val service = MultiProductPhotoService(resolver = resolver)
+        val drafts = service.resolveDetectedItems(
+            listOf(
+                DetectedPhotoItem(rawName = "Jogurt naturalny", brand = "Carrefour Extra", suggestedGrams = 250.0),
+                DetectedPhotoItem(rawName = "Mleko", brand = "Łaciate", suggestedGrams = null)
+            )
+        )
+
+        // Jogurt 62 vs 62,2 kcal -> auto-dopasowany (MATCHED), z zachowaniem obu wariantów do ewentualnego przełączenia
+        assertEquals(MultiPhotoMatchStatus.MATCHED, drafts[0].status)
+        assertNotNull(drafts[0].selectedProduct)
+        assertEquals(2, drafts[0].candidates.size)
+
+        // Mleko 50 vs 60 kcal (różnica 10 kcal > 2%) -> nadal AMBIGUOUS
+        assertEquals(MultiPhotoMatchStatus.AMBIGUOUS, drafts[1].status)
+        assertNull(drafts[1].selectedProduct)
+        assertEquals(2, drafts[1].candidates.size)
+    }
+
+    @Test
+    fun `8b P2-2 fallback odrzuca szumowe trafienia typu Kakao Creme i Krem orzechowy dla Kawa Nescafe Crema`() = runBlocking {
+        val kakaoCreme = ProductData(
+            id = 0L,
+            name = "Kakao Creme",
+            brand = "Kaufland",
+            nutrients = Nutrients100(540.0, 6.0, 32.0, 56.0),
+            source = ProductSource.OFF,
+            confirmed = false
+        )
+        val nutCream = ProductData(
+            id = 0L,
+            name = "Krem orzechowy",
+            brand = "Go On",
+            nutrients = Nutrients100(560.0, 8.0, 36.0, 50.0),
+            source = ProductSource.OFF,
+            confirmed = false
+        )
+        val nescafeCrema = ProductData(
+            id = 0L,
+            name = "Kawa rozpuszczalna Nescafe Crema",
+            brand = "Nescafe",
+            nutrients = Nutrients100(120.0, 12.0, 0.2, 10.0),
+            source = ProductSource.OFF,
+            confirmed = false
+        )
+
+        assertFalse(MultiProductPhotoService.isRelevantFallbackCandidate("Kawa Nescafe Crema", "Nescafe", kakaoCreme))
+        assertFalse(MultiProductPhotoService.isRelevantFallbackCandidate("Kawa Nescafe Crema", "Nescafe", nutCream))
+        assertTrue(MultiProductPhotoService.isRelevantFallbackCandidate("Kawa Nescafe Crema", "Nescafe", nescafeCrema))
+
+        // Gdy fallback zwraca wyłącznie szum, pozycja zostaje UNKNOWN zamiast pokazywać kremy czekoladowe
+        val serviceNoiseOnly = MultiProductPhotoService(
+            resolver = SharedResolver { SharedResolution.Unknown },
+            searchFallback = { listOf(kakaoCreme, nutCream) }
+        )
+        val resNoise = serviceNoiseOnly.resolveDetectedItems(
+            listOf(DetectedPhotoItem(rawName = "Kawa Crema", brand = "Nescafe", suggestedGrams = null))
+        )
+        assertEquals(MultiPhotoMatchStatus.UNKNOWN, resNoise.single().status)
+        assertTrue(resNoise.single().candidates.isEmpty())
+    }
+
+    @Test
+    fun `8b P2-4 wsteczna kontrola spojnosci OFF flaguje juz zapisane niepotwierdzone produkty z Room i znika po potwierdzeniu`() {
+        val savedBeforePhase8 = ProductEntity(
+            id = 42L,
+            name = "Ser złoty mazur",
+            brand = "Mlekpol",
+            barcode = "5900820001234",
+            kcal100 = 347.0,
+            protein100 = 26.0,
+            fat100 = 27.0,
+            carbs100 = 17.0,
+            fiber100 = null,
+            sodiumMg100 = null,
+            potassiumMg100 = null,
+            magnesiumMg100 = null,
+            zincMg100 = null,
+            seleniumMcg100 = null,
+            vitaminDIu100 = null,
+            omega3Mg100 = null,
+            source = ProductSource.OFF,
+            confirmed = false,
+            createdAtMs = 1L,
+            updatedAtMs = 1L
+        )
+
+        val mapped = ProductMapper.toData(savedBeforePhase8)
+        assertEquals(DataQuality.NOTE_OFF_FLAGGED, mapped.qualityNote)
+        assertTrue(ProductCardModel.tags(mapped).any { it.text == DataQuality.NOTE_OFF_FLAGGED && it.tone == TagTone.DANGER })
+        assertTrue(PickerHit(mapped, "własne produkty").flags.any { it.contains(DataQuality.NOTE_OFF_FLAGGED) })
+        assertEquals(0, ProductPickerController.hitTrustRank(mapped))
+
+        // Nawet ProductData bez ustawionego pola qualityNote dostaje wsteczną flagę w effectiveQualityNote
+        val rawUnflagged = mapped.copy(qualityNote = null)
+        assertEquals(DataQuality.NOTE_OFF_FLAGGED, DataQuality.effectiveQualityNote(rawUnflagged))
+        assertTrue(ProductCardModel.tags(rawUnflagged).any { it.text == DataQuality.NOTE_OFF_FLAGGED })
+
+        // Po potwierdzeniu przez użytkownika lub zmianie źródła na OWN ostrzeżenie znika
+        val confirmed = ProductMapper.toData(savedBeforePhase8.copy(confirmed = true))
+        assertNull(confirmed.qualityNote)
+        assertNull(DataQuality.effectiveQualityNote(confirmed))
     }
 }

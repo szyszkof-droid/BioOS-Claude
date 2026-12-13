@@ -35,7 +35,7 @@ object ProductCardModel {
         add(CardTag(ProductSource.label(p.source), sourceTone(p.source)))
         // etykiety „!” (szacunek AI, typowa wartość) już niosą znak; „do potwierdzenia” dopisujemy tylko dla pozostałych niepotwierdzonych
         if (!p.confirmed && p.source != ProductSource.AI_ESTIMATE && p.source != ProductSource.OFF_TYPICAL) add(CardTag("do potwierdzenia !", TagTone.WARN))
-        p.qualityNote?.let { add(CardTag(it, if (it == DataQuality.NOTE_OFF_FLAGGED || it == DataQuality.NOTE_ATWATER) TagTone.DANGER else TagTone.WARN)) }
+        DataQuality.effectiveQualityNote(p)?.let { add(CardTag(it, if (it == DataQuality.NOTE_OFF_FLAGGED || it == DataQuality.NOTE_ATWATER) TagTone.DANGER else TagTone.WARN)) }
         val ai = MicroProfile.aiCount(p)
         if (ai > 0) add(CardTag("mikro: $ai z szacunku AI !", TagTone.WARN))
         if (p.pieceWeightAi) add(CardTag("waga sztuki: szacunek AI !", TagTone.WARN))
@@ -48,5 +48,5 @@ object ProductCardModel {
         "mikro: ${MicroProfile.known(p)}/${Micro.ALL.size}" + if (MicroProfile.known(p) < Micro.ALL.size) " • w sumach dnia: niekompletne" else ""
 
     /** Karta wymaga uwagi (żółty/czerwony obrys): niepotwierdzony produkt albo ostrzeżenie jakości. */
-    fun needsAttention(p: ProductData): Boolean = !p.confirmed || p.qualityNote != null
+    fun needsAttention(p: ProductData): Boolean = !p.confirmed || DataQuality.effectiveQualityNote(p) != null
 }

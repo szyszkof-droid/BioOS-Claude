@@ -2,9 +2,11 @@ package com.bioos.data.products
 
 import com.bioos.domain.kitchen.SharedResolution
 import com.bioos.domain.kitchen.SharedResolver
+import com.bioos.domain.products.DataQuality
 import com.bioos.domain.products.DetectedPhotoItem
 import com.bioos.domain.products.MultiPhotoDraftItem
 import com.bioos.domain.products.MultiPhotoMatchStatus
+import com.bioos.domain.products.PolishText
 import com.bioos.domain.products.ProductData
 
 /**
@@ -135,9 +137,14 @@ class MultiProductPhotoService(
         for (q in queries) {
             val hits = runCatching { fallbackSearch(q) }.getOrDefault(emptyList())
             if (hits.isNotEmpty()) {
+                val relevant = hits.filter { isRelevantFallbackCandidate(q, brand, it) }
                 val deduped = ArrayList<ProductData>(5)
                 val seenSigs = HashSet<String>()
-                for (h in hits.sortedBy { it.qualityNote != null }) {
+                val ranked = relevant.sortedWith(
+                    compareBy<ProductData> { DataQuality.effectiveQualityNote(it) != null }
+                        .thenByDescending { ProductPickerController.hitTrustRank(it) }
+                )
+                for (h in ranked) {
                     if (seenSigs.add(ProductPickerController.dedupSignature(h))) {
                         deduped += h
                         if (deduped.size >= 5) break
@@ -168,6 +175,43 @@ class MultiProductPhotoService(
             "plastry", "plasterki", "plastrów", "plastrow"
         )
 
+        private val STOP_WORDS = setOf("do", "z", "ze", "na", "w", "we", "i", "oraz", "lub", "albo", "po", "bez", "dla", "od", "u", "o", "a")
+
+        /**
+         * Rzeczowniki kategorii produktów, których NIE wolno mylić z innym produktem przez 1-znakową literówkę
+         * lub sam przymiotnik (np. „Kawa Nescafe Crema” nie może trafiać na „Kakao Creme” ani „Krem orzechowy”).
+         */
+        private val STRICT_HEAD_SYNONYMS: Map<String, Set<String>> = mapOf(
+            "kawa" to setOf("kawa", "kawy", "kawe", "coffee", "espresso", "nescafe", "jacobs", "tchibo", "lavazza", "mk", "prima", "woseba", "dallmayr"),
+            "herbata" to setOf("herbata", "herbaty", "tea", "lipton", "dilmah", "saga"),
+            "kakao" to setOf("kakao", "cocoa", "cacao"),
+            "mleko" to setOf("mleko", "mleka", "milk"),
+            "jogurt" to setOf("jogurt", "jogurtu", "yogurt", "yoghurt", "skyr"),
+            "skyr" to setOf("skyr", "jogurt"),
+            "kefir" to setOf("kefir", "kefiru"),
+            "maslanka" to setOf("maslanka", "maslanki"),
+            "smietana" to setOf("smietana", "smietany", "smietanka", "smietanki"),
+            "smietanka" to setOf("smietanka", "smietanki", "smietana", "smietany"),
+            "twarog" to setOf("twarog", "twarogu", "twarozek"),
+            "maslo" to setOf("maslo", "masla", "butter"),
+            "majonez" to setOf("majonez", "majonezu", "mayonnaise"),
+            "ketchup" to setOf("ketchup", "keczup"),
+            "musztarda" to setOf("musztarda", "musztardy"),
+            "chleb" to setOf("chleb", "chleba", "pieczywo"),
+            "makaron" to setOf("makaron", "makaronu", "pasta", "spaghetti", "penne", "fusilli"),
+            "ryz" to setOf("ryz", "ryzu", "rice"),
+            "kasza" to setOf("kasza", "kaszy"),
+            "sok" to setOf("sok", "soku", "juice"),
+            "woda" to setOf("woda", "wody", "water")
+        )
+
+        private val GENERIC_QUALIFIERS = setOf(
+            "crema", "creme", "classic", "klasyczny", "klasyczna", "naturalny", "naturalna", "naturalne",
+            "lekki", "lekka", "lekkie", "light", "extra", "gold", "original", "oryginalny", "tradycyjny",
+            "delikatny", "delikatna", "domowy", "domowa", "wiejski", "wiejska", "polski", "polska",
+            "bio", "eko", "fit", "zero", "premium", "special", "specjalny"
+        )
+
         /** Usuwa typowe dopiski z etykiety (np. „do zupy”, „w plastrach”, „krojony”), nie ruszając nazwy produktu ani procentów tłuszczu. */
         fun stripPackagingNoise(raw: String): String {
             var s = raw.trim().replace(Regex("\\s+"), " ")
@@ -177,6 +221,102 @@ class MultiProductPhotoService(
             val words = s.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
             val kept = words.filterNot { it.lowercase().trim(',', '.', ';') in PACKAGING_WORDS }
             return (if (kept.isNotEmpty()) kept else words).joinToString(" ").trim()
+        }
+
+        private fun strictTokenMatch(q: String, c: String): Boolean {
+            val qc = PolishText.canon(q)
+            val cc = PolishText.canon(c)
+            if (qc.isEmpty() || cc.isEmpty()) return false
+            if (qc == cc) return true
+            return qc.length >= 4 && cc.length >= 4 && (cc.startsWith(qc) || qc.startsWith(cc))
+        }
+
+        /**
+         * Odsiewa szumowe trafienia w fallbacku wyszukiwarki (P2-2):
+         * - blokuje niezgodność głównej kategorii (np. „Kawa Nescafe Crema” → nie przepuszcza „Kakao Creme” ani kremów orzechowych),
+         * - wymaga ścisłego dopasowania rdzenia (nie samej 1-znakowej literówki na krótkim słowie jak „kawa” ↔ „kakao”)
+         *   oraz dopasowania konkretnego słowa produktu lub marki, a nie wyłącznie przymiotnika („Crema” / „Classic”).
+         */
+        fun isRelevantFallbackCandidate(query: String, brand: String?, candidate: ProductData): Boolean {
+            val cleaned = stripPackagingNoise(query)
+            val qTokens = PolishText.tokens(cleaned).filter { it.length >= 3 && it !in STOP_WORDS }
+            if (qTokens.isEmpty()) return false
+
+            val nameTokens = (
+                PolishText.tokens(candidate.name) +
+                    candidate.polishLabel?.let { PolishText.tokens(it) }.orEmpty() +
+                    candidate.aliases.flatMap { PolishText.tokens(it) }
+                ).distinct()
+            val brandTokens = PolishText.tokens(candidate.brand.orEmpty())
+            val allCandTokens = (nameTokens + brandTokens).distinct()
+            if (allCandTokens.isEmpty()) return false
+
+            val queryBrandTokens = PolishText.tokens(brand.orEmpty()).filter { it.length >= 3 }
+            val brandMatches = queryBrandTokens.isNotEmpty() && queryBrandTokens.any { qb ->
+                allCandTokens.any { c -> strictTokenMatch(qb, c) }
+            }
+
+            // 1. Ochrona głównej kategorii: jeśli zapytanie zaczyna się od konkretnej kategorii (np. „kawa”),
+            // kandydat musi zawierać tę kategorię (lub jej synonim/markę kawy), a nie zupełnie inny produkt („kakao”, „krem”).
+            val firstWord = PolishText.fold(qTokens.first())
+            val requiredCategoryTokens = STRICT_HEAD_SYNONYMS[firstWord]
+            if (requiredCategoryTokens != null) {
+                val candMatchesCategory = allCandTokens.any { c ->
+                    val cf = PolishText.fold(c)
+                    requiredCategoryTokens.any { req -> strictTokenMatch(req, cf) }
+                }
+                if (!candMatchesCategory && !brandMatches) return false
+            }
+
+            // 2. Wymagamy przynajmniej jednego ścisłego dopasowania w nazwie/aliasach (nie tylko w samej marce)
+            val matchedInName = qTokens.filter { q -> nameTokens.any { c -> strictTokenMatch(q, c) } }
+            if (matchedInName.isEmpty()) return false
+
+            // 3. Jeśli zapytanie ma ≥ 2 słowa, samo dopasowanie ogólnego przymiotnika (np. „crema” ↔ „creme”) nie wystarcza
+            val matchedAny = qTokens.filter { q -> allCandTokens.any { c -> strictTokenMatch(q, c) } }
+            if (qTokens.size >= 2) {
+                val hasConcreteMatch = matchedAny.any { PolishText.fold(it) !in GENERIC_QUALIFIERS }
+                if (!hasConcreteMatch) return false
+            }
+            return true
+        }
+
+        /**
+         * Jeśli wszystkie opcje w `Choose` to niemal identyczne warianty tego samego produktu (różnica kcal ≤ max(2 kcal, 2%)
+         * oraz B/T/W ≤ 1 g, ten sam tryb porcji i spójna nazwa/marka), wybiera najbardziej wiarygodny wariant do auto-dopasowania (P2-1),
+         * zachowując pozostałe warianty poniżej do ewentualnego przełączenia jednym stuknięciem.
+         */
+        fun pickNearIdenticalVariant(options: List<ProductData>): List<ProductData>? {
+            if (options.size < 2) return null
+            val sorted = options.sortedWith(
+                compareBy<ProductData> { DataQuality.effectiveQualityNote(it) != null }
+                    .thenByDescending { ProductPickerController.hitTrustRank(it) }
+                    .thenByDescending { it.confirmed }
+            )
+            val base = sorted.first()
+            if (sorted.any { it.portionBased != base.portionBased }) return null
+
+            val kcals = sorted.map { it.nutrients.kcal }
+            val maxKcal = kcals.maxOrNull() ?: return null
+            val minKcal = kcals.minOrNull() ?: return null
+            if (maxKcal - minKcal > maxOf(2.0, 0.02 * maxKcal)) return null
+
+            val pSpan = (sorted.maxOf { it.nutrients.proteinG } - sorted.minOf { it.nutrients.proteinG })
+            val fSpan = (sorted.maxOf { it.nutrients.fatG } - sorted.minOf { it.nutrients.fatG })
+            val cSpan = (sorted.maxOf { it.nutrients.carbsG } - sorted.minOf { it.nutrients.carbsG })
+            if (pSpan > 1.0 || fSpan > 1.0 || cSpan > 1.0) return null
+
+            // Marki muszą być zgodne (jeśli podane) i nazwy muszą dzielić wspólny rdzeń
+            val brands = sorted.mapNotNull { it.brand?.trim()?.takeIf { b -> b.isNotEmpty() }?.let(PolishText::fold) }.distinct()
+            if (brands.size > 1) return null
+            val baseTokens = PolishText.tokens(base.displayName).map(PolishText::canon).filter { it.length >= 3 }.toSet()
+            if (baseTokens.isEmpty()) return null
+            val allShareCore = sorted.drop(1).all { opt ->
+                val optTokens = PolishText.tokens(opt.displayName).map(PolishText::canon).filter { it.length >= 3 }.toSet()
+                baseTokens.intersect(optTokens).isNotEmpty()
+            }
+            if (!allShareCore) return null
+            return sorted
         }
     }
 
@@ -208,20 +348,43 @@ class MultiProductPhotoService(
             )
         }
         is SharedResolution.Choose -> {
-            val baseNote = resolution.note?.takeIf { it.isNotBlank() }
-                ?: "Kilka pasujących produktów w bazie — wybierz właściwy jednym stuknięciem."
-            val combinedNote = listOfNotNull(extraNote, baseNote).joinToString(" • ")
-            MultiPhotoDraftItem(
-                id = id,
-                detected = detected,
-                editedPhrase = editedPhrase,
-                gramsText = gramsText,
-                status = MultiPhotoMatchStatus.AMBIGUOUS,
-                selectedProduct = null,
-                candidates = resolution.options,
-                note = combinedNote,
-                included = true
-            )
+            val nearIdentical = pickNearIdenticalVariant(resolution.options)
+            if (nearIdentical != null) {
+                val chosenRaw = nearIdentical.first()
+                val adopted = if (chosenRaw.id == 0L) adoptCandidate(chosenRaw) ?: chosenRaw else chosenRaw
+                val orderedCandidates = listOf(adopted) + nearIdentical.drop(1)
+                val notes = buildList {
+                    if (detected.partialRead) add("częściowy odczyt z opakowania — sprawdź nazwę")
+                    extraNote?.takeIf { it.isNotBlank() }?.let { add(it) }
+                    add("dopasowano (inny zbliżony wariant poniżej)")
+                }.joinToString(" • ")
+                MultiPhotoDraftItem(
+                    id = id,
+                    detected = detected,
+                    editedPhrase = editedPhrase,
+                    gramsText = gramsText,
+                    status = MultiPhotoMatchStatus.MATCHED,
+                    selectedProduct = adopted,
+                    candidates = orderedCandidates,
+                    note = notes,
+                    included = true
+                )
+            } else {
+                val baseNote = resolution.note?.takeIf { it.isNotBlank() }
+                    ?: "Kilka pasujących produktów w bazie — wybierz właściwy jednym stuknięciem."
+                val combinedNote = listOfNotNull(extraNote, baseNote).joinToString(" • ")
+                MultiPhotoDraftItem(
+                    id = id,
+                    detected = detected,
+                    editedPhrase = editedPhrase,
+                    gramsText = gramsText,
+                    status = MultiPhotoMatchStatus.AMBIGUOUS,
+                    selectedProduct = null,
+                    candidates = resolution.options,
+                    note = combinedNote,
+                    included = true
+                )
+            }
         }
         is SharedResolution.Excluded -> {
             MultiPhotoDraftItem(

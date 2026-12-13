@@ -8,8 +8,10 @@ import com.bioos.domain.micro.MicroConfidence
 import com.bioos.domain.micro.MicroEntry
 import com.bioos.domain.micro.MicroSource
 import kotlinx.coroutines.flow.combine
+import com.bioos.domain.products.DataQuality
 import com.bioos.domain.products.Nutrients100
 import com.bioos.domain.products.ProductData
+import com.bioos.domain.products.ProductSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -17,17 +19,22 @@ import kotlinx.coroutines.flow.map
 object ProductMapper {
     private const val SEP = "|"
 
-    fun toData(e: ProductEntity) = ProductData(
-        id = e.id, name = e.name, brand = e.brand, barcode = e.barcode,
-        aliases = e.aliases.split(SEP).map { it.trim() }.filter { it.isNotEmpty() },
-        nutrients = Nutrients100(
+    fun toData(e: ProductEntity): ProductData {
+        val nutrients = Nutrients100(
             kcal = e.kcal100, proteinG = e.protein100, fatG = e.fat100, carbsG = e.carbs100, fiberG = e.fiber100,
             sodiumMg = e.sodiumMg100, potassiumMg = e.potassiumMg100, magnesiumMg = e.magnesiumMg100, zincMg = e.zincMg100,
             seleniumMcg = e.seleniumMcg100, vitaminDIu = e.vitaminDIu100, omega3Mg = e.omega3Mg100
-        ),
-        source = e.source, confirmed = e.confirmed, pieceWeightG = e.pieceWeightG, pieceWeightDefault = e.pieceWeightDefault, pieceWeightAi = e.pieceWeightAi,
-        cupG = e.cupG, tbspG = e.tbspG, tspG = e.tspG, densityGPerMl = e.densityGPerMl, portionBased = e.portionBased, portionLabel = e.portionLabel
-    )
+        )
+        val inferredNote = if (!e.confirmed && e.source == ProductSource.OFF) DataQuality.onlineOffQualityNote(nutrients) else null
+        return ProductData(
+            id = e.id, name = e.name, brand = e.brand, barcode = e.barcode,
+            aliases = e.aliases.split(SEP).map { it.trim() }.filter { it.isNotEmpty() },
+            nutrients = nutrients,
+            source = e.source, confirmed = e.confirmed, pieceWeightG = e.pieceWeightG, pieceWeightDefault = e.pieceWeightDefault, pieceWeightAi = e.pieceWeightAi,
+            cupG = e.cupG, tbspG = e.tbspG, tspG = e.tspG, densityGPerMl = e.densityGPerMl, portionBased = e.portionBased, portionLabel = e.portionLabel,
+            qualityNote = inferredNote
+        )
+    }
 
     /** [createdAtMs] zostaje z istniejącego wiersza przy aktualizacji. */
     fun toEntity(p: ProductData, createdAtMs: Long, updatedAtMs: Long) = ProductEntity(

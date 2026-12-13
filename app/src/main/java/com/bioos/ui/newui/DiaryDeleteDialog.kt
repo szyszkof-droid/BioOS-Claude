@@ -12,15 +12,19 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.bioos.data.db.NutritionLogEntity
 import com.bioos.domain.dishes.MealType
+import com.bioos.domain.nutrition.ExactMacroSums
 import com.bioos.domain.nutrition.LogEditHeader
+import com.bioos.domain.products.ProductData
 import com.bioos.modules.nutrition.DiaryDeletions
 import kotlinx.coroutines.delay
 
 @Composable
 internal fun DiaryDeleteDialog(entry: NutritionLogEntity, day: List<NutritionLogEntity>, busy: Boolean,
-                              error: String?, onCancel: () -> Unit, onConfirm: () -> Unit) {
+                              error: String?, onCancel: () -> Unit, onConfirm: () -> Unit,
+                              productsById: Map<Long, ProductData> = emptyMap()) {
     val remaining = day.filter { it.id != entry.id }
-    val kcalAfter = remaining.sumOf { it.calories }
+    val kcalBefore = ExactMacroSums.sum(day, productsById).kcal
+    val kcalAfter = ExactMacroSums.sum(remaining, productsById).kcal
     val sameMeal = remaining.count { MealType.fromId(it.mealType) == MealType.fromId(entry.mealType) }
     fun delta(amount: Int) = if (amount == 0) "0" else "−$amount"
     AlertDialog(onDismissRequest = { if (!busy) onCancel() }, containerColor = BioTokens.Surface,
@@ -32,7 +36,7 @@ internal fun DiaryDeleteDialog(entry: NutritionLogEntity, day: List<NutritionLog
                 BioSectionLabel("Wpływ na bilans dnia")
                 Text("${delta(entry.calories)} kcal", color = BioTokens.Danger, style = MaterialTheme.typography.headlineSmall)
                 Text("Białko ${delta(entry.proteinG)} g · Tłuszcz ${delta(entry.fatG)} g · Węglowodany ${delta(entry.carbsG)} g")
-                Text("Spożycie po usunięciu: ${kcalAfter + entry.calories} → $kcalAfter kcal")
+                Text("Spożycie po usunięciu: $kcalBefore → $kcalAfter kcal")
                 Text(if (sameMeal == 0) "Po usunięciu posiłek będzie pusty." else "Pozostałe wpisy w posiłku: $sameMeal.")
                 Text("Wpis można przywrócić przez ${DiaryDeletions.UNDO_SECONDS} s.", color = BioTokens.TextSecondary)
                 error?.let { Text(it, color = BioTokens.Warn) }

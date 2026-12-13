@@ -46,6 +46,7 @@ import com.bioos.data.products.MultiProductPhotoService
 import com.bioos.data.products.ScanLogResult
 import com.bioos.domain.dishes.MealType
 import com.bioos.domain.format.PolishNumbers
+import com.bioos.domain.products.DataQuality
 import com.bioos.domain.products.DetectedPhotoItem
 import com.bioos.domain.products.MultiPhotoDraftItem
 import com.bioos.domain.products.MultiPhotoMatchStatus
@@ -189,8 +190,9 @@ fun MultiProductPhotoView(
     val missingAmountCount = remember(items) { items.count { it.isProductMatched && !it.isReadyToAdd } }
     val unresolvedCount = remember(items) { items.count { it.included && !it.isProductMatched } }
 
+    Column(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize().testTag("multi_photo_view"),
+        modifier = Modifier.weight(1f).fillMaxWidth().testTag("multi_photo_view"),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -292,31 +294,6 @@ fun MultiProductPhotoView(
             item {
                 BioCard(tone = BioTone.OK, modifier = Modifier.testTag("multi_photo_banner")) {
                     Text(banner, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = BioTokens.Text)
-                }
-            }
-        }
-
-        lastRemoved?.let { (removedIdx, removedItem) ->
-            item {
-                BioCard(tone = BioTone.NEUTRAL, modifier = Modifier.testTag("multi_photo_undo_remove")) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        val removedLabel = removedItem.editedPhrase.ifBlank { "pozycję" }
-                        Text(
-                            "Usunięto „$removedLabel”.",
-                            fontSize = 13.sp,
-                            color = BioTokens.Text,
-                            modifier = Modifier.weight(1f).padding(end = 8.dp)
-                        )
-                        BioChip(
-                            text = "Cofnij",
-                            onClick = {
-                                val idx = removedIdx.coerceIn(0, items.size)
-                                items = items.toMutableList().apply { add(idx, removedItem) }
-                                lastRemoved = null
-                            },
-                            tone = BioTone.OK
-                        )
-                    }
                 }
             }
         }
@@ -465,6 +442,36 @@ fun MultiProductPhotoView(
             }
         }
     }
+    // P3-5: pasek „Usunięto … Cofnij” przypięty u dołu ekranu, zawsze widoczny niezależnie od przewinięcia listy
+    lastRemoved?.let { (removedIdx, removedItem) ->
+        Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+            BioCard(tone = BioTone.NEUTRAL, modifier = Modifier.testTag("multi_photo_undo_remove")) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    val removedLabel = removedItem.editedPhrase.ifBlank { "pozycję" }
+                    Text(
+                        "Usunięto „$removedLabel”.",
+                        fontSize = 13.sp,
+                        color = BioTokens.Text,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                    )
+                    BioChip(
+                        text = "Cofnij",
+                        onClick = {
+                            val idx = removedIdx.coerceIn(0, items.size)
+                            items = items.toMutableList().apply { add(idx, removedItem) }
+                            lastRemoved = null
+                        },
+                        tone = BioTone.OK
+                    )
+                }
+            }
+        }
+    }
+    }
 }
 
 @Composable
@@ -551,7 +558,7 @@ private fun MultiPhotoItemCard(
                 color = BioTokens.TextSecondary,
                 modifier = Modifier.padding(top = 4.dp)
             )
-            p.qualityNote?.let { qn ->
+            DataQuality.effectiveQualityNote(p)?.let { qn ->
                 Text(
                     text = "⚠ $qn",
                     fontSize = 12.sp,
@@ -571,22 +578,31 @@ private fun MultiPhotoItemCard(
         }
 
         if (item.candidates.isNotEmpty()) {
+            val candHeading = if (item.status == MultiPhotoMatchStatus.MATCHED && item.candidates.size > 1) {
+                "Inny wariant w bazie (stuknij, aby zmienić):"
+            } else {
+                "Kandydaci z bazy (stuknij, aby wybrać):"
+            }
             Text(
-                text = "Kandydaci z bazy (stuknij, aby wybrać):",
+                text = candHeading,
                 fontSize = 12.sp,
                 color = BioTokens.TextSecondary,
                 modifier = Modifier.padding(top = 6.dp)
             )
             BioChipRow(Modifier.padding(top = 4.dp)) {
                 item.candidates.forEach { cand ->
-                    val selected = item.selectedProduct?.name == cand.name && item.selectedProduct.brand == cand.brand
-                    val warnMark = if (cand.qualityNote != null) " ⚠" else ""
+                    val selected = item.selectedProduct?.let { sel ->
+                        (sel.id > 0L && sel.id == cand.id) ||
+                            (sel.name == cand.name && sel.brand == cand.brand && sel.barcode == cand.barcode && sel.nutrients.kcal == cand.nutrients.kcal)
+                    } == true
+                    val hasQualityWarn = DataQuality.effectiveQualityNote(cand) != null
+                    val warnMark = if (hasQualityWarn) " ⚠" else ""
                     BioChip(
                         text = "${cand.displayName} (${ProductCardModel.fmt(cand.nutrients.kcal)} kcal)$warnMark",
                         onClick = { onPickCandidate(cand) },
                         tone = when {
                             selected -> BioTone.OK
-                            cand.qualityNote != null -> BioTone.WARN
+                            hasQualityWarn -> BioTone.WARN
                             else -> BioTone.NEUTRAL
                         }
                     )
