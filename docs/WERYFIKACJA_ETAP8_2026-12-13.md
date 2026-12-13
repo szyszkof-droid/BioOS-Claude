@@ -109,3 +109,51 @@ Tymczasowy test z nazwami z telefonu na niezmienionym `94a0ad6`: **FAILED** (`br
 
 - Proponowanej poprawki filtra (tylko JVM).
 - Chipa wagi przy `grams_confidence=low` (nie wystąpił).
+
+## Etap 8b, poprawka: filtr „kawa”/„kawałkami” i suma w banerze (`188c45c`) **[uruchomione] [vivo]**
+
+**Werdykt: scalone.** Bramka zielona, a oba punkty poprawki potwierdzone na telefonie. `origin/main` przewinięty z `bbfb2ae` na **`188c45c`** (cała gałąź `work/phase8b-multiphoto-off-polish`: `94a0ad6` + `188c45c`).
+
+Zakres poprawki względem `94a0ad6`:
+- `strictTokenMatch`: prefiks rdzenia tylko przy różnicy ≤ 2 znaków (rdzenie od 5 znaków) albo ≤ 1 znaku (rdzenie 4-znakowe), więc „kawa” ≠ „kawałk(ami)”.
+- Test 8b P2-2 z pełnymi nazwami z bazy („Krem orzechowy z kawałkami orzechów” Go on, „Krem z orzechów ziemnych z kawałkami” Go Vege) dla `brand` = „Nescafe” i `null`, plus `rematchItem` na miksie: zostaje tylko „Nescafé Crema”.
+- `MainActivity`: `todayKcal` w banerze liczony przez `ExactMacroSums` (jak nagłówek SPOŻYTO), a nie przez sumę zaokrąglonych wpisów.
+
+### Bramka (czysta kopia `188c45c`, po `./gradlew --stop`, z `--rerun-tasks`)
+
+| Komenda | Wynik |
+|---|---|
+| `testDebugUnitTest --tests …Phase8MultiPhotoAndOffTest` | 8 / 8 / 0 |
+| `… Phase8MultiPhotoAndOffTest` + `MultiProductPhotoServiceTest` | 9 / 9 / 0 (8 + 1) |
+| `testDebugUnitTest` (całość) | **2728 / 2710 / 0 / 18**, w tym `SexTest` 14/14, `SettingsNavigationTest` 9/9 |
+| `SettingsNavigationTest` osobno, zaraz po `--stop` | 9 / 9 / 0 |
+| `testGptUnitTest --tests "*GptCatalogTest"` | 1 / 1 / 0 |
+| `assembleGpt` | OK (APK 20:00) |
+
+Liczba testów bez zmian względem `94a0ad6` (2728), bo poprawka rozbudowuje istniejący test 8b P2-2, a nie dodaje nowego.
+
+### Telefon (APK z `188c45c`, zainstalowany 20:00:48; to samo zdjęcie z galerii, raz do Gemini: 2688 ms, 1818 tokenów)
+
+| Punkt | Wynik |
+|---|---|
+| Nescafé bez szumu | ✓ Tym razem AI odczytało „Nescafé Crema” i karta od razu dopasowała „Nescafé Crema (Nestlé)” (296 kcal, „⚠ dane niespójne w OFF”). Po „Wyczyść nazwę”, wpisaniu z klawiatury „Kawa Nescafe Crema” i „Dopasuj po nazwie”: „Wybierz wariant (1)”, **jedyny kandydat „Nescafé Crema (Nestlé) (296 kcal) ⚠”**. Brak kremów orzechowych „z kawałkami” i „Kakao Creme” (w `94a0ad6` na tej samej frazie były 3 kremy na górze) |
+| Baner po zapisie a SPOŻYTO | ✓ Ten sam zestaw co w 8b: jogurt 150 g, skyr 140 g, śmietana 18% 30 g, majonez lekki 10 g, „Złoty mazur (Mlekpol)” 40 g. Wpisy po zaokrągleniu: 93 + 90 + 58 + 34 + 139 = 414, dokładnie 413,0. Baner: „Dodano do dziennika (5 poz., +413 kcal): … • **Dziś razem: 413 kcal**” (w `94a0ad6`: 414). Nagłówek **SPOŻYTO 413**, „Śniadanie 413 kcal” |
+| Okno usuwania (sprzątanie) | ✓ przy okazji: 413 → 320 → 230 → 173 → 139 → 0, zgodnie z nagłówkiem |
+
+Jogurt tym razem dopasował się od razu do wariantu 62 kcal („…Carrefour Extra”). Rozjazd zaokrągleń jest ten sam co przy wariancie 62,2 kcal, bo decydują skyr (89,6), śmietana (57,6) i ser (138,8).
+
+### Uwagi
+
+- Jedynym kandydatem dla „Kawa Nescafe Crema” jest „Nescafé Crema (Nestlé)” z ⚠ („dane niespójne w OFF”). Działa zgodnie z decyzją 75, ale użytkownik nie ma tu „czystej” alternatywy.
+- Odczyt AI tego samego zdjęcia znów był inny (teraz „Nescafé Crema”, wcześniej „Kawa Nescafe Crema” / „Kawa rozpuszczalna Crema Nescafe”).
+
+### Stan końcowy
+
+- `main` = `188c45c`.
+- Wpisy testowe (5) usunięte, dziennik 13.12 pusty („SPOŻYTO —”), tryb diety prosty.
+- Na vivo: APK z `188c45c` zbudowany w kopii bramki (ten sam commit co `main`). Czysty APK z `main` (`assembleGpt` 20:13, kopia `wt-main8c`) zbudowany, ale instalacja się nie odbyła: telefon zniknął z ADB w trakcie (`device not found`). Do zainstalowania po ponownym podłączeniu.
+
+### NIE sprawdzono na telefonie
+
+- „Wsteczna kontrola OFF”, sekcji wariantów jogurtu i przypiętego „Cofnij” nie powtarzałem na `188c45c` (poprawka ich nie dotyka; sprawdzone na `94a0ad6`).
+- Banera po zapisie z innego miejsca niż „Wiele z foto” (skaner, etykieta). Zmiana jest w `todayKcal` w `MainActivity`, wspólnym dla `ScannerLogger`, ale sprawdziłem tylko „Wiele z foto”.
