@@ -37,6 +37,11 @@ fun H9Card(bus: BioEventBus) {
     val context = LocalContext.current
     val hr by bus.heartRate.collectAsState()
     var message by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(hr.status) {
+        if (hr.status == SensorStatus.ERROR || hr.status == SensorStatus.LIVE) {
+            message = null
+        }
+    }
     var tick by remember { mutableIntStateOf(0) }
     val gate = rememberPermissionGate(Perms.ble(), "Bez zgody na Bluetooth połączenie z paskiem H9 nie jest możliwe.") { message = it }
 

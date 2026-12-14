@@ -19,20 +19,25 @@ import com.bioos.domain.strength.MuscleRole
 import com.bioos.data.db.BioDao
 
 @Composable
-internal fun EditCustomExercise(dao: BioDao, library: CustomExerciseLibrary, existing: CustomExerciseDefinition, onClose: () -> Unit) {
+internal fun EditCustomExercise(
+    dao: BioDao, library: CustomExerciseLibrary, existing: CustomExerciseDefinition,
+    onDeleted: (() -> Unit)? = null,
+    onClose: () -> Unit
+) {
     val names by remember(dao) { dao.observeOwnHistoryNames() }.collectAsState(initial = null)
     val historyKeys = remember(names) { names?.map { ExerciseRef(null, it).key }?.toSet() }
     if (historyKeys == null) {
         BackHandler(onBack = onClose)
         Text("Wczytywanie ćwiczenia…", Modifier.padding(16.dp))
     } else key(existing.ref.key) {
-        CustomExerciseForm(existing.name, library, onClose, existing, historyKeys) { _, _ -> onClose() }
+        CustomExerciseForm(existing.name, library, onClose, existing, historyKeys, onDeleted = onDeleted ?: onClose) { _, _ -> onClose() }
     }
 }
 
 @Composable
 internal fun CustomExerciseForm(initialName: String, library: CustomExerciseLibrary, onBack: () -> Unit,
                                existing: CustomExerciseDefinition? = null, historicalKeys: Set<String> = emptySet(),
+                               onDeleted: (() -> Unit)? = null,
                                onSaved: (String, Boolean) -> Unit) {
     val saved by library.definitions.collectAsState()
     var name by rememberSaveable { mutableStateOf(existing?.name ?: initialName) }
@@ -68,7 +73,66 @@ internal fun CustomExerciseForm(initialName: String, library: CustomExerciseLibr
             techniqueChecks = checks.trim(), substitutes = alternatives)
         if (valid && library.save(existing?.ref?.key, definition)) onSaved(definition.name, use)
     }
-    BackHandler(onBack = onBack)
+    val initName = existing?.name ?: initialName
+    val initKg = existing?.startKg?.toString()?.removeSuffix(".0")?.replace('.', ',').orEmpty()
+    val dirty = name != initName ||
+        englishName != existing?.englishName.orEmpty() ||
+        techniqueNotes != existing?.techniqueNotes.orEmpty() ||
+        sets != existing?.workingSets?.toString().orEmpty() ||
+        rest != existing?.restSeconds?.toString().orEmpty() ||
+        paired != (existing?.pairedLoad ?: false) ||
+        kind != existing?.exerciseType ||
+        checks != existing?.techniqueChecks.orEmpty() ||
+        alternatives != existing?.substitutes.orEmpty() ||
+        tempo != existing?.movementTempo.orEmpty() ||
+        equipment != existing?.equipment.orEmpty() ||
+        movement != existing?.movement.orEmpty() ||
+        kg != initKg ||
+        reps != existing?.startReps?.toString().orEmpty() ||
+        roles != existing?.muscleRoles.orEmpty()
+    var confirmDiscard by rememberSaveable { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    val requestBack: () -> Unit = { if (dirty) confirmDiscard = true else onBack() }
+
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            containerColor = BioTokens.Surface,
+            title = { Text("Niezapisane zmiany", color = BioTokens.Text) },
+            text = { Text("Wprowadzone dane ćwiczenia nie zostały zapisane.", color = BioTokens.TextSecondary) },
+            confirmButton = {
+                if (valid) {
+                    TextButton(onClick = { confirmDiscard = false; save(false) }) { Text("Zapisz", color = BioTokens.Accent) }
+                } else {
+                    TextButton(onClick = { confirmDiscard = false }) { Text("Zostać", color = BioTokens.Accent) }
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { confirmDiscard = false; onBack() }) { Text("Odrzuć", color = BioTokens.Danger) }
+                    if (valid) TextButton(onClick = { confirmDiscard = false }) { Text("Zostać") }
+                }
+            }
+        )
+    }
+    if (confirmDelete && existing != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            containerColor = BioTokens.Surface,
+            title = { Text("Usunąć własne ćwiczenie?", color = BioTokens.Text) },
+            text = { Text("Ćwiczenie „${existing.name}” zostanie usunięte z listy własnych. Zapisane serie w historii pozostaną bez zmian.", color = BioTokens.TextSecondary) },
+            confirmButton = {
+                BioButton("Usuń", {
+                    confirmDelete = false
+                    if (library.delete(existing.ref.key)) {
+                        (onDeleted ?: onBack)()
+                    }
+                }, kind = BioButtonKind.DANGER)
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Anuluj") } }
+        )
+    }
+    BackHandler(onBack = requestBack)
     Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(if (existing == null) "Nowe ćwiczenie" else "Edytuj własne ćwiczenie", style = MaterialTheme.typography.headlineMedium)
@@ -90,6 +154,7 @@ internal fun CustomExerciseForm(initialName: String, library: CustomExerciseLibr
         OutlinedTextField(tempo, { tempo = it }, Modifier.fillMaxWidth(), singleLine = true, isError = !validTempo,
             label = { Text("Tempo ruchu (opcjonalnie)") },
             supportingText = { Text("Opuszczanie – pauza – podnoszenie – pauza. Np. 3-1-1-0 (sekundy), X = dynamicznie.") })
+        if (!validTempo) Text("! Niepoprawne tempo. Użyj 4 wartości rozdzielonych myślnikiem, np. 3-1-1-0 lub 3-0-X-0.", color = BioTokens.Warn)
         OutlinedTextField(techniqueNotes, { techniqueNotes = it }, Modifier.fillMaxWidth(), minLines = 2, maxLines = 5,
             label = { Text("Wskazówki techniczne (opcjonalnie)") })
         BioSectionLabel("Parametry serii")
@@ -120,11 +185,13 @@ internal fun CustomExerciseForm(initialName: String, library: CustomExerciseLibr
         }
         if (invalidWeight) Text("! Ciężar musi być liczbą równą lub większą od zera.", color = BioTokens.Warn)
         if (invalidReps) Text("! Liczba powtórzeń musi być w zakresie 1–200.", color = BioTokens.Warn)
-        if (existing != null) BioButton("Zapisz zmiany", { save(false) }, Modifier.fillMaxWidth(), enabled = valid)
-        else {
+        if (existing != null) {
+            BioButton("Zapisz zmiany", { save(false) }, Modifier.fillMaxWidth(), enabled = valid)
+            BioButton("Usuń ćwiczenie", { confirmDelete = true }, Modifier.fillMaxWidth().testTag("custom_delete"), kind = BioButtonKind.OUTLINED)
+        } else {
             BioButton("Zapisz i dodaj do treningu", { save(true) }, Modifier.fillMaxWidth(), enabled = valid)
             BioButton("Zapisz w moich ćwiczeniach", { save(false) }, Modifier.fillMaxWidth(), enabled = valid, kind = BioButtonKind.OUTLINED)
         }
-        BioButton("Anuluj", onBack, Modifier.fillMaxWidth(), kind = BioButtonKind.GHOST)
+        BioButton("Anuluj", requestBack, Modifier.fillMaxWidth(), kind = BioButtonKind.GHOST)
     }
 }

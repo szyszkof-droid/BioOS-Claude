@@ -53,7 +53,7 @@ class TrainingPlanNavigationTest {
         rule.onNodeWithText("Słabszy dzień").performClick()
         val first = runBlocking(Dispatchers.IO) { app.trainingService.workoutFor(0).first() }
         rule.onNodeWithContentDescription("Informacje: ${first.ref.name}").performClick()
-        rule.onNodeWithText(first.decision.reason).assertExists()
+        rule.onNodeWithText(com.bioos.domain.strength.StrengthFormat.polishReason(first.decision.reason)).assertExists()
         rule.onNodeWithText("Zamień ćwiczenie").performScrollTo().performClick()
         rule.onNodeWithText("Zastosuj zamianę").assertIsEnabled()
         rule.onNodeWithContentDescription("Anuluj zamianę").performClick()

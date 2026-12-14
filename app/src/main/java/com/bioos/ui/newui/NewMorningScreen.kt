@@ -91,8 +91,16 @@ fun NewMorningScreen(
             }
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).testTag("morning_bar")) {
+            if (state.message != null && state.messageIsError) {
+                Text(
+                    state.message,
+                    fontSize = BioTokens.Small,
+                    color = BioTokens.Danger,
+                    modifier = Modifier.padding(bottom = 6.dp).testTag("morning_bar_error")
+                )
+            }
             when {
-                saved && hasUnsavedChanges && onSaveAndClose != null ->
+                hasUnsavedChanges && onSaveAndClose != null ->
                     BioButton("Zapisz i wróć", onSaveAndClose, Modifier.fillMaxWidth().testTag("morning_done"), enabled = !state.saving, height = BioTokens.PrimaryActionHeight)
                 saved ->
                     BioButton("Gotowe", requestExit, Modifier.fillMaxWidth().testTag("morning_done"), height = BioTokens.PrimaryActionHeight)

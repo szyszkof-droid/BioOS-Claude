@@ -43,13 +43,13 @@ internal fun NewCardioScreen(
             }
             BioCard {
                 BioSectionLabel("Cardio i GPS")
-                Text(if (active) "Sesja w toku" else "Trening w terenie", style = MaterialTheme.typography.headlineSmall)
+                Text(if (active) "Sesja w toku" else "Trening w terenie", style = MaterialTheme.typography.titleLarge, color = BioTokens.Text)
                 if (hrr60Notice != null) {
                     Text(hrr60Notice, style = MaterialTheme.typography.bodyMedium, color = BioTokens.Accent,
                         modifier = Modifier.padding(top = 4.dp).testTag("cardio_hrr60_notice"))
                 }
                 if (planHeadline != null) {
-                    Text(planHeadline, style = MaterialTheme.typography.bodyMedium, color = BioTokens.DataBlue,
+                    Text(planHeadline, style = MaterialTheme.typography.bodyMedium, color = BioTokens.Text,
                         modifier = Modifier.padding(top = 4.dp).testTag("cardio_plan_headline"))
                 }
                 if (planReason != null && !active) {
@@ -75,17 +75,19 @@ internal fun NewCardioScreen(
                     bpm < target.first -> "Poniżej strefy 2"
                     else -> "W strefie 2"
                 }
-                Text(zone, color = if (bpm == null || bpm > target.last) BioTokens.Warn else if (bpm in target) BioTokens.DataBlue else BioTokens.TextSecondary)
-                Text("Cel strefy 2: ${target.first}–${target.last} bpm", color = BioTokens.DataBlue)
-                Text("Spokojne cardio · tempo pozwalające swobodnie mówić pełnymi zdaniami.", style = MaterialTheme.typography.bodyMedium)
+                Text(zone, style = MaterialTheme.typography.bodyMedium,
+                    color = if (bpm == null || bpm > target.last) BioTokens.Warn else if (bpm in target) BioTokens.Accent else BioTokens.TextSecondary)
+                Text("Cel strefy 2: ${target.first}–${target.last} bpm", style = MaterialTheme.typography.bodyMedium, color = BioTokens.Accent)
+                Text("Spokojne cardio · tempo pozwalające swobodnie mówić pełnymi zdaniami.", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
                 if (dfaNote != null) {
                     Text(dfaNote, style = MaterialTheme.typography.bodySmall, color = BioTokens.Accent,
                         modifier = Modifier.padding(top = 4.dp).testTag("cardio_dfa_note"))
                 }
                 if (!active) {
-                    Text("Proponowany zakres: " + (calculated?.let { "${it.first}–${it.last} bpm" } ?: "—"), style = MaterialTheme.typography.titleMedium)
-                    Text(restingSource, style = MaterialTheme.typography.bodySmall)
-                    Text("$maximumSource · oszacowanie celu metodą Karvonena (50–62% rezerwy).", style = MaterialTheme.typography.bodySmall)
+                    androidx.compose.material3.HorizontalDivider(color = BioTokens.Outline, modifier = Modifier.padding(vertical = 4.dp))
+                    Text("Proponowany zakres: " + (calculated?.let { "${it.first}–${it.last} bpm" } ?: "—"), style = MaterialTheme.typography.titleSmall, color = BioTokens.Text)
+                    Text(restingSource, style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
+                    Text("$maximumSource · oszacowanie celu metodą Karvonena (50–62% rezerwy).", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
                     if (calculated != null && (calculated != target || updateRest)) {
                         BioButton("Zastosuj do spokojnego cardio", onApply, Modifier.fillMaxWidth())
                     }
@@ -99,7 +101,7 @@ internal fun NewCardioScreen(
                 fix -> "Dokładność: ${gps.accuracyMeters?.let { "±${PolishNumbers.trimmed(it.toDouble())} m" } ?: "—"} · Prędkość: ${PolishNumbers.dec1(gps.speedMps * 3.6)} km/h"
                 active -> if (gps.active) "Oczekiwanie na pozycję GPS" else "! ${gps.statusNote}"
                 else -> "Po rozpoczęciu sesji na mapie pojawi się rejestrowana trasa."
-            }, style = MaterialTheme.typography.bodySmall)
+            }, style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
             Box(Modifier.fillMaxWidth().height(250.dp).clip(BioTokens.shapes.large)) { routeMap() }
             Text("© OpenStreetMap contributors", style = MaterialTheme.typography.labelSmall, color = BioTokens.TextSecondary)
             if (distance != null && active) {

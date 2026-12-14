@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,7 +24,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.bioos.domain.cardio.TreadmillAcsm
 import com.bioos.domain.cardio.TreadmillGait
+import com.bioos.domain.cardio.TreadmillInput
 import com.bioos.domain.cardio.TreadmillSessionLog
+import com.bioos.domain.format.PolishDates
 import com.bioos.sensors.FtmsUiState
 import com.bioos.ui.newui.BioButton
 import com.bioos.ui.newui.BioButtonKind
@@ -199,11 +203,11 @@ fun TreadmillSectionCard(
                     modifier = Modifier.fillMaxWidth().testTag("treadmill_bpm_input")
                 )
 
-                val parsedSpeed = speedText.trim().replace(',', '.').toDoubleOrNull()
-                val parsedIncline = inclineText.trim().replace(',', '.').toDoubleOrNull() ?: 0.0
+                val parsedSpeed = TreadmillInput.parseSpeed(speedText)
+                val parsedIncline = TreadmillInput.parseIncline(inclineText)
                 val parsedBpm = bpmText.trim().toIntOrNull() ?: liveBpm
 
-                if (parsedSpeed != null && parsedSpeed in 0.5..25.0 && parsedIncline in 0.0..30.0) {
+                if (parsedSpeed != null && parsedSpeed in 0.5..25.0 && parsedIncline != null && parsedIncline in 0.0..30.0) {
                     val acsm = TreadmillAcsm.compute(parsedSpeed, parsedIncline, weightKg.toDouble(), parsedBpm, gait)
                     val modeText = if (acsm.usedRunningFormula) "bieg" else "chód"
                     val perBeatText = acsm.vo2PerBeat?.let { " · ${String.format(pl, "%.3f", it)} ml O₂/skurcz" }.orEmpty()
@@ -219,10 +223,11 @@ fun TreadmillSectionCard(
                     text = "Zapisz sesję bieżni do autopilota",
                     onClick = {
                         val sp = parsedSpeed
+                        val inc = parsedIncline
                         val hr = parsedBpm
-                        if (sp != null && sp in 0.5..25.0 && parsedIncline in 0.0..30.0 && hr != null && hr in 50..220) {
-                            onSaveLog(TreadmillSessionLog(todayKey, sp, parsedIncline, hr))
-                            savedMsg = "Zapisano sesję (${String.format(pl, "%.1f", sp)} km/h, ${String.format(pl, "%.1f", parsedIncline)}%, $hr bpm) ✓"
+                        if (sp != null && sp in 0.5..25.0 && inc != null && inc in 0.0..30.0 && hr != null && hr in 50..220) {
+                            onSaveLog(TreadmillSessionLog(todayKey, sp, inc, hr))
+                            savedMsg = "Zapisano sesję (${String.format(pl, "%.1f", sp)} km/h, ${String.format(pl, "%.1f", inc)}%, $hr bpm) ✓"
                         } else {
                             savedMsg = "Podaj prędkość (0,5–25 km/h), nachylenie (0–30%) oraz śr. tętno (50–220 bpm)."
                         }
@@ -232,6 +237,36 @@ fun TreadmillSectionCard(
                 )
                 savedMsg?.let { msg ->
                     Text(msg, style = MaterialTheme.typography.bodySmall, color = if (msg.endsWith("✓")) BioTokens.Accent else BioTokens.Warn)
+                }
+
+                var pendingDeleteIdx by rememberSaveable { mutableStateOf<Int?>(null) }
+                pendingDeleteIdx?.let { delIdx ->
+                    val target = recentLogs.getOrNull(delIdx)
+                    if (target == null) {
+                        pendingDeleteIdx = null
+                    } else {
+                        AlertDialog(
+                            onDismissRequest = { pendingDeleteIdx = null },
+                            containerColor = BioTokens.Surface,
+                            title = { Text("Usunąć sesję bieżni?", color = BioTokens.Text) },
+                            text = {
+                                Text(
+                                    "Sesja z dnia ${PolishDates.formatDayKey(target.dayKey)} (${String.format(pl, "%.1f", target.speedKmh)} km/h, ${String.format(pl, "%.1f", target.inclinePct)}%) zostanie usunięta.",
+                                    color = BioTokens.TextSecondary
+                                )
+                            },
+                            confirmButton = {
+                                BioButton("Usuń", {
+                                    pendingDeleteIdx = null
+                                    savedMsg = null
+                                    onDeleteLog?.invoke(delIdx)
+                                }, kind = BioButtonKind.DANGER)
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { pendingDeleteIdx = null }) { Text("Anuluj") }
+                            }
+                        )
+                    }
                 }
 
                 if (recentLogs.isNotEmpty() && onDeleteLog != null) {
@@ -248,14 +283,14 @@ fun TreadmillSectionCard(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    "${log.dayKey} · ${String.format(pl, "%.1f", log.speedKmh)} km/h · ${String.format(pl, "%.1f", log.inclinePct)}% · ${log.avgBpm} bpm",
+                                    "${PolishDates.formatDayKey(log.dayKey)} · ${String.format(pl, "%.1f", log.speedKmh)} km/h · ${String.format(pl, "%.1f", log.inclinePct)}% · ${log.avgBpm} bpm",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = BioTokens.Text,
                                     modifier = Modifier.weight(1f)
                                 )
                                 BioChip(
                                     text = "Usuń",
-                                    onClick = { onDeleteLog(idx) },
+                                    onClick = { pendingDeleteIdx = idx },
                                     tone = BioTone.WARN,
                                     modifier = Modifier.testTag("treadmill_delete_$idx")
                                 )

@@ -16,12 +16,18 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.bioos.core.bus.HeartRateSnapshot
 import com.bioos.data.db.StrengthSetEntity
 import com.bioos.domain.strength.PlannedExercise
+import com.bioos.domain.strength.SetEntry
+import com.bioos.domain.strength.SetEntryResult
 import java.util.Locale
 
 private fun clockText(seconds: Long): String = String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60)
@@ -33,11 +39,59 @@ internal fun ActiveSetScreen(
     target: String?, message: String?, bpm: Int?, alert: Boolean, alertThreshold: Int, sessionStart: Long?, nowMs: Long,
     favorite: Boolean, onFavorite: () -> Unit, onBack: () -> Unit, onAtlas: () -> Unit, onSave: () -> Unit,
     canSave: Boolean, onFinish: (() -> Unit)?, editor: @Composable () -> Unit, rest: @Composable () -> Unit,
-    onSwap: (() -> Unit)? = null, ownSetCount: Int? = null, zone5Threshold: Int? = null, rirHint: String? = null, live: @Composable () -> Unit
+    onSwap: (() -> Unit)? = null, ownSetCount: Int? = null, zone5Threshold: Int? = null, rirHint: String? = null,
+    onUndoLastSet: (() -> Unit)? = null,
+    onEditSet: ((StrengthSetEntity, Float, Int, Int) -> Unit)? = null,
+    onDeleteSet: ((StrengthSetEntity) -> Unit)? = null,
+    onCancelSession: (() -> Unit)? = null,
+    live: @Composable () -> Unit
 ) {
     val number = sets.size + 1
     val targetSets = planned?.sets ?: ownSetCount
     var editingName by rememberSaveable { mutableStateOf(exerciseName.isBlank()) }
+    var editingSet by remember { mutableStateOf<StrengthSetEntity?>(null) }
+    var confirmCancel by rememberSaveable { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, focusManager) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) focusManager.clearFocus(force = true)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    editingSet?.let { targetSet ->
+        EditLoggedSetDialog(
+            set = targetSet,
+            onDismiss = { editingSet = null },
+            onSave = { kg, reps, rir ->
+                editingSet = null
+                onEditSet?.invoke(targetSet, kg, reps, rir)
+            },
+            onDelete = onDeleteSet?.let { del ->
+                {
+                    editingSet = null
+                    del(targetSet)
+                }
+            }
+        )
+    }
+
+    if (confirmCancel) {
+        AlertDialog(
+            onDismissRequest = { confirmCancel = false },
+            containerColor = BioTokens.Surface,
+            title = { Text("Anulować trening?", color = BioTokens.Text) },
+            text = { Text("Wszystkie zapisane serie tej sesji zostaną trwale usunięte. Dzień planu pozostanie bez zmian.", color = BioTokens.TextSecondary) },
+            confirmButton = {
+                BioButton("Usuń sesję", { confirmCancel = false; onCancelSession?.invoke() }, kind = BioButtonKind.DANGER)
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmCancel = false }) { Text("Wróć") }
+            }
+        )
+    }
     val background = if (alert || zone5Threshold != null) BioTokens.DangerContainer else BioTokens.Background
     Column(Modifier.fillMaxSize().imePadding().background(background).testTag("active_set")) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -91,18 +145,41 @@ internal fun ActiveSetScreen(
             if (sessionStart == null && sets.isEmpty()) item(key = "rest") { rest() }
             item { live() }
             item { BioSectionLabel("Serie w tej sesji · ${sessionSets.size}") }
+            if (sessionSets.isNotEmpty() && onUndoLastSet != null) {
+                item(key = "undo_last_set") {
+                    BioButton("Cofnij ostatnią serię", onUndoLastSet, Modifier.fillMaxWidth().testTag("undo_last_set"), kind = BioButtonKind.OUTLINED)
+                }
+            }
             if (sessionSets.isEmpty()) item { Text("Brak zapisanych serii.", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary) }
             itemsIndexed(sessionSets, key = { _, set -> set.id }) { index, set ->
+                val restTxt = if (set.restSecondsBeforeSet > 0) "${set.restSecondsBeforeSet} s" else "—"
                 BioCard {
-                    Text("${index + 1}. ${set.exerciseName}", style = MaterialTheme.typography.labelMedium, color = BioTokens.Accent)
-                    Text("${setKg(set.weightKg)} kg × ${set.reps} · RIR ${set.rir}", style = MaterialTheme.typography.titleMedium)
-                    Text("Przerwa przed serią: ${set.restSecondsBeforeSet} s · Szczyt: ${set.peakBpm?.let { "$it BPM" } ?: "—"}",
-                        style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("${index + 1}. ${set.exerciseName}", style = MaterialTheme.typography.labelMedium, color = BioTokens.Accent)
+                            Text("${setKg(set.weightKg)} kg × ${set.reps} · RIR ${set.rir}", style = MaterialTheme.typography.titleMedium)
+                            Text("Przerwa przed serią: $restTxt · Szczyt: ${set.peakBpm?.let { "$it BPM" } ?: "—"}",
+                                style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
+                        }
+                        if (onEditSet != null || onDeleteSet != null) {
+                            IconButton(
+                                onClick = { editingSet = set },
+                                modifier = Modifier.size(48.dp).testTag("edit_set_${set.id}")
+                            ) {
+                                Icon(Icons.Outlined.Edit, "Edytuj serię ${index + 1}", tint = BioTokens.TextSecondary)
+                            }
+                        }
+                    }
                 }
             }
             item { BioButton("Technika w Atlasie", onAtlas, Modifier.fillMaxWidth(), kind = BioButtonKind.OUTLINED) }
             if (onSwap != null) item { BioButton("Zamień ćwiczenie", onSwap, Modifier.fillMaxWidth(), kind = BioButtonKind.OUTLINED) }
             if (onFinish != null) item { BioButton("Zakończ trening", onFinish, Modifier.fillMaxWidth(), kind = BioButtonKind.GHOST) }
+            if (onCancelSession != null) {
+                item {
+                    BioButton("Anuluj trening (usuń sesję)", { confirmCancel = true }, Modifier.fillMaxWidth().testTag("cancel_session"), kind = BioButtonKind.GHOST)
+                }
+            }
         }
         BioBottomActionBar(solid = true) {
             if (message != null) Text(message, Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodySmall)
@@ -117,7 +194,7 @@ internal fun ActiveSetEditor(weight: String, reps: String, rir: String, step: Fl
     val kg = weight.replace(',', '.').toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f }
     SetStepper("Obciążenie (kg)", weight, onWeight, setKg(step), KeyboardType.Decimal,
         minus = kg?.takeIf { it > 0 }?.let { { onWeight(setKg((it - step).coerceAtLeast(0f))) } },
-        plus = { onWeight(setKg((kg ?: 0f) + step)) })
+        plus = if ((kg ?: 0f) < SetEntry.MAX_WEIGHT_KG) ({ onWeight(setKg(((kg ?: 0f) + step).coerceAtMost(SetEntry.MAX_WEIGHT_KG))) }) else null)
     val count = reps.toIntOrNull() ?: 0
     SetStepper("Powtórzenia", reps, onReps, "1", KeyboardType.Number,
         minus = if (count > 1) ({ onReps((count - 1).coerceAtMost(200).toString()) }) else null,
@@ -199,4 +276,66 @@ internal fun ActiveSetHeart(hr: HeartRateSnapshot, bpm: Int?, age: Long?, gate: 
         Text(advice, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
         if (correction != null) BioButton("Zastosuj korektę: ${setKg(correction)} kg", { onCorrection(correction) }, kind = BioButtonKind.OUTLINED)
     }
+}
+
+@Composable
+internal fun EditLoggedSetDialog(
+    set: StrengthSetEntity,
+    onDismiss: () -> Unit,
+    onSave: (Float, Int, Int) -> Unit,
+    onDelete: (() -> Unit)? = null
+) {
+    var wText by remember(set.id) { mutableStateOf(setKg(set.weightKg)) }
+    var rText by remember(set.id) { mutableStateOf(set.reps.toString()) }
+    var rirText by remember(set.id) { mutableStateOf(set.rir.toString()) }
+    val result = SetEntry.validate(set.exerciseName, wText, rText, rirText)
+    val error = (result as? SetEntryResult.Error)?.message
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = BioTokens.Surface,
+        title = { Text("Edytuj serię", color = BioTokens.Text) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(set.exerciseName, style = MaterialTheme.typography.labelMedium, color = BioTokens.Accent)
+                OutlinedTextField(
+                    value = wText, onValueChange = { wText = it }, singleLine = true,
+                    label = { Text("Obciążenie (kg)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth().testTag("edit_set_weight")
+                )
+                OutlinedTextField(
+                    value = rText, onValueChange = { rText = it }, singleLine = true,
+                    label = { Text("Powtórzenia") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth().testTag("edit_set_reps")
+                )
+                OutlinedTextField(
+                    value = rirText, onValueChange = { rirText = it }, singleLine = true,
+                    label = { Text("RIR (0–10)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth().testTag("edit_set_rir")
+                )
+                if (error != null) {
+                    Text("! $error", style = MaterialTheme.typography.bodySmall, color = BioTokens.Warn)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = result is SetEntryResult.Ok,
+                onClick = {
+                    val ok = result as? SetEntryResult.Ok ?: return@TextButton
+                    onSave(ok.weightKg, ok.reps, ok.rir)
+                }
+            ) { Text("Zapisz", color = if (result is SetEntryResult.Ok) BioTokens.Accent else BioTokens.TextSecondary) }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (onDelete != null) {
+                    TextButton(onClick = onDelete) { Text("Usuń serię", color = BioTokens.Danger) }
+                }
+                TextButton(onClick = onDismiss) { Text("Anuluj") }
+            }
+        }
+    )
 }

@@ -98,9 +98,12 @@ class RouteState(start: AppRoute = AppRoute.TODAY, private val gpsActive: () -> 
 
     fun go(route: AppRoute) {
         if (route == current || deferNavigation?.invoke(route) == true) return
-        previous = current
+        val curTab = Routes.tabOf(current)
+        val nextTab = Routes.tabOf(route)
+        val sameTabSubSwitch = curTab == nextTab && current in Routes.routesOf(curTab) && route in Routes.routesOf(nextTab)
+        if (!sameTabSubSwitch) previous = current
         current = route
-        last[Routes.tabOf(route)] = route
+        last[nextTab] = route
     }
 
     /** Wstecz: wraca do poprzedniego ekranu (bez nadpisywania historii w pętlę), a przy kolejnym Wstecz lub bez historii — na Dziś. */

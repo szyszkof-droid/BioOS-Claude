@@ -28,7 +28,7 @@ class GpsNotificationTests {
     @Test fun powiadomienieMaContentIntentDoCardioITresciBezZmian() {
         val n = GpsForegroundService.notification(ctx)
         assertEquals("Sesja GPS trwa", n.extras.getString(Notification.EXTRA_TITLE))
-        assertEquals("Zapisuję trasę i tętno. Zakończ w zakładce Cardio.", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        assertEquals("Trwa zapis trasy i tętna. Zakończ w zakładce Cardio.", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
         assertTrue("usługa pierwszoplanowa: powiadomienie trwałe", n.flags and Notification.FLAG_ONGOING_EVENT != 0)
         assertNotNull("stuknięcie coś otwiera", n.contentIntent)
         val open = shadowOf(n.contentIntent).savedIntent

@@ -9,7 +9,7 @@ import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 /** Wynik zapytania zbiorczego (nie encja). */
-data class SessionSetCount(val sessionId: Long, val sets: Int, val hrSets: Int)
+data class SessionSetCount(val sessionId: Long, val sets: Int, val hrSets: Int, val volumeKg: Double = 0.0)
 
 data class HistoryExerciseVolume(
     val sessionId: Long, val startedAtMs: Long, val endedAtMs: Long, val exerciseId: String?,
@@ -60,9 +60,27 @@ interface BioDao {
     @Insert
     suspend fun insertStrengthSet(set: StrengthSetEntity): Long
 
-    /** Liczba serii (i serii z pomiarem tętna) na sesję — do oznaczania pustych i bardzo krótkich sesji w historii. */
-    @Query("SELECT sessionId AS sessionId, COUNT(*) AS sets, SUM(CASE WHEN peakBpm IS NOT NULL THEN 1 ELSE 0 END) AS hrSets FROM strength_sets GROUP BY sessionId")
+    /** Liczba serii, serii z pomiarem tętna oraz łączny tonaż na sesję — do listy sesji w historii. */
+    @Query("SELECT sessionId AS sessionId, COUNT(*) AS sets, SUM(CASE WHEN peakBpm IS NOT NULL THEN 1 ELSE 0 END) AS hrSets, COALESCE(SUM(weightKg * reps), 0.0) AS volumeKg FROM strength_sets GROUP BY sessionId")
     fun observeSetCounts(): Flow<List<SessionSetCount>>
+
+    @Query("DELETE FROM strength_sets WHERE id = :setId")
+    suspend fun deleteStrengthSet(setId: Long): Int
+
+    @Query("UPDATE strength_sets SET weightKg = :weightKg, reps = :reps, rir = :rir WHERE id = :setId")
+    suspend fun updateStrengthSet(setId: Long, weightKg: Float, reps: Int, rir: Int): Int
+
+    @Query("DELETE FROM strength_sets WHERE sessionId = :sessionId")
+    suspend fun deleteSetsForSession(sessionId: Long): Int
+
+    @Query("DELETE FROM workout_sessions WHERE id = :sessionId AND type = 'STRENGTH'")
+    suspend fun deleteStrengthSessionRow(sessionId: Long): Int
+
+    @Transaction
+    suspend fun deleteStrengthSession(sessionId: Long): Int {
+        deleteSetsForSession(sessionId)
+        return deleteStrengthSessionRow(sessionId)
+    }
 
     @Query("SELECT * FROM strength_sets WHERE sessionId = :sessionId ORDER BY timestampMs DESC")
     fun observeSetsForSession(sessionId: Long): Flow<List<StrengthSetEntity>>

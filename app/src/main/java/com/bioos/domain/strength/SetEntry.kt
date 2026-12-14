@@ -9,6 +9,9 @@ import java.util.Locale
 object StrengthFormat {
     /** 60 → „60”, 47.5 → „47.5” (kropka, Locale.US — jak dotąd w ekranie Siła). */
     fun kg(v: Float): String = if (v == v.toInt().toFloat()) v.toInt().toString() else "%.1f".format(Locale.US, v)
+
+    /** Zamienia kropkę dziesiętną między cyframi na przecinek w tekstach wyświetlanych użytkownikowi (np. „47.5 kg” → „47,5 kg”). */
+    fun polishReason(reason: String): String = Regex("""(\d)\.(\d)""").replace(reason, "$1,$2")
 }
 
 sealed class SetEntryResult {
@@ -17,6 +20,8 @@ sealed class SetEntryResult {
 }
 
 object SetEntry {
+    const val MAX_WEIGHT_KG = 500f
+
     /** Walidacja pól „Ciężar / Powt. / RIR” i nazwy ćwiczenia; kolejność sprawdzeń i komunikaty jak w dotychczasowym przycisku „Zapisz serię”. */
     fun validate(exerciseName: String, weightText: String, repsText: String, rirText: String): SetEntryResult {
         val kg = weightText.trim().replace(",", ".").toFloatOrNull()
@@ -24,12 +29,21 @@ object SetEntry {
         val rir = rirText.trim().toIntOrNull()
         return when {
             exerciseName.isBlank() -> SetEntryResult.Error("Wybierz ćwiczenie.")
-            kg == null || kg < 0f -> SetEntryResult.Error("Podaj ciężar w kg (0 dla ruchu z masą ciała).")
+            kg == null || !kg.isFinite() || kg < 0f -> SetEntryResult.Error("Podaj ciężar w kg (0 dla ruchu z masą ciała).")
+            kg > MAX_WEIGHT_KG -> SetEntryResult.Error("Podaj realistyczny ciężar (maks. 500 kg).")
             reps == null || reps !in 1..200 -> SetEntryResult.Error("Podaj liczbę powtórzeń (1–200).")
             rir == null || rir !in 0..10 -> SetEntryResult.Error("RIR (zapas powtórzeń) musi być w zakresie 0–10.")
             else -> SetEntryResult.Ok(kg, reps, rir)
         }
     }
+
+    /** Czy wpisany ciężar przekracza dwukrotność zalecenia (ochrona przed literówką typu 250 zamiast 25). */
+    fun isSuspiciousWeight(enteredKg: Float, recommendedKg: Float?): Boolean =
+        recommendedKg != null && recommendedKg > 0f && enteredKg > recommendedKg * 2f
+
+    /** Czy wpisano 0 kg dla ćwiczenia z dodatnim zalecanym obciążeniem. */
+    fun isZeroOnWeighted(enteredKg: Float, recommendedKg: Float?): Boolean =
+        enteredKg == 0f && recommendedKg != null && recommendedKg > 0f
 
     /**
      * Po zapisie serii: gdy bieżące ćwiczenie jest w planie i ma komplet serii — pierwsze ćwiczenie planu z niekompletną liczbą serii (w kolejności planu); inaczej null.

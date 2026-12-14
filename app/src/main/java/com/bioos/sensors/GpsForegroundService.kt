@@ -63,7 +63,7 @@ class GpsForegroundService : Service() {
 
         fun notification(context: Context): Notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setContentTitle("Sesja GPS trwa")
-            .setContentText("Zapisuję trasę i tętno. Zakończ w zakładce Cardio.")
+            .setContentText("Trwa zapis trasy i tętna. Zakończ w zakładce Cardio.")
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setOngoing(true)
             .setContentIntent(PendingIntent.getActivity(context, REQ_OPEN, openIntent(context), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
