@@ -74,7 +74,7 @@ fun TodayHeader(
             text = {
                 Text(
                     steps.note ?: if (steps.hasReading) {
-                        "Odczyt ze sprzętowego licznika kroków telefonu (TYPE_STEP_COUNTER). Czujnik aktualizuje licznik przy kolejnych krokach."
+                        "Odczyt ze sprzętowego licznika kroków telefonu. Czujnik aktualizuje licznik przy kolejnych krokach."
                     } else {
                         "Oczekiwanie na pierwszy odczyt ze sprzętowego licznika kroków telefonu."
                     },

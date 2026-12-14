@@ -104,6 +104,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".reminder.StrengthRestTimerReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".reminder.CycleReminderReceiver"
             android:exported="false" />
 

@@ -29,6 +29,7 @@ import com.bioos.domain.strength.ExerciseTrend
 import com.bioos.domain.strength.PlannedExercise
 import com.bioos.domain.strength.DailyStrengthCorrector
 import com.bioos.domain.strength.SessionTimeEstimator
+import com.bioos.domain.format.PolishNumbers
 import com.bioos.domain.strength.StrengthFormat
 import com.bioos.domain.strength.WeekInfo
 
@@ -44,7 +45,12 @@ internal fun NewTrainingPlan(
     budgetResult: SessionTimeEstimator.BudgetResult? = null,
     maxSessionMinutes: Int = SessionTimeEstimator.DEFAULT_MAX_MINUTES,
     dailyCorrector: DailyStrengthCorrector.Result? = null,
-    onToggleSkipDailyCorrector: (() -> Unit)? = null
+    onToggleSkipDailyCorrector: (() -> Unit)? = null,
+    activeSessionStartMs: Long? = null,
+    nowMs: Long = 0L,
+    totalSessionSets: Int = 0,
+    extraExercisesDone: List<Pair<String, Int>> = emptyList(),
+    onSelectExtra: ((String) -> Unit)? = null
 ) {
     val plan = (planState as? PlanState.Ready)?.stored?.plan
     val day = plan?.days?.getOrNull(dayIndex)
@@ -78,12 +84,16 @@ internal fun NewTrainingPlan(
                             val timePart = if (estMin > 0) " · Szac.\u00A0czas:\u00A0~$estMin\u00A0min" else ""
                             Text("Ćwiczenia: ${workout.size} · Serie robocze: ${workout.sumOf { it.sets }}$timePart",
                                 style = MaterialTheme.typography.bodyMedium, color = BioTokens.TextSecondary)
-                            if (budgetResult != null && budgetResult.trimmedSets > 0) {
-                                Text("Dopasowano do limitu $maxSessionMinutes\u00A0min (−${budgetResult.trimmedSets} serii; bazowo ~${budgetResult.originalMinutes}\u00A0min).",
-                                    style = MaterialTheme.typography.bodySmall, color = BioTokens.Accent)
-                            } else if (budgetResult != null && budgetResult.overBudget && maxSessionMinutes > 0) {
-                                Text("Plan przekracza limit $maxSessionMinutes\u00A0min (~${budgetResult.estimatedMinutes}\u00A0min) przy minimalnych 2 seriach na ćwiczenie.",
+                            if (budgetResult != null && budgetResult.overBudget && maxSessionMinutes > 0) {
+                                val trimPart = if (budgetResult.trimmedSets > 0) {
+                                    " (przycięto −${budgetResult.trimmedSets}\u00A0${PolishNumbers.plural(budgetResult.trimmedSets, "seria", "serie", "serii")})"
+                                } else ""
+                                Text("Nie mieści się w $maxSessionMinutes\u00A0min (minimum 2 serie na ćwiczenie) — szac. ~${budgetResult.estimatedMinutes}\u00A0min$trimPart.",
                                     style = MaterialTheme.typography.bodySmall, color = BioTokens.Warn)
+                            } else if (budgetResult != null && budgetResult.trimmedSets > 0) {
+                                val setsWord = PolishNumbers.plural(budgetResult.trimmedSets, "seria", "serie", "serii")
+                                Text("Dopasowano do limitu $maxSessionMinutes\u00A0min (−${budgetResult.trimmedSets}\u00A0$setsWord; bazowo ~${budgetResult.originalMinutes}\u00A0min).",
+                                    style = MaterialTheme.typography.bodySmall, color = BioTokens.Accent)
                             }
                         }
                         week?.let {
@@ -103,6 +113,33 @@ internal fun NewTrainingPlan(
                         }
                         Text(if (planState is PlanState.Loading) "Wczytywanie planu…" else "Brak planu siłowego.",
                             color = BioTokens.TextSecondary, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+            if (sessionActive) {
+                item(key = "active_session_banner") {
+                    val elapsedSec = activeSessionStartMs?.let { ((nowMs - it) / 1000L).coerceAtLeast(0L) }
+                    val elapsedText = elapsedSec?.let { String.format(java.util.Locale.ROOT, "%02d:%02d", it / 60, it % 60) } ?: "—"
+                    val setsWord = PolishNumbers.plural(totalSessionSets, "seria", "serie", "serii")
+                    BioCard(tone = BioTone.OK, modifier = Modifier.testTag("active_session_banner")) {
+                        BioSectionLabel("Sesja w toku", tone = BioTone.OK)
+                        Text("Czas: $elapsedText · Zapisane: $totalSessionSets $setsWord",
+                            style = MaterialTheme.typography.titleMedium, color = BioTokens.Text)
+                        if (extraExercisesDone.isNotEmpty()) {
+                            Text("Ćwiczenia spoza planu:", style = MaterialTheme.typography.labelMedium, color = BioTokens.TextSecondary,
+                                modifier = Modifier.padding(top = 6.dp))
+                            extraExercisesDone.forEach { (name, count) ->
+                                val extraWord = PolishNumbers.plural(count, "seria", "serie", "serii")
+                                Text(
+                                    "• $name · $count $extraWord",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = BioTokens.Accent,
+                                    modifier = Modifier.fillMaxWidth()
+                                        .clickable(enabled = onSelectExtra != null) { onSelectExtra?.invoke(name) }
+                                        .padding(vertical = 4.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -206,7 +243,7 @@ internal fun NewTrainingPlan(
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(info.ref.name, style = MaterialTheme.typography.titleLarge)
             BioSectionLabel("Dlaczego ten ciężar")
-            Text(info.decision.reason, style = MaterialTheme.typography.bodyMedium)
+            Text(StrengthFormat.polishReason(info.decision.reason), style = MaterialTheme.typography.bodyMedium)
             if (feelWeak && info.decision.weightKg > 0) Text("Włączona korekta −10% na dziś.", color = BioTokens.Accent)
             info.ref.exercise?.cues?.takeIf { it.isNotEmpty() }?.let { cues ->
                 BioSectionLabel("Technika")

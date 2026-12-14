@@ -86,7 +86,7 @@ fun NewAtlasRoute(configRepo: ConfigRepository, openRequest: MutableStateFlow<Ex
     var editKey by rememberSaveable { mutableStateOf<String?>(null) }
     definitions.firstOrNull { it.ref.key == editKey }?.let { existing ->
         val app = context.applicationContext as com.bioos.BioOsApp
-        EditCustomExercise(app.database.bioDao(), library, existing) { editKey = null }
+        EditCustomExercise(app.database.bioDao(), library, existing, onDeleted = { editKey = null; panelOpen = false }) { editKey = null }
         return
     }
     val app = context.applicationContext as com.bioos.BioOsApp
@@ -111,7 +111,7 @@ fun NewAtlasRoute(configRepo: ConfigRepository, openRequest: MutableStateFlow<Ex
             show(atlasLink(previous, definitions)?.ref ?: ExerciseRef.fromKey(previous))
         }
     }
-    androidx.activity.compose.BackHandler(enabled = panelOpen && parentKeys.isNotEmpty(), onBack = ::closeCard)
+    androidx.activity.compose.BackHandler(enabled = panelOpen && (parentKeys.isNotEmpty() || openedFor == null), onBack = ::closeCard)
     val speechState by voice.polishSpeechState.collectAsState()
     var reading by remember(selected?.key) { mutableStateOf(false) }
     DisposableEffect(selected?.key, panelOpen) { onDispose { voice.stopSpeaking(); reading = false } }

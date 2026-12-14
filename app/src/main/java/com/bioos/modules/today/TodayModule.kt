@@ -254,6 +254,11 @@ class TodayModule : BioModule {
         val records by readiness.records.collectAsState()
         val todayKey = com.bioos.ui.newui.rememberDayKey()
         var message by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(hr.status) {
+            if (hr.status == com.bioos.core.bus.SensorStatus.ERROR || hr.status == com.bioos.core.bus.SensorStatus.LIVE) {
+                message = null
+            }
+        }
         val gate = com.bioos.ui.permissions.rememberPermissionGate(com.bioos.ui.permissions.Perms.ble(), "Bez zgody na Bluetooth połączenie z paskiem H9 nie jest możliwe.") { message = it }
         val battery = com.bioos.domain.hrv.BatteryReminder.status(com.bioos.sensors.H9Battery.changedAtMs(context), System.currentTimeMillis())
         val ui = com.bioos.domain.hrv.HrvScreenModel.build(state, hr, ReadinessMath.baseline(records, todayKey), records, todayKey, morningHrv.protocolParams, battery.message)
@@ -353,10 +358,15 @@ class TodayModule : BioModule {
                 DayPlan.LIGHT -> "Decyzja dnia: lekki dzień — spacer, mobilność albo strefa 2 do 30 min zamiast pełnego treningu." to com.bioos.ui.newui.BioTone.WARN
                 DayPlan.REST -> "Decyzja dnia: odpoczynek — bez treningu, sen i nawodnienie." to com.bioos.ui.newui.BioTone.DANGER
             }
+            val openWorkouts by dao.observeOpenWorkouts().collectAsState(initial = emptyList())
+            val strengthActive = openWorkouts.any { it.type == com.bioos.data.db.SessionType.STRENGTH }
+            val exWord = com.bioos.domain.format.PolishNumbers.plural(workoutExercises, "ćwiczenie", "ćwiczenia", "ćwiczeń")
+            val setsTxt = workoutSets?.let { "$it ${com.bioos.domain.format.PolishNumbers.plural(it, "seria", "serie", "serii")}" } ?: "— serii"
             val trainingState = com.bioos.ui.newui.NewTrainingState(
-                summary = readyPlan?.let { "${day?.name ?: "Dzień planu"} (dzień ${it.nextDayIndex + 1} z ${it.plan.days.size}) • $workoutExercises ćwiczeń, ${workoutSets ?: "—"} serii" },
+                summary = readyPlan?.let { "${day?.name ?: "Dzień planu"} (dzień ${it.nextDayIndex + 1} z ${it.plan.days.size}) • $workoutExercises $exWord, $setsTxt" },
                 weekNote = week?.let { if (it.isDeload) "Tydzień deload — ${it.reason}" else "Tydzień ${it.weekInBlock} z ${it.accumulationWeeks} bloku" },
-                hint = hintPair.first, hintTone = hintPair.second, loading = planState is PlanState.Loading || (readyPlan != null && sets == null), onOpen = { navigateTo("strength") }
+                hint = hintPair.first, hintTone = hintPair.second, loading = planState is PlanState.Loading || (readyPlan != null && sets == null), onOpen = { navigateTo("strength") },
+                sessionActive = strengthActive
             )
             // karta „Serie” (2h): dzień aktywacji zapisany przy pierwszym pokazaniu; dane z day_status (strumień Room), bieżący dzień nieoceniany
             val appCtx = androidx.compose.ui.platform.LocalContext.current
@@ -476,7 +486,7 @@ class TodayModule : BioModule {
                             else -> {
                                 val day = readyPlan.plan.days.getOrNull(readyPlan.nextDayIndex)
                                 Text(
-                                    "${day?.name ?: "Dzień planu"} (dzień ${readyPlan.nextDayIndex + 1} z ${readyPlan.plan.days.size}) • $workoutExercises ćwiczeń, ${workoutSets ?: "—"} serii",
+                                    "${day?.name ?: "Dzień planu"} (dzień ${readyPlan.nextDayIndex + 1} z ${readyPlan.plan.days.size}) • $workoutExercises ${com.bioos.domain.format.PolishNumbers.plural(workoutExercises, "ćwiczenie", "ćwiczenia", "ćwiczeń")}, ${workoutSets?.let { "$it ${com.bioos.domain.format.PolishNumbers.plural(it, "seria", "serie", "serii")}" } ?: "— serii"}",
                                     style = MaterialTheme.typography.bodyMedium
                                 )
                                 week?.let { Text(if (it.isDeload) "Tydzień deload — ${it.reason}" else "Tydzień ${it.weekInBlock} z ${it.accumulationWeeks} bloku", style = MaterialTheme.typography.bodySmall, color = if (it.isDeload) YELLOW else GRAY) }

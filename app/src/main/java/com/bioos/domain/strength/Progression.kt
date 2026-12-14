@@ -82,7 +82,7 @@ object DoubleProgression {
             val txt = if (w == 0f) "bez dodatkowego ciężaru (masa ciała)" else "${kg(w)} kg"
             return ProgressionDecision(
                 w, mid, range, ProgressionKind.START,
-                "Pierwsze podejście: konserwatywny ciężar startowy ($txt) i $mid powt. Po sesji dobierzemy ciężar z Twojego wyniku.",
+                "Pierwsze podejście: konserwatywny ciężar startowy ($txt) i $mid powt. Po sesji ciężar zostanie dobrany na podstawie wyniku.",
                 0
             )
         }
@@ -110,33 +110,33 @@ object DoubleProgression {
         return when {
             failed -> ProgressionDecision(
                 topWeight, range.min, range, ProgressionKind.HOLD_FAILED,
-                "Ostatnio $lastTxt — poniżej dolnej granicy ${range.min} powt. Zostaję przy ${kg(topWeight)} kg i celuję w ${range.min} powt.$stallNote",
+                "Ostatnio $lastTxt — poniżej dolnej granicy ${range.min} powt. Ciężar bez zmian (${kg(topWeight)} kg), cel: ${range.min} powt.$stallNote",
                 stalled
             )
             reachedTop && maxRpe <= MAX_RPE_FOR_PROGRESS -> {
                 val newW = topWeight + spec.loadStepKg
                 ProgressionDecision(
                     newW, range.min, range, ProgressionKind.ADD_LOAD,
-                    "Wszystkie serie na górnej granicy ${range.max} powt. przy RPE ≤ $MAX_RPE_FOR_PROGRESS (ostatnio $lastTxt) → +${kg(spec.loadStepKg)} kg = ${kg(newW)} kg, wracasz do ${range.min} powt.",
+                    "Wszystkie serie na górnej granicy ${range.max} powt. przy RPE ≤ $MAX_RPE_FOR_PROGRESS (ostatnio $lastTxt) → +${kg(spec.loadStepKg)} kg = ${kg(newW)} kg, powrót do ${range.min} powt.",
                     stalled
                 )
             }
             reachedTop -> ProgressionDecision(
                 topWeight, range.max, range, ProgressionKind.HOLD_HARD,
-                "Górna granica ${range.max} powt. osiągnięta, ale RPE $maxRpe > $MAX_RPE_FOR_PROGRESS — zostaję przy ${kg(topWeight)} kg. Powtórz z zapasem ≥ 2 powt., wtedy dołożymy ciężar.$stallNote",
+                "Górna granica ${range.max} powt. osiągnięta, ale RPE $maxRpe > $MAX_RPE_FOR_PROGRESS — ciężar bez zmian (${kg(topWeight)} kg). Powtórzenie z zapasem ≥ 2 powt. pozwoli zwiększyć obciążenie.$stallNote",
                 stalled
             )
             avgRpe <= MAX_RPE_FOR_PROGRESS -> {
                 val target = (minReps + 1).coerceAtMost(range.max)
                 ProgressionDecision(
                     topWeight, target, range, ProgressionKind.ADD_REPS,
-                    "Ostatnio $lastTxt przy RPE ${fmt1(avgRpe)} → ten sam ciężar ${kg(topWeight)} kg, celuj w $target powt. (do ${range.max}, potem dołożymy ciężar).$stallNote",
+                    "Ostatnio $lastTxt przy RPE ${fmt1(avgRpe)} → ten sam ciężar ${kg(topWeight)} kg, cel: $target powt. (do ${range.max}, potem zwiększenie ciężaru).$stallNote",
                     stalled
                 )
             }
             else -> ProgressionDecision(
                 topWeight, minReps.coerceIn(range.min, range.max), range, ProgressionKind.HOLD,
-                "Ostatnio $lastTxt przy RPE ${fmt1(avgRpe)} (> $MAX_RPE_FOR_PROGRESS) — powtórz ${kg(topWeight)} kg × ${minReps.coerceIn(range.min, range.max)} z większym zapasem, zanim dołożymy powtórzenia.$stallNote",
+                "Ostatnio $lastTxt przy RPE ${fmt1(avgRpe)} (> $MAX_RPE_FOR_PROGRESS) — powtórzenie ${kg(topWeight)} kg × ${minReps.coerceIn(range.min, range.max)} z większym zapasem przed zwiększeniem liczby powtórzeń.$stallNote",
                 stalled
             )
         }

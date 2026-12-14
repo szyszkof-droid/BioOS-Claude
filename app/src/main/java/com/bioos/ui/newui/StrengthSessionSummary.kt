@@ -3,9 +3,12 @@ package com.bioos.ui.newui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -45,6 +48,21 @@ internal fun StrengthSummaryRoute(dao: BioDao, sessionId: Long?, onHistory: () -
             }
             else -> StrengthSessionSummary(session, loaded.second, definitions,
                 onSaveNotes = { previous, notes -> dao.updateStrengthNotes(session.id, previous, notes) == 1 },
+                onUpdateSet = { set, kg, reps, rir ->
+                    val ok = dao.updateStrengthSet(set.id, kg, reps, rir) > 0
+                    if (ok) com.bioos.core.log.BioLog.i("Siła: zaktualizowano serię w historii")
+                    ok
+                },
+                onDeleteSet = { set ->
+                    val ok = dao.deleteStrengthSet(set.id) > 0
+                    if (ok) com.bioos.core.log.BioLog.i("Siła: usunięto serię z historii")
+                    ok
+                },
+                onDeleteSession = {
+                    val ok = dao.deleteStrengthSession(session.id) > 0
+                    if (ok) com.bioos.core.log.BioLog.i("Siła: usunięto sesję treningową")
+                    ok
+                },
                 onHistory = onHistory, onBack = onPlan, returnLabel = returnLabel, onSystemBack = onSystemBack)
         }
     }
@@ -53,7 +71,11 @@ internal fun StrengthSummaryRoute(dao: BioDao, sessionId: Long?, onHistory: () -
 @Composable
 private fun StrengthSessionSummary(
     session: WorkoutSessionEntity, sets: List<StrengthSetEntity>, definitions: List<CustomExerciseDefinition>,
-    onSaveNotes: suspend (String, String) -> Boolean, onHistory: () -> Unit, onBack: (() -> Unit)?, returnLabel: String, onSystemBack: () -> Unit
+    onSaveNotes: suspend (String, String) -> Boolean,
+    onUpdateSet: suspend (StrengthSetEntity, Float, Int, Int) -> Boolean,
+    onDeleteSet: suspend (StrengthSetEntity) -> Boolean,
+    onDeleteSession: suspend () -> Boolean,
+    onHistory: () -> Unit, onBack: (() -> Unit)?, returnLabel: String, onSystemBack: () -> Unit
 ) {
     val pl = remember { Locale.forLanguageTag("pl-PL") }
     val format = remember { NumberFormat.getNumberInstance(pl).apply { maximumFractionDigits = 1 } }
@@ -74,6 +96,8 @@ private fun StrengthSessionSummary(
     val nav = LocalRouteState.current
     var pendingExit by rememberSaveable { mutableStateOf<SummaryExit?>(null) }
     var pendingRoute by rememberSaveable { mutableStateOf<AppRoute?>(null) }
+    var confirmDeleteSession by rememberSaveable { mutableStateOf(false) }
+    var editingSet by remember { mutableStateOf<StrengthSetEntity?>(null) }
     fun leave(exit: SummaryExit) {
         editing = false
         pendingExit = null
@@ -116,6 +140,59 @@ private fun StrengthSessionSummary(
             },
             dismissButton = { TextButton(onClick = ::resumeEditing) { Text("Wróć do edycji") } })
     }
+    editingSet?.let { targetSet ->
+        EditLoggedSetDialog(
+            set = targetSet,
+            onDismiss = { editingSet = null },
+            onSave = { kg, reps, rir ->
+                editingSet = null
+                if (!busy) {
+                    busy = true
+                    scope.launch {
+                        try { onUpdateSet(targetSet, kg, reps, rir) }
+                        catch (_: android.database.SQLException) { error = "! Nie udało się zaktualizować serii." }
+                        finally { busy = false }
+                    }
+                }
+            },
+            onDelete = {
+                editingSet = null
+                if (!busy) {
+                    busy = true
+                    scope.launch {
+                        try { onDeleteSet(targetSet) }
+                        catch (_: android.database.SQLException) { error = "! Nie udało się usunąć serii." }
+                        finally { busy = false }
+                    }
+                }
+            }
+        )
+    }
+    if (confirmDeleteSession) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteSession = false },
+            containerColor = BioTokens.Surface,
+            title = { Text("Usunąć sesję treningową?", color = BioTokens.Text) },
+            text = { Text("Sesja i wszystkie jej serie zostaną trwale usunięte z historii. Tej operacji nie można cofnąć.", color = BioTokens.TextSecondary) },
+            confirmButton = {
+                BioButton("Usuń sesję", {
+                    confirmDeleteSession = false
+                    if (!busy) {
+                        busy = true
+                        scope.launch {
+                            try {
+                                if (onDeleteSession()) onHistory()
+                                else error = "! Nie udało się usunąć sesji."
+                            } catch (_: android.database.SQLException) {
+                                error = "! Nie udało się usunąć sesji."
+                            } finally { busy = false }
+                        }
+                    }
+                }, kind = BioButtonKind.DANGER)
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteSession = false }) { Text("Anuluj") } }
+        )
+    }
     fun saveReview() {
         if (busy) return
         busy = true
@@ -153,7 +230,16 @@ private fun StrengthSessionSummary(
                     BioCard {
                         Text(definitions.firstOrNull { it.ref.key == key }?.name ?: series.first().exerciseName, style = MaterialTheme.typography.titleMedium)
                         series.forEachIndexed { index, set ->
-                            Text("${index + 1}. ${setKg(set.weightKg)} kg × ${set.reps} · RIR ${set.rir}")
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("${index + 1}. ${setKg(set.weightKg)} kg × ${set.reps} · RIR ${set.rir}", Modifier.weight(1f))
+                                IconButton(
+                                    onClick = { editingSet = set },
+                                    enabled = !busy,
+                                    modifier = Modifier.size(40.dp).testTag("summary_edit_set_${set.id}")
+                                ) {
+                                    Icon(Icons.Outlined.Edit, "Edytuj serię ${index + 1}", tint = BioTokens.TextSecondary)
+                                }
+                            }
                         }
                     }
                 }
@@ -186,6 +272,10 @@ private fun StrengthSessionSummary(
                         }, kind = BioButtonKind.GHOST)
                     }
                 }
+            }
+            item {
+                BioButton("Usuń sesję", { confirmDeleteSession = true }, Modifier.fillMaxWidth().testTag("delete_strength_session"),
+                    enabled = !busy, kind = BioButtonKind.OUTLINED)
             }
             if (onBack != null) item { BioButton("Wróć do planu dnia", { requestExit(SummaryExit.PLAN) }, kind = BioButtonKind.GHOST) }
         }

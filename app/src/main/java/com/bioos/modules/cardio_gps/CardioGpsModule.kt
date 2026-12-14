@@ -135,6 +135,8 @@ class CardioGpsModule : BioModule {
         val liveBpm = if (isFresh) hr.bpm else null
         val (karvonenMin, karvonenMax) = HeartRateZones.zone2Karvonen(profile.ageYears, config.restingBpm, profile.effectiveMaxHr(config.hrMaxFormula), profile.sex)
 
+        var mapPanUnlocked by rememberSaveable { mutableStateOf(false) }
+
         val mapView = remember {
             MapView(context).apply {
                 setTileSource(TileSourceFactory.MAPNIK)
@@ -145,11 +147,12 @@ class CardioGpsModule : BioModule {
                 controller.setZoom(16.0)
                 controller.setCenter(GeoPoint(52.2297, 21.0122))
                 setOnTouchListener { v, event ->
-                    v.parent?.requestDisallowInterceptTouchEvent(true)
-                    if (event.action == MotionEvent.ACTION_DOWN || event.action == MotionEvent.ACTION_MOVE) {
+                    val panAllowed = mapPanUnlocked || event.pointerCount >= 2
+                    v.parent?.requestDisallowInterceptTouchEvent(panAllowed)
+                    if (panAllowed && (event.action == MotionEvent.ACTION_DOWN || event.action == MotionEvent.ACTION_MOVE)) {
                         followGps = false
                     }
-                    false
+                    !panAllowed && event.actionMasked == MotionEvent.ACTION_MOVE
                 }
             }
         }
@@ -244,9 +247,16 @@ class CardioGpsModule : BioModule {
                             }
                         }
                         GpsForegroundService.stop(context)
+                        if (!hasEndHr) {
+                            val st = bus.heartRate.value.status
+                            if (st == com.bioos.core.bus.SensorStatus.SCANNING || st == com.bioos.core.bus.SensorStatus.CONNECTING) {
+                                H9Control.stop(context)
+                            }
+                        }
                         val dbPts = dao.getTelemetryForSession(sid).asReversed()
                         val finalDistance = if (dbPts.any { it.latitude != null && it.longitude != null }) computeTotalDistance(dbPts) else totalDistanceMeters
                         dao.finishSession(sid, finishMs, finalDistance)
+                        com.bioos.core.log.BioLog.i("Cardio GPS: zakończono sesję")
                         sessionService.invalidateSession(sid)
                         session = null
                         if (hasEndHr) {
@@ -304,6 +314,7 @@ class CardioGpsModule : BioModule {
                             android.widget.Toast.makeText(context, "Nie uruchomiono GPS: brak zgody na dokładną lokalizację.", android.widget.Toast.LENGTH_LONG).show()
                             return@launch
                         }
+                        com.bioos.core.log.BioLog.i("Cardio GPS: rozpoczęto sesję")
                         session = row.copy(id = id)
                         followGps = true
                         bleGate {
@@ -321,7 +332,9 @@ class CardioGpsModule : BioModule {
                 rows = recentSessions, message = sessionsMessage, embedded = inline,
                 onDelete = { id ->
                     scope.launch {
-                        sessionsMessage = if (sessionService.delete(id)) null else com.bioos.domain.cardio.CardioSessionText.NOT_DELETED
+                        val ok = sessionService.delete(id)
+                        if (ok) com.bioos.core.log.BioLog.i("Cardio GPS: usunięto sesję")
+                        sessionsMessage = if (ok) null else com.bioos.domain.cardio.CardioSessionText.NOT_DELETED
                     }
                 }
             )
@@ -331,6 +344,12 @@ class CardioGpsModule : BioModule {
                 AndroidView(
                     factory = { mapContainer },
                     modifier = Modifier.fillMaxSize()
+                )
+                com.bioos.ui.newui.BioChip(
+                    text = if (mapPanUnlocked) "Przesuwanie mapy: wł." else "Przesuwaj mapę",
+                    onClick = { mapPanUnlocked = !mapPanUnlocked },
+                    tone = if (mapPanUnlocked) com.bioos.ui.newui.BioTone.OK else com.bioos.ui.newui.BioTone.NEUTRAL,
+                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp).testTag("cardio_map_pan_toggle")
                 )
 
                 Column(
@@ -521,6 +540,7 @@ class CardioGpsModule : BioModule {
                                     treadmillLogsRaw = com.bioos.domain.cardio.TreadmillAcsm.encodeLogs(updated)
                                 )
                             )
+                            com.bioos.core.log.BioLog.i("Bieżnia: zapisano sesję")
                         },
                         onConnectFtmsDevice = { address ->
                             bleGate { ftmsScanner.connect(address) }
@@ -533,6 +553,7 @@ class CardioGpsModule : BioModule {
                                         treadmillLogsRaw = com.bioos.domain.cardio.TreadmillAcsm.encodeLogs(updated)
                                     )
                                 )
+                                com.bioos.core.log.BioLog.i("Bieżnia: usunięto sesję")
                             }
                         }
                     )

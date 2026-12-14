@@ -79,6 +79,22 @@ class CustomExerciseLibrary(private val prefs: SharedPreferences) {
             item.startKg?.let { !it.isFinite() || it < 0 } == true ||
             item.startReps?.let { it !in 1..200 } == true) return false
         val updated = if (existing == null) saved.value + item else saved.value.map { if (it == existing) item else it }
+        persist(updated)
+        return true
+    }
+
+    @Synchronized
+    fun delete(key: String): Boolean {
+        if (saved.value.none { it.ref.key == key }) return false
+        val updated = saved.value
+            .filterNot { it.ref.key == key }
+            .map { def -> if (key in def.substitutes) def.copy(substitutes = def.substitutes.filterNot { it == key }) else def }
+        persist(updated)
+        com.bioos.core.log.BioLog.i("Atlas: usunięto własne ćwiczenie")
+        return true
+    }
+
+    private fun persist(updated: List<CustomExerciseDefinition>) {
         val entries = JSONArray()
         updated.forEach { exercise ->
             entries.put(JSONObject().put("name", exercise.name).put("historyName", exercise.historyName).put("equipment", exercise.equipment)
@@ -93,6 +109,5 @@ class CustomExerciseLibrary(private val prefs: SharedPreferences) {
         }
         prefs.edit().putString(storageKey, entries.toString()).apply()
         saved.value = updated
-        return true
     }
 }

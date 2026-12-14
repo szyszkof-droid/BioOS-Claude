@@ -200,3 +200,12 @@ object TreadmillAcsm {
     private fun roundStep(v: Double, step: Double) = (v / step).roundToInt() * step
     private fun n1(v: Double) = String.format(PL, "%.1f", v)
 }
+
+/** Czysta walidacja pól formularza bieżni — puste nachylenie = 0,0%, natomiast niepoprawny tekst (np. „6,,0”) zwraca null zamiast cichego 0,0%. */
+object TreadmillInput {
+    fun parseSpeed(text: String): Double? =
+        text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
+
+    fun parseIncline(text: String): Double? =
+        if (text.isBlank()) 0.0 else text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
+}

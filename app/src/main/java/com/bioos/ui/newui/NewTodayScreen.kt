@@ -52,7 +52,7 @@ class NewMorningState(
 )
 
 /** Stan karty treningu: [summary] = opis dnia planu (null = brak planu), [hint] = podpowiedź decyzji dnia; „Zacznij” to PRZEJŚCIE do zakładki Trening (nie start sesji). */
-class NewTrainingState(val summary: String?, val weekNote: String?, val hint: String?, val hintTone: BioTone, val loading: Boolean, val onOpen: () -> Unit)
+class NewTrainingState(val summary: String?, val weekNote: String?, val hint: String?, val hintTone: BioTone, val loading: Boolean, val onOpen: () -> Unit, val sessionActive: Boolean = false)
 
 /** Karta „Poranek”: waga, sen, suwak gotowości (1–10, „nie wybrano”), decyzja dnia i jeden przycisk „Zapisz poranek”. */
 @Composable
@@ -160,7 +160,7 @@ fun NewTrainingCard(t: NewTrainingState) {
             }
         }
         if (!t.loading && t.summary != null) Text("Decyzja dnia nie zmienia zapisanego planu.", fontSize = BioTokens.Helper, color = BioTokens.TextSecondary, modifier = Modifier.padding(top = 4.dp))
-        BioButton(if (t.loading || t.summary == null) "Otwórz trening" else "Zacznij trening", t.onOpen,
+        BioButton(when { t.sessionActive -> "Kontynuuj trening"; t.loading || t.summary == null -> "Otwórz trening"; else -> "Zacznij trening" }, t.onOpen,
             Modifier.fillMaxWidth().padding(top = 12.dp).testTag("training_start"), height = BioTokens.ActionHeight, icon = Icons.Outlined.PlayArrow)
     }
 }
