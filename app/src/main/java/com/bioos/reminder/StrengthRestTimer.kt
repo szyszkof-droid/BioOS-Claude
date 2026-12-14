@@ -68,7 +68,6 @@ object StrengthRestTimer {
         )
 
     fun notifyDone(context: Context): Boolean {
-        vibrateDone(context)
         return try {
             val nm = context.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(
@@ -78,7 +77,10 @@ object StrengthRestTimer {
                     vibrationPattern = VIBRATION_PATTERN
                 }
             )
-            if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
+            if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+                vibrateDone(context)
+                return false
+            }
             val open = PendingIntent.getActivity(
                 context,
                 NOTIF_ID,

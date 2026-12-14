@@ -6,6 +6,8 @@ import com.bioos.domain.format.PolishNumbers
 import com.bioos.ui.nav.AppRoute
 import com.bioos.ui.nav.NewTab
 import com.bioos.ui.nav.RouteState
+import com.bioos.ui.newui.BioTone
+import com.bioos.ui.newui.NewTrainingState
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -116,5 +118,9 @@ class Phase11TrainingPolishTest {
         assertFalse("Zargon Androida nadal w TodayHeader.kt", "TYPE_STEP_COUNTER" in header)
         val customLib = File("src/main/java/com/bioos/core/config/CustomExerciseLibrary.kt").readText()
         assertTrue("Brak funkcji delete w CustomExerciseLibrary.kt", "fun delete(key: String): Boolean" in customLib)
+        val atlasRoute = File("src/main/java/com/bioos/ui/newui/NewAtlasRoute.kt").readText()
+        assertTrue("Atlas BackHandler powinien zamykac otwarta karte", "BackHandler(enabled = panelOpen, onBack = ::closeCard)" in atlasRoute)
+        val trailingLambdaState = NewTrainingState(null, null, null, BioTone.NEUTRAL, false) {}
+        assertFalse(trailingLambdaState.sessionActive)
     }
 }

@@ -305,6 +305,7 @@ class StrengthModule : BioModule {
         LaunchedEffect(restSecondsElapsed, buzzAfter) {
             if (activeSessionNow != null && !restBuzzed && buzzAfter > 0 && lastLoggedSetTimeMs > 0L && restSecondsElapsed >= buzzAfter) {
                 restBuzzed = true
+                com.bioos.reminder.StrengthRestTimer.cancel(context)
                 view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                 com.bioos.reminder.StrengthRestTimer.vibrateDone(context)
             }
@@ -492,6 +493,8 @@ class StrengthModule : BioModule {
             writeWorkout {
                 if (dao.deleteStrengthSet(last.id) > 0) {
                     com.bioos.core.log.BioLog.i("Siła: cofnięto ostatnią serię")
+                    com.bioos.reminder.StrengthRestTimer.cancel(context)
+                    restForSetMs = 0L; restTarget = 0; restBuzzed = true
                     val remaining = dao.getSetsForSession(sid)
                     if (remaining.isEmpty()) clearRestState()
                     else lastLoggedSetTimeMs = remaining.last().timestampMs
@@ -514,6 +517,8 @@ class StrengthModule : BioModule {
             writeWorkout {
                 if (dao.deleteStrengthSet(set.id) > 0) {
                     com.bioos.core.log.BioLog.i("Siła: usunięto serię")
+                    com.bioos.reminder.StrengthRestTimer.cancel(context)
+                    restForSetMs = 0L; restTarget = 0; restBuzzed = true
                     val remaining = dao.getSetsForSession(sid)
                     if (remaining.isEmpty()) clearRestState()
                     else lastLoggedSetTimeMs = remaining.last().timestampMs

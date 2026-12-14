@@ -100,7 +100,7 @@ fun NewMorningScreen(
                 )
             }
             when {
-                saved && hasUnsavedChanges && onSaveAndClose != null ->
+                hasUnsavedChanges && onSaveAndClose != null ->
                     BioButton("Zapisz i wróć", onSaveAndClose, Modifier.fillMaxWidth().testTag("morning_done"), enabled = !state.saving, height = BioTokens.PrimaryActionHeight)
                 saved ->
                     BioButton("Gotowe", requestExit, Modifier.fillMaxWidth().testTag("morning_done"), height = BioTokens.PrimaryActionHeight)

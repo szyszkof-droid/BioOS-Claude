@@ -52,7 +52,7 @@ class NewMorningState(
 )
 
 /** Stan karty treningu: [summary] = opis dnia planu (null = brak planu), [hint] = podpowiedź decyzji dnia; „Zacznij” to PRZEJŚCIE do zakładki Trening (nie start sesji). */
-class NewTrainingState(val summary: String?, val weekNote: String?, val hint: String?, val hintTone: BioTone, val loading: Boolean, val onOpen: () -> Unit, val sessionActive: Boolean = false)
+class NewTrainingState(val summary: String?, val weekNote: String?, val hint: String?, val hintTone: BioTone, val loading: Boolean, val sessionActive: Boolean = false, val onOpen: () -> Unit)
 
 /** Karta „Poranek”: waga, sen, suwak gotowości (1–10, „nie wybrano”), decyzja dnia i jeden przycisk „Zapisz poranek”. */
 @Composable

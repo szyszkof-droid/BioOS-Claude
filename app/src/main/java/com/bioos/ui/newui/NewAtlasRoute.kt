@@ -111,7 +111,7 @@ fun NewAtlasRoute(configRepo: ConfigRepository, openRequest: MutableStateFlow<Ex
             show(atlasLink(previous, definitions)?.ref ?: ExerciseRef.fromKey(previous))
         }
     }
-    androidx.activity.compose.BackHandler(enabled = panelOpen && (parentKeys.isNotEmpty() || openedFor == null), onBack = ::closeCard)
+    androidx.activity.compose.BackHandler(enabled = panelOpen, onBack = ::closeCard)
     val speechState by voice.polishSpeechState.collectAsState()
     var reading by remember(selected?.key) { mutableStateOf(false) }
     DisposableEffect(selected?.key, panelOpen) { onDispose { voice.stopSpeaking(); reading = false } }
