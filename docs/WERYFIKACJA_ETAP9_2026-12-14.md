@@ -125,3 +125,55 @@ Dotąd w wariancie `gpt` uruchamialiśmy tylko `GptCatalogTest`, dlatego tego ni
 - „Zjedzone” w gramach i edycji ilości we wpisie (sprawdzone wczoraj na `188c45c`).
 - Minutnika przy zablokowanym ekranie, sterowania głosem, trybu kuchennego (mikrofon).
 - Przepisu obcojęzycznego i importu z linku bez danych schema.org (ścieżka z AI).
+
+## Etap 9, poprawka (`7291e01`) **[uruchomione] [vivo]**
+
+**Werdykt: scalone.** `origin/main` przewinięty z `188c45c` na **`7291e01`** (cała gałąź: `35cd969` + `7291e01`). Na vivo czysty APK z `main` („Rewizja kodu: 7291e01”, „Data kompilacji: 2026-12-14 10:55”, zainstalowany 10:57:36).
+
+Zakres poprawki: 3 blokery z tej weryfikacji (`BioTokens.Outline`, `JsonLdRecipe.cleanWpOf`, oczekiwanie „2 łyżki miód” w `RecipeProposalTest`) i 6 uwag drobnych. 9 plików, +20/−14, nowa asercja gęstości „1,03 g/ml” w `Phase9KitchenRecipesPolishTest`.
+
+### Bramka (czysta kopia `7291e01`, po `./gradlew --stop`, `--rerun-tasks`)
+
+| Komenda | Wynik |
+|---|---|
+| `testDebugUnitTest` (całość), przebieg 1 | 2738 / 2719 / **1** / 18. Padł `SquatHistoryTest.squatSetsAppearInOrderUnderTheCorrectTrainingDate` (`ComposeTimeoutException: Condition still not satisfied after 10000 ms`, test UI historii Siły, którego Etap 9 nie dotyka) |
+| `SquatHistoryTest` osobno, 3 razy (`--rerun`) | 2/2, 2/2, 2/2 |
+| `testDebugUnitTest` (całość), przebieg 2 | **2738 / 2720 / 0 / 18** (zgodnie z oczekiwaniem) |
+| w tym | `Phase9KitchenRecipesPolishTest` 10/10, `RecipeProposalTest` 13/13, `RecipeQuantityTest` 8/8, `RecipeLinkTest` 13/13, `ProductPickerControllerTest` 11/11, `LogEditServiceTest` 25/25, `SexTest` 14/14, `SettingsNavigationTest` 9/9 |
+| `testGptUnitTest --tests …GptCatalogTest --tests …Phase9KitchenRecipesPolishTest` | 10 / 10 / 0, ale tylko Phase9. Filtr `com.bioos.domain.products.GptCatalogTest` z polecenia nie istnieje (test jest w `com.bioos.data.products`), a Gradle go pominął bez błędu |
+| `testGptUnitTest --tests "*GptCatalogTest"` | 1 / 1 / 0 |
+| `SettingsNavigationTest` osobno, zaraz po `--stop` | 9 / 9 / 0 |
+| `assembleGpt` | OK (APK 10:17) |
+
+**`SquatHistoryTest` jest niestabilny pod obciążeniem pełnego przebiegu:** jednorazowe przekroczenie 10 s, osobno 3/3, drugi pełny przebieg zielony. Do obserwacji. Jeśli wróci, warto wydłużyć `waitUntil` albo przejść na `mainClock`.
+
+### Telefon (APK `7291e01` z kopii bramki, zainstalowany 10:30:29)
+
+| Punkt | Wynik |
+|---|---|
+| Chip „Zapytaj AI” | ✓ jeden ptaszek („✓ Zapytaj AI”, ikona `BioChip`) |
+| `cel=` w `BioLog` | ✓ tura czatu `cel=czat` (2405/14), odpowiedź końcowa `cel=odpowiedz`, propozycja i import `cel=przepis`, uzupełnianie mikro po „Dodaj do szkicu” `cel=mikro` (3 wywołania) |
+| Gęstość mleka | ✓ „30 ml × założona gęstość: mleko (1,03 g/ml) !” → ≈ 30,9 g |
+| Waga sztuki | ✓ „przybliżone ! — przyjęto: średnia cebula (110 g/szt.) !” (import z linku mojegotowanie.pl) |
+| Przecinki dziesiętne | ✓ karta dania: „… Mleko 2% … 30,9 g, Sól kuchenna 0,5 g”; propozycja AI: „1 łyżka cukier (≈ 12,7 g)”, „1 łyżeczka proszek do pieczenia (≈ 4,6 g)” |
+| Notka „… wpisz gramy” | ✓ „1 szt. filet z kurczaka”: przed wpisaniem „podano sztuki, a nie znam wagi sztuki — wpisz gramy” i „! Do sprawdzenia: wpisz gramaturę”; po wpisaniu 250 obie znikają |
+| Smoke | ✓ import z tekstu (AI) 5,8 s; przepis → „Zrobione” 330 g → danie 601 kcal; „Dodaj do szkicu” z propozycji ze składnikiem **bez ilości** („1 łyżka szczypiorek (brak ilości — uzupełnij)”): pozycja nie znika, trafia do „! DO POTWIERDZENIA (2)” jako „Szczypiorek — brak ilości — Podaj ilość (gramy)” z polem i „Ustaw”; szkic ma 6/6 pozycji |
+
+**Uwagi drobne (nowe, nie blokują):**
+- W jednej propozycji AI linia „250 mleko (kilka pasujących produktów)” jest bez jednostki: model nie podał `unit`.
+- Pytanie „Zaproponuj placuszki … smażone na łyżeczce oleju” (z ilością) dodało składniki do istniejącego szkicu zamiast przygotować propozycję. To zgodne z decyzją 47 (lista z ilościami = tryb szkicu), ale dla użytkownika może być zaskakujące.
+
+### Sprzątanie
+
+- **Usunięte:**
+  - szkic importu z linku;
+  - przepis i danie „Omlet owsiany z bananem”;
+  - 2 rozmowy w Kuchni z 14.12.
+- **6 produktów dopisanych przez test usunięte** (Curry, Pierś z kurczaka bez skóry, Proszek do pieczenia, Ryż biały długoziarnisty, Szczypiorek, Woda); licznik 83 → 77, zgodnie z listą sprzed testów.
+- **Bez zmian względem stanu sprzed testu:** dziennik 14.12 pusty, 1 przepis („Ciapkapusta”), 0 dań, 2 rozmowy użytkownika, tryb diety prosty, brak powiadomień aplikacji.
+- **Nie dało się cofnąć:** mikro uzupełnione przez AI w istniejących produktach (np. masło typowe OFF: „mikro: 12 z szacunku AI !”).
+
+### NIE sprawdzono na telefonie
+
+- APK z czystego `main` sprawdzony tylko co do rewizji (ten sam commit co APK z kontroli).
+- „Zjedzone” w gramach i „Przegląd przed zapisem” na `7291e01` (bez zmian względem `35cd969`, sprawdzone rano).
