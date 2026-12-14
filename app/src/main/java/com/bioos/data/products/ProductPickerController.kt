@@ -262,12 +262,28 @@ class ProductPickerController(
             }
         }
         val sortedOnline = dedupedOnline.sortedBy { com.bioos.domain.products.DataQuality.effectiveQualityNote(it.product) != null }
+        fun hitKey(p: ProductData) = "${p.barcode.orEmpty()}|${p.id}|${p.name.lowercase()}|${p.brand?.lowercase().orEmpty()}"
         if (sortedOnline.isNotEmpty()) {
-            _state.update { if (!it.open || it.query != q) it else it.copy(hits = sortedOnline, busy = false, noResults = false) }
+            _state.update { cur ->
+                if (!cur.open || cur.query != q) cur else {
+                    val seenKeys = cur.hits.map { hitKey(it.product) }.toHashSet()
+                    val seenSigs = cur.hits.map { dedupSignature(it.product) }.toHashSet()
+                    val added = sortedOnline.filter { h -> seenKeys.add(hitKey(h.product)) && seenSigs.add(dedupSignature(h.product)) }
+                    val combined = cur.hits + added
+                    val note = if (added.isEmpty() && cur.hits.isNotEmpty()) "Brak dodatkowych produktów w Open Food Facts dla „$q”." else null
+                    cur.copy(hits = combined, busy = false, noResults = combined.isEmpty(), message = note)
+                }
+            }
         } else if (errMsg != null) {
             _state.update { if (!it.open || it.query != q) it else it.copy(busy = false, message = errMsg) }
         } else {
-            _state.update { if (!it.open || it.query != q) it else it.copy(busy = false, noResults = true, message = "Brak produktów w Open Food Facts dla „$q”.") }
+            _state.update { cur ->
+                if (!cur.open || cur.query != q) cur else cur.copy(
+                    busy = false,
+                    noResults = cur.hits.isEmpty(),
+                    message = if (cur.hits.isNotEmpty()) "Brak dodatkowych produktów w Open Food Facts dla „$q”." else "Brak produktów w Open Food Facts dla „$q”."
+                )
+            }
         }
     }
 

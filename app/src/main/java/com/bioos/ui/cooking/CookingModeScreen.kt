@@ -41,6 +41,7 @@ import com.bioos.domain.cooking.CookingController
 import com.bioos.domain.dishes.RecipeSnapshot
 import com.bioos.reminder.CookingTimers
 import com.bioos.ui.permissions.rememberPermissionGate
+import com.bioos.ui.products.ScannerChrome
 import kotlinx.coroutines.delay
 
 /**
@@ -58,19 +59,40 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var message by remember { mutableStateOf<String?>(null) }
     var showIngredients by remember { mutableStateOf(false) }
-    val scheduledIds = remember { mutableSetOf<Int>() }
+    val allTimerIds = remember { mutableSetOf<Int>() }
+    val stepScroll = rememberScrollState()
 
     BackHandler { onClose() }
-    // ekran nie wygasa w trakcie gotowania
-    DisposableEffect(Unit) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false; scheduledIds.forEach { CookingTimers.cancel(context, it) } } }
+    // pełny ekran + brak wygaszania + sprzątanie wszystkich minutników (także już zakończonych powiadomień) przy wyjściu
+    DisposableEffect(Unit) {
+        view.keepScreenOn = true
+        ScannerChrome.open.value = true
+        onDispose {
+            view.keepScreenOn = false
+            ScannerChrome.open.value = false
+            allTimerIds.forEach { CookingTimers.cancel(context, it) }
+        }
+    }
+    LaunchedEffect(controller.stepIndex) { stepScroll.scrollTo(0) }
     LaunchedEffect(Unit) {
         while (true) {
             delay(1000); now = System.currentTimeMillis()
-            controller.collectFinished().forEach { t -> scheduledIds.remove(t.id); message = "${t.label}: czas minął."; version++ }
+            controller.collectFinished().forEach { t -> message = "${t.label}: czas minął."; version++ }
         }
     }
 
-    fun run(cmd: CookingCommand) { message = controller.handle(cmd).speech; version++ }
+    fun run(cmd: CookingCommand) {
+        val ev = controller.handle(cmd)
+        message = when (cmd) {
+            CookingCommand.Next, CookingCommand.Previous, CookingCommand.Repeat -> null
+            is CookingCommand.ScalePortions -> controller.portions?.let { p ->
+                val w = if (p == 1) "porcję" else if (p % 10 in 2..4 && p % 100 !in 12..14) "porcje" else "porcji"
+                "Przeliczono składniki na $p $w (liczby w treści kroków pozostają z oryginału)."
+            } ?: ev.speech
+            else -> ev.speech
+        }
+        version++
+    }
     val notifGate = rememberPermissionGate(
         if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList(),
         "Bez zgody na powiadomienia minutnik zadzwoni tylko na ekranie aplikacji."
@@ -78,7 +100,12 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
     fun startTimer(minutes: Double) {
         notifGate {
             run(CookingCommand.StartTimer(minutes))
-            controller.timers.lastOrNull()?.let { t -> if (CookingTimers.schedule(context, t.id, t.startedAtMs + t.durationMs)) scheduledIds += t.id else message = "Minutnik działa tylko na ekranie (system nie pozwolił zaplanować alarmu)." }
+            controller.timers.lastOrNull()?.let { t ->
+                allTimerIds += t.id
+                if (!CookingTimers.schedule(context, t.id, t.startedAtMs + t.durationMs)) {
+                    message = "Minutnik działa tylko na ekranie (system nie pozwolił zaplanować alarmu)."
+                }
+            }
         }
     }
     @Suppress("UNUSED_EXPRESSION") version
@@ -104,16 +131,24 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
             }
         } ?: TextButton(onClick = { showIngredients = !showIngredients }, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (showIngredients) "Ukryj składniki" else "Składniki") }
         if (showIngredients) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp)) {
+            Card(Modifier.fillMaxWidth().heightIn(max = 220.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     controller.ingredients().forEach { i -> Text("• ${i.name}: ${"%.1f".format(java.util.Locale.forLanguageTag("pl-PL"), i.grams).removeSuffix(",0")} g", style = MaterialTheme.typography.bodyLarge) }
+                    if (recipe.portions != null && controller.portions != null && controller.portions != recipe.portions) {
+                        Text("Liczby w treści kroku dotyczą oryginalnego przepisu (${recipe.portions} porcji); powyżej przeliczone ilości.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
 
-        // duży tekst kroku
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
-            Text(controller.currentStep ?: "Ten przepis nie ma kroków.", fontSize = 30.sp, lineHeight = 40.sp, fontWeight = FontWeight.Medium)
+        // duży tekst kroku (zawsze od góry, z podpowiedzią przewijania przy długim kroku)
+        Column(Modifier.weight(1f).fillMaxWidth()) {
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(stepScroll), verticalArrangement = Arrangement.Top) {
+                Text(controller.currentStep ?: "Ten przepis nie ma kroków.", fontSize = 28.sp, lineHeight = 38.sp, fontWeight = FontWeight.Medium)
+            }
+            if (stepScroll.canScrollForward) {
+                Text("↓ Przewiń w dół, aby przeczytać cały krok", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            }
         }
 
         message?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary) }
@@ -127,7 +162,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
             val left = t.remainingMs(now) / 1000
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("${t.label}: %d:%02d".format(left / 60, left % 60), style = MaterialTheme.typography.titleMedium)
-                TextButton(onClick = { CookingTimers.cancel(context, t.id); scheduledIds.remove(t.id); run(CookingCommand.CancelTimer(t.id)) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Wyłącz") }
+                TextButton(onClick = { CookingTimers.cancel(context, t.id); allTimerIds.remove(t.id); run(CookingCommand.CancelTimer(t.id)) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Wyłącz") }
             }
         }
 

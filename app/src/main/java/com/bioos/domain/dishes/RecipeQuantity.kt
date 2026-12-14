@@ -86,6 +86,7 @@ data class LineQuantity(
     val pieces: Double? = null,
     val range: Boolean = false,
     val smallAmount: Boolean = false,
+    val smallCount: Double? = null,
     val toTaste: Boolean = false,
     val optional: Boolean = false,
     /** „około / about / approximately” przy ilości. */
@@ -106,7 +107,7 @@ object QuantityParser {
     fun parse(line: String): LineQuantity {
         val q = com.bioos.domain.ingredients.QuantityGrammar.parse(line)
         return LineQuantity(
-            grams = q.grams, ml = q.ml, house = q.house, houseCount = q.houseCount, pieces = q.pieces, range = q.range, smallAmount = q.smallAmount, toTaste = q.toTaste,
+            grams = q.grams, ml = q.ml, house = q.house, houseCount = q.houseCount, pieces = q.pieces, range = q.range, smallAmount = q.smallAmount, smallCount = q.smallCount, toTaste = q.toTaste,
             optional = q.optional, approx = q.approx, pieceUnit = q.pieceUnit, numbers = q.numbers
         )
     }
@@ -116,13 +117,15 @@ object QuantityParser {
 data class ResolvedAmount(val grams: Double, val note: String, val warn: Boolean)
 
 object QuantityResolver {
-    private fun fmt(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(java.util.Locale.US, v)
+    private fun fmt(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(java.util.Locale.US, v).replace('.', ',')
 
     fun grams(q: LineQuantity, p: ProductData, ingredientText: String = ""): ResolvedAmount? {
         q.grams?.let { g -> return ResolvedAmount(g, if (q.range) "zakres w tekście — przyjęto środek" else "z tekstu", q.range) }
         if (q.smallAmount) {
-            val g = if (q.toTaste) RecipeQtyParams.TO_TASTE_G else RecipeQtyParams.PINCH_G
-            return ResolvedAmount(g, "„${if (q.toTaste) "do smaku" else "szczypta"}” = przybliżone: umowna mała ilość ${fmt(g)} g !", true)
+            val count = if (q.toTaste) 1.0 else (q.smallCount ?: 1.0).coerceAtLeast(0.5)
+            val g = if (q.toTaste) RecipeQtyParams.TO_TASTE_G else RecipeQtyParams.PINCH_G * count
+            val lbl = if (q.toTaste) "do smaku" else if (count == 1.0) "szczypta" else "${fmt(count)} szczypty"
+            return ResolvedAmount(g, "„$lbl” = przybliżone: umowna mała ilość ${fmt(g)} g !", true)
         }
         q.ml?.let { ml -> return fromMl(ml, p, q.range, "${fmt(ml)} ml") }
         val h = q.house ?: return null
@@ -164,5 +167,40 @@ object QuantityResolver {
     private fun fromMl(ml: Double, p: ProductData, range: Boolean, what: String): ResolvedAmount? {
         val d = p.densityGPerMl ?: return null
         return ResolvedAmount(ml * d, "$what × gęstość z danych produktu" + if (range) ", zakres — przyjęto środek" else "", range)
+    }
+
+    /**
+     * Przeliczenie z jawnym awaryjnym założeniem („!”) dla znanych płynów (mleko, woda, olej, bulion…) i smarowideł na łyżki,
+     * gdy produkt z OFF/bazy nie ma gęstości ani miar USDA. Produkty sypkie bez gęstości (mąka, szpinak) nadal zwracają null.
+     */
+    fun gramsWithAssumed(q: LineQuantity, p: ProductData, ingredientText: String = ""): ResolvedAmount? {
+        grams(q, p, ingredientText)?.let { return it }
+        val ml: Double? = when {
+            q.ml != null -> q.ml
+            q.house != null -> {
+                val n = q.houseCount ?: 1.0
+                val each = when (q.house) {
+                    HouseUnit.GLASS -> RecipeQtyParams.ML_GLASS
+                    HouseUnit.TBSP -> RecipeQtyParams.ML_TBSP
+                    HouseUnit.TSP -> RecipeQtyParams.ML_TSP
+                    HouseUnit.CUP -> UnitConv.CUP_ML
+                }
+                each * n
+            }
+            else -> null
+        }
+        if (ml != null) {
+            com.bioos.domain.kitchen.LiquidDensity.of(p.displayName, p.name, ingredientText)?.let { hit ->
+                return ResolvedAmount(ml * hit.gPerMl, "${fmt(ml)} ml × założona gęstość: ${hit.what} (${fmt(hit.gPerMl)} g/ml) !", true)
+            }
+        }
+        val h = q.house
+        if (h == HouseUnit.TBSP || h == HouseUnit.TSP) {
+            val n = q.houseCount ?: 1.0
+            com.bioos.domain.kitchen.AssumedCulinaryMeasures.spoonWeight(h, p.displayName, p.name, ingredientText)?.let { hit ->
+                return ResolvedAmount(n * hit.grams, "założono ${hit.what} (${fmt(hit.grams)} g/${if (h == HouseUnit.TBSP) "łyżka" else "łyżeczka"}) !", true)
+            }
+        }
+        return null
     }
 }

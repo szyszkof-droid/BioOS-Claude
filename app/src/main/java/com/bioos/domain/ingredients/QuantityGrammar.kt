@@ -24,6 +24,7 @@ data class ParsedQuantity(
     val range: Boolean = false,
     val approx: Boolean = false,
     val smallAmount: Boolean = false,
+    val smallCount: Double? = null,
     val toTaste: Boolean = false,
     val optional: Boolean = false,
     /** Wszystkie liczby z linii (do kontroli pokrycia: liczba od modelu bez odpowiednika tu jest ignorowana). */
@@ -287,7 +288,7 @@ object QuantityGrammar {
         }
         // (e) szczypta / do smaku — tylko gdy nie ma żadnej innej ilości
         val small = ms.firstOrNull { it.unit?.kind == Kind.SMALL }
-        if (small != null || taste) return ParsedQuantity(smallAmount = true, toTaste = taste && small == null, optional = optional, approx = approx, numbers = numbers)
+        if (small != null || taste) return ParsedQuantity(smallAmount = true, smallCount = small?.let(::mid), toTaste = taste && small == null, optional = optional, approx = approx, numbers = numbers)
         // (f) sztuki: pojemniki, sztuki z jednostką (ząbek, plaster…), liczba bez jednostki na początku linii
         (ms.firstOrNull { it.unit?.kind == Kind.CONTAINER } ?: ms.firstOrNull { it.unit?.kind == Kind.PIECE } ?: ms.firstOrNull { it.unit == null })?.let {
             return ParsedQuantity(pieces = mid(it), pieceUnit = it.unit?.piece ?: PieceUnit.PIECE, range = it.hi != null, approx = approx, optional = optional, numbers = numbers)

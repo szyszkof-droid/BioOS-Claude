@@ -21,6 +21,14 @@ object LiquidDensity {
             has(" sok ", " soku ", " soki ", "juice") -> Hit(1.05, "sok")
             has("oliw", "olej", " oil", "oil,") -> Hit(0.92, "olej")
             has("miod", "honey") -> Hit(1.4, "miód")
+            has("syrop", "syrup") -> Hit(1.33, "syrop")
+            has("sos sojow", "soy sauce") -> Hit(1.15, "sos sojowy")
+            has("jogurt", "yogurt") -> Hit(1.04, "jogurt")
+            has("kefir", "maslank", "buttermilk") -> Hit(1.03, "kefir/maślanka")
+            has("smietan", "cream") && !has("ice cream", "lody", "lodow") -> Hit(1.01, "śmietana")
+            has("ocet", "vinegar") -> Hit(1.01, "ocet")
+            has("bulion", "rosol", "wywar", "broth", "stock") -> Hit(1.0, "bulion")
+            has("wino", "wine", "piwo", "beer") -> Hit(1.0, "napój")
             has(" woda ", " wody ", " woda,", " wode ", " woda.", " water ", "water,") && !has("coconut", "kokos") -> Hit(1.0, "woda")
             else -> null
         }
@@ -55,6 +63,22 @@ object AssumedCulinaryMeasures {
                 WeightHit(150.0, "średnie jabłko")
             hasAny(t, "bulka", "bulk", "kajzerk", "grahamk", "bagietk") && !hasAny(t, "tarta", "tartej") ->
                 WeightHit(60.0, "bułka")
+            hasAny(t, "cebul", "onion") && !hasAny(t, "szczypior", "prosz", "granul", "praz", "zup", "sos", "chips") ->
+                WeightHit(110.0, "średnia cebula")
+            hasAny(t, "marchew", "carrot") && !hasAny(t, "sok", "zup", "ciast", "przecier", "mus") ->
+                WeightHit(61.0, "średnia marchew")
+            hasAny(t, "papryk", "bell pepper", "peppers, sweet") && !hasAny(t, "mielon", "slodk", "ostr", "wedzon", "przypraw", "prosz", "sos", "past", "chili") ->
+                WeightHit(119.0, "średnia papryka")
+            hasAny(t, "ziemniak", "potato") && !hasAny(t, "chips", "frytk", "skrob", "maka", "puree", "plack", "susz") ->
+                WeightHit(170.0, "średni ziemniak")
+            hasAny(t, "gruszk", "pear") && !hasAny(t, "sok", "susz", "kompot", "dżem", "dzem") ->
+                WeightHit(178.0, "średnia gruszka")
+            hasAny(t, "pomarancz", "orange") && !hasAny(t, "sok", "skork", "olejek", "aromat", "dżem", "dzem") ->
+                WeightHit(131.0, "średnia pomarańcza")
+            hasAny(t, "cytryn", "lemon") && !hasAny(t, "sok", "kwas", "skork", "aromat", "herbat") ->
+                WeightHit(84.0, "średnia cytryna")
+            hasAny(t, "awokad", "avocado") && !hasAny(t, "olej", "oil", "past", "guacamole") ->
+                WeightHit(150.0, "średnie awokado")
             else -> null
         }
     }

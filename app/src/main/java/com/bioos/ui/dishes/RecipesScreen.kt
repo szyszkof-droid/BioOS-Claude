@@ -220,8 +220,8 @@ private fun RecipeCardView(
                             c.yieldText?.let { add(it) }
                             c.prepMinutes?.let { add("$it min") }
                             c.tempC?.let { add("$it °C") }
-                            add("${c.ingredients.size} składników")
-                            add("${c.steps.size} kroków")
+                            add(com.bioos.domain.format.PolishNumbers.ingredients(c.ingredients.size))
+                            add(com.bioos.domain.format.PolishNumbers.steps(c.steps.size))
                         }.joinToString(" • "),
                         style = MaterialTheme.typography.bodySmall
                     )

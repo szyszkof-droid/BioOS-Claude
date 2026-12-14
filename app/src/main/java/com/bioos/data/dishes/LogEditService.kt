@@ -155,7 +155,7 @@ class LogEditService(private val dishes: DishStore, private val dishService: Dis
         val refs = IngredientsJson.decode(dishes.getLog(logId)?.ingredientsJson) ?: return LogEditResult.Rejected("Ten wpis nie ma zapisanych składników.")
         if (index !in refs.indices) return LogEditResult.Rejected("Nie ma takiego składnika.")
         val old = refs[index]
-        return save(logId, refs.toMutableList().also { it[index] = it[index].copy(productId = product.id, name = product.name) }).also { r ->
+        return save(logId, refs.toMutableList().also { it[index] = it[index].copy(productId = product.id, name = product.displayName) }).also { r ->
             if (r is LogEditResult.Ok && old.productId != product.id) com.bioos.domain.quality.CorrectionRecorder.correction(com.bioos.domain.quality.CorrectionContext.JOURNAL, old.name, com.bioos.domain.quality.OriginalStatus.SURE, old.productId, null,
                 com.bioos.domain.quality.ChosenKind.PRODUCT, product.id, product.source, com.bioos.domain.ingredients.ProductRefs.of(product), product.name, originalName = old.name)
         }

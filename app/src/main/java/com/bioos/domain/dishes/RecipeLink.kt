@@ -184,8 +184,8 @@ object JsonLdRecipe {
         val name = str(o.opt("name"))?.take(80) ?: return null
         val ing = ArrayList<String>()
         when (val v = o.opt("recipeIngredient") ?: o.opt("ingredients")) {
-            is JSONArray -> for (i in 0 until v.length()) str(v.opt(i))?.let { ing += it.replace(Regex("\\s+"), " ") }
-            is String -> v.lines().map { HtmlText.plain(it) }.filter { it.isNotBlank() }.forEach { ing += it }
+            is JSONArray -> for (i in 0 until v.length()) str(v.opt(i))?.let { ing += cleanWpOf(it.replace(Regex("\\s+"), " ")) }
+            is String -> v.lines().map { cleanWpOf(HtmlText.plain(it)) }.filter { it.isNotBlank() }.forEach { ing += it }
         }
         if (ing.isEmpty()) return null
         val steps = ArrayList<String>(); instructions(o.opt("recipeInstructions"), steps)
@@ -193,6 +193,12 @@ object JsonLdRecipe {
         val minutes = total ?: if (prep != null || cook != null) (prep ?: 0) + (cook ?: 0) else null
         return StructuredRecipe(name, ing.take(80), steps.take(RecipeMetaCodec.MAX_STEPS), YieldParser.portions(str(o.opt("recipeYield"))), minutes?.takeIf { it in 1..1440 })
     }
+
+    /** Wtyczki WordPress na polskich blogach (WP Recipe Maker) wstawiają „of” po jednostce („200 g of ryż”, „2 szczypty of sól”, „1 szt. of cebula”). */
+    private val WP_PL_OF = Regex(
+        """(?i)(?<=\b(?:g|kg|dag|dkg|ml|l|szt\.?|sztuk[ai]?|łyżk[ai]|lyzk[ai]|łyżek|lyzek|łyżeczk[ai]|lyzeczk[ai]|łyżeczek|lyzeczek|szklank[ai]|szklanek|szczypt[ay]?|opakowani[ea]|puszk[ai]|puszek|ząbk[ai]|zabk[ai]|ząbek|zabek|plastr[y]?|plasterk[i]?|garść|garsci|garści|pęczek|peczek|pęczki|peczki|kostk[ai])\s)of\s+"""
+    )
+    internal fun cleanWpOf(line: String): String = WP_PL_OF.replace(line, "")
 }
 
 /** Awaryjnie, gdy strona nie ma JSON-LD: główny tekst strony (artykuł/main/body) bez skryptów, menu i stopek. */
@@ -227,8 +233,8 @@ object PageText {
 
 /** Nazwa składnika z linii przepisu („1 1/2 cups all-purpose flour, sifted” → „all-purpose flour”) — do dopasowania do bazy; ilość czyta [QuantityParser] z całej linii. */
 object IngredientLine {
-    internal val UNITS = setOf("g", "kg", "dag", "dkg", "ml", "l", "szklanka", "szklanki", "szklanek", "lyzka", "lyzki", "lyzek", "lyzeczka", "lyzeczki", "lyzeczek", "szczypta", "szczypte", "pol", "opakowanie",
-        "garsc", "garsci", "plaster", "plasterki", "zabek", "zabki", "cup", "cups", "tbsp", "tbs", "tablespoon", "tablespoons", "tsp", "teaspoon", "teaspoons", "oz", "ounce", "ounces", "lb", "lbs", "pound", "pounds",
+    internal val UNITS = setOf("g", "kg", "dag", "dkg", "ml", "l", "szklanka", "szklanki", "szklanek", "lyzka", "lyzki", "lyzek", "lyzeczka", "lyzeczki", "lyzeczek", "szczypta", "szczypte", "szczypty", "szczypt", "szczyptach", "pol", "opakowanie",
+        "garsc", "garsci", "plaster", "plastry", "plastrow", "plasterki", "zabek", "zabki", "zabkow", "cup", "cups", "tbsp", "tbs", "tablespoon", "tablespoons", "tsp", "teaspoon", "teaspoons", "oz", "ounce", "ounces", "lb", "lbs", "pound", "pounds",
         "stick", "sticks", "can", "cans", "pinch", "dash", "large", "medium", "small", "of", "a", "an", "about", "ok", "okolo", "optional", "optionally", "opcjonalnie", "fl", "duze", "duzy", "duza", "srednie", "sredni", "mala", "male", "maly", "pkg", "package", "packages", "to", "do", "or", "lub",
         // polskie jednostki i opakowania z ustrukturyzowanych źródeł („800 Gramy Mięso Mielone”, „1 Sztuka Marchewka”, „2 Łodygi Seler naciowy”); „liść/liście” zostają — to część nazwy („liść laurowy”)
         "gram", "gramy", "gramow", "sztuka", "sztuki", "sztuk", "szt", "kubek", "kubki", "kubkow", "lodyga", "lodygi", "lodyg", "ziarenko", "ziarenka", "ziarno", "ziarna", "ziaren", "troche", "odrobina", "odrobine",

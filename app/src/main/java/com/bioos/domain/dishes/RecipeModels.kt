@@ -90,7 +90,7 @@ data class RecipeCard(
     val hasIngredients: Boolean get() = ingredients.isNotEmpty()
     val yieldText: String? get() = when {
         pieces != null -> "$pieces szt."
-        portions != null -> "$portions ${if (portions == 1) "porcja" else "porcje"}"
+        portions != null -> com.bioos.domain.format.PolishNumbers.portions(portions)
         else -> null
     }
 }

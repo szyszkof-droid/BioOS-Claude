@@ -145,7 +145,7 @@ class DishService(
         if (!p.portionBased) return LogMealResult.Rejected("„${p.displayName}” jest liczony w gramach — dodaj go przez dania albo Kuchnię.")
         if (!count.isFinite() || count <= 0.0) return LogMealResult.Rejected("Liczba porcji musi być większa od 0.")
         if (count > MAX_PRODUCT_PORTIONS) return LogMealResult.Rejected("Za dużo porcji naraz (max ${MAX_PRODUCT_PORTIONS.toInt()}) — sprawdź liczbę.")
-        val spec = DishSpec(p.displayName, listOf(IngredientRef(p.id, p.name, UNITS_PER_PORTION * count)))
+        val spec = DishSpec(p.displayName, listOf(IngredientRef(p.id, p.displayName, UNITS_PER_PORTION * count)))
         return when (val calc = DishCalc.compute(draftOf(spec))) {
             is DishCalculation.Invalid -> LogMealResult.Rejected(calc.messages.joinToString(" "))
             is DishCalculation.Unknown -> LogMealResult.Rejected("Nie znam wartości produktu „${p.displayName}”.")
@@ -182,7 +182,7 @@ class DishService(
 
     private suspend fun singleProduct(productId: Long, grams: Double): Pair<ProductData, DishSpec>? {
         val p = products.get(productId) ?: return null
-        return p to DishSpec(p.displayName, listOf(IngredientRef(p.id, p.name, grams)))
+        return p to DishSpec(p.displayName, listOf(IngredientRef(p.id, p.displayName, grams)))
     }
 
     /** Podgląd kcal/B/T/W dla [grams] produktu [productId] (dla produktu porcjowego: 100 jednostek = 1 porcja, jak [logProductPortions]); null = nie da się policzyć. */

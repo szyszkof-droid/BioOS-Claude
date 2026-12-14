@@ -21,4 +21,18 @@ object PolishNumbers {
 
     /** Zamienia kropkę dziesiętną na przecinek w gotowym tekście („Zn:0.6mg” → „Zn:0,6mg”). Daty „14.11.2026” i numery typu „1.2.3” zostają bez zmian (kropka sąsiaduje z kolejną kropką). */
     fun commaDecimals(text: String): String = DOT_DECIMAL.replace(text) { "${it.groupValues[1]},${it.groupValues[2]}" }
+
+    /** Odmiana liczebnika po polsku: 1 → [one], 2..4 (bez 12..14) → [few], pozostałe → [many]. */
+    fun plural(n: Int, one: String, few: String, many: String): String {
+        val a = kotlin.math.abs(n)
+        return when {
+            a == 1 -> one
+            a % 10 in 2..4 && a % 100 !in 12..14 -> few
+            else -> many
+        }
+    }
+
+    fun portions(n: Int): String = "$n ${plural(n, "porcja", "porcje", "porcji")}"
+    fun steps(n: Int): String = "$n ${plural(n, "krok", "kroki", "kroków")}"
+    fun ingredients(n: Int): String = "$n ${plural(n, "składnik", "składniki", "składników")}"
 }

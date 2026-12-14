@@ -18,9 +18,30 @@ data class ProposalIngredient(val name: String, val amount: Double?, val unit: S
     }
     fun display(): String = when {
         amount == null -> "$name (do smaku)"
-        else -> "${fmt(amount)}${unit?.takeIf { it.isNotBlank() }?.let { " $it" } ?: ""} $name"
+        else -> "${fmt(amount)}${unit?.takeIf { it.isNotBlank() }?.let { " ${inflectUnit(amount, it)}" } ?: ""} $name"
     }
-    companion object { fun fmt(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else String.format(Locale.US, "%.1f", v).replace('.', ',') }
+    companion object {
+        fun fmt(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else String.format(Locale.US, "%.1f", v).replace('.', ',')
+        fun inflectUnit(amount: Double, raw: String): String {
+            val u = raw.trim().lowercase(Locale.ROOT)
+            val isInt = amount == Math.floor(amount)
+            val n = amount.toInt()
+            fun pick(one: String, few: String, many: String, frac: String = few) = when {
+                !isInt -> frac
+                n == 1 -> one
+                n % 10 in 2..4 && n % 100 !in 12..14 -> few
+                else -> many
+            }
+            return when (u) {
+                "łyżka", "łyżki", "łyżek", "lyzka", "lyzki", "lyzek" -> pick("łyżka", "łyżki", "łyżek")
+                "łyżeczka", "łyżeczki", "łyżeczek", "lyzeczka", "lyzeczki", "lyzeczek" -> pick("łyżeczka", "łyżeczki", "łyżeczek")
+                "szklanka", "szklanki", "szklanek" -> pick("szklanka", "szklanki", "szklanek")
+                "szczypta", "szczypty", "szczypt" -> pick("szczypta", "szczypty", "szczypt")
+                "sztuka", "sztuki", "sztuk" -> pick("sztuka", "sztuki", "sztuk")
+                else -> raw.trim()
+            }
+        }
+    }
 }
 
 /** Propozycja przepisu od modelu (po walidacji schematu): to PROPOZYCJA AI — liczby odżywcze liczy dopiero kod z bazy. */

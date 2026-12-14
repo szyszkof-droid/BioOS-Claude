@@ -224,7 +224,7 @@ class TodayModule : BioModule {
         val restingMedian = ReadinessMath.restingBaseline(records, todayKey)
         val decision = DayDecider.decide(DayInputs(todayRecord?.rmssdMs, baseline?.meanMs, todayRecord?.sleepHours, todayRecord?.readiness))
 
-        LaunchedEffect(profile) { calorieTargets.refresh() }
+        LaunchedEffect(todayKey, profile) { calorieTargets.refresh() }
         LaunchedEffect(Unit) { readiness.refresh(); training.refreshBlock() }
 
         // pola wpisu snu i gotowości (podpowiedź z dzisiejszego zapisu)

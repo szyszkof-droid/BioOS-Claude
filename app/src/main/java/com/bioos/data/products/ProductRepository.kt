@@ -150,7 +150,10 @@ class ProductRepository(
         val polishName = com.bioos.domain.products.PolishProductDisplay.resolvePolishName(found) ?: found.name
         store.findByNameSource(polishName, found.source)?.let { return AdoptResult.Existing(it) }
         if (polishName != found.name) {
-            store.findByNameSource(found.name, found.source)?.let { return AdoptResult.Existing(it) }
+            store.findByNameSource(found.name, found.source)?.let { existing ->
+                val renamed = if (store.rename(existing.id, polishName, clock())) existing.copy(name = polishName) else existing
+                return AdoptResult.Existing(renamed)
+            }
         }
         val mergedAliases = if (polishName != found.name) {
             (found.aliases + found.name).filter { !it.equals(polishName, ignoreCase = true) }.distinct()

@@ -239,10 +239,19 @@ class ProviderKitchenLlm(private val bridge: AiBridge, private val config: Confi
         AiConfigCheck.problem(
             hasPrimaryKey = primaryKey.isNotBlank(), hasBackupKey = backupKey.isNotBlank(), modelName = model, providerName = provider.displayName
         )?.let { return Result.failure(AiConfigException(it)) }
+        val purpose = when {
+            task == LlmTask.RECIPE -> "przepis"
+            system.contains("STRESZCZENIE_ROZMOWY") -> "streszczenie"
+            system.contains("ODPOWIEDZ_KONCOWA") -> "odpowiedz"
+            system.contains("mikroelement", ignoreCase = true) || prompt.contains("mikroelement", ignoreCase = true) -> "mikro"
+            system.contains("intencj", ignoreCase = true) || system.contains("klasyfik", ignoreCase = true) -> "intencja"
+            else -> "czat"
+        }
         val options = if (task == LlmTask.RECIPE) com.bioos.core.ai.TextOptions(
             temperature = RECIPE_TEMPERATURE, jsonSchema = jsonSchema,
-            maxOutputTokens = if (large) RECIPE_MAX_TOKENS_LARGE else RECIPE_MAX_TOKENS, thinkingBudget = if (large) 0 else null
-        ) else null
+            maxOutputTokens = if (large) RECIPE_MAX_TOKENS_LARGE else RECIPE_MAX_TOKENS, thinkingBudget = if (large) 0 else null,
+            purpose = purpose
+        ) else com.bioos.core.ai.TextOptions(purpose = purpose)
         if (task == LlmTask.RECIPE) BioLog.i("AI/przepis start: dostawca=${provider.name} model=$model duzy_limit=$large wejscie_znakow=${system.length + prompt.length}")
         val job = scope.async {
             bridge.completeBlocking(provider, model, primaryKey, backupKey, system, prompt, forceJson = !(system.contains("STRESZCZENIE_ROZMOWY") || system.contains("ODPOWIEDZ_KONCOWA")), options = options)

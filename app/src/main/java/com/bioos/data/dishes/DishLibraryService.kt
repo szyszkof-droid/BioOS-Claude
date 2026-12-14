@@ -149,7 +149,7 @@ data class MatchedLine(
 ) {
     /** Linia gotowa do zapisu: ma produkt z bazy i gramy. */
     val ready: Boolean get() = product != null && grams != null && grams > 0.0 && status != LineStatus.EXCLUDED
-    fun ref(): IngredientRef? = if (ready) IngredientRef(product!!.id, product.name, grams!!) else null
+    fun ref(): IngredientRef? = if (ready) IngredientRef(product!!.id, product.displayName, grams!!) else null
 }
 
 /** Szkic importu do poprawki przez użytkownika; nic nie jest zapisane. */

@@ -159,7 +159,7 @@ fun LogIngredientsDialog(
                         onPicked = { p ->
                             val i = pickIndex
                             if (i in refs.indices) {
-                                refs = refs.toMutableList().also { it[i] = it[i].copy(productId = p.id, name = p.name) }
+                                refs = refs.toMutableList().also { it[i] = it[i].copy(productId = p.id, name = p.displayName) }
                                 known = known.toMutableList().also { it[i] = true }
                             }
                             closePick()
@@ -227,7 +227,7 @@ fun LogIngredientsDialog(
                                     if (com.bioos.domain.nutrition.LogAdd.needsExtraConfirmation(p)) confirmAdd = p
                                     else draft = com.bioos.domain.nutrition.NewIngredientDraft(p, draft?.text.orEmpty())
                                 } else if (i in refs.indices) {
-                                    refs = refs.toMutableList().also { it[i] = it[i].copy(productId = p.id, name = p.name) }
+                                    refs = refs.toMutableList().also { it[i] = it[i].copy(productId = p.id, name = p.displayName) }
                                     known = known.toMutableList().also { it[i] = true }
                                 }
                                 closePick()

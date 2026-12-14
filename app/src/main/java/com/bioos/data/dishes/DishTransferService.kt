@@ -40,7 +40,7 @@ class DishTransferService(private val library: DishLibraryStore, private val ser
             val refs = d.ingredients.map { i ->
                 val p = i.barcode?.let { c -> prods.firstOrNull { it.barcode == c } }
                     ?: prods.firstOrNull { MicroFillService.cacheKey(it) == PolishText.fold(i.name + "|" + i.brand.orEmpty()).replace(Regex("\\s+"), " ").trim() }
-                p?.let { IngredientRef(it.id, it.name, i.grams) }
+                p?.let { IngredientRef(it.id, it.displayName, i.grams) }
             }
             if (refs.any { it == null }) { skipped++; continue }
             when (val r = service.saveDish(DishSpec(d.name, refs.filterNotNull(), d.cookedWeightG, d.portions, d.meta))) {

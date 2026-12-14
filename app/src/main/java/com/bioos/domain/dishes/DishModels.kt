@@ -14,6 +14,21 @@ enum class MealType(val id: String, val label: String) {
 
     companion object {
         fun fromId(id: String?): MealType? = entries.firstOrNull { it.id == id }
+
+        /** Domyślny typ posiłku: najpierw z tagów dania/przepisu, potem z pory dnia. */
+        fun defaultFor(hour: Int = java.time.LocalTime.now().hour, tags: List<String> = emptyList()): MealType {
+            val joined = tags.joinToString(" ") { com.bioos.domain.products.PolishText.fold(it) }
+            return when {
+                joined.contains("drugie sniadani") -> SECOND_BREAKFAST
+                joined.contains("sniadani") -> BREAKFAST
+                joined.contains("obiad") -> LUNCH
+                joined.contains("kolacj") -> DINNER
+                joined.contains("przekask") || joined.contains("deser") -> SNACK
+                hour in 5..10 -> BREAKFAST
+                hour in 11..16 -> LUNCH
+                else -> DINNER
+            }
+        }
     }
 }
 

@@ -125,7 +125,7 @@ class NutritionModule : BioModule {
         val weights by profileRepo.weights.collectAsState()
         val calorieDecision by calorieTargets.decision.collectAsState()
         // Cel kcal jest oceniany w JEDNYM miejscu (CalorieTargetService); tu tylko wyzwalamy odświeżenie po zmianie danych.
-        LaunchedEffect(profile, weights, allHistoryLogs, config.calorieAdjustmentKcal) { calorieTargets.refresh() }
+        LaunchedEffect(todayKey, profile, weights, allHistoryLogs, config.calorieAdjustmentKcal) { calorieTargets.refresh() }
         var weightInput by remember { mutableStateOf("") }
         var weightStatus by remember { mutableStateOf<String?>(null) }
 

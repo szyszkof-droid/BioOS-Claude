@@ -73,7 +73,7 @@ class AiProviders(private val backupGroqModel: () -> String = { "" }) {
                 BioLog.i("AI/${provider.name.lowercase()} model=$model: HTTP 400 przy opcjach #${i + 1} (schemat=${v.jsonSchema != null}, myslenie=${v.thinkingBudget}) — probuje prostszych")
             }
         }
-        return callProviderTextOnce(provider, model, apiKey, instructions, prompt, forceJson, null)
+        return callProviderTextOnce(provider, model, apiKey, instructions, prompt, forceJson, options?.purpose?.let { TextOptions(purpose = it) })
     }
 
     private fun callProviderTextOnce(provider: AiProvider, model: String, apiKey: String, instructions: String, prompt: String, forceJson: Boolean, o: TextOptions?): Result<String> = when (provider) {
@@ -127,8 +127,8 @@ class AiProviders(private val backupGroqModel: () -> String = { "" }) {
         return executePost("https://api.groq.com/openai/v1/chat/completions", "Authorization", "Bearer $apiKey", payload).mapCatching { body ->
             val text = AiParsers.extractChatCompletionText(body)
             val finish = AiParsers.chatFinishReason(body)
-            BioLog.i("AI/groq model=$m finish=$finish dlugosc=${text.length} limit=${o?.maxOutputTokens} temp=${o?.temperature ?: 0.1} schemat=${o?.jsonSchema != null}")
-            if (o != null && finish == "length") throw AiTruncatedException(text, "length")
+            BioLog.i("AI/groq cel=${o?.purpose ?: "ogolne"} model=$m finish=$finish dlugosc=${text.length} limit=${o?.maxOutputTokens} temp=${o?.temperature ?: 0.1} schemat=${o?.jsonSchema != null}")
+            if (o != null && !o.isEmpty && finish == "length") throw AiTruncatedException(text, "length")
             text
         }
     }
@@ -157,7 +157,7 @@ class AiProviders(private val backupGroqModel: () -> String = { "" }) {
         val payload = JSONObject().apply {
             put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", instructions))))
             put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
-            if (forceJson || o != null) {
+            if (forceJson || (o != null && !o.isEmpty)) {
                 val g = JSONObject()
                 if (forceJson) g.put("responseMimeType", "application/json")
                 o?.temperature?.let { g.put("temperature", it) }
@@ -169,9 +169,9 @@ class AiProviders(private val backupGroqModel: () -> String = { "" }) {
         }
         return executePost("https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent", "x-goog-api-key", apiKey, payload).mapCatching { body ->
             val r = AiParsers.parseGeminiReply(body)
-            BioLog.i("AI/gemini model=$m finish=${r.finishReason} tokeny(wejscie/wyjscie/myslenie/razem)=${r.promptTokens}/${r.outputTokens}/${r.thoughtsTokens}/${r.totalTokens} " +
+            BioLog.i("AI/gemini cel=${o?.purpose ?: "ogolne"} model=$m finish=${r.finishReason} tokeny(wejscie/wyjscie/myslenie/razem)=${r.promptTokens}/${r.outputTokens}/${r.thoughtsTokens}/${r.totalTokens} " +
                 "limit=${o?.maxOutputTokens} myslenie_budzet=${o?.thinkingBudget} temp=${o?.temperature} schemat=${o?.jsonSchema != null} dlugosc=${r.text.length}")
-            if (o != null && r.truncated) throw AiTruncatedException(r.text, r.finishReason ?: "MAX_TOKENS")
+            if (o != null && !o.isEmpty && r.truncated) throw AiTruncatedException(r.text, r.finishReason ?: "MAX_TOKENS")
             r.text
         }
     }
@@ -202,8 +202,8 @@ class AiProviders(private val backupGroqModel: () -> String = { "" }) {
         return executePost("https://api.openai.com/v1/responses", "Authorization", "Bearer $apiKey", payload).mapCatching { body ->
             val text = AiParsers.extractOpenAiText(body)
             val incomplete = AiParsers.openAiIncompleteReason(body)
-            BioLog.i("AI/openai model=$m niepelna=$incomplete dlugosc=${text.length} limit=${o?.maxOutputTokens} temp=${o?.temperature} schemat=${o?.jsonSchema != null}")
-            if (o != null && incomplete != null) throw AiTruncatedException(text, incomplete)
+            BioLog.i("AI/openai cel=${o?.purpose ?: "ogolne"} model=$m niepelna=$incomplete dlugosc=${text.length} limit=${o?.maxOutputTokens} temp=${o?.temperature} schemat=${o?.jsonSchema != null}")
+            if (o != null && !o.isEmpty && incomplete != null) throw AiTruncatedException(text, incomplete)
             text
         }
     }
@@ -230,7 +230,9 @@ data class TextOptions(
     /** Limit długości odpowiedzi (tokeny; u Gemini obejmuje też „myślenie”). */
     val maxOutputTokens: Int? = null,
     /** Budżet „myślenia” modelu (Gemini: thinkingBudget; 0 = bez myślenia). null = domyślny modelu. */
-    val thinkingBudget: Int? = null
+    val thinkingBudget: Int? = null,
+    /** Krótki opis celu wywołania do BioLog (nie wpływa na payload HTTP). */
+    val purpose: String? = null
 ) {
     val isEmpty: Boolean get() = temperature == null && jsonSchema == null && maxOutputTokens == null && thinkingBudget == null
 }

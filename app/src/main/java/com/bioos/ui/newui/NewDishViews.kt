@@ -1,5 +1,7 @@
 package com.bioos.ui.newui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -67,7 +70,7 @@ fun NewDishCardView(c: DishCard, onFavorite: () -> Unit, onLog: () -> Unit, onEd
     var expanded by remember(c.id) { mutableStateOf(false) }
     val sub = buildString {
         append("B ${c.proteinG} g")
-        c.portions?.let { append(" • $it ${if (it == 1) "porcja" else "porcje"} (B ${"%.0f".format(c.proteinPerPortionG)} g/porcję)") }
+        c.portions?.let { append(" • ${com.bioos.domain.format.PolishNumbers.portions(it)} (B ${"%.0f".format(c.proteinPerPortionG)} g/porcję)") }
         c.prepMinutes?.let { append(" • $it min") }
     }
     val tags = buildList {
@@ -152,7 +155,7 @@ fun NewRecipeCardView(
     }
     val sub = buildList {
         c.prepMinutes?.let { add("$it min") }; c.tempC?.let { add("$it °C") }
-        add("${c.ingredients.size} składników"); add("${c.steps.size} kroków")
+        add(com.bioos.domain.format.PolishNumbers.ingredients(c.ingredients.size)); add(com.bioos.domain.format.PolishNumbers.steps(c.steps.size))
     }.joinToString(" • ")
     val review = RecipeReview.stateText(c)
     ProductCard(
@@ -207,6 +210,9 @@ fun NewRecipesList(
                 )
             }
             items(shown, key = { it.id }) { card(it) }
+        }
+        if (fabExpanded) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.56f)).clickable { fabExpanded = false })
         }
         FabColumn {
             if (fabExpanded) {

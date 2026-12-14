@@ -128,7 +128,7 @@ data class ChatUiState(
     /** Liczba pozycji, o których użytkownik ma zdecydować przed wyczyszczeniem szkicu (okno potwierdzenia); null = brak okna. */
     val confirmNewDraftItems: Int? = null,
     val confirm: ConfirmRequest? = null,
-    val mealType: MealType = MealType.LUNCH,
+    val mealType: MealType = MealType.defaultFor(),
     val eatenGramsText: String = "",
     val dishNameText: String = "",
     val saved: SavedMealState? = null,
@@ -442,8 +442,20 @@ class KitchenChatController(
         replaceProduct(id, item.name, item.status == com.bioos.domain.kitchen.PendingStatus.NEEDS_AMOUNT || item.status == com.bioos.domain.kitchen.PendingStatus.RESOLVED, product)
     }
 
-    /** Koniec rozmowy: lista przeglądu (ten sam komponent co po „Koniec / podsumuj”). */
-    fun openReview() { scope.launch { refresh(); _state.update { it.copy(showReview = true) } } }
+    /** Koniec rozmowy: lista przeglądu (ten sam komponent co po „Koniec / podsumuj”). Przy przepisie wieloporcjowym domyślnie podstawia 1 porcję. */
+    fun openReview() {
+        scope.launch {
+            refresh()
+            _state.update { s ->
+                val portions = s.draft.portions?.takeIf { it > 1 }
+                val totalG = s.evaluation?.calculation?.let { com.bioos.domain.dishes.PortionCalc.storedFrom(it, it.draft.name).weightG }
+                val defaultGrams = if (s.eatenGramsText.isBlank() && portions != null && totalG != null && totalG > 0) {
+                    Math.round(totalG.toDouble() / portions).coerceAtLeast(1L).toString()
+                } else s.eatenGramsText
+                s.copy(showReview = true, eatenGramsText = defaultGrams)
+            }
+        }
+    }
     fun closeReview() = _state.update { it.copy(showReview = false) }
 
     /** Usuwa pominięte pozycje ze szkicu (jawnie, na polecenie użytkownika) — dopiero wtedy szkic może zostać zapisany. */
@@ -937,14 +949,17 @@ class KitchenChatController(
         if (_state.value.draft.ingredients.isNotEmpty()) { notice("Szkic ma już składniki — najpierw użyj „Nowy szkic”, żeby nie pomieszać dań.", NoticeLevel.WARN); return false }
         if (view.lines.isEmpty()) { notice("Składniki propozycji nie zostały dopasowane do bazy — dodaj je ręcznie albo napisz je w wiadomości.", NoticeLevel.WARN); return false }
         runCall(ToolCall.SetDraft(view.proposal.name, null, view.proposal.servings))
+        var missingAmount = 0
         for (l in view.lines) {
             val grams = l.grams
-            if (grams == null) { notice("„${l.parsedName}”: brak ilości — pominięto, dodaj go w szkicu ręcznie.", NoticeLevel.WARN); continue }
-            runCall(ToolCall.AddIngredient(l.product?.name ?: l.parsedName, Quantity(grams = grams), l.product?.id))
+            if (grams == null) missingAmount++
+            val label = l.product?.displayName ?: l.parsedName
+            runCall(ToolCall.AddIngredient(label, Quantity(grams = grams), l.product?.id, localOnly = l.product == null))
         }
         view.proposal.steps.forEach { runCall(ToolCall.AddStep(it, null)) }
         refresh()
-        notice("Propozycja dodana do szkicu (to propozycja AI — sprawdź składniki z „!”).", NoticeLevel.INFO)
+        val extra = if (missingAmount > 0) " Do uzupełnienia ilości: $missingAmount (w sekcji „Do potwierdzenia”)." else ""
+        notice("Propozycja dodana do szkicu (to propozycja AI — sprawdź składniki z „!”).$extra", if (missingAmount > 0) NoticeLevel.WARN else NoticeLevel.INFO)
         return true
     }
 

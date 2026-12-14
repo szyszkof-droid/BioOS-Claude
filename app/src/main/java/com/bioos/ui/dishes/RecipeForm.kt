@@ -19,8 +19,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import com.bioos.ui.newui.BioTokens
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -294,7 +297,12 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
             val undecided = st.lines.filter { it.included && !it.skipped && it.productId == null }
             if (undecided.isNotEmpty()) { error = "Zdecyduj o składnikach (wybierz produkt, wyszukaj albo pomiń): ${undecided.joinToString { it.phrase ?: it.label }}."; return }
             val unapproved = st.lines.filter { it.included && !it.skipped && it.productId != null && !it.approved }
-            if (unapproved.isNotEmpty()) { error = "Zatwierdź przypisania produktów („Zatwierdź pewne” u góry listy albo zmień produkt): ${unapproved.size} pozycji czeka na zatwierdzenie."; return }
+            if (unapproved.isNotEmpty()) {
+                val n = unapproved.size
+                val pWord = if (n == 1) "pozycja czeka" else if (n % 10 in 2..4 && n % 100 !in 12..14) "pozycje czekają" else "pozycji czeka"
+                error = "Zatwierdź przypisania produktów („Zatwierdź pewne” u góry listy albo zmień produkt): $n $pWord na zatwierdzenie."
+                return
+            }
             val qtyUnconfirmed = st.lines.filter { it.included && !it.skipped && it.altQty && !it.qtyOk }
             if (qtyUnconfirmed.isNotEmpty()) { error = "Potwierdź ilość wspólną dla opcji „lub” przy: ${qtyUnconfirmed.joinToString { it.phrase ?: it.label }}."; return }
             saving = true
@@ -358,7 +366,7 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
         if (error != null && listState.layoutInfo.totalItemsCount > 0) listState.scrollToItem(listState.layoutInfo.totalItemsCount - 1)
     }
     Column(Modifier.fillMaxSize()) {
-    LazyColumn(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp), state = listState, contentPadding = PaddingValues(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (pickTarget == PICK_NONE) LazyColumn(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp), state = listState, contentPadding = PaddingValues(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Text(if (st.draftSaved) "Szkic importu" else if (st.editId == null) (if (st.recipeMode) "Nowy przepis" else "Nowe danie") else "Edycja: ${initial.name}", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp)) }
         st.banner?.let { b -> item { Text(b, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) } }
         if (st.warnings.isNotEmpty()) item {
@@ -405,6 +413,7 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
                 if (pending.isNotEmpty()) Button(onClick = {
                     com.bioos.domain.quality.CorrectionRecorder.confirmedUnchanged(pending.size)   // licznik, bez zdarzeń
                     undoApprove = pending
+                    error = null
                     st = st.copy(lines = st.lines.mapIndexed { k, x -> if (k in pending) x.copy(approved = true) else x })
                 }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Zatwierdź pewne (${pending.size})") }
                 if (undoApprove.isNotEmpty()) OutlinedButton(onClick = {
@@ -418,7 +427,9 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
                 // edytowany składnik: kolorowa ramka i etykieta, pozostałe przygaszone
                 val editing = pickTarget == i
                 Card(
-                    Modifier.fillMaxWidth().then(if (editing) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium) else if (pickTarget != PICK_NONE) Modifier.alpha(0.45f) else Modifier)
+                    modifier = Modifier.fillMaxWidth().then(if (editing) Modifier.border(3.dp, BioTokens.Accent, MaterialTheme.shapes.medium) else if (pickTarget != PICK_NONE) Modifier.alpha(0.45f) else Modifier),
+                    colors = CardDefaults.cardColors(containerColor = BioTokens.Surface),
+                    border = BorderStroke(1.dp, if (l.productId == null || (st.recipe && l.estimated)) BioTokens.Warn.copy(alpha = 0.6f) else BioTokens.Border)
                 ) {
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (editing) Text("Edytujesz: ${l.label}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -434,6 +445,15 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
                         else if (st.recipe && l.productId != null && !l.approved) Text("przypisano automatycznie — niezatwierdzone; jeśli się nie zgadza, dotknij „Zmień produkt”", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (l.altQty) {
                             Text("ilość wspólna dla opcji „lub” (przepis nie podaje osobnych ilości) — sprawdź gramy" + if (l.qtyOk) " ✓ potwierdzona" else " i potwierdź", style = MaterialTheme.typography.labelMedium, color = if (l.qtyOk) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
+                        }
+                        if (st.recipe && l.included && !l.skipped) {
+                            val reviewBadge = when {
+                                l.productId == null -> "Do sprawdzenia: wybierz produkt"
+                                l.positiveGrams() == null -> "Do sprawdzenia: wpisz gramaturę"
+                                l.estimated -> "Do sprawdzenia: ilość przybliżona — sprawdź i potwierdź"
+                                else -> null
+                            }
+                            reviewBadge?.let { Text("! $it", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = BioTokens.Warn) }
                         }
                         if (st.recipe && (!l.qtyOk || l.estimated) && l.productId != null) {
                             TextButton(enabled = l.positiveGrams() != null, onClick = {
@@ -526,7 +546,8 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
     com.bioos.ui.products.ProductPickerBar(
         controller = picker, repo = deps.products, query = query, onQueryChange = { query = it }, onPicked = { applyPick(it) }, onClose = { closePick() },
         onScan = { cameraGate { scanning = true } }, onPhotos = { photos = com.bioos.ui.products.LabelStart(name = query.trim()) },
-        modifier = Modifier.fillMaxWidth()
+        expanded = pickTarget != PICK_NONE,
+        modifier = if (pickTarget != PICK_NONE) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth()
     )
     }
 }
@@ -547,17 +568,33 @@ object FormLines {
         return regram(if (changed) selected.copy(grams = if (line.qty?.needsProduct == true) "" else line.grams, qtyOk = false) else selected, product)
     }
 
-    /** Gramy po wyborze produktu: gdy pole jest puste, a linia miała ilość (miara domowa, ml, sztuki), liczy je KOD z danych wybranego produktu. */
+    /** Gramy po wyborze produktu: gdy pole jest puste, a linia miała ilość (miara domowa, ml, sztuki), liczy je KOD z danych wybranego produktu lub założonych miar płynów/sztuk. */
     fun regram(l: FormLine, p: com.bioos.domain.products.ProductData): FormLine {
         if (l.grams.isNotBlank() || l.qty == null) return l
         val q = l.qty
-        val resolved = com.bioos.domain.dishes.QuantityResolver.grams(q, p, l.source ?: l.label)
+        val resolved = com.bioos.domain.dishes.QuantityResolver.gramsWithAssumed(q, p, l.source ?: l.label)
+        val assumedPiece = if (q.pieces != null && p.pieceWeightG == null) com.bioos.domain.kitchen.AssumedCulinaryMeasures.pieceWeight(p) else null
         val g: Double? = when {
             q.grams != null -> q.grams
             q.pieces != null && p.pieceWeightG != null -> q.pieces * p.pieceWeightG!!
+            q.pieces != null && assumedPiece != null -> q.pieces * assumedPiece.grams
             q.needsProduct -> resolved?.grams
             else -> null
         }
-        return if (g == null || g <= 0.0) l else l.copy(grams = editableGrams(g), estimated = l.estimated || resolved?.warn == true, note = resolved?.note ?: "Gramatura z danych produktu")
+        if (g == null || g <= 0.0) {
+            val reason = when {
+                q.pieces != null -> "podano sztuki, a nie znam wagi sztuki — wpisz gramy"
+                q.needsProduct -> "nie znam gęstości produktu — wpisz gramy"
+                else -> null
+            }
+            return if (reason != null) l.copy(note = reason, warn = true) else l
+        }
+        val note = when {
+            assumedPiece != null -> "założono ${assumedPiece.what} (${"%.0f".format(assumedPiece.grams)} g/szt.) !"
+            resolved != null -> resolved.note
+            else -> "Gramatura z danych produktu"
+        }
+        val est = l.estimated || resolved?.warn == true || assumedPiece != null
+        return l.copy(grams = editableGrams(g), estimated = est, note = note, warn = l.warn || est)
     }
 }

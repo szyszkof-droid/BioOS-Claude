@@ -457,6 +457,21 @@ fun NewReviewScreen(ui: ChatUiState, c: KitchenChatController, scope: CoroutineS
                 BioChipRow(Modifier.padding(vertical = 8.dp)) {
                     MealType.entries.forEach { t -> BioChip(t.label, { c.setMealType(t) }, tone = if (ui.mealType == t) BioTone.OK else BioTone.NEUTRAL) }
                 }
+                val draftPortions = ui.draft.portions?.takeIf { it > 1 }
+                val totalWeightG = stored?.weightG?.takeIf { it > 0 }
+                if (draftPortions != null && totalWeightG != null) {
+                    val onePortionG = Math.round(totalWeightG.toDouble() / draftPortions).coerceAtLeast(1L)
+                    val pWord = if (draftPortions % 10 in 2..4 && draftPortions % 100 !in 12..14) "porcje" else "porcji"
+                    Text("Przepis na $draftPortions $pWord (całość $totalWeightG g) — wybierz porcję lub wpisz gramy:", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
+                    BioChipRow(Modifier.padding(vertical = 6.dp)) {
+                        BioChip("1 porcja ($onePortionG g)", { c.setEatenGrams(onePortionG.toString()) }, tone = if (ui.eatenGramsText == onePortionG.toString()) BioTone.OK else BioTone.NEUTRAL)
+                        if (draftPortions >= 2) {
+                            val twoG = (onePortionG * 2).coerceAtMost(totalWeightG.toLong())
+                            BioChip("2 porcje ($twoG g)", { c.setEatenGrams(twoG.toString()) }, tone = if (ui.eatenGramsText == twoG.toString()) BioTone.OK else BioTone.NEUTRAL)
+                        }
+                        BioChip("Cały posiłek ($totalWeightG g)", { c.setEatenGrams("") }, tone = if (ui.eatenGramsText.isBlank()) BioTone.OK else BioTone.NEUTRAL)
+                    }
+                }
                 OutlinedTextField(
                     value = ui.eatenGramsText, onValueChange = c::setEatenGrams, singleLine = true,
                     label = { Text("Zjedzona porcja (g)") }, placeholder = { Text("Cały posiłek") },

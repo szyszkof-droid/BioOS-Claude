@@ -84,7 +84,7 @@ sealed class LinkImportResult {
  */
 class RecipeLinkService(private val fetcher: PageFetcher, private val importService: RecipeImportService) {
     companion object {
-        const val VIA_JSONLD = "Dane z znaczników przepisu na stronie (bez AI)."
+        const val VIA_JSONLD = "Dane ze znaczników przepisu na stronie (bez AI)."
         const val VIA_AI = "Tekst strony uporządkowany przez AI (strona nie ma danych przepisu)."
         const val NO_RECIPE = "Na tej stronie nie ma przepisu. Wklej tekst przepisu ręcznie."
         const val MIN_PAGE_TEXT = 300

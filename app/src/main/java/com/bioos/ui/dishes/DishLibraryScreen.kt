@@ -53,6 +53,10 @@ import com.bioos.data.dishes.RecipeImportResult
 import com.bioos.data.dishes.RecipeImportService
 import com.bioos.data.products.ProductRepository
 import com.bioos.domain.dishes.RecipePrompts
+import com.bioos.ui.newui.BioChip
+import com.bioos.ui.newui.BioChipRow
+import com.bioos.ui.newui.BioTokens
+import com.bioos.ui.newui.BioTone
 import com.bioos.domain.dishes.RecipeLang
 import com.bioos.domain.dishes.RecipeLanguage
 import com.bioos.domain.dishes.RecipeText
@@ -224,7 +228,7 @@ private fun DishCardView(c: DishCard, deps: DishUiDeps, onLog: () -> Unit, onEdi
                     Text(
                         buildString {
                             append("${c.kcal} kcal • B ${c.proteinG} g")
-                            c.portions?.let { append(" • $it ${if (it == 1) "porcja" else "porcje"} (B ${"%.0f".format(c.proteinPerPortionG)} g/porcję)") }
+                            c.portions?.let { append(" • ${com.bioos.domain.format.PolishNumbers.portions(it)} (B ${"%.0f".format(c.proteinPerPortionG)} g/porcję)") }
                             c.prepMinutes?.let { append(" • $it min") }
                             if (c.isRecipe) append(" • przepis")
                         },
@@ -264,30 +268,34 @@ private fun AddPortionDialog(c: DishCard, onDismiss: () -> Unit, onConfirm: (Por
     val hasPortions = c.portions != null
     var byPortions by remember { mutableStateOf(hasPortions) }
     var amount by remember { mutableStateOf(if (hasPortions) "1" else "") }
-    var meal by remember { mutableStateOf(MealType.LUNCH) }
+    var meal by remember(c.id) { mutableStateOf(MealType.defaultFor(tags = c.tags)) }
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Zjedzone: ${c.name}") },
+        containerColor = BioTokens.Surface,
+        titleContentColor = BioTokens.Text,
+        textContentColor = BioTokens.Text,
+        title = { Text("Zjedzone: ${c.name}", color = BioTokens.Text) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (hasPortions) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = byPortions, onClick = { byPortions = true; amount = "1" }, label = { Text("Porcje") })
-                    FilterChip(selected = !byPortions, onClick = { byPortions = false; amount = "" }, label = { Text("Gramy") })
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (hasPortions) BioChipRow {
+                    BioChip("Porcje", { byPortions = true; amount = "1" }, tone = if (byPortions) BioTone.OK else BioTone.NEUTRAL)
+                    BioChip("Gramy", { byPortions = false; amount = "" }, tone = if (!byPortions) BioTone.OK else BioTone.NEUTRAL)
                 }
                 OutlinedTextField(
                     value = amount, onValueChange = { amount = it; error = null }, singleLine = true,
                     label = { Text(if (byPortions) "Liczba porcji (z ${c.portions})" else "Gramy (całe danie: ${c.weightG} g)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth()
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = !toDraft, onClick = { toDraft = false }, label = { Text("Do dziennika") })
-                    FilterChip(selected = toDraft, onClick = { toDraft = true }, label = { Text("Do szkicu w Kuchni") })
+                BioChipRow {
+                    BioChip("Do dziennika", { toDraft = false }, tone = if (!toDraft) BioTone.OK else BioTone.NEUTRAL)
+                    BioChip("Do szkicu w Kuchni", { toDraft = true }, tone = if (toDraft) BioTone.OK else BioTone.NEUTRAL)
                 }
-                if (!toDraft) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    MealType.entries.forEach { m -> FilterChip(selected = meal == m, onClick = { meal = m }, label = { Text(m.label) }) }
+                if (!toDraft) BioChipRow {
+                    MealType.entries.forEach { m -> BioChip(m.label, { meal = m }, tone = if (meal == m) BioTone.OK else BioTone.NEUTRAL) }
                 }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                error?.let { Text(it, color = BioTokens.Warn) }
             }
         },
         confirmButton = {
@@ -295,9 +303,9 @@ private fun AddPortionDialog(c: DishCard, onDismiss: () -> Unit, onConfirm: (Por
                 val v = amount.trim().replace(',', '.').toDoubleOrNull()
                 if (v == null || v <= 0.0) error = "Podaj liczbę większą od 0."
                 else onConfirm(if (byPortions) PortionSpec.Portions(v) else PortionSpec.Grams(v), meal, toDraft)
-            }) { Text(if (toDraft) "Otwórz szkic" else "Dodaj") }
+            }) { Text(if (toDraft) "Otwórz szkic" else "Dodaj", color = BioTokens.Accent) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj", color = BioTokens.TextSecondary) } }
     )
 }
 
@@ -317,7 +325,7 @@ internal fun PasteRecipeScreen(deps: DishUiDeps, onDraft: (RecipeFormState) -> U
         Text("Importuj przepis z tekstu", style = MaterialTheme.typography.titleLarge)
         if (text.isEmpty()) Text(
             "AI uporządkuje tekst w składniki z gramaturami, kroki i czas (do AI idzie wklejony tekst bez linków). Ilości (gramy, ml, łyżki, szklanki) przelicza aplikacja z danych produktów; składniki z szacunków AI albo z internetu będą oznaczone „!”. " +
-                "Dostaniesz szkic do poprawki; niczego nie zapisuję bez Twojego potwierdzenia. Zrzuty ekranu — później.",
+                "Powstanie szkic roboczy na liście przepisów — zapis gotowego przepisu wymaga potwierdzenia.",
             style = MaterialTheme.typography.bodySmall
         )
         OutlinedTextField(
