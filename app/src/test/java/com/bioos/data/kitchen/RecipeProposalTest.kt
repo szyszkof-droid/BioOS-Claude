@@ -123,7 +123,7 @@ class RecipeProposalTest {
         assertTrue("sól do smaku = przybliżenie z „!”", view.text().contains("!"))
         // czytelny przepis: oznaczenie AI, nagłówki, listy, wartości z kodu
         val t = r.assistantText
-        assertTrue(t, t.startsWith(RecipeProposalText.BADGE)); assertTrue(t.contains("Składniki")); assertTrue(t.contains("• 80 g płatki owsiane")); assertTrue(t.contains("2 łyżka miód (≈ 42 g)"))
+        assertTrue(t, t.startsWith(RecipeProposalText.BADGE)); assertTrue(t.contains("Składniki")); assertTrue(t.contains("• 80 g płatki owsiane")); assertTrue(t.contains("2 łyżki miód (≈ 42 g)"))
         assertTrue(t.contains("Kroki")); assertTrue(t.contains("1. Zagotuj mleko")); assertTrue(t.contains("Wskazówki")); assertTrue(t.contains("liczy aplikacja z bazy produktów (nie AI)"))
         assertEquals(listOf("USER", "ASSISTANT"), w.repo().messages(id).map { it.role.name })
         assertTrue("nic nie trafia do dziennika ani do szkicu bez kliknięcia", w.writer.meals.isEmpty() && w.writer.dishes.isEmpty() && w.repo().draft(id).ingredients.isEmpty())

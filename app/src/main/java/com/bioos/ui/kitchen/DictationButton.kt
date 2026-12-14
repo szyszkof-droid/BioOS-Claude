@@ -25,7 +25,7 @@ fun KitchenInputActions(enabled: Boolean, askAi: Boolean, onToggleAi: () -> Unit
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         DictationButton(enabled, onTranscript, Modifier.weight(1f))
         BioChip(
-            text = if (askAi) "✓ Zapytaj AI" else "Zapytaj AI",
+            text = "Zapytaj AI",
             onClick = onToggleAi,
             tone = if (askAi) BioTone.OK else BioTone.NEUTRAL,
             enabled = enabled

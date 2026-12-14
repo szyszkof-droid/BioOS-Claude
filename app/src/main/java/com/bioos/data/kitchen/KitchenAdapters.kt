@@ -243,7 +243,7 @@ class ProviderKitchenLlm(private val bridge: AiBridge, private val config: Confi
             task == LlmTask.RECIPE -> "przepis"
             system.contains("STRESZCZENIE_ROZMOWY") -> "streszczenie"
             system.contains("ODPOWIEDZ_KONCOWA") -> "odpowiedz"
-            system.contains("mikroelement", ignoreCase = true) || prompt.contains("mikroelement", ignoreCase = true) -> "mikro"
+            system == com.bioos.domain.micro.MicroAiPrompts.SYSTEM || system.contains("przybliżone zawartości mikroelementów", ignoreCase = true) -> "mikro"
             system.contains("intencj", ignoreCase = true) || system.contains("klasyfik", ignoreCase = true) -> "intencja"
             else -> "czat"
         }

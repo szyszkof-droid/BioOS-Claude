@@ -73,10 +73,10 @@ class Phase9KitchenRecipesPolishTest {
         assertEquals(RecipeQtyParams.PINCH_G * 2.0, res.grams, 1e-9)
         assertTrue(res.warn)
 
-        assertEquals("200 g ryż", SchemaOrg.cleanWpOf("200 g of ryż"))
-        assertEquals("2 szczypty sól", SchemaOrg.cleanWpOf("2 szczypty of sól"))
-        assertEquals("350 ml woda", SchemaOrg.cleanWpOf("350 ml of woda"))
-        assertEquals("1 szt. cebula", SchemaOrg.cleanWpOf("1 szt. of cebula"))
+        assertEquals("200 g ryż", JsonLdRecipe.cleanWpOf("200 g of ryż"))
+        assertEquals("2 szczypty sól", JsonLdRecipe.cleanWpOf("2 szczypty of sól"))
+        assertEquals("350 ml woda", JsonLdRecipe.cleanWpOf("350 ml of woda"))
+        assertEquals("1 szt. cebula", JsonLdRecipe.cleanWpOf("1 szt. of cebula"))
         assertEquals("sól", IngredientLine.nameOf("2 szczypty sól"))
         assertEquals("Dane ze znaczników przepisu na stronie (bez AI).", RecipeLinkService.VIA_JSONLD)
     }
@@ -89,6 +89,7 @@ class Phase9KitchenRecipesPolishTest {
         val milkRes = QuantityResolver.gramsWithAssumed(QuantityParser.parse("2 łyżki mleka"), milk, "2 łyżki mleka")!!
         assertEquals(30.0 * 1.03, milkRes.grams, 1e-6)
         assertTrue(milkRes.warn)
+        assertTrue(milkRes.note, milkRes.note.contains("1,03 g/ml"))
 
         val waterRes = QuantityResolver.gramsWithAssumed(QuantityParser.parse("350 ml woda"), water, "350 ml woda")!!
         assertEquals(350.0, waterRes.grams, 1e-6)

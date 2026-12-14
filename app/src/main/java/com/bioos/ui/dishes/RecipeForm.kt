@@ -429,7 +429,7 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
                 Card(
                     modifier = Modifier.fillMaxWidth().then(if (editing) Modifier.border(3.dp, BioTokens.Accent, MaterialTheme.shapes.medium) else if (pickTarget != PICK_NONE) Modifier.alpha(0.45f) else Modifier),
                     colors = CardDefaults.cardColors(containerColor = BioTokens.Surface),
-                    border = BorderStroke(1.dp, if (l.productId == null || (st.recipe && l.estimated)) BioTokens.Warn.copy(alpha = 0.6f) else BioTokens.Border)
+                    border = BorderStroke(1.dp, if (l.productId == null || (st.recipe && l.estimated)) BioTokens.Warn.copy(alpha = 0.6f) else BioTokens.Outline)
                 ) {
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (editing) Text("Edytujesz: ${l.label}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -515,7 +515,11 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
                                 }, label = { Text("Zamień na: ${alt.displayName}") })
                             }
                         }
-                        OutlinedTextField(l.grams, { v -> st = st.copy(lines = st.lines.mapIndexed { k, x -> if (k == i) x.copy(grams = v, qtyOk = !x.altQty) else x }) }, label = { Text("Gramy") }, singleLine = true,
+                        OutlinedTextField(l.grams, { v -> st = st.copy(lines = st.lines.mapIndexed { k, x -> if (k == i) {
+                            val valid = v.trim().replace(',', '.').toDoubleOrNull()?.let { it.isFinite() && it > 0.0 } == true
+                            val clearMissing = valid && x.note?.contains("wpisz gramy") == true
+                            x.copy(grams = v, qtyOk = !x.altQty, note = if (clearMissing) null else x.note, warn = if (clearMissing) false else x.warn)
+                        } else x }) }, label = { Text("Gramy") }, singleLine = true,
                             isError = l.included && !l.skipped && l.grams.isNotBlank() && l.positiveGrams() == null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             TextButton(onClick = { query = ""; startPick(i) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Zmień produkt") }
@@ -590,7 +594,7 @@ object FormLines {
             return if (reason != null) l.copy(note = reason, warn = true) else l
         }
         val note = when {
-            assumedPiece != null -> "założono ${assumedPiece.what} (${"%.0f".format(assumedPiece.grams)} g/szt.) !"
+            assumedPiece != null -> "przyjęto: ${assumedPiece.what} (${"%.0f".format(assumedPiece.grams)} g/szt.) !"
             resolved != null -> resolved.note
             else -> "Gramatura z danych produktu"
         }

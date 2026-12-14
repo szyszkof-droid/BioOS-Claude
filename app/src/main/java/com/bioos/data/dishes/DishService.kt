@@ -305,5 +305,5 @@ object DishMapper {
         microExtra = com.bioos.domain.micro.MicroCodec.encodeValues(m.extra), microMissing = com.bioos.domain.micro.MicroCodec.encodeSet(m.missing), microAi = com.bioos.domain.micro.MicroCodec.encodeSet(m.ai)
     )
 
-    private fun fmt(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(java.util.Locale.US, v)
+    private fun fmt(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(java.util.Locale.US, v).replace('.', ',')
 }

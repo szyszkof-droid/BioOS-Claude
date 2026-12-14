@@ -49,7 +49,7 @@ data class ProposalView(val proposal: RecipeProposal, val lines: List<MatchedLin
         }
     }
 
-    private fun fmt(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(java.util.Locale.US, v)
+    private fun fmt(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(java.util.Locale.US, v).replace('.', ',')
 
     fun text(): String = RecipeProposalText.render(proposal, lineNotes(), totals?.text() ?: "Za mało danych z bazy, żeby policzyć wartości odżywcze tej propozycji.")
 }

@@ -176,7 +176,7 @@ class StrictIngredientMatcher(
             p.grams != null -> line(p.grams, status, null)
             p.pieces != null -> prod.pieceWeightG?.let { w -> line(w * p.pieces!!, if (status == LineStatus.MATCHED) LineStatus.APPROX else status, "waga sztuki ${"%.0f".format(w)} g z danych produktu") }
                 ?: com.bioos.domain.kitchen.AssumedCulinaryMeasures.pieceWeight(prod)?.let { hit ->
-                    line(hit.grams * p.pieces!!, if (status == LineStatus.MATCHED) LineStatus.APPROX else status, "założono ${hit.what} (${"%.0f".format(hit.grams)} g/szt.) !")
+                    line(hit.grams * p.pieces!!, if (status == LineStatus.MATCHED) LineStatus.APPROX else status, "przyjęto: ${hit.what} (${"%.0f".format(hit.grams)} g/szt.) !")
                 }
                 ?: line(null, LineStatus.NO_AMOUNT, "podano sztuki, a nie znam wagi sztuki — wpisz gramy")
             else -> QuantityResolver.gramsWithAssumed(q, prod, p.text ?: p.sourceFragment ?: p.name)?.let { r -> line(r.grams, if (r.warn && status == LineStatus.MATCHED) LineStatus.APPROX else status, r.note) }

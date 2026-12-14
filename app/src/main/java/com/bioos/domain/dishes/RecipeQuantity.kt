@@ -118,6 +118,7 @@ data class ResolvedAmount(val grams: Double, val note: String, val warn: Boolean
 
 object QuantityResolver {
     private fun fmt(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(java.util.Locale.US, v).replace('.', ',')
+    private fun fmtDensity(v: Double) = "%.2f".format(java.util.Locale.US, v).trimEnd('0').trimEnd('.').replace('.', ',')
 
     fun grams(q: LineQuantity, p: ProductData, ingredientText: String = ""): ResolvedAmount? {
         q.grams?.let { g -> return ResolvedAmount(g, if (q.range) "zakres w tekście — przyjęto środek" else "z tekstu", q.range) }
@@ -191,7 +192,7 @@ object QuantityResolver {
         }
         if (ml != null) {
             com.bioos.domain.kitchen.LiquidDensity.of(p.displayName, p.name, ingredientText)?.let { hit ->
-                return ResolvedAmount(ml * hit.gPerMl, "${fmt(ml)} ml × założona gęstość: ${hit.what} (${fmt(hit.gPerMl)} g/ml) !", true)
+                return ResolvedAmount(ml * hit.gPerMl, "${fmt(ml)} ml × założona gęstość: ${hit.what} (${fmtDensity(hit.gPerMl)} g/ml) !", true)
             }
         }
         val h = q.house
