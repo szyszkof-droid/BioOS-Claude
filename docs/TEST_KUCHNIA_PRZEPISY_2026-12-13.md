@@ -27,6 +27,11 @@ Tekst wpisywałem klawiaturą ekranową (Gboard), jak użytkownik.
 - miara „łyżki” niezamieniana na gramy po wyborze wariantu;
 - bardzo małe okno wyników w pasku wyboru produktu.
 
+**Część 2 (14.12, bez AI):** sprawdzone import z linku, „Gotuj”, „Ulubione”, „Duplikuj”, „Otwórz w Kuchni”, „Przegląd przed zapisem” i „Zmień produkt” we wpisie. Wszystko działa, liczby się zgadzają (1454 → 290 → 287 kcal = SPOŻYTO). Doszły 3 ważne uwagi:
+- w „Gotuj” nowy krok otwiera się przewinięty i jego początek jest ukryty;
+- „Przegląd przed zapisem” domyślnie zapisuje cały garnek z przepisu na 5 porcji;
+- miary w imporcie z linku: „2 szczypty” = 0,5 g, woda w ml bez gramów, margaryna jako jedyny kandydat dla soli.
+
 ## 1. Import przepisu z tekstu (AI)
 
 Wpisany tekst (300 znaków):
@@ -68,7 +73,7 @@ Po uzupełnieniu banana (120 g) i mleka (30 g) oraz podmianie płatków (punkt 2
 **Podmiana płatków:**
 - „Zmień produkt” przy płatkach otwiera pasek „Edytujesz: Płatki owsiane, suche”.
 - „płatki owsiane górskie” → 1 wynik (USDA).
-- „płatki owsiane” → 2 wyniki: „Płatki owsiane (Carrefour) · zapisane wcześniej z internetu · do potwierdzenia !” i USDA.
+- „płatki owsiane” → w oknie paska widać tylko 2 pierwsze wyniki: „Płatki owsiane (Carrefour) · zapisane wcześniej z internetu · do potwierdzenia !” i USDA. Dalszej części listy nie przewinąłem. Poprawka z 14.12: ta sama fraza w większej wyszukiwarce edycji wpisu daje kilkanaście pozycji „polska baza (Open Food Facts)” (Crownfield, Lestello, Ecobi, Orisa…), więc baza PL działa, tylko wyniki chowały się pod małym oknem.
 - „Sprawdź w Open Food Facts” → 4 wyniki z polskimi nazwami i markami. Wśród nich „Płatki owsiane (Młyn Kopytowa) 276 kcal · do potwierdzenia ! · **⚠ dane niespójne w OFF**”, więc znaczniki jakości działają.
 
 **Wybór i zapis przepisu:**
@@ -130,6 +135,51 @@ Po uzupełnieniu banana (120 g) i mleka (30 g) oraz podmianie płatków (punkt 2
 | Dziennik poprawek | +2 zdarzenia z testu („mleko”, „płatki owsiane”). Pojedynczo nie da się ich usunąć, a „Usuń dziennik” skasowałby całą historię użytkownika, więc nie ruszane |
 | Mikro produktów | możliwe wpisy z 4 wywołań AI po „Dodaj do szkicu” (patrz punkt 4) |
 
+## 6b. Część 2 (14.12.2026): import z linku, Gotuj, Ulubione, Duplikuj, Otwórz w Kuchni, zmiana produktu we wpisie
+
+Ta sama wersja (`main` @ `188c45c`), bez AI. Stan przed:
+- 14.12 bez wpisów;
+- 1 przepis („Ciapkapusta”), 0 dań, 77 produktów;
+- 2 rozmowy w Kuchni.
+
+**Import z linku (JSON-LD), wejście przez „Udostępnij”:**
+
+| Krok | Wynik |
+|---|---|
+| „Udostępnij” adresu `https://www.mojegotowanie.pl/przepis/ryz-z-kurczakiem-i-warzywami-1` do BioOS (intencja `ACTION_SEND text/plain`, jak z przeglądarki) | otwiera się „Importuj przepis z linku” z wpisanym adresem ✓ |
+| „Pobierz przepis” | **2,8 s**, „Dane z znaczników przepisu na stronie (bez AI)”, 0 wywołań AI w `BioLog` ✓ |
+| Szkic | nazwa, **5 porcji** („dla 5 osób”), 40 min, link źródła i „Otwórz źródło w przeglądarce”; 9/9 składników, 3 kroki ✓ (pierwszy krok zaczyna się od „Ryż z kurczakiem i warzywami - przepis:”, tak jest w źródle) |
+| Rozpoznanie | ryż → „Ryż biały długoziarnisty, surowy” (pewne); filet z kurczaka → do wyboru (pierś bez skóry / ze skórą); mieszanka warzyw → do wyboru (Asia Flavours, Bonduelle, brokuły); olej → do wyboru (rzepakowy, słonecznikowy, oliwa); pieprz i curry → pewne, 0,5 g „!”; cebula, sól, woda → patrz Ważne 8 |
+| Uzupełnienie i zapis | pierś bez skóry 250 g, Bonduelle, rzepakowy, cebula 100 g, woda 350 g, sól z wyszukiwarki; „Zatwierdź pewne (5)” → „Zapisano przepis”. Razem **1454 kcal** (291 kcal/porcję) |
+
+**Karta przepisu:**
+- „Pokaż składniki i kroki” pokazuje miary z przepisu z gramaturą w nawiasie („1 szt. of cebula (≈ 100 g)”).
+- „☆ Ulubione” → „★ Ulubione”, a filtr „Ulubione” pokazuje tylko ten przepis ✓.
+- „Duplikuj” tworzy „… (kopia)”, bez gwiazdki, z usuwaniem przez potwierdzenie ✓.
+
+**„Gotuj” (tryb gotowania):**
+- Na ekranie: „Krok 1 z 3”, pasek postępu, „Porcje − 5 +”, „Składniki” i duży tekst kroku.
+- „Minutnik z kroku: 15 min” jest wyczytany z treści ✓, a ekran nie gaśnie (`KEEP_SCREEN_ON`) ✓.
+- Porcje 5 → 6: wszystkie składniki ×1,2 (250 → 300 g, 200 → 240 g, 400 → 480 g, 350 → 420 g, 0,5 → 0,6 g), z polskimi nazwami ✓. Zapisany przepis nadal ma 5 porcji ✓.
+- Minutnik 1 min: „Krok 1: 0:55” z „Wyłącz”. Po około minucie przyszło powiadomienie „Minutnik / Czas minął.” (neutralne), a na ekranie „Krok 1: czas minął.” ✓.
+- „Dalej” → kroki 2 i 3; na ostatnim kroku „Dalej” jest wyłączony, a „Zakończ” wraca do listy ✓. Problemy: Ważne 6, Drobne 11.
+
+**„Otwórz w Kuchni” i „Przegląd przed zapisem”:**
+- Powstaje rozmowa „Przepis: Ryż z kurczakiem i warzywami”: 9 pozycji, **1454,1 kcal** (tyle co przepis), kroki przepisu i komunikat „Szkic jest zgodny z zapisanym przepisem”. Bez wywołań AI ✓.
+- „Przegląd przed zapisem”: „Wszystkie pozycje rozstrzygnięte”, domyślnie obiad i cały posiłek (Ważne 7).
+- Porcja 266 g → **290 kcal** (266 / 1331,5 × 1454,1 = 290,5 ✓) → śniadanie → „Zapisano jako śniadanie ✓”. Przycisk zapisu jest potem zablokowany (kłódka), więc nie da się zapisać drugi raz ✓.
+- Dziennik: wpis 266 g · 290 kcal · B 15 · T 8 · W 38 = **SPOŻYTO 290** (1/5 z 74,9 / 38,9 / 189 g) ✓.
+
+**„Zmień produkt” w edycji wpisu dziennika:**
+- Wyszukiwarka zajmuje prawie cały ekran, wyników jest dużo, w tym z „polskiej bazy (Open Food Facts)” ✓.
+- „Pierś z kurczaka bez skóry, surowa” (USDA, 120 kcal) → „Filet z piersi kurczaka (Pikok)” (113 kcal, z Twoich produktów): ilość 49,9 g zostaje, „Razem po zmianach” 290 → **287 kcal** (oczekiwane 286,9) ✓. Po „Zapisz” wpis 266 g · 287 kcal, **SPOŻYTO 287** ✓.
+
+**Sprzątanie 14.12:**
+- Wpis usunięty (287 → 0), rozmowa „Przepis: …” usunięta, przepis i kopia usunięte (został „Ciapkapusta”).
+- **5 produktów dopisanych przez dzisiejszy test usunięte**: Curry, Mieszanka warzyw (Bonduelle), Pierś z kurczaka bez skóry, surowa, Ryż biały długoziarnisty, surowy, Woda. Porównałem z pełną listą z 13.12 i licznik wrócił z 82 do 77.
+- Powiadomienie minutnika zamknięte, tryb diety prosty, 14.12 bez wpisów.
+- Dziennik poprawek ma 16 zdarzeń (+4 z 14.12: olej, filet z kurczaka, mrożona mieszanka warzyw, sól lub pierś; łącznie z 13.12 +6). Pojedynczo nie da się ich usunąć, więc ich nie ruszałem.
+
 ## 7. Uwagi
 
 ### Krytyczne
@@ -161,9 +211,24 @@ Brak. Liczby w przepisie, daniu, dzienniku i nagłówku zgadzają się na każdy
    - **Propozycja:** po `afterPick` liczyć ilość z miary tym samym `QuantityResolver` z zapasem gęstości, a gdy się nie da, pokazać powód („nie znam gęstości — wpisz gramy”).
 5. **Pasek wyboru produktu jest za ciasny.**
    - Okno wyników mieści około 1,5 pozycji (bez klawiatury), więc trzeba przewijać małą listę palcem.
-   - „Sprawdź w Open Food Facts” zastępuje wyniki lokalne wynikami z internetu (znikają „Carrefour” i USDA).
+   - „Sprawdź w Open Food Facts” zastępuje wyniki lokalne wynikami z internetu. Znikają „Carrefour”, USDA i kilkanaście pozycji z polskiej bazy, które przy tak małym oknie łatwo przeoczyć: zostały przeze mnie przeoczone 13.12, a widać je w pełnoekranowej wyszukiwarce edycji wpisu (14.12).
    - Edytowany składnik nie jest przewijany do widoku: pasek mówi „Edytujesz: Płatki owsiane, suche”, a na ekranie widać masło i mleko.
-   - **Propozycja (UI):** wyniki na co najmniej połowę ekranu (albo arkusz dolny), wyniki z internetu dopisywane pod lokalne, przewinięcie do edytowanej karty.
+   - **Propozycja (UI):** wyniki na co najmniej połowę ekranu (albo arkusz dolny), wyniki z internetu dopisywane pod lokalne, przewinięcie do edytowanej karty. Wyszukiwarka w edycji wpisu dziennika już tak działa (pełny ekran).
+6. **Tryb gotowania: nowy krok otwiera się przewinięty (14.12).**
+   - Tekst kroku jest w małym przewijanym polu, bez wskaźnika przewijania. „Gotuj” nie jest pełnym ekranem: zostają 2 rzędy zakładek Diety i dolny pasek, więc przy dużej czcionce widać około 4 linii.
+   - Po „Dalej” pole zachowuje przewinięcie z poprzedniego kroku. Krok 3 zaczął się od „…warzywami trzeba dokładnie wymieszać”, a początek „Na koniec trzeba dodać ugotowany ryż i przyprawy” był ukryty.
+   - Przy gotowaniu łatwo przez to pominąć czynność.
+   - **Propozycja:** przewijać do początku przy zmianie kroku; tryb gotowania na pełny ekran (decyzja 40); wskaźnik, że tekst jest dłuższy.
+7. **„Przegląd przed zapisem” domyślnie zapisuje cały garnek (14.12).**
+   - Szkic z przepisu na 5 porcji („Otwórz w Kuchni”) ma domyślnie „Cały posiłek”: 1454 kcal do dziennika jednym stuknięciem.
+   - Na tym ekranie nie ma informacji o liczbie porcji ani opcji „1 porcja”, tylko pole „Zjedzona porcja (g)”.
+   - „Masa ok. 1331,5 g” to masa surowych składników razem z 350 g wody, a nie gotowego dania, więc gramy porcji liczy się od niej.
+   - **Propozycja:** dla szkicu z przepisu z porcjami domyślnie „1 porcja” (1/5) z przełącznikiem na gramy.
+8. **Import z linku: miary i jeden kandydat-szum (14.12).**
+   - „2 szczypty of sól” → jedyny kandydat „Delma ze szczyptą soli (Delma)” (margaryna). Po ręcznym wyborze „Sól kuchenna” ilość to 0,5 g zamiast 1 g, bo liczba szczypt jest pomijana.
+   - „350 ml of woda” → „nie znam gęstości produktu — wpisz gramy”, choć dla wody 1 g/ml jest w `LiquidDensity` (decyzja 68).
+   - „1 szt. of cebula” nie ma wagi sztuki: ta sama klasa co Ważne 1.
+   - Źródło (mojegotowanie.pl) ma w każdej linii JSON-LD „of” („200 g of ryż”). Rozpoznanie mimo to zadziałało, ale „of” zostaje w etykietach przepisu.
 
 ### Drobne
 
@@ -178,7 +243,7 @@ Brak. Liczby w przepisie, daniu, dzienniku i nagłówku zgadzają się na każdy
    - Okno „Zjedzone”: zaznaczone „Gramy”, „Do dziennika” i posiłek.
    - Przełącznik „Dyktuj składniki / Zapytaj AI”: aktywny „Zapytaj AI” jest szaroliliowy, a nieaktywny „Dyktuj” jaskrawo zielony, więc nie widać, który tryb jest włączony.
    - Karty składników w formularzu przepisu są szare, a pole „Gramy” nie ma ramki.
-6. **Domyślny posiłek w „Zjedzone”.** O 21:22 domyślnie zaznaczony był „obiad”, choć przepis ma tag „śniadanie”.
+6. **Domyślny posiłek to zawsze „obiad”.** Tak było w „Zjedzone” o 21:22 (przepis z tagiem „śniadanie”) i w „Przeglądzie przed zapisem” o 07:42. Lepiej wybierać posiłek według pory dnia albo tagu.
 7. **Etykieta ilości we wpisie.** Po zmianie banana 60 → 40 g wpis nadal pokazuje „165 g · 278 kcal” i „(165 g z 330 g)”, choć składniki ważą teraz mniej.
 8. **Licznik „składniki do sprawdzenia” bez wskazania.** Po zatwierdzeniu wszystkich przypisań karta przepisu nadal pokazuje „3 składniki do sprawdzenia”, bez informacji które.
 9. **Koszt i przejrzystość wywołań AI.**
@@ -186,6 +251,18 @@ Brak. Liczby w przepisie, daniu, dzienniku i nagłówku zgadzają się na każdy
    - „Dodaj do szkicu” uruchamia w tle 4 dodatkowe wywołania (prawdopodobnie mikro), a `BioLog` nie podaje celu wywołania.
    - Propozycja: dopisać do wpisu `AI/gemini` cel (np. `cel=mikro produkt=…`).
 10. **Mało miejsca w formularzu przepisu.** 2 rzędy zakładek Diety u góry plus przypięty dół zostawiają na treść około 1/3 ekranu.
+11. **Tryb gotowania (14.12).**
+    - Tekst kroku jest wyświetlony dwa razy: dużą czcionką i pod spodem mniejszą, zieloną („Krok 3 z 3: …”).
+    - Skalowanie porcji nie zmienia liczb w treści kroku („350 ml wody” przy 6 porcjach). Zgodne z decyzją 40, ale warto to zaznaczyć.
+    - Powiadomienie „Minutnik / Czas minął.” zostaje po „Zakończ”.
+12. **Teksty (14.12).**
+    - „Dane z znaczników przepisu na stronie” → „ze znaczników”.
+    - „5 porcje” → „5 porcji”.
+    - W edycji wpisu podmieniony produkt ma etykietę „Filet z piersi kurczaka”, bez marki (Pikok).
+13. **Cel dnia zmienił się sam (14.12, poza modułem).**
+    - Nagłówek „/ 3 250 kcal” o 07:43 zmienił się na „/ 2 802 kcal” o 07:48, bez zmiany ustawień, po zapisie i edycji wpisu w dzienniku.
+    - Wygląda na to, że cel na nowy dzień przeliczył się dopiero po zdarzeniu w dzienniku, a wcześniej na 14.12 widać było cel z 13.12.
+    - Do sprawdzenia (`CalorieTargetService`, zmiana dnia).
 
 ## Co działa dobrze
 
@@ -200,14 +277,16 @@ Brak. Liczby w przepisie, daniu, dzienniku i nagłówku zgadzają się na każdy
 - **Edycja składników wpisu:** przeskalowane ilości, podgląd „Razem po zmianach” na żywo, walidacja nieprawidłowej ilości.
 - **Czat:** AI nie podaje liczb odżywczych, wartości liczy aplikacja z oznaczeniem „wartości niepełne”, kroki są przenoszone do szkicu.
 - **Usuwanie:** przepis, danie, wpis i rozmowa usuwają się z potwierdzeniem i jasną informacją, co zostaje.
+- **Import z linku (14.12):** „Udostępnij” z przeglądarki otwiera import z gotowym adresem; dane schema.org są czytane w 2,8 s bez AI.
+- **„Gotuj” (14.12):** poprawne skalowanie porcji, minutnik wyczytany z kroku, neutralne powiadomienie, ekran nie gaśnie.
+- **„Otwórz w Kuchni” (14.12):** szkic zgodny z przepisem co do kcal, bez AI; blokada podwójnego zapisu w „Przeglądzie przed zapisem”.
+- **„Zmień produkt” we wpisie (14.12):** pełnoekranowa wyszukiwarka z bazą PL, ilość zostaje, liczby zgodne aż do nagłówka SPOŻYTO.
 
 ## NIE sprawdzono na telefonie
 
-- „Gotuj” (tryb gotowania), „Otwórz w Kuchni”, „Duplikuj”, „☆ Ulubione”, „Pokaż składniki i kroki”.
-- Importu z linku i przepisu obcojęzycznego.
-- W czacie: „Dopasuj do mojego celu”, „Przegląd przed zapisem”, wyboru twarogu i zapisu szkicu do dziennika (nic z czatu nie trafiło do dziennika).
-- „Zmień produkt” w edycji wpisu dziennika (sprawdziłem tylko zmianę ilości).
+- Przepisu obcojęzycznego (tłumaczenie AI) i importu z linku bez danych schema.org (ścieżka z AI).
+- W czacie: „Dopasuj do mojego celu”, wyboru twarogu i zapisu szkicu z propozycji AI do dziennika.
 - Trybu kuchennego (mikrofon) i dyktowania.
-- Czy na telefonie jest lokalna polska baza OFF. Wyszukiwarka dla „płatki owsiane” nie pokazała pozycji „baza PL”, tylko zapisany produkt, USDA i wyniki internetowe.
+- Sterowania „Gotuj” głosem oraz minutnika przy zablokowanym ekranie.
 - Zachowania bez internetu, przy błędzie AI i przy braku klucza.
 - Zapisu „Moich domyślnych” po 2 takich samych poprawkach.
