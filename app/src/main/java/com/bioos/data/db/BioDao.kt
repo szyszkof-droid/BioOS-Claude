@@ -220,6 +220,9 @@ interface BioDao {
     @Query("SELECT * FROM weight_log ORDER BY dayKey ASC")
     suspend fun getWeights(): List<WeightEntryEntity>
 
+    @Query("DELETE FROM weight_log WHERE dayKey = :dayKey")
+    suspend fun deleteWeightForDay(dayKey: String)
+
     // Kalorie: suma na dzień (do adaptacyjnego TDEE)
     @Query("SELECT dayKey, SUM(calories) AS kcal FROM nutrition_logs WHERE dayKey >= :fromDayKey GROUP BY dayKey")
     suspend fun getDailyKcalSince(fromDayKey: String): List<DayKcalRow>
@@ -302,6 +305,9 @@ interface BioDao {
 
     @Query("SELECT * FROM morning_readiness WHERE dayKey >= :fromDayKey ORDER BY dayKey ASC")
     suspend fun getMorningReadinessSince(fromDayKey: String): List<MorningReadinessEntity>
+
+    @Query("DELETE FROM morning_readiness WHERE dayKey = :dayKey")
+    suspend fun deleteMorningReadiness(dayKey: String)
 
     @Query("SELECT * FROM training_block WHERE id = 1")
     suspend fun getTrainingBlock(): TrainingBlockEntity?

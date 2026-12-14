@@ -41,6 +41,7 @@ class BioForegroundService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var voiceHelper: VoiceCueHelper? = null
     private var liveHrCoachJob: Job? = null
+    private var notifWatchJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -54,38 +55,71 @@ class BioForegroundService : Service() {
             // restart po zabiciu procesu: wznawiamy tylko, jeśli użytkownik wcześniej połączył pas i nadal ma zgodę
             intent == null && !(H9Control.wanted(this) && Perms.granted(this, Perms.ble())) -> { shutdown(app); return START_NOT_STICKY }
         }
-        if (!promote()) {
+        if (!promote(app.eventBus.heartRate.value)) {
             app.eventBus.updateHeartRate(HeartRateSnapshot(status = SensorStatus.ERROR, statusNote = "Nie można uruchomić usługi pasa H9 (brak zgody Bluetooth albo ograniczenie systemu)"))
             stopSelf()
             return START_NOT_STICKY
         }
         app.heartRateSource.start() // idempotentne: drugi start przy działającym połączeniu nic nie zrywa
+        startNotificationWatcher(app)
         startLiveHrVoiceWatcher(app)
         return START_STICKY
     }
 
-    private fun shutdown(app: BioOsApp) {
-        app.heartRateSource.stop()
+    private fun shutdown(app: BioOsApp, stopSource: Boolean = true) {
+        if (stopSource) app.heartRateSource.stop()
+        notifWatchJob?.cancel(); notifWatchJob = null
         liveHrCoachJob?.cancel(); liveHrCoachJob = null
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
     /** true = serwis działa na pierwszym planie z typem connectedDevice. false = system nie pozwolił (np. brak uprawnienia) — powód w logu. */
-    private fun promote(): Boolean = try {
-        ServiceCompat.startForeground(this, NOTIF_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+    private fun promote(hr: HeartRateSnapshot): Boolean = try {
+        ServiceCompat.startForeground(this, NOTIF_ID, notification(hr), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         true
     } catch (e: Exception) {
         BioLog.e("startForeground (connectedDevice) nie powiodło się", e)
         false
     }
 
-    private fun notification(): Notification = NotificationCompat.Builder(this, CHANNEL_ID)
-        .setContentTitle("Pas H9 aktywny")
-        .setContentText("Trzymaj telefon przy sobie — H9 nie ma pamięci.")
-        .setSmallIcon(android.R.drawable.ic_menu_compass)
-        .setOngoing(true)
-        .build()
+    private fun notification(hr: HeartRateSnapshot): Notification {
+        val (title, text) = when (hr.status) {
+            SensorStatus.LIVE -> "Pas H9 aktywny" to (if (hr.isFresh()) "Sygnał na żywo: ${hr.bpm} BPM · H9 nie ma pamięci." else "Trzymaj telefon przy sobie — H9 nie ma pamięci.")
+            SensorStatus.CONNECTED_NO_DATA -> "Pas H9 połączony" to "Oczekiwanie na sygnał tętna — H9 nie ma pamięci."
+            SensorStatus.CONNECTING -> "Łączenie z pasem H9…" to hr.statusNote
+            SensorStatus.STALE -> "Pas H9 — brak sygnału" to "Sprawdź pas i trzymaj telefon przy sobie."
+            else -> "Wyszukiwanie pasa H9…" to "Zwilż elektrody i załóż pas."
+        }
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setSmallIcon(android.R.drawable.ic_menu_compass)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build()
+    }
+
+    private fun startNotificationWatcher(app: BioOsApp) {
+        if (notifWatchJob?.isActive == true) return
+        notifWatchJob = serviceScope.launch {
+            var lastKey = ""
+            app.eventBus.heartRate.collect { hr ->
+                if (hr.status == SensorStatus.ERROR && hr.statusNote == PolarH9Manager.NOT_FOUND_MESSAGE) {
+                    H9Control.clearWanted(this@BioForegroundService)
+                    shutdown(app, stopSource = false)
+                    return@collect
+                }
+                val key = "${hr.status}|${hr.bpm}|${hr.statusNote}"
+                if (key != lastKey) {
+                    lastKey = key
+                    runCatching {
+                        getSystemService(NotificationManager::class.java).notify(NOTIF_ID, notification(hr))
+                    }
+                }
+            }
+        }
+    }
 
     /** Komunikaty głosowe o tętnie (alarm progu i strefa 2 podczas aktywnego GPS). Zależy tylko od magistrali, nie od innych serwisów. */
     private fun startLiveHrVoiceWatcher(app: BioOsApp) {
@@ -118,6 +152,7 @@ class BioForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        notifWatchJob?.cancel()
         liveHrCoachJob?.cancel()
         voiceHelper?.shutdown()
         serviceScope.cancel()

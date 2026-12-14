@@ -31,6 +31,7 @@ class InMemoryReadinessDataSource : ReadinessDataSource {
         failOnSave?.let { throw it }
         morning[record.dayKey] = record
     }
+    override suspend fun deleteMorning(dayKey: String) { morning.remove(dayKey) }
     override suspend fun saveHrvSession(session: HrvSessionRecord): Long {
         failOnSave?.let { throw it }
         val id = sessions.size + 1L

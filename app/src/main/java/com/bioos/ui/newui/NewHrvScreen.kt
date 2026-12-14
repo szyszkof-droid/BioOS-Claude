@@ -132,7 +132,7 @@ private fun DeviceCard(ui: HrvScreenUi, actions: HrvActions, deviceMessage: Stri
                 Text(d.signal, fontSize = BioTokens.Helper, color = d.tone.tone().fg(), modifier = Modifier.testTag("hrv_device_signal"))
             }
             if (d.connected) BioChip("Rozłącz", actions.onDisconnect, Modifier.testTag("hrv_device_toggle"), tone = BioTone.NEUTRAL, enabled = ui.phase != HrvPhase.RECORDING && ui.phase != HrvPhase.PREPARING)
-            else BioChip("Połącz", actions.onConnect, Modifier.testTag("hrv_device_toggle"), tone = BioTone.OK)
+            else BioChip("Połącz", actions.onConnect, Modifier.testTag("hrv_device_toggle"), tone = BioTone.NEUTRAL)
         }
         Text(d.battery, fontSize = BioTokens.Helper, color = BioTokens.TextSecondary, modifier = Modifier.padding(top = 4.dp).testTag("hrv_battery"))
         deviceMessage?.let { Text(it, fontSize = BioTokens.Helper, color = if ("Bez zgody" in it || "Zezwól" in it) BioTokens.Danger else BioTokens.Accent, modifier = Modifier.padding(top = 4.dp).testTag("hrv_device_message")) }

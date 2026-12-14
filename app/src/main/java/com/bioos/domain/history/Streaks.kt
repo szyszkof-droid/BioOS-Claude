@@ -87,8 +87,8 @@ object Streaks {
         val lastDate = sorted.lastOrNull()?.date
         val shield = lastDate == null || prevFailDate == null || java.time.temporal.ChronoUnit.DAYS.between(prevFailDate, lastDate) >= StreakParams.SHIELD_WINDOW_DAYS
         val message = when {
-            // komunikat o wpadce ma pierwszeństwo, gdy to ostatnie zdarzenie serii (po niej nie było zaliczonego dnia)
-            lastFailure != null && sorted.dropWhile { it.date <= lastFailure!!.date }.none { it.outcome == DayOutcome.SUCCESS } ->
+            // komunikat o wpadce ma pierwszeństwo tylko przy aktywnej serii z nieodnowioną tarczą i brakiem późniejszego zaliczonego dnia
+            lastFailure != null && streak > 0 && !shield && sorted.dropWhile { it.date <= lastFailure!!.date }.none { it.outcome == DayOutcome.SUCCESS } ->
                 if (lastFailure!!.kind == FailureKind.HALVED) StreakTexts.SECOND_FAILURE else StreakTexts.FIRST_FAILURE
             rank != null -> StreakTexts.rank[rank]
             else -> null

@@ -29,6 +29,8 @@ object H9Control {
         return true
     }
 
+    internal fun clearWanted(context: Context) = setWanted(context, false)
+
     fun stop(context: Context) {
         setWanted(context, false)
         // zwykły startService wystarczy: serwis działa, a przy zatrzymaniu nie wchodzi w tryb pierwszoplanowy

@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         com.bioos.reminder.WorkoutReminder.reconcile(this)
+        (application as? BioOsApp)?.flushStepCounter()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -263,9 +264,11 @@ fun BioOsMainApp(app: BioOsApp) {
         topBar = top@{
             if (goalWizardOpen) return@top
             // nowy interfejs: górny pasek (H9, kroki, Ustawienia) tylko na Dziś; Produkty i Trener AI są podekranami zakładek Dieta i Postępy
-            if (newUi && (com.bioos.ui.nav.Routes.tabOf(nav.current) == com.bioos.ui.nav.NewTab.PROGRESS || nav.current in listOf(com.bioos.ui.nav.AppRoute.TODAY, com.bioos.ui.nav.AppRoute.NUTRITION, AppRoute.SUPPLEMENTS, com.bioos.ui.nav.AppRoute.STRENGTH))) {
+            if (newUi && (com.bioos.ui.nav.Routes.tabOf(nav.current) == com.bioos.ui.nav.NewTab.PROGRESS || nav.current in listOf(com.bioos.ui.nav.AppRoute.TODAY, com.bioos.ui.nav.AppRoute.MORNING, com.bioos.ui.nav.AppRoute.HRV, com.bioos.ui.nav.AppRoute.NUTRITION, AppRoute.SUPPLEMENTS, com.bioos.ui.nav.AppRoute.STRENGTH))) {
                 com.bioos.ui.newui.TodayAppBar(onProfile = { nav.go(com.bioos.ui.nav.AppRoute.SETTINGS) },
                     title = when (nav.current) {
+                        com.bioos.ui.nav.AppRoute.MORNING -> "Poranek"
+                        com.bioos.ui.nav.AppRoute.HRV -> "Pomiar HRV"
                         com.bioos.ui.nav.AppRoute.NUTRITION, AppRoute.SUPPLEMENTS -> "Dieta"
                         com.bioos.ui.nav.AppRoute.STRENGTH -> "Trening"
                         AppRoute.GOALS, AppRoute.TRAINING_HISTORY, com.bioos.ui.nav.AppRoute.BODY, com.bioos.ui.nav.AppRoute.CHECKIN, com.bioos.ui.nav.AppRoute.COACH -> "Postępy"
@@ -315,7 +318,7 @@ fun BioOsMainApp(app: BioOsApp) {
                     val today = modules.first { it.id == nav.current.id }
                     if (newUi && today is com.bioos.modules.today.TodayModule) {
                         today.RenderScreen { date ->
-                            com.bioos.ui.newui.TodayHeader(date, steps, hr, toggleH9, onSettings = { nav.go(com.bioos.ui.nav.AppRoute.SETTINGS) })
+                            com.bioos.ui.newui.TodayHeader(date, steps, hr, toggleH9, onSettings = { nav.go(com.bioos.ui.nav.AppRoute.SETTINGS) }, onFlushSteps = { app.flushStepCounter() })
                         }
                     } else today.RenderScreen()
                 }

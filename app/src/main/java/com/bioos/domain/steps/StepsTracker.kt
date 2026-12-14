@@ -60,7 +60,7 @@ object StepsTracker {
         // pierwsze uruchomienie: kroków sprzed instalacji nie znamy — liczymy od teraz
         if (prev == null) {
             val st = StepState(todayKey, base = total, carried = 0, lastTotal = total, lastTsMs = nowMs, bootTimeMs = bootTimeMs)
-            return StepResult(st, 0, true, "Kroki liczone od pierwszego uruchomienia (wcześniejszych nie znam).")
+            return StepResult(st, 0, true, "Kroki liczone od pierwszego uruchomienia (wcześniejsze nie są dostępne).")
         }
 
         val rebooted = total < prev.lastTotal || kotlin.math.abs(bootTimeMs - prev.bootTimeMs) > REBOOT_TOLERANCE_MS

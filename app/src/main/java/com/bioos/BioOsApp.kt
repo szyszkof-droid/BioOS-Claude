@@ -460,6 +460,11 @@ class BioOsApp : Application() {
         return true
     }
 
+    /** Odświeża bufor sprzętowego licznika kroków przy powrocie na pierwszy plan. */
+    fun flushStepCounter() {
+        stepManager?.flush()
+    }
+
     override fun onCreate() {
         super.onCreate()
         if (getProcessName().endsWith(":restore_restart")) return

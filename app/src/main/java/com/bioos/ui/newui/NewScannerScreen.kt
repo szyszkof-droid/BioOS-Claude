@@ -263,9 +263,12 @@ fun NewScannerScreen(
 
     Column(Modifier.fillMaxSize().imePadding().testTag("new_scanner")) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val heading = if (((tab == 0 && (searching || fromSearch || inBatchMode)) || tab == 2) && initialMeal != null) {
-                "Dodaj · ${initialMeal.label.replaceFirstChar { it.uppercase() }}"
-            } else "Skaner etykiet"
+            val heading = when {
+                ((tab == 0 && (searching || fromSearch || inBatchMode)) || tab == 2) && initialMeal != null ->
+                    "Dodaj · ${initialMeal.label.replaceFirstChar { it.uppercase() }}"
+                tab == 0 && (searching || fromSearch || inBatchMode) -> "Szukaj produktu"
+                else -> "Skaner etykiet"
+            }
             Text(heading, Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = BioTokens.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (tab == 0 && searching && multiPhotoTab != null) {
                 BioChip("Wiele z foto", { searching = false; fromSearch = false; setInBatchMode(false); scanning = false; tab = 2 }, tone = BioTone.NEUTRAL, modifier = Modifier.testTag("scanner_open_multi_photo"))

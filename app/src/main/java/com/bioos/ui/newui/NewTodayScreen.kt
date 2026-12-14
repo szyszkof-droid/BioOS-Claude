@@ -14,10 +14,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,7 +44,11 @@ class NewMorningState(
     val saveLabel: String = "Zapisz poranek",
     /** 2g1: „Poranek zapisany ✓ · waga, sen” — gdy niepuste i jest [onChange], karta na Dziś zwija się do jednej linii z „Zmień” (otwiera pełny ekran today:checkin). */
     val savedLine: String? = null, val onChange: (() -> Unit)? = null,
-    val missingReadings: Boolean = false
+    val missingReadings: Boolean = false,
+    val weightError: Boolean = false,
+    val sleepError: Boolean = false,
+    val onDeleteToday: (() -> Unit)? = null,
+    val deleteConfirmText: String? = null
 )
 
 /** Stan karty treningu: [summary] = opis dnia planu (null = brak planu), [hint] = podpowiedź decyzji dnia; „Zacznij” to PRZEJŚCIE do zakładki Trening (nie start sesji). */
@@ -58,8 +64,34 @@ fun NewMorningCard(s: NewMorningState) {
                 Text(s.savedLine, fontSize = 14.sp, color = BioTokens.Text, modifier = Modifier.weight(1f).testTag("morning_saved_line"))
                 BioChip("Zmień", s.onChange, tone = BioTone.NEUTRAL, modifier = Modifier.testTag("morning_change"))
             }
+            if (s.message != null && !s.messageIsError) {
+                Text(s.message, fontSize = BioTokens.Helper, color = BioTokens.Accent, modifier = Modifier.padding(top = 4.dp).testTag("morning_saved_confirm"))
+            }
+            Text(s.decisionTitle, style = MaterialTheme.typography.titleSmall, color = s.decisionTone.fg(), modifier = Modifier.padding(top = 6.dp).testTag("morning_collapsed_decision"))
+            if (s.decisionReasons.isNotEmpty()) {
+                Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    s.decisionReasons.forEach { Text("• $it", fontSize = BioTokens.Helper, color = BioTokens.TextSecondary) }
+                }
+            }
         }
         return
+    }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    if (confirmDelete && s.onDeleteToday != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            containerColor = BioTokens.Surface,
+            title = { Text("Usunąć dzisiejszy wpis?", color = BioTokens.Text) },
+            text = { Text(s.deleteConfirmText ?: "Usunięte zostaną dzisiejsze dane poranka (waga, sen i gotowość). Pomiar HRV pozostanie zapisany.", color = BioTokens.TextSecondary) },
+            confirmButton = {
+                TextButton(onClick = { confirmDelete = false; s.onDeleteToday.invoke() }) {
+                    Text("Usuń", color = BioTokens.Danger)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text("Anuluj") }
+            }
+        )
     }
     BioCard(modifier = Modifier.testTag("morning_card")) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -75,28 +107,34 @@ fun NewMorningCard(s: NewMorningState) {
                 s.decisionReasons.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary) }
             }
         }
-        MorningField("Waga", "kg", s.weightText, s.onWeight, Modifier.fillMaxWidth().padding(top = 12.dp).testTag("morning_weight"))
+        MorningField("Waga", "kg", s.weightText, s.onWeight, Modifier.fillMaxWidth().padding(top = 12.dp).testTag("morning_weight"), isError = s.weightError)
         Text(s.weightInfo, fontSize = BioTokens.Helper, color = BioTokens.TextSecondary, modifier = Modifier.padding(start = 4.dp, top = 4.dp).testTag("morning_weight_info"))
-        MorningField("Sen tej nocy", "godziny", s.sleepText, s.onSleep, Modifier.fillMaxWidth().padding(top = 8.dp).testTag("morning_sleep"))
+        MorningField("Sen tej nocy", "godziny", s.sleepText, s.onSleep, Modifier.fillMaxWidth().padding(top = 8.dp).testTag("morning_sleep"), isError = s.sleepError)
         Text("Czas snu podaje się ręcznie.", fontSize = BioTokens.Helper, color = BioTokens.TextSecondary, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
         ReadinessSlider(s.readiness, s.onReadiness, Modifier.padding(top = 12.dp))
         val hasInput = s.weightText.isNotBlank() || s.sleepText.isNotBlank() || s.readiness != null
         if (!hasInput) Text("Do zapisu wystarczy waga, sen lub gotowość.", fontSize = BioTokens.Helper, color = BioTokens.TextSecondary, modifier = Modifier.padding(top = 8.dp))
         BioButton(if (s.saving) "Zapisywanie…" else s.saveLabel, s.onSave, Modifier.fillMaxWidth().padding(top = 12.dp).testTag("morning_save"),
             enabled = hasInput && !s.saving, height = BioTokens.ActionHeight, icon = Icons.Outlined.CheckCircle)
+        if (s.onDeleteToday != null) {
+            BioButton("Usuń dzisiejszy wpis", { confirmDelete = true }, Modifier.fillMaxWidth().padding(top = 8.dp).testTag("morning_delete_today"),
+                enabled = !s.saving, kind = BioButtonKind.OUTLINED)
+        }
         s.message?.let { Text(it, fontSize = BioTokens.Small, color = if (s.messageIsError) BioTokens.Danger else BioTokens.Accent, modifier = Modifier.padding(top = 6.dp).testTag("morning_message")) }
     }
 }
 
 @Composable
-private fun MorningField(label: String, unit: String, value: String, onChange: (String) -> Unit, modifier: Modifier) {
+private fun MorningField(label: String, unit: String, value: String, onChange: (String) -> Unit, modifier: Modifier, isError: Boolean = false) {
     OutlinedTextField(
-        value = value, onValueChange = onChange, modifier = modifier, singleLine = true,
+        value = value, onValueChange = onChange, modifier = modifier, singleLine = true, isError = isError,
         label = { Text(label) }, placeholder = { Text("—") },
         trailingIcon = { Text(unit, Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall) },
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = BioTokens.SurfaceRaised, unfocusedContainerColor = BioTokens.SurfaceRaised,
-            focusedBorderColor = BioTokens.Accent, unfocusedBorderColor = Color.Transparent
+            errorContainerColor = BioTokens.SurfaceRaised,
+            focusedBorderColor = BioTokens.Accent, unfocusedBorderColor = Color.Transparent,
+            errorBorderColor = BioTokens.Danger, errorLabelColor = BioTokens.Danger, errorTrailingIconColor = BioTokens.Danger
         ),
         shape = BioTokens.shapes.small, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
     )

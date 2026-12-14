@@ -60,4 +60,5 @@ class InMemoryProfileDataSource : ProfileDataSource {
     override suspend fun upsertWeight(entry: WeightEntryEntity) { weights[entry.dayKey] = entry }
 
     override suspend fun getWeights() = weights.values.sortedBy { it.dayKey }
+    override suspend fun deleteWeight(dayKey: String) { weights.remove(dayKey) }
 }

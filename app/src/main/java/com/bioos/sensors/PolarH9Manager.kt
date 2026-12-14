@@ -64,6 +64,7 @@ class PolarH9Manager(
         private const val NO_PACKET_RECONNECT_MS = 15_000L
         private const val CONNECT_TIMEOUT_MS = 30_000L
         private const val RESCAN_AFTER_ATTEMPTS = 4
+        const val NOT_FOUND_MESSAGE = "Nie znaleziono pasa H9 — sprawdź, czy jest założony i zwilżony."
     }
 
     private val appContext = context.applicationContext
@@ -76,6 +77,7 @@ class PolarH9Manager(
 
     private val lock = Any()
     @Volatile private var wanted = false
+    private var everConnected = false
     private var attempts = 0
     private var gatt: BluetoothGatt? = null
     private var scanCallback: ScanCallback? = null
@@ -98,7 +100,7 @@ class PolarH9Manager(
                 BluetoothAdapter.STATE_OFF -> synchronized(lock) {
                     if (!wanted) return
                     cancelJobs(keepWatchdog = true); closeGatt()
-                    setLink(SensorStatus.ERROR, "Bluetooth wyłączony — włącz go, połączę się automatycznie")
+                    setLink(SensorStatus.ERROR, "Bluetooth wyłączony — po włączeniu połączenie zostanie wznowione automatycznie")
                 }
                 BluetoothAdapter.STATE_ON -> synchronized(lock) {
                     if (!wanted) return
@@ -127,7 +129,9 @@ class PolarH9Manager(
             val st = _link.value.status
             if (wanted && st != SensorStatus.DISCONNECTED && st != SensorStatus.ERROR) return
             wanted = true
+            everConnected = false
             attempts = 0
+            BioLog.i("Polar H9: start łączenia")
             if (!receiverRegistered) {
                 runCatching {
                     ContextCompat.registerReceiver(appContext, btReceiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -150,7 +154,9 @@ class PolarH9Manager(
                 runCatching { appContext.unregisterReceiver(btReceiver) }
                 receiverRegistered = false
             }
+            everConnected = false
             lastPacketAt = 0L; connectedAt = 0L; connectingSince = 0L
+            BioLog.i("Polar H9: rozłączono na żądanie")
             setLink(SensorStatus.DISCONNECTED, "Rozłączono")
         }
     }
@@ -166,7 +172,7 @@ class PolarH9Manager(
         }
         val adapter = bluetoothAdapter
         if (adapter == null) { setLink(SensorStatus.ERROR, "Brak Bluetooth w tym urządzeniu"); return }
-        if (!adapter.isEnabled) { setLink(SensorStatus.ERROR, "Bluetooth jest wyłączony — włącz go, połączę się automatycznie"); return }
+        if (!adapter.isEnabled) { setLink(SensorStatus.ERROR, "Bluetooth jest wyłączony — po włączeniu połączenie zostanie wznowione automatycznie"); return }
         val saved = prefs.getString(K_ADDRESS, null)
         if (saved != null) {
             val device = runCatching { adapter.getRemoteDevice(saved) }.getOrNull()
@@ -257,8 +263,19 @@ class PolarH9Manager(
         if (!wanted) return
         reconnectJob?.cancel()
         attempts++
-        val wait = policy.delayMs(attempts)
         connectedAt = 0L; lastPacketAt = 0L
+        if (!everConnected && policy.isInitialScanExhausted(attempts)) {
+            wanted = false
+            cancelJobs(keepWatchdog = false)
+            stopScanOnly()
+            closeGatt()
+            prefs.edit().remove(K_ADDRESS).apply()
+            BioLog.i("Polar H9: przerwano szukanie po $attempts próbach ($reason)")
+            setLink(SensorStatus.ERROR, NOT_FOUND_MESSAGE)
+            return
+        }
+        val wait = policy.delayMs(attempts)
+        BioLog.i("Polar H9: ponowne łączenie (próba $attempts za ${wait / 1000} s): $reason")
         setLink(SensorStatus.CONNECTING, "Ponowne łączenie (próba $attempts) za ${wait / 1000} s — $reason")
         reconnectJob = scope.launch {
             delay(wait)
@@ -305,7 +322,9 @@ class PolarH9Manager(
                 if (g !== gatt) { runCatching { g.close() }; return }
                 when (newState) {
                     BluetoothProfile.STATE_CONNECTED -> {
+                        everConnected = true
                         connectedAt = clock(); lastPacketAt = 0L
+                        BioLog.i("Polar H9: połączono GATT, odkrywanie usług")
                         setLink(SensorStatus.CONNECTED_NO_DATA, "Połączono — oczekiwanie na pakiet tętna")
                         if (hasBlePermissions()) g.discoverServices()
                     }

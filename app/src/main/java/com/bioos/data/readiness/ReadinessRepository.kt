@@ -96,11 +96,34 @@ class ReadinessRepository(
                 val day = DayKeys.of(now)
                 val before = source.getMorning(day) ?: MorningRecord(day, now)
                 source.saveMorning(before.copy(timestampMs = now, sleepHours = sleepHours ?: before.sleepHours, readiness = readiness ?: before.readiness))
+                BioLog.i("Poranek: zapisano wpis subiektywny")
                 reload()
                 SubjectiveOutcome.Saved
             } catch (e: Exception) {
                 BioLog.e("Zapis snu/gotowości nie powiódł się", e)
                 SubjectiveOutcome.Failed("Nie udało się zapisać: ${e.message ?: e::class.java.simpleName}")
+            }
+        }
+    }
+
+    /** Usuwa wpis snu i gotowości z podanego dnia (domyślnie dziś); zapisany pomiar HRV tego dnia zostaje zachowany. */
+    suspend fun deleteSubjectiveForDay(dayKey: String = DayKeys.of(clock())): Boolean = withContext(NonCancellable) {
+        mutex.withLock {
+            try {
+                val before = source.getMorning(dayKey) ?: return@withLock false
+                if (before.sleepHours == null && before.readiness == null) return@withLock false
+                val hasHrv = before.rmssdMs != null || before.restingBpm != null || before.hrvSessionId != null
+                if (hasHrv) {
+                    source.saveMorning(before.copy(timestampMs = clock(), sleepHours = null, readiness = null))
+                } else {
+                    source.deleteMorning(dayKey)
+                }
+                BioLog.i("Poranek: usunięto wpis subiektywny")
+                reload()
+                true
+            } catch (e: Exception) {
+                BioLog.e("Usunięcie porannego wpisu nie powiodło się", e)
+                false
             }
         }
     }

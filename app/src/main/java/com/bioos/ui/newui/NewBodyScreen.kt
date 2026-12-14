@@ -103,7 +103,7 @@ internal fun NewBodyScreen(
                     BioSectionLabel(PolishDates.formatDayKey(today))
                     Text("Dzisiejszy pomiar", style = MaterialTheme.typography.titleLarge)
                     Text("Masa ciała", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium)
-                    Text(weights.lastOrNull()?.let { "Ostatni wpis: ${fmt(it.weightKg.toDouble())} kg · ${PolishDates.formatDayKey(it.dayKey)}" }
+                    Text(weights.lastOrNull()?.let { "Ostatni wpis: ${com.bioos.domain.format.PolishNumbers.kg(it.weightKg)} · ${PolishDates.formatDayKey(it.dayKey)}" }
                         ?: "Ostatni wpis: —", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
                     OutlinedTextField(weight, onWeight, Modifier.fillMaxWidth().testTag("body_weight"), enabled = !saving, singleLine = true,
                         label = { Text("Waga (opcjonalnie)") }, suffix = { Text("kg") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))

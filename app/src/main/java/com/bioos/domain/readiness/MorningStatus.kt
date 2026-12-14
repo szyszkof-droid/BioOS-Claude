@@ -35,5 +35,42 @@ data class MorningStatus(val weight: Boolean, val sleep: Boolean, val readiness:
             val next = now.toLocalDate().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
             return (next - nowMs).coerceAtLeast(1L)
         }
+
+        /** Czy formularz poranka zawiera niezapisane zmiany względem ostatniego zapisu z dziś. */
+        fun hasUnsavedChanges(
+            weightText: String,
+            sleepText: String,
+            readiness: Int?,
+            savedWeightKg: Float?,
+            savedSleepHours: Double?,
+            savedReadiness: Int?
+        ): Boolean {
+            val weightChanged = when {
+                weightText.isBlank() -> false
+                savedWeightKg == null -> true
+                else -> {
+                    val parsed = weightText.trim().replace(',', '.').toFloatOrNull()
+                    parsed == null || kotlin.math.abs(parsed - savedWeightKg) >= 0.05f
+                }
+            }
+            val sleepChanged = when {
+                sleepText.isBlank() -> savedSleepHours != null
+                savedSleepHours == null -> true
+                else -> {
+                    val parsed = sleepText.trim().replace(',', '.').toDoubleOrNull()
+                    parsed == null || kotlin.math.abs(parsed - savedSleepHours) >= 0.05
+                }
+            }
+            val readinessChanged = readiness != savedReadiness
+            return weightChanged || sleepChanged || readinessChanged
+        }
+
+        /** Czy w polu snu wpisano dokładnie 0 h (wymaga świadomego potwierdzenia przed zapisem). */
+        fun isZeroSleep(sleepText: String): Boolean {
+            val t = sleepText.trim().replace(',', '.')
+            if (t.isEmpty()) return false
+            val v = t.toDoubleOrNull() ?: return false
+            return v == 0.0
+        }
     }
 }

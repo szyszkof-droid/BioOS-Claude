@@ -26,6 +26,7 @@ interface ReadinessDataSource {
     suspend fun morningSince(fromDayKey: String): List<MorningRecord>
     suspend fun getMorning(dayKey: String): MorningRecord?
     suspend fun saveMorning(record: MorningRecord)
+    suspend fun deleteMorning(dayKey: String)
     suspend fun saveHrvSession(session: HrvSessionRecord): Long
     suspend fun hrvSession(id: Long): HrvSessionRecord?
 }
@@ -39,6 +40,8 @@ class RoomReadinessDataSource(private val dao: BioDao) : ReadinessDataSource {
     override suspend fun saveMorning(record: MorningRecord) = dao.upsertMorningReadiness(
         MorningReadinessEntity(record.dayKey, record.timestampMs, record.rmssdMs, record.restingBpm, record.hrvSessionId, record.sleepHours, record.readiness)
     )
+
+    override suspend fun deleteMorning(dayKey: String) = dao.deleteMorningReadiness(dayKey)
 
     override suspend fun saveHrvSession(session: HrvSessionRecord): Long = dao.insertHrvSession(
         HrvSessionEntity(

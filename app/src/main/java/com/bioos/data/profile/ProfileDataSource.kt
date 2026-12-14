@@ -22,6 +22,7 @@ interface ProfileDataSource {
     suspend fun updateProfileWeight(weightKg: Float, nowMs: Long)
     suspend fun upsertWeight(entry: WeightEntryEntity)
     suspend fun getWeights(): List<WeightEntryEntity>
+    suspend fun deleteWeight(dayKey: String)
 }
 
 class RoomProfileDataSource(private val db: BioDatabase) : ProfileDataSource {
@@ -38,4 +39,5 @@ class RoomProfileDataSource(private val db: BioDatabase) : ProfileDataSource {
     override suspend fun updateProfileWeight(weightKg: Float, nowMs: Long) = dao.updateProfileWeight(weightKg, nowMs)
     override suspend fun upsertWeight(entry: WeightEntryEntity) = dao.upsertWeight(entry)
     override suspend fun getWeights() = dao.getWeights()
+    override suspend fun deleteWeight(dayKey: String) = dao.deleteWeightForDay(dayKey)
 }

@@ -14,11 +14,24 @@ class MorningDraft {
     var readiness by mutableStateOf<Int?>(null)
     var message by mutableStateOf<String?>(null)
     var messageIsError by mutableStateOf(false)
+    var errorStep by mutableStateOf<com.bioos.domain.readiness.MorningStep?>(null)
     var saving by mutableStateOf(false)
     /** Dzień, dla którego pola zostały wypełnione z zapisu (po północy pola są wypełniane od nowa). */
     var seededDay by mutableStateOf<String?>(null)
 
-    fun show(text: String, error: Boolean) { message = text; messageIsError = error }
+    fun show(text: String, error: Boolean, step: com.bioos.domain.readiness.MorningStep? = null) {
+        message = text
+        messageIsError = error
+        errorStep = if (error) step else null
+    }
+
+    fun clearError() {
+        if (messageIsError || errorStep != null) {
+            message = null
+            messageIsError = false
+            errorStep = null
+        }
+    }
 
     fun clear() {
         weight = ""
@@ -26,6 +39,7 @@ class MorningDraft {
         readiness = null
         message = null
         messageIsError = false
+        errorStep = null
         saving = false
         seededDay = null
     }

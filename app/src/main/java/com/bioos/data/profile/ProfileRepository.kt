@@ -114,8 +114,33 @@ class ProfileRepository(
                         true
                     }
                 }
-                if (recorded) reload("po zapisie wagi")
+                if (recorded) {
+                    BioLog.i("Poranek: zapisano wpis wagi")
+                    reload("po zapisie wagi")
+                }
                 recorded
+            }
+        }
+    }
+
+    /** Usuwa wpis wagi z podanego dnia (domyślnie dziś) i przywraca wagę w profilu z najnowszego pozostałego wpisu. */
+    suspend fun deleteWeightForDay(dayKey: String = DayKeys.of(clock())): Boolean {
+        return withContext(NonCancellable) {
+            mutex.withLock {
+                val now = clock()
+                val deleted = source.inTransaction {
+                    val existed = getWeights().any { it.dayKey == dayKey }
+                    if (!existed) false else {
+                        deleteWeight(dayKey)
+                        getWeights().maxByOrNull { it.dayKey }?.let { updateProfileWeight(it.weightKg, now) }
+                        true
+                    }
+                }
+                if (deleted) {
+                    BioLog.i("Poranek: usunięto wpis wagi")
+                    reload("po usunięciu wagi")
+                }
+                deleted
             }
         }
     }

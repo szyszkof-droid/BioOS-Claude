@@ -38,6 +38,13 @@ class StepCounterManager(
         }
         sensorManager?.registerListener(this, stepSensor, SensorManager.SENSOR_DELAY_NORMAL)
         publishSavedState()
+        flush()
+        BioLog.i("Kroki: zarejestrowano czujnik TYPE_STEP_COUNTER")
+    }
+
+    /** Wymusza opróżnienie bufora FIFO czujnika kroków (szczególnie po powrocie do aplikacji). */
+    fun flush() {
+        if (stepSensor != null) runCatching { sensorManager?.flush(this) }
     }
 
     /**
