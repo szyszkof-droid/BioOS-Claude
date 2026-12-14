@@ -4,7 +4,6 @@ package com.bioos.modules.strength
 
 import com.bioos.domain.strength.LivePanels
 import android.content.Intent
-import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -26,7 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -108,7 +106,6 @@ class StrengthModule : BioModule {
     @Composable
     override fun RenderScreen() {
         val context = LocalContext.current
-        val view = LocalView.current
         val scope = rememberCoroutineScope()
         val hr by bus.heartRate.collectAsState()
         val config by configRepo.config.collectAsState()
@@ -300,14 +297,11 @@ class StrengthModule : BioModule {
             }
         }
 
-        // haptyka raz, gdy minie minimalna przerwa dla ćwiczenia
+        // sygnał końca przerwy (powiadomienie + pojedyncza wibracja) daje wyłącznie alarm StrengthRestTimer
         val buzzAfter = if (newUiOn) restTarget else currentRest.first
         LaunchedEffect(restSecondsElapsed, buzzAfter) {
             if (activeSessionNow != null && !restBuzzed && buzzAfter > 0 && lastLoggedSetTimeMs > 0L && restSecondsElapsed >= buzzAfter) {
                 restBuzzed = true
-                com.bioos.reminder.StrengthRestTimer.cancel(context)
-                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                com.bioos.reminder.StrengthRestTimer.vibrateDone(context)
             }
         }
 

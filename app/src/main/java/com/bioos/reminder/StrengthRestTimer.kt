@@ -29,6 +29,7 @@ object StrengthRestTimer {
     private val VIBRATION_PATTERN = longArrayOf(0L, 180L, 120L, 260L)
 
     fun schedule(context: Context, triggerAtMs: Long): Boolean = try {
+        runCatching { NotificationManagerCompat.from(context).cancel(NOTIF_ID) }
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pi = pending(context)
         val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()

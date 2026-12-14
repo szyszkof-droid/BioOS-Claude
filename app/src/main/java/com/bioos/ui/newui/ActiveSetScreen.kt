@@ -16,7 +16,11 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.bioos.core.bus.HeartRateSnapshot
@@ -47,6 +51,15 @@ internal fun ActiveSetScreen(
     var editingName by rememberSaveable { mutableStateOf(exerciseName.isBlank()) }
     var editingSet by remember { mutableStateOf<StrengthSetEntity?>(null) }
     var confirmCancel by rememberSaveable { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, focusManager) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) focusManager.clearFocus(force = true)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     editingSet?.let { targetSet ->
         EditLoggedSetDialog(
