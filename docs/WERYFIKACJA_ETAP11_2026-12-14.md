@@ -250,3 +250,52 @@ Alternatywa: planować alarm tylko, gdy aplikacja nie jest widoczna (`ON_STOP` �
 - Proponowanej poprawki timera (tylko kompilacja).
 - Ekranu blokady (PIN): tło sprawdzone przez HOME.
 - Pełnej bramki z poprawką testu (uruchomiona tylko `TrainingPlanNavigationTest`).
+
+---
+
+## Poprawka `22b41ba` (14.12.2026, 20:55–21:20) — SCALONE
+
+**Commit:** `22b41ba` „fix(phase11): fix TrainingPlanNavigationTest reason check, stop UI timer canceling rest notification & clear focus on pause”, rodzic `cef36fb`. 4 pliki (+16/−8). Zmiany:
+- `TrainingPlanNavigationTest` porównuje z `StrengthFormat.polishReason(…)` — jak w proponowanym diffie;
+- licznik przerwy w aplikacji tylko ustawia `restBuzzed`; usunięte `StrengthRestTimer.cancel`, `performHapticFeedback`, `vibrateDone` oraz nieużywane `view` i importy;
+- `StrengthRestTimer.schedule` usuwa poprzednie powiadomienie przy nowej serii;
+- `ActiveSetScreen`: `clearFocus(force = true)` przy `ON_PAUSE`.
+
+### Werdykt
+
+**Scalone.** Bramka zielona, oba punkty potwierdzone na telefonie, bez regresji. `origin/main` przewinięty z `ca28321` na merge **`ac24055`** (`--no-ff`). Drzewo merge'a identyczne z `22b41ba`.
+
+### Bramka (czysta kopia `22b41ba`, po `./gradlew --stop`, `--rerun-tasks`)
+
+| Komenda | Wynik |
+|---|---|
+| `testDebugUnitTest` (całość) | ✓ **2752 / 2734 / 0 / 18** (uruchomione / zaliczone / nieudane / pominięte) |
+| w tym | `Phase11TrainingPolishTest` 7/7, `TrainingPlanNavigationTest` 6/6, `GpsNotificationTests` 2/2, `Phase10TodayPolishTest` 7/7, `SexTest` 14/14, `SettingsNavigationTest` 9/9 |
+| `testGptUnitTest --tests "*GptCatalogTest" --tests "*Phase11*"` | ✓ **8 / 8 / 0** (`GptCatalogTest` 1/1, `Phase11TrainingPolishTest` 7/7) |
+| `SettingsNavigationTest` osobno, zaraz po `--stop` | ✓ 9 / 9 / 0 |
+| `assembleGpt` | ✓ BUILD SUCCESSFUL (APK 21:04:16) |
+
+### Telefon (APK `22b41ba` z kopii bramki, zainstalowany 21:04:40, „Rewizja kodu: 22b41ba”)
+
+| Punkt | Wynik |
+|---|---|
+| **Przerwa w tle (HOME)** | ✓ Butterfly 22,5 × 12, potem HOME. O 21:07:39 **jedna pełna wibracja** powiadomienia: 570 ms, „finished”, `USAGE_NOTIFICATION`. Żadnych innych wibracji aplikacji. 20 s później powiadomienie **„Przerwa zakończona · Czas na kolejną serię.” nadal widoczne**, alarmy aplikacji 0 |
+| **Przerwa na ekranie** | ✓ seria 2, aplikacja na pierwszym planie. O 21:10:34 jedna pełna wibracja 596 ms („finished”); po 16 s powiadomienie nadal jest, na ekranie „00:00 · Przerwa zakończona” |
+| **Zniknięcie powiadomienia** | ✓ po stuknięciu (otwiera ekran aktywnej serii) albo po zapisie kolejnej serii (seria 3 → powiadomień 0, nowy alarm 1) |
+| **Klawiatura po powrocie** | ✓ nie otwiera się sama ani po stuknięciu powiadomienia, ani po HOME → ponownym uruchomieniu (`mInputShown=false`, ekran „Aktywna seria”) |
+| Logcat / `BioLog` | ✓ „Siła: zapisano serię” ×3, „anulowano i usunięto sesję”, H9 (3 próby); brak błędów aplikacji |
+
+### Sprzątanie i stan końcowy
+
+- Sesja testowa (3 serie Butterfly) **anulowana i usunięta** przez „Anuluj trening (usuń sesję)”: „Anulowano i usunięto sesję treningową.”, „Historia sesji (0)”.
+- Stan końcowy:
+  - alarmy, powiadomienia i usługi aplikacji: 0;
+  - plan „Dzień 1 z 3”, „Dopasowano do limitu 75 min (−4 serie; …)”;
+  - własne ćwiczenia: tylko „Wyciskanie hantli na skosie 30°”;
+  - poranek 14.12 pusty.
+- Po merge'u na vivo zainstalowano czysty APK zbudowany z `main` @ `ac24055`: „Rewizja kodu: ac24055”, „Data kompilacji: 2026-12-14 21:13”, zainstalowany 21:15:57. Brak powiadomień aplikacji.
+
+### NIE sprawdzono na telefonie
+
+- Ekranu blokady (PIN): tło sprawdzone przez HOME przy włączonym ekranie (`stay_on_while_plugged_in` = 2, USB).
+- Dłuższego uśpienia telefonu (Doze) i stanu bez zgody na dokładne alarmy.
