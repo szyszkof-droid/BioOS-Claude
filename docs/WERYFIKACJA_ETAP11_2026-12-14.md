@@ -133,3 +133,120 @@ Poprawki **nie sprawdzono** Gradle'em: komputer miał mało wolnej pamięci (3,3
 - **Komunikatu błędu przy „Zapisz i wróć”** (wymaga zapisanego poranka; ten sam pasek co przy „Pomiń dziś”).
 - **Prawdziwego tętna z H9 i bieżni FTMS**, trasy GPS na zewnątrz.
 - **Testów jednostkowych** — nie skompilowały się.
+
+---
+
+## Poprawka `cef36fb` (14.12.2026, 19:40–20:15)
+
+**Commit:** `cef36fb` „fix(phase11): fix NewTrainingState param order, Atlas BackHandler, single rest vibration & undo alarm cancel”, rodzic `fa536e4`. 6 plików (+18/−5).
+
+**Zmiany:**
+- `NewTrainingState`: `sessionActive` przed `onOpen` (jak w proponowanym diffie);
+- Atlas: `BackHandler(enabled = panelOpen)`;
+- `notifyDone` wibruje sam tylko przy wyłączonych powiadomieniach;
+- licznik przerwy w aplikacji przy końcu przerwy woła `StrengthRestTimer.cancel` + własną wibrację;
+- „Cofnij ostatnią serię” / „Usuń serię” anulują alarm;
+- „Zapisz i wróć” przy każdej niezapisanej zmianie;
+- +6 linii w `Phase11TrainingPolishTest`.
+
+### Werdykt
+
+**NIE scalone** — `main` zostaje na `ca28321`. Powody:
+1. jeden test w pełnym `testDebugUnitTest` jest czerwony;
+2. na telefonie pojedyncza wibracja przerwy okazała się regresją: powiadomienie „Przerwa zakończona” znika po 0,1–0,4 s, w tle i na ekranie.
+
+Pozostałe 3 punkty (Atlas, cofanie z alarmem, check-in) przechodzą.
+
+### Bramka (czysta kopia `cef36fb`, po `./gradlew --stop`, `--rerun-tasks`)
+
+| Komenda | Wynik |
+|---|---|
+| `testDebugUnitTest` (całość) | ✗ **2752 / 2733 / 1 / 18** (uruchomione / zaliczone / nieudane / pominięte) |
+| `testGptUnitTest --tests "*GptCatalogTest" --tests "*Phase11*"` | ✓ 8 / 8 / 0 (`GptCatalogTest` 1/1, `Phase11TrainingPolishTest` 7/7) |
+| `SettingsNavigationTest` osobno, zaraz po `--stop` | ✓ 9 / 9 / 0 |
+| `assembleGpt` | ✓ BUILD SUCCESSFUL (APK 19:55:48) |
+| w kroku 1 m.in. | `Phase11TrainingPolishTest` 7/7, `GpsNotificationTests` 2/2, `Phase10TodayPolishTest` 7/7, `SexTest` 14/14, `SettingsNavigationTest` 9/9 |
+
+**Dokładny błąd:**
+
+```
+TrainingPlanNavigationTest.pustyPlanGenerowanieInformacjeZamianaIWejscieDoSerii
+java.lang.AssertionError: Failed: assertExists.
+Reason: Expected exactly '1' node but could not find any node that satisfies: (Text + EditableText contains
+'Pierwsze podejście: konserwatywny ciężar startowy (47.5 kg) i 9 powt. Po sesji ciężar zostanie dobrany na podstawie wyniku.' (ignoreCase: false))
+	at com.bioos.ui.TrainingPlanNavigationTest.pustyPlanGenerowanieInformacjeZamianaIWejscieDoSerii(TrainingPlanNavigationTest.kt:56)
+```
+
+**Przyczyna:**
+- Test (bez zmian od `ca28321`) szuka surowego `first.decision.reason` z kropką („47.5 kg”).
+- Od `fa536e4` karta „i” pokazuje `StrengthFormat.polishReason(reason)`, czyli „47,5 kg” (Drobne 2 z testu Treningu).
+- Regresja była już w `fa536e4`, ale tam testy się nie kompilowały, więc jej nie widać było.
+
+**Proponowana poprawka testu (1 linia):** `C:\Gry\gpt bioos najnowsze\phase11_test_reason_fix.diff`
+
+```diff
+-        rule.onNodeWithText(first.decision.reason).assertExists()
++        rule.onNodeWithText(com.bioos.domain.strength.StrengthFormat.polishReason(first.decision.reason)).assertExists()
+```
+
+Sprawdzone w jednorazowej kopii: `testDebugUnitTest --tests "com.bioos.ui.TrainingPlanNavigationTest" --rerun-tasks` → **6 / 6 / 0**. Pełnej bramki z poprawką nie puszczano.
+
+### Telefon (APK `cef36fb` z kopii bramki, zainstalowany 19:56:23, „Rewizja kodu: cef36fb”)
+
+| Punkt | Wynik |
+|---|---|
+| **Atlas: karta „i” → „Otwórz w Atlasie”** | ✓ start: Atlas + karta przysiadu → „Wstecz” 1: lista Atlasu → „Wstecz” 2: plan dnia |
+| **Atlas: wybór ćwiczenia → „Atlas ćwiczeń”** | ✓ start: Atlas + karta → „Wstecz” 1: lista. Stuknięcie „Pompki” → karta → „Wstecz”: lista → „Wstecz”: wybór ćwiczenia |
+| **Cofnięcie przy pozostałej serii** | ✓ seria 2 → alarmy aplikacji 1 → „Cofnij ostatnią serię” → „Serie w tej sesji · 1”, „Cofnięto ostatnią serię (…)”, **alarmy 0** |
+| **Check-in `today:checkin` bez wcześniejszego zapisu** | ✓ przypięty przycisk „Pomiń dziś”. Po wpisaniu snu 7,5 zmienia się w „**Zapisz i wróć**”. „Wstecz” → „Niezapisane zmiany” → „Odrzuć”, na Dziś dalej „Brak odczytów” |
+| **Pojedyncza wibracja: aplikacja w tle** | ✗ **regresja** — szczegóły pod tabelą |
+| **Pojedyncza wibracja: aplikacja na ekranie** | ✗ **to samo** — szczegóły pod tabelą |
+| `BioLog` / logcat | ✓ „Siła: zapisano serię”, „cofnięto ostatnią serię”, „anulowano i usunięto sesję”, H9 (3 próby). Brak błędów aplikacji |
+
+**Szczegóły regresji wibracji:**
+- **Aplikacja w tle.** Seria 1, potem HOME. O 20:00:44,916 rusza wibracja powiadomienia (`USAGE_NOTIFICATION`). O 20:00:45,000, 84 ms później, aplikacja woła `StrengthRestTimer.cancel(context)`:
+  - wibracja powiadomienia urywa się po **93 ms** („cancelled_by_user”);
+  - wibracje aplikacji (dotykowa i wzór) system pomija („ignored_for_higher_importance”);
+  - **powiadomienia „Przerwa zakończona” nie ma** w `dumpsys notification` (zostało tylko „Wyszukiwanie pasa H9…”).
+- **Aplikacja na ekranie.** Wibracja powiadomienia o 20:05:19,100. O 20:05:19,485 aplikacja kasuje powiadomienie i wibracja urywa się po **404 ms**; własne wibracje aplikacji system pomija. Na ekranie zostaje tylko „00:00 · Przerwa zakończona”.
+
+**Przyczyna:**
+- `LaunchedEffect(restSecondsElapsed, buzzAfter)` w `StrengthModule.kt:304–311` działa także przy aplikacji w tle: licznik przerwy liczy dalej, co widać w logach.
+- Wywołuje `StrengthRestTimer.cancel(context)`, które poza alarmem usuwa też powiadomienie (`NotificationManagerCompat.cancel(NOTIF_ID)`).
+- Alarm przychodzi pierwszy (dokładny czas), a licznik w aplikacji ~0,1–0,4 s później kasuje świeże powiadomienie razem z jego wibracją.
+- W `fa536e4` tego nie było, bo `notifyDone` wibrował sam (stąd podwójna wibracja). Teraz po skasowaniu powiadomienia nie zostaje żaden pełny sygnał.
+
+**Proponowana poprawka (niesprawdzona na telefonie; kod `gpt` i testy się kompilują):** `C:\Gry\gpt bioos najnowsze\phase11_rest_timer_fix.diff`.
+- Sygnał końca przerwy zostaje tylko w alarmie, czyli w powiadomieniu z wibracją kanału, tak samo w tle i na ekranie.
+- Licznik w aplikacji tylko ustawia `restBuzzed = true`. Usunięte: `StrengthRestTimer.cancel`, `performHapticFeedback`, `vibrateDone` w `LaunchedEffect` oraz nieużywane już `view` i importy.
+- Przy wyłączonych powiadomieniach wibruje odbiornik alarmu (`notifyDone` → `vibrateDone`), jak w `cef36fb`.
+
+```diff
+-import android.view.HapticFeedbackConstants
+-import androidx.compose.ui.platform.LocalView
+-        val view = LocalView.current
+                 restBuzzed = true
+-                com.bioos.reminder.StrengthRestTimer.cancel(context)
+-                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+-                com.bioos.reminder.StrengthRestTimer.vibrateDone(context)
++                // sygnał (wibracja + powiadomienie) daje wyłącznie alarm StrengthRestTimer: …
+```
+
+Alternatywa: planować alarm tylko, gdy aplikacja nie jest widoczna (`ON_STOP` → schedule, `ON_START` → cancel), a na ekranie wibrować samą aplikacją.
+
+### Uwaga drobna (nowa)
+
+- **Klawiatura po powrocie z tła.** Po powrocie na ekran aktywnej serii (z ekranu głównego albo z powiadomienia) sama otwiera się klawiatura numeryczna z fokusem na polu ciężaru. Zasłania listę serii i przycisk zapisu.
+
+### Sprzątanie
+
+- Testowa sesja Butterfly (seria 1, seria 2 cofnięta, seria 2 ponownie) **anulowana i usunięta** przez „Anuluj trening (usuń sesję)”: „Historia sesji (0)”, alarmy 0.
+- Check-in wyjściem przez „Odrzuć”: poranek 14.12 pusty („Brak odczytów”, ostatnia waga 80,0 kg z 29.11).
+- Brak powiadomień, alarmów i usług aplikacji. Plan „Dzień 1 z 3”, limit 75 min, własne: tylko „Wyciskanie hantli na skosie 30°”.
+- Na vivo zostaje APK z `cef36fb` (nie z `main`; schemat bazy bez zmian).
+
+### NIE sprawdzono na telefonie
+
+- Proponowanej poprawki timera (tylko kompilacja).
+- Ekranu blokady (PIN): tło sprawdzone przez HOME.
+- Pełnej bramki z poprawką testu (uruchomiona tylko `TrainingPlanNavigationTest`).
