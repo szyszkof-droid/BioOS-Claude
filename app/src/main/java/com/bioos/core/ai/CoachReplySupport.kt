@@ -223,7 +223,7 @@ object CoachReplyGuard {
     fun parseInline(text: String): List<CoachInlineSpan> {
         if (text.isEmpty()) return emptyList()
         val spans = mutableListOf<CoachInlineSpan>()
-        val tokenRegex = Regex("""(\*\*(.+?)\*\*|__(.+?)__|(?<!\*)\*(?!\*)([^*]+?)(?<!\*)\*(?!\*)|`([^`]+)`)""")
+        val tokenRegex = Regex("""(\*\*(.+?)\*\*|__(.+?)__|(?<!\x2A)\*(?!\*)([^*]+?)(?<!\x2A)\*(?!\*)|`([^`]+)`)""")
         var cursor = 0
         for (match in tokenRegex.findAll(text)) {
             if (match.range.first > cursor) {
