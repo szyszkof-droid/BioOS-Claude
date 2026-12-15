@@ -107,6 +107,25 @@ internal fun NewCoachScreen(
     }
     BackHandler(enabled = page != CoachPage.QUESTION && !busy) { editQuestion() }
 
+    var confirmDeleteEntry by remember { mutableStateOf<CoachHistoryEntry?>(null) }
+    confirmDeleteEntry?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { confirmDeleteEntry = null },
+            containerColor = BioTokens.Surface,
+            title = { Text("Usunąć konsultację?") },
+            text = { Text("Zapisana odpowiedź na pytanie „${entry.question.take(80)}” zostanie trwale usunięta.") },
+            confirmButton = {
+                BioButton("Usuń", {
+                    confirmDeleteEntry = null
+                    onDeleteHistory(entry.id)
+                }, kind = BioButtonKind.DANGER)
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteEntry = null }) { Text("Anuluj") }
+            }
+        )
+    }
+
     if (confirmClearHistory) {
         AlertDialog(
             onDismissRequest = { confirmClearHistory = false },
@@ -279,7 +298,7 @@ internal fun NewCoachScreen(
                                             )
                                         }
                                         IconButton(
-                                            onClick = { onDeleteHistory(entry.id) },
+                                            onClick = { confirmDeleteEntry = entry },
                                             enabled = !busy
                                         ) {
                                             Icon(

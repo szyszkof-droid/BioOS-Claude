@@ -25,18 +25,18 @@ import com.bioos.domain.nutrition.HistoryView
 /** Podsumowanie ostatnich 7 dni (średnie kcal i makro vs cel; dni niepełne wyłączone — [HistoryView]). */
 @Composable
 fun WeeklySummaryCard(last7Days: List<Pair<String, List<NutritionLogEntity>>>, targetKcal: Int, targetProt: Int, targetCarbs: Int, targetFat: Int) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer), modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    com.bioos.ui.newui.BioCard {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val weekly = HistoryView.weekly(last7Days.map { (k, logs) -> HistoryView.DayTotals(k, logs.sumOf { it.calories }, logs.sumOf { it.proteinG }, logs.sumOf { it.carbsG }, logs.sumOf { it.fatG }, logs.size) })
             val kcalDiff = weekly.avgKcal - targetKcal
 
-            Text(weekly.title, style = MaterialTheme.typography.titleSmall)
+            Text(weekly.title, style = MaterialTheme.typography.titleSmall, color = com.bioos.ui.newui.BioTokens.Text)
             if (weekly.enough) {
-                Text("Śr. kalorie: ${weekly.avgKcal} / $targetKcal kcal (bilans: ${DietaSums.diffLabel(kcalDiff)} kcal/dzień)", color = if (kcalDiff in -250..250) Color(0xFF4ADE80) else Color(0xFFFACC15))
-                Text("Śr. makro: białko ${weekly.avgProteinG}/${targetProt} g | węglowodany ${weekly.avgCarbsG}/${targetCarbs} g | tłuszcze ${weekly.avgFatG}/${targetFat} g")
+                Text("Śr. kalorie: ${weekly.avgKcal} / $targetKcal kcal (bilans: ${DietaSums.diffLabel(kcalDiff)} kcal/dzień)", color = if (kcalDiff in -250..250) com.bioos.ui.newui.BioTokens.Accent else com.bioos.ui.newui.BioTokens.Warn)
+                Text("Śr. makro: białko ${weekly.avgProteinG}/${targetProt} g | węglowodany ${weekly.avgCarbsG}/${targetCarbs} g | tłuszcze ${weekly.avgFatG}/${targetFat} g", color = com.bioos.ui.newui.BioTokens.Text)
             }
-            weekly.note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            Text("Mikro: patrz „Mikroelementy dziś” (normy ze źródła, z oznaczeniem braków danych).", style = MaterialTheme.typography.bodySmall)
+            weekly.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = com.bioos.ui.newui.BioTokens.TextSecondary) }
+            Text("Mikro: patrz „Mikroelementy dziś” (normy ze źródła, z oznaczeniem braków danych).", style = MaterialTheme.typography.bodySmall, color = com.bioos.ui.newui.BioTokens.TextSecondary)
         }
     }
 }

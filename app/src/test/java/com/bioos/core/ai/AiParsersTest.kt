@@ -118,7 +118,7 @@ class AiParsersTest {
         val raw = """{"shoppingList":"jajka, ryż","meals":[{"slot":"Śniadanie","title":"Jajecznica","ingredients":"3 jajka","calories":520,"proteinG":30,"fatG":30,"carbsG":4},{"title":"Obiad","calories":600,"proteinG":35,"fatG":18,"carbsG":65},{"title":"Pusta"}]}"""
         val m = AiParsers.parseFullDayMenu(raw, isVegetarian = true)!!
         assertTrue(m.isVegetarian); assertEquals("jajka, ryż", m.shoppingList); assertEquals(2, m.meals.size)
-        assertEquals(520, m.meals[0].calories); assertEquals("Posilek 2", m.meals[1].slot); assertEquals(600, m.meals[1].calories)
+        assertEquals(520, m.meals[0].calories); assertEquals("Posiłek 2", m.meals[1].slot); assertEquals(600, m.meals[1].calories)
     }
 
     @Test fun `jadlospis - pusta lista posilkow i zly JSON to null`() {

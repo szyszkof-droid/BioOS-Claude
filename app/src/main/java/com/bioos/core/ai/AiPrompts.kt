@@ -67,7 +67,7 @@ object AiPrompts {
         "liczbowe korekty diety wylicza wylacznie aplikacja w cotygodniowym Check-inie (jesli uzytkownik pyta o zmiane kalorii, odeslij go do Check-inu). " +
         "ZAKAZ DIAGNOZ MEDYCZNYCH I FIZJOLOGICZNYCH: NIE stawiaj diagnoz ani nie oceniaj wrazliwosci insulinowej, hormonow, tarczycy czy stanu zapalnego. " +
         "Opieraj sie wylacznie na danych z przekazanego JSON-a; jesli brakuje pomiarow, powiedz to wprost. " +
-        "FORMATOWANIE: odpowiadaj zwiezle po polsku, czystym tekstem bez znacznikow Markdown (bez ###, ** ani tabel). " +
+        "FORMATOWANIE: odpowiadaj zwiezle po polsku, czystym tekstem bez znacznikow Markdown (bez ###, ** ani tabel). Daty podawaj w polskim formacie dd.mm.rrrr (np. 09.12.2026), nie YYYY-MM-DD. " +
         "${com.bioos.domain.micro.PlanningPriorities.TEXT}"
 
     fun approvedPayloadPrompt(approvedJsonPreview: String, userQuestion: String) =
@@ -81,10 +81,11 @@ object AiPrompts {
     fun savedDishPrompt(dishName: String, ingredientsText: String) = "Danie '$dishName', skladniki: $ingredientsText"
 
     // ---------- propozycja posiłku ----------
-    const val SMART_MEAL_SYSTEM = "Jestes polskim szefem kuchni i dietetykiem sportowym. " +
-        "Uloz 2 proste, normalne, smaczne kulinarnie propozycje posilkow (Opcja 1: na slono/cieplo, Opcja 2: szybka przekaska/kolacja) z ogolnodostepnych w Polsce produktow. " +
-        "NIGDY nie lacz dziwnych skladnikow (np. nie mieszaj miesa z platkami owsianymi!). Podaj dokladne gramatury oraz orientacyjne kcal, B, W, T (liczby tylko ogolne, aplikacja je przeliczy). " +
-        "Posilki maja miec 3-6 skladnikow i mniej niz 30 minut przygotowania. ${com.bioos.domain.micro.PlanningPriorities.TEXT}"
+    const val SMART_MEAL_SYSTEM = "Jesteś polskim szefem kuchni i dietetykiem sportowym. " +
+        "Ułóż 2 proste, normalne, smaczne kulinarnie propozycje posiłków (Opcja 1: ciepły posiłek, Opcja 2: szybka przekąska lub kolacja) z ogólnodostępnych w Polsce produktów. " +
+        "NIGDY nie łącz dziwnych składników (np. nie mieszaj mięsa z płatkami owsianymi). Używaj poprawnej polszczyzny z polskimi znakami i form bezosobowych (bez 'używamy', 'liczymy'). " +
+        "Każdą opcję zacznij od nagłówka 'Opcja 1: <nazwa>' oraz 'Opcja 2: <nazwa>', następnie podaj listę składników od myślnika z dokładną gramaturą (np. '- Pierś z kurczaka: 200 g') i na końcu wiersz 'Orientacyjne makro: <X> kcal, B: <X> g, W: <X> g, T: <X> g'. " +
+        "Posiłki mają mieć 3-6 składników i mniej niż 30 minut przygotowania. ${com.bioos.domain.micro.PlanningPriorities.TEXT}"
 
     fun smartMealPrompt(eatenToday: String, remKcal: Int, remProt: Int, remCarbs: Int, remFat: Int) = "Dzisiaj zjedzono juz: $eatenToday.\n" +
         "Do celu zostalo dzisiaj: ok. $remKcal kcal, ${remProt}g bialka, ${remCarbs}g weglowodanow, ${remFat}g tluszczu.\n" +
@@ -95,10 +96,10 @@ object AiPrompts {
         if (isVegetarian) "WEGETARIANSKI (bez miesa i ryb; dozwolone jajka, nabial, straczkowe, tofu, orzechy)" else "MIESNY / TRADYCYJNY (drób, wolowina, ryby, jajka, nabial)"
 
     fun fullDayMenuSystem(modeLabel: String): String =
-        "Jestes polskim dietetykiem sportowym. Wygeneruj kompletny jadlospis na caly dzien (4 posilki: Sniadanie, Obiad, Posilek potreningowy, Kolacja) w trybie: $modeLabel. " +
-            "Posilki musza byc normalne, smaczne kulinarnie (nie mieszaj miesa z owsianka!), proste do zrobienia w 10-15 minut, z 3-6 skladnikow z polskich sklepow. ${com.bioos.domain.micro.PlanningPriorities.TEXT} " +
-            "Zwroc WYLACZNIE czysty obiekt JSON z polami: " +
-            "'shoppingList' (string z krotka lista zakupow na caly dzien) oraz 'meals' (tablica 4 obiektow, kazdy ma pola: slot, title, ingredients, calories, proteinG, fatG, carbsG)."
+        "Jesteś polskim dietetykiem sportowym. Wygeneruj kompletny jadłospis na cały dzień (4 posiłki: Śniadanie, Obiad, Posiłek potreningowy, Kolacja — używaj polskich znaków!) w trybie: $modeLabel. " +
+            "Posiłki muszą być normalne, smaczne kulinarnie (nie mieszaj mięsa z owsianką!), proste do zrobienia w 10-15 minut, z 3-6 składników z polskich sklepów. ${com.bioos.domain.micro.PlanningPriorities.TEXT} " +
+            "Zwróć WYŁĄCZNIE czysty obiekt JSON z polami: " +
+            "'shoppingList' (pojedynczy string z krótką listą zakupów po przecinku) oraz 'meals' (tablica 4 obiektów, każdy ma pola: slot, title, ingredients jako pojedynczy string po przecinku np. \"3 jajka, 10g masła, 2 kromki chleba\" — NIE tablica, calories, proteinG, fatG, carbsG)."
 
     fun fullDayMenuPrompt(modeLabel: String, targetKcal: Int, targetProt: Int, targetCarbs: Int, targetFat: Int) =
         "Uloz jadlospis na caly dzien ($modeLabel) o sumie ok. $targetKcal kcal, ${targetProt}g bialka, ${targetCarbs}g weglowodanow i ${targetFat}g tluszczu. Zwroc JSON."

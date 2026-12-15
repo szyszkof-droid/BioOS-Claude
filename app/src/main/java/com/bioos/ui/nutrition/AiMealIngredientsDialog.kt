@@ -1,5 +1,6 @@
 package com.bioos.ui.nutrition
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -85,7 +86,8 @@ fun AiMealIngredientsDialog(
     aiBridge: AiBridge,
     dao: BioDao,
     onDismiss: () -> Unit,
-    onSaved: (statusMessage: String, updatedIngredientsSummary: String) -> Unit
+    onSaved: (statusMessage: String, updatedIngredientsSummary: String) -> Unit,
+    newUi: Boolean = false
 ) {
     val scope = rememberCoroutineScope()
     val picker = remember { ProductPickerController(app.productCatalog, scope) }
@@ -111,10 +113,7 @@ fun AiMealIngredientsDialog(
         pickerQuery = ""
     }
 
-    Dialog(
-        onDismissRequest = { if (!saving) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
+    val content: @Composable () -> Unit = {
         Surface(Modifier.fillMaxSize(), color = BioTokens.Background) {
             if (pickingForId != null || addingNewFromDb) {
                 val targetItem = items.firstOrNull { it.id == pickingForId }
@@ -312,7 +311,7 @@ fun AiMealIngredientsDialog(
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 BioButton(
-                                    "+ Składnik z bazy",
+                                    "Składnik z bazy",
                                     {
                                         pickerQuery = ""
                                         addingNewFromDb = true
@@ -444,9 +443,30 @@ fun AiMealIngredientsDialog(
                                         }
 
                                         if (replacingLogId != null) {
-                                            dao.deleteNutritionLog(replacingLogId)
+                                            val orig = dao.getNutritionLog(replacingLogId)
+                                            val origDay = orig?.dayKey ?: todayKey
+                                            val origTs = orig?.timestampMs ?: now
+                                            if (toInsert.isNotEmpty()) {
+                                                // Aktualizujemy oryginalny rekord w miejscu (zachowuje id, dzień i godzinę — brak ryzyka utraty wpisu).
+                                                dao.updateNutritionLog(
+                                                    toInsert.first().copy(
+                                                        id = replacingLogId,
+                                                        dayKey = origDay,
+                                                        timestampMs = origTs
+                                                    )
+                                                )
+                                                toInsert.drop(1).forEachIndexed { extraIdx, extra ->
+                                                    dao.insertNutritionLog(
+                                                        extra.copy(
+                                                            dayKey = origDay,
+                                                            timestampMs = origTs + extraIdx + 1
+                                                        )
+                                                    )
+                                                }
+                                            }
+                                        } else {
+                                            toInsert.forEach { dao.insertNutritionLog(it) }
                                         }
-                                        toInsert.forEach { dao.insertNutritionLog(it) }
                                         val totalKcal = toInsert.sumOf { it.calories }
                                         val msg = if (replacingLogId != null) {
                                             "Zaktualizowano wpis (${totalKcal} kcal; z bazy: ${matched.size})."
@@ -468,6 +488,19 @@ fun AiMealIngredientsDialog(
                     }
                 }
             }
+        }
+    }
+    if (newUi) {
+        BackHandler(enabled = !saving) {
+            if (pickingForId != null || addingNewFromDb) closePicker() else onDismiss()
+        }
+        content()
+    } else {
+        Dialog(
+            onDismissRequest = { if (!saving) onDismiss() },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            content()
         }
     }
 }

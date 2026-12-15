@@ -78,7 +78,7 @@ object AiMenuCacheCodec {
                             GeneratedDayMeal(
                                 slot = o.optString("slot"),
                                 title = o.optString("title"),
-                                ingredients = o.optString("ingredients"),
+                                ingredients = AiMenuIngredients.normalizeIngredientsString(o.optString("ingredients")),
                                 calories = o.optInt("calories"),
                                 proteinG = o.optInt("proteinG"),
                                 fatG = o.optInt("fatG"),
@@ -158,11 +158,20 @@ data class ExactIngredientMacros(
     val omega3Mg: Int
 )
 
+/** Orientacyjne makro wyczytane wprost z pokazanej użytkownikowi opcji posiłku AI. */
+data class ApproxMealMacros(
+    val kcal: Int,
+    val proteinG: Int,
+    val fatG: Int,
+    val carbsG: Int
+)
+
 /** Jedna wyodrębniona opcja z tekstowej propozycji pojedynczego posiłku AI. */
 data class SuggestedMealOption(
     val title: String,
     val details: String,
-    val ingredientsText: String
+    val ingredientsText: String,
+    val approxMacros: ApproxMealMacros? = null
 )
 
 object AiMenuIngredients {
@@ -176,12 +185,31 @@ object AiMenuIngredients {
      * Dzieli opis składników (np. "3 jajka, 2 kromki chleba żytniego, 10g masła, 100g twarogu")
      * lub pełny opis wpisu ("Śniadanie: Jajecznica (3 jajka, 10g masła)") na listę edytowalnych składników.
      */
+    /** Rozpakowuje surową tablicę JSON (np. ["4 jajka","10g masła"]) do czystego tekstu rozdzielonego przecinkami. */
+    fun normalizeIngredientsString(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ""
+        if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+            val arr = runCatching { JSONArray(trimmed) }.getOrNull()
+            if (arr != null) {
+                val items = buildList {
+                    for (i in 0 until arr.length()) {
+                        val s = arr.optString(i).trim()
+                        if (s.isNotEmpty()) add(s)
+                    }
+                }
+                if (items.isNotEmpty()) return items.joinToString(", ")
+            }
+        }
+        return trimmed
+    }
+
     fun splitIngredients(raw: String): List<EditableMenuIngredient> {
-        val cleaned = extractCoreIngredientsText(raw)
+        val cleaned = normalizeIngredientsString(extractCoreIngredientsText(raw))
         if (cleaned.isBlank()) return emptyList()
         val parts = cleaned
-            .split(Regex("""[,;\n]+|\s+\+\s+"""))
-            .map { it.trim().trimStart('-', '*', '•').trim() }
+            .split(Regex("""[,;\n·]+|\s+\+\s+"""))
+            .map { it.trim().trimStart('-', '*', '•', '"', '[').trimEnd('"', ']').trim() }
             .filter { it.isNotEmpty() }
         return parts.mapIndexed { idx, part ->
             EditableMenuIngredient(
@@ -194,20 +222,20 @@ object AiMenuIngredients {
 
     /** Wyciąga listę składników z opisu posiłku (np. "Śniadanie: Jajecznica (3 jajka, 10g masła)" → "3 jajka, 10g masła"). */
     fun extractCoreIngredientsText(raw: String): String {
-        val trimmed = raw.trim()
+        val trimmed = normalizeIngredientsString(raw)
         if (trimmed.isEmpty()) return ""
         val openIdx = trimmed.indexOf('(')
         val closeIdx = trimmed.lastIndexOf(')')
         if (openIdx >= 0 && closeIdx > openIdx) {
-            val inside = trimmed.substring(openIdx + 1, closeIdx).trim()
-            if (inside.contains(',') || inside.contains('+') || inside.contains('\n') || gramUnitRegex.containsMatchIn(inside)) {
+            val inside = normalizeIngredientsString(trimmed.substring(openIdx + 1, closeIdx))
+            if (inside.contains(',') || inside.contains('+') || inside.contains('·') || inside.contains('\n') || gramUnitRegex.containsMatchIn(inside)) {
                 return inside
             }
         }
         val colonIdx = trimmed.indexOf(':')
         if (colonIdx in 1..32) {
-            val after = trimmed.substring(colonIdx + 1).trim()
-            if (after.contains(',') || after.contains('+') || after.contains('\n')) {
+            val after = normalizeIngredientsString(trimmed.substring(colonIdx + 1))
+            if (after.contains(',') || after.contains('+') || after.contains('·') || after.contains('\n')) {
                 return after
             }
         }
@@ -341,7 +369,8 @@ object AiMenuIngredients {
                 SuggestedMealOption(
                     title = firstLine.take(64).ifBlank { "Propozycja posiłku AI" },
                     details = text,
-                    ingredientsText = extractIngredientsLines(text)
+                    ingredientsText = extractIngredientsLines(text),
+                    approxMacros = extractApproxMacros(text)
                 )
             )
         }
@@ -353,22 +382,84 @@ object AiMenuIngredients {
             SuggestedMealOption(
                 title = title,
                 details = body,
-                ingredientsText = extractIngredientsLines(body).ifBlank { body }
+                ingredientsText = extractIngredientsLines(body).ifBlank { body },
+                approxMacros = extractApproxMacros(body)
             )
         }.filter { it.details.isNotBlank() }
     }
 
+    /** Wyciąga orientacyjne kcal i B/T/W bezpośrednio z tekstu opcji posiłku AI (gdy model je podał). */
+    fun extractApproxMacros(body: String): ApproxMealMacros? {
+        val clean = body.replace("**", "").replace("\r\n", "\n")
+        val kcal = Regex("""(?i)(\d{2,4})\s*kcal\b""").find(clean)?.groupValues?.get(1)?.toIntOrNull() ?: return null
+        if (kcal <= 0) return null
+
+        fun findMacro(vararg patterns: Regex): Int? {
+            for (r in patterns) {
+                val v = r.find(clean)?.groupValues?.get(1)?.replace(',', '.')?.toDoubleOrNull()
+                if (v != null && v >= 0.0) return v.roundToInt()
+            }
+            return null
+        }
+
+        val prot = findMacro(
+            Regex("""(?i)\b(?:białk[oa]|bialk[oa]|b)\s*[:=]\s*~?(\d+(?:[.,]\d+)?)\s*g?\b"""),
+            Regex("""(?i)(\d+(?:[.,]\d+)?)\s*g\s*(?:białk|bialk)""")
+        )
+        val carbs = findMacro(
+            Regex("""(?i)\b(?:węglowodan[yów]*|weglowodan[yów]*|węgle|wegle|w)\s*[:=]\s*~?(\d+(?:[.,]\d+)?)\s*g?\b"""),
+            Regex("""(?i)(\d+(?:[.,]\d+)?)\s*g\s*(?:węgl|wegl)""")
+        )
+        val fat = findMacro(
+            Regex("""(?i)\b(?:tłuszcz[eu]*|tluszcz[eu]*|t)\s*[:=]\s*~?(\d+(?:[.,]\d+)?)\s*g?\b"""),
+            Regex("""(?i)(\d+(?:[.,]\d+)?)\s*g\s*(?:tłuszcz|tluszcz)""")
+        )
+        if (prot == null || carbs == null || fat == null) return null
+        return ApproxMealMacros(kcal = kcal, proteinG = prot, fatG = fat, carbsG = carbs)
+    }
+
+    private fun isMetaLine(line: String): Boolean {
+        val lower = line.lowercase()
+        return "kcal" in lower ||
+            lower.startsWith("orientacyjn") ||
+            lower.startsWith("makro") ||
+            lower.startsWith("przygotowan") ||
+            lower.startsWith("czas:") ||
+            lower.startsWith("sposób przygotowania") ||
+            lower.startsWith("sposob przygotowania")
+    }
+
     private fun extractIngredientsLines(body: String): String {
-        val lines = body.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val lines = body.lines().map { it.replace("**", "").trim() }.filter { it.isNotEmpty() }
+        // 1. Sekcja po "Składniki:" (w tej samej linii albo w kolejnych liniach do Przygotowania/Makro)
+        val ingIdx = lines.indexOfFirst { it.startsWith("Składniki:", ignoreCase = true) || it.startsWith("Skladniki:", ignoreCase = true) }
+        if (ingIdx >= 0) {
+            val inline = lines[ingIdx].substringAfter(":").trim()
+            if (inline.isNotEmpty()) {
+                return inline.split('·').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ")
+            }
+            val collected = mutableListOf<String>()
+            for (i in (ingIdx + 1) until lines.size) {
+                val l = lines[i]
+                if (isMetaLine(l)) break
+                val cleaned = l.trimStart('-', '*', '•', ' ').trim()
+                if (cleaned.isNotEmpty()) collected += cleaned
+            }
+            if (collected.isNotEmpty()) return collected.joinToString(", ")
+        }
+        // 2. Wypunktowane składniki
         val bulletLines = lines.filter {
-            (it.startsWith("-") || it.startsWith("*") || it.startsWith("•")) &&
-                !it.contains("kcal", ignoreCase = true) &&
-                !it.contains("przygotow", ignoreCase = true)
-        }.map { it.trimStart('-', '*', '•', ' ').replace("**", "").trim() }
+            (it.startsWith("-") || it.startsWith("*") || it.startsWith("•")) && !isMetaLine(it)
+        }.map { it.trimStart('-', '*', '•', ' ').trim() }.filter { it.isNotEmpty() }
         if (bulletLines.isNotEmpty()) return bulletLines.joinToString(", ")
-        val ingLine = lines.firstOrNull { it.startsWith("Składniki:", ignoreCase = true) || it.startsWith("Skladniki:", ignoreCase = true) }
-        if (ingLine != null) return ingLine.substringAfter(":").replace("**", "").trim()
-        return lines.filterNot { it.contains("kcal", ignoreCase = true) || it.startsWith("Przygotowanie", ignoreCase = true) }
-            .take(4).joinToString(", ").replace("**", "").trim()
+        // 3. Wiersz z separatorem '·' i gramaturami (np. "Pierś z kurczaka: 250 g · Makaron: 150 g")
+        val dotLine = lines.firstOrNull { '·' in it && !isMetaLine(it) && (gramUnitRegex.containsMatchIn(it) || pieceHintRegex.containsMatchIn(it)) }
+        if (dotLine != null) {
+            return dotLine.split('·').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ")
+        }
+        // 4. Wiersze zawierające gramatury lub sztuki (bez kropek/myślników)
+        val qtyLines = lines.filter { !isMetaLine(it) && (gramUnitRegex.containsMatchIn(it) || pieceHintRegex.containsMatchIn(it)) }
+        if (qtyLines.isNotEmpty()) return qtyLines.joinToString(", ")
+        return lines.filterNot(::isMetaLine).take(4).joinToString(", ")
     }
 }

@@ -68,7 +68,7 @@ fun AiMenuCard(
     var statusMessage by statusMessageState
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Gotowy Jadłospis na Cały Dzień ($targetKcal kcal):", style = MaterialTheme.typography.titleSmall)
+            Text("Gotowy jadłospis na cały dzień ($targetKcal kcal):", style = MaterialTheme.typography.titleSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 FilterChip(selected = !isVegeMode, onClick = { isVegeMode = false }, label = { Text("Tryb Mięsny") }, modifier = Modifier.weight(1f))
                 FilterChip(selected = isVegeMode, onClick = { isVegeMode = true }, label = { Text("Tryb Wege") }, modifier = Modifier.weight(1f))
@@ -323,32 +323,52 @@ fun MealInputBlock(
     if (mealSuggestion.isNotEmpty()) {
         val parsedOptions = com.bioos.domain.nutrition.AiMenuIngredients.parseSuggestedMeals(mealSuggestion)
         if (parsedOptions.isEmpty()) {
-            Card(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                Text(mealSuggestion, modifier = Modifier.padding(10.dp), style = MaterialTheme.typography.bodySmall)
+            com.bioos.ui.newui.BioCard(modifier = Modifier.padding(top = 6.dp)) {
+                Text(mealSuggestion, style = MaterialTheme.typography.bodySmall, color = com.bioos.ui.newui.BioTokens.Text)
             }
         } else {
-            Text("Zapisana propozycja na dziś — zostaje po zmianie zakładki.", style = MaterialTheme.typography.labelSmall, color = Color(0xFF4ADE80), modifier = Modifier.padding(top = 4.dp))
+            Text("Zapisana propozycja na dziś — zostaje po zmianie zakładki.", style = MaterialTheme.typography.labelSmall, color = com.bioos.ui.newui.BioTokens.Accent, modifier = Modifier.padding(top = 4.dp))
             parsedOptions.forEach { opt ->
-                Card(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(opt.title, style = MaterialTheme.typography.titleSmall, color = Color(0xFF4ADE80))
-                        Text(com.bioos.core.ai.CoachReplyGuard.analyze(opt.details).plainText, style = MaterialTheme.typography.bodySmall)
+                com.bioos.ui.newui.BioCard(modifier = Modifier.padding(top = 6.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(opt.title, style = MaterialTheme.typography.titleSmall, color = com.bioos.ui.newui.BioTokens.Accent)
+                        Text(com.bioos.core.ai.CoachReplyGuard.analyze(opt.details).plainText, style = MaterialTheme.typography.bodySmall, color = com.bioos.ui.newui.BioTokens.Text)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             Button(
                                 onClick = {
                                     loadingMeal = true
                                     scope.launch {
-                                        val apiKey = configRepo.getApiKey(config.aiProvider)
-                                        val groqBackup = configRepo.getApiKey(AiProvider.GROQ)
-                                        val entry = aiBridge.analyzeMealTextWithAiOrFallback(
-                                            todayKey, "${opt.title}: ${opt.ingredientsText}",
-                                            config.aiProvider, config.activeModelName(), apiKey, groqBackup
-                                        )
-                                        if (entry == null) {
-                                            statusMessage = com.bioos.core.ai.AiMessages.INCOMPLETE
+                                        val cleanDesc = if (opt.ingredientsText.isNotBlank()) "${opt.title} (${opt.ingredientsText})" else opt.title
+                                        val approx = opt.approxMacros
+                                        if (approx != null) {
+                                            val directEntry = NutritionLogEntity(
+                                                dayKey = todayKey,
+                                                timestampMs = System.currentTimeMillis(),
+                                                mealDescription = cleanDesc,
+                                                calories = approx.kcal,
+                                                proteinG = approx.proteinG,
+                                                fatG = approx.fatG,
+                                                carbsG = approx.carbsG,
+                                                needsAiSync = false,
+                                                estimateSource = com.bioos.domain.nutrition.EstimateSource.AI,
+                                                estimateConfirmed = false
+                                            )
+                                            dao.insertNutritionLog(directEntry)
+                                            statusMessage = "Dodano propozycję (szacunek AI): $cleanDesc (${approx.kcal} kcal)"
                                         } else {
-                                            dao.insertNutritionLog(entry)
-                                            statusMessage = "Dodano propozycję: ${entry.mealDescription} (${entry.calories} kcal)"
+                                            val apiKey = configRepo.getApiKey(config.aiProvider)
+                                            val groqBackup = configRepo.getApiKey(AiProvider.GROQ)
+                                            val entry = aiBridge.analyzeMealTextWithAiOrFallback(
+                                                todayKey, opt.ingredientsText.ifBlank { opt.title },
+                                                config.aiProvider, config.activeModelName(), apiKey, groqBackup
+                                            )
+                                            if (entry == null) {
+                                                statusMessage = com.bioos.core.ai.AiMessages.INCOMPLETE
+                                            } else {
+                                                val locked = entry.copy(mealDescription = cleanDesc)
+                                                dao.insertNutritionLog(locked)
+                                                statusMessage = "Dodano propozycję: ${locked.mealDescription} (${locked.calories} kcal)"
+                                            }
                                         }
                                         loadingMeal = false
                                     }

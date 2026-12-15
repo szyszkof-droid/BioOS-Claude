@@ -1,5 +1,6 @@
 package com.bioos.domain
 
+import com.bioos.core.ai.AiParsers
 import com.bioos.core.ai.CoachHistoryCodec
 import com.bioos.core.ai.CoachHistoryEntry
 import com.bioos.core.ai.CoachReplyGuard
@@ -241,5 +242,69 @@ class Phase12ProgressAndDietUxTest {
         assertEquals("3 jajka, 50g szpinaku, 10g oliwy z oliwek", options[1].ingredientsText)
 
         assertTrue(AiMenuIngredients.parseSuggestedMeals("Brak połączenia z AI.").isEmpty())
+    }
+
+    @Test
+    fun aiParsers_handlesJsonArrayIngredientsAndNormalizesPolishSlotNames() {
+        val rawJson = """
+            {
+              "shoppingList": ["Jajka", "Masło", "Chleb pszenny"],
+              "meals": [
+                {
+                  "slot": "Sniadanie",
+                  "title": "Jajecznica",
+                  "ingredients": ["4 jajka", "10g masła", "3 kromki chleba pszennego"],
+                  "calories": 650,
+                  "proteinG": 38,
+                  "fatG": 31,
+                  "carbsG": 52
+                },
+                {
+                  "slot": "Posilek potreningowy",
+                  "title": "Dorsz z makaronem",
+                  "ingredients": "200g fileta z dorsza, 100g makaronu durum",
+                  "calories": 540,
+                  "proteinG": 48,
+                  "fatG": 6,
+                  "carbsG": 72
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val menu = AiParsers.parseFullDayMenu(rawJson, isVegetarian = false)
+        assertNotNull(menu)
+        assertEquals("Jajka, Masło, Chleb pszenny", menu!!.shoppingList)
+        assertEquals("Śniadanie", menu.meals[0].slot)
+        assertEquals("4 jajka, 10g masła, 3 kromki chleba pszennego", menu.meals[0].ingredients)
+        assertEquals("Posiłek potreningowy", menu.meals[1].slot)
+        assertEquals("200g fileta z dorsza, 100g makaronu durum", menu.meals[1].ingredients)
+
+        // Również defensywne rozpakowanie ze starego cache / opisu
+        val split = AiMenuIngredients.splitIngredients("""["4 jajka","10g masła","3 kromki chleba"]""")
+        assertEquals(listOf("4 jajka", "10g masła", "3 kromki chleba"), split.map { it.rawText })
+    }
+
+    @Test
+    fun aiMenuIngredients_parsesDotSeparatedOptionAndExactApproxMacros() {
+        val vivoSample = """
+            **Opcja 1: Ciepły obiad**
+            Pierś z kurczaka: 250 g · Makaron pszenny: 150 g · Passata pomidorowa: 200 g · Oliwa z oliwek: 10 g
+            Orientacyjne makro: 950 kcal, B: 68 g, W: 118 g, T: 18 g
+        """.trimIndent()
+
+        val options = AiMenuIngredients.parseSuggestedMeals(vivoSample)
+        assertEquals(1, options.size)
+        val opt = options[0]
+        assertEquals("Opcja 1: Ciepły obiad", opt.title)
+        assertEquals(
+            "Pierś z kurczaka: 250 g, Makaron pszenny: 150 g, Passata pomidorowa: 200 g, Oliwa z oliwek: 10 g",
+            opt.ingredientsText
+        )
+        assertNotNull(opt.approxMacros)
+        assertEquals(950, opt.approxMacros!!.kcal)
+        assertEquals(68, opt.approxMacros!!.proteinG)
+        assertEquals(118, opt.approxMacros!!.carbsG)
+        assertEquals(18, opt.approxMacros!!.fatG)
     }
 }

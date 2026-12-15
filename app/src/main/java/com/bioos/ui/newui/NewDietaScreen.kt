@@ -107,10 +107,12 @@ fun NewDietaScreen(
     todaySatiety: Int? = null,
     onRecordSatiety: ((Int?) -> Unit)? = null,
     simpleAdvice: com.bioos.domain.nutrition.SimpleDietAdvice? = null,
-    loadProductsById: (suspend (Set<Long>) -> Map<Long, com.bioos.domain.products.ProductData>)? = null
+    loadProductsById: (suspend (Set<Long>) -> Map<Long, com.bioos.domain.products.ProductData>)? = null,
+    initialShowMore: Boolean = false,
+    onShowMoreChange: ((Boolean) -> Unit)? = null
 ) {
     var offset by rememberSaveable { mutableIntStateOf(0) }
-    var showMore by rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    var showMore by rememberSaveable { androidx.compose.runtime.mutableStateOf(initialShowMore) }
     val dayKey = DayKeys.plusDays(todayKey, offset.toLong())
     val isToday = offset == 0
     val logs = if (isToday) todayLogs else key(dayKey) {
@@ -222,7 +224,7 @@ fun NewDietaScreen(
                 }
                 if (isToday && statusMessage.isNotEmpty()) item { Text(statusMessage, fontSize = 12.sp, color = BioTokens.Text, modifier = Modifier.testTag("dieta_status")) }
                 if (isToday) item {
-                    BioButton(if (showMore) "Mniej" else "Więcej", { showMore = !showMore }, Modifier.fillMaxWidth().testTag("dieta_more"), kind = BioButtonKind.OUTLINED)
+                    BioButton(if (showMore) "Mniej" else "Więcej", { showMore = !showMore; onShowMoreChange?.invoke(showMore) }, Modifier.fillMaxWidth().testTag("dieta_more"), kind = BioButtonKind.OUTLINED)
                 }
                 if (isToday && showMore) item { Column(Modifier.testTag("dieta_more_content"), verticalArrangement = Arrangement.spacedBy(10.dp)) { more() } }
             }

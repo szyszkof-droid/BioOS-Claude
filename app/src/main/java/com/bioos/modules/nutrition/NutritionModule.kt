@@ -96,6 +96,7 @@ class NutritionModule : BioModule {
     private lateinit var calorieTargets: CalorieTargetService
 
     private var navigateTo: (String) -> Unit = {}
+    private var moreExpanded: Boolean = false
 
     override fun bind(deps: ModuleDeps) { navigateTo = deps.navigateTo; attach(deps.bus, deps.dao, deps.configRepo, deps.profileRepo, deps.calorieTargets) }
 
@@ -215,33 +216,41 @@ class NutritionModule : BioModule {
             aiSwapReplacingLogId = replacingLogId
             aiSwapMenuIdx = menuIdx
         }
-        aiSwapTitle?.let { dialogTitle ->
-            com.bioos.ui.nutrition.AiMealIngredientsDialog(
-                app = app,
-                todayKey = todayKey,
-                mealTitle = dialogTitle,
-                initialIngredientsText = aiSwapIngredients,
-                initialMealTypeId = aiSwapMealType,
-                replacingLogId = aiSwapReplacingLogId,
-                configRepo = configRepo,
-                config = config,
-                aiBridge = aiBridge,
-                dao = dao,
-                onDismiss = { aiSwapTitle = null },
-                onSaved = { msg, summary ->
-                    val mIdx = aiSwapMenuIdx
-                    val curMenu = generatedMenu
-                    if (mIdx != null && curMenu != null && mIdx in curMenu.meals.indices && summary.isNotBlank()) {
-                        val updated = curMenu.meals.toMutableList()
-                        updated[mIdx] = updated[mIdx].copy(ingredients = summary)
-                        val nextMenu = curMenu.copy(meals = updated)
-                        generatedMenu = nextMenu
-                        aiMenuStore.saveMenu(todayKey, nextMenu)
-                    }
-                    statusMessage = msg
-                    aiSwapTitle = null
-                }
-            )
+        val renderAiIngredientEditor: @Composable (Boolean) -> Boolean = { isNewUi ->
+            val dialogTitle = aiSwapTitle
+            if (dialogTitle != null) {
+                com.bioos.ui.nutrition.AiMealIngredientsDialog(
+                    app = app,
+                    todayKey = todayKey,
+                    mealTitle = dialogTitle,
+                    initialIngredientsText = aiSwapIngredients,
+                    initialMealTypeId = aiSwapMealType,
+                    replacingLogId = aiSwapReplacingLogId,
+                    configRepo = configRepo,
+                    config = config,
+                    aiBridge = aiBridge,
+                    dao = dao,
+                    onDismiss = { aiSwapTitle = null },
+                    onSaved = { msg, summary ->
+                        val mIdx = aiSwapMenuIdx
+                        val curMenu = generatedMenu
+                        if (mIdx != null && curMenu != null && mIdx in curMenu.meals.indices && summary.isNotBlank()) {
+                            val updated = curMenu.meals.toMutableList()
+                            updated[mIdx] = updated[mIdx].copy(ingredients = summary)
+                            val nextMenu = curMenu.copy(meals = updated)
+                            generatedMenu = nextMenu
+                            aiMenuStore.saveMenu(todayKey, nextMenu)
+                        }
+                        statusMessage = msg
+                        aiSwapTitle = null
+                    },
+                    newUi = isNewUi
+                )
+                true
+            } else false
+        }
+        if (!newUiOn) {
+            renderAiIngredientEditor(false)
         }
         val dietaVoiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             if (result.resultCode == Activity.RESULT_OK) {
@@ -382,6 +391,7 @@ class NutritionModule : BioModule {
                     },
                     productsById = deleteProductsById)
             }
+            if (renderAiIngredientEditor(true)) return
             editIngredientsLog?.let { l ->
                 com.bioos.ui.nutrition.LogIngredientsDialog(
                     context.applicationContext as com.bioos.BioOsApp, l.id, l.mealDescription,
@@ -527,7 +537,9 @@ class NutritionModule : BioModule {
                         )
                     )
                 },
-                simpleAdvice = simpleAdvice
+                simpleAdvice = simpleAdvice,
+                initialShowMore = moreExpanded,
+                onShowMoreChange = { moreExpanded = it }
             )
             return
         }
