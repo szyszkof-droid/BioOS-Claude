@@ -232,14 +232,14 @@ fun NewDietaScreen(
                     DiaryShortcut("Skan kodu", "Skanuj kod kreskowy", Icons.Outlined.QrCodeScanner, onOpenScanner, Modifier.weight(1f))
                     DiaryShortcut("Szukaj", "Szukaj produktu i dodaj do dziennika", Icons.Default.Search, onOpenSearch, Modifier.weight(1f))
                     BioButton("Dodaj głosem", onOpenKitchen, Modifier.weight(2.4f), height = BioTokens.ActionHeight,
-                        contentDescription = "Dodaj głosem (otwiera Kuchnię)", icon = Icons.Default.Mic)
+                        contentDescription = "Dodaj głosem (dyktuj posiłek)", icon = Icons.Default.Mic)
                 }
             }
         }
         if (floating) Column(Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 16.dp).testTag("dieta_fabs"), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             BioFab("Skan kodu", onOpenScanner, icon = Icons.Outlined.QrCodeScanner, contentDescription = "Skanuj kod kreskowy")
             BioFab("Szukaj produktu", onOpenSearch, icon = Icons.Default.Search, contentDescription = "Szukaj produktu i dodaj do dziennika")
-            BioFab("Dodaj głosem", onOpenKitchen, icon = Icons.Default.Mic, primary = true, contentDescription = "Dodaj głosem (otwiera Kuchnię)")
+            BioFab("Dodaj głosem", onOpenKitchen, icon = Icons.Default.Mic, primary = true, contentDescription = "Dodaj głosem (dyktuj posiłek)")
         }
     }
 }

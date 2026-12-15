@@ -458,6 +458,8 @@ fun BioOsMainApp(app: BioOsApp) {
     }
 }
 
+private val coachSessionViewState = com.bioos.ui.newui.CoachActiveViewState()
+
 @Composable
 fun AiCoachScreen(dao: BioDao, configRepo: ConfigRepository, profileRepo: ProfileRepository, calorieTargets: CalorieTargetService, bodyRepository: BodyRepository, bus: BioEventBus, readiness: com.bioos.data.readiness.ReadinessRepository) {
     val scope = rememberCoroutineScope()
@@ -484,6 +486,12 @@ fun AiCoachScreen(dao: BioDao, configRepo: ConfigRepository, profileRepo: Profil
             if (primary) "${provider.displayName} · $model" else null,
             if (backup) (if (primary) "Zapasowo: " else "") + "Groq · ${config.groqModel}" else null
         )
+        val coachContext = LocalContext.current
+        val historyStore = remember(coachContext) {
+            com.bioos.core.ai.CoachHistoryStore(coachContext.getSharedPreferences("bioos_coach_history", android.content.Context.MODE_PRIVATE))
+        }
+        var history by remember { mutableStateOf(historyStore.load()) }
+        val recipientSummary = recipients.firstOrNull().orEmpty()
         key(provider, model, backup, primary, config.groqModel) {
             com.bioos.ui.newui.NewCoachScreen(
                 recipients = recipients, prepare = ::preparePayload,
@@ -493,7 +501,12 @@ fun AiCoachScreen(dao: BioDao, configRepo: ConfigRepository, profileRepo: Profil
                 },
                 disclosure = {
                     AiDataDisclosure(config, configRepo.getApiKey(provider).isNotBlank(), configRepo.getApiKey(AiProvider.GROQ).isNotBlank())
-                }
+                },
+                history = history,
+                onSaveHistory = { q, r -> history = historyStore.add(q, r, recipientSummary) },
+                onDeleteHistory = { id -> history = historyStore.delete(id) },
+                onClearHistory = { history = historyStore.clear() },
+                activeView = coachSessionViewState
             )
         }
         return

@@ -30,7 +30,7 @@ private val ratingHeader = Regex("""\ABioOS/1 energia=([1-5])\n""")
 private enum class SummaryExit { BACK, HISTORY, PLAN, ROUTE }
 
 @Composable
-internal fun StrengthSummaryRoute(dao: BioDao, sessionId: Long?, onHistory: () -> Unit, onPlan: (() -> Unit)? = null, definitions: List<CustomExerciseDefinition> = emptyList(), returnLabel: String = "Historia sesji", onSystemBack: () -> Unit = onHistory) {
+internal fun StrengthSummaryRoute(dao: BioDao, sessionId: Long?, onHistory: () -> Unit, onPlan: (() -> Unit)? = null, definitions: List<CustomExerciseDefinition> = emptyList(), returnLabel: String = "Historia sesji", onSystemBack: () -> Unit = onHistory, onDeleted: () -> Unit = onHistory, onMissing: (() -> Unit)? = null) {
     key(sessionId) {
         val snapshot by produceState<Pair<WorkoutSessionEntity?, List<StrengthSetEntity>>?>(null, dao, sessionId) {
             if (sessionId == null) value = null to emptyList()
@@ -42,9 +42,15 @@ internal fun StrengthSummaryRoute(dao: BioDao, sessionId: Long?, onHistory: () -
         val session = loaded?.first
         when {
             loaded == null -> Text("Wczytywanie podsumowania…", Modifier.padding(16.dp))
-            session == null -> Column(Modifier.padding(16.dp)) {
-                Text("Zakończona sesja jest niedostępna.")
-                BioButton(returnLabel, onHistory)
+            session == null -> {
+                if (onMissing != null) {
+                    LaunchedEffect(sessionId) { onMissing() }
+                } else {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Zakończona sesja jest niedostępna.")
+                        BioButton(returnLabel, onHistory)
+                    }
+                }
             }
             else -> StrengthSessionSummary(session, loaded.second, definitions,
                 onSaveNotes = { previous, notes -> dao.updateStrengthNotes(session.id, previous, notes) == 1 },
@@ -63,7 +69,7 @@ internal fun StrengthSummaryRoute(dao: BioDao, sessionId: Long?, onHistory: () -
                     if (ok) com.bioos.core.log.BioLog.i("Siła: usunięto sesję treningową")
                     ok
                 },
-                onHistory = onHistory, onBack = onPlan, returnLabel = returnLabel, onSystemBack = onSystemBack)
+                onHistory = onHistory, onBack = onPlan, returnLabel = returnLabel, onSystemBack = onSystemBack, onSessionDeleted = onDeleted)
         }
     }
 }
@@ -75,7 +81,8 @@ private fun StrengthSessionSummary(
     onUpdateSet: suspend (StrengthSetEntity, Float, Int, Int) -> Boolean,
     onDeleteSet: suspend (StrengthSetEntity) -> Boolean,
     onDeleteSession: suspend () -> Boolean,
-    onHistory: () -> Unit, onBack: (() -> Unit)?, returnLabel: String, onSystemBack: () -> Unit
+    onHistory: () -> Unit, onBack: (() -> Unit)?, returnLabel: String, onSystemBack: () -> Unit,
+    onSessionDeleted: () -> Unit = onHistory
 ) {
     val pl = remember { Locale.forLanguageTag("pl-PL") }
     val format = remember { NumberFormat.getNumberInstance(pl).apply { maximumFractionDigits = 1 } }
@@ -181,7 +188,7 @@ private fun StrengthSessionSummary(
                         busy = true
                         scope.launch {
                             try {
-                                if (onDeleteSession()) onHistory()
+                                if (onDeleteSession()) onSessionDeleted()
                                 else error = "! Nie udało się usunąć sesji."
                             } catch (_: android.database.SQLException) {
                                 error = "! Nie udało się usunąć sesji."

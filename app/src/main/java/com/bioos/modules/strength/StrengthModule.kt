@@ -580,8 +580,14 @@ class StrengthModule : BioModule {
             }
         }
         if (newUiOn && page == StrengthPage.SUMMARY) {
+            val clearDeletedSummary: () -> Unit = {
+                inspectedHistorySessionId = null
+                if (summaryFromHistory) openHistory() else backToPlan()
+            }
             StrengthSummaryRoute(dao, inspectedHistorySessionId, ::openHistory, ::backToPlan, definitions,
-                onSystemBack = { if (summaryFromHistory) openHistory() else backToPlan() })
+                onSystemBack = { if (summaryFromHistory) openHistory() else backToPlan() },
+                onDeleted = clearDeletedSummary,
+                onMissing = { inspectedHistorySessionId = null; backToPlan() })
             return
         }
         if (newUiOn && page == StrengthPage.SWAP) {

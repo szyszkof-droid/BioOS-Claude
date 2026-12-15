@@ -1,0 +1,374 @@
+package com.bioos.domain.nutrition
+
+import android.content.SharedPreferences
+import com.bioos.core.ai.GeneratedDayMeal
+import com.bioos.core.ai.GeneratedFullDayMenu
+import com.bioos.domain.dishes.MealType
+import com.bioos.domain.micro.Micro
+import com.bioos.domain.products.ProductData
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.roundToInt
+
+/** Zapisany na dany dzień wygenerowany jadłospis AI oraz propozycja pojedynczego posiłku. */
+data class AiMenuDaySnapshot(
+    val dayKey: String,
+    val menu: GeneratedFullDayMenu? = null,
+    val mealSuggestion: String = ""
+)
+
+/** Czysto-kotlinowy kodek JSON do utrwalania jadłospisu AI i pojedynczej propozycji posiłku na cały dzień. */
+object AiMenuCacheCodec {
+    fun encode(snapshot: AiMenuDaySnapshot): String {
+        val root = JSONObject()
+            .put("dayKey", snapshot.dayKey)
+            .put("mealSuggestion", snapshot.mealSuggestion)
+        snapshot.menu?.let { m ->
+            val menuObj = JSONObject()
+                .put("isVegetarian", m.isVegetarian)
+                .put("shoppingList", m.shoppingList)
+                .put("estimateSource", m.estimateSource)
+            val mealsArr = JSONArray()
+            m.meals.forEach { meal ->
+                val missingArr = JSONArray()
+                meal.missingMicro.forEach { missingArr.put(it.name) }
+                mealsArr.put(
+                    JSONObject()
+                        .put("slot", meal.slot)
+                        .put("title", meal.title)
+                        .put("ingredients", meal.ingredients)
+                        .put("calories", meal.calories)
+                        .put("proteinG", meal.proteinG)
+                        .put("fatG", meal.fatG)
+                        .put("carbsG", meal.carbsG)
+                        .put("potassiumMg", meal.potassiumMg)
+                        .put("magnesiumMg", meal.magnesiumMg)
+                        .put("zincMg", meal.zincMg.toDouble())
+                        .put("seleniumMcg", meal.seleniumMcg)
+                        .put("missingMicro", missingArr)
+                )
+            }
+            menuObj.put("meals", mealsArr)
+            root.put("menu", menuObj)
+        }
+        return root.toString()
+    }
+
+    fun decode(raw: String?, expectedDayKey: String): AiMenuDaySnapshot {
+        if (raw.isNullOrBlank()) return AiMenuDaySnapshot(expectedDayKey)
+        return runCatching {
+            val root = JSONObject(raw)
+            if (root.optString("dayKey") != expectedDayKey) return AiMenuDaySnapshot(expectedDayKey)
+            val suggestion = root.optString("mealSuggestion", "")
+            val menuObj = root.optJSONObject("menu")
+            val menu = if (menuObj != null) {
+                val mealsArr = menuObj.optJSONArray("meals") ?: JSONArray()
+                val meals = buildList {
+                    for (i in 0 until mealsArr.length()) {
+                        val o = mealsArr.optJSONObject(i) ?: continue
+                        val missingArr = o.optJSONArray("missingMicro")
+                        val missing = buildSet {
+                            if (missingArr != null) {
+                                for (j in 0 until missingArr.length()) {
+                                    runCatching { Micro.valueOf(missingArr.optString(j)) }.getOrNull()?.let(::add)
+                                }
+                            }
+                        }
+                        add(
+                            GeneratedDayMeal(
+                                slot = o.optString("slot"),
+                                title = o.optString("title"),
+                                ingredients = o.optString("ingredients"),
+                                calories = o.optInt("calories"),
+                                proteinG = o.optInt("proteinG"),
+                                fatG = o.optInt("fatG"),
+                                carbsG = o.optInt("carbsG"),
+                                potassiumMg = o.optInt("potassiumMg"),
+                                magnesiumMg = o.optInt("magnesiumMg"),
+                                zincMg = o.optDouble("zincMg", 0.0).toFloat(),
+                                seleniumMcg = o.optInt("seleniumMcg"),
+                                missingMicro = missing
+                            )
+                        )
+                    }
+                }
+                if (meals.isEmpty()) null else GeneratedFullDayMenu(
+                    isVegetarian = menuObj.optBoolean("isVegetarian", false),
+                    meals = meals,
+                    shoppingList = menuObj.optString("shoppingList", ""),
+                    estimateSource = menuObj.optString("estimateSource", EstimateSource.AI)
+                )
+            } else null
+            AiMenuDaySnapshot(dayKey = expectedDayKey, menu = menu, mealSuggestion = suggestion)
+        }.getOrDefault(AiMenuDaySnapshot(expectedDayKey))
+    }
+}
+
+/** Trwały magazyn wygenerowanego jadłospisu AI i pojedynczej propozycji na dany dzień (SharedPreferences). */
+class AiMenuDayStore(private val prefs: SharedPreferences) {
+    companion object {
+        private const val KEY_SNAPSHOT = "ai_menu_day_snapshot_v1"
+    }
+
+    fun load(dayKey: String): AiMenuDaySnapshot =
+        AiMenuCacheCodec.decode(prefs.getString(KEY_SNAPSHOT, null), dayKey)
+
+    fun saveMenu(dayKey: String, menu: GeneratedFullDayMenu?) {
+        val current = load(dayKey)
+        save(current.copy(dayKey = dayKey, menu = menu))
+    }
+
+    fun saveSuggestion(dayKey: String, suggestion: String) {
+        val current = load(dayKey)
+        save(current.copy(dayKey = dayKey, mealSuggestion = suggestion))
+    }
+
+    private fun save(snapshot: AiMenuDaySnapshot) {
+        prefs.edit().putString(KEY_SNAPSHOT, AiMenuCacheCodec.encode(snapshot)).apply()
+    }
+}
+
+/** Jeden składnik z posiłku wygenerowanego przez AI — może zostać opisem szacowanym lub zostać podmieniony na produkt z bazy. */
+data class EditableMenuIngredient(
+    val id: Int,
+    val rawText: String,
+    val gramsText: String = "",
+    val product: ProductData? = null
+) {
+    val parsedGrams: Double?
+        get() = gramsText.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 && it <= 5000.0 }
+
+    val isDbMatched: Boolean
+        get() = product != null && parsedGrams != null
+}
+
+/** Dokładne makro i mikro policzone w kodzie dla jednego lub wielu produktów z bazy. */
+data class ExactIngredientMacros(
+    val kcal: Int,
+    val proteinG: Int,
+    val fatG: Int,
+    val carbsG: Int,
+    val fiberG: Int,
+    val potassiumMg: Int,
+    val magnesiumMg: Int,
+    val sodiumMg: Int,
+    val zincMg: Float,
+    val seleniumMcg: Int,
+    val vitaminDIu: Int,
+    val omega3Mg: Int
+)
+
+/** Jedna wyodrębniona opcja z tekstowej propozycji pojedynczego posiłku AI. */
+data class SuggestedMealOption(
+    val title: String,
+    val details: String,
+    val ingredientsText: String
+)
+
+object AiMenuIngredients {
+    private val gramUnitRegex = Regex("""(?i)(\d+(?:[.,]\d+)?)\s*(g|gr|gram(?:ów|y)?|ml)\b""")
+    private val pieceHintRegex = Regex("""(?i)\b(\d+(?:[.,]\d+)?)\s*(szt\.?|jajk[aouię]?|jaj(?:a|ek)?|kromk[aię]?|łyżk[aię]?|łyżeczk[aię]?|plasterk[iówa]?|szklank[aię]?)\b""")
+    private val leadingQtyStrip = Regex(
+        """(?i)^\s*(?:ok\.?\s*)?\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?\s*(?:g|gr|gram(?:ów|y)?|kg|ml|l|szt\.?|kromk[aię]?|łyżk[aię]?|łyżeczk[aię]?|szklank[aię]?|plasterk[iówa]?|opak\.?|opakowani[ae]?|garś[ćc]i?|porcj[aię]?)?\s*"""
+    )
+
+    /**
+     * Dzieli opis składników (np. "3 jajka, 2 kromki chleba żytniego, 10g masła, 100g twarogu")
+     * lub pełny opis wpisu ("Śniadanie: Jajecznica (3 jajka, 10g masła)") na listę edytowalnych składników.
+     */
+    fun splitIngredients(raw: String): List<EditableMenuIngredient> {
+        val cleaned = extractCoreIngredientsText(raw)
+        if (cleaned.isBlank()) return emptyList()
+        val parts = cleaned
+            .split(Regex("""[,;\n]+|\s+\+\s+"""))
+            .map { it.trim().trimStart('-', '*', '•').trim() }
+            .filter { it.isNotEmpty() }
+        return parts.mapIndexed { idx, part ->
+            EditableMenuIngredient(
+                id = idx + 1,
+                rawText = part,
+                gramsText = extractGramsHint(part)
+            )
+        }
+    }
+
+    /** Wyciąga listę składników z opisu posiłku (np. "Śniadanie: Jajecznica (3 jajka, 10g masła)" → "3 jajka, 10g masła"). */
+    fun extractCoreIngredientsText(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ""
+        val openIdx = trimmed.indexOf('(')
+        val closeIdx = trimmed.lastIndexOf(')')
+        if (openIdx >= 0 && closeIdx > openIdx) {
+            val inside = trimmed.substring(openIdx + 1, closeIdx).trim()
+            if (inside.contains(',') || inside.contains('+') || inside.contains('\n') || gramUnitRegex.containsMatchIn(inside)) {
+                return inside
+            }
+        }
+        val colonIdx = trimmed.indexOf(':')
+        if (colonIdx in 1..32) {
+            val after = trimmed.substring(colonIdx + 1).trim()
+            if (after.contains(',') || after.contains('+') || after.contains('\n')) {
+                return after
+            }
+        }
+        return trimmed
+    }
+
+    /** Podpowiada czystą nazwę do wyszukiwarki bazy produktów (np. "100g twarogu półtłustego" → "twarogu półtłustego"). */
+    fun searchQueryFor(rawText: String): String {
+        val stripped = rawText.trim()
+            .replace(leadingQtyStrip, "")
+            .replace(Regex("""\([^)]*\)"""), "")
+            .replace(gramUnitRegex, "")
+            .replace(Regex("""\s+"""), " ")
+            .trim(' ', '-', '–', ':', ',', '.')
+        return stripped.ifBlank { rawText.trim() }
+    }
+
+    /** Wyciąga wstępną gramaturę jako podpowiedź (g/ml lub szacunek ze sztuk/kromek), zawsze do edycji przez użytkownika. */
+    fun extractGramsHint(rawText: String): String {
+        val direct = gramUnitRegex.find(rawText)
+        if (direct != null) {
+            val num = direct.groupValues[1].replace(',', '.').toDoubleOrNull()
+            if (num != null && num > 0.0) return formatGrams(num)
+        }
+        val piece = pieceHintRegex.find(rawText)
+        if (piece != null) {
+            val count = piece.groupValues[1].replace(',', '.').toDoubleOrNull() ?: 1.0
+            val unit = piece.groupValues[2].lowercase()
+            val gramsPerUnit = when {
+                unit.startsWith("jaj") -> 60.0
+                unit.startsWith("kromk") -> 35.0
+                unit.startsWith("łyżeczk") -> 5.0
+                unit.startsWith("łyżk") -> 15.0
+                unit.startsWith("szklank") -> 250.0
+                unit.startsWith("plaster") -> 20.0
+                else -> 100.0
+            }
+            return formatGrams(count * gramsPerUnit)
+        }
+        return "100"
+    }
+
+    fun formatGrams(grams: Double): String =
+        if (kotlin.math.abs(grams - grams.roundToInt()) < 0.05) grams.roundToInt().toString()
+        else String.format(java.util.Locale.US, "%.1f", grams)
+
+    /** Liczy dokładne makro i mikro dla jednego produktu z bazy i podanej gramatury. */
+    fun exactNutrients(product: ProductData, grams: Double): ExactIngredientMacros {
+        val factor = (grams.coerceAtLeast(0.0)) / 100.0
+        val n = product.nutrients
+        return ExactIngredientMacros(
+            kcal = (n.kcal * factor).roundToInt(),
+            proteinG = (n.proteinG * factor).roundToInt(),
+            fatG = (n.fatG * factor).roundToInt(),
+            carbsG = (n.carbsG * factor).roundToInt(),
+            fiberG = ((n.fiberG ?: 0.0) * factor).roundToInt(),
+            potassiumMg = ((n.potassiumMg ?: 0.0) * factor).roundToInt(),
+            magnesiumMg = ((n.magnesiumMg ?: 0.0) * factor).roundToInt(),
+            sodiumMg = ((n.sodiumMg ?: 0.0) * factor).roundToInt(),
+            zincMg = ((n.zincMg ?: 0.0) * factor).toFloat(),
+            seleniumMcg = ((n.seleniumMcg ?: 0.0) * factor).roundToInt(),
+            vitaminDIu = ((n.vitaminDIu ?: 0.0) * factor).roundToInt(),
+            omega3Mg = ((n.omega3Mg ?: 0.0) * factor).roundToInt()
+        )
+    }
+
+    /** Sumuje dokładne makro i mikro wszystkich składników dopasowanych do bazy produktów. */
+    fun sumExactDbItems(items: List<EditableMenuIngredient>): ExactIngredientMacros {
+        var kcal = 0.0; var prot = 0.0; var fat = 0.0; var carbs = 0.0
+        var fiber = 0.0; var pot = 0.0; var mag = 0.0; var sod = 0.0
+        var zinc = 0.0; var sel = 0.0; var vitD = 0.0; var om3 = 0.0
+        for (item in items) {
+            val p = item.product ?: continue
+            val g = item.parsedGrams ?: continue
+            val f = g / 100.0
+            val n = p.nutrients
+            kcal += n.kcal * f
+            prot += n.proteinG * f
+            fat += n.fatG * f
+            carbs += n.carbsG * f
+            fiber += (n.fiberG ?: 0.0) * f
+            pot += (n.potassiumMg ?: 0.0) * f
+            mag += (n.magnesiumMg ?: 0.0) * f
+            sod += (n.sodiumMg ?: 0.0) * f
+            zinc += (n.zincMg ?: 0.0) * f
+            sel += (n.seleniumMcg ?: 0.0) * f
+            vitD += (n.vitaminDIu ?: 0.0) * f
+            om3 += (n.omega3Mg ?: 0.0) * f
+        }
+        return ExactIngredientMacros(
+            kcal = kcal.roundToInt(),
+            proteinG = prot.roundToInt(),
+            fatG = fat.roundToInt(),
+            carbsG = carbs.roundToInt(),
+            fiberG = fiber.roundToInt(),
+            potassiumMg = pot.roundToInt(),
+            magnesiumMg = mag.roundToInt(),
+            sodiumMg = sod.roundToInt(),
+            zincMg = zinc.toFloat(),
+            seleniumMcg = sel.roundToInt(),
+            vitaminDIu = vitD.roundToInt(),
+            omega3Mg = om3.roundToInt()
+        )
+    }
+
+    /** Dopasowuje nazwę pory posiłku z menu AI do typu posiłku w Dzienniku. */
+    fun inferMealTypeFromSlot(slot: String): String? {
+        val s = slot.lowercase()
+        return when {
+            "drugie" in s -> MealType.SECOND_BREAKFAST.id
+            "śniad" in s || "sniad" in s -> MealType.BREAKFAST.id
+            "obiad" in s -> MealType.LUNCH.id
+            "kolacj" in s -> MealType.DINNER.id
+            "przekąs" in s || "przekas" in s || "potrening" in s -> MealType.SNACK.id
+            else -> null
+        }
+    }
+
+    /** Rozbija odpowiedź AI dla „Zasugeruj 1 posiłek” na konkretne opcje (np. Opcja 1 / Opcja 2) gotowe do dodania lub edycji z bazy. */
+    fun parseSuggestedMeals(raw: String): List<SuggestedMealOption> {
+        val text = raw.replace("\r\n", "\n").trim()
+        if (text.isEmpty()) return emptyList()
+        // Jeśli to komunikat błędu offline (brak AI), nie dzielimy na sztuczne opcje do dodania
+        if (text.startsWith("Brak połączenia") || text.startsWith("Nie udało się")) return emptyList()
+
+        val optionHeader = Regex("""(?im)^(?:#{1,4}\s*|\*{0,2})(Opcja\s*\d+[^\n]*)(?:\*{0,2})\s*$""")
+        val matches = optionHeader.findAll(text).toList()
+        if (matches.isEmpty()) {
+            val firstLine = text.lines().firstOrNull { it.isNotBlank() }?.replace("**", "")?.trim().orEmpty()
+            return listOf(
+                SuggestedMealOption(
+                    title = firstLine.take(64).ifBlank { "Propozycja posiłku AI" },
+                    details = text,
+                    ingredientsText = extractIngredientsLines(text)
+                )
+            )
+        }
+        return matches.mapIndexed { idx, m ->
+            val start = m.range.last + 1
+            val end = if (idx + 1 < matches.size) matches[idx + 1].range.first else text.length
+            val body = text.substring(start, end).trim()
+            val title = m.groupValues[1].replace("**", "").trim()
+            SuggestedMealOption(
+                title = title,
+                details = body,
+                ingredientsText = extractIngredientsLines(body).ifBlank { body }
+            )
+        }.filter { it.details.isNotBlank() }
+    }
+
+    private fun extractIngredientsLines(body: String): String {
+        val lines = body.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val bulletLines = lines.filter {
+            (it.startsWith("-") || it.startsWith("*") || it.startsWith("•")) &&
+                !it.contains("kcal", ignoreCase = true) &&
+                !it.contains("przygotow", ignoreCase = true)
+        }.map { it.trimStart('-', '*', '•', ' ').replace("**", "").trim() }
+        if (bulletLines.isNotEmpty()) return bulletLines.joinToString(", ")
+        val ingLine = lines.firstOrNull { it.startsWith("Składniki:", ignoreCase = true) || it.startsWith("Skladniki:", ignoreCase = true) }
+        if (ingLine != null) return ingLine.substringAfter(":").replace("**", "").trim()
+        return lines.filterNot { it.contains("kcal", ignoreCase = true) || it.startsWith("Przygotowanie", ignoreCase = true) }
+            .take(4).joinToString(", ").replace("**", "").trim()
+    }
+}

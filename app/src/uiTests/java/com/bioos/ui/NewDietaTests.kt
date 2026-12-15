@@ -185,7 +185,7 @@ class NewDietaTests {
         org.junit.Assert.assertTrue(list.bottom <= actions.top)
         rule.onNodeWithContentDescription("Skanuj kod kreskowy").assertIsDisplayed()
         rule.onNodeWithContentDescription("Szukaj produktu i dodaj do dziennika").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Dodaj głosem (otwiera Kuchnię)").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Dodaj głosem (dyktuj posiłek)").assertIsDisplayed()
     }
 
     @Test fun wpisyGrupujaSiePoTypiePosilkuZSumami() {
@@ -253,7 +253,7 @@ class NewDietaTests {
     @Test fun fabyProwadzaDoKuchniIProduktowIBezDyktuj() {
         val log = mutableListOf<String>()
         show(kitchen = { log += "kuchnia" }, scan = { log += "skan" }, search = { log += "szukaj" })
-        rule.onNodeWithContentDescription("Dodaj głosem (otwiera Kuchnię)").performClick()
+        rule.onNodeWithContentDescription("Dodaj głosem (dyktuj posiłek)").performClick()
         rule.onNodeWithContentDescription("Skanuj kod kreskowy").performClick()
         rule.onNodeWithContentDescription("Szukaj produktu i dodaj do dziennika").performClick()
         assertEquals(listOf("kuchnia", "skan", "szukaj"), log)

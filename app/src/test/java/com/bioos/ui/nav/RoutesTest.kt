@@ -120,7 +120,7 @@ class RoutesTest {
         val today = File("src/main/java/com/bioos/modules/today/TodayModule.kt").readText()
         val diet = File("src/main/java/com/bioos/modules/nutrition/NutritionModule.kt").readText()
         assertFalse("na Dziś nie ma już FAB-a „Dodaj głosem” (Kuchnia jest w dolnym pasku)", "KITCHEN_NEW" in today || "onOpenKitchen" in today)
-        assertTrue("FAB „Dodaj głosem” w Diecie otwiera nową rozmowę", "onOpenKitchen = { navigateTo(com.bioos.ui.nav.Routes.KITCHEN_NEW) }" in diet)
+        assertTrue("FAB „Dodaj głosem” w Diecie uruchamia dyktowanie na miejscu", "onOpenKitchen = ::launchDietDictation" in diet)
         assertTrue("MainActivity zakłada rozmowę dla trasy", "KitchenEntry.openNew(" in File("src/main/java/com/bioos/MainActivity.kt").readText())
     }
 

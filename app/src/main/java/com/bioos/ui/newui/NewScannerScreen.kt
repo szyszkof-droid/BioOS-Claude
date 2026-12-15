@@ -1,6 +1,8 @@
 package com.bioos.ui.newui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -101,8 +103,14 @@ fun NewScannerScreen(
     var banner by remember { mutableStateOf<String?>(null) }
     var amount by remember { mutableStateOf("") }
     var labelCode by rememberSaveable { mutableStateOf("") }
-    var scanning by remember(cameraAvailable) { mutableStateOf(cameraAvailable && !startInSearch) }
+    var barcodeCameraRequested by rememberSaveable { mutableStateOf(!startInSearch) }
+    var scanning by remember(cameraAvailable, barcodeCameraRequested) { mutableStateOf(cameraAvailable && barcodeCameraRequested) }
     var searching by rememberSaveable { mutableStateOf(startInSearch) }
+    LaunchedEffect(cameraAvailable, barcodeCameraRequested, tab, searching, fromSearch, inBatchMode) {
+        if (cameraAvailable && barcodeCameraRequested && tab == 0 && !searching && !fromSearch && !inBatchMode && view == null) {
+            scanning = true
+        }
+    }
     var added by remember { mutableStateOf<AddedInfo?>(null) }
     val addedState = added
     LaunchedEffect(addedState?.logId) { if (addedState?.undoable == true) { kotlinx.coroutines.delay(com.bioos.modules.nutrition.DiaryUndo.WINDOW_MS); added = added?.copy(undoable = false) } }
@@ -260,6 +268,21 @@ fun NewScannerScreen(
     }
 
     val hasAnySearchBar = searchBar != null || multiSearchBar != null
+    val unifiedModes = hasAnySearchBar && multiPhotoTab != null
+    fun openBarcodeMode() {
+        tab = 0
+        searching = false
+        fromSearch = false
+        setInBatchMode(false)
+        view = null
+        banner = null
+        barcodeCameraRequested = true
+        if (cameraAvailable) {
+            scanning = true
+        } else {
+            onRequestCamera()
+        }
+    }
 
     Column(Modifier.fillMaxSize().imePadding().testTag("new_scanner")) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -270,10 +293,37 @@ fun NewScannerScreen(
                 else -> "Skaner etykiet"
             }
             Text(heading, Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = BioTokens.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (tab == 0 && searching && multiPhotoTab != null) {
-                BioChip("Wiele z foto", { searching = false; fromSearch = false; setInBatchMode(false); scanning = false; tab = 2 }, tone = BioTone.NEUTRAL, modifier = Modifier.testTag("scanner_open_multi_photo"))
-            }
             BioChip("Zamknij", requestClose, tone = BioTone.NEUTRAL, modifier = Modifier.testTag("scanner_close"))
+        }
+        if (unifiedModes && !fromSearch && !inBatchMode) {
+            val modeLabels = listOf("Szukaj", "Kod kreskowy", "Etykieta", "Wiele z foto")
+            val activeMode = when {
+                tab == 0 && searching -> 0
+                tab == 0 -> 1
+                tab == 1 -> 2
+                else -> 3
+            }
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp).testTag("hub_tabs"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                modeLabels.forEachIndexed { idx, label ->
+                    val selected = idx == activeMode
+                    BioChip(
+                        text = label,
+                        onClick = {
+                            when (idx) {
+                                0 -> { tab = 0; backToResults() }
+                                1 -> openBarcodeMode()
+                                2 -> { tab = 1; searching = false; fromSearch = false; setInBatchMode(false); scanning = false }
+                                3 -> { tab = 2; searching = false; fromSearch = false; setInBatchMode(false); scanning = false }
+                            }
+                        },
+                        modifier = Modifier.testTag("hub_tab_$idx"),
+                        tone = if (selected) BioTone.OK else BioTone.NEUTRAL
+                    )
+                }
+            }
         }
         if (tab == 0 && searching && hasAnySearchBar) {
             Box(Modifier.fillMaxWidth().weight(1f).testTag("scanner_search_bar")) {
@@ -310,7 +360,9 @@ fun NewScannerScreen(
             return@Column
         }
         val tabLabels = if (multiPhotoTab != null) listOf("Kod kreskowy", "Etykieta", "Wiele z foto") else listOf("Kod kreskowy", "Etykieta")
-        if (!fromSearch) BioSegmentedTabs(tabLabels, tab, { tab = it }, Modifier.padding(top = 8.dp))
+        if (!unifiedModes && !fromSearch) BioSegmentedTabs(tabLabels, tab, { next ->
+            if (next == 0) openBarcodeMode() else { tab = next; scanning = false }
+        }, Modifier.padding(top = 8.dp))
         if (tab == 1) Box(Modifier.weight(1f).fillMaxWidth().testTag("scanner_label_tab")) {
             labelTab(labelCode, { id ->
                 // produkt zapisany z etykiety: jest w „Moich produktach”; pokazujemy go na karcie wyniku (dziennik tylko przyciskiem „Dodaj do dziennika”)
@@ -322,7 +374,7 @@ fun NewScannerScreen(
             item {
                 when {
                     fromSearch || inBatchMode -> Unit
-                    !cameraAvailable && startInSearch -> Unit          // tryb wyszukiwania: bez karty „Aparat jest niedostępny” i prośby o zgodę
+                    !cameraAvailable && !barcodeCameraRequested -> Unit // tryb wyszukiwania: bez karty „Aparat jest niedostępny” i prośby o zgodę
                     cameraAvailable && scanning -> Box(Modifier.fillMaxWidth().height(240.dp).clip(RoundedCornerShape(16.dp)).testTag("scanner_camera")) { camera { code -> ean = code; search(code) } }
                     !cameraAvailable -> BioCard(tone = BioTone.WARN, modifier = Modifier.testTag("scanner_no_camera")) {
                         Text(cameraNote ?: "Aparat jest niedostępny — wpisz kod ręcznie.", fontSize = 13.sp, color = BioTokens.Text)

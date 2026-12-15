@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -253,7 +254,12 @@ fun ProductPickerBar(
                     }
                 }
             }
-            if (!expanded) hits()
+            if (expanded) {
+                if (ui.hits.isNotEmpty()) hits()
+                else Spacer(Modifier.weight(1f))
+            } else {
+                hits()
+            }
             if (ui.busy) Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Text("  Szukam…", style = MaterialTheme.typography.bodySmall) }
             if (ui.noResults && !ui.busy) Text("Nie znaleziono „${ui.query.trim()}”. Zmień wpis, dodaj produkt (plus) albo poproś o szacunek AI.", style = MaterialTheme.typography.bodySmall)
             ui.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
@@ -345,7 +351,6 @@ fun ProductPickerBar(
                     }
                 }
             }
-            if (expanded) hits()
         }
     }
 }

@@ -26,7 +26,10 @@ internal fun goalDecimal(n: Number) = String.format(Locale.forLanguageTag("pl-PL
 internal data class LiftGoal(
     val key: String, val historyName: String, val kg: String = "", val reps: String = "5", val max: Boolean = false
 ) : Serializable {
-    val valid get() = (kg.goalNumber() ?: 0.0) > 0 && (max || reps.toIntOrNull() in 1..200)
+    val valid get() = kg.goalNumber()?.let { it > 0.0 && it <= MAX_WEIGHT_KG } == true && (max || reps.toIntOrNull() in 1..200)
+    companion object {
+        const val MAX_WEIGHT_KG = 500.0
+    }
 }
 
 internal data class Macrocycle(
@@ -47,8 +50,20 @@ internal data class Macrocycle(
         }
     }
     val validMeasures get() = measures.all { (site, s) -> s.isBlank() || s.goalNumber()?.let { it in site.min..site.max } == true }
+    val paceWarning: String? get() {
+        if (!validWeight) return null
+        return when {
+            kind == Goal.MASS && pace > MAX_SAFE_MASS_PACE ->
+                "Bardzo szybkie tempo przyrostu (+${goalDecimal(pace)} kg/tydz.). Zalecane tempo czystej masy to 0,15–0,5 kg/tydz. — szybszy przyrost zwiększa ryzyko nadmiernej tkanki tłuszczowej."
+            kind == Goal.CUT && -pace > MAX_SAFE_CUT_PACE ->
+                "Bardzo szybkie tempo redukcji (${goalDecimal(pace)} kg/tydz.). Zalecane tempo redukcji to 0,25–0,75 kg/tydz. — szybszy spadek zwiększa ryzyko utraty siły i masy mięśniowej."
+            else -> null
+        }
+    }
 
     companion object {
+        const val MAX_SAFE_MASS_PACE = 0.5
+        const val MAX_SAFE_CUT_PACE = 0.75
         fun template(kind: Goal, base: Float): Macrocycle {
             val start = goalDecimal(base)
             val change = when (kind) { Goal.MASS -> 3.0; Goal.CUT -> -6.0; Goal.MAINTAIN -> 0.0 }
@@ -92,11 +107,13 @@ internal class MacrocycleStore(private val prefs: SharedPreferences) {
     fun saveDraft(cycle: Macrocycle) {
         prefs.edit().putString("draft", encode(cycle)).apply()
         saved.value = cycle
+        com.bioos.core.log.BioLog.i("Cele: zapisano szkic makrocyklu (${cycle.kind.name}, krok ${cycle.step})")
     }
     fun end() {
         prefs.edit().remove("active").remove("draft").apply()
         current.value = null
         saved.value = null
+        com.bioos.core.log.BioLog.i("Cele: zakończono aktywny makrocykl")
     }
     fun activate(cycle: Macrocycle) {
         require(cycle.validWeight && cycle.lifts.size in 1..6 && cycle.lifts.all { it.valid } && cycle.validMeasures)
@@ -104,5 +121,6 @@ internal class MacrocycleStore(private val prefs: SharedPreferences) {
         prefs.edit().putString("active", encode(next)).remove("draft").apply()
         current.value = next
         saved.value = null
+        com.bioos.core.log.BioLog.i("Cele: aktywowano makrocykl (${next.kind.name}, ${next.start}->${next.target} kg, ${next.weeks} tyg.)")
     }
 }

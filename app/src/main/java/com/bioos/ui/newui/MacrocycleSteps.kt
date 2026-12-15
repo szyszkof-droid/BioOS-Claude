@@ -88,7 +88,16 @@ internal fun WeightGoalStep(c: Macrocycle, update: (Macrocycle) -> Unit) {
         Slider(c.weeks.toFloat(), { update(c.copy(weeks = it.roundToInt())) }, valueRange = 8f..16f, steps = 7)
         val start = LocalDate.parse(c.since.ifEmpty { LocalDate.now().toString() })
         Text("Planowany koniec · ${start.plusWeeks(c.weeks.toLong()).format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))}")
-        if (c.validWeight) Text("Średnie tempo · ${goalDecimal(c.pace)} kg/tydz.", color = BioTokens.Accent)
+        if (c.validWeight) Text(
+            "Średnie tempo · ${goalDecimal(c.pace)} kg/tydz.",
+            color = if (c.paceWarning != null) BioTokens.Warn else BioTokens.Accent
+        )
+        c.paceWarning?.let { warning ->
+            BioCard(tone = BioTone.WARN) {
+                BioSectionLabel("Uwaga: bardzo szybkie tempo", tone = BioTone.WARN)
+                Text("! $warning", style = MaterialTheme.typography.bodySmall, color = BioTokens.Warn)
+            }
+        }
     }
 }
 
@@ -124,10 +133,23 @@ internal fun LiftGoalCard(app: BioOsApp, lift: LiftGoal, update: ((LiftGoal) -> 
                 }
             }
         } else {
-            GoalToggle("Cel na jedno powtórzenie (1RM)", lift.max) { update(lift.copy(max = it)) }
-            GoalField("Docelowy ciężar (kg)", lift.kg, { update(lift.copy(kg = it)) }, increment = 2.5)
-            if (!lift.max) GoalField("Docelowa liczba powtórzeń", lift.reps, { update(lift.copy(reps = it)) })
-            if (!lift.valid) Text("Podaj dodatni ciężar i od 1 do 200 powtórzeń.", color = BioTokens.TextSecondary)
+            GoalToggle("Cel jako maks na 1 powt. (1RM)", lift.max) { update(lift.copy(max = it)) }
+            val invalidKg = lift.kg.isNotBlank() && lift.kg.goalNumber()?.let { it > 0.0 && it <= LiftGoal.MAX_WEIGHT_KG } != true
+            val invalidReps = !lift.max && lift.reps.isNotBlank() && lift.reps.toIntOrNull() !in 1..200
+            GoalField(
+                if (lift.max) "Docelowy maks 1RM (kg)" else "Docelowy ciężar roboczy (kg)",
+                lift.kg,
+                { update(lift.copy(kg = it)) },
+                increment = 2.5,
+                invalid = invalidKg
+            )
+            if (!lift.max) GoalField("Docelowa liczba powtórzeń", lift.reps, { update(lift.copy(reps = it)) }, invalid = invalidReps)
+            if (lift.valid) {
+                val summary = if (lift.max) "Cel: ${lift.kg} kg (maks 1RM)" else "Cel: ${lift.kg} kg × ${lift.reps} powt. (seria robocza)"
+                Text(summary, style = MaterialTheme.typography.bodySmall, color = BioTokens.Accent)
+            } else {
+                Text("! Podaj ciężar od 0,5 do 500 kg i od 1 do 200 powtórzeń.", style = MaterialTheme.typography.bodySmall, color = BioTokens.Warn)
+            }
             if (remove != null) TextButton(remove) { Text("Usuń z celu") }
         }
     }

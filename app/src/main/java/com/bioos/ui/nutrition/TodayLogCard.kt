@@ -41,7 +41,8 @@ fun TodayLogCard(
     setStatus: (String) -> Unit, setEditIngredientsLog: (NutritionLogEntity?) -> Unit, setDeletedLog: (NutritionLogEntity?) -> Unit,
     scope: kotlinx.coroutines.CoroutineScope, dao: BioDao, compact: Boolean = false,
     loadProductSource: suspend (Long) -> String? = { null }, onRequestDelete: ((NutritionLogEntity) -> Unit)? = null,
-    onEnergyChange: ((NutritionLogEntity) -> Unit)? = null
+    onEnergyChange: ((NutritionLogEntity) -> Unit)? = null,
+    onSwapIngredientsFromDb: ((NutritionLogEntity) -> Unit)? = null
 ) {
     val toggleEdit = {
         if (isEditingLog) setEditingLogId(null)
@@ -111,6 +112,12 @@ fun TodayLogCard(
                     )
                 } else {
                     Text("Ten wpis nie ma zapisanej ilości — możesz zmienić nazwę i liczby („Popraw liczby”).", style = MaterialTheme.typography.bodySmall)
+                }
+                if (item.ingredientsJson == null && onSwapIngredientsFromDb != null) {
+                    OutlinedButton(
+                        onClick = { setEditingLogId(null); onSwapIngredientsFromDb(item) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) { Text("Rozbij na składniki i podmień z bazy") }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(

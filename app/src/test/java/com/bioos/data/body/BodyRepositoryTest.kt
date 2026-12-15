@@ -46,6 +46,7 @@ class InMemoryBodyDataSource : BodyDataSource {
         failOnUpsert?.let { throw it }
         rows[m.dayKey] = m
     }
+    override suspend fun deleteMeasurement(dayKey: String) { rows.remove(dayKey) }
     override suspend fun getPhotos() = photoRows.toList()
     override suspend fun insertPhoto(photo: BodyPhoto): Long {
         failOnInsertPhoto?.let { throw it }

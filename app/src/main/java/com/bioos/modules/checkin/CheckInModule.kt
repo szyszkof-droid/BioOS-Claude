@@ -242,13 +242,25 @@ class CheckInModule : BioModule {
                     item { Text("Poprzednie raporty", style = MaterialTheme.typography.titleSmall) }
                     past.take(8).forEach { r ->
                         item(key = r.weekKey) {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text("Tydzień od ${r.weekKey} • ${r.report.goal.label}", style = MaterialTheme.typography.labelLarge)
+                            val weekTitle = "Tydzień od ${com.bioos.domain.format.PolishDates.formatDayKey(r.weekKey)} • ${r.report.goal.label}"
+                            if (newUi) {
+                                com.bioos.ui.newui.BioCard {
+                                    Text(weekTitle, style = MaterialTheme.typography.labelLarge)
                                     Text(r.report.verdict, style = MaterialTheme.typography.bodySmall, color = kindColor(r.report.verdictKind))
                                     r.report.changes.forEachIndexed { i, c ->
                                         val st = r.decisions.getOrNull(i)?.status
-                                        Text("• ${changeLabel(c)}: " + when (st) { DecisionStatus.ACCEPTED -> "przyjęto"; DecisionStatus.REJECTED -> "odrzucono"; else -> "bez decyzji" }, style = MaterialTheme.typography.labelSmall)
+                                        Text("• ${changeLabel(c)}: " + when (st) { DecisionStatus.ACCEPTED -> "przyjęto"; DecisionStatus.REJECTED -> "odrzucono"; else -> "bez decyzji" }, style = MaterialTheme.typography.labelSmall, color = com.bioos.ui.newui.BioTokens.TextSecondary)
+                                    }
+                                }
+                            } else {
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(weekTitle, style = MaterialTheme.typography.labelLarge)
+                                        Text(r.report.verdict, style = MaterialTheme.typography.bodySmall, color = kindColor(r.report.verdictKind))
+                                        r.report.changes.forEachIndexed { i, c ->
+                                            val st = r.decisions.getOrNull(i)?.status
+                                            Text("• ${changeLabel(c)}: " + when (st) { DecisionStatus.ACCEPTED -> "przyjęto"; DecisionStatus.REJECTED -> "odrzucono"; else -> "bez decyzji" }, style = MaterialTheme.typography.labelSmall)
+                                        }
                                     }
                                 }
                             }
