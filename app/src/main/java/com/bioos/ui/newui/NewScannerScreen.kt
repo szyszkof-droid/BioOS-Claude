@@ -106,11 +106,6 @@ fun NewScannerScreen(
     var barcodeCameraRequested by rememberSaveable { mutableStateOf(!startInSearch) }
     var scanning by remember(cameraAvailable, barcodeCameraRequested) { mutableStateOf(cameraAvailable && barcodeCameraRequested) }
     var searching by rememberSaveable { mutableStateOf(startInSearch) }
-    LaunchedEffect(cameraAvailable, barcodeCameraRequested, tab, searching, fromSearch, inBatchMode) {
-        if (cameraAvailable && barcodeCameraRequested && tab == 0 && !searching && !fromSearch && !inBatchMode && view == null) {
-            scanning = true
-        }
-    }
     var added by remember { mutableStateOf<AddedInfo?>(null) }
     val addedState = added
     LaunchedEffect(addedState?.logId) { if (addedState?.undoable == true) { kotlinx.coroutines.delay(com.bioos.modules.nutrition.DiaryUndo.WINDOW_MS); added = added?.copy(undoable = false) } }
@@ -200,6 +195,12 @@ fun NewScannerScreen(
     }
 
     var fromSearch by rememberSaveable { mutableStateOf(false) }
+    // aparat na zakładce „Kod kreskowy” (po deklaracji fromSearch i inBatchMode, których używa)
+    LaunchedEffect(cameraAvailable, barcodeCameraRequested, tab, searching, fromSearch, inBatchMode) {
+        if (cameraAvailable && barcodeCameraRequested && tab == 0 && !searching && !fromSearch && !inBatchMode && view == null) {
+            scanning = true
+        }
+    }
     var editingId by remember { mutableStateOf<Long?>(null) }
     var deleting by remember { mutableStateOf<ProductData?>(null) }
     val searchState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()

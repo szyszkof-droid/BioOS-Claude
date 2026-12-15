@@ -144,7 +144,7 @@ class Phase12ProgressAndDietUxTest {
                     magnesiumMg = 60,
                     zincMg = 3.2f,
                     seleniumMcg = 45,
-                    missingMicro = setOf(Micro.VITAMIN_D, Micro.OMEGA_3)
+                    missingMicro = setOf(Micro.VITAMIN_D, Micro.OMEGA3)
                 )
             ),
             shoppingList = "Jajka, chleb żytni, masło, twaróg",
