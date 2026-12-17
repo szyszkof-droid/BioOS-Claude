@@ -1,5 +1,7 @@
 # Weryfikacja Etapu 13: polish Ustawień i Produktów (`09fd98d`)
 
+> **Aktualizacja 17.12.2026, 21:30.** Poprawka Leada `ef5e6c0` (sekcja na końcu pliku): bramka zielona, smoke test na vivo czysty, w tym prawdziwy reset trenera z migawką i cofnięciem. **Scalone do `main` jako `b692896`**, APK z `main` zainstalowany na vivo.
+
 **Gałąź:** `origin/work/phase13-settings-products-polish`, rodzic `a0bcb71` (= `main`).
 - Commit Leada `09fd98d` zmienia 34 pliki (+505/−135).
 - Gradle i Room są bez zmian (schemat v37).
@@ -159,4 +161,83 @@ Po scaleniu poprawionej wersji trzeba zainstalować APK z `main`.
 - **Faktyczny zapis CSV** (otwarty systemowy zapis, potem anulowanie), import i przywracanie bazy.
 - **„Zapisz mimo to” dla produktu porcjowego**, przeliczenie „na 100 g” z podglądem, funkcje AI w Produktach (Oszacuj AI, zdjęcia etykiety) oraz STT w Kuchni.
 - **„Wstecz” w edycji istniejącego dania po zmianie** oraz przycisk „Anuluj” w formularzu dania. Kod: „Anuluj” zamyka bez pytania, co jest zamierzone jako wyraźna rezygnacja.
+- **TalkBack, duża czcionka, tryb jasny.**
+
+---
+
+# Poprawka `ef5e6c0` i scalenie do `main` (17.12.2026, 20:00–21:30)
+
+**Commit Leada:** `ef5e6c0` nad `09fd98d`, 15 plików (+82/−24). Zawiera:
+- poprawione etykiety w `SettingsNavigationTest`;
+- `mkdirs()` w `saveUndoSnapshot`;
+- zwolnienie baz referencyjnych z kontroli Atwatera;
+- „Anuluj” przywraca klucz z chwili otwarcia edytora, a „Usuń zapisany klucz” ma czerwony styl (DANGER);
+- „Dziś” zawsze otwiera ekran Dziś;
+- czyszczenie szkicu tętna przy wyjściu ze strony;
+- poprawione etykiety i licencje;
+- wyróżniony wybrany głos;
+- uwagę o korekcie kalorii w oknie resetu.
+
+Przy nieudanej migawce reset nadal się wykonuje, ale komunikat jest ostrzeżeniem („! … tego resetu nie można cofnąć”).
+
+## Bramka
+
+Czysta kopia `ef5e6c0`, po `./gradlew --stop`, z `--rerun-tasks`.
+
+| Komenda | Wynik (uruchomione / zaliczone / nieudane / pominięte) |
+|---|---|
+| `testDebugUnitTest` (całość) | ✓ **2773 / 2755 / 0 / 18**: `SettingsNavigationTest` 9/9, `Phase13SettingsProductsPolishTest` 9/9, `RoutesTest` 18/18, `SquatHistoryTest` 2/2, `Phase12…` 12/12, `SexTest` 14/14 |
+| `testGptUnitTest --tests "*GptCatalogTest" --tests "*Phase13SettingsProductsPolishTest"` | ✓ **10 / 10 / 0** |
+| `SettingsNavigationTest` osobno, zaraz po `--stop` | ✓ 9 / 9 / 0 |
+| `assembleGpt` | ✓ BUILD SUCCESSFUL (APK 20:09:13) |
+
+## Telefon (APK `ef5e6c0`, zainstalowany 21:10:34)
+
+| Punkt | Wynik |
+|---|---|
+| **Ustawienia → Dieta → Dziś** | ✓ „DZIŚ” z Diety otwiera ekran Dziś (wcześniej wracał do Ustawień) |
+| **Szkic na Tętno i kalorie** | ✓ Pole „Tętno spoczynkowe” wyczyszczone, wyjście strzałką bez zapisu i powrót: 64 bpm. Cała strona jest identyczna z odczytem sprzed zmiany |
+| **Etykiety** | ✓ przełącznik „Wyjście z zakresu cardio”; podtytuł „Produkty i preferencje”: „Bazy referencyjne, dziennik poprawek i mikroelementy” |
+| **Bazy referencyjne** | ✓ „USDA SR Legacy, Matvaretabellen 2026 i CIQUAL 2020 są wbudowane w aplikację (tylko do odczytu) …”, a po separatorze „Pobrana baza społeczności (aktualizowana co tydzień w sieci bez limitu danych): Polska baza Open Food Facts: 23601 produktów” |
+| **Licencje w kopii produktów** | ✓ „Licencje w pliku: Open Food Facts (ODbL), USDA FoodData Central (domena publiczna), Matvaretabellen 2026 (CC BY 4.0) i CIQUAL 2020 (CC BY 4.0).” |
+| **Głos lektora** | ✓ „Wybrany głos: Głos polski #1 (offline · ODA)”. Na liście „Głos polski #1 (offline · ODA) · wybrany” jest wyróżniony zielonym przyciskiem; numer zgadza się z nagłówkiem |
+| **Wino w wyborze składnika** | ✓ „Wino czerwone · 85 kcal/100 g • baza referencyjna (USDA)” bez ⚠ (w `09fd98d` było „⚠ kcal nie zgadza się z makroskładnikami”) |
+| **Klucz AI: przywrócenie po kasowaniu** | ✓ Test na **fałszywym** kluczu w polu „Klucz zapasowy Groq” (było puste; edytora Gemini nie otwierałem). Kroki: wpisany `gsktest12345` (12 znaków) → przytrzymany Backspace do pustego pola → „Usunąć zapisany klucz API? Usunięcie klucza dla Groq …” → **„Anuluj”** → pole znów ma 12 znaków, a „Pokaż” pokazuje `gsktest12345`. „Usuń zapisany klucz” jest czerwony. Potem fałszywy klucz usunięty („Usuń klucz” po sprawdzeniu, że okno dotyczy Groq): „zapasowy Groq: nie”, klucz Gemini „wpisany” |
+| **Reset trenera: zabezpieczenie** | Przed resetem zwykła kopia „Zapisz kopię SQLite” do `Download` (2 420 736 B), zgrana na komputer. Stan: plan treningowy (1 plan, 3 dni, 23 pozycje), 1 blok, 1 poranny pomiar gotowości, 0 sesji |
+| **Reset trenera: okno** | ✓ Nowe zdanie: „Uwaga: ręczna korekta kalorii jest zapisana w ustawieniach aplikacji (poza bazą SQLite), więc cofnięcie migawki jej nie przywróci.” |
+| **Reset trenera: wykonanie** | ✓ „Zresetowano historię trenera. Zapisano automatyczną migawkę bazy — możesz ją cofnąć w Ustawieniach → Kopia zapasowa i eksport. …”. Trening: „Brak planu siłowego.”. W „Kopia zapasowa i eksport” pojawił się „Cofnij do poprzedniej migawki”, więc migawka powstała |
+| **Cofnięcie migawki** | ✓ „Wrócić do migawki?” → „Przywróć migawkę” → restart aplikacji → „Cofnięto przywrócenie · Dostępne są dane sprzed ostatniego przywrócenia.”. Trening znów: „Dzień 1 z 3 · Full Body A · Akumulacja · tydzień 2 z 5” |
+| **Porównanie bazy** | ✓ Druga kopia SQLite po cofnięciu porównana z kopią sprzed resetu: 36 tabel, liczby wierszy równe poza `step_history` (11 → 12). Zawartość tabel kasowanych przez reset (`training_plan`, `plan_day`, `plan_item`, `training_block`, `morning_readiness`) oraz `products`, `weight_log`, `recipes` jest identyczna (SHA-256 wierszy) |
+| **Różnice po restarcie** | `step_history`: ponowny odczyt czujnika i podział kroków (16.12: 2454 → 7098 „~”, 17.12: 7405 „~”, reguła decyzji 28). Stąd dzisiejsza migawka celu 2802 → 3098 kcal. `goal_result` różni się tylko czasem przeliczenia. To skutek restartu procesu, nie resetu |
+| **Ustawienia po resecie** | ✓ Tętno i kalorie identyczne z odczytem sprzed resetu (64, 123–137, 118, 155, korekta pusta) |
+| Logcat (od instalacji) | ✓ 25 890 linii: **0 × „AIza”**, 0 × „gsktest”, 0 × `FATAL EXCEPTION`, **0 × ANR**. `RestoreRestartActivity` wyświetlony 21:22:03; z aplikacji tylko wpisy startu procesu (`qdgralloc`, `VSPA`) |
+
+## Scalenie
+
+- `git merge --no-ff` `origin/work/phase13-settings-products-polish` do `main` dało **`b692896`**. Drzewo jest identyczne z `ef5e6c0` (`git diff --quiet`). Wypchnięte: `origin/main` = `b692896`.
+- Końcowe `assembleGpt` z czystego `main`: BUILD SUCCESSFUL (APK 21:26). Zainstalowany na vivo 21:27:06.
+- Ekran „Interfejs i aplikacja”: „5.0.0-BioOS-GPT · Data kompilacji: 17.12.2026 21:25 · Rewizja kodu: b692896 · Schemat bazy: v37” (bez „+zmiany”).
+
+## Nowe uwagi (drobne, bez wpływu na scalenie)
+
+1. **Okno po cofnięciu migawki z resetu mówi o „przywróceniu”.** Brzmi: „Cofnięto przywrócenie · Dostępne są dane sprzed ostatniego przywrócenia.” (`DatabaseRestoreCard`, status `undone`). Po resecie lepiej: „Przywrócono stan sprzed resetu historii trenera.”. Potrzebny osobny znacznik źródła migawki (reset albo przywracanie).
+2. **Kursor po przywróceniu klucza** jest na początku pola (kosmetyka).
+3. **Reset wykonuje się także przy nieudanej migawce**, z ostrzeżeniem w komunikacie. Wymuszonej awarii migawki na telefonie nie sprawdzałem.
+
+## Stan końcowy telefonu
+
+- APK z `main` `b692896`, ekran Dziś, dziennik 17.12 pusty.
+- Produkty 90, dania 0, przepisy 1.
+- Historia trenera przywrócona dokładnie (plan, blok, pomiar gotowości).
+- `Download` i `Documents`: listing identyczny jak przed testem. Obie kopie zabezpieczające usunięte z telefonu; zostały na komputerze w `C:\Gry\gpt bioos najnowsze\kopie_vivo_2026-12-17\` (dane zdrowotne, poza repozytorium; można je usunąć, gdy nie będą potrzebne).
+- „Ostatni zapis” w „Kopia zapasowa i eksport” pokazuje teraz 17.12.2026 21:23 (ślad kopii zabezpieczających).
+- Klucz Gemini zapisany, klucz Groq pusty (jak przed testem).
+- Alarmy BioOS 1 (bez zmian), powiadomienia 0, usługi 0. 0 wywołań AI.
+
+## NIE sprawdzono na telefonie
+
+- **Reset przy nieudanej migawce** (ścieżka ostrzeżenia): nie da się jej wywołać bez ingerencji w system plików aplikacji.
+- **Kasowanie prawdziwego klucza Gemini klawiaturą:** test był na fałszywym kluczu Groq, w tym samym edytorze.
+- **Zamknięcie okna klucza systemowym „Wstecz”** po kasowaniu klawiaturą (`onDismissRequest` = ta sama funkcja co „Anuluj”, z kodu).
+- **Wybór innego głosu z listy**: nie zmieniałem ustawienia głosu.
 - **TalkBack, duża czcionka, tryb jasny.**
