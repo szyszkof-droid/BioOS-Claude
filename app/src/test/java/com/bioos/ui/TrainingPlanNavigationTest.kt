@@ -300,7 +300,10 @@ class TrainingPlanNavigationTest {
         rule.onNodeWithTag("tab_PROGRESS").performClick()
         rule.onNodeWithTag("sub_TRAINING_HISTORY").performClick()
         rule.onNodeWithText("Własne ćwiczenia").performClick()
-        rule.onNodeWithText(exercise).performClick()
+        // Etap 12: „Własne ćwiczenia” otwiera listę zarządzania; „Historia” w karcie ustawia filtr ćwiczenia
+        val manage = hasAnyAncestor(hasTestTag("history_custom_manage"))
+        rule.onNode(hasText(exercise) and manage).assertExists()
+        rule.onNode(hasText("Historia") and manage).performScrollTo().performClick()
         rule.onNodeWithText("Edytuj ćwiczenie").performScrollTo().performClick()
         rule.waitUntil(10000) { rule.onAllNodesWithTag("custom_name").fetchSemanticsNodes().isNotEmpty() }
         val renamed = "Wyciskanie hantli na ławce 30°"

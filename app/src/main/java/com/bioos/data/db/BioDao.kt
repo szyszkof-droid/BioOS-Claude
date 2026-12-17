@@ -203,6 +203,9 @@ interface BioDao {
     @Query("SELECT * FROM body_measurements ORDER BY dayKey ASC")
     suspend fun getMeasurements(): List<BodyMeasurementRowEntity>
 
+    @Query("DELETE FROM body_measurements WHERE dayKey = :dayKey")
+    suspend fun deleteMeasurementByDayKey(dayKey: String)
+
     @Insert
     suspend fun insertBodyPhoto(photo: BodyPhotoEntity): Long
 

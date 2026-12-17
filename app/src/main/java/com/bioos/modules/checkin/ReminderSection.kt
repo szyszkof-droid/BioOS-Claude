@@ -125,14 +125,32 @@ fun ReminderSection(settingsPage: Boolean = false) {
         return
     }
 
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    com.bioos.ui.newui.BioCard {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Przypomnienie: niedziela 08:00", style = MaterialTheme.typography.titleSmall)
-                    Text("„Czas na pomiary — 3 minuty”", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                    Text(
+                        if (status.enabled) "Przypomnienie: niedziela 08:00" else "Przypomnienie: wyłączone",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = com.bioos.ui.newui.BioTokens.Text
+                    )
+                    Text(
+                        if (status.enabled) "Włączone · „Czas na pomiary — 3 minuty”" else "Niedziela 08:00 · „Czas na pomiary — 3 minuty”",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = com.bioos.ui.newui.BioTokens.TextSecondary
+                    )
                 }
-                Switch(checked = status.enabled, onCheckedChange = ::onToggle)
+                Switch(
+                    checked = status.enabled,
+                    onCheckedChange = ::onToggle,
+                    colors = androidx.compose.material3.SwitchDefaults.colors(
+                        checkedThumbColor = com.bioos.ui.newui.BioTokens.Background,
+                        checkedTrackColor = com.bioos.ui.newui.BioTokens.Accent,
+                        uncheckedThumbColor = com.bioos.ui.newui.BioTokens.TextSecondary,
+                        uncheckedTrackColor = com.bioos.ui.newui.BioTokens.SurfaceRaised,
+                        uncheckedBorderColor = com.bioos.ui.newui.BioTokens.Outline
+                    )
+                )
             }
 
             if (status.enabled) {
@@ -198,7 +216,7 @@ private fun StatusRow(label: String, ok: Boolean, okText: String, badText: Strin
 
 @Composable
 private fun VivoInstructions(onOpenAutostart: () -> Unit, onOpenBattery: () -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), modifier = Modifier.fillMaxWidth()) {
+    com.bioos.ui.newui.BioCard(container = com.bioos.ui.newui.BioTokens.SurfaceRaised) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Ustawienia pracy w tle na vivo i iQOO", style = MaterialTheme.typography.titleSmall)
             Text(

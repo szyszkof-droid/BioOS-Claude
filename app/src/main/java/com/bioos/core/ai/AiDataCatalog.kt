@@ -34,9 +34,12 @@ object AiDataCatalog {
             listOf("Pola z podglądu JSON (lista poniżej) oraz Twoje pytanie.")
         ),
         AiDataFeature(
-            "Opis posiłku (tekst)",
-            "Po dodaniu posiłku, przeliczeniu wpisu albo synchronizacji wpisów dodanych offline (gdy jest klucz i internet).",
-            listOf("Tekst posiłku (wpisany lub podyktowany). Bez profilu, wagi i pomiarów.")
+            "Opis posiłku (tekst i „Dodaj głosem” w Diecie)",
+            "Po dodaniu posiłku, przeliczeniu wpisu, dyktowaniu w Diecie albo synchronizacji wpisów dodanych offline (gdy jest klucz i internet).",
+            listOf(
+                "Tekst posiłku (wpisany lub podyktowany). Bez profilu, wagi i pomiarów.",
+                "Uwaga: „Dodaj głosem” w Diecie korzysta z systemowego rozpoznawania mowy Androida (Google) do zamiany mowy na tekst; w Kuchni nagrywanie odbywa się lokalnie w aplikacji."
+            )
         ),
         AiDataFeature(
             "Zdjęcie posiłku",
@@ -49,12 +52,12 @@ object AiDataCatalog {
             listOf("Zdjęcie zmniejszone do 1600 px (JPEG 88%) oraz opcjonalna wskazówka tekstowa. Bez Twojego profilu, wagi i dziennika.")
         ),
         AiDataFeature(
-            "Asystent kuchenny i czat głosowy",
-            "Gdy włączysz notatki głosowe lub „Cichy nasłuch” i coś powiesz.",
+            "Asystent kuchenny",
+            "Gdy wyślesz wiadomość lub użyjesz dyktowania z włączoną opcją „Zapytaj AI” w Kuchni.",
             listOf(
-                "Transkrypcja Twoich wypowiedzi (czat: do 16 ostatnich wiadomości z wątku).",
-                "Asystent kuchenny: nazwy i kcal dzisiejszych posiłków oraz zapisanych dań (nazwa, gramy, kcal).",
-                "Czat: cel dnia policzony przez aplikację (kcal i białko)."
+                "Treść Twojej wiadomości (do 16 ostatnich wiadomości z bieżącej rozmowy).",
+                "Nazwy i kcal dzisiejszych posiłków oraz zapisanych dań (nazwa, gramy, kcal).",
+                "Cel dnia policzony przez aplikację (kcal i białko)."
             )
         ),
         AiDataFeature(

@@ -259,7 +259,10 @@ object CheckInReminder {
             nm.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Przypomnienie o pomiarach", NotificationManager.IMPORTANCE_HIGH))
             val open = PendingIntent.getActivity(
                 context, 0,
-                Intent(context, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP },
+                Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra(MorningReminder.EXTRA_ROUTE, com.bioos.ui.nav.AppRoute.BODY.id)
+                },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             val n = NotificationCompat.Builder(context, CHANNEL_ID)

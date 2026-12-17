@@ -48,8 +48,30 @@ internal fun MacrocycleScreen(
         title = { Text("Zakończyć makrocykl?") }, text = { Text("Cel i jego szkic zostaną usunięte z zakładki Cele.") },
         confirmButton = { TextButton({ store.end(); confirmEnd = false }) { Text("Zakończ cel", color = BioTokens.Danger) } },
         dismissButton = { TextButton({ confirmEnd = false }) { Text("Anuluj") } })
+    var pendingOverwrite by remember { mutableStateOf<Macrocycle?>(null) }
+    var confirmAggressivePace by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     fun open(c: Macrocycle) { error = null; syncDiet = false; onEdit(c) }
+    fun openCheckingDraft(c: Macrocycle) {
+        if (saved != null) pendingOverwrite = c else open(c)
+    }
+    pendingOverwrite?.let { nextCycle ->
+        AlertDialog(
+            onDismissRequest = { pendingOverwrite = null },
+            containerColor = BioTokens.Surface,
+            title = { Text("Zastąpić zapisany szkic?") },
+            text = { Text("Zapisany szkic makrocyklu (krok ${saved?.step ?: 1} z 3) zostanie nadpisany nowym wyborem.") },
+            confirmButton = {
+                BioButton("Zastąp szkic", {
+                    pendingOverwrite = null
+                    open(nextCycle)
+                }, kind = BioButtonKind.DANGER)
+            },
+            dismissButton = {
+                TextButton({ pendingOverwrite = null }) { Text("Anuluj") }
+            }
+        )
+    }
     fun back() {
         if (cycle != null && !saving) {
             if (cycle.step == 1) { store.saveDraft(cycle); onEdit(null) }
@@ -74,12 +96,12 @@ internal fun MacrocycleScreen(
                     }
                     BioSectionLabel("Szablony makrocyklu")
                     Goal.entries.forEach { kind ->
-                        GoalTemplate(kind, selected = false) { open(Macrocycle.template(kind, currentWeight)) }
+                        GoalTemplate(kind, selected = false) { openCheckingDraft(Macrocycle.template(kind, currentWeight)) }
                     }
                     BioButton("Pobierz sugerowane z profilu", {
                         val c = Macrocycle.template(profile.goal, currentWeight)
                         val suggested = profile.targetWeightKg?.let { c.copy(target = goalDecimal(it)) }
-                        open(suggested?.takeIf { it.validWeight } ?: c)
+                        openCheckingDraft(suggested?.takeIf { it.validWeight } ?: c)
                     }, Modifier.fillMaxWidth(), BioButtonKind.OUTLINED)
                 } else {
                     GoalDashboard(app, goal, currentWeight, body)
@@ -90,7 +112,7 @@ internal fun MacrocycleScreen(
             }
             BioBottomActionBar(solid = true) {
                 BioButton(if (active == null) "Utwórz własny cel" else "Edytuj cel / dodaj kamień milowy",
-                    { open(active?.copy(step = 1) ?: Macrocycle.template(profile.goal, currentWeight)) }, Modifier.fillMaxWidth())
+                    { openCheckingDraft(active?.copy(step = 1) ?: Macrocycle.template(profile.goal, currentWeight)) }, Modifier.fillMaxWidth())
             }
         }
         return
@@ -132,27 +154,48 @@ internal fun MacrocycleScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BioButton("Wstecz", ::back, kind = BioButtonKind.GHOST, enabled = !saving)
                 val action = when (cycle.step) { 1 -> "Dalej · Kamienie siłowe"; 2 -> "Dalej · Limity i tempo"; else -> "Aktywuj makrocykl" }
+                fun doActivate() {
+                    if (saving) return
+                    saving = true
+                    scope.launch(kotlinx.coroutines.NonCancellable) {
+                        try {
+                            if (syncDiet) {
+                                val result = app.profileRepository.save(cycle.profileForCycle(profile))
+                                if (result is ProfileRepository.SaveResult.Invalid) {
+                                    error = result.errors.joinToString { it.message }
+                                    return@launch
+                                }
+                            }
+                            store.activate(cycle)
+                            onEdit(null)
+                            if (syncDiet) app.calorieTargets.refresh()
+                        } catch (e: java.io.IOException) {
+                            com.bioos.core.log.BioLog.e("Cele: błąd aktywacji makrocyklu", e)
+                            error = "Zapis nie powiódł się. Spróbuj ponownie."
+                        } finally { saving = false }
+                    }
+                }
+                if (confirmAggressivePace) {
+                    AlertDialog(
+                        onDismissRequest = { confirmAggressivePace = false },
+                        containerColor = BioTokens.Surface,
+                        title = { Text("Potwierdzić bardzo szybkie tempo?") },
+                        text = { Text(cycle.paceWarning.orEmpty()) },
+                        confirmButton = {
+                            BioButton("Aktywuj mimo to", {
+                                confirmAggressivePace = false
+                                doActivate()
+                            }, kind = BioButtonKind.DANGER)
+                        },
+                        dismissButton = {
+                            TextButton({ confirmAggressivePace = false }) { Text("Zmień tempo") }
+                        }
+                    )
+                }
                 BioButton(action, {
                     if (cycle.step < 3) onEdit(cycle.copy(step = cycle.step + 1))
-                    else if (!saving) {
-                        saving = true
-                        scope.launch(kotlinx.coroutines.NonCancellable) {
-                            try {
-                                if (syncDiet) {
-                                    val result = app.profileRepository.save(cycle.profileForCycle(profile))
-                                    if (result is ProfileRepository.SaveResult.Invalid) {
-                                        error = result.errors.joinToString { it.message }
-                                        return@launch
-                                    }
-                                }
-                                store.activate(cycle)
-                                onEdit(null)
-                                if (syncDiet) app.calorieTargets.refresh()
-                            } catch (e: java.io.IOException) {
-                                error = "Zapis nie powiódł się. Spróbuj ponownie."
-                            } finally { saving = false }
-                        }
-                    }
+                    else if (cycle.paceWarning != null) confirmAggressivePace = true
+                    else doActivate()
                 }, Modifier.weight(1f), enabled = valid && !saving)
             }
         }
@@ -211,15 +254,29 @@ private fun LimitsStep(app: BioOsApp, profile: UserProfile, c: Macrocycle, body:
         Text("${c.start} → ${c.target} kg · ${goalDecimal(c.pace)} kg/tydz.")
         Text("${c.weeks} tyg. · Koniec ${endDate(c)} · Ćwiczenia ${c.lifts.size}", color = BioTokens.TextSecondary)
     }
+    c.paceWarning?.let { warning ->
+        BioCard(tone = BioTone.WARN) {
+            BioSectionLabel("Uwaga: bardzo szybkie tempo", tone = BioTone.WARN)
+            Text("! $warning", style = MaterialTheme.typography.bodySmall, color = BioTokens.Warn)
+        }
+    }
     BioCard {
         BioSectionLabel("Limit talii i docelowe obwody")
         goalSites.forEach { site ->
             val current = MeasurementSeries.series(site, body).lastOrNull()?.second
             val value = c.measures[site].orEmpty()
             val label = if (site == Site.WAIST) "Maksymalna talia (cm)" else "${site.label} (cm)"
+            val invalidSite = value.isNotBlank() && value.goalNumber()?.let { it in site.min..site.max } != true
             GoalField(label, value, { update(c.copy(measures = c.measures + (site to it))) },
                 hint = "Ostatni pomiar · ${current?.let { goalDecimal(it) + " cm" } ?: "—"}",
-                invalid = value.isNotBlank() && value.goalNumber()?.let { it in site.min..site.max } != true)
+                invalid = invalidSite)
+            if (invalidSite) {
+                Text(
+                    "! ${site.label}: wpisz poprawną liczbę od ${site.min.toInt()} do ${site.max.toInt()} cm.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = BioTokens.Warn
+                )
+            }
         }
         GoalToggle("Uwzględniaj obwody w check-inie", c.checkIn) { update(c.copy(checkIn = it)) }
     }

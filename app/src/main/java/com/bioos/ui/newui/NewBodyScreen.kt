@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddAPhoto
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
@@ -63,7 +64,8 @@ internal fun NewBodyScreen(
     onWeight: (String) -> Unit, onReading: (Site, Boolean, String) -> Unit, saving: Boolean,
     errors: List<String>, warnings: List<String>, info: String?, onSave: () -> Unit,
     photos: List<BodyPhoto>, photoFile: (BodyPhoto) -> File, onPhoto: (PhotoAngle) -> Unit,
-    photoMessage: String?, weightNote: @Composable () -> Unit, comparison: @Composable () -> Unit
+    photoMessage: String?, weightNote: @Composable () -> Unit, comparison: @Composable () -> Unit,
+    onDeleteMeasurement: ((String) -> Unit)? = null
 ) {
     var protocol by rememberSaveable { mutableStateOf(false) }
     var more by rememberSaveable { mutableStateOf(false) }
@@ -72,7 +74,43 @@ internal fun NewBodyScreen(
     val visibleMeasurements = remember(today, measurements, range) { range.measurementsInRange(measurements, LocalDate.parse(today)) }
     var comparePhotos by rememberSaveable { mutableStateOf(false) }
     var showMessages by rememberSaveable { mutableStateOf(false) }
+    var confirmDeleteDayKey by rememberSaveable { mutableStateOf<String?>(null) }
     val messages = errors + warnings
+    val liveWeightError = remember(weight) {
+        val trimmed = weight.trim().replace(',', '.')
+        if (trimmed.isEmpty()) null
+        else {
+            val parsed = trimmed.toFloatOrNull()
+            when {
+                parsed == null || !parsed.isFinite() -> "Waga: to nie jest liczba."
+                parsed !in com.bioos.domain.profile.ProfileValidation.WEIGHT_MIN..com.bioos.domain.profile.ProfileValidation.WEIGHT_MAX ->
+                    "Waga: ${com.bioos.domain.profile.ProfileValidation.WEIGHT_MIN.toInt()}–${com.bioos.domain.profile.ProfileValidation.WEIGHT_MAX.toInt()} kg."
+                else -> null
+            }
+        }
+    }
+    val hasLiveReadingError = remember(a.toMap(), b.toMap()) {
+        Site.entries.any { site ->
+            val reading = Reading(MeasurementRules.parseCm(a[site].orEmpty()), MeasurementRules.parseCm(b[site].orEmpty()))
+            !reading.isEmpty && !MeasurementRules.validate(mapOf(site to reading)).ok
+        }
+    }
+    val hasLiveError = liveWeightError != null || hasLiveReadingError
+    confirmDeleteDayKey?.let { dayKeyToDelete ->
+        AlertDialog(
+            onDismissRequest = { confirmDeleteDayKey = null },
+            containerColor = BioTokens.Surface,
+            title = { Text("Usunąć pomiar obwodów?") },
+            text = { Text("Pomiar obwodów z dnia ${PolishDates.formatDayKey(dayKeyToDelete)} zostanie trwale usunięty. Zapis wagi pozostaje bez zmian.") },
+            confirmButton = {
+                BioButton("Usuń pomiar", {
+                    confirmDeleteDayKey = null
+                    onDeleteMeasurement?.invoke(dayKeyToDelete)
+                }, kind = BioButtonKind.DANGER)
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteDayKey = null }) { Text("Anuluj") } }
+        )
+    }
     if (showMessages && messages.isNotEmpty()) {
         AlertDialog(
             onDismissRequest = { showMessages = false },
@@ -106,7 +144,13 @@ internal fun NewBodyScreen(
                     Text(weights.lastOrNull()?.let { "Ostatni wpis: ${com.bioos.domain.format.PolishNumbers.kg(it.weightKg)} · ${PolishDates.formatDayKey(it.dayKey)}" }
                         ?: "Ostatni wpis: —", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
                     OutlinedTextField(weight, onWeight, Modifier.fillMaxWidth().testTag("body_weight"), enabled = !saving, singleLine = true,
+                        isError = liveWeightError != null,
                         label = { Text("Waga (opcjonalnie)") }, suffix = { Text("kg") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    if (liveWeightError != null) {
+                        Text("! $liveWeightError", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = BioTokens.Warn)
+                    } else {
+                        Text("Samą wagę bez obwodów zapisuje się w Poranku (Dziś) lub w Diecie.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
+                    }
                     val sites = if (more) Site.entries else primarySites
                     sites.forEach { site ->
                         HorizontalDivider(Modifier.padding(vertical = 12.dp), color = BioTokens.Outline)
@@ -157,7 +201,14 @@ internal fun NewBodyScreen(
                 if (visibleMeasurements.isEmpty()) item { Text("Brak pomiarów w wybranym okresie.", color = BioTokens.TextSecondary) }
                 items(visibleMeasurements.asReversed(), key = { it.dayKey }) { measurement ->
                     BioCard {
-                        Text(PolishDates.formatDayKey(measurement.dayKey), style = MaterialTheme.typography.titleMedium)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(PolishDates.formatDayKey(measurement.dayKey), style = MaterialTheme.typography.titleMedium)
+                            if (onDeleteMeasurement != null) {
+                                IconButton(onClick = { confirmDeleteDayKey = measurement.dayKey }, enabled = !saving) {
+                                    Icon(Icons.Outlined.Delete, contentDescription = "Usuń pomiar", tint = BioTokens.TextSecondary)
+                                }
+                            }
+                        }
                         Site.entries.forEach { site -> measurement.avg(site)?.let {
                             Text("${site.label} · ${cm(it)}", style = MaterialTheme.typography.bodyMedium)
                         } }
@@ -184,7 +235,7 @@ internal fun NewBodyScreen(
             } else hint?.let { Text(it, Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodySmall,
                 color = if (it.startsWith("!")) BioTokens.Warn else BioTokens.TextSecondary) }
             BioButton(if (saving) "Zapisywanie…" else if (replaces && hasReading) "Zastąp dzisiejszy pomiar" else "Zapisz pomiary",
-                onSave, Modifier.fillMaxWidth().testTag("body_save"), enabled = hasReading && !saving, icon = Icons.Outlined.Check)
+                onSave, Modifier.fillMaxWidth().testTag("body_save"), enabled = hasReading && !saving && !hasLiveError, icon = Icons.Outlined.Check)
         }
     }
 }

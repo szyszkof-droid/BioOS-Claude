@@ -143,7 +143,7 @@ class NewTodayTests {
 
     @Test fun naDzisNieMaFabaDodajGlosem_KuchniaJestWDolnymPasku() {
         show()
-        rule.onNodeWithContentDescription("Dodaj głosem (otwiera Kuchnię)").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Dodaj głosem (dyktuj posiłek)").assertDoesNotExist()
         rule.onNodeWithText("Dodaj głosem").assertDoesNotExist()
         scrollTo("readiness_slider_box"); rule.onNodeWithTag("readiness_slider_box").assertIsDisplayed()
     }

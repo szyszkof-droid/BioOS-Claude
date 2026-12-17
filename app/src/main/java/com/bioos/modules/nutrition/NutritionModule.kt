@@ -96,6 +96,7 @@ class NutritionModule : BioModule {
     private lateinit var calorieTargets: CalorieTargetService
 
     private var navigateTo: (String) -> Unit = {}
+    private var moreExpanded: Boolean = false
 
     override fun bind(deps: ModuleDeps) { navigateTo = deps.navigateTo; attach(deps.bus, deps.dao, deps.configRepo, deps.profileRepo, deps.calorieTargets) }
 
@@ -139,11 +140,15 @@ class NutritionModule : BioModule {
         var newDishWeightG by remember { mutableStateOf("") }
         var portionGramsMap by remember { mutableStateOf<Map<Long, String>>(emptyMap()) }
 
-        val isVegeModeState = remember { mutableStateOf(profile.diet == Diet.VEGETARIAN) }
+        val aiMenuStore = remember(context) {
+            com.bioos.domain.nutrition.AiMenuDayStore(context.getSharedPreferences("bioos_ai_menu_cache", android.content.Context.MODE_PRIVATE))
+        }
+        val initialAiSnapshot = remember(todayKey) { aiMenuStore.load(todayKey) }
+        val isVegeModeState = remember { mutableStateOf(initialAiSnapshot.menu?.isVegetarian ?: (profile.diet == Diet.VEGETARIAN)) }
         var isVegeMode by isVegeModeState
         val loadingFullMenuState = remember { mutableStateOf(false) }
         var loadingFullMenu by loadingFullMenuState
-        val generatedMenuState = remember { mutableStateOf<GeneratedFullDayMenu?>(null) }
+        val generatedMenuState = remember(todayKey) { mutableStateOf(initialAiSnapshot.menu) }
         var generatedMenu by generatedMenuState
 
         val editingMenuIdxState = remember { mutableStateOf<Int?>(null) }
@@ -197,8 +202,78 @@ class NutritionModule : BioModule {
                 dismissButton = { TextButton(onClick = { dishToDelete = null }) { Text("Anuluj") } }
             )
         }
-        val mealSuggestionState = remember { mutableStateOf("") }
+        val mealSuggestionState = remember(todayKey) { mutableStateOf(initialAiSnapshot.mealSuggestion) }
         var mealSuggestion by mealSuggestionState
+        var aiSwapTitle by remember { mutableStateOf<String?>(null) }
+        var aiSwapIngredients by remember { mutableStateOf("") }
+        var aiSwapMealType by remember { mutableStateOf<String?>(null) }
+        var aiSwapReplacingLogId by remember { mutableStateOf<Long?>(null) }
+        var aiSwapMenuIdx by remember { mutableStateOf<Int?>(null) }
+        fun openAiIngredientEditor(title: String, ingredients: String, mealTypeId: String?, replacingLogId: Long? = null, menuIdx: Int? = null) {
+            aiSwapTitle = title
+            aiSwapIngredients = ingredients
+            aiSwapMealType = mealTypeId
+            aiSwapReplacingLogId = replacingLogId
+            aiSwapMenuIdx = menuIdx
+        }
+        val renderAiIngredientEditor: @Composable (Boolean) -> Boolean = { isNewUi ->
+            val dialogTitle = aiSwapTitle
+            if (dialogTitle != null) {
+                com.bioos.ui.nutrition.AiMealIngredientsDialog(
+                    app = app,
+                    todayKey = todayKey,
+                    mealTitle = dialogTitle,
+                    initialIngredientsText = aiSwapIngredients,
+                    initialMealTypeId = aiSwapMealType,
+                    replacingLogId = aiSwapReplacingLogId,
+                    configRepo = configRepo,
+                    config = config,
+                    aiBridge = aiBridge,
+                    dao = dao,
+                    onDismiss = { aiSwapTitle = null },
+                    onSaved = { msg, summary ->
+                        val mIdx = aiSwapMenuIdx
+                        val curMenu = generatedMenu
+                        if (mIdx != null && curMenu != null && mIdx in curMenu.meals.indices && summary.isNotBlank()) {
+                            val updated = curMenu.meals.toMutableList()
+                            updated[mIdx] = updated[mIdx].copy(ingredients = summary)
+                            val nextMenu = curMenu.copy(meals = updated)
+                            generatedMenu = nextMenu
+                            aiMenuStore.saveMenu(todayKey, nextMenu)
+                        }
+                        statusMessage = msg
+                        aiSwapTitle = null
+                    },
+                    newUi = isNewUi
+                )
+                true
+            } else false
+        }
+        if (!newUiOn) {
+            renderAiIngredientEditor(false)
+        }
+        val dietaVoiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == Activity.RESULT_OK) {
+                val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim().orEmpty()
+                if (spoken.isNotBlank()) {
+                    openAiIngredientEditor(title = "Posiłek podyktowany głosem", ingredients = spoken, mealTypeId = null)
+                } else {
+                    statusMessage = "Nie rozpoznano mowy. Spróbuj ponownie."
+                }
+            }
+        }
+        fun launchDietDictation() {
+            try {
+                dietaVoiceLauncher.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pl-PL")
+                    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Podyktuj posiłek lub składniki")
+                })
+            } catch (_: android.content.ActivityNotFoundException) {
+                statusMessage = "Systemowe dyktowanie głosowe jest niedostępne na tym urządzeniu."
+            }
+        }
 
 
         val photoFile = remember { File(context.cacheDir, "biogem_meal_hd.jpg") }
@@ -316,6 +391,7 @@ class NutritionModule : BioModule {
                     },
                     productsById = deleteProductsById)
             }
+            if (renderAiIngredientEditor(true)) return
             editIngredientsLog?.let { l ->
                 com.bioos.ui.nutrition.LogIngredientsDialog(
                     context.applicationContext as com.bioos.BioOsApp, l.id, l.mealDescription,
@@ -373,6 +449,14 @@ class NutritionModule : BioModule {
                                     statusMessage = "! Nie udało się zmienić kcal wpisu."
                                 }
                             }
+                        },
+                        onSwapIngredientsFromDb = { log ->
+                            openAiIngredientEditor(
+                                title = log.mealDescription.substringBefore("(").trim().ifBlank { "Składniki wpisu" },
+                                ingredients = log.mealDescription,
+                                mealTypeId = log.mealType,
+                                replacingLogId = log.id
+                            )
                         }
                     )
                 },
@@ -396,7 +480,16 @@ class NutritionModule : BioModule {
                     AiMenuCard(
                         targetKcal, targetProt, targetCarbs, targetFat, todayKey, profile, todayLogs.size,
                         isVegeModeState, loadingFullMenuState, generatedMenuState, editingMenuIdxState, editingMenuTextState, loadingMealState, statusMessageState,
-                        scope, configRepo, config, aiBridge, dao
+                        scope, configRepo, config, aiBridge, dao,
+                        onMenuChanged = { aiMenuStore.saveMenu(todayKey, it) },
+                        onOpenIngredientEditor = { idx, m ->
+                            openAiIngredientEditor(
+                                title = "${m.slot}: ${m.title}",
+                                ingredients = m.ingredients,
+                                mealTypeId = com.bioos.domain.nutrition.AiMenuIngredients.inferMealTypeFromSlot(m.slot),
+                                menuIdx = idx
+                            )
+                        }
                     )
                     capturedBitmap?.let { bmp ->
                         PhotoPreviewCard(
@@ -406,7 +499,7 @@ class NutritionModule : BioModule {
                     }
                     MealInputBlock(
                         todayKey, profile, todayLogs, savedDishes, pendingCount, remKcal, remProt, remCarbs, remFat,
-                        {},
+                        ::launchDietDictation,
                         {
                             runCatching {
                                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", photoFile)
@@ -415,7 +508,11 @@ class NutritionModule : BioModule {
                         },
                         mealInputState, loadingMealState, loadingSuggestionState, mealSuggestionState, statusMessageState,
                         scope, configRepo, config, aiBridge, dao,
-                        showDictation = false   // „Dyktuj” ukryty w nowym układzie: zastępuje go „Dodaj głosem” (wejście do Kuchni)
+                        showDictation = false,  // „Dyktuj” ukryty w nowym układzie: zastępuje go „Dodaj głosem” (dyktowanie w Diecie)
+                        onSuggestionChanged = { aiMenuStore.saveSuggestion(todayKey, it) },
+                        onEditSuggestedMeal = { title, ingredients ->
+                            openAiIngredientEditor(title = title, ingredients = ingredients, mealTypeId = null)
+                        }
                     )
                     // Historia (tylko podgląd)
                     WeeklySummaryCard(last7Days, targetKcal, targetProt, targetCarbs, targetFat)
@@ -423,7 +520,7 @@ class NutritionModule : BioModule {
                         DayHistoryCard(dayStr, dayMeals, expandedDayKey == dayStr, { expandedDayKey = if (expandedDayKey == dayStr) null else dayStr }, targetKcal)
                     }
                 },
-                onOpenKitchen = { navigateTo(com.bioos.ui.nav.Routes.KITCHEN_NEW) }, onOpenScanner = { navigateTo("products:scan") }, onOpenSearch = { navigateTo("products:search") },
+                onOpenKitchen = ::launchDietDictation, onOpenScanner = { navigateTo("products:scan") }, onOpenSearch = { navigateTo("products:search") },
                 onAddToMeal = { navigateTo("products:search:${it.id}") }, loadProductSource = loadSource, mealCopies = app.diaryMealCopies,
                 dietMode = config.dietTrackingMode,
                 onDietModeChange = { newMode ->
@@ -440,7 +537,9 @@ class NutritionModule : BioModule {
                         )
                     )
                 },
-                simpleAdvice = simpleAdvice
+                simpleAdvice = simpleAdvice,
+                initialShowMore = moreExpanded,
+                onShowMoreChange = { moreExpanded = it }
             )
             return
         }
@@ -510,7 +609,16 @@ class NutritionModule : BioModule {
                     AiMenuCard(
                         targetKcal, targetProt, targetCarbs, targetFat, todayKey, profile, todayLogs.size,
                         isVegeModeState, loadingFullMenuState, generatedMenuState, editingMenuIdxState, editingMenuTextState, loadingMealState, statusMessageState,
-                        scope, configRepo, config, aiBridge, dao
+                        scope, configRepo, config, aiBridge, dao,
+                        onMenuChanged = { aiMenuStore.saveMenu(todayKey, it) },
+                        onOpenIngredientEditor = { idx, m ->
+                            openAiIngredientEditor(
+                                title = "${m.slot}: ${m.title}",
+                                ingredients = m.ingredients,
+                                mealTypeId = com.bioos.domain.nutrition.AiMenuIngredients.inferMealTypeFromSlot(m.slot),
+                                menuIdx = idx
+                            )
+                        }
                     )
                 }
 
@@ -542,7 +650,11 @@ class NutritionModule : BioModule {
                             }.onFailure { fallbackCameraLauncher.launch() }
                         },
                         mealInputState, loadingMealState, loadingSuggestionState, mealSuggestionState, statusMessageState,
-                        scope, configRepo, config, aiBridge, dao
+                        scope, configRepo, config, aiBridge, dao,
+                        onSuggestionChanged = { aiMenuStore.saveSuggestion(todayKey, it) },
+                        onEditSuggestedMeal = { title, ingredients ->
+                            openAiIngredientEditor(title = title, ingredients = ingredients, mealTypeId = null)
+                        }
                     )
                 }
 
@@ -565,7 +677,15 @@ class NutritionModule : BioModule {
                     items(todayLogs) { item ->
                         TodayLogCard(
                             item, editingLogId == item.id, editingLogText, editingLogAmount, { editingLogText = it }, { editingLogAmount = it }, { editingLogId = it },
-                            { statusMessage = it }, { editIngredientsLog = it }, { deletedLog = it }, scope, dao
+                            { statusMessage = it }, { editIngredientsLog = it }, { deletedLog = it }, scope, dao,
+                            onSwapIngredientsFromDb = { entry ->
+                                openAiIngredientEditor(
+                                    title = entry.mealDescription,
+                                    ingredients = entry.mealDescription,
+                                    mealTypeId = entry.mealType,
+                                    replacingLogId = entry.id
+                                )
+                            }
                         )
                     }
                 }

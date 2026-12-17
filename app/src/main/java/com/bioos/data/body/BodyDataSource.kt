@@ -14,6 +14,7 @@ interface BodyDataSource {
     suspend fun getMeasurements(): List<BodyMeasurement>
     /** Jeden pomiar na dzień: zapis tego samego dnia zastępuje poprzedni. */
     suspend fun upsertMeasurement(m: BodyMeasurement)
+    suspend fun deleteMeasurement(dayKey: String) {}
     suspend fun getPhotos(): List<BodyPhoto>
     suspend fun insertPhoto(photo: BodyPhoto): Long
     suspend fun deletePhoto(id: Long)
@@ -48,6 +49,7 @@ object BodyMapper {
 class RoomBodyDataSource(private val dao: BioDao) : BodyDataSource {
     override suspend fun getMeasurements() = dao.getMeasurements().map(BodyMapper::toDomain)
     override suspend fun upsertMeasurement(m: BodyMeasurement) { dao.upsertMeasurement(BodyMapper.toEntity(m)) }
+    override suspend fun deleteMeasurement(dayKey: String) { dao.deleteMeasurementByDayKey(dayKey) }
     override suspend fun getPhotos() = dao.getBodyPhotos().mapNotNull { e ->
         PhotoAngle.entries.firstOrNull { it.name == e.angle }?.let { BodyPhoto(e.id, e.dayKey, e.timestampMs, it, e.fileName) }
     }

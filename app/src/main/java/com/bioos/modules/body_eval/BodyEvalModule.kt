@@ -186,7 +186,18 @@ class BodyEvalModule : BioModule {
                     if (ContextCompat.checkSelfPermission(context, camera) == android.content.pm.PackageManager.PERMISSION_GRANTED) takePhoto(angle)
                     else { requestedAngle = angle; permission.launch(camera) }
                 }, photoMessage = photoMessage, weightNote = { com.bioos.ui.cycle.CycleWeightNote() },
-                comparison = { PhotoSection(photos, body) { photoMessage = it } })
+                comparison = { PhotoSection(photos, body) { photoMessage = it } },
+                onDeleteMeasurement = { dayKey ->
+                    scope.launch {
+                        val ok = body.deleteMeasurement(dayKey)
+                        if (ok) {
+                            errors = emptyList(); warnings = emptyList()
+                            info = "Usunięto pomiar z ${com.bioos.domain.format.PolishDates.formatDayKey(dayKey)}."
+                        } else {
+                            errors = listOf("Nie udało się usunąć pomiaru."); warnings = emptyList(); info = null
+                        }
+                    }
+                })
             return
         }
 

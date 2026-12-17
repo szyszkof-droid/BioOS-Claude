@@ -55,7 +55,9 @@ fun AiMenuCard(
     targetKcal: Int, targetProt: Int, targetCarbs: Int, targetFat: Int, todayKey: String, profile: UserProfile, todayLogsSize: Int,
     isVegeModeState: MutableState<Boolean>, loadingFullMenuState: MutableState<Boolean>, generatedMenuState: MutableState<GeneratedFullDayMenu?>, editingMenuIdxState: MutableState<Int?>,
     editingMenuTextState: MutableState<String>, loadingMealState: MutableState<Boolean>, statusMessageState: MutableState<String>,
-    scope: kotlinx.coroutines.CoroutineScope, configRepo: ConfigRepository, config: UserProfileConfig, aiBridge: AiBridge, dao: BioDao
+    scope: kotlinx.coroutines.CoroutineScope, configRepo: ConfigRepository, config: UserProfileConfig, aiBridge: AiBridge, dao: BioDao,
+    onMenuChanged: (GeneratedFullDayMenu?) -> Unit = {},
+    onOpenIngredientEditor: ((Int, GeneratedDayMeal) -> Unit)? = null
 ) {
     var isVegeMode by isVegeModeState
     var loadingFullMenu by loadingFullMenuState
@@ -66,7 +68,7 @@ fun AiMenuCard(
     var statusMessage by statusMessageState
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Gotowy Jadłospis na Cały Dzień ($targetKcal kcal):", style = MaterialTheme.typography.titleSmall)
+            Text("Gotowy jadłospis na cały dzień ($targetKcal kcal):", style = MaterialTheme.typography.titleSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 FilterChip(selected = !isVegeMode, onClick = { isVegeMode = false }, label = { Text("Tryb Mięsny") }, modifier = Modifier.weight(1f))
                 FilterChip(selected = isVegeMode, onClick = { isVegeMode = true }, label = { Text("Tryb Wege") }, modifier = Modifier.weight(1f))
@@ -79,15 +81,32 @@ fun AiMenuCard(
                     scope.launch {
                         val apiKey = configRepo.getApiKey(config.aiProvider)
                         val groqBackup = configRepo.getApiKey(AiProvider.GROQ)
-                        generatedMenu = aiBridge.generateFullDayMenuWithAi(
+                        val fresh = aiBridge.generateFullDayMenuWithAi(
                             targetKcal, targetProt, targetCarbs, targetFat, isVegeMode, config.aiProvider, config.activeModelName(), apiKey, groqBackup
                         )
-                        if (generatedMenu == null) statusMessage = com.bioos.core.ai.AiMessages.NO_MENU
+                        if (fresh != null) {
+                            generatedMenu = fresh
+                            onMenuChanged(fresh)
+                            statusMessage = "Zapisano jadłospis na cały dzień."
+                        } else {
+                            statusMessage = com.bioos.core.ai.AiMessages.NO_MENU
+                        }
                         loadingFullMenu = false
                     }
                 },
                 enabled = !loadingFullMenu, modifier = Modifier.fillMaxWidth()
-            ) { Text(if (loadingFullMenu) "AI układa pełne menu na cały dzień..." else "Wygeneruj menu na cały dzień (${if (isVegeMode) "Wege" else "Miesny"})") }
+            ) {
+                val mode = if (isVegeMode) "Wege" else "Mięsny"
+                val label = when {
+                    loadingFullMenu -> "AI układa pełne menu na cały dzień..."
+                    generatedMenu != null -> "Wymień jadłospis na dziś ($mode)"
+                    else -> "Wygeneruj menu na cały dzień ($mode)"
+                }
+                Text(label)
+            }
+            if (generatedMenu != null) {
+                Text("Zapisany jadłospis na dziś — zostaje po zmianie zakładki. Możesz podmienić konkretne składniki na produkty z bazy.", style = MaterialTheme.typography.labelSmall, color = Color(0xFF4ADE80))
+            }
 
             if (generatedMenu != null) com.bioos.ui.nutrition.MicroHintLine(dao, todayKey, profile, todayLogsSize)
 
@@ -104,9 +123,10 @@ fun AiMenuCard(
                                     Text("${dm.calories} kcal | B:${dm.proteinG}g W:${dm.carbsG}g T:${dm.fatG}g | ${com.bioos.ui.nutrition.menuMicroLine(dm)}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF60A5FA))
                                 }
                                 IconButton(onClick = {
-                                    if (isEditingThis) editingMenuIdx = null
+                                    if (onOpenIngredientEditor != null) onOpenIngredientEditor(idx, dm)
+                                    else if (isEditingThis) editingMenuIdx = null
                                     else { editingMenuIdx = idx; editingMenuText = "${dm.title}: ${dm.ingredients}" }
-                                }) { Icon(Icons.Default.Edit, contentDescription = "Edytuj") }
+                                }) { Icon(Icons.Default.Edit, contentDescription = "Edytuj składniki") }
                                 OutlinedButton(onClick = {
                                     scope.launch {
                                         dao.insertNutritionLog(
@@ -116,12 +136,19 @@ fun AiMenuCard(
                                                 calories = dm.calories, proteinG = dm.proteinG, fatG = dm.fatG, carbsG = dm.carbsG,
                                                 fiberG = 0, potassiumMg = dm.potassiumMg, magnesiumMg = dm.magnesiumMg, sodiumMg = 0,
                                                 zincMg = dm.zincMg, seleniumMcg = dm.seleniumMcg, vitaminDIu = 0, omega3Mg = 0, needsAiSync = false,
-                                                estimateSource = menu.estimateSource, estimateConfirmed = false
+                                                estimateSource = menu.estimateSource, estimateConfirmed = false,
+                                                mealType = com.bioos.domain.nutrition.AiMenuIngredients.inferMealTypeFromSlot(dm.slot)
                                             ), dm.missingMicro + setOf(com.bioos.domain.micro.Micro.FIBER, com.bioos.domain.micro.Micro.SODIUM, com.bioos.domain.micro.Micro.VITAMIN_D, com.bioos.domain.micro.Micro.OMEGA3))
                                         )
                                         statusMessage = "Dodano z menu: ${dm.title} (${dm.calories} kcal)"
                                     }
                                 }) { Text("Zjedzone") }
+                            }
+                            if (onOpenIngredientEditor != null) {
+                                OutlinedButton(
+                                    onClick = { onOpenIngredientEditor(idx, dm) },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Edytuj składniki / podmień z bazy") }
                             }
 
                             if (isEditingThis) {
@@ -137,7 +164,9 @@ fun AiMenuCard(
                                             dao.insertNutritionLog(recalc)
                                             val updatedMeals = menu.meals.toMutableList()
                                             updatedMeals[idx] = GeneratedDayMeal(dm.slot, editingMenuText.substringBefore(":").trim().ifEmpty { dm.title }, editingMenuText.substringAfter(":", editingMenuText).trim(), recalc.calories, recalc.proteinG, recalc.fatG, recalc.carbsG, recalc.potassiumMg, recalc.magnesiumMg, recalc.zincMg, recalc.seleniumMcg)
-                                            generatedMenu = menu.copy(meals = updatedMeals)
+                                            val nextMenu = menu.copy(meals = updatedMeals)
+                                            generatedMenu = nextMenu
+                                            onMenuChanged(nextMenu)
                                             editingMenuIdx = null; loadingMeal = false
                                             statusMessage = "Przeliczono zmiany i dodano (${recalc.calories} kcal)!"
                                         }
@@ -202,8 +231,10 @@ fun MealInputBlock(
     mealInputState: MutableState<String>, loadingMealState: MutableState<Boolean>, loadingSuggestionState: MutableState<Boolean>, mealSuggestionState: MutableState<String>,
     statusMessageState: MutableState<String>,
     scope: kotlinx.coroutines.CoroutineScope, configRepo: ConfigRepository, config: UserProfileConfig, aiBridge: AiBridge, dao: BioDao,
-    /** false = bez przycisku „Dyktuj” (nowy układ: zastępuje go „Dodaj głosem” → Kuchnia). */
-    showDictation: Boolean = true
+    /** false = bez przycisku „Dyktuj” (nowy układ: zastępuje go „Dodaj głosem” w dolnym pasku Diety). */
+    showDictation: Boolean = true,
+    onSuggestionChanged: (String) -> Unit = {},
+    onEditSuggestedMeal: ((title: String, ingredients: String) -> Unit)? = null
 ) {
     var mealInput by mealInputState
     var loadingMeal by loadingMealState
@@ -269,19 +300,91 @@ fun MealInputBlock(
             scope.launch {
                 val apiKey = configRepo.getApiKey(config.aiProvider)
                 val groqBackup = configRepo.getApiKey(AiProvider.GROQ)
-                mealSuggestion = aiBridge.suggestSmartMealWithAi(
+                val freshSuggestion = aiBridge.suggestSmartMealWithAi(
                     remKcal, remProt, remCarbs, remFat,
                     todayLogs.map { it.mealDescription }, config.aiProvider, config.activeModelName(), apiKey, groqBackup
                 ) ?: (com.bioos.core.ai.AiMessages.NO_AI_SUGGESTION + "\n\n" + com.bioos.domain.dishes.DishSuggester.message(savedDishes.map(com.bioos.data.dishes.DishCards::of), remKcal, remProt, com.bioos.domain.kitchen.ProfileExclusions.of(profile)))
+                mealSuggestion = freshSuggestion
+                onSuggestionChanged(freshSuggestion)
                 loadingSuggestion = false
             }
         },
         enabled = !loadingSuggestion, modifier = Modifier.fillMaxWidth()
-    ) { Text(if (loadingSuggestion) "AI dobiera posiłek..." else "Zasugeruj 1 posiłek uzupełniający braki") }
+    ) {
+        Text(
+            when {
+                loadingSuggestion -> "AI dobiera posiłek..."
+                mealSuggestion.isNotEmpty() -> "Wygeneruj inną propozycję 1 posiłku"
+                else -> "Zasugeruj 1 posiłek uzupełniający braki"
+            }
+        )
+    }
 
     if (mealSuggestion.isNotEmpty()) {
-        Card(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
-            Text(mealSuggestion, modifier = Modifier.padding(10.dp), style = MaterialTheme.typography.bodySmall)
+        val parsedOptions = com.bioos.domain.nutrition.AiMenuIngredients.parseSuggestedMeals(mealSuggestion)
+        if (parsedOptions.isEmpty()) {
+            com.bioos.ui.newui.BioCard(modifier = Modifier.padding(top = 6.dp)) {
+                Text(mealSuggestion, style = MaterialTheme.typography.bodySmall, color = com.bioos.ui.newui.BioTokens.Text)
+            }
+        } else {
+            Text("Zapisana propozycja na dziś — zostaje po zmianie zakładki.", style = MaterialTheme.typography.labelSmall, color = com.bioos.ui.newui.BioTokens.Accent, modifier = Modifier.padding(top = 4.dp))
+            parsedOptions.forEach { opt ->
+                com.bioos.ui.newui.BioCard(modifier = Modifier.padding(top = 6.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(opt.title, style = MaterialTheme.typography.titleSmall, color = com.bioos.ui.newui.BioTokens.Accent)
+                        Text(com.bioos.core.ai.CoachReplyGuard.analyze(opt.details).plainText, style = MaterialTheme.typography.bodySmall, color = com.bioos.ui.newui.BioTokens.Text)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Button(
+                                onClick = {
+                                    loadingMeal = true
+                                    scope.launch {
+                                        val cleanDesc = suggestionDescription(opt.title, opt.ingredientsText)
+                                        val defaultMealTypeId = com.bioos.domain.dishes.MealType.defaultFor(tags = listOf(opt.title)).id
+                                        val approx = opt.approxMacros
+                                        if (approx != null) {
+                                            val directEntry = suggestionLogEntry(
+                                                dayKey = todayKey,
+                                                opt = opt,
+                                                approx = approx,
+                                                mealTypeId = defaultMealTypeId
+                                            )
+                                            dao.insertNutritionLog(directEntry)
+                                            statusMessage = "Dodano propozycję (szacunek AI): $cleanDesc (${approx.kcal} kcal)"
+                                        } else {
+                                            val apiKey = configRepo.getApiKey(config.aiProvider)
+                                            val groqBackup = configRepo.getApiKey(AiProvider.GROQ)
+                                            val entry = aiBridge.analyzeMealTextWithAiOrFallback(
+                                                todayKey, opt.ingredientsText.ifBlank { opt.title },
+                                                config.aiProvider, config.activeModelName(), apiKey, groqBackup
+                                            )
+                                            if (entry == null) {
+                                                statusMessage = com.bioos.core.ai.AiMessages.INCOMPLETE
+                                            } else {
+                                                val locked = entry.copy(
+                                                    mealDescription = cleanDesc,
+                                                    mealType = entry.mealType ?: defaultMealTypeId
+                                                )
+                                                dao.insertNutritionLog(locked)
+                                                statusMessage = "Dodano propozycję: ${locked.mealDescription} (${locked.calories} kcal)"
+                                            }
+                                        }
+                                        loadingMeal = false
+                                    }
+                                },
+                                enabled = !loadingMeal,
+                                modifier = Modifier.weight(1f)
+                            ) { Text(if (loadingMeal) "Dodawanie…" else "Dodaj do dziennika") }
+                            if (onEditSuggestedMeal != null) {
+                                OutlinedButton(
+                                    onClick = { onEditSuggestedMeal(suggestionDescription(opt.title, ""), opt.ingredientsText) },
+                                    enabled = !loadingMeal,
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Podmień z bazy") }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
     com.bioos.ui.nutrition.MicroHintLine(dao, todayKey, profile, todayLogs.size)
@@ -290,4 +393,48 @@ fun MealInputBlock(
         Spacer(Modifier.height(4.dp))
         Text(statusMessage, style = MaterialTheme.typography.bodySmall, color = Color(0xFF4ADE80))
     }
+}
+
+private val optionPrefixRegex = Regex("""(?i)^opcja\s*\d+\s*[:.\-–]?\s*""")
+
+/** Buduje czysty opis wpisu z propozycji AI (bez etykiety karty „Opcja 1:”). */
+internal fun suggestionDescription(title: String, ingredientsText: String): String {
+    val cleanTitle = title.trim()
+        .replace(optionPrefixRegex, "")
+        .trim()
+        .ifEmpty { title.trim().ifEmpty { "Propozycja posiłku" } }
+    val cleanIng = ingredientsText.trim()
+    return if (cleanIng.isNotEmpty()) "$cleanTitle ($cleanIng)" else cleanTitle
+}
+
+/**
+ * Tworzy wpis dziennika z pokazanej propozycji 1 posiłku AI:
+ * - zachowuje dokładnie liczby kcal/B/T/W z karty jako szacunek AI,
+ * - oznacza wszystkie 15 mikroelementów jako „brak danych” (zero nie udaje wartości),
+ * - przypisuje typ posiłku (z nazwy opcji albo pory dnia).
+ */
+internal fun suggestionLogEntry(
+    dayKey: String,
+    opt: com.bioos.domain.nutrition.SuggestedMealOption,
+    approx: com.bioos.domain.nutrition.ApproxMealMacros,
+    timestampMs: Long = System.currentTimeMillis(),
+    mealTypeId: String = com.bioos.domain.dishes.MealType.defaultFor(tags = listOf(opt.title)).id
+): NutritionLogEntity {
+    val allLegacy = com.bioos.domain.micro.Micro.entries.filter { it.legacy }.toSet()
+    return com.bioos.core.ai.AiMicroFields.flag(
+        NutritionLogEntity(
+            dayKey = dayKey,
+            timestampMs = timestampMs,
+            mealDescription = suggestionDescription(opt.title, opt.ingredientsText),
+            calories = approx.kcal,
+            proteinG = approx.proteinG,
+            fatG = approx.fatG,
+            carbsG = approx.carbsG,
+            needsAiSync = false,
+            estimateSource = com.bioos.domain.nutrition.EstimateSource.AI,
+            estimateConfirmed = false,
+            mealType = mealTypeId
+        ),
+        allLegacy
+    )
 }

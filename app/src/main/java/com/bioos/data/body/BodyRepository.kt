@@ -101,6 +101,21 @@ class BodyRepository(
         }
     }
 
+    /** Usuwa pomiar obwodów z podanego dnia (waga w `weight_log` pozostaje osobno). */
+    suspend fun deleteMeasurement(dayKey: String): Boolean = withContext(NonCancellable) {
+        mutex.withLock {
+            try {
+                source.deleteMeasurement(dayKey)
+                reload()
+                BioLog.i("Ciało: usunięto pomiar obwodów z dnia $dayKey")
+                true
+            } catch (e: Exception) {
+                BioLog.e("Usunięcie pomiaru ciała nie powiodło się", e)
+                false
+            }
+        }
+    }
+
     /** Rejestruje zdjęcie zrobione aparatem do pliku z [PhotoStorage.newFile]. Pusty/nieistniejący plik = jawny błąd. */
     suspend fun registerPhoto(angle: PhotoAngle, file: File): PhotoOutcome = withContext(NonCancellable) {
         mutex.withLock {

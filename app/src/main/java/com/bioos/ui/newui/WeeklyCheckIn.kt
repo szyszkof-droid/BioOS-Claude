@@ -97,7 +97,18 @@ internal fun LazyListScope.weeklyCheckInItems(
                 WeightSeries.movingAverage(weights.takeLast(66)).filter { it.first in days }.map { ChartPoint(it.first, it.second) }
             }
             val raw = remember(recent) { recent.map { ChartPoint(it.dayKey, it.weightKg.toDouble()) } }
-            TrendChart("Średnia 7-dniowa", "kg", points, secondary = raw, lineColor = BioTokens.Accent, secondaryColor = BioTokens.TextSecondary)
+            val weightTitle = if (history) "Średnia 7-dniowa (historia)" else "Średnia 7-dniowa (ostatnie 7 dni)"
+            if (!history && raw.isEmpty() && weights.isNotEmpty()) {
+                val lastWeight = weights.last()
+                Text(
+                    "Brak wpisów wagi z ostatnich 7 dni. Ostatni wpis: ${PolishDates.formatDayKey(lastWeight.dayKey)} · ${com.bioos.domain.format.PolishNumbers.kg(lastWeight.weightKg)}.",
+                    Modifier.padding(top = 6.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = BioTokens.TextSecondary
+                )
+            } else {
+                TrendChart(weightTitle, "kg", points, secondary = raw, lineColor = BioTokens.Accent, secondaryColor = BioTokens.TextSecondary)
+            }
             if (weights.size > recent.size || history) BioButton(if (history) "Ostatnie 7 dni" else "Historia wagi",
                 { history = !history }, kind = BioButtonKind.GHOST)
             var details by rememberSaveable { mutableStateOf(false) }

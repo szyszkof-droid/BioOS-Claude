@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -123,7 +124,8 @@ fun ProductPickerBar(
     Surface(modifier.fillMaxWidth().imePadding(), tonalElevation = 6.dp, shadowElevation = 8.dp, border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary)) {
         Column((if (expanded) Modifier.fillMaxHeight() else Modifier.heightIn(max = maxBarHeight)).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Edytujesz: ${ui.targetLabel}", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, maxLines = 2)
+                val headerText = if (ui.targetLabel.equals("Szukaj produktu", ignoreCase = true)) ui.targetLabel else "Edytujesz: ${ui.targetLabel}"
+                Text(headerText, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, maxLines = 2)
                 val gpt = com.bioos.BuildConfig.BUILD_TYPE == "gpt"
                 if (!ui.busy && (ui.offerOnline || (gpt && query.trim().length >= 2))) {
                     TextButton(onClick = controller::requestOnline, modifier = Modifier.widthIn(max = 144.dp).heightIn(min = 48.dp)) {
@@ -253,7 +255,12 @@ fun ProductPickerBar(
                     }
                 }
             }
-            if (!expanded) hits()
+            if (expanded) {
+                if (ui.hits.isNotEmpty()) hits()
+                else Spacer(Modifier.weight(1f))
+            } else {
+                hits()
+            }
             if (ui.busy) Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Text("  Szukam…", style = MaterialTheme.typography.bodySmall) }
             if (ui.noResults && !ui.busy) Text("Nie znaleziono „${ui.query.trim()}”. Zmień wpis, dodaj produkt (plus) albo poproś o szacunek AI.", style = MaterialTheme.typography.bodySmall)
             ui.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
@@ -345,7 +352,6 @@ fun ProductPickerBar(
                     }
                 }
             }
-            if (expanded) hits()
         }
     }
 }

@@ -3,6 +3,7 @@ package com.bioos.core.ai
 import com.bioos.data.db.NutritionLogEntity
 import com.bioos.data.db.SavedDishEntity
 import com.bioos.domain.nutrition.EstimateSource
+import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
@@ -148,6 +149,45 @@ object AiParsers {
         list.toList()
     }.getOrNull()
 
+    /** Łączy pole JSON, które model zwrócił jako tablicę napisów (np. ["4 jajka","10g masła"]) albo zwykły tekst. */
+    internal fun textOrArray(obj: JSONObject, key: String): String {
+        val arr = obj.optJSONArray(key)
+        if (arr != null) {
+            return buildList {
+                for (i in 0 until arr.length()) {
+                    val item = arr.optString(i).trim()
+                    if (item.isNotEmpty()) add(item)
+                }
+            }.joinToString(", ")
+        }
+        val raw = obj.optString(key, "").trim()
+        if (raw.startsWith("[") && raw.endsWith("]")) {
+            val parsed = runCatching { JSONArray(raw) }.getOrNull()
+            if (parsed != null) {
+                val joined = buildList {
+                    for (i in 0 until parsed.length()) {
+                        val item = parsed.optString(i).trim()
+                        if (item.isNotEmpty()) add(item)
+                    }
+                }.joinToString(", ")
+                if (joined.isNotEmpty()) return joined
+            }
+        }
+        return raw
+    }
+
+    private fun normalizeSlotName(raw: String, fallbackIndex: Int): String {
+        val s = raw.trim().ifEmpty { return "Posiłek $fallbackIndex" }
+        return when (s.lowercase()) {
+            "sniadanie" -> "Śniadanie"
+            "drugie sniadanie" -> "Drugie śniadanie"
+            "posilek potreningowy" -> "Posiłek potreningowy"
+            "przekaska" -> "Przekąska"
+            "posilek" -> "Posiłek $fallbackIndex"
+            else -> s
+        }
+    }
+
     /** Jadłospis dnia z JSON modelu. null = błąd lub pusta lista posiłków. */
     fun parseFullDayMenu(raw: String, isVegetarian: Boolean): GeneratedFullDayMenu? = runCatching {
         val j = extractJsonObject(raw)
@@ -158,9 +198,9 @@ object AiParsers {
             if (!macrosComplete(m)) continue                      // pozycja bez kcal/makro jest pomijana
             list.add(
                 GeneratedDayMeal(
-                    slot = m.optString("slot", "Posilek ${i + 1}"),
-                    title = m.optString("title", "Posilek"),
-                    ingredients = m.optString("ingredients", ""),
+                    slot = normalizeSlotName(m.optString("slot", ""), i + 1),
+                    title = m.optString("title", "Posiłek").trim().ifEmpty { "Posiłek" },
+                    ingredients = textOrArray(m, "ingredients"),
                     calories = extractNum(m, "calories", 0.0).roundToInt(),
                     proteinG = extractNum(m, "proteinG", 0.0).roundToInt(),
                     fatG = extractNum(m, "fatG", 0.0).roundToInt(),
@@ -174,7 +214,7 @@ object AiParsers {
             )
         }
         if (list.isEmpty()) error("Pusta lista posilkow")
-        GeneratedFullDayMenu(isVegetarian = isVegetarian, meals = list, shoppingList = j.optString("shoppingList", ""))
+        GeneratedFullDayMenu(isVegetarian = isVegetarian, meals = list, shoppingList = textOrArray(j, "shoppingList"))
     }.getOrNull()
 
     /** Własne danie (sumy dla całości). Waga podana przez użytkownika ma pierwszeństwo przed wagą z modelu. null = błąd parsowania. */

@@ -42,9 +42,74 @@ internal fun StrengthHistoryScreen(dao: BioDao, favorites: Set<String>, library:
     var exerciseKey by rememberSaveable { mutableStateOf<String?>(null) }
     var exerciseName by rememberSaveable { mutableStateOf("") }
     var editing by rememberSaveable { mutableStateOf(false) }
+    var manageCustomOpen by rememberSaveable { mutableStateOf(false) }
+    var editingCustomKey by rememberSaveable { mutableStateOf<String?>(null) }
     val custom = byKey[exerciseKey]
-    if (editing && custom != null && library != null) {
-        EditCustomExercise(dao, library, custom) { editing = false }
+    val editTarget = byKey[editingCustomKey] ?: if (editing) custom else null
+    if (editTarget != null && library != null) {
+        EditCustomExercise(
+            dao = dao,
+            library = library,
+            existing = editTarget,
+            onDeleted = {
+                if (exerciseKey == editTarget.ref.key) {
+                    exerciseKey = null
+                    exerciseName = ""
+                }
+                editingCustomKey = null
+                editing = false
+            }
+        ) {
+            editingCustomKey = null
+            editing = false
+        }
+        return
+    }
+    if (manageCustomOpen) {
+        BackHandler { manageCustomOpen = false }
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().testTag("history_custom_manage"),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item {
+                Text("Własne ćwiczenia (${definitions.size})", style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    "Wybierz ćwiczenie, aby zobaczyć historię serii, albo edytuj/usuń jego definicję.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = BioTokens.TextSecondary
+                )
+            }
+            if (definitions.isEmpty()) {
+                item { BioCard { Text("Brak własnych ćwiczeń. Możesz je dodać w Atlasie lub podczas treningu.", color = BioTokens.TextSecondary) } }
+            } else {
+                items(definitions, key = { it.ref.key }) { def ->
+                    BioCard {
+                        Text(def.name, style = MaterialTheme.typography.titleMedium)
+                        val meta = listOfNotNull(
+                            def.equipment.takeIf { it.isNotBlank() },
+                            def.movement.takeIf { it.isNotBlank() }
+                        ).joinToString(" · ")
+                        if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
+                        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            BioButton("Historia", {
+                                exerciseKey = def.ref.key
+                                exerciseName = def.name
+                                manageCustomOpen = false
+                            }, Modifier.weight(1f), kind = BioButtonKind.OUTLINED)
+                            if (library != null) {
+                                BioButton("Edytuj / usuń", {
+                                    editingCustomKey = def.ref.key
+                                }, Modifier.weight(1f), kind = BioButtonKind.GHOST)
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                BioButton("Wróć do historii", { manageCustomOpen = false }, Modifier.fillMaxWidth(), kind = BioButtonKind.GHOST)
+            }
+        }
         return
     }
     val isCustom = exerciseKey?.let { ExerciseRef.fromKey(it).isCustom } == true
@@ -127,8 +192,9 @@ internal fun StrengthHistoryScreen(dao: BioDao, favorites: Set<String>, library:
             }
             BioButton(if (exerciseKey == null) "Wybierz ćwiczenie" else custom?.name ?: exerciseName,
                 { pickerFilter = if (isCustom) "Własne" else "Wszystkie" }, Modifier.fillMaxWidth().testTag("history_pick_exercise"), kind = BioButtonKind.OUTLINED)
-            if (exerciseKey == null) BioButton("Własne ćwiczenia", { pickerFilter = "Własne" },
-                Modifier.fillMaxWidth().testTag("history_pick_custom"), kind = BioButtonKind.GHOST)
+            if (exerciseKey == null) BioButton("Własne ćwiczenia", {
+                if (library != null) manageCustomOpen = true else pickerFilter = "Własne"
+            }, Modifier.fillMaxWidth().testTag("history_pick_custom"), kind = BioButtonKind.GHOST)
             if (custom != null) BioButton("Edytuj ćwiczenie", { editing = true }, Modifier.fillMaxWidth(), kind = BioButtonKind.OUTLINED)
             if (exerciseKey != null) BioButton("Wyczyść filtr ćwiczenia", { exerciseKey = null; exerciseName = "" },
                 Modifier.fillMaxWidth(), kind = BioButtonKind.GHOST)
