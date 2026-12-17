@@ -15,7 +15,7 @@ fun gitOutput(vararg args: String): String = runCatching {
 }.getOrDefault("")
 val gitHash: String = gitOutput("rev-parse", "--short", "HEAD").ifBlank { "nieznany" }
 val gitDirty: Boolean = gitOutput("status", "--porcelain").isNotBlank()
-val buildDate: String = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+val buildDate: String = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))
 
 android {
     namespace = "com.bioos"
@@ -26,7 +26,7 @@ android {
         minSdk = 29
         targetSdk = 36
         versionCode = 5
-        versionName = "5.0.0-BIOGem-PRO"
+        versionName = "5.0.0-BioOS"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GIT_HASH", "\"$gitHash${if (gitDirty) "+zmiany" else ""}\"")
         buildConfigField("String", "BUILD_DATE", "\"$buildDate\"")

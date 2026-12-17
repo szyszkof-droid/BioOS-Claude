@@ -38,7 +38,7 @@ object AiDataCatalog {
             "Po dodaniu posiłku, przeliczeniu wpisu, dyktowaniu w Diecie albo synchronizacji wpisów dodanych offline (gdy jest klucz i internet).",
             listOf(
                 "Tekst posiłku (wpisany lub podyktowany). Bez profilu, wagi i pomiarów.",
-                "Uwaga: „Dodaj głosem” w Diecie korzysta z systemowego rozpoznawania mowy Androida (Google) do zamiany mowy na tekst; w Kuchni nagrywanie odbywa się lokalnie w aplikacji."
+                "Uwaga: „Dodaj głosem” w Diecie korzysta z systemowego rozpoznawania mowy Androida (Google). W Kuchni nagranie audio jest rejestrowane lokalnie i wysyłane do transkrypcji (STT) do wybranego dostawcy (Gemini lub Groq Whisper)."
             )
         ),
         AiDataFeature(
@@ -52,19 +52,29 @@ object AiDataCatalog {
             listOf("Zdjęcie zmniejszone do 1600 px (JPEG 88%) oraz opcjonalna wskazówka tekstowa. Bez Twojego profilu, wagi i dziennika.")
         ),
         AiDataFeature(
-            "Asystent kuchenny",
-            "Gdy wyślesz wiadomość lub użyjesz dyktowania z włączoną opcją „Zapytaj AI” w Kuchni.",
+            "Zdjęcia etykiety produktu („Dodaj ze zdjęć”)",
+            "Po wybraniu zdjęć etykiety (przód, skład, tabela wartości) i uruchomieniu analizy w Katalogu produktów.",
+            listOf("Pomniejszone zdjęcia etykiety (JPEG) do odczytu nazwy, makroskładników i składu. Bez profilu, wagi i dziennika.")
+        ),
+        AiDataFeature(
+            "Szacowanie produktu, wagi sztuki i mikroelementów",
+            "Po użyciu funkcji „Oszacuj AI” dla produktu, przelicznika sztuki lub mikroelementów w Katalogu produktów.",
+            listOf("Nazwa produktu, marka, wartości makro na 100 g lub skład. Bez profilu, wagi i dziennika.")
+        ),
+        AiDataFeature(
+            "Asystent kuchenny i dyktowanie w Kuchni",
+            "Gdy wyślesz wiadomość, nagrasz polecenie głosowe albo poprosisz o propozycję przepisu w Kuchni.",
             listOf(
+                "Przy dyktowaniu w Kuchni: nagranie audio wysyłane do transkrypcji (STT) do wybranego dostawcy (Gemini lub Groq Whisper).",
                 "Treść Twojej wiadomości (do 16 ostatnich wiadomości z bieżącej rozmowy).",
-                "Nazwy i kcal dzisiejszych posiłków oraz zapisanych dań (nazwa, gramy, kcal).",
-                "Cel dnia policzony przez aplikację (kcal i białko)."
+                "Przy propozycjach przepisów i pytaniach o posiłki: nazwy i kcal dzisiejszych posiłków, zapisane dania (nazwa, gramy, kcal) oraz cel dnia (kcal i białko)."
             )
         ),
         AiDataFeature(
-            "Przepis, jadłospis na dzień, propozycja posiłku",
-            "Po kliknięciu odpowiedniego przycisku w Diecie.",
+            "Przepis (tekst, link URL, tłumaczenie), jadłospis i propozycja posiłku",
+            "Po kliknięciu odpowiedniego przycisku w Diecie lub przy imporcie/tłumaczeniu przepisu.",
             listOf(
-                "Wklejony przepis.",
+                "Wklejony przepis, pobrana treść strony przepisu z linku URL lub treść przepisu do przetłumaczenia. Bez danych osobowych.",
                 "Jadłospis: cel kcal i makro, tryb wegetariański/mięsny.",
                 "Propozycja posiłku: lista tego, co dziś zjedzono (opisy), oraz braki do celu (kcal, makro; bez mikroelementów)."
             )

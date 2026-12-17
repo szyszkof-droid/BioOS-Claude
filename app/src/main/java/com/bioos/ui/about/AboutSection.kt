@@ -44,7 +44,7 @@ fun AboutSection(info: BuildInfo = BuildInfo.current()) {
 @Composable
 internal fun DataAttributions() {
     Text("Fleksja polska: PoliMorf / Morfologik (BSD 2-clause, © 2016 Marcin Miłkowski). Dane produktów: Open Food Facts (ODbL), USDA FoodData Central.", style = MaterialTheme.typography.bodySmall)
-    Text("Matvaretabellen: The Norwegian Food Composition Table 2026. The Norwegian Food Safety Authority. www.matvaretabellen.no (matvaretabellen.no). Licencja CC BY 4.0, wersja 2026 (pobrane 2026-11-20), https://www.matvaretabellen.no/. Dane mogą zawierać błędy. CIQUAL 2020 (ANSES, Zenodo 10.5281/zenodo.4770202, CC BY 4.0): wartości odżywcze surowców; tekst w MATVARE_NOTICE.txt i CIQUAL_NOTICE.txt.", style = MaterialTheme.typography.bodySmall)
+    Text("Matvaretabellen: The Norwegian Food Composition Table 2026. The Norwegian Food Safety Authority. www.matvaretabellen.no. Licencja CC BY 4.0, wersja 2026 (pobrane 20.11.2026), https://www.matvaretabellen.no/. Dane mogą zawierać błędy. CIQUAL 2020 (ANSES, Zenodo 10.5281/zenodo.4770202, CC BY 4.0): wartości odżywcze surowców; pełne noty w MATVARE_NOTICE.txt i CIQUAL_NOTICE.txt.", style = MaterialTheme.typography.bodySmall)
     Text("USDA FoodData Central (SR Legacy, domena publiczna, CC0 1.0): ${com.bioos.domain.products.UsdaAsset.ATTRIBUTION}.", style = MaterialTheme.typography.bodySmall)
 }
 
@@ -67,9 +67,30 @@ fun offSnapshotText(meta: Map<String, String>): String {
     return "Baza produktów z Polski (Open Food Facts): zrzut z $date, commit zrzutu $commit (Hugging Face openfoodfacts/product-database).$counts"
 }
 
+/** Opis zrzutu OFF w formacie polskim dd.MM.yyyy wraz z wyjaśnieniem różnicy względem cotygodniowych paczek delta. */
+fun offSnapshotDisplayText(meta: Map<String, String>, liveCount: Int? = null): String {
+    val date = meta["snapshot_date"]
+    if (date.isNullOrBlank()) return "Baza produktów z Polski (Open Food Facts): brak informacji o dacie zrzutu (plik sprzed wersji v3 albo baza jeszcze niezaimportowana)."
+    val formattedDate = com.bioos.domain.format.PolishDates.formatDayKey(date)
+    val commit = meta["hf_commit"].orEmpty().ifBlank { "—" }.take(8)
+    val ok = meta["products_ok"]?.toIntOrNull()
+    val dq = meta["products_dq"]?.toIntOrNull()
+    val inc = meta["products_inconsistent"]?.toIntOrNull()
+    val warnedInt = if (dq != null && inc != null) dq + inc else null
+    val baseTotal = if (ok != null && warnedInt != null) ok + warnedInt else null
+    val warned = warnedInt?.toString() ?: "—"
+    val counts = " W zrzucie bazowym: ${ok ?: "—"} produktów OK, $warned z ostrzeżeniem „${com.bioos.domain.products.DataQuality.NOTE_OFF_FLAGGED}”" +
+        (baseTotal?.let { " (razem $it)." } ?: ".")
+    val deltaNote = if (liveCount != null && baseTotal != null && liveCount != baseTotal) {
+        " Aktualnie w bazie na telefonie: $liveCount (uwzględnia cotygodniowe paczki zmian delta OFF)."
+    } else ""
+    return "Baza produktów z Polski (Open Food Facts): zrzut bazowy z $formattedDate, commit $commit (Hugging Face openfoodfacts/product-database).$counts$deltaNote"
+}
+
 @Composable
 fun OffAttribution() {
     val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as? com.bioos.BioOsApp
+    val liveCount = if (app != null) app.communityImport.count.collectAsState().value else null
     val meta by androidx.compose.runtime.produceState(emptyMap<String, String>(), app) {
         value = runCatching {
             app?.let { a -> com.bioos.data.products.CommunityImportService.OFF_META_KEYS.associateWith { k -> a.communityImport.store0.meta("off.$k").orEmpty() }.filterValues { it.isNotEmpty() } }.orEmpty()
@@ -78,7 +99,7 @@ fun OffAttribution() {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text("Open Food Facts", style = MaterialTheme.typography.labelMedium)
         Text(com.bioos.data.products.CommunityImportService.ATTRIBUTION, style = MaterialTheme.typography.bodySmall)
-        Text(offSnapshotText(meta), style = MaterialTheme.typography.bodySmall)
+        Text(offSnapshotDisplayText(meta, liveCount), style = MaterialTheme.typography.bodySmall)
     }
 }
 

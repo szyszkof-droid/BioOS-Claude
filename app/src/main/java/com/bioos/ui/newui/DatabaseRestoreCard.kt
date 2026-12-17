@@ -89,15 +89,20 @@ internal fun DatabaseRestoreCard(model: DatabaseRestoreModel) {
     val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(model::inspect) }
     var undo by rememberSaveable { mutableStateOf(false) }
-    BioCard {
-        BioSectionLabel("Odtwarzanie bazy")
+    BioCard(tone = BioTone.WARN) {
+        BioSectionLabel("Odtwarzanie bazy · zastępuje bieżące dane")
         Text("Przywróć kopię SQLite", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "Podmienia całą lokalną bazę danych (przed podmianą tworzona jest migawka do cofnięcia).",
+            style = MaterialTheme.typography.bodySmall,
+            color = BioTokens.TextSecondary
+        )
         if (model.busy) Text("Sprawdzanie pliku…", color = BioTokens.Accent)
         if (model.preview == null) model.error?.let { Text("! $it", color = BioTokens.Warn) }
         BioButton("Wybierz kopię SQLite", { picker.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth(),
-            kind = BioButtonKind.OUTLINED, enabled = !model.busy)
+            kind = BioButtonKind.DANGER, enabled = !model.busy)
         if (DatabaseRestore.hasUndo(context)) {
-            BioButton("Cofnij ostatnie przywrócenie", { undo = true }, Modifier.fillMaxWidth(), kind = BioButtonKind.GHOST)
+            BioButton("Cofnij do poprzedniej migawki", { undo = true }, Modifier.fillMaxWidth(), kind = BioButtonKind.OUTLINED)
         }
     }
     model.preview?.let { preview ->
@@ -137,7 +142,7 @@ private fun UndoRestoreDialog(close: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(onDismissRequest = close, containerColor = BioTokens.Surface,
         title = { Text("Wrócić do migawki?") },
-        text = { Text(error ?: "Baza wróci do stanu sprzed przywrócenia. Wpisy dodane później zostaną zastąpione. Aplikacja uruchomi się ponownie.") },
+        text = { Text(error ?: "Baza wróci do stanu sprzed przywrócenia lub resetu. Wpisy dodane później zostaną zastąpione. Aplikacja uruchomi się ponownie.") },
         confirmButton = { BioButton("Przywróć migawkę", { error = restartWithDatabase(context, null) }) },
         dismissButton = { BioButton("Anuluj", close, kind = BioButtonKind.GHOST) })
 }

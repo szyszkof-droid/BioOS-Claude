@@ -70,7 +70,10 @@ fun NewDishCardView(c: DishCard, onFavorite: () -> Unit, onLog: () -> Unit, onEd
     var expanded by remember(c.id) { mutableStateOf(false) }
     val sub = buildString {
         append("B ${c.proteinG} g")
-        c.portions?.let { append(" • ${com.bioos.domain.format.PolishNumbers.portions(it)} (B ${"%.0f".format(c.proteinPerPortionG)} g/porcję)") }
+        c.portions?.let {
+            val kcalPer = kotlin.math.round(c.kcal.toDouble() / it.coerceAtLeast(1)).toInt()
+            append(" • ${com.bioos.domain.format.PolishNumbers.portions(it)} ($kcalPer kcal, B ${"%.0f".format(c.proteinPerPortionG)} g/porcję)")
+        }
         c.prepMinutes?.let { append(" • $it min") }
     }
     val tags = buildList {
@@ -87,7 +90,7 @@ fun NewDishCardView(c: DishCard, onFavorite: () -> Unit, onLog: () -> Unit, onEd
             if (c.notes.isNotBlank()) Text("Notatki: ${c.notes}", fontSize = 13.sp, color = BioTokens.TextSecondary)
         }
         BioChipRow(Modifier.padding(top = 8.dp)) {
-            BioChip("Zjedzone", onLog, tone = BioTone.OK)
+            BioChip("Zjedzone", onLog, tone = BioTone.OK, showStatusMarker = false)
             BioChip("Edytuj", onEdit, tone = BioTone.NEUTRAL)
             BioChip("Duplikuj", onDuplicate, tone = BioTone.NEUTRAL)
             BioChip(if (c.favorite) "★ Ulubione" else "☆ Ulubione", onFavorite, tone = if (c.favorite) BioTone.OK else BioTone.NEUTRAL)
@@ -163,7 +166,7 @@ fun NewRecipeCardView(
     ) {
         if (review != null) Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(review, Modifier.weight(1f).testTag("recipe_review_state"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = BioTokens.Warn)
-            BioChip(RecipeReview.REVIEW_ACTION, onEdit, tone = BioTone.WARN)
+            BioChip(RecipeReview.REVIEW_ACTION, onEdit, tone = BioTone.WARN, showStatusMarker = false)
         }
         if (expanded) Column(Modifier.padding(top = 6.dp)) {
             c.ingredients.forEach { i -> Text("• ${i.display()}", fontSize = 13.sp, color = BioTokens.TextSecondary) }
@@ -171,9 +174,9 @@ fun NewRecipeCardView(
             if (c.notes.isNotBlank()) Text("Notatki: ${c.notes}", fontSize = 13.sp, color = BioTokens.TextSecondary)
         }
         BioChipRow(Modifier.padding(top = 8.dp)) {
-            if (c.isDraft) BioChip("Dokończ szkic", onEdit, tone = BioTone.OK)
+            if (c.isDraft) BioChip("Dokończ szkic", onEdit, tone = BioTone.OK, showStatusMarker = false)
             else {
-                if (c.hasIngredients) BioChip("Gotuj", onCook, tone = BioTone.OK)
+                if (c.hasIngredients) BioChip("Gotuj", onCook, tone = BioTone.OK, showStatusMarker = false)
                 if (c.hasIngredients) BioChip("Otwórz w Kuchni", onKitchen, tone = BioTone.NEUTRAL)
                 BioChip("Zrobione", onMade, tone = BioTone.NEUTRAL)
                 BioChip("Edytuj", onEdit, tone = BioTone.NEUTRAL)

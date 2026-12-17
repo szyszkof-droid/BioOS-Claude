@@ -60,9 +60,9 @@ internal fun CardTag.toProductTag() = ProductTag(text, tone.toBio())
 
 /** Strefa FAB-ów w prawym dolnym rogu: ukryta przy otwartej klawiaturze (FAB-y nie nachodzą na pola); lista pod nią ma odstęp [BOTTOM_SPACE_2], żeby przyciski kart były osiągalne. */
 object FabZone {
-    val BOTTOM_SPACE_1: Dp = 112.dp
-    val BOTTOM_SPACE_2: Dp = 200.dp
-    val BOTTOM_SPACE_3: Dp = 260.dp
+    val BOTTOM_SPACE_1: Dp = 120.dp
+    val BOTTOM_SPACE_2: Dp = 240.dp
+    val BOTTOM_SPACE_3: Dp = 300.dp
     fun visible(imeVisible: Boolean): Boolean = !imeVisible
 }
 
@@ -94,9 +94,9 @@ fun NewProductCardView(p: ProductData, onEdit: () -> Unit, onDelete: () -> Unit,
         tone = if (ProductCardModel.needsAttention(p)) BioTone.WARN else BioTone.NEUTRAL
     ) {
         BioChipRow(Modifier.padding(top = 8.dp)) {
-            if (onLogPortions != null) BioChip("Dodaj porcję", onLogPortions, tone = BioTone.OK)
+            if (onLogPortions != null) BioChip("Dodaj porcję", onLogPortions, tone = BioTone.OK, showStatusMarker = false)
             BioChip("Edytuj", onEdit, tone = BioTone.NEUTRAL)
-            if (!p.confirmed) BioChip("Sprawdzone", onConfirm, tone = BioTone.WARN)
+            if (!p.confirmed) BioChip("Potwierdź", onConfirm, tone = BioTone.WARN, showStatusMarker = false)
             BioChip("Usuń", onDelete, tone = BioTone.NEUTRAL)
         }
     }
@@ -109,7 +109,7 @@ private fun NewFoundProductCard(p: ProductData, added: Boolean, extraTag: String
         title = p.displayName, value = ProductCardModel.value(p), subtitle = ProductCardModel.subtitle(p),
         tags = (ProductCardModel.tags(p).map { it.toProductTag() } + listOfNotNull(extraTag?.let { ProductTag(it, BioTone.WARN) })), tone = BioTone.NEUTRAL
     ) {
-        BioChipRow(Modifier.padding(top = 8.dp)) { BioChip(if (added) "Dodano ✓" else "Dodaj do moich produktów", onAdd, tone = if (added) BioTone.NEUTRAL else BioTone.OK, enabled = !added) }
+        BioChipRow(Modifier.padding(top = 8.dp)) { BioChip(if (added) "Dodano ✓" else "Dodaj do moich produktów", onAdd, tone = if (added) BioTone.NEUTRAL else BioTone.OK, enabled = !added, showStatusMarker = false) }
     }
 }
 
@@ -194,7 +194,7 @@ fun NewProductsListView(
 
             item {
                 BioChipRow {
-                    BioChip("Dodaj ze zdjęć", { onPhotos(LabelStart()) }, tone = BioTone.OK)
+                    BioChip("Dodaj ze zdjęć", { onPhotos(LabelStart()) }, tone = BioTone.OK, showStatusMarker = false)
                 }
             }
             item {
@@ -212,7 +212,7 @@ fun NewProductsListView(
                     BioCard(tone = BioTone.WARN) {
                         Text("Nie ma tego produktu w bazach (kod $code).", fontSize = 14.sp, color = BioTokens.Text)
                         BioChipRow(Modifier.padding(top = 8.dp)) {
-                            BioChip("Zrób zdjęcia etykiety", { onPhotos(LabelStart(barcode = code)) }, tone = BioTone.OK)
+                            BioChip("Zrób zdjęcia etykiety", { onPhotos(LabelStart(barcode = code)) }, tone = BioTone.OK, showStatusMarker = false)
                             BioChip("Wpisz ręcznie", { vm.dismissLabelOffer(); vm.newProduct(code) }, tone = BioTone.NEUTRAL)
                         }
                     }
@@ -243,7 +243,7 @@ fun NewProductsListView(
                     item { BioButton("Importuj bazę startową (USDA)", vm::importStarter, Modifier.fillMaxWidth(), kind = BioButtonKind.OUTLINED, enabled = ui.busy == null) }
                     item {
                         Text(
-                            "Pobiera publiczny plik USDA FoodData Central (ok. 6 MB) i dodaje ~70 podstawowych produktów z polskimi nazwami. Liczby pochodzą z pliku USDA. Twoich produktów nie zmienia. Dane: USDA FoodData Central (domena publiczna).",
+                            "Kopiowanie ~70 podstawowych produktów z publicznego pliku USDA FoodData Central (ok. 6 MB) na listę „Twoje produkty” (bazy referencyjne USDA, Matvaretabellen i CIQUAL działają już wbudowanie przy wyszukiwaniu). Twoich produktów nie zmienia. Dane: USDA FoodData Central (domena publiczna).",
                             fontSize = 11.sp, color = BioTokens.TextSecondary
                         )
                     }

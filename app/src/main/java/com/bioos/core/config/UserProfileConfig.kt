@@ -4,7 +4,7 @@ import com.bioos.domain.cardio.HrMaxFormula
 
 enum class AiProvider(val displayName: String) {
     GEMINI("Google Gemini"),
-    GROQ("Groq (Darmowy)"),
+    GROQ("Groq"),
     OPENAI("OpenAI API")
 }
 

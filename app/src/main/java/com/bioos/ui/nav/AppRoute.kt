@@ -117,6 +117,8 @@ class RouteState(start: AppRoute = AppRoute.TODAY, private val gpsActive: () -> 
 
     /** Stuknięcie zakładki w pasku: ostatnia trasa tej zakładki albo pierwsza z jej listy; stuknięcie zakładki, w której już jesteśmy, nic nie zmienia (wyjątek: Dziś zamyka Ustawienia). */
     fun selectTab(tab: NewTab) {
+        // „Dziś” ZAWSZE otwiera ekran główny (nie wraca do ostatnio otwartych Ustawień po przejściu z innej zakładki)
+        if (tab == NewTab.TODAY) { go(AppRoute.TODAY); return }
         // „Dieta” ZAWSZE otwiera Dziennik (nie ostatnio używane Produkty); pamięć podekranów w pozostałych zakładkach bez zmian
         if (tab == NewTab.DIET) { go(Routes.routesOf(tab).first()); return }
         // wejście w Postępy z innej zakładki: pierwszy podekran (nie pamięć); Trening: trwająca sesja GPS => Cardio, inaczej Siła (decyzja 2026-11-28, zastępuje pamięć podekranu)

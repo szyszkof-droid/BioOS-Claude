@@ -47,6 +47,36 @@ internal fun FoodPreferences(app: BioOsApp, productSearch: ProductSearchService?
     if (sex != null) SettingsDisclosure("Mikroelementy w Diecie", "Wybór wyróżnionych składników") {
         MicroHighlightSettings(app.microHighlight, sex)
     }
+    val offCount by app.communityImport.count.collectAsState()
+    SettingsDisclosure("Wbudowane bazy referencyjne", "USDA SR Legacy, Matvaretabellen, CIQUAL i OFF PL") {
+        val refCounts by produceState<Map<String, Int>?>(null, app) {
+            val loaded = runCatching {
+                app.loadReferenceCatalog().groupingBy { it.source }.eachCount()
+            }.getOrNull()
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { value = loaded }
+        }
+        Text(
+            "USDA SR Legacy, Matvaretabellen 2026 i CIQUAL 2020 są wbudowane w aplikację (tylko do odczytu) i działają offline przy rozpoznawaniu składników oraz wyszukiwaniu produktów.",
+            style = MaterialTheme.typography.bodySmall,
+            color = BioTokens.TextSecondary
+        )
+        val usda = refCounts?.get(com.bioos.domain.products.ProductSource.USDA)
+        val matvare = refCounts?.get(com.bioos.domain.products.ProductSource.MATVARE)
+        val ciqual = refCounts?.get(com.bioos.domain.products.ProductSource.CIQUAL)
+        Text("USDA FoodData Central (SR Legacy): ${usda?.let { "$it pozycji" } ?: "wczytywanie…"}", style = MaterialTheme.typography.bodySmall)
+        Text("Matvaretabellen 2026 (Mattilsynet): ${matvare?.let { "$it pozycji" } ?: "wczytywanie…"}", style = MaterialTheme.typography.bodySmall)
+        Text("CIQUAL 2020 (ANSES): ${ciqual?.let { "$it pozycji" } ?: "wczytywanie…"}", style = MaterialTheme.typography.bodySmall)
+        HorizontalDivider(Modifier.padding(vertical = 6.dp), color = BioTokens.Outline)
+        Text(
+            "Pobrana baza społeczności (aktualizowana co tydzień w sieci bez limitu danych):",
+            style = MaterialTheme.typography.bodySmall,
+            color = BioTokens.TextSecondary
+        )
+        Text(
+            "Polska baza Open Food Facts: " + (offCount?.takeIf { it > 0 }?.let { "$it produktów (offline + cotygodniowe paczki delta)" } ?: "niezaimportowana"),
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
     SettingsDisclosure("Dziennik poprawek", "Statystyki rozpoznawania, eksport i usuwanie") {
         QualitySettings(onCleared = { revision++ })
     }

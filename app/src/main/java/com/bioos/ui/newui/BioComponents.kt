@@ -64,8 +64,8 @@ fun BioCard(modifier: Modifier = Modifier, tone: BioTone = BioTone.NEUTRAL, cont
 
 /** Chip z etykietą, znacznikiem stanu i celem dotykowym co najmniej 48 × 48 dp. */
 @Composable
-fun BioChip(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, tone: BioTone = BioTone.WARN, enabled: Boolean = true) {
-    val status = when (tone) {
+fun BioChip(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, tone: BioTone = BioTone.WARN, enabled: Boolean = true, showStatusMarker: Boolean = true) {
+    val status = if (!showStatusMarker) null else when (tone) {
         BioTone.OK -> "OK"
         BioTone.WARN -> "Uwaga"
         BioTone.DANGER -> "Wymaga ostrożności"
@@ -88,12 +88,14 @@ fun BioChip(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, to
         ),
         contentPadding = PaddingValues(horizontal = 12.dp)
     ) {
-        val marker = Modifier.padding(end = 4.dp)
-        when (tone) {
-            BioTone.OK -> Icon(Icons.Outlined.Check, contentDescription = null, modifier = marker.size(16.dp))
-            BioTone.WARN -> Text("!", marker.clearAndSetSemantics {}, fontWeight = FontWeight.Bold)
-            BioTone.DANGER -> Icon(Icons.Outlined.ErrorOutline, contentDescription = null, modifier = marker.size(16.dp))
-            BioTone.NEUTRAL -> Unit
+        if (showStatusMarker) {
+            val marker = Modifier.padding(end = 4.dp)
+            when (tone) {
+                BioTone.OK -> Icon(Icons.Outlined.Check, contentDescription = null, modifier = marker.size(16.dp))
+                BioTone.WARN -> Text("!", marker.clearAndSetSemantics {}, fontWeight = FontWeight.Bold)
+                BioTone.DANGER -> Icon(Icons.Outlined.ErrorOutline, contentDescription = null, modifier = marker.size(16.dp))
+                BioTone.NEUTRAL -> Unit
+            }
         }
         Text(text, fontSize = BioTokens.Small, fontWeight = FontWeight.SemiBold)
     }

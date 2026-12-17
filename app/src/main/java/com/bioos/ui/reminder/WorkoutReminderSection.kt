@@ -103,7 +103,7 @@ internal fun WorkoutReminderSection() {
         }, Modifier.fillMaxWidth(), kind = BioButtonKind.GHOST)
         if (clockError) Text("! Nie udało się otworzyć aplikacji Zegar.", color = BioTokens.Warn)
         HorizontalDivider()
-        BioSectionLabel("Powiadomienie GPT BioOS")
+        BioSectionLabel("Powiadomienie BioOS")
         if (vivo && !saved.enabled) Text("! Po uśpieniu aplikacji powiadomienie może pojawić się dopiero po jej otwarciu.", color = BioTokens.Warn)
         if (saved.enabled) {
             Text("Najbliższy trening · " + format.format(Instant.ofEpochMilli(saved.nextWorkout)))
@@ -114,7 +114,7 @@ internal fun WorkoutReminderSection() {
                 val restriction = if (vivo) "vivo może wstrzymać powiadomienie nawet po wyłączeniu optymalizacji baterii." else "Uśpienie aplikacji może opóźnić sygnał."
                 Text("! $restriction Po ponownym otwarciu przypomnienie pojawi się, jeśli trening jeszcze się nie zaczął.", color = BioTokens.Warn)
                 BioButton("Ustawienia baterii dla przypomnień", {
-                    if (!ReminderIntents.openBatterySettings(context)) message = "Otwórz ustawienia baterii dla GPT BioOS."
+                    if (!ReminderIntents.openBatterySettings(context)) message = "Otwórz ustawienia baterii dla BioOS."
                 }, kind = BioButtonKind.OUTLINED)
             }
         }

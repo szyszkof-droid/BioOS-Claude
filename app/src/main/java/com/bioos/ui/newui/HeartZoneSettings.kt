@@ -32,7 +32,7 @@ internal fun HeartParameters(profile: UserProfile, low: Int, high: Int, formula:
         BioButton("Edytuj HRmax w profilu", onEdit, Modifier.fillMaxWidth(), kind = BioButtonKind.OUTLINED)
     }
     BioCard {
-        BioSectionLabel("Zapisany zakres treningowy · strefa 2")
+        BioSectionLabel("Zapisany zakres cardio (cel tlenowy)")
         Text("$low–$high bpm", style = MaterialTheme.typography.headlineSmall, color = BioTokens.DataBlue)
     }
 }
@@ -48,11 +48,11 @@ internal fun calculatedZone2(profile: UserProfile, restingBpm: Int?, formula: Hr
 @Composable
 internal fun Zone2Preview(profile: UserProfile, restingText: String, formula: HrMaxFormula? = null, onApply: (Int, Int) -> Unit) {
     val range = calculatedZone2(profile, restingText.toIntOrNull(), formula)
-    Text("Strefa 2 · Karvonen", style = MaterialTheme.typography.titleMedium)
+    Text("Zakres treningowy · Karvonen 50–62% HRR", style = MaterialTheme.typography.titleMedium)
     Text(range?.let { "${it.first}–${it.second} bpm" } ?: "—",
         style = MaterialTheme.typography.headlineSmall, color = BioTokens.DataBlue)
     Text(if (range == null) "! Sprawdź tętno spoczynkowe i HRmax. Brak zakresu do zastosowania."
-        else "50–62% rezerwy tętna. Wyliczone progi można przenieść do pól poniżej.",
+        else "Wyliczone progi celu tlenowego można przenieść do pól poniżej.",
         style = MaterialTheme.typography.bodySmall, color = if (range == null) BioTokens.Warn else BioTokens.TextSecondary)
     BioButton("Użyj wyliczonych progów", { range?.let { onApply(it.first, it.second) } },
         Modifier.fillMaxWidth(), kind = BioButtonKind.OUTLINED, enabled = range != null)

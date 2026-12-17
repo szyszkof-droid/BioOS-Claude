@@ -68,7 +68,7 @@ internal fun JournalCsvCard(model: JournalCsvModel) {
         BioSectionLabel("Eksport tabelaryczny")
         Text("Pliki CSV", style = MaterialTheme.typography.titleLarge)
         JournalCsv.entries.forEach { kind ->
-            BioButton(kind.title, { selected = kind; create.launch(kind.fileName) }, Modifier.fillMaxWidth(),
+            BioButton(kind.title, { selected = kind; create.launch(kind.datedFileName()) }, Modifier.fillMaxWidth(),
                 enabled = !status.busy && selected == null, kind = BioButtonKind.OUTLINED)
         }
         status.message?.let { Text(it, color = if (it.startsWith("!")) BioTokens.Warn else BioTokens.TextSecondary) }

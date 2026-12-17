@@ -45,38 +45,6 @@ internal fun AppInterfaceSettings(
     var resetMessage by rememberSaveable { mutableStateOf<String?>(null) }
 
     BioCard {
-        BioSectionLabel("Stan trenera")
-        Text("Resetuj historię trenera (zacznij od nowa)", style = MaterialTheme.typography.titleMedium)
-        Text(
-            "Usuwa wyłącznie historyczne wskazówki dla trenera (zapisane sesje i serie, aktualny plan i blok siłowy, korekty objętości, raporty check-in oraz poranne pomiary HRV/gotowości). " +
-                "Twój profil (płeć, wiek, wzrost), bieżąca waga, pomiary obwodów, produkty, dania, przepisy i dziennik diety pozostają bez zmian.",
-            style = MaterialTheme.typography.bodySmall,
-            color = BioTokens.TextSecondary
-        )
-        if (currentInjuries.isNotBlank()) {
-            Text(
-                "! W profilu są wpisane ograniczenia stawów: „$currentInjuries”. Przy resecie możesz je od razu wyzerować.",
-                style = MaterialTheme.typography.bodySmall,
-                color = BioTokens.Warn
-            )
-        }
-        BioButton(
-            if (resetting) "Resetowanie…" else "Resetuj historię trenera",
-            { confirmReset = true },
-            Modifier.fillMaxWidth().padding(top = 8.dp),
-            kind = BioButtonKind.OUTLINED,
-            enabled = !resetting
-        )
-        resetMessage?.let { msg ->
-            Text(
-                msg,
-                Modifier.semantics { liveRegion = LiveRegionMode.Polite }.padding(top = 4.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = BioTokens.Accent
-            )
-        }
-    }
-    BioCard {
         BioSectionLabel("Zainstalowana wersja")
         Text(info.versionName, style = MaterialTheme.typography.headlineSmall)
         Text("Data kompilacji: ${info.builtAt}")
@@ -99,6 +67,39 @@ internal fun AppInterfaceSettings(
             BioButton(notice.title, { selected = notice }, Modifier.fillMaxWidth(), kind = BioButtonKind.OUTLINED)
         }
     }
+    BioCard(tone = BioTone.WARN) {
+        BioSectionLabel("Stan trenera · operacja usuwająca historię")
+        Text("Resetuj historię trenera (zacznij od nowa)", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Usuwa lub zeruje: sesje siłowe, sesje cardio wraz z trasami GPS, aktualny plan i blok siłowy, korekty objętości, raporty check-in, poranne pomiary HRV/gotowości oraz ręczną korektę kalorii względem TDEE. " +
+                "Przed resetem tworzona jest automatyczna migawka bazy (do cofnięcia w Kopii zapasowej i eksporcie). " +
+                "Profil (płeć, wiek, wzrost), bieżąca waga, pomiary obwodów, produkty, dania, przepisy i dziennik diety pozostają bez zmian.",
+            style = MaterialTheme.typography.bodySmall,
+            color = BioTokens.TextSecondary
+        )
+        if (currentInjuries.isNotBlank()) {
+            Text(
+                "! W profilu są wpisane ograniczenia stawów: „$currentInjuries”. Przy resecie możesz je od razu wyzerować.",
+                style = MaterialTheme.typography.bodySmall,
+                color = BioTokens.Warn
+            )
+        }
+        BioButton(
+            if (resetting) "Resetowanie…" else "Resetuj historię trenera",
+            { confirmReset = true },
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+            kind = BioButtonKind.DANGER,
+            enabled = !resetting
+        )
+        resetMessage?.let { msg ->
+            Text(
+                msg,
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite }.padding(top = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (msg.startsWith("!")) BioTokens.Warn else BioTokens.Accent
+            )
+        }
+    }
     if (confirmReset) {
         AlertDialog(
             onDismissRequest = { if (!resetting) confirmReset = false },
@@ -106,8 +107,10 @@ internal fun AppInterfaceSettings(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Trener zacznie od czystego konta na Twoich aktualnych danych profilu, wagi i pomiarów. " +
-                            "Usunięte zostaną wyłącznie dawne sesje treningowe, wygenerowany plan, blok siłowy, raporty tygodniowe i historia porannej gotowości."
+                        "Przed resetem aplikacja utworzy automatyczną migawkę bazy danych (możesz ją cofnąć w Ustawieniach → Kopia zapasowa i eksport).\n\n" +
+                            "Usunięte lub wyzerowane zostaną: sesje siłowe, sesje cardio z trasami GPS, wygenerowany plan i blok siłowy, korekty objętości, raporty check-in, historia porannej gotowości (HRV) oraz ręczna korekta kalorii względem TDEE.\n\n" +
+                            "Uwaga: ręczna korekta kalorii jest zapisana w ustawieniach aplikacji (poza bazą SQLite), więc cofnięcie migawki jej nie przywróci.\n\n" +
+                            "Profil, waga, pomiary ciała, produkty, dania, przepisy i dziennik diety pozostają bez zmian."
                     )
                     if (currentInjuries.isNotBlank()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -123,6 +126,7 @@ internal fun AppInterfaceSettings(
             confirmButton = {
                 TextButton(
                     enabled = !resetting,
+                    colors = ButtonDefaults.textButtonColors(contentColor = BioTokens.Danger),
                     onClick = {
                         val app = context.applicationContext as? com.bioos.BioOsApp
                         val fallback: (suspend (Boolean) -> String)? = if (app != null) { clear -> app.resetTrainerHistory(clear) } else null

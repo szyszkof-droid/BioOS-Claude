@@ -208,6 +208,7 @@ class BioOsApp : Application() {
      * bieżący profil, płeć, wiek, wagę, pomiary ciała, zdjęcia, produkty, dania, przepisy i dziennik żywieniowy.
      */
     suspend fun resetTrainerHistory(clearInjuries: Boolean = false): String = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val snapshotSaved = com.bioos.data.db.DatabaseRestore.saveUndoSnapshot(this@BioOsApp, database)
         database.bioDao().resetTrainerHistory()
         val currentProfile = (profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile
         if (clearInjuries && currentProfile != null && currentProfile.injuries.isNotBlank()) {
@@ -231,7 +232,11 @@ class BioOsApp : Application() {
         readinessRepository.refresh()
         checkInService.resetTrainerState()
         calorieTargets.refresh()
-        "Zresetowano historię trenera. Twoje dane profilu, waga, pomiary ciała oraz baza produktów i dań zostały zachowane."
+        if (snapshotSaved) {
+            "Zresetowano historię trenera. Zapisano automatyczną migawkę bazy — możesz ją cofnąć w Ustawieniach → Kopia zapasowa i eksport. Profil, waga, pomiary ciała oraz baza produktów i dań zostały zachowane."
+        } else {
+            "! Zresetowano historię trenera, ale nie udało się zapisać automatycznej migawki bazy — tego resetu nie można cofnąć. Profil, waga, pomiary ciała oraz baza produktów i dań zostały zachowane."
+        }
     }
     /** Wspólny szkic poranka (karta na Dziś + pełny ekran „Dziś: check-in poranny”, 2g1). */
     val morningDraft = com.bioos.ui.newui.MorningDraft()
