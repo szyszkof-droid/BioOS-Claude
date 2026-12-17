@@ -16,7 +16,9 @@ import javax.crypto.spec.SecretKeySpec
 object ProductsLicenses {
     val entries: List<Triple<String, String, String>> = listOf(
         Triple("Open Food Facts", "Open Database License (ODbL) 1.0; zawartość pojedynczych rekordów: Database Contents License (DbCL)", "© współtwórcy Open Food Facts, https://world.openfoodfacts.org"),
-        Triple("USDA FoodData Central", "Domena publiczna (CC0 1.0)", "U.S. Department of Agriculture, Agricultural Research Service, Beltsville Human Nutrition Research Center, FoodData Central, https://fdc.nal.usda.gov")
+        Triple("USDA FoodData Central", "Domena publiczna (CC0 1.0)", "U.S. Department of Agriculture, Agricultural Research Service, Beltsville Human Nutrition Research Center, FoodData Central, https://fdc.nal.usda.gov"),
+        Triple("Matvaretabellen 2026", "Creative Commons Attribution 4.0 (CC BY 4.0)", "The Norwegian Food Composition Table 2026. The Norwegian Food Safety Authority (Mattilsynet), https://www.matvaretabellen.no/"),
+        Triple("CIQUAL 2020 (ANSES)", "Creative Commons Attribution 4.0 (CC BY 4.0) / Licence Ouverte", "ANSES. Table de composition nutritionnelle des aliments Ciqual 2020 (Zenodo DOI: 10.5281/zenodo.4770202), https://ciqual.anses.fr")
     )
 }
 

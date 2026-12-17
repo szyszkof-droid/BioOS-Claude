@@ -46,12 +46,12 @@ internal fun TrainingVoiceSettings(saved: Boolean, enabled: Boolean, onChange: (
         if (available) {
             val voices = remember(helper, state) { helper.getAvailablePolishVoices().map { it.name } }
             var active by remember(helper) { mutableStateOf(helper.activeVoiceName) }
-            Text("Wybrany głos: ${active ?: "—"}", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
+            Text("Wybrany głos: ${active?.let { friendlyPolishVoiceLabel(it) } ?: "—"}", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
             if (voices.isNotEmpty()) {
                 BioButton(if (expanded) "Ukryj listę głosów" else "Wybierz głos", { expanded = !expanded },
                     Modifier.fillMaxWidth(), kind = BioButtonKind.GHOST)
-                if (expanded) voices.forEach { name ->
-                    BioButton(name, {
+                if (expanded) voices.forEachIndexed { idx, name ->
+                    BioButton(friendlyPolishVoiceLabel(name, idx + 1), {
                         helper.selectPolishVoice(name)
                         active = helper.activeVoiceName
                         expanded = false
@@ -62,5 +62,25 @@ internal fun TrainingVoiceSettings(saved: Boolean, enabled: Boolean, onChange: (
         }
         BioButton("Testuj polski głos", { helper.testSpeakNow("Test polskiego głosu w aplikacji BioOS.") },
             Modifier.fillMaxWidth().padding(top = 8.dp), kind = BioButtonKind.OUTLINED, enabled = available)
+    }
+}
+
+internal fun friendlyPolishVoiceLabel(raw: String, index: Int? = null): String {
+    val clean = raw.trim()
+    if (clean.isEmpty()) return "—"
+    val lower = clean.lowercase()
+    val mode = when {
+        lower.endsWith("-local") || lower.contains("local") -> "offline"
+        lower.endsWith("-network") || lower.contains("network") -> "sieciowy"
+        else -> null
+    }
+    val codeMatch = Regex("""(?:pl[-_]pl[-_]x[-_])([a-z0-9]+)""", RegexOption.IGNORE_CASE).find(clean)
+    val shortCode = codeMatch?.groupValues?.getOrNull(1)?.uppercase()
+    val numPrefix = index?.let { "Głos polski #$it" } ?: "Głos polski"
+    return when {
+        shortCode != null && mode != null -> "$numPrefix ($mode · $shortCode)"
+        shortCode != null -> "$numPrefix ($shortCode)"
+        mode != null -> "$numPrefix ($mode)"
+        else -> "$numPrefix ($clean)"
     }
 }

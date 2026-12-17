@@ -192,6 +192,8 @@ data class RecipeFormState(
 fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String?) -> Unit) {
     val scope = rememberCoroutineScope()
     var st by remember { mutableStateOf(initial) }
+    var baseline by remember(initial) { mutableStateOf(initial) }
+    var confirmDiscard by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     // pasek wyboru produktu (wspólny komponent): stan (wpisany tekst, wybrany składnik) przeżywa obrót ekranu, okno uprawnień i powrót z aparatu
     var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
@@ -244,6 +246,7 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
                 })
             }
         }
+        baseline = st
     }
 
     // wyjście z formularza: szkic importu (przepis DRAFT) zapisuje bieżący stan i zostaje na liście; inne formularze — bez zapisu
@@ -253,8 +256,28 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
             onDone(if (r is com.bioos.data.dishes.RecipeSaveResult.Saved) "Szkic importu zostaje na liście przepisów — dokończ go i kliknij „Zapisz”." else (r as com.bioos.data.dishes.RecipeSaveResult.Rejected).message)
         } else onDone(null)
     }
-    BackHandler(enabled = pickTarget == PICK_NONE) { leave() }
+    val hasUnsavedChanges = !(st.recipe && st.draftSaved) && st != baseline && (
+        st.name.isNotBlank() || st.lines.isNotEmpty() || st.steps.isNotBlank() || st.notes.isNotBlank() ||
+            st.portions.isNotBlank() || st.minutes.isNotBlank() || st.tags.isNotBlank() || st.editId != null
+    )
+    BackHandler(enabled = pickTarget == PICK_NONE) {
+        if (hasUnsavedChanges) confirmDiscard = true else leave()
+    }
     BackHandler(enabled = pickTarget != PICK_NONE) { closePick() }
+
+    if (confirmDiscard) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text("Odrzucić niezapisane zmiany?") },
+            text = { Text("Wprowadzone dane nie zostały jeszcze zapisane.") },
+            confirmButton = {
+                TextButton(onClick = { confirmDiscard = false; leave() }) { Text("Odrzuć") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDiscard = false }) { Text("Zostań") }
+            }
+        )
+    }
 
     LaunchedEffect(initial.editId) {
         if (initial.needsLoad && initial.editId != null) {
@@ -264,6 +287,7 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
                 needsLoad = false, cookedWeightG = data.second,
                 lines = data.first.map { r -> FormLine(r.productId, r.productId?.let { deps.products.get(it)?.displayName } ?: r.name, editableGrams(r.grams)) }
             )
+            baseline = st
         }
     }
 

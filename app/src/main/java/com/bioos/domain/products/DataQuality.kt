@@ -47,7 +47,10 @@ object DataQuality {
      * rekordy Open Food Facts (również zapisane przed Etapem 8, bez zapisanej kolumny qualityNote).
      */
     fun effectiveQualityNote(p: ProductData): String? =
-        p.qualityNote ?: if (!p.confirmed && p.source == ProductSource.OFF) onlineOffQualityNote(p.nutrients) else null
+        p.qualityNote
+            ?: if (!p.confirmed && p.source == ProductSource.OFF) onlineOffQualityNote(p.nutrients)
+            else if (!atwaterConsistent(p.nutrients)) NOTE_ATWATER
+            else null
 
     private fun nameKey(p: ProductData) = PolishText.tokens(p.name).joinToString(" ")
 

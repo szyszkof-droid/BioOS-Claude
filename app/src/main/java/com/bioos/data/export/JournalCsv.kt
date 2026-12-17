@@ -32,6 +32,9 @@ internal enum class JournalCsv(val title: String, val fileName: String, private 
         FROM nutrition_logs ORDER BY dayKey, timestampMs, id
     """);
 
+    fun datedFileName(date: java.time.LocalDate = java.time.LocalDate.now()): String =
+        "bioos_${fileName.removeSuffix(".csv")}_${date.format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE)}.csv"
+
     fun write(db: BioDatabase, writer: Writer): Int {
         db.openHelper.readableDatabase.query(query).use { cursor ->
             writer.appendLine(cursor.columnNames.joinToString(","))

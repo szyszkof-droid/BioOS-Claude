@@ -69,6 +69,10 @@ internal fun AutomaticBackupCard() {
         Text("Ostatnia kopia automatyczna · $last")
         (state["error"] as? String)?.let { Text("! $it", color = BioTokens.Warn) }
         if (failure) Text("! Nie zapisano ustawień. Sprawdź dostęp do wybranego folderu.", color = BioTokens.Warn)
+        if (folder == null) {
+            Text("Najpierw wybierz folder kopii powyżej, aby włączyć kopie automatyczne.",
+                style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
+        }
         BioButton(if (enabled) "Wyłącz kopie automatyczne" else "Włącz kopie automatyczne", { configure(folder, !enabled) },
             Modifier.fillMaxWidth(), kind = if (enabled) BioButtonKind.OUTLINED else BioButtonKind.PRIMARY, enabled = folder != null && !busy)
     }

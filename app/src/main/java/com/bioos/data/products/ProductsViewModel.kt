@@ -35,7 +35,9 @@ data class ProductEditor(
     val warnings: List<String> = emptyList(),
     /** Podgląd „Przelicz na 100 g”: pola formularza pokazują wartości na 100 g, NIC nie jest zapisane do „Zapisz”. Null = brak podglądu. */
     val preview: ConversionPreview? = null,
-    val original: ProductForm? = null
+    val original: ProductForm? = null,
+    /** Ostrzeżenia o niespójności kcal względem makro wymagające potwierdzenia użytkownika przed zapisem. */
+    val pendingMismatchWarnings: List<String> = emptyList()
 ) {
     val nameOnly: Boolean get() = original != null && form.name.trim() != original.name && form.copy(name = original.name) == original && preview == null
 }
@@ -193,7 +195,7 @@ class ProductsViewModel(
     /** „Dodaj” przy wyniku z internetu: zapis jako niepotwierdzony (OFF); istniejącego produktu o tym kodzie nie ruszamy. */
     fun addOnline(p: ProductData) = viewModelScope.launch {
         val msg = when (val r = repo.adoptOnline(p)) {
-            is AdoptResult.Added -> "Dodano „${r.product.displayName}” z Open Food Facts jako DO POTWIERDZENIA — sprawdź liczby z opakowaniem i dotknij „Sprawdzone”."
+            is AdoptResult.Added -> "Dodano „${r.product.displayName}” z Open Food Facts jako DO POTWIERDZENIA — sprawdź liczby z opakowaniem i dotknij „Potwierdź”."
             is AdoptResult.Existing -> "Masz już ten produkt: ${r.product.displayName} (bez zmian)."
             is AdoptResult.Rejected -> r.message
         }
@@ -229,7 +231,8 @@ class ProductsViewModel(
 
     private fun editor(change: (ProductEditor) -> ProductEditor) = _state.update { s -> s.editor?.let { s.copy(editor = change(it)) } ?: s }
 
-    fun updateForm(f: ProductForm) = editor { it.copy(form = f, errors = emptyList()) }
+    fun updateForm(f: ProductForm) = editor { it.copy(form = f, errors = emptyList(), pendingMismatchWarnings = emptyList()) }
+    fun dismissMismatchWarning() = editor { it.copy(pendingMismatchWarnings = emptyList()) }
     fun setLabelText(t: String) = editor { it.copy(labelText = t) }
     fun setConfirmed(c: Boolean) = editor { it.copy(confirmed = c) }
 
@@ -280,7 +283,7 @@ class ProductsViewModel(
 
     fun photoFailed() = editor { it.copy(errors = listOf("Nie udało się wczytać zdjęcia etykiety — spróbuj ponownie.")) }
 
-    fun save() {
+    fun save(allowWarnings: Boolean = false) {
         val ed = _state.value.editor ?: return
         // podgląd przeliczenia na 100 g: zapis dopiero tutaj, tym samym mechanizmem co dotychczas (waga porcji + potwierdzenie z opakowaniem)
         ed.preview?.let { pv ->
@@ -294,12 +297,36 @@ class ProductsViewModel(
             return
         }
         when (val built = ed.form.build()) {
-            is FormResult.Errors -> editor { it.copy(errors = built.messages) }
-            is FormResult.Ok -> viewModelScope.launch {
-                when (val r = repo.save(built.product, ed.confirmed)) {
-                    is SaveResult.Rejected -> editor { it.copy(errors = r.messages) }
-                    is SaveResult.Saved -> _state.update {
-                        it.copy(editor = null, message = "Zapisano: ${built.product.name}." + r.warnings.joinToString("") { w -> "\n⚠ $w" })
+            is FormResult.Errors -> editor { it.copy(errors = built.messages, pendingMismatchWarnings = emptyList()) }
+            is FormResult.Ok -> {
+                val p = built.product
+                val check = if (p.portionBased) {
+                    com.bioos.domain.products.ProductValidation.checkPortion(p.name, p.portionLabel, p.nutrients)
+                } else {
+                    com.bioos.domain.products.ProductValidation.check(p.name, p.nutrients)
+                }
+                val pieceErr = if (p.portionBased) null else com.bioos.domain.products.ProductValidation.pieceWeightError(p.pieceWeightG)
+                val allErrors = check.errors + listOfNotNull(pieceErr)
+                if (allErrors.isNotEmpty()) {
+                    editor { it.copy(errors = allErrors, pendingMismatchWarnings = emptyList()) }
+                    return
+                }
+                if (!allowWarnings && check.warnings.isNotEmpty()) {
+                    editor {
+                        it.copy(
+                            errors = emptyList(),
+                            warnings = (it.warnings + check.warnings).distinct(),
+                            pendingMismatchWarnings = check.warnings
+                        )
+                    }
+                    return
+                }
+                viewModelScope.launch {
+                    when (val r = repo.save(p, ed.confirmed)) {
+                        is SaveResult.Rejected -> editor { it.copy(errors = r.messages, pendingMismatchWarnings = emptyList()) }
+                        is SaveResult.Saved -> _state.update {
+                            it.copy(editor = null, message = "Zapisano: ${p.name}." + r.warnings.joinToString("") { w -> "\n⚠ $w" })
+                        }
                     }
                 }
             }

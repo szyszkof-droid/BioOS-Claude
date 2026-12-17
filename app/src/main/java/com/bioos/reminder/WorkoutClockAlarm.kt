@@ -14,7 +14,7 @@ internal object WorkoutClockAlarm {
         // java.time starts the week on Monday (1), while Calendar starts it on Sunday (1).
         val weekdays = ArrayList(alarm.days.sorted().map { it.value % 7 + Calendar.SUNDAY })
         val intent = Intent(AlarmClock.ACTION_SET_ALARM)
-            .putExtra(AlarmClock.EXTRA_MESSAGE, "GPT BioOS · trening za 45 minut")
+            .putExtra(AlarmClock.EXTRA_MESSAGE, "BioOS · trening za 45 minut")
             .putExtra(AlarmClock.EXTRA_HOUR, alarm.time.hour)
             .putExtra(AlarmClock.EXTRA_MINUTES, alarm.time.minute)
             .putIntegerArrayListExtra(AlarmClock.EXTRA_DAYS, weekdays)

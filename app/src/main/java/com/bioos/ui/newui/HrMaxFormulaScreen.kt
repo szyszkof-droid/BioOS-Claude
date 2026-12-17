@@ -67,7 +67,7 @@ internal fun ZoneRanges(maximum: Int, resting: Int?, useReserve: Boolean, change
     BioCard {
         BioSectionLabel("Pięć stref tętna")
         Text(
-            "Orientacyjna tabela 5 stref (Z5 wyznacza próg alarmu w treningu siłowym). Twój cel cardio Strefy 2 używa Karvonena 50–62% HRR.",
+            "Orientacyjna tabela 5 stref (Z5 wyznacza próg alarmu w treningu siłowym). Twój zapisany cel cardio używa zakresu Karvonena 50–62% HRR.",
             style = MaterialTheme.typography.bodySmall,
             color = BioTokens.TextSecondary
         )
@@ -91,7 +91,7 @@ internal fun ZoneRanges(maximum: Int, resting: Int?, useReserve: Boolean, change
                     Text("Z${index + 1} · $name")
                     Text("${50 + 10 * index}–${60 + 10 * index}% $unit", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
                 }
-                Text(range?.let { "${it.first}–${it.last} bpm" } ?: "—", color = if (index == 1) BioTokens.DataBlue else BioTokens.Text)
+                Text(range?.let { "${it.first}–${it.last} bpm" } ?: "—", color = BioTokens.Text)
             }
         }
     }

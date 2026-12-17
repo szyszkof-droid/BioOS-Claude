@@ -88,6 +88,25 @@ internal object DatabaseRestore {
     fun dismiss(context: Context) { prefs(context).edit().remove("result").apply() }
     fun hasUndo(context: Context) = prefs(context).getString("undo", null)?.let { File(directory(context), it).isFile } == true
 
+    /** Zapisuje pełną migawkę bieżącej bazy jako punkt cofnięcia (np. przed resetem historii trenera). */
+    @Synchronized fun saveUndoSnapshot(context: Context, room: BioDatabase): Boolean {
+        val sourcePath = room.openHelper.readableDatabase.path
+        if (sourcePath.isNullOrBlank() || sourcePath == ":memory:") return false
+        val dir = directory(context)
+        val file = File(dir, "before-reset-" + id())
+        return try {
+            DatabaseSnapshot.create(room, file, includeCycle = true, schemaOnly = false)
+            val prev = prefs(context).getString("undo", null)
+            val ok = prefs(context).edit().putString("undo", file.name).commit()
+            if (ok && prev != null && prev != file.name) File(dir, prev).delete()
+            ok
+        } catch (e: Exception) {
+            android.util.Log.e("BioRestore", "Nie udało się utworzyć migawki przed resetem", e)
+            SQLiteDatabase.deleteDatabase(file)
+            false
+        }
+    }
+
     @Synchronized fun queue(context: Context, candidate: File? = null) {
         val prefs = prefs(context)
         check(!prefs.contains("source"))

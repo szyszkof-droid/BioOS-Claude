@@ -292,7 +292,7 @@ fun BioOsMainApp(app: BioOsApp) {
         bottomBar = bottom@{
             val scannerBarOpen by com.bioos.ui.products.ScannerChrome.open.collectAsState()
             if (goalWizardOpen || (newUi && (WindowInsets.isImeVisible || scannerBarOpen))) return@bottom
-            if (newUi) com.bioos.ui.newui.BioNavigationBar(com.bioos.ui.nav.Routes.tabOf(nav.current), onSelect = { nav.selectTab(it) }) else {
+            if (newUi) com.bioos.ui.newui.BioNavigationBar(if (nav.current == AppRoute.SETTINGS) null else com.bioos.ui.nav.Routes.tabOf(nav.current), onSelect = { nav.selectTab(it) }) else {
             val navItems = modules.map { mod ->
                 com.bioos.ui.nav.NavItem(
                     mod.title,
@@ -702,9 +702,19 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository,
             val (morningDays, morningRestBpm) = remember(morningRecords, todayKey, maxHr) {
                 com.bioos.domain.readiness.ReadinessMath.cardioResting(morningRecords, todayKey, maxHr)
             }
+            val heartValidationActive = savedBanner?.startsWith("!") == true
+            val rhrBad = heartValidationActive && (rhr.toIntOrNull()?.let { it <= 0 } ?: true)
+            val z2MinVal = z2Min.toIntOrNull()
+            val z2MaxVal = z2Max.toIntOrNull()
+            val z2OrderBad = heartValidationActive && z2MinVal != null && z2MaxVal != null && z2MinVal >= z2MaxVal
+            val z2MinBad = (heartValidationActive && (z2MinVal?.let { it <= 0 } ?: true)) || z2OrderBad
+            val z2MaxBad = (heartValidationActive && (z2MaxVal?.let { it <= 0 } ?: true)) || z2OrderBad
+            val restGateBad = heartValidationActive && (restGate.toIntOrNull()?.let { it <= 0 } ?: true)
+            val hrAlertBad = heartValidationActive && (hrAlert.toIntOrNull()?.let { it <= 0 } ?: true)
+            val calAdjBad = heartValidationActive && calAdj.isNotBlank() && calAdj.trim().toIntOrNull() == null
             com.bioos.ui.newui.BioCard {
                 com.bioos.ui.newui.BioSectionLabel("Wyliczenie zakresu treningowego")
-                com.bioos.ui.newui.SettingsNumber("Tętno spoczynkowe", "bpm", rhr) { rhr = it; savedBanner = null }
+                com.bioos.ui.newui.SettingsNumber("Tętno spoczynkowe", "bpm", rhr, isError = rhrBad) { rhr = it; savedBanner = null }
                 if (morningRestBpm != null) {
                     Text(
                         "Mediana z porannych pomiarów H9 ($morningDays dni w ostatnich 7): $morningRestBpm bpm",
@@ -734,19 +744,19 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository,
                 }
             }
             com.bioos.ui.newui.BioCard {
-                com.bioos.ui.newui.BioSectionLabel("Progi do zapisania")
-                com.bioos.ui.newui.SettingsNumber("Dolny próg strefy 2", "bpm", z2Min) { z2Min = it; savedBanner = null }
-                com.bioos.ui.newui.SettingsNumber("Górny próg strefy 2", "bpm", z2Max) { z2Max = it; savedBanner = null }
+                com.bioos.ui.newui.BioSectionLabel("Progi do zapisania (cel cardio)")
+                com.bioos.ui.newui.SettingsNumber("Dolny próg zakresu cardio", "bpm", z2Min, isError = z2MinBad) { z2Min = it; savedBanner = null }
+                com.bioos.ui.newui.SettingsNumber("Górny próg zakresu cardio", "bpm", z2Max, isError = z2MaxBad) { z2Max = it; savedBanner = null }
             }
             com.bioos.ui.newui.WorkoutZoneSettings(config, profile, configRepo)
             com.bioos.ui.newui.BioCard {
                 com.bioos.ui.newui.BioSectionLabel("Przerwy i alerty")
-                com.bioos.ui.newui.SettingsNumber("Próg końca przerwy", "bpm", restGate) { restGate = it; savedBanner = null }
-                com.bioos.ui.newui.SettingsNumber("Alert tętna", "bpm", hrAlert) { hrAlert = it; savedBanner = null }
+                com.bioos.ui.newui.SettingsNumber("Próg końca przerwy", "bpm", restGate, isError = restGateBad) { restGate = it; savedBanner = null }
+                com.bioos.ui.newui.SettingsNumber("Alert tętna", "bpm", hrAlert, isError = hrAlertBad) { hrAlert = it; savedBanner = null }
             }
             com.bioos.ui.newui.BioCard {
                 com.bioos.ui.newui.BioSectionLabel("Bilans energetyczny")
-                com.bioos.ui.newui.SettingsNumber("Korekta względem TDEE", "kcal", calAdj, signed = true) { calAdj = it; savedBanner = null }
+                com.bioos.ui.newui.SettingsNumber("Korekta względem TDEE", "kcal", calAdj, signed = true, isError = calAdjBad) { calAdj = it; savedBanner = null }
                 Text("Puste pole oznacza wyliczenie korekty z celu i tempa w profilu.", style = MaterialTheme.typography.bodySmall)
             }
         } else if (page == null) {
@@ -1039,6 +1049,16 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository,
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Zapisz ustawienia BioOS (razem z profilem)") }
         } else if (page == SettingsPage.HEART) {
+            savedBanner?.let { banner ->
+                val failed = banner.startsWith("!") || banner.contains("NIE")
+                com.bioos.ui.newui.BioCard(tone = if (failed) com.bioos.ui.newui.BioTone.WARN else com.bioos.ui.newui.BioTone.OK) {
+                    Text(
+                        banner,
+                        color = if (failed) MaterialTheme.colorScheme.error else com.bioos.ui.newui.BioTokens.Accent,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
             com.bioos.ui.newui.BioButton("Zapisz ustawienia", {
                 val base = configRepo.config.value
                 val bpm = rhr.toIntOrNull()
@@ -1051,7 +1071,7 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository,
                     listOf(bpm, min, max, gate, alert).any { it <= 0 } || (calAdj.isNotBlank() && adjustment == null)) {
                     savedBanner = "! Progi tętna wymagają dodatnich liczb całkowitych. Korekta kcal może być liczbą całkowitą lub pozostać pusta."
                 } else if (min >= max) {
-                    savedBanner = "! Górny próg strefy 2 musi być wyższy od dolnego."
+                    savedBanner = "! Górny próg zakresu cardio musi być wyższy od dolnego."
                 } else {
                     configRepo.updateConfig(base.copy(restingBpm = bpm, zone2MinBpm = min, zone2MaxBpm = max,
                         strengthRestGateBpm = gate, hrAlertBpm = alert, calorieAdjustmentKcal = adjustment))
@@ -1060,9 +1080,11 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository,
             }, Modifier.fillMaxWidth())
         }
 
-        savedBanner?.let { banner ->
-            val failed = banner.startsWith("!") || banner.contains("NIE")
-            Text(banner, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+        if (page != SettingsPage.HEART) {
+            savedBanner?.let { banner ->
+                val failed = banner.startsWith("!") || banner.contains("NIE")
+                Text(banner, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+            }
         }
 
         if (page == SettingsPage.BACKUP) com.bioos.ui.products.SettingsBackupSection()

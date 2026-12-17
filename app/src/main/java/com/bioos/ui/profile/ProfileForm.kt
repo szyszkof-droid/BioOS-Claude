@@ -194,7 +194,7 @@ internal fun ProfileFields(
                     val description = estimate?.let { "$it bpm · ${com.bioos.ui.newui.heartRateFormula(draft.sex)}" } ?: "—"
                     Text("! Domyślny wzór profilu · $description", color = com.bioos.ui.newui.BioTokens.Warn)
                 }
-                NumberField(draft.hrMax, "HRmax (BPM, opcjonalnie — puste = wzór z wieku)", ProfileField.HR_MAX, false, Modifier.fillMaxWidth()) { onChange(draft.copy(hrMax = it)) }
+                NumberField(draft.hrMax, "HRmax (bpm, opcjonalnie — puste = wzór z wieku)", ProfileField.HR_MAX, false, Modifier.fillMaxWidth()) { onChange(draft.copy(hrMax = it)) }
                 FieldError(ProfileField.HR_MAX)
                 if (newUi && draft.hrMax.isNotBlank()) {
                     com.bioos.ui.newui.BioButton("Użyj wzoru z wieku", { onChange(draft.copy(hrMax = "")) },

@@ -132,8 +132,9 @@ class WeeklyOffWorker(context: Context, params: WorkerParameters) : Worker(conte
                 through = day.end
             }
             val date = java.time.Instant.ofEpochSecond(through).atZone(ZoneOffset.UTC).toLocalDate()
+            val formattedDate = com.bioos.domain.format.PolishDates.format(date)
             val gap = if (store.meta("delta.gap") == "1") " Starsze zmiany są poza archiwum OFF. Pełny katalog można zaimportować z pliku." else ""
-            store.setMeta("delta.status", "Uwzględniono zmiany OFF do $date.$gap")
+            store.setMeta("delta.status", "Uwzględniono zmiany OFF do $formattedDate.$gap")
             android.util.Log.i("BioOS-OFF", "Aktualizacja zakończona: $date, paczki=${pending.size}, wpisy=$processed")
             Result.success()
         } catch (e: Exception) {

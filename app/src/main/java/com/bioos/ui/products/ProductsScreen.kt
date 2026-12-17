@@ -559,7 +559,37 @@ internal fun ProductEditorScreen(vm: ProductsViewModel, ed: com.bioos.data.produ
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         fun change(block: (ProductForm) -> ProductForm) = vm.updateForm(block(f))
         Text(if (f.id == 0L) "Nowy produkt" else "Edycja produktu", style = MaterialTheme.typography.titleLarge)
-        OutlinedTextField(value = f.name, onValueChange = { v -> change { it.copy(name = v) } }, label = { Text("Nazwa") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        val nameErr = ed.errors.any { it.contains("nazwę", ignoreCase = true) }
+        val portionLabelErr = ed.errors.any { it.contains("etykietę porcji", ignoreCase = true) }
+        val kcalErr = ed.errors.any { it.contains("kalorie", ignoreCase = true) }
+        val macroSumErr = ed.errors.any { it.contains("przekraczają 100 g", ignoreCase = true) }
+        val proteinErr = macroSumErr || ed.errors.any { it.contains("białko", ignoreCase = true) }
+        val fatErr = macroSumErr || ed.errors.any { it.contains("tłuszcz", ignoreCase = true) }
+        val carbsErr = macroSumErr || ed.errors.any { it.contains("węglowodany", ignoreCase = true) }
+        val fiberErr = ed.errors.any { it.contains("błonnik", ignoreCase = true) }
+        val sodiumErr = ed.errors.any { it.contains("sód", ignoreCase = true) }
+        val pieceErr = ed.errors.any { it.contains("waga sztuki", ignoreCase = true) }
+
+        if (ed.pendingMismatchWarnings.isNotEmpty()) {
+            AlertDialog(
+                onDismissRequest = vm::dismissMismatchWarning,
+                title = { Text("Niespójne kalorie i makroskładniki") },
+                text = {
+                    Text(
+                        ed.pendingMismatchWarnings.joinToString("\n\n") +
+                            "\n\nSprawdź wartości z etykietą. Jeśli na opakowaniu podano właśnie takie liczby (np. przez błonnik, alkohol lub poliole), możesz zapisać produkt mimo ostrzeżenia."
+                    )
+                },
+                confirmButton = {
+                    Button(onClick = { vm.save(allowWarnings = true) }) { Text("Zapisz mimo to") }
+                },
+                dismissButton = {
+                    TextButton(onClick = vm::dismissMismatchWarning) { Text("Wróć do edycji") }
+                }
+            )
+        }
+
+        OutlinedTextField(value = f.name, onValueChange = { v -> change { it.copy(name = v) } }, label = { Text("Nazwa") }, singleLine = true, isError = nameErr, modifier = Modifier.fillMaxWidth())
         if (ed.nameOnly) OutlinedButton(onClick = vm::saveName, enabled = f.name.trim().length >= 2, modifier = Modifier.heightIn(min = 48.dp)) {
             Text("Zapisz nazwę")
         }
@@ -611,11 +641,11 @@ internal fun ProductEditorScreen(vm: ProductsViewModel, ed: com.bioos.data.produ
             Text("Wartości na porcję", style = MaterialTheme.typography.titleSmall)
             OutlinedTextField(
                 value = f.portionLabel, onValueChange = { v -> change { it.copy(portionLabel = v) } }, label = { Text("Porcja (np. „1 saszetka (8 tabletek)”)") },
-                singleLine = true, modifier = Modifier.fillMaxWidth()
+                singleLine = true, isError = portionLabelErr, modifier = Modifier.fillMaxWidth()
             )
-            NumberRow("Kalorie (kcal / porcję)", f.kcal, { v -> change { it.copy(kcal = v) } }, "Białko (g / porcję)", f.protein, { v -> change { it.copy(protein = v) } })
-            NumberRow("Tłuszcz (g / porcję)", f.fat, { v -> change { it.copy(fat = v) } }, "Węglowodany (g / porcję)", f.carbs, { v -> change { it.copy(carbs = v) } })
-            NumberRow("Błonnik (g / porcję, opc.)", f.fiber, { v -> change { it.copy(fiber = v) } }, "Sód (mg / porcję, opc.)", f.sodiumMg, { v -> change { it.copy(sodiumMg = v) } })
+            NumberRow("Kalorie (kcal / porcję)", f.kcal, { v -> change { it.copy(kcal = v) } }, "Białko (g / porcję)", f.protein, { v -> change { it.copy(protein = v) } }, e1 = kcalErr, e2 = proteinErr)
+            NumberRow("Tłuszcz (g / porcję)", f.fat, { v -> change { it.copy(fat = v) } }, "Węglowodany (g / porcję)", f.carbs, { v -> change { it.copy(carbs = v) } }, e1 = fatErr, e2 = carbsErr)
+            NumberRow("Błonnik (g / porcję, opc.)", f.fiber, { v -> change { it.copy(fiber = v) } }, "Sód (mg / porcję, opc.)", f.sodiumMg, { v -> change { it.copy(sodiumMg = v) } }, e1 = fiberErr, e2 = sodiumErr)
             Text("Puste białko, tłuszcz lub węglowodany = 0 (etykieta ich nie podaje). Wartości mikro z etykiety zostają przy produkcie bez zmian.", style = MaterialTheme.typography.bodySmall)
             if (f.id != 0L) {
                 OutlinedTextField(
@@ -627,12 +657,12 @@ internal fun ProductEditorScreen(vm: ProductsViewModel, ed: com.bioos.data.produ
             }
         } else {
             Text("Wartości na 100 g", style = MaterialTheme.typography.titleSmall)
-            NumberRow("Kalorie (kcal)", f.kcal, { v -> change { it.copy(kcal = v) } }, "Białko (g)", f.protein, { v -> change { it.copy(protein = v) } })
-            NumberRow("Tłuszcz (g)", f.fat, { v -> change { it.copy(fat = v) } }, "Węglowodany (g)", f.carbs, { v -> change { it.copy(carbs = v) } })
-            NumberRow("Błonnik (g, opc.)", f.fiber, { v -> change { it.copy(fiber = v) } }, "Sód (mg, opc.)", f.sodiumMg, { v -> change { it.copy(sodiumMg = v) } })
+            NumberRow("Kalorie (kcal)", f.kcal, { v -> change { it.copy(kcal = v) } }, "Białko (g)", f.protein, { v -> change { it.copy(protein = v) } }, e1 = kcalErr, e2 = proteinErr)
+            NumberRow("Tłuszcz (g)", f.fat, { v -> change { it.copy(fat = v) } }, "Węglowodany (g)", f.carbs, { v -> change { it.copy(carbs = v) } }, e1 = fatErr, e2 = carbsErr)
+            NumberRow("Błonnik (g, opc.)", f.fiber, { v -> change { it.copy(fiber = v) } }, "Sód (mg, opc.)", f.sodiumMg, { v -> change { it.copy(sodiumMg = v) } }, e1 = fiberErr, e2 = sodiumErr)
             OutlinedTextField(
                 value = f.pieceWeight, onValueChange = { v -> change { it.copy(pieceWeight = v) } }, label = { Text("Waga jednej sztuki (g, opc. — np. jajko 55)") },
-                singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth()
+                singleLine = true, isError = pieceErr, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth()
             )
         }
         Text("Źródło: ${ProductSource.label(f.source)}", style = MaterialTheme.typography.bodySmall)
@@ -665,9 +695,9 @@ internal fun ProductEditorScreen(vm: ProductsViewModel, ed: com.bioos.data.produ
 }
 
 @Composable
-private fun NumberRow(l1: String, v1: String, c1: (String) -> Unit, l2: String, v2: String, c2: (String) -> Unit) {
+private fun NumberRow(l1: String, v1: String, c1: (String) -> Unit, l2: String, v2: String, c2: (String) -> Unit, e1: Boolean = false, e2: Boolean = false) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        OutlinedTextField(value = v1, onValueChange = c1, label = { Text(l1) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
-        OutlinedTextField(value = v2, onValueChange = c2, label = { Text(l2) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+        OutlinedTextField(value = v1, onValueChange = c1, label = { Text(l1) }, singleLine = true, isError = e1, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+        OutlinedTextField(value = v2, onValueChange = c2, label = { Text(l2) }, singleLine = true, isError = e2, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
     }
 }

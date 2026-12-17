@@ -49,7 +49,7 @@ private fun icon(tab: NewTab): ImageVector = when (tab) {
 
 /** Pasek ma 84 dp nad obszarem nawigacji systemowej. Wybrana trasa pochodzi z nawigacji aplikacji. */
 @Composable
-fun BioNavigationBar(selected: NewTab, onSelect: (NewTab) -> Unit, modifier: Modifier = Modifier) {
+fun BioNavigationBar(selected: NewTab?, onSelect: (NewTab) -> Unit, modifier: Modifier = Modifier) {
     // Równe pola bez odstępów między zakładkami mieszczą polskie etykiety także przy czcionce 130%.
     Row(
         modifier.fillMaxWidth().background(BioTokens.Surface).drawBehind {

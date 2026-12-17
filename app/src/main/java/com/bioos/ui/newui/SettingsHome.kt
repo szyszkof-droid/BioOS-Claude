@@ -73,13 +73,13 @@ internal fun SettingsHome(
             profile.injuries.trim().takeIf { it.isNotEmpty() }?.let { append(" · ograniczenia: $it") }
         }
         SettingsRow(Icons.Outlined.PersonOutline, SettingsPage.PROFILE.title, eqDetail) { onOpen(SettingsPage.PROFILE) }
-        SettingsRow(Icons.Outlined.FavoriteBorder, SettingsPage.HEART.title, "Tętno spoczynkowe, strefa 2 i korekta kalorii") { onOpen(SettingsPage.HEART) }
+        SettingsRow(Icons.Outlined.FavoriteBorder, SettingsPage.HEART.title, "Tętno spoczynkowe, zakres cardio i korekta kalorii") { onOpen(SettingsPage.HEART) }
         SettingsRow(Icons.Outlined.Straighten, "Pomiary ciała", "Obwody, waga i fotografie") { onRoute(AppRoute.BODY) }
         SettingsRow(Icons.Outlined.FitnessCenter, "Plan treningowy", "Sesje i progresja") { onRoute(AppRoute.STRENGTH) }
     }
     BioSectionLabel("Dieta i kuchnia")
     BioCard {
-        SettingsRow(Icons.Outlined.Restaurant, SettingsPage.FOOD.title, "Sugestie, mikroelementy i źródła danych") { onOpen(SettingsPage.FOOD) }
+        SettingsRow(Icons.Outlined.Restaurant, SettingsPage.FOOD.title, "Dziennik poprawek i wyróżnione mikroelementy") { onOpen(SettingsPage.FOOD) }
         SettingsRow(Icons.Outlined.Mic, SettingsPage.VOICE.title, "Lektor treningowy i nasłuch w kuchni") { onOpen(SettingsPage.VOICE) }
     }
     BioSectionLabel("Urządzenia")
@@ -93,14 +93,15 @@ internal fun SettingsHome(
     BioCard {
         SettingsRow(Icons.Outlined.Psychology, SettingsPage.MODELS.title, "Dostawcy, klucze i zakres wysyłanych danych") { onOpen(SettingsPage.MODELS) }
         SettingsRow(Icons.Outlined.Notifications, SettingsPage.REMINDERS.title, "Poranek i niedzielny check-in") { onOpen(SettingsPage.REMINDERS) }
-        SettingsRow(Icons.Outlined.Backup, SettingsPage.BACKUP.title, "Katalog produktów · eksport danych do CSV") { onOpen(SettingsPage.BACKUP) }
+        SettingsRow(Icons.Outlined.Backup, SettingsPage.BACKUP.title, "Kopia i przywracanie bazy, kopie automatyczne, produkty i CSV") { onOpen(SettingsPage.BACKUP) }
         SettingsRow(Icons.Outlined.Settings, SettingsPage.APP.title, "Reset historii trenera, wersja i licencje") { onOpen(SettingsPage.APP) }
     }
 }
 
 @Composable
-internal fun SettingsNumber(label: String, unit: String, value: String, signed: Boolean = false, onChange: (String) -> Unit) {
+internal fun SettingsNumber(label: String, unit: String, value: String, signed: Boolean = false, isError: Boolean = false, onChange: (String) -> Unit) {
     OutlinedTextField(value, onChange, Modifier.fillMaxWidth().padding(vertical = 4.dp), singleLine = true,
+        isError = isError,
         label = { Text(label) }, suffix = { Text(unit) },
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
             keyboardType = if (signed) androidx.compose.ui.text.input.KeyboardType.Text else androidx.compose.ui.text.input.KeyboardType.Number
