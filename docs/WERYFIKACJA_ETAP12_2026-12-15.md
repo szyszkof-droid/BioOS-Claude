@@ -1,6 +1,6 @@
 # Weryfikacja Etapu 12: Postępy, jadłospis AI i UX Diety (`bedd168` → `d23d7a7`)
 
-> **Aktualizacja 17.12.2026:** ponowna weryfikacja poprawki `4dcef26` jest na końcu pliku (bramka zielona, 6/6 punktów na vivo, nowy błąd mikro w propozycji posiłku — NIE scalone).
+> **Aktualizacja 17.12.2026:** na końcu pliku są dwie dalsze części. Weryfikacja `4dcef26`: bramka zielona, 6/6 punktów na vivo, nowy błąd mikro w propozycji posiłku, NIE scalone. Poprawka `96980db`: bramka zielona, wpis z propozycji poprawny na vivo, **scalone do `main` jako `a0bcb71`**.
 
 **Gałąź:** `origin/work/phase12-progress-and-diet-ux`, rodzic `ac24055` (= `main`). Commit Leada `bedd168`: 33 pliki (+2301/−118), bez zmian w Gradle i bez migracji Room. Nowe: `CoachReplySupport`, `AiMenuIngredients`, `AiMealIngredientsDialog`, `Phase12ProgressAndDietUxTest`.
 
@@ -208,3 +208,53 @@ W pełnym przebiegu m.in.: `Phase12ProgressAndDietUxTest` 11/11, `AiParsersTest`
 - **Gałęzi zapasowej propozycji bez „Orientacyjne makro”** (`approx == null`, ponowne pytanie modelu).
 - **„Podmień z bazy” w propozycji, tryb „Wege”, „Wyczyść historię” Trenera.**
 - **Ekranu blokady (PIN), TalkBacka i dużej czcionki.**
+
+---
+
+# Poprawka `96980db` i scalenie do `main` (17.12.2026)
+
+**Commit Leada:** `96980db` („fix(phase12): flag missing micros, assign mealType & clean title on suggested meal add”), 2 pliki: `TodayMeals.kt`, `Phase12ProgressAndDietUxTest.kt` (+1 test).
+- `suggestionLogEntry()` oznacza wszystkie dawne mikro jako brak danych (`AiMicroFields.flag`).
+- Typ posiłku pochodzi z `MealType.defaultFor(tags = listOf(opt.title))`: z nazwy, a gdy jej brak, z pory dnia. Ustawia się też w gałęzi zapasowej.
+- `suggestionDescription()` usuwa z nazwy prefiks „Opcja N:”.
+- Etykieta w trakcie dodawania zmieniona na „Dodawanie…”.
+
+Rozwiązanie jest równoważne mojemu diffowi `phase12_suggestion_micro_fix.diff`; diffu nie nakładano.
+
+## Werdykt
+
+**Scalone.** `main` = `a0bcb71` (merge `--no-ff` z `ac24055` i `96980db`; drzewo identyczne z `96980db`), wypchnięte.
+
+## Bramka Gradle (czysty worktree, `96980db`)
+
+| Krok | Wynik (uruchomione / zaliczone / nieudane / pominięte) |
+|---|---|
+| `./gradlew testDebugUnitTest --rerun-tasks` | 2764 / 2746 / 0 / 18 (BUILD SUCCESSFUL, 2 min 40 s); `Phase12ProgressAndDietUxTest` 12/12 |
+| `./gradlew testGptUnitTest --tests "*GptCatalogTest" --tests "*Phase12*" --rerun-tasks` | 13 / 13 / 0 / 0 |
+| `SettingsNavigationTest` na zimno (po `--stop`) | 9 / 9 / 0 / 0 |
+| `./gradlew assembleGpt` | BUILD SUCCESSFUL, APK 129 348 214 B |
+
+## Vivo: wpis z „Propozycji 1 posiłku” (APK `96980db`, „Rewizja kodu: 96980db”)
+
+Dziennik 17.12 przed testem był pusty. Zapisaną na dziś propozycję („Opcja 1: Makaron z sosem pomidorowym i polędwicą z dorsza”, 910 kcal, B 55 g, W 145 g, T 16 g) dodano o 15:21, bez nowego zapytania do AI.
+
+| Warunek | Wynik |
+|---|---|
+| Mikro jako brak danych, nie zera | ✓ wpis: „910 kcal \| B:55g W:145g T:16g \| K:brak danych Mg:brak danych Zn:brak danych Se:brak danych”, „[szacunek AI — do potwierdzenia]”. „Mikroelementy dziś”: „Potas 0% (niekompl.)”, „Magnez 0% (niekompl.)”, „Cynk 0% (niekompl.)”, przy błonniku, sodzie, potasie i magnezie „niekompletne” |
+| Grupa posiłku | ✓ grupa **„Obiad”** (15:21, w nazwie brak słowa posiłku → pora dnia). Okno usuwania: „obiad · 15:21 · dziś” |
+| Nazwa bez „Opcja 1:” | ✓ „Makaron z sosem pomidorowym i polędwicą z dorsza (Makaron pełnoziarnisty (sucha masa): 200 g, …)”. Komunikat: „Dodano propozycję (szacunek AI): Makaron z sosem…” |
+| Liczby jak na karcie | ✓ 910 kcal · B 55 · T 16 · W 145; suma dnia 910 kcal, B 55, T 16, W 145 |
+
+## Sprzątanie i stan końcowy
+
+- **Dziennik 17.12:** testowy wpis usunięty („Usuń wpis” z oknem potwierdzenia), spożyto „—”. Sekcja „Więcej” zwinięta.
+- **Wywołania AI w tym kroku:** 0, bo propozycja była zapisana na dziś.
+- **Na vivo:** czyste APK zbudowane z `main` (`a0bcb71`, `assembleGpt` w osobnym worktree, 129 348 214 B), zainstalowane 15:30; „Rewizja kodu: a0bcb71”. Schemat bazy bez zmian. Powiadomienia i usługi aplikacji: 0.
+- **Bez zmian:** szkic celu 80 → 82 kg, ćwiczenie „Wyciskanie hantli na skosie 30°” i wyłączone przypomnienie.
+
+## NIE sprawdzono na telefonie
+
+- **Typu posiłku z nazwy opcji** (np. „…kolacja”): ten test przeszedł przez porę dnia; w nazwie nie było słowa posiłku.
+- **Gałęzi zapasowej bez „Orientacyjne makro”** (`approx == null`, ponowne zapytanie modelu).
+- **Etykiety „Dodawanie…”** (zapis trwa ułamek sekundy, etykieta niewidoczna).
+- **Pozostałe punkty z poprzednich sekcji** (tablica JSON z modelu, id wpisu, „Wege”, „Wyczyść historię”, PIN, TalkBack, duża czcionka).
