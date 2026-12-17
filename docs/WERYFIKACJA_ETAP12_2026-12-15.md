@@ -1,5 +1,7 @@
 # Weryfikacja Etapu 12: Postępy, jadłospis AI i UX Diety (`bedd168` → `d23d7a7`)
 
+> **Aktualizacja 17.12.2026:** ponowna weryfikacja poprawki `4dcef26` jest na końcu pliku (bramka zielona, 6/6 punktów na vivo, nowy błąd mikro w propozycji posiłku — NIE scalone).
+
 **Gałąź:** `origin/work/phase12-progress-and-diet-ux`, rodzic `ac24055` (= `main`). Commit Leada `bedd168`: 33 pliki (+2301/−118), bez zmian w Gradle i bez migracji Room. Nowe: `CoachReplySupport`, `AiMenuIngredients`, `AiMealIngredientsDialog`, `Phase12ProgressAndDietUxTest`.
 
 **Kiedy:** 15.12.2026, 14:30–16:30.
@@ -114,3 +116,95 @@ Wcześniejszy przebieg na `963bd48`: 2761 / 2741 / **2** / 18 (dwa testy opisane
 - **Dyktowania z mową** (okno otwarte i anulowane bez mówienia).
 - **Zakładek „Etykieta” i „Wiele z foto”** w nowym układzie (tylko widoczność).
 - **Ekranu blokady (PIN)**, TalkBacka i dużej czcionki.
+
+---
+
+# Ponowna weryfikacja po poprawce Leada `4dcef26` (17.12.2026)
+
+**Gałąź:** `origin/work/phase12-progress-and-diet-ux` na `4dcef26` („fix(phase12): fix AI menu JSON array & single-meal add + all 8 vivo polish notes”), rodzic `d23d7a7`.
+
+**Kiedy:** 17.12.2026, 13:59–14:35.
+
+**Gdzie:** vivo V2366GA, `com.bioos.platform.gpt`, „Rewizja kodu: 4dcef26” w Ustawienia → Interfejs i aplikacja.
+
+## Werdykt
+
+**NIE scalone.**
+- Bramka Gradle jest **zielona** bez żadnych poprawek z mojej strony.
+- Wszystkie **6 punktów z listy przechodzi na vivo**.
+- Nowy kod „Dodaj do dziennika” przy propozycji 1 posiłku zapisuje jednak **zera mikro jako prawdziwe wartości** (decyzja 41B; Ważne 1 niżej). Błąd zapisuje się na stałe w bazie użytkownika z każdym takim wpisem, dlatego nie scalam.
+- Poprawka jest gotowa jako diff z testem: `C:\Gry\gpt bioos najnowsze\phase12_suggestion_micro_fix.diff`.
+
+`main` zostaje na `ac24055`.
+
+## Bramka Gradle (czysty worktree, `4dcef26`)
+
+| Krok | Wynik (uruchomione / zaliczone / nieudane / pominięte) |
+|---|---|
+| `./gradlew testDebugUnitTest --rerun-tasks` | 2763 / 2745 / 0 / 18 (BUILD SUCCESSFUL, 3 min 51 s) |
+| `./gradlew testGptUnitTest --tests "*GptCatalogTest" --tests "*Phase12*" --rerun-tasks` | 12 / 12 / 0 / 0 (`GptCatalogTest` 1, `Phase12ProgressAndDietUxTest` 11) |
+| `SettingsNavigationTest` na zimno (po `--stop`) | 9 / 9 / 0 / 0 |
+| `./gradlew assembleGpt` | BUILD SUCCESSFUL, APK 129 348 214 B |
+
+W pełnym przebiegu m.in.: `Phase12ProgressAndDietUxTest` 11/11, `AiParsersTest` 25/25, `AndroidRegexSafetyTest` 4/4, `TrainingPlanNavigationTest` 6/6, `SexTest` 14/14.
+
+## Vivo: poprawione punkty
+
+| Punkt | Wynik |
+|---|---|
+| **Jadłospis AI na cały dzień** | ✓ wygenerowany (Mięsny, 4 posiłki = 2802 kcal). Nazwy „Śniadanie”, „Obiad”, „Posiłek potreningowy”, „Kolacja”. Składniki zwykłym tekstem („4 jajka, 10g masła, 3 kromki chleba żytniego”) **w kartach, w edytorze** (pola „200g piersi z kurczaka”, „10ml oliwy z oliwek”; podsumowanie „Pozostałe składniki do przeliczenia przez AI: 3 (200g piersi z kurczaka, …)”) **i w dodanym wpisie** („Śniadanie: Jajecznica na maśle z chlebem żytnim (4 jajka, 10g masła, 3 kromki chleba żytniego)”, „! Szacunek AI”, mikro „brak danych”). Nagłówek „Gotowy jadłospis na cały dzień” zwykłymi literami |
+| **Propozycja 1 posiłku** | ✓ 2 opcje w ciemnych kartach BioCard, tekst bezosobowy („Makaron ugotować al dente…”). „Dodaj do dziennika” przy „Opcja 1: Makaron z sosem pomidorowym i polędwicą z dorsza” (Orientacyjne makro: 910 kcal, B 55 g, W 145 g, T 16 g) zapisuje **dokładnie te liczby**: wpis 910 kcal · B 55 · T 16 · W 145, „! Szacunek AI”, opis z tymi samymi składnikami. Suma dnia 673 → 1583 kcal, B 36 → 91, T 32 → 48, W 57 → 202. Bez ponownego pytania modelu. **Ale:** mikro zapisane jako 0 (Ważne 1), wpis bez typu posiłku i z „Opcja 1:” w nazwie (Drobne 1–2) |
+| **Edytor „Edytuj składniki / podmień z bazy”** | ✓ pełny ekran pod paskiem Diety. „Przelicz i Zjedzone” / „Zapisz zmiany w dzienniku” **w całości nad dolnym paskiem** (y 1920–2112). „Składnik z bazy” z jednym plusem (ikona); „+ Opis ręczny” bez zmian |
+| **Edycja istniejącego wpisu zachowuje czas/id** | ✓ wpis „Zjedzone” z jadłospisu o **14:07**. „Rozbij na składniki i podmień z bazy”: „4 jajka” → „Jajko kurze, całe, surowe” 240 g (343 kcal, USDA), zapis o 14:09:41 → „Zaktualizowano wpis”. Oba wynikowe wpisy (jajka z bazy i szacunek AI „10g masła, 105g chleba żytniego (3 kromki)” 330 kcal) mają w oknie usuwania „śniadanie · **14:07** · dziś”. Wpis z bazy otwiera teraz „Edycję wpisu” ze składnikami (godzina 14:07). Kod: `updateNutritionLog(copy(id = replacingLogId, dayKey = origDay, timestampMs = origTs))`. Zapis liczy AI **przed** zmianą w bazie, więc błąd AI nie rusza wpisu |
+| **„Więcej” po przełączeniu karty** | ✓ rozwinięte („Mniej”, „Waga dziś”) zostaje po Kuchnia → Dieta i po Trening → Dieta |
+| **Trener AI: usuwanie konsultacji** | ✓ „Usuń konsultację” → okno „Usunąć konsultację? Zapisana odpowiedź na pytanie „Jak sen wiąże się z poranną gotowością?” zostanie trwale usunięta.” [Anuluj / Usuń]. „Anuluj” zostawia konsultację, „Usuń” ją kasuje (historia pusta) |
+| **Lupa** | ✓ nagłówek „Szukaj produktu” i karta „Szukaj produktu” bez „Edytujesz:”. W trybie podmiany składnika pasek pokazuje „Edytujesz: 4 jajka”, co jest poprawne |
+| Przy okazji | ✓ odpowiedź trenera podaje datę „z 09.12.2026” (nie ISO). Logcat: 0× „AIza”, 3× `AI/gemini … finish=STOP` (gemini-3.1-flash-lite), brak błędów aplikacji (tylko `qdgralloc` sterownika grafiki) |
+
+### Ważne (blokujące scalenie)
+
+1. **Propozycja posiłku: zera mikro zapisane jako wartości.**
+   - **Na telefonie:** wpis z propozycji pokazuje „910 kcal | B:55g W:145g T:16g | K:0mg Mg:0mg Zn:0,0mg Se:0ug”. Wpis z jadłospisu („Zjedzone”) pokazuje poprawnie „K:brak danych Mg:brak danych Zn:brak danych”.
+   - **Przyczyna:** `TodayMeals.kt` (nowy `directEntry` z `4dcef26`) tworzy `NutritionLogEntity` bez `AiMicroFields.flag`. `microIncomplete = false`, a `microMissing` ma tylko domyślne 7 dodatkowych składników, więc 8 dawnych mikro (błonnik, Na, K, Mg, Zn, Se, wit. D, omega-3) = 0 liczy się jako wartość.
+   - **Skutek:**
+     - sumy dnia w „Mikroelementy dziś” i flaga „nisko od 3 dni” liczą te zera jak dane, bez oznaczenia „niepełne”;
+     - każdy taki wpis zostaje w bazie z błędnymi flagami;
+     - `MicroReadPathsTest` tej ścieżki nie obejmuje.
+   - **Poprawka (kompiluje się, testy JVM zielone, niesprawdzona na telefonie):** `C:\Gry\gpt bioos najnowsze\phase12_suggestion_micro_fix.diff`, stosuje się czysto na `4dcef26`:
+     - czysta funkcja `suggestionLogEntry(...)` w `TodayMeals.kt`: te same liczby z karty, `AiMicroFields.flag(…, wszystkie dawne mikro)`, typ posiłku z `MealType.defaultFor()`;
+     - `suggestionDescription(...)` bez „Opcja N:”;
+     - typ posiłku także w gałęzi zapasowej (`approx == null`);
+     - etykieta „Dodawanie…”;
+     - nowy test `SuggestionLogEntryTest` (3): liczby z karty i szacunek AI, wszystkie 15 mikro = brak danych (`LogMicroMapper` + `isMissing`), nazwa bez nagłówka opcji.
+   - **Przebieg z poprawką:** `./gradlew testDebugUnitTest --tests "*SuggestionLogEntryTest" --tests "*PolishDiacriticsTest" --tests "*SexTest" --tests "*AndroidRegexSafetyTest" --tests "*Phase12ProgressAndDietUxTest" --tests "*MicroReadPathsTest" --tests "*OfflineMealsTest" --rerun-tasks` → 46 / 46 / 0 / 0. To tylko te klasy, nie pełny przebieg.
+
+### Drobne
+
+1. **Wpis z propozycji nie ma typu posiłku.** Ląduje w grupie „Bez typu posiłku” (`mealType = null`), a wpisy z jadłospisu dostają typ ze slotu. W diffie: typ z pory dnia.
+2. **Nazwa wpisu zaczyna się od „Opcja 1:”** („Opcja 1: Makaron z sosem…”). To etykieta karty, nie nazwa posiłku. W diffie usunięte.
+3. **„Dodaję...” to 1. osoba** (decyzja 29). `SexTest` tego nie łapie. W diffie: „Dodawanie…”.
+
+## Sprzątanie i stan końcowy
+
+- **Dziennik 17.12:** przed testem pusty. 3 testowe wpisy usunięte przez „Usuń wpis” z oknem potwierdzenia: jajka USDA 343 kcal, szacunek AI 330 kcal, propozycja 910 kcal. Spożyto „—”.
+- **Trener AI:** testowa konsultacja usunięta, historia pusta, pole pytania wyczyszczone.
+- **Dieta:** sekcja „Więcej” zwinięta jak przed testem.
+- **Jadłospis AI i propozycja:** zostają w pamięci podręcznej na 17.12 (`ai_menu_day_snapshot_v1`, wygasa jutro). W UI nie ma przycisku usuwania.
+- **Cele, Historia, Check-in:** nieruszane. Szkic celu 80 → 82 kg, ćwiczenie „Wyciskanie hantli na skosie 30°” i wyłączone przypomnienie bez zmian.
+- **Zainstalowana wersja:** na vivo zostaje **APK z `4dcef26`**; schemat bazy bez zmian.
+- **Wywołania AI w teście:** 4 (jadłospis 1, przeliczenie wpisu 1, propozycja 1, Trener 1), tylko Gemini, kluczem użytkownika.
+- **Worktree `wt-p12b`:** wrócił do czystego `4dcef26`. Poprawki nie są na gałęzi, są tylko w diffie.
+
+## NIE sprawdzono na telefonie
+
+- **Ścieżki „model zwraca `ingredients` jako tablicę”.**
+  - Ten jadłospis mógł przyjść jako zwykły tekst. Wersja gpt nie jest debugowalna (`run-as` odmawia), więc surowej odpowiedzi nie da się podejrzeć.
+  - Tablicę sprawdzają tylko testy JVM (`AiParsers.textOrArray`, `AiParsersTest`, `Phase12ProgressAndDietUxTest`).
+- **Proponowanej poprawki** (tylko JVM; do sprawdzenia: wpis z propozycji pokazuje „K:brak danych…”, trafia do grupy pory dnia, nazwa bez „Opcja 1:”).
+- **Samego id wpisu.**
+  - UI go nie pokazuje.
+  - Zachowanie potwierdzają tylko godzina 14:07 i kod `updateNutritionLog(id = replacingLogId)`.
+- **Błędu AI przy zapisie edytora** (wpis ma zostać nietknięty; tylko z kodu).
+- **Gałęzi zapasowej propozycji bez „Orientacyjne makro”** (`approx == null`, ponowne pytanie modelu).
+- **„Podmień z bazy” w propozycji, tryb „Wege”, „Wyczyść historię” Trenera.**
+- **Ekranu blokady (PIN), TalkBacka i dużej czcionki.**
