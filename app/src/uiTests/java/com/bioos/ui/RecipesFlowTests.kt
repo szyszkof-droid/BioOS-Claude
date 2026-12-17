@@ -70,7 +70,9 @@ class RecipesFlowTests {
         rule.waitUntil(5_000) { rule.onAllNodes(hasText("Bułki testowe")).fetchSemanticsNodes().isNotEmpty() }       // lista płynie z bazy asynchronicznie
         rule.onNodeWithText("Bułki testowe").assertIsDisplayed()
         rule.onNodeWithText("Gotuj").performClick()
-        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Krok 1 z 2")).fetchSemanticsNodes().isNotEmpty() }   // migawka przepisu z bazy jest asynchroniczna
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Zacznij gotować · Krok 1")).fetchSemanticsNodes().isNotEmpty() }   // ekran 0: lista składników przed krokiem 1
+        rule.onNodeWithText("Zacznij gotować · Krok 1").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Krok 1 z 2")).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Krok 1 z 2").assertIsDisplayed()
         rule.onNodeWithText("Dalej").performClick()
         rule.waitUntil(5_000) { rule.onAllNodes(hasText("Krok 2 z 2")).fetchSemanticsNodes().isNotEmpty() }

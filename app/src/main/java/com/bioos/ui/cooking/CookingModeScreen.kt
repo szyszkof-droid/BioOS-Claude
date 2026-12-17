@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -44,6 +45,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bioos.BioOsApp
+import com.bioos.core.log.BioLog
 import com.bioos.data.voice.AudioRecordCapture
 import com.bioos.domain.cooking.CookingCommand
 import com.bioos.domain.cooking.CookingController
@@ -56,13 +58,14 @@ import com.bioos.domain.voice.CaptureEvent
 import com.bioos.domain.voice.ClipCheck
 import com.bioos.domain.voice.ClipNormalizer
 import com.bioos.domain.voice.SttChoice
+import com.bioos.domain.voice.SttFailure
 import com.bioos.domain.voice.SttResult
 import com.bioos.domain.voice.SttSelection
 import com.bioos.domain.voice.VadParams
 import com.bioos.reminder.CookingTimers
 import com.bioos.sensors.PolishSpeechState
 import com.bioos.ui.newui.BioTokens
-import com.bioos.ui.newui.ScannerChrome
+import com.bioos.ui.products.ScannerChrome
 import com.bioos.ui.permissions.Perms
 import com.bioos.ui.permissions.rememberPermissionGate
 import kotlinx.coroutines.Dispatchers
@@ -99,6 +102,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
     val speechState by (voiceCue?.polishSpeechState ?: remember { MutableStateFlow(PolishSpeechState.FAILED) }).collectAsState()
     var readAloud by remember(recipe) { mutableStateOf(true) }
     var voiceControlOn by remember(recipe) { mutableStateOf(false) }
+    var askVoiceConsent by remember(recipe) { mutableStateOf(false) }
     var voiceStatus by remember(recipe) { mutableStateOf<String?>(null) }
     var micSpeaking by remember(recipe) { mutableStateOf(false) }
     var micBusy by remember(recipe) { mutableStateOf(false) }
@@ -150,7 +154,10 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
                         micSpeaking = true
                         voiceStatus = "Słyszę polecenie…"
                     }
-                    is CaptureEvent.SpeechEnded -> micSpeaking = false
+                    is CaptureEvent.SpeechEnded -> {
+                        micSpeaking = false
+                        if (voiceControlOn) voiceStatus = "Przetwarzam polecenie…"
+                    }
                     is CaptureEvent.Lost -> {
                         micSpeaking = false
                         voiceControlOn = false
@@ -163,8 +170,14 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
                             bioApp = bioApp,
                             clip = ev.clip,
                             onBusy = { micBusy = it },
-                            onStatus = { voiceStatus = it },
+                            onStatus = { if (voiceControlOn) voiceStatus = it },
                             onError = { setInfo(it, true) },
+                            onConfigFailure = {
+                                voiceControlOn = false
+                                micSpeaking = false
+                                voiceStatus = null
+                                capture.stop()
+                            },
                             onAction = { action, transcript ->
                                 voiceStatus = "Usłyszano: „$transcript”"
                                 // obsługiwane przez funkcję poniżej po przypisaniu w LaunchedEffect
@@ -251,7 +264,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
 
     val micGate = rememberPermissionGate(
         Perms.microphone(),
-        "Bez zgody na mikrofon nie uruchomię obsługi głosowej."
+        "Bez zgody na mikrofon obsługa głosowa nie zadziała."
     ) { setInfo(it, true) }
 
     fun startTimer(minutes: Double) {
@@ -263,6 +276,14 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
                     setInfo("Minutnik działa tylko na ekranie (system nie pozwolił zaplanować alarmu).", false)
                 }
             }
+        }
+    }
+
+    fun beginVoiceAfterConsent() {
+        micGate {
+            voiceControlOn = true
+            voiceStatus = "Włączanie mikrofonu…"
+            startVoiceMic()
         }
     }
 
@@ -285,11 +306,34 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
             setInfo(choice.message, true)
             return
         }
-        micGate {
-            voiceControlOn = true
-            voiceStatus = "Uruchamiam mikrofon…"
-            startVoiceMic()
+        if (!s.consentGiven) {
+            askVoiceConsent = true
+            return
         }
+        beginVoiceAfterConsent()
+    }
+
+    if (askVoiceConsent) {
+        AlertDialog(
+            onDismissRequest = { askVoiceConsent = false },
+            title = { Text("Sterowanie głosem w trybie gotowania") },
+            text = {
+                Text(
+                    "Gdy sterowanie głosem jest włączone, nagrania poleceń (np. dalej, wstecz, składniki, minutnik — a także głosy w pobliżu) " +
+                        "trafiają do dostawcy rozpoznawania mowy z Ustawień → Głos. Nagrania nie są zapisywane po rozpoznaniu."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    askVoiceConsent = false
+                    app?.voiceSettings?.modify { it.copy(consentGiven = true) }
+                    beginVoiceAfterConsent()
+                }) { Text("Rozumiem, zgadzam się") }
+            },
+            dismissButton = {
+                TextButton(onClick = { askVoiceConsent = false }) { Text("Anuluj") }
+            }
+        )
     }
 
     // wykonanie polecenia głosowego na głównym wątku Compose
@@ -565,9 +609,15 @@ private suspend fun processVoiceClip(
     onBusy: (Boolean) -> Unit,
     onStatus: (String) -> Unit,
     onError: (String) -> Unit,
+    onConfigFailure: () -> Unit,
     onAction: (CookingVoiceAction, String) -> Unit
 ) {
-    if (ClipCheck.problem(clip) != null) return
+    val problem = ClipCheck.problem(clip)
+    if (problem != null) {
+        BioLog.i("STT/gotuj pominięto: $problem")
+        onStatus("Pominięto nagranie: $problem")
+        return
+    }
     onBusy(true)
     try {
         val prepared = if (bioApp.voiceSettings.state.value.normalizeLevel) ClipNormalizer.normalize(clip).clip else clip
@@ -581,8 +631,15 @@ private suspend fun processVoiceClip(
                     onStatus("Usłyszano: „${res.text}” (nieznane polecenie — powiedz np. dalej, wstecz, powtórz, składniki, minutnik 5 minut)")
                 }
             }
-            SttResult.Empty -> onStatus("Słucham poleceń (nie wykryto słów)…")
-            is SttResult.Failed -> onError(res.message)
+            SttResult.Empty -> onStatus("Nie rozpoznano słów — słucham poleceń…")
+            is SttResult.Failed -> {
+                onError(res.message)
+                if (res.kind == SttFailure.CONFIG || res.kind == SttFailure.AUTH) {
+                    onConfigFailure()
+                } else {
+                    onStatus("Błąd rozpoznawania — słucham poleceń…")
+                }
+            }
         }
     } finally {
         onBusy(false)

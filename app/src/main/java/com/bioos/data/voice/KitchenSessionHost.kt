@@ -43,16 +43,25 @@ class KitchenSessionHost(private val app: BioOsApp) {
         this.controller = controller
         _session.value = s
         s.start()
-        if (s.state.value.phase == SessionPhase.OFF) { MicForegroundService.stop(app); return true }   // mikrofon odmówił — komunikat jest w stanie sesji
+        if (s.state.value.phase == SessionPhase.OFF) {
+            MicForegroundService.stop(app)
+            cancelNotification()
+            return true
+        }   // mikrofon odmówił — komunikat jest w stanie sesji
         jobs.forEach { it.cancel() }
         jobs = listOf(
             scope.launch { while (isActive) { s.tick(); delay(250) } },
             scope.launch {
                 var lastText: Pair<String, String>? = null
                 s.state.collect { st ->
-                    val text = SessionNotification.text(st)
-                    if (text != lastText) { lastText = text; notify(st) }
-                    if (st.finished) { MicForegroundService.stop(app); jobs.forEach { it.cancel() } }
+                    if (st.finished) {
+                        MicForegroundService.stop(app)
+                        cancelNotification()
+                        jobs.forEach { it.cancel() }
+                    } else {
+                        val text = SessionNotification.text(st)
+                        if (text != lastText) { lastText = text; notify(st) }
+                    }
                 }
             }
         )
@@ -61,6 +70,10 @@ class KitchenSessionHost(private val app: BioOsApp) {
 
     private fun notify(st: com.bioos.domain.voice.SessionState) {
         runCatching { NotificationManagerCompat.from(app).notify(SessionNotification.NOTIF_ID, SessionNotification.build(app, st)) }.onFailure { BioLog.e("powiadomienie sesji", it) }
+    }
+
+    private fun cancelNotification() {
+        runCatching { NotificationManagerCompat.from(app).cancel(SessionNotification.NOTIF_ID) }.onFailure { BioLog.e("usunięcie powiadomienia sesji", it) }
     }
 
     fun resume(src: ResumeSource) { _session.value?.resume(src) }

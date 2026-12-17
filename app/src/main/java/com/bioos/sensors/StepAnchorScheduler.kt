@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkManager
@@ -19,11 +20,12 @@ import java.util.concurrent.TimeUnit
 /**
  * Lekkie, okresowe kotwiczenie licznika kroków w tle (bez serwisu pierwszoplanowego i bez powiadomienia):
  *  - WorkManager co 2 godziny (utrzymuje świeży znacznik czasu w ciągu dnia),
- *  - alarm okienkowy przed północą (23:57) — zamyka dzień tuż przed zmianą daty, żeby kroki wczorajsze nie przelewały się na dziś.
+ *  - alarm okienkowy przed północą (23:50–23:55) — zamyka dzień przed zmianą daty, żeby kroki wczorajsze nie przelewały się na dziś.
  */
 object StepAnchorScheduler {
     private const val PERIODIC_WORK_NAME = "bioos_step_anchor_2h"
     private const val ALARM_REQ_CODE = 44_2357
+    private const val WINDOW_MS = 5L * 60_000L
 
     fun ensureScheduled(context: Context) {
         val appCtx = context.applicationContext
@@ -37,7 +39,7 @@ object StepAnchorScheduler {
 
     internal fun nextMidnightAnchorMs(nowMs: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): Long {
         val now = ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(nowMs), zone)
-        var target = now.toLocalDate().atTime(23, 57).atZone(zone)
+        var target = now.toLocalDate().atTime(23, 50).atZone(zone)
         if (!target.isAfter(now.plusMinutes(1))) {
             target = target.plusDays(1)
         }
@@ -53,7 +55,12 @@ object StepAnchorScheduler {
                 Intent(context, StepAnchorReceiver::class.java),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMidnightAnchorMs(), pi)
+            val triggerAt = nextMidnightAnchorMs()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && am.canScheduleExactAlarms()) {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+            } else {
+                am.setWindow(AlarmManager.RTC_WAKEUP, triggerAt, WINDOW_MS, pi)
+            }
         }.onFailure { BioLog.e("Nie udało się zaplanować nocnej kotwicy kroków", it) }
     }
 }

@@ -49,6 +49,7 @@ class MicForegroundService : Service() {
         if (intent?.action == ACTION_STOP || intent == null) {
             releaseMedia()
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            runCatching { androidx.core.app.NotificationManagerCompat.from(this).cancel(SessionNotification.NOTIF_ID) }
             stopSelf()
             return START_NOT_STICKY
         }
@@ -88,6 +89,7 @@ class MicForegroundService : Service() {
 
     override fun onDestroy() {
         releaseMedia()
+        runCatching { androidx.core.app.NotificationManagerCompat.from(this).cancel(SessionNotification.NOTIF_ID) }
         // serwis kończy się = koniec nasłuchu; oddaj dźwięk, jeśli nasłuch zostawił strumienie wyciszone
         BeepMuteGuard.restoreIfNeeded(this)
         super.onDestroy()

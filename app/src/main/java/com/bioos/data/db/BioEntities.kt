@@ -628,6 +628,10 @@ fun mergeStepDay(old: StepDayEntity?, dayKey: String, steps: Int, goal: Int?, ap
     if (old == null) StepDayEntity(dayKey, steps, goal, approximate, nowMs)
     else StepDayEntity(dayKey, maxOf(old.steps, steps), goal ?: old.goal, if (steps > old.steps) approximate else old.approximate, nowMs)
 
+/** Jawna, ręczna korekta kroków dnia: nadpisuje zapis także w dół i zdejmuje oznaczenie „~” (zachowuje cel). */
+fun exactStepDay(old: StepDayEntity?, dayKey: String, steps: Int, nowMs: Long): StepDayEntity =
+    StepDayEntity(dayKey, steps, old?.goal, approximate = false, updatedAtMs = nowMs)
+
 /**
  * Dzienny status zapisów (Room v35; zbieranie danych pod serie/odznaki, bez UI): [weightLogged] = jest wpis wagi z tego dnia, [entriesComplete] = zalogowane >= 1000 kcal
  * (ta sama reguła co `AdaptiveCalories`/`GoalEvaluator`), [loggedKcal] = suma zalogowanych kcal w chwili zapisu. Brak wiersza = brak jakichkolwiek wpisów tego dnia (NIE „0”).

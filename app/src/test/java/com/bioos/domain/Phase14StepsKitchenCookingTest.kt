@@ -1,6 +1,9 @@
 package com.bioos.domain
 
 import com.bioos.core.ai.SttWire
+import com.bioos.data.db.StepDayEntity
+import com.bioos.data.db.exactStepDay
+import com.bioos.domain.nutrition.Estimates
 import com.bioos.domain.cooking.CookingController
 import com.bioos.domain.cooking.CookingVoiceAction
 import com.bioos.domain.cooking.CookingVoiceCommands
@@ -21,8 +24,13 @@ import com.bioos.domain.voice.KitchenSession
 import com.bioos.domain.voice.MicCapture
 import com.bioos.domain.voice.SessionConfig
 import com.bioos.domain.voice.StoredClip
+import com.bioos.domain.voice.SttAvailability
+import com.bioos.domain.voice.SttChoice
 import com.bioos.domain.voice.SttFailure
 import com.bioos.domain.voice.SttResult
+import com.bioos.domain.voice.SttSelection
+import com.bioos.domain.voice.SttSource
+import com.bioos.ui.nutrition.filterDecimalInput
 import com.bioos.domain.voice.VadParams
 import com.bioos.domain.voice.VoiceBrainPort
 import com.bioos.domain.voice.VoiceEngineTest
@@ -61,15 +69,44 @@ class Phase14StepsKitchenCookingTest {
         assertFalse(next.approximate)
     }
 
-    @Test fun `nocna kotwica krokow planuje 23_57 dzisiaj albo jutro gdy jest po 23_56`() {
+    @Test fun `nocna kotwica krokow planuje 23_50 dzisiaj albo jutro gdy jest po 23_49`() {
         val zone = ZoneId.of("Europe/Warsaw")
         val noon = ZonedDateTime.of(2026, 12, 17, 12, 0, 0, 0, zone).toInstant().toEpochMilli()
-        val expectedToday = ZonedDateTime.of(2026, 12, 17, 23, 57, 0, 0, zone).toInstant().toEpochMilli()
+        val expectedToday = ZonedDateTime.of(2026, 12, 17, 23, 50, 0, 0, zone).toInstant().toEpochMilli()
         assertEquals(expectedToday, StepAnchorScheduler.nextMidnightAnchorMs(noon, zone))
 
-        val late = ZonedDateTime.of(2026, 12, 17, 23, 57, 0, 0, zone).toInstant().toEpochMilli()
-        val expectedTomorrow = ZonedDateTime.of(2026, 12, 18, 23, 57, 0, 0, zone).toInstant().toEpochMilli()
+        val late = ZonedDateTime.of(2026, 12, 17, 23, 50, 0, 0, zone).toInstant().toEpochMilli()
+        val expectedTomorrow = ZonedDateTime.of(2026, 12, 18, 23, 50, 0, 0, zone).toInstant().toEpochMilli()
         assertEquals(expectedTomorrow, StepAnchorScheduler.nextMidnightAnchorMs(late, zone))
+    }
+
+    @Test fun `reczna korekta krokow w dol nadpisuje historie i zdejmuje flage przyblizenia`() {
+        val old = StepDayEntity("2026-12-17", steps = 7405, goal = 10_000, approximate = true, updatedAtMs = 1_000L)
+        val corrected = exactStepDay(old, "2026-12-17", steps = 2850, nowMs = 2_000L)
+        assertEquals(2850, corrected.steps)
+        assertEquals(10_000, corrected.goal)
+        assertFalse(corrected.approximate)
+        assertEquals(2_000L, corrected.updatedAtMs)
+    }
+
+    @Test fun `popraw liczby przepuszcza jeden przecinek i zaokragla zamiast mnozyc przez 10`() {
+        assertEquals("12,5", filterDecimalInput("12,5"))
+        assertEquals("12,54", filterDecimalInput("12,5,4"))
+        assertEquals("12.5", filterDecimalInput("12.5g"))
+        val res = Estimates.validateCorrection("100", filterDecimalInput("12,5"), "5", "20").getOrThrow()
+        assertEquals(13, res.proteinG)
+    }
+
+    @Test fun `model Live w Gemini STT nie jest uznawany za gotowy`() {
+        val liveOnly = SttAvailability(geminiKey = true, geminiModel = true, groqKey = false, groqModel = false, geminiModelIsVoice = true)
+        assertFalse(liveOnly.usable(SttSource.GEMINI))
+        val unavail = SttSelection.choose(SttSource.GEMINI, liveOnly) as SttChoice.Unavailable
+        assertTrue(unavail.message.contains("Live"))
+
+        val withGroqBackup = liveOnly.copy(groqKey = true, groqModel = true)
+        val fallback = SttSelection.choose(SttSource.GEMINI, withGroqBackup) as SttChoice.Ready
+        assertEquals(SttSource.GROQ_WHISPER, fallback.source)
+        assertTrue(fallback.fellBack)
     }
 
     // ---------- 2. Kuchnia STT: ignorowanie thought parts + widoczne błędy + dyktowanie ----------

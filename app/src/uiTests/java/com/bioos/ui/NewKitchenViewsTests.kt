@@ -63,7 +63,7 @@ class NewKitchenViewsTests {
         rule.onNodeWithText("sesja 04:12").assertIsDisplayed()
         rule.onNodeWithText("30 s", useUnmergedTree = true).assertExists()   // wiersz okna jest klikalny (łączy dzieci), wartość widoczna w drzewie niescalonym
         rule.onNodeWithText("Przetwarzam 2 wypowiedzi").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("„pół szklanki mleka”").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Usłyszano: „pół szklanki mleka” → dodano").performScrollTo().assertIsDisplayed()
         assertEquals("w głównej karcie jest tylko wartość okna, bez suwaka", 0, rule.onAllNodesWithText("Okno słuchania: ").fetchSemanticsNodes().size)
     }
 

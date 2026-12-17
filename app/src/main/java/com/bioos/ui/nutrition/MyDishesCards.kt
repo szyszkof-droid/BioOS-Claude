@@ -92,25 +92,26 @@ fun SavedDishCard(
                     Text(dish.dishName, style = MaterialTheme.typography.titleSmall, color = Color(0xFF4ADE80))
                     Text("Skład: ${dish.ingredientsSummary}", style = MaterialTheme.typography.bodySmall)
                     Text("Całość (${dish.totalWeightGrams}g): ${dish.totalCalories} kcal | B:${dish.totalProteinG}g W:${dish.totalCarbsG}g T:${dish.totalFatG}g (W 100g: $kcalPer100g kcal)", style = MaterialTheme.typography.labelSmall, color = Color(0xFF60A5FA))
-                    EstimateStatus(
-                        source = dish.estimateSource, confirmed = dish.estimateConfirmed,
-                        kcal = dish.totalCalories, proteinG = dish.totalProteinG, fatG = dish.totalFatG, carbsG = dish.totalCarbsG,
-                        onConfirm = { scope.launch { dao.updateSavedDish(dish.copy(estimateConfirmed = true)); setStatus("Potwierdzono danie: ${dish.dishName}") } },
-                        onCorrect = { c ->
-                            scope.launch {
-                                dao.updateSavedDish(
-                                    dish.copy(
-                                        totalCalories = c.kcal, totalProteinG = c.proteinG, totalFatG = c.fatG, totalCarbsG = c.carbsG,
-                                        estimateSource = EstimateSource.USER, estimateConfirmed = true
-                                    )
-                                )
-                                setStatus("Poprawiono danie: ${dish.dishName} (${c.kcal} kcal całość)" + (c.warning?.let { " — uwaga: $it" } ?: ""))
-                            }
-                        }
-                    )
                 }
                 IconButton(onClick = { onDelete(dish) }) { Icon(Icons.Default.Delete, contentDescription = "Usuń danie ${dish.dishName}") }
             }
+            EstimateStatus(
+                source = dish.estimateSource, confirmed = dish.estimateConfirmed,
+                kcal = dish.totalCalories, proteinG = dish.totalProteinG, fatG = dish.totalFatG, carbsG = dish.totalCarbsG,
+                onConfirm = { scope.launch { dao.updateSavedDish(dish.copy(estimateConfirmed = true)); setStatus("Potwierdzono danie: ${dish.dishName}") } },
+                onCorrect = { c ->
+                    scope.launch {
+                        dao.updateSavedDish(
+                            dish.copy(
+                                totalCalories = c.kcal, totalProteinG = c.proteinG, totalFatG = c.fatG, totalCarbsG = c.carbsG,
+                                estimateSource = EstimateSource.USER, estimateConfirmed = true
+                            )
+                        )
+                        setStatus("Poprawiono danie: ${dish.dishName} (${c.kcal} kcal całość)" + (c.warning?.let { " — uwaga: $it" } ?: ""))
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(value = pText, onValueChange = onPText, label = { Text("Zjedzona porcja (g)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
                 Button(onClick = {

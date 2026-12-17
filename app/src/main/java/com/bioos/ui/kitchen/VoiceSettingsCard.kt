@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.semantics
 import com.bioos.ui.newui.BioSectionLabel
 import com.bioos.ui.newui.BioTokens
 import com.bioos.BioOsApp
+import com.bioos.core.ai.VoiceModels
 import com.bioos.domain.voice.CaptureSource
 import com.bioos.domain.voice.SttChoice
 import com.bioos.domain.voice.SttSelection
@@ -63,10 +64,24 @@ fun VoiceSettingsCard(app: BioOsApp, grouped: Boolean = false) {
                     FilterChip(selected = s.sttSource == src, modifier = Modifier.heightIn(min = 48.dp), label = { Text(src.label) }, onClick = { store.modify { it.copy(sttSource = src) } })
                 }
             }
+            val liveModelEntered = s.geminiSttModel.isNotBlank() && VoiceModels.looksVoice(s.geminiSttModel)
             OutlinedTextField(
-                value = s.geminiSttModel, onValueChange = { v -> store.modify { it.copy(geminiSttModel = v.filterNot { c -> c.isWhitespace() }) } }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                value = s.geminiSttModel,
+                onValueChange = { v -> store.modify { it.copy(geminiSttModel = v.filterNot { c -> c.isWhitespace() }) } },
+                singleLine = true,
+                isError = liveModelEntered,
+                supportingText = if (liveModelEntered) {
+                    { Text("Model Live nie obsługuje rozpoznawania mowy — wyczyść to pole (użyje modelu tekstowego z czatu) albo wpisz zwykły model tekstowy z dźwiękiem na wejściu.") }
+                } else null,
+                modifier = Modifier.fillMaxWidth(),
                 label = { Text("Model Gemini do rozpoznawania (pusty = model tekstowy z listy Gemini)") }
             )
+            if (liveModelEntered) {
+                TextButton(
+                    onClick = { store.modify { it.copy(geminiSttModel = "") } },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text("Wyczyść pole (użyj modelu z czatu)") }
+            }
             OutlinedTextField(
                 value = s.groqSttModel, onValueChange = { v -> store.modify { it.copy(groqSttModel = v.filterNot { c -> c.isWhitespace() }) } }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 label = { Text("Nazwa modelu Whisper w Groq (wpisz dokładnie jak u dostawcy)") }

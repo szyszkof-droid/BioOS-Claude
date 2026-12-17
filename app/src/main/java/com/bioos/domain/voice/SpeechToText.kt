@@ -58,9 +58,15 @@ data class VoiceSettings(
 )
 
 /** Co jest skonfigurowane do rozpoznawania mowy (bez ujawniania kluczy). */
-data class SttAvailability(val geminiKey: Boolean, val geminiModel: Boolean, val groqKey: Boolean, val groqModel: Boolean) {
+data class SttAvailability(
+    val geminiKey: Boolean,
+    val geminiModel: Boolean,
+    val groqKey: Boolean,
+    val groqModel: Boolean,
+    val geminiModelIsVoice: Boolean = false
+) {
     fun usable(s: SttSource): Boolean = when (s) {
-        SttSource.GEMINI -> geminiKey && geminiModel
+        SttSource.GEMINI -> geminiKey && geminiModel && !geminiModelIsVoice
         SttSource.GROQ_WHISPER -> groqKey && groqModel
     }
 }
@@ -83,7 +89,11 @@ object SttSelection {
     }
 
     private fun missing(s: SttSource, a: SttAvailability): String = when (s) {
-        SttSource.GEMINI -> listOfNotNull("klucz Gemini".takeIf { !a.geminiKey }, "model Gemini".takeIf { !a.geminiModel }).joinToString(", ")
+        SttSource.GEMINI -> listOfNotNull(
+            "klucz Gemini".takeIf { !a.geminiKey },
+            "model Gemini".takeIf { !a.geminiModel },
+            "zwykły model tekstowy zamiast modelu Live (wyczyść pole lub wpisz model tekstowy z dźwiękiem na wejściu)".takeIf { a.geminiModel && a.geminiModelIsVoice }
+        ).joinToString(", ")
         SttSource.GROQ_WHISPER -> listOfNotNull("klucz Groq".takeIf { !a.groqKey }, "nazwa modelu Whisper w Groq".takeIf { !a.groqModel }).joinToString(", ")
     }.ifEmpty { "nic" }
 }

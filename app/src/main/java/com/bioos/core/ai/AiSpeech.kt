@@ -97,10 +97,19 @@ class GeminiStt(private val apiKey: () -> String, private val model: () -> Strin
 
     override suspend fun transcribe(clip: AudioClip, vocabulary: List<String>): SttResult = withContext(Dispatchers.IO) {
         val m = model().trim()
-        if (m.isEmpty()) return@withContext SttResult.Failed(SttFailure.CONFIG, "Nie wpisano modelu Gemini do rozpoznawania mowy — uzupełnij w Ustawieniach → Głos.")
-        if (VoiceModels.looksVoice(m)) return@withContext SttResult.Failed(SttFailure.CONFIG, "Model „$m” to model głosowy (Live/Realtime) — do rozpoznawania podaj zwykły model tekstowy z dźwiękiem na wejściu.")
+        if (m.isEmpty()) {
+            BioLog.e("STT/gemini konfiguracja: brak nazwy modelu")
+            return@withContext SttResult.Failed(SttFailure.CONFIG, "Nie wpisano modelu Gemini do rozpoznawania mowy — uzupełnij w Ustawieniach → Głos.")
+        }
+        if (VoiceModels.looksVoice(m)) {
+            BioLog.e("STT/gemini konfiguracja: model Live/Realtime model=$m")
+            return@withContext SttResult.Failed(SttFailure.CONFIG, "Model „$m” to model głosowy (Live/Realtime) — do rozpoznawania podaj zwykły model tekstowy z dźwiękiem na wejściu.")
+        }
         val key = ApiKeyCheck.clean(apiKey())
-        if (key.isEmpty()) return@withContext SttResult.Failed(SttFailure.CONFIG, "Brak klucza Gemini — wpisz go w Ustawieniach AI.")
+        if (key.isEmpty()) {
+            BioLog.e("STT/gemini konfiguracja: brak klucza API model=$m")
+            return@withContext SttResult.Failed(SttFailure.CONFIG, "Brak klucza Gemini — wpisz go w Ustawieniach AI.")
+        }
         val peak = ClipCheck.peakDbfs(clip).toInt()
         try {
             val req = Request.Builder().url(SttWire.GEMINI_URL.format(m)).addHeader("x-goog-api-key", key)
@@ -128,9 +137,15 @@ class GroqWhisperStt(private val apiKey: () -> String, private val model: () -> 
 
     override suspend fun transcribe(clip: AudioClip, vocabulary: List<String>): SttResult = withContext(Dispatchers.IO) {
         val m = model().trim()
-        if (m.isEmpty()) return@withContext SttResult.Failed(SttFailure.CONFIG, "Nie wpisano nazwy modelu Whisper w Groq — uzupełnij w Ustawieniach → Głos.")
+        if (m.isEmpty()) {
+            BioLog.e("STT/groq konfiguracja: brak nazwy modelu")
+            return@withContext SttResult.Failed(SttFailure.CONFIG, "Nie wpisano nazwy modelu Whisper w Groq — uzupełnij w Ustawieniach → Głos.")
+        }
         val key = ApiKeyCheck.clean(apiKey())
-        if (key.isEmpty()) return@withContext SttResult.Failed(SttFailure.CONFIG, "Brak klucza Groq — wpisz go w Ustawieniach AI.")
+        if (key.isEmpty()) {
+            BioLog.e("STT/groq konfiguracja: brak klucza API model=$m")
+            return@withContext SttResult.Failed(SttFailure.CONFIG, "Brak klucza Groq — wpisz go w Ustawieniach AI.")
+        }
         val peak = ClipCheck.peakDbfs(clip).toInt()
         try {
             val mb = MultipartBody.Builder().setType(MultipartBody.FORM)

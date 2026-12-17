@@ -471,7 +471,7 @@ class BioOsApp : Application() {
             this,
             eventBus,
             onDayClosed = { c -> appScope.launch { runCatching { database.bioDao().upsertStepDay(c.dayKey, c.steps.toInt(), null, c.approximate, System.currentTimeMillis()) } } },
-            onTodayCalibrated = { dayKey, steps -> appScope.launch { runCatching { database.bioDao().upsertStepDay(dayKey, steps, null, false, System.currentTimeMillis()) } } }
+            onTodayCalibrated = { dayKey, steps -> appScope.launch { runCatching { database.bioDao().setStepDayExact(dayKey, steps, System.currentTimeMillis()) } } }
         ).also { it.start() }
         com.bioos.sensors.StepAnchorScheduler.ensureScheduled(this)
         return true
@@ -491,7 +491,7 @@ class BioOsApp : Application() {
             StepCounterManager.save(prefs, r.state)
         }
         eventBus.updateSteps(com.bioos.core.bus.StepSnapshot(stepsToday = clamped, estimatedMetersToday = clamped * 0.76, approximate = false, note = null))
-        appScope.launch { runCatching { database.bioDao().upsertStepDay(todayKey, clamped, null, false, now) } }
+        appScope.launch { runCatching { database.bioDao().setStepDayExact(todayKey, clamped, now) } }
         return clamped
     }
 
@@ -531,6 +531,8 @@ class BioOsApp : Application() {
             onChanged = { com.bioos.reminder.CycleReminder.rescheduleAsync(this) },
             available = { com.bioos.domain.cycle.CycleAvailability.availableFor((profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile?.sex) }
         )
+        // Posprzątaj ewentualne osierocone powiadomienie sesji kuchennej po restarcie procesu/aktualizacji
+        runCatching { androidx.core.app.NotificationManagerCompat.from(this).cancel(com.bioos.sensors.SessionNotification.NOTIF_ID) }
         configRepository = ConfigRepository(this)
         profileRepository = ProfileRepository(RoomProfileDataSource(database), appScope)
         calorieTargets = CalorieTargetService(

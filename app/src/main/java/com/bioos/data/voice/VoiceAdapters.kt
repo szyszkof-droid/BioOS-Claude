@@ -1,6 +1,7 @@
 package com.bioos.data.voice
 
 import android.content.Context
+import com.bioos.core.ai.VoiceModels
 import com.bioos.core.config.AiProvider
 import com.bioos.core.config.ConfigRepository
 import com.bioos.domain.voice.BrainReply
@@ -71,12 +72,16 @@ class VoiceSettingsStore(context: Context) {
     fun effectiveGeminiModel(config: ConfigRepository): String =
         _state.value.geminiSttModel.ifBlank { config.config.value.geminiModel }.trim()
 
-    fun availability(config: ConfigRepository): SttAvailability = SttAvailability(
-        geminiKey = config.getApiKey(AiProvider.GEMINI).isNotBlank(),
-        geminiModel = effectiveGeminiModel(config).isNotEmpty(),
-        groqKey = config.getApiKey(AiProvider.GROQ).isNotBlank(),
-        groqModel = _state.value.groqSttModel.isNotBlank()
-    )
+    fun availability(config: ConfigRepository): SttAvailability {
+        val gm = effectiveGeminiModel(config)
+        return SttAvailability(
+            geminiKey = config.getApiKey(AiProvider.GEMINI).isNotBlank(),
+            geminiModel = gm.isNotEmpty(),
+            groqKey = config.getApiKey(AiProvider.GROQ).isNotBlank(),
+            groqModel = _state.value.groqSttModel.isNotBlank(),
+            geminiModelIsVoice = gm.isNotEmpty() && VoiceModels.looksVoice(gm)
+        )
+    }
 }
 
 /** Czytanie odpowiedzi telefonem (VoiceCueHelper, polski głos) — bez sygnałów dźwiękowych. */

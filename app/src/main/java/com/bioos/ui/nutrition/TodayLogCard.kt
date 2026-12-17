@@ -69,23 +69,6 @@ fun TodayLogCard(
                         val source = rememberDiaryProductSource(item, loadProductSource)
                         DiaryLabelWarning(item, source, onEnergyChange)
                     }
-                    EstimateStatus(
-                        source = item.estimateSource, confirmed = item.estimateConfirmed,
-                        kcal = item.calories, proteinG = item.proteinG, fatG = item.fatG, carbsG = item.carbsG,
-                        onConfirm = { scope.launch { dao.updateNutritionLog(item.copy(estimateConfirmed = true)); setStatus("Potwierdzono: ${item.mealDescription}") } },
-                        onCorrect = { c ->
-                            scope.launch {
-                                dao.updateNutritionLog(
-                                    item.copy(
-                                        calories = c.kcal, proteinG = c.proteinG, fatG = c.fatG, carbsG = c.carbsG,
-                                        estimateSource = EstimateSource.USER, estimateConfirmed = true, needsAiSync = false,
-                                        ingredientsJson = null   // liczby wpisane ręcznie nie wynikają już ze składników
-                                    )
-                                )
-                                setStatus("Poprawiono: ${item.mealDescription} (${c.kcal} kcal)" + (c.warning?.let { " — uwaga: $it" } ?: ""))
-                            }
-                        }
-                    )
                 }
                 if (item.ingredientsJson != null) TextButton(onClick = { setEditIngredientsLog(item) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Składniki") }
                 IconButton(onClick = toggleEdit) { Icon(Icons.Default.Edit, contentDescription = "Edytuj") }
@@ -94,6 +77,24 @@ fun TodayLogCard(
                     else scope.launch { setDeletedLog(DiaryUndo.delete(dao, item.id)) }
                 }, modifier = Modifier.heightIn(min = 48.dp)) { Icon(Icons.Default.Delete, contentDescription = "Usuń wpis") }
             }
+            EstimateStatus(
+                source = item.estimateSource, confirmed = item.estimateConfirmed,
+                kcal = item.calories, proteinG = item.proteinG, fatG = item.fatG, carbsG = item.carbsG,
+                onConfirm = { scope.launch { dao.updateNutritionLog(item.copy(estimateConfirmed = true)); setStatus("Potwierdzono: ${item.mealDescription}") } },
+                onCorrect = { c ->
+                    scope.launch {
+                        dao.updateNutritionLog(
+                            item.copy(
+                                calories = c.kcal, proteinG = c.proteinG, fatG = c.fatG, carbsG = c.carbsG,
+                                estimateSource = EstimateSource.USER, estimateConfirmed = true, needsAiSync = false,
+                                ingredientsJson = null   // liczby wpisane ręcznie nie wynikają już ze składników
+                            )
+                        )
+                        setStatus("Poprawiono: ${item.mealDescription} (${c.kcal} kcal)" + (c.warning?.let { " — uwaga: $it" } ?: ""))
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
 
             if (isEditingLog) {
                 // Edycja BEZ AI (AI nie zna produktu i potrafiło zamienić wpis na zupełnie inny): nazwa + zjedzona ilość, przeliczenie proporcjonalne w kodzie.

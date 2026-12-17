@@ -80,6 +80,11 @@ object AiDataCatalog {
             )
         ),
         AiDataFeature(
+            "Sterowanie głosem w trybie „Gotuj”",
+            "Gdy włączysz „Głos” w trybie gotowania przepisu (po jednorazowej zgodzie) i wypowiesz polecenie.",
+            listOf("Krótkie nagranie audio polecenia (np. dalej, wstecz, składniki, minutnik) wysyłane do transkrypcji (STT) do wybranego dostawcy (Gemini lub Groq Whisper). Bez przepisu, profilu, wagi i dziennika.")
+        ),
+        AiDataFeature(
             "Test połączenia",
             "Po kliknięciu „Testuj połączenie” w Ustawieniach.",
             listOf("Stałe zdanie testowe. Bez danych osobowych.")
