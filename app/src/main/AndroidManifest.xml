@@ -113,6 +113,7 @@
 
         <receiver android:name=".reminder.WorkoutReminderReceiver" android:exported="false" />
         <receiver android:name=".reminder.MorningReminderReceiver" android:exported="false" />
+        <receiver android:name=".sensors.StepAnchorReceiver" android:exported="false" />
 
         <receiver
             android:name=".reminder.ReminderBootReceiver"

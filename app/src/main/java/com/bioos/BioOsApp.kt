@@ -361,7 +361,7 @@ class BioOsApp : Application() {
         return com.bioos.domain.voice.VoiceTerms(myWords.words.value, (ownBrands + plBrands).distinct(), names)
     }
     val voiceCue: com.bioos.sensors.VoiceCueHelper by lazy { com.bioos.sensors.VoiceCueHelper(this) }
-    private val sttRouter: com.bioos.domain.voice.SttRouter by lazy {
+    internal val sttRouter: com.bioos.domain.voice.SttRouter by lazy {
         com.bioos.domain.voice.SttRouter(
             settings = { voiceSettings.state.value },
             availability = { voiceSettings.availability(configRepository) },
@@ -410,7 +410,10 @@ class BioOsApp : Application() {
     fun createKitchenSession(scope: CoroutineScope, controller: com.bioos.data.kitchen.KitchenChatController): com.bioos.domain.voice.KitchenSession = com.bioos.domain.voice.KitchenSession(
         scope = scope,
         capture = com.bioos.data.voice.AudioRecordCapture(this),
-        transcribe = { clip -> sttRouter.transcribe(clip).result },
+        transcribe = { clip ->
+            val prepared = if (voiceSettings.state.value.normalizeLevel) com.bioos.domain.voice.ClipNormalizer.normalize(clip).clip else clip
+            sttRouter.transcribe(prepared).result
+        },
         brain = object : com.bioos.domain.voice.VoiceBrainPort {
             override suspend fun handle(transcript: String) = controller.sendForVoice(transcript)
             override suspend fun handleSpoken(transcript: String, spokenAtMs: Long?) = controller.sendForVoice(transcript, spokenAtMs)
@@ -422,7 +425,8 @@ class BioOsApp : Application() {
         config = { sessionPrefs.config() },
         nowMs = { android.os.SystemClock.elapsedRealtime() },
         store = sessionSegments,
-        knownProduct = { controller.knownWordPredicate() }
+        knownProduct = { controller.knownWordPredicate() },
+        isDictation = { text -> BuildConfig.BUILD_TYPE == "gpt" && kitchenBrain.isDictation(text) }
     )
 
     /** Niedokończone segmenty sesji kuchennej (pamięć podręczna, kasowane po sukcesie i po 24 h). */
@@ -457,12 +461,38 @@ class BioOsApp : Application() {
         }
     }
 
+    internal fun activeStepManager(): StepCounterManager? = stepManager
+
     /** Uruchamia licznik kroków, jeśli jest zgoda ACTIVITY_RECOGNITION (wołane przy starcie i po udzieleniu zgody). Zwraca true, gdy kroki są liczone. */
     fun startStepCounter(): Boolean {
         if (stepManager != null) return true
         if (!Perms.granted(this, Perms.activity())) return false
-        stepManager = StepCounterManager(this, eventBus, onDayClosed = { c -> appScope.launch { runCatching { database.bioDao().upsertStepDay(c.dayKey, c.steps.toInt(), null, c.approximate, System.currentTimeMillis()) } } }).also { it.start() }
+        stepManager = StepCounterManager(
+            this,
+            eventBus,
+            onDayClosed = { c -> appScope.launch { runCatching { database.bioDao().upsertStepDay(c.dayKey, c.steps.toInt(), null, c.approximate, System.currentTimeMillis()) } } },
+            onTodayCalibrated = { dayKey, steps -> appScope.launch { runCatching { database.bioDao().upsertStepDay(dayKey, steps, null, false, System.currentTimeMillis()) } } }
+        ).also { it.start() }
+        com.bioos.sensors.StepAnchorScheduler.ensureScheduled(this)
         return true
+    }
+
+    /** Ręczna korekta dzisiejszych kroków (np. przepisanie dokładnej liczby z aplikacji zdrowia telefonu). */
+    fun calibrateTodaySteps(exactSteps: Int): Int {
+        val mgr = stepManager
+        if (mgr != null) return mgr.calibrateToday(exactSteps)
+        val clamped = exactSteps.coerceIn(0, com.bioos.domain.steps.StepsTracker.MAX_CALIBRATION_STEPS)
+        val now = System.currentTimeMillis()
+        val todayKey = com.bioos.domain.nutrition.DayKeys.of(now)
+        val prefs = getSharedPreferences(StepCounterManager.PREFS_NAME, MODE_PRIVATE)
+        val prev = StepCounterManager.load(prefs)
+        if (prev != null) {
+            val r = com.bioos.domain.steps.StepsTracker.calibrateToday(prev, clamped, todayKey, now, now - android.os.SystemClock.elapsedRealtime())
+            StepCounterManager.save(prefs, r.state)
+        }
+        eventBus.updateSteps(com.bioos.core.bus.StepSnapshot(stepsToday = clamped, estimatedMetersToday = clamped * 0.76, approximate = false, note = null))
+        appScope.launch { runCatching { database.bioDao().upsertStepDay(todayKey, clamped, null, false, now) } }
+        return clamped
     }
 
     /** Odświeża bufor sprzętowego licznika kroków przy powrocie na pierwszy plan. */

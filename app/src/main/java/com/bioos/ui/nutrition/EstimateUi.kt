@@ -56,25 +56,40 @@ fun EstimateStatus(
             TextButton(onClick = { editing = !editing; error = null }) { Text(if (editing) "Anuluj poprawkę" else "Popraw liczby") }
         }
         if (editing) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 listOf(
-                    Triple("kcal", kcalT) { v: String -> kcalT = v },
-                    Triple("B (g)", pT) { v: String -> pT = v },
-                    Triple("T (g)", fT) { v: String -> fT = v },
-                    Triple("W (g)", cT) { v: String -> cT = v }
-                ).forEach { (name, value, set) ->
-                    OutlinedTextField(
-                        value = value, onValueChange = set, label = { Text(name) }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f)
+                    listOf(
+                        Triple("kcal", kcalT) { v: String -> kcalT = v },
+                        Triple("Białko (g)", pT) { v: String -> pT = v }
+                    ),
+                    listOf(
+                        Triple("Tłuszcze (g)", fT) { v: String -> fT = v },
+                        Triple("Węgle (g)", cT) { v: String -> cT = v }
                     )
+                ).forEach { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        pair.forEach { (name, value, set) ->
+                            OutlinedTextField(
+                                value = value,
+                                onValueChange = { set(it.filter { ch -> ch.isDigit() }) },
+                                label = { Text(name, maxLines = 1) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
                 }
             }
             error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-            Button(onClick = {
-                val r = Estimates.validateCorrection(kcalT, pT, fT, cT)
-                r.onSuccess { onCorrect(it); editing = false; error = null }
-                    .onFailure { error = it.message }
-            }) { Text("Zapisz poprawkę") }
+            Button(
+                onClick = {
+                    val r = Estimates.validateCorrection(kcalT, pT, fT, cT)
+                    r.onSuccess { onCorrect(it); editing = false; error = null }
+                        .onFailure { error = it.message }
+                },
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) { Text("Zapisz poprawkę") }
             Text("Poprawiasz kcal i makro. Mikroelementy (potas, magnez…) pozostają szacunkiem.", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
         }
     }
