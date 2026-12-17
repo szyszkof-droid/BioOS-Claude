@@ -49,7 +49,7 @@ object DataQuality {
     fun effectiveQualityNote(p: ProductData): String? =
         p.qualityNote
             ?: if (!p.confirmed && p.source == ProductSource.OFF) onlineOffQualityNote(p.nutrients)
-            else if (!atwaterConsistent(p.nutrients)) NOTE_ATWATER
+            else if (!ProductSource.isReference(p.source) && !atwaterConsistent(p.nutrients)) NOTE_ATWATER
             else null
 
     private fun nameKey(p: ProductData) = PolishText.tokens(p.name).joinToString(" ")

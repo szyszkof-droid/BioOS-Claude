@@ -92,6 +92,9 @@ class RoutesTest {
         s.selectTab(NewTab.TRAINING); assertEquals("bez aktywnej sesji GPS Trening otwiera Siłę (decyzja 2026-11-28; dawniej pamiętał Cardio)", AppRoute.STRENGTH, s.current)
         s.selectTab(NewTab.TRAINING); assertEquals("ta sama zakładka nic nie zmienia", AppRoute.STRENGTH, s.current)
         s.go(AppRoute.SETTINGS); assertEquals(NewTab.TODAY, Routes.tabOf(s.current))
+        s.selectTab(NewTab.DIET); assertEquals(AppRoute.NUTRITION, s.current)
+        s.selectTab(NewTab.TODAY); assertEquals("Dziś z innej zakładki otwiera Dziś, nie Ustawienia", AppRoute.TODAY, s.current)
+        s.go(AppRoute.SETTINGS); assertEquals(NewTab.TODAY, Routes.tabOf(s.current))
         s.selectTab(NewTab.TODAY); assertEquals("Dziś zamyka Ustawienia", AppRoute.TODAY, s.current)
         s.selectTab(NewTab.PROGRESS); assertEquals(AppRoute.BODY, s.current)
     }

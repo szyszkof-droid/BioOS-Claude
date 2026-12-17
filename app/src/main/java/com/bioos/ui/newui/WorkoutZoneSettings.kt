@@ -30,7 +30,7 @@ internal fun WorkoutZoneSettings(cfg: UserProfileConfig, profile: UserProfile, r
         Text(fifth?.let { "Od ${it.first} bpm · powtarzana wibracja telefonu i ostrzeżenie w aktywnej serii." }
             ?: "! Do wyznaczenia Z5 potrzebne są prawidłowe parametry tętna.",
             color = if (fifth == null) BioTokens.Warn else BioTokens.TextSecondary, style = MaterialTheme.typography.bodySmall)
-        ZoneSwitch("Wyjście z Z2 podczas cardio", cfg.cardioZone2PulseEnabled) {
+        ZoneSwitch("Wyjście z zakresu cardio", cfg.cardioZone2PulseEnabled) {
             repo.updateConfig(repo.config.value.copy(cardioZone2PulseEnabled = it))
         }
         Text("Jeden impuls po opuszczeniu zakresu treningowego ${cfg.zone2MinBpm}–${cfg.zone2MaxBpm} bpm w sesji GPS.",

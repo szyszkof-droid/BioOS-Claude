@@ -56,7 +56,7 @@ internal fun FoodPreferences(app: BioOsApp, productSearch: ProductSearchService?
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { value = loaded }
         }
         Text(
-            "Te bazy są wbudowane w aplikację (tylko do odczytu) i działają offline przy rozpoznawaniu składników oraz wyszukiwaniu produktów.",
+            "USDA SR Legacy, Matvaretabellen 2026 i CIQUAL 2020 są wbudowane w aplikację (tylko do odczytu) i działają offline przy rozpoznawaniu składników oraz wyszukiwaniu produktów.",
             style = MaterialTheme.typography.bodySmall,
             color = BioTokens.TextSecondary
         )
@@ -66,6 +66,12 @@ internal fun FoodPreferences(app: BioOsApp, productSearch: ProductSearchService?
         Text("USDA FoodData Central (SR Legacy): ${usda?.let { "$it pozycji" } ?: "wczytywanie…"}", style = MaterialTheme.typography.bodySmall)
         Text("Matvaretabellen 2026 (Mattilsynet): ${matvare?.let { "$it pozycji" } ?: "wczytywanie…"}", style = MaterialTheme.typography.bodySmall)
         Text("CIQUAL 2020 (ANSES): ${ciqual?.let { "$it pozycji" } ?: "wczytywanie…"}", style = MaterialTheme.typography.bodySmall)
+        HorizontalDivider(Modifier.padding(vertical = 6.dp), color = BioTokens.Outline)
+        Text(
+            "Pobrana baza społeczności (aktualizowana co tydzień w sieci bez limitu danych):",
+            style = MaterialTheme.typography.bodySmall,
+            color = BioTokens.TextSecondary
+        )
         Text(
             "Polska baza Open Food Facts: " + (offCount?.takeIf { it > 0 }?.let { "$it produktów (offline + cotygodniowe paczki delta)" } ?: "niezaimportowana"),
             style = MaterialTheme.typography.bodySmall

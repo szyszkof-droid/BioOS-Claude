@@ -46,17 +46,20 @@ internal fun TrainingVoiceSettings(saved: Boolean, enabled: Boolean, onChange: (
         if (available) {
             val voices = remember(helper, state) { helper.getAvailablePolishVoices().map { it.name } }
             var active by remember(helper) { mutableStateOf(helper.activeVoiceName) }
-            Text("Wybrany głos: ${active?.let { friendlyPolishVoiceLabel(it) } ?: "—"}", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
+            val activeIndex = active?.let { a -> voices.indexOf(a).takeIf { it >= 0 }?.plus(1) }
+            Text("Wybrany głos: ${active?.let { friendlyPolishVoiceLabel(it, activeIndex) } ?: "—"}", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
             if (voices.isNotEmpty()) {
                 BioButton(if (expanded) "Ukryj listę głosów" else "Wybierz głos", { expanded = !expanded },
                     Modifier.fillMaxWidth(), kind = BioButtonKind.GHOST)
                 if (expanded) voices.forEachIndexed { idx, name ->
-                    BioButton(friendlyPolishVoiceLabel(name, idx + 1), {
+                    val isSelected = name == active
+                    val label = friendlyPolishVoiceLabel(name, idx + 1) + if (isSelected) " · wybrany" else ""
+                    BioButton(label, {
                         helper.selectPolishVoice(name)
                         active = helper.activeVoiceName
                         expanded = false
                         helper.testSpeakNow("Test polskiego głosu w aplikacji BioOS.")
-                    }, Modifier.fillMaxWidth(), kind = BioButtonKind.OUTLINED)
+                    }, Modifier.fillMaxWidth(), kind = if (isSelected) BioButtonKind.PRIMARY else BioButtonKind.OUTLINED)
                 }
             }
         }

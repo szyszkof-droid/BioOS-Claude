@@ -235,7 +235,7 @@ class BioOsApp : Application() {
         if (snapshotSaved) {
             "Zresetowano historię trenera. Zapisano automatyczną migawkę bazy — możesz ją cofnąć w Ustawieniach → Kopia zapasowa i eksport. Profil, waga, pomiary ciała oraz baza produktów i dań zostały zachowane."
         } else {
-            "Zresetowano historię trenera. Twoje dane profilu, waga, pomiary ciała oraz baza produktów i dań zostały zachowane."
+            "! Zresetowano historię trenera, ale nie udało się zapisać automatycznej migawki bazy — tego resetu nie można cofnąć. Profil, waga, pomiary ciała oraz baza produktów i dań zostały zachowane."
         }
     }
     /** Wspólny szkic poranka (karta na Dziś + pełny ekran „Dziś: check-in poranny”, 2g1). */

@@ -636,9 +636,19 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository,
 
     fun back() {
         if (selected == SettingsPage.HOME) onBack() else {
+            val leavingHeartToHome = selected == SettingsPage.HEART
             selected = if (selected in setOf(SettingsPage.HR_FORMULA, SettingsPage.HR_TEST) || (selected == SettingsPage.PROFILE && profileFromHeart)) SettingsPage.HEART else SettingsPage.HOME
             profileFromHeart = false
             savedBanner = null
+            if (leavingHeartToHome) {
+                val savedCfg = configRepo.config.value
+                rhr = savedCfg.restingBpm.toString()
+                calAdj = savedCfg.calorieAdjustmentKcal?.toString() ?: ""
+                z2Min = savedCfg.zone2MinBpm.toString()
+                z2Max = savedCfg.zone2MaxBpm.toString()
+                restGate = savedCfg.strengthRestGateBpm.toString()
+                hrAlert = savedCfg.hrAlertBpm.toString()
+            }
         }
     }
     androidx.activity.compose.BackHandler(enabled = redesigned, onBack = ::back)

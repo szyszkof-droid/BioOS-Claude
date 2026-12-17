@@ -92,7 +92,7 @@ internal object DatabaseRestore {
     @Synchronized fun saveUndoSnapshot(context: Context, room: BioDatabase): Boolean {
         val sourcePath = room.openHelper.readableDatabase.path
         if (sourcePath.isNullOrBlank() || sourcePath == ":memory:") return false
-        val dir = directory(context)
+        val dir = directory(context).apply { mkdirs() }
         val file = File(dir, "before-reset-" + id())
         return try {
             DatabaseSnapshot.create(room, file, includeCycle = true, schemaOnly = false)

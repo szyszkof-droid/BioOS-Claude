@@ -59,6 +59,24 @@ class Phase13SettingsProductsPolishTest {
         assertTrue(ProductCardModel.tags(saved).contains(CardTag(DataQuality.NOTE_ATWATER, TagTone.DANGER)))
     }
 
+    @Test fun `bazy referencyjne z alkoholem (USDA, Matvaretabellen, CIQUAL) nie dostaja falszywego znacznika Atwatera`() {
+        val redWine = Nutrients100(kcal = 85.0, proteinG = 0.1, fatG = 0.0, carbsG = 2.6)
+        listOf(ProductSource.USDA, ProductSource.MATVARE, ProductSource.CIQUAL).forEach { src ->
+            val ref = ProductData(
+                id = 0L,
+                name = "Wino czerwone",
+                brand = null,
+                barcode = null,
+                aliases = emptyList(),
+                nutrients = redWine,
+                source = src,
+                confirmed = true
+            )
+            assertEquals("źródło referencyjne $src nie dostaje znacznika Atwatera", null, DataQuality.effectiveQualityNote(ref))
+            assertFalse("źródło referencyjne $src nie wymaga uwagi", ProductCardModel.needsAttention(ref))
+        }
+    }
+
     @Test fun `Groq nie zawiera twierdzen o darmowym planie`() {
         assertEquals("Groq", AiProvider.GROQ.displayName)
         assertFalse(AiProvider.GROQ.displayName.contains("Darmowy", ignoreCase = true))

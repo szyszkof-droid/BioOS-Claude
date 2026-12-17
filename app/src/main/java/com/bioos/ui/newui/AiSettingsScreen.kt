@@ -104,16 +104,31 @@ private fun KeyEditor(provider: AiProvider, label: String, value: String, save: 
     var editing by remember { mutableStateOf(false) }
     var cleaned by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
-    BioButton(if (editing) "Zamknij · $label" else "Edytuj · $label", { editing = !editing; cleaned = false },
-        Modifier.fillMaxWidth(), kind = BioButtonKind.OUTLINED)
+    var clearFromEmptyField by remember { mutableStateOf(false) }
+    var keyBeforeEdit by remember(provider, label) { mutableStateOf(value) }
+    fun cancelClear() {
+        val shouldRestore = clearFromEmptyField
+        confirmClear = false
+        clearFromEmptyField = false
+        if (shouldRestore && keyBeforeEdit.isNotBlank() && value != keyBeforeEdit) {
+            save(provider, keyBeforeEdit)
+        }
+    }
+    BioButton(if (editing) "Zamknij · $label" else "Edytuj · $label", {
+        if (!editing) keyBeforeEdit = value
+        editing = !editing
+        cleaned = false
+    }, Modifier.fillMaxWidth(), kind = BioButtonKind.OUTLINED)
     if (editing) {
         var visible by remember { mutableStateOf(false) }
         OutlinedTextField(value, { raw ->
             val key = ApiKeyCheck.clean(raw)
             cleaned = key != raw
-            if (key.isEmpty() && value.isNotBlank()) {
+            if (key.isEmpty() && (value.isNotBlank() || keyBeforeEdit.isNotBlank())) {
+                clearFromEmptyField = true
                 confirmClear = true
             } else {
+                if (key.isNotBlank() && !keyBeforeEdit.contains(key)) keyBeforeEdit = key
                 save(provider, key)
             }
         }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(label) },
@@ -124,22 +139,22 @@ private fun KeyEditor(provider: AiProvider, label: String, value: String, save: 
         if (cleaned) Text("Usunięto odstępy z klucza.", style = MaterialTheme.typography.bodySmall)
         ApiKeyCheck.warning(provider, value)?.let { Text("! $it", color = BioTokens.Warn, style = MaterialTheme.typography.bodySmall) }
         if (value.isNotBlank()) {
-            BioButton("Usuń zapisany klucz", { confirmClear = true }, Modifier.fillMaxWidth(), kind = BioButtonKind.GHOST)
+            BioButton("Usuń zapisany klucz", { clearFromEmptyField = false; confirmClear = true }, Modifier.fillMaxWidth(), kind = BioButtonKind.DANGER)
         }
     }
     if (confirmClear) {
         AlertDialog(
-            onDismissRequest = { confirmClear = false },
+            onDismissRequest = ::cancelClear,
             title = { Text("Usunąć zapisany klucz API?") },
             text = { Text("Usunięcie klucza dla ${provider.displayName} wyłączy funkcje AI korzystające z tego dostawcy do czasu wpisania nowego klucza.") },
             confirmButton = {
                 TextButton(
                     colors = ButtonDefaults.textButtonColors(contentColor = BioTokens.Danger),
-                    onClick = { confirmClear = false; save(provider, "") }
+                    onClick = { confirmClear = false; clearFromEmptyField = false; keyBeforeEdit = ""; save(provider, "") }
                 ) { Text("Usuń klucz") }
             },
             dismissButton = {
-                TextButton(onClick = { confirmClear = false }) { Text("Anuluj") }
+                TextButton(onClick = ::cancelClear) { Text("Anuluj") }
             }
         )
     }

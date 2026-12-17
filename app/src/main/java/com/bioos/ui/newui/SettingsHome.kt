@@ -79,7 +79,7 @@ internal fun SettingsHome(
     }
     BioSectionLabel("Dieta i kuchnia")
     BioCard {
-        SettingsRow(Icons.Outlined.Restaurant, SettingsPage.FOOD.title, "Dziennik poprawek i wyróżnione mikroelementy") { onOpen(SettingsPage.FOOD) }
+        SettingsRow(Icons.Outlined.Restaurant, SettingsPage.FOOD.title, "Bazy referencyjne, dziennik poprawek i mikroelementy") { onOpen(SettingsPage.FOOD) }
         SettingsRow(Icons.Outlined.Mic, SettingsPage.VOICE.title, "Lektor treningowy i nasłuch w kuchni") { onOpen(SettingsPage.VOICE) }
     }
     BioSectionLabel("Urządzenia")

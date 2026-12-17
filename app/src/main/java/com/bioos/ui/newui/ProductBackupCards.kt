@@ -25,7 +25,7 @@ internal fun ProductBackupOverview(enabled: Boolean, onExport: () -> Unit, onImp
         Text("Produkty, dania i przepisy", style = MaterialTheme.typography.headlineSmall)
         Text("Plik zawiera produkty z ich wartościami odżywczymi, źródłem i pewnością mikroelementów oraz dania i przepisy ze składnikami z bazy produktów.",
             style = MaterialTheme.typography.bodyMedium)
-        Text("Licencje w pliku: Open Food Facts (ODbL) i USDA FoodData Central (domena publiczna).",
+        Text("Licencje w pliku: Open Food Facts (ODbL), USDA FoodData Central (domena publiczna), Matvaretabellen 2026 (CC BY 4.0) i CIQUAL 2020 (CC BY 4.0).",
             style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
     }
     BioCard {
