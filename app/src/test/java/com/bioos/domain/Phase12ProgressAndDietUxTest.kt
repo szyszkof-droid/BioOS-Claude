@@ -8,6 +8,9 @@ import com.bioos.core.ai.CoachTextBlock
 import com.bioos.core.ai.GeneratedDayMeal
 import com.bioos.core.ai.GeneratedFullDayMenu
 import com.bioos.data.goals.LiftGoal
+import com.bioos.data.micro.LogMicroMapper
+import com.bioos.ui.nutrition.suggestionDescription
+import com.bioos.ui.nutrition.suggestionLogEntry
 import com.bioos.data.goals.Macrocycle
 import com.bioos.domain.dishes.MealType
 import com.bioos.domain.micro.Micro
@@ -306,5 +309,43 @@ class Phase12ProgressAndDietUxTest {
         assertEquals(68, opt.approxMacros!!.proteinG)
         assertEquals(118, opt.approxMacros!!.carbsG)
         assertEquals(18, opt.approxMacros!!.fatG)
+    }
+
+    @Test
+    fun suggestionLogEntry_marksAll15MicrosMissingStripsOptionPrefixAndSetsMealType() {
+        val vivoSample = """
+            **Opcja 1: Makaron z sosem pomidorowym i polędwicą z dorsza**
+            Makaron pełnoziarnisty: 150 g · Polędwica z dorsza: 200 g · Passata pomidorowa: 200 g · Oliwa: 10 g
+            Orientacyjne makro: 910 kcal, B: 55 g, W: 145 g, T: 16 g
+        """.trimIndent()
+        val opt = AiMenuIngredients.parseSuggestedMeals(vivoSample).single()
+        val entry = suggestionLogEntry(
+            dayKey = "2026-12-17",
+            opt = opt,
+            approx = opt.approxMacros!!,
+            timestampMs = 1_700_000_000_000L,
+            mealTypeId = MealType.LUNCH.id
+        )
+
+        assertEquals(910, entry.calories)
+        assertEquals(55, entry.proteinG)
+        assertEquals(16, entry.fatG)
+        assertEquals(145, entry.carbsG)
+        assertEquals(EstimateSource.AI, entry.estimateSource)
+        assertFalse(entry.estimateConfirmed)
+        assertEquals(MealType.LUNCH.id, entry.mealType)
+        assertTrue(entry.microIncomplete)
+        assertFalse("Opis bez prefiksu Opcja 1:", entry.mealDescription.startsWith("Opcja", ignoreCase = true))
+        assertTrue(entry.mealDescription.startsWith("Makaron z sosem pomidorowym"))
+
+        // Wszystkie 15 mikroelementów musi być oznaczone jako „brak danych”, nie jako 0
+        val logged = LogMicroMapper.toLogged(entry)
+        for (m in Micro.entries) {
+            assertTrue("Mikro ${m.name} powinno być oznaczone jako brak danych", logged.isMissing(m))
+        }
+
+        // Prefiks usuwany niezależnie od separatora
+        assertEquals("Szybka kolacja (200g skyru)", suggestionDescription("Opcja 2: Szybka kolacja", "200g skyru"))
+        assertEquals("Ciepły obiad", suggestionDescription("Opcja 1 - Ciepły obiad", ""))
     }
 }

@@ -338,20 +338,15 @@ fun MealInputBlock(
                                 onClick = {
                                     loadingMeal = true
                                     scope.launch {
-                                        val cleanDesc = if (opt.ingredientsText.isNotBlank()) "${opt.title} (${opt.ingredientsText})" else opt.title
+                                        val cleanDesc = suggestionDescription(opt.title, opt.ingredientsText)
+                                        val defaultMealTypeId = com.bioos.domain.dishes.MealType.defaultFor(tags = listOf(opt.title)).id
                                         val approx = opt.approxMacros
                                         if (approx != null) {
-                                            val directEntry = NutritionLogEntity(
+                                            val directEntry = suggestionLogEntry(
                                                 dayKey = todayKey,
-                                                timestampMs = System.currentTimeMillis(),
-                                                mealDescription = cleanDesc,
-                                                calories = approx.kcal,
-                                                proteinG = approx.proteinG,
-                                                fatG = approx.fatG,
-                                                carbsG = approx.carbsG,
-                                                needsAiSync = false,
-                                                estimateSource = com.bioos.domain.nutrition.EstimateSource.AI,
-                                                estimateConfirmed = false
+                                                opt = opt,
+                                                approx = approx,
+                                                mealTypeId = defaultMealTypeId
                                             )
                                             dao.insertNutritionLog(directEntry)
                                             statusMessage = "Dodano propozycję (szacunek AI): $cleanDesc (${approx.kcal} kcal)"
@@ -365,7 +360,10 @@ fun MealInputBlock(
                                             if (entry == null) {
                                                 statusMessage = com.bioos.core.ai.AiMessages.INCOMPLETE
                                             } else {
-                                                val locked = entry.copy(mealDescription = cleanDesc)
+                                                val locked = entry.copy(
+                                                    mealDescription = cleanDesc,
+                                                    mealType = entry.mealType ?: defaultMealTypeId
+                                                )
                                                 dao.insertNutritionLog(locked)
                                                 statusMessage = "Dodano propozycję: ${locked.mealDescription} (${locked.calories} kcal)"
                                             }
@@ -375,10 +373,10 @@ fun MealInputBlock(
                                 },
                                 enabled = !loadingMeal,
                                 modifier = Modifier.weight(1f)
-                            ) { Text(if (loadingMeal) "Dodaję..." else "Dodaj do dziennika") }
+                            ) { Text(if (loadingMeal) "Dodawanie…" else "Dodaj do dziennika") }
                             if (onEditSuggestedMeal != null) {
                                 OutlinedButton(
-                                    onClick = { onEditSuggestedMeal(opt.title, opt.ingredientsText) },
+                                    onClick = { onEditSuggestedMeal(suggestionDescription(opt.title, ""), opt.ingredientsText) },
                                     enabled = !loadingMeal,
                                     modifier = Modifier.weight(1f)
                                 ) { Text("Podmień z bazy") }
@@ -395,4 +393,48 @@ fun MealInputBlock(
         Spacer(Modifier.height(4.dp))
         Text(statusMessage, style = MaterialTheme.typography.bodySmall, color = Color(0xFF4ADE80))
     }
+}
+
+private val optionPrefixRegex = Regex("""(?i)^opcja\s*\d+\s*[:.\-–]?\s*""")
+
+/** Buduje czysty opis wpisu z propozycji AI (bez etykiety karty „Opcja 1:”). */
+internal fun suggestionDescription(title: String, ingredientsText: String): String {
+    val cleanTitle = title.trim()
+        .replace(optionPrefixRegex, "")
+        .trim()
+        .ifEmpty { title.trim().ifEmpty { "Propozycja posiłku" } }
+    val cleanIng = ingredientsText.trim()
+    return if (cleanIng.isNotEmpty()) "$cleanTitle ($cleanIng)" else cleanTitle
+}
+
+/**
+ * Tworzy wpis dziennika z pokazanej propozycji 1 posiłku AI:
+ * - zachowuje dokładnie liczby kcal/B/T/W z karty jako szacunek AI,
+ * - oznacza wszystkie 15 mikroelementów jako „brak danych” (zero nie udaje wartości),
+ * - przypisuje typ posiłku (z nazwy opcji albo pory dnia).
+ */
+internal fun suggestionLogEntry(
+    dayKey: String,
+    opt: com.bioos.domain.nutrition.SuggestedMealOption,
+    approx: com.bioos.domain.nutrition.ApproxMealMacros,
+    timestampMs: Long = System.currentTimeMillis(),
+    mealTypeId: String = com.bioos.domain.dishes.MealType.defaultFor(tags = listOf(opt.title)).id
+): NutritionLogEntity {
+    val allLegacy = com.bioos.domain.micro.Micro.entries.filter { it.legacy }.toSet()
+    return com.bioos.core.ai.AiMicroFields.flag(
+        NutritionLogEntity(
+            dayKey = dayKey,
+            timestampMs = timestampMs,
+            mealDescription = suggestionDescription(opt.title, opt.ingredientsText),
+            calories = approx.kcal,
+            proteinG = approx.proteinG,
+            fatG = approx.fatG,
+            carbsG = approx.carbsG,
+            needsAiSync = false,
+            estimateSource = com.bioos.domain.nutrition.EstimateSource.AI,
+            estimateConfirmed = false,
+            mealType = mealTypeId
+        ),
+        allLegacy
+    )
 }
