@@ -1,0 +1,236 @@
+package com.bioos.domain
+
+import com.bioos.domain.kitchen.AiEstimateOutcome
+import com.bioos.domain.kitchen.FoodExclusion
+import com.bioos.domain.kitchen.OnlineLookup
+import com.bioos.domain.kitchen.ProductCatalog
+import com.bioos.domain.kitchen.SharedResolution
+import com.bioos.domain.nutrition.DietaVoiceMatcher
+import com.bioos.domain.products.Nutrients100
+import com.bioos.domain.products.ProductData
+import com.bioos.domain.products.ProductSource
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class Phase16DietaVoiceLocalMatchTest {
+
+    private class TrackingCatalog(
+        private val local: List<ProductData> = emptyList(),
+        private val community: List<ProductData> = emptyList(),
+        private val reference: List<ProductData> = emptyList(),
+        private val shared: Map<String, SharedResolution> = emptyMap()
+    ) : ProductCatalog {
+        var onlineCalls = 0
+        var aiEstimateCalls = 0
+
+        override suspend fun all(): List<ProductData> = local
+        override suspend fun setPieceWeight(id: Long, grams: Double): Result<ProductData> =
+            Result.failure(UnsupportedOperationException())
+
+        override suspend fun searchCommunity(query: String): List<ProductData> = community
+
+        override suspend fun searchReference(query: String, limit: Int): List<ProductData> = reference.take(limit)
+
+        override suspend fun resolveShared(phrase: String): SharedResolution =
+            shared[phrase.lowercase()] ?: SharedResolution.Unknown
+
+        override suspend fun searchOnline(query: String): OnlineLookup {
+            onlineCalls++
+            return OnlineLookup.Off
+        }
+
+        override suspend fun estimateAi(name: String): AiEstimateOutcome {
+            aiEstimateCalls++
+            return AiEstimateOutcome.Off
+        }
+    }
+
+    private fun serekPiatnica(id: Long, source: String = ProductSource.OFF) = ProductData(
+        id = id,
+        name = "Serek wiejski",
+        brand = "Piątnica",
+        barcode = "5900512320102",
+        nutrients = Nutrients100(kcal = 97.0, proteinG = 11.0, fatG = 5.0, carbsG = 2.0),
+        source = source,
+        confirmed = id != 0L
+    )
+
+    private fun serekGeneric(id: Long = 1L) = ProductData(
+        id = id,
+        name = "Serek wiejski",
+        brand = null,
+        nutrients = Nutrients100(kcal = 98.0, proteinG = 11.0, fatG = 5.0, carbsG = 2.5),
+        source = ProductSource.OWN,
+        confirmed = true
+    )
+
+    private fun eggProduct(id: Long = 2L) = ProductData(
+        id = id,
+        name = "Egg, whole, raw, fresh",
+        brand = null,
+        aliases = listOf("jajko", "jajka"),
+        nutrients = Nutrients100(kcal = 143.0, proteinG = 12.6, fatG = 9.5, carbsG = 0.7),
+        source = ProductSource.USDA,
+        confirmed = true,
+        pieceWeightG = 55.0,
+        polishLabel = "Jajko kurze"
+    )
+
+    private fun coronaExtraOff() = ProductData(
+        id = 0L,
+        name = "Corona Extra",
+        brand = "Corona",
+        barcode = "7501064191459",
+        nutrients = Nutrients100(kcal = 42.0, proteinG = 0.3, fatG = 0.0, carbsG = 3.9),
+        source = ProductSource.OFF,
+        confirmed = false,
+        categories = listOf("en:beers", "en:pale-lagers")
+    )
+
+    @Test fun `serek wiejski piatnica dopasowuje sie z lokalnej bazy Room bez internetu i AI`() = runBlocking {
+        val roomPiatnica = serekPiatnica(id = 10L, source = ProductSource.OFF)
+        val catalog = TrackingCatalog(local = listOf(roomPiatnica))
+
+        val parsed = DietaVoiceMatcher.parseVoiceItems("serek wiejski piątnica")
+        assertEquals(1, parsed.size)
+
+        val matched = DietaVoiceMatcher.matchAll(parsed, catalog)
+        assertEquals(1, matched.size)
+        assertEquals(roomPiatnica, matched.first().product)
+        assertTrue(matched.first().localCandidates.isEmpty())
+        assertEquals(0, catalog.onlineCalls)
+        assertEquals(0, catalog.aiEstimateCalls)
+    }
+
+    @Test fun `200 g serka wiejskiego piatnica wybiera markowa Piatnice z lokalnej bazy OFF zamiast generycznego z Room`() = runBlocking {
+        val generic = serekGeneric(id = 1L)
+        val offPiatnica = serekPiatnica(id = 0L, source = ProductSource.OFF)
+        val catalog = TrackingCatalog(local = listOf(generic), community = listOf(offPiatnica))
+
+        val parsed = DietaVoiceMatcher.parseVoiceItems("200 g serka wiejskiego piątnica")
+        assertEquals(1, parsed.size)
+
+        val matched = DietaVoiceMatcher.matchAll(parsed, catalog)
+        assertEquals(1, matched.size)
+        assertEquals(offPiatnica, matched.first().product)
+        assertEquals("200", matched.first().gramsText)
+        assertEquals("polska baza OFF", DietaVoiceMatcher.sourceLabel(offPiatnica))
+        assertEquals(0, catalog.onlineCalls)
+        assertEquals(0, catalog.aiEstimateCalls)
+    }
+
+    @Test fun `wieloskladnikowe dyktowanie dzieli pozycje i przelicza gramy oraz sztuki z bazy`() = runBlocking {
+        val offPiatnica = serekPiatnica(id = 0L, source = ProductSource.OFF)
+        val egg = eggProduct(id = 2L)
+        val catalog = TrackingCatalog(local = listOf(egg), community = listOf(offPiatnica))
+
+        val parsed = DietaVoiceMatcher.parseVoiceItems("dodaj 200 g serka wiejskiego piątnica i 2 jajka")
+        assertEquals(2, parsed.size)
+
+        val matched = DietaVoiceMatcher.matchAll(parsed, catalog)
+        assertEquals(2, matched.size)
+
+        assertEquals(offPiatnica, matched[0].product)
+        assertEquals("200", matched[0].gramsText)
+
+        assertEquals(egg, matched[1].product)
+        assertEquals("110", matched[1].gramsText) // 2 × 55 g z pieceWeightG
+
+        assertEquals(0, catalog.onlineCalls)
+        assertEquals(0, catalog.aiEstimateCalls)
+    }
+
+    @Test fun `150 ml corona extra dopasowuje sie z lokalnej bazy OFF i przelicza ml na gramy`() = runBlocking {
+        val corona = coronaExtraOff()
+        val catalog = TrackingCatalog(community = listOf(corona))
+
+        val parsed = DietaVoiceMatcher.parseVoiceItems("wypiłem 150 ml corona extra")
+        assertEquals(1, parsed.size)
+
+        val matched = DietaVoiceMatcher.matchAll(parsed, catalog)
+        assertEquals(1, matched.size)
+        assertEquals(corona, matched.first().product)
+        assertEquals("150", matched.first().gramsText)
+        assertEquals(0, catalog.onlineCalls)
+        assertEquals(0, catalog.aiEstimateCalls)
+    }
+
+    @Test fun `niejednoznaczne lokalne dopasowanie nie zgaduje tylko podaje kandydatow do wyboru`() = runBlocking {
+        val mun = ProductData(
+            id = 20L,
+            name = "Grzyby suszone Mun",
+            nutrients = Nutrients100(kcal = 284.0, proteinG = 9.0, fatG = 0.7, carbsG = 73.0),
+            source = ProductSource.OWN
+        )
+        val shiitake = ProductData(
+            id = 21L,
+            name = "Grzyby suszone Shiitake",
+            nutrients = Nutrients100(kcal = 296.0, proteinG = 9.6, fatG = 1.0, carbsG = 75.0),
+            source = ProductSource.OWN
+        )
+        val catalog = TrackingCatalog(local = listOf(mun, shiitake))
+
+        val parsed = DietaVoiceMatcher.parseVoiceItems("grzyby suszone")
+        val matched = DietaVoiceMatcher.matchAll(parsed, catalog)
+        assertEquals(1, matched.size)
+        assertNull(matched.first().product)
+        assertEquals(2, matched.first().localCandidates.size)
+        assertTrue(matched.first().localCandidates.containsAll(listOf(mun, shiitake)))
+        assertEquals(0, catalog.onlineCalls)
+        assertEquals(0, catalog.aiEstimateCalls)
+    }
+
+    @Test fun `nieznane danie domowe nie dostaje falszywego dopasowania i nie wola sieci`() = runBlocking {
+        val soup = ProductData(
+            id = 30L,
+            name = "Zupa pomidorowa",
+            nutrients = Nutrients100(kcal = 45.0, proteinG = 1.2, fatG = 1.8, carbsG = 6.0),
+            source = ProductSource.OWN
+        )
+        val catalog = TrackingCatalog(local = listOf(soup))
+
+        val parsed = DietaVoiceMatcher.parseVoiceItems("zupa babci krysi 300 g")
+        val matched = DietaVoiceMatcher.matchAll(parsed, catalog)
+        assertEquals(1, matched.size)
+        assertNull(matched.first().product)
+        assertTrue(matched.first().localCandidates.isEmpty())
+        assertEquals("300", matched.first().gramsText)
+        assertEquals(0, catalog.onlineCalls)
+        assertEquals(0, catalog.aiEstimateCalls)
+    }
+
+    @Test fun `wykluczenia z profilu blokuja automatyczne dopasowanie lokalne`() = runBlocking {
+        val roomPiatnica = serekPiatnica(id = 10L, source = ProductSource.OFF)
+        val catalog = TrackingCatalog(local = listOf(roomPiatnica))
+
+        val parsed = DietaVoiceMatcher.parseVoiceItems("serek wiejski piątnica")
+        val matched = DietaVoiceMatcher.matchAll(
+            parsed,
+            catalog,
+            exclusions = listOf(FoodExclusion("alergia", "serek"))
+        )
+        assertEquals(1, matched.size)
+        assertNull(matched.first().product)
+        assertTrue(matched.first().localCandidates.isEmpty())
+        assertEquals(0, catalog.onlineCalls)
+        assertEquals(0, catalog.aiEstimateCalls)
+    }
+
+    @Test fun `dopasowanie z lokalnej bazy referencyjnej gdy brak w Room i OFF`() = runBlocking {
+        val refEgg = eggProduct(id = 0L)
+        val catalog = TrackingCatalog(reference = listOf(refEgg))
+
+        val parsed = DietaVoiceMatcher.parseVoiceItems("3 jajka")
+        val matched = DietaVoiceMatcher.matchAll(parsed, catalog)
+        assertEquals(1, matched.size)
+        assertNotNull(matched.first().product)
+        assertEquals(refEgg, matched.first().product)
+        assertEquals("165", matched.first().gramsText)
+        assertEquals(0, catalog.onlineCalls)
+        assertEquals(0, catalog.aiEstimateCalls)
+    }
+}

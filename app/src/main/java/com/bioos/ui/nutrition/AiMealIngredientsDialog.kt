@@ -54,7 +54,9 @@ import com.bioos.data.products.ProductPickerController
 import com.bioos.domain.dishes.IngredientRef
 import com.bioos.domain.dishes.IngredientsJson
 import com.bioos.domain.dishes.MealType
+import com.bioos.domain.kitchen.ProfileExclusions
 import com.bioos.domain.nutrition.AiMenuIngredients
+import com.bioos.domain.nutrition.DietaVoiceMatcher
 import com.bioos.domain.nutrition.EditableMenuIngredient
 import com.bioos.domain.nutrition.EstimateSource
 import com.bioos.ui.newui.BioBottomActionBar
@@ -67,7 +69,9 @@ import com.bioos.ui.newui.BioSectionLabel
 import com.bioos.ui.newui.BioTokens
 import com.bioos.ui.newui.BioTone
 import com.bioos.ui.products.ProductPickerBar
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Edytor składników posiłku z AI (z jadłospisu na cały dzień, z 1 propozycji posiłku albo z istniejącego wpisu AI w dzienniku):
@@ -87,18 +91,36 @@ fun AiMealIngredientsDialog(
     dao: BioDao,
     onDismiss: () -> Unit,
     onSaved: (statusMessage: String, updatedIngredientsSummary: String) -> Unit,
-    newUi: Boolean = false
+    newUi: Boolean = false,
+    autoMatchLocal: Boolean = false
 ) {
     val scope = rememberCoroutineScope()
     val picker = remember { ProductPickerController(app.productCatalog, scope) }
-    var items by remember(initialIngredientsText) {
+    var items by remember(initialIngredientsText, autoMatchLocal) {
         mutableStateOf(
-            AiMenuIngredients.splitIngredients(initialIngredientsText).ifEmpty {
+            (if (autoMatchLocal) DietaVoiceMatcher.parseVoiceItems(initialIngredientsText)
+            else AiMenuIngredients.splitIngredients(initialIngredientsText)).ifEmpty {
                 listOf(EditableMenuIngredient(1, initialIngredientsText.trim(), "100"))
             }
         )
     }
-    var nextId by remember(initialIngredientsText) { mutableIntStateOf((items.maxOfOrNull { it.id } ?: 0) + 1) }
+    var matchingLocal by remember(initialIngredientsText, autoMatchLocal) { mutableStateOf(autoMatchLocal) }
+    LaunchedEffect(initialIngredientsText, autoMatchLocal) {
+        if (!autoMatchLocal) return@LaunchedEffect
+        matchingLocal = true
+        val initialSnapshot = items
+        val exclusions = ProfileExclusions.of(
+            (app.profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile
+        )
+        val matched = runCatching {
+            withContext(Dispatchers.Default) {
+                DietaVoiceMatcher.matchAll(initialSnapshot, app.productCatalog, exclusions)
+            }
+        }.getOrDefault(initialSnapshot)
+        items = matched
+        matchingLocal = false
+    }
+    var nextId by remember(initialIngredientsText, autoMatchLocal) { mutableIntStateOf((items.maxOfOrNull { it.id } ?: 0) + 1) }
     var selectedMealType by rememberSaveable(initialMealTypeId) { mutableStateOf(initialMealTypeId) }
     var pickingForId by remember { mutableStateOf<Int?>(null) }
     var addingNewFromDb by remember { mutableStateOf(false) }
@@ -132,8 +154,8 @@ fun AiMealIngredientsDialog(
                             if (targetId != null) {
                                 items = items.map { row ->
                                     if (row.id == targetId) {
-                                        val hintG = row.gramsText.ifBlank { AiMenuIngredients.extractGramsHint(row.rawText) }
-                                        row.copy(product = product, gramsText = hintG)
+                                        val hintG = DietaVoiceMatcher.resolveGramsText(row.rawText, row.gramsText, product)
+                                        row.copy(product = product, gramsText = hintG, localCandidates = emptyList())
                                     } else row
                                 }
                             } else if (addingNewFromDb) {
@@ -155,7 +177,7 @@ fun AiMealIngredientsDialog(
                 val invalidDbItems = dbItems.filter { it.parsedGrams == null }
                 val textItems = items.filter { it.product == null && it.rawText.isNotBlank() }
                 val dbTotals = remember(items) { AiMenuIngredients.sumExactDbItems(items) }
-                val canSave = !saving && (dbItems.isNotEmpty() || textItems.isNotEmpty()) && invalidDbItems.isEmpty()
+                val canSave = !saving && !matchingLocal && (dbItems.isNotEmpty() || textItems.isNotEmpty()) && invalidDbItems.isEmpty()
 
                 Column(Modifier.fillMaxSize().imePadding().testTag("ai_meal_ingredients_dialog")) {
                     Row(
@@ -179,6 +201,18 @@ fun AiMealIngredientsDialog(
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        if (matchingLocal) {
+                            item {
+                                BioCard {
+                                    Text(
+                                        "Sprawdzam lokalną bazę produktów i OFF…",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = BioTokens.TextSecondary
+                                    )
+                                }
+                            }
+                        }
+
                         item {
                             BioCard {
                                 BioSectionLabel("Posiłek w dzienniku")
@@ -206,7 +240,7 @@ fun AiMealIngredientsDialog(
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Column(Modifier.weight(1f)) {
-                                            BioSectionLabel("Z bazy produktów", tone = BioTone.OK)
+                                            BioSectionLabel("Z bazy · ${DietaVoiceMatcher.sourceLabel(product)}", tone = BioTone.OK)
                                             Text(product.displayName, style = MaterialTheme.typography.titleMedium, color = BioTokens.Text)
                                             if (row.rawText.isNotBlank() && row.rawText != product.displayName) {
                                                 Text("Zamiast: ${row.rawText}", style = MaterialTheme.typography.labelSmall, color = BioTokens.TextSecondary)
@@ -284,7 +318,7 @@ fun AiMealIngredientsDialog(
                                     OutlinedTextField(
                                         value = row.rawText,
                                         onValueChange = { v ->
-                                            items = items.map { if (it.id == row.id) it.copy(rawText = v) else it }
+                                            items = items.map { if (it.id == row.id) it.copy(rawText = v, localCandidates = emptyList()) else it }
                                             error = null
                                         },
                                         label = { Text("Składnik i ilość") },
@@ -292,6 +326,35 @@ fun AiMealIngredientsDialog(
                                         maxLines = 3,
                                         modifier = Modifier.fillMaxWidth()
                                     )
+                                    if (row.localCandidates.isNotEmpty()) {
+                                        Spacer(Modifier.height(8.dp))
+                                        Text(
+                                            "Dopasowania z lokalnej bazy:",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = BioTokens.TextSecondary
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        BioChipRow {
+                                            row.localCandidates.forEach { cand ->
+                                                BioChip(
+                                                    text = cand.displayName,
+                                                    onClick = {
+                                                        val resolvedG = DietaVoiceMatcher.resolveGramsText(row.rawText, row.gramsText, cand)
+                                                        items = items.map {
+                                                            if (it.id == row.id) it.copy(
+                                                                product = cand,
+                                                                gramsText = resolvedG,
+                                                                localCandidates = emptyList()
+                                                            ) else it
+                                                        }
+                                                        error = null
+                                                    },
+                                                    tone = BioTone.NEUTRAL,
+                                                    enabled = !saving && !matchingLocal
+                                                )
+                                            }
+                                        }
+                                    }
                                     Spacer(Modifier.height(6.dp))
                                     BioButton(
                                         "Podmień na produkt z bazy",
@@ -364,6 +427,7 @@ fun AiMealIngredientsDialog(
                         error?.let { Text("! $it", style = MaterialTheme.typography.bodySmall, color = BioTokens.Warn) }
                         val buttonText = when {
                             saving -> "Zapisywanie…"
+                            matchingLocal -> "Sprawdzam lokalną bazę…"
                             replacingLogId != null -> "Zapisz zmiany w dzienniku"
                             textItems.isEmpty() -> "Dodaj z bazy do dziennika (${dbTotals.kcal} kcal)"
                             else -> "Przelicz i Zjedzone"
