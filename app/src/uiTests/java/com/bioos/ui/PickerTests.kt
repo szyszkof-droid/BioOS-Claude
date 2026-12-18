@@ -21,6 +21,9 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.performScrollTo
@@ -146,6 +149,9 @@ class PickerTests {
         }
         rule.runOnIdle { c.open("Szukaj produktu") }
         rule.onNodeWithText("Wybrano (5)").assertIsDisplayed()
+        // Etap 17: chipy wybranych są domyślnie zwinięte (więcej miejsca na wyniki); rozwija je stuknięcie w „Wybrano (N)”.
+        rule.onAllNodesWithText("Chleb wiejski (Mister) ×").assertCountEquals(0)
+        rule.onNodeWithTag("picker_selected_toggle").performClick()
         rule.onNodeWithText("Chleb wiejski (Mister) ×").performScrollTo().performClick()
         rule.waitForIdle()
         assertEquals(4, selected.value.size)
