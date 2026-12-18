@@ -23,7 +23,8 @@ import com.bioos.domain.products.ProductSource
 /**
  * Lokalne, wyłącznie offline dopasowanie składników podyktowanych głosem w module Dieta oraz w wyszukiwarce produktów:
  * szuka w bazie użytkownika (Room) → wspólnym rozstrzygaczu słownikowym (`strictMatcher` + „Moje domyślne”)
- * → polskiej bazie społeczności OFF (SQLite) → bazie referencyjnej (USDA/Matvaretabellen/CIQUAL).
+ * → bazie referencyjnej (USDA/Matvaretabellen/CIQUAL) → polskiej bazie społeczności OFF (SQLite),
+ * z pierwszeństwem OFF PL dla produktów z podaną marką.
  * NIGDY nie wywołuje internetu ani AI (`searchOnline` / `estimateAi`).
  */
 object DietaVoiceMatcher {
@@ -47,7 +48,7 @@ object DietaVoiceMatcher {
         """(?:kilogram\p{L}*|gram\p{L}*|mililitr\p{L}*|litr\p{L}*|[łl]y[żz]ecz\p{L}*|[łl]y[żz](?:k\p{L}*|ek)|szklank\p{L}*|sztuk\p{L}*|szt|krom\p{L}*|plastr\p{L}*|plaster\p{L}*|kg|dag|ml|g|l)"""
     private const val inlineSingular = """(?:[łl]y[żz]eczk[ęeaą]|[łl]y[żz]k[ęeaą]|szklank[ęeaą]|kromk[ęeaą]|plaster(?:ek)?)"""
     private const val inlineAmount =
-        """(?:$inlineNum\s*$inlineUnit(?![\p{L}\d])|$inlineSingular(?![\p{L}\d])|$inlineNum(?![\p{L}\d%.,/]))"""
+        """(?:$inlineNum\s*$inlineUnit(?![\p{L}\d])|$inlineSingular(?![\p{L}\d])|$inlineNum(?![\p{L}\d%.,/])(?!\s*$inlineUnit(?![\p{L}\d])))"""
     private val inlineAmountSplit = Regex(
         """(?i)\s+(?=$inlineAmount\s+(?!procent(?![\p{L}\d])|%|raz(?![\p{L}\d])|razy(?![\p{L}\d]))\p{L})"""
     )
@@ -163,6 +164,8 @@ object DietaVoiceMatcher {
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .flatMap { splitConjunctions(it) }
+            .map { it.replaceFirst(leadingVoiceVerb, "").trim() }
+            .filter { it.isNotEmpty() }
             .flatMap { splitInlineQuantities(it) }
             .map { it.replaceFirst(leadingVoiceVerb, "").trim() }
             .filter { it.isNotEmpty() }
@@ -387,8 +390,36 @@ object DietaVoiceMatcher {
         // Jeśli słownik wskazał czyste warianty produktu (np. „mleka” → 3,2% / 2% / 0,5%), zwracamy je jako kandydatów bez mieszania z OFF
         if (sharedOptions.isNotEmpty()) return MatchOutcome.Candidates(dedupe(sharedOptions))
 
-        // 3. Lokalna polska baza społeczności OFF (SQLite offline) — dla produktów markowych i spoza słownika;
-        // remis w OFF NIE blokuje bazy referencyjnej (Krok 4).
+        // 3. Lokalna baza referencyjna (USDA / Matvaretabellen / CIQUAL) — dla niebrandowanych produktów świeżych spoza słownika;
+        // jeśli zapytanie podaje markę (np. „serek wiejski piątnica”), `pickBrandedCommunityOverride` oddaje pierwszeństwo OFF PL.
+        val reference = runCatching { catalog.searchReference(query, limit = 8) }
+            .getOrDefault(emptyList())
+            .filter { it.source != ProductSource.AI_ESTIMATE && ExclusionFilter.matchProduct(it, exclusions) == null }
+        val strongReference = reference.filter { isStrongLocalMatch(query, it) }
+        if (strongReference.isNotEmpty()) {
+            val ordered = runCatching { catalog.orderByUsage(strongReference, query) }.getOrDefault(strongReference)
+            when (val pick = AutoPick.best(query, ordered)) {
+                is Pick.One -> {
+                    pickBrandedCommunityOverride(listOf(pick.product))?.let { return it }
+                    return MatchOutcome.Matched(pick.product)
+                }
+                is Pick.Ambiguous -> {
+                    pickBrandedCommunityOverride(pick.candidates)?.let { return it }
+                    referenceAmbiguous += pick.candidates
+                }
+                Pick.None -> {
+                    if (ordered.size == 1) {
+                        pickBrandedCommunityOverride(ordered)?.let { return it }
+                        return MatchOutcome.Matched(ordered.first())
+                    }
+                    pickBrandedCommunityOverride(ordered)?.let { return it }
+                    referenceAmbiguous += ordered
+                }
+            }
+        }
+        if (referenceAmbiguous.isNotEmpty()) return MatchOutcome.Candidates(dedupe(referenceAmbiguous))
+
+        // 4. Lokalna polska baza społeczności OFF (SQLite offline) — dla produktów markowych i polskich produktów paczkowanych
         val community = loadCommunity()
         val strongCommunity = community.filter { isStrongLocalMatch(query, it) }
         if (strongCommunity.isNotEmpty()) {
@@ -399,23 +430,6 @@ object DietaVoiceMatcher {
                 Pick.None -> {
                     if (ordered.size == 1) return MatchOutcome.Matched(ordered.first())
                     communityAmbiguous += ordered
-                }
-            }
-        }
-
-        // 4. Lokalna baza referencyjna (USDA / Matvaretabellen / CIQUAL)
-        val reference = runCatching { catalog.searchReference(query, limit = 8) }
-            .getOrDefault(emptyList())
-            .filter { it.source != ProductSource.AI_ESTIMATE && ExclusionFilter.matchProduct(it, exclusions) == null }
-        val strongReference = reference.filter { isStrongLocalMatch(query, it) }
-        if (strongReference.isNotEmpty()) {
-            val ordered = runCatching { catalog.orderByUsage(strongReference, query) }.getOrDefault(strongReference)
-            when (val pick = AutoPick.best(query, ordered)) {
-                is Pick.One -> return MatchOutcome.Matched(pick.product)
-                is Pick.Ambiguous -> referenceAmbiguous += pick.candidates
-                Pick.None -> {
-                    if (ordered.size == 1) return MatchOutcome.Matched(ordered.first())
-                    referenceAmbiguous += ordered
                 }
             }
         }

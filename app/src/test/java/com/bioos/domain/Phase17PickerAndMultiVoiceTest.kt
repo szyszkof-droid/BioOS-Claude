@@ -7,7 +7,9 @@ import com.bioos.domain.kitchen.OnlineLookup
 import com.bioos.domain.kitchen.ProductCatalog
 import com.bioos.domain.kitchen.SharedResolution
 import com.bioos.domain.nutrition.DietaVoiceMatcher
+import com.bioos.domain.products.AutoPick
 import com.bioos.domain.products.Nutrients100
+import com.bioos.domain.products.Pick
 import com.bioos.domain.products.ProductData
 import com.bioos.domain.products.ProductSource
 import kotlinx.coroutines.CoroutineScope
@@ -237,17 +239,30 @@ class Phase17PickerAndMultiVoiceTest {
         assertEquals(listOf("banan", "dwa jajka"), DietaVoiceMatcher.splitInlineQuantities("banan dwa jajka"))
         assertEquals(listOf("banan", "2 jajka", "100 ml mleka"), DietaVoiceMatcher.splitInlineQuantities("banan 2 jajka 100 ml mleka"))
         assertEquals(listOf("zupa babci krysi 300 g"), DietaVoiceMatcher.splitInlineQuantities("zupa babci krysi 300 g"))
+        assertEquals(listOf("banan 2 sztuki"), DietaVoiceMatcher.splitInlineQuantities("banan 2 sztuki"))
+        assertEquals(listOf("banan", "2 sztuki jabłka"), DietaVoiceMatcher.splitInlineQuantities("banan 2 sztuki jabłka"))
         assertEquals(listOf("mleko 3,2% łaciate"), DietaVoiceMatcher.splitInlineQuantities("mleko 3,2% łaciate"))
         assertEquals(listOf("mleko 2 procent łaciate"), DietaVoiceMatcher.splitInlineQuantities("mleko 2 procent łaciate"))
         assertEquals(listOf("sok 100% jabłkowy"), DietaVoiceMatcher.splitInlineQuantities("sok 100% jabłkowy"))
+
+        val verbsAfterConj = DietaVoiceMatcher.parseVoiceItems("dodaj banan i weź dwa jajka i wypiłem 100 ml mleka")
+        assertEquals(3, verbsAfterConj.size)
     }
 
     @Test fun `remis w OFF nie blokuje jednoznacznego trafienia z bazy referencyjnej i respektuje twoje domyslne`() = runBlocking {
         val off1 = ProductData(0L, "Banan BIO", brand = "A", nutrients = Nutrients100(89.0, 1.1, 0.3, 23.0), source = ProductSource.OFF, confirmed = false)
         val off2 = ProductData(0L, "Banan suszony", brand = "B", nutrients = Nutrients100(346.0, 3.9, 1.8, 88.0), source = ProductSource.OFF, confirmed = false)
+        assertTrue(AutoPick.best("banan", listOf(off1, off2)) is Pick.Ambiguous)
+
         val catRef = FakeCatalog(community = listOf(off1, off2), reference = listOf(banana))
         val resRef = DietaVoiceMatcher.matchAll(DietaVoiceMatcher.parseVoiceItems("banan"), catRef)
         assertEquals(banana, resRef.single().product)
+
+        val genericSerek = ProductData(0L, "Serek wiejski", nutrients = Nutrients100(98.0, 11.0, 5.0, 2.5), source = ProductSource.USDA)
+        val catBranded = FakeCatalog(community = listOf(piatnica), reference = listOf(genericSerek))
+        val resBranded = DietaVoiceMatcher.matchAll(DietaVoiceMatcher.parseVoiceItems("200 g serka wiejskiego piątnica"), catBranded)
+        assertEquals(piatnica, resBranded.single().product)
+        assertEquals("200", resBranded.single().gramsText)
 
         val milk2 = ProductData(77L, "Mleko 2%", nutrients = Nutrients100(50.0, 3.3, 2.0, 4.8), source = ProductSource.OWN)
         val catMem = FakeCatalog(shared = mapOf("mleka" to SharedResolution.Sure(milk2, note = "twoje domyślne")))

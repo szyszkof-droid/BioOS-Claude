@@ -12,7 +12,7 @@ object VariantRank {
     )
     private val QUALIFIER_PREFIXES = listOf(
         "smak", "klarowan", "trusk", "malin", "wanil", "czekol", "brzoskw", "owoc", "ziol", "wysokobial", "niskotl", "odtluszcz", "obniz", "szczypior",
-        "jablk", "jagod", "gruszk", "ananas", "poziomk", "kawow", "karmel", "miod", "orzech", "sezam", "cebul", "czosn", "pomidor", "papryk", "bananow", "tluszcz", "zawartosc", "proc"
+        "jablk", "jagod", "gruszk", "ananas", "poziomk", "kawow", "karmel", "miod", "orzech", "sezam", "cebul", "czosn", "pomidor", "papryk", "bananow", "tluszcz", "zawartosc", "proc", "suszon", "kandyzowan", "liofilizowan"
     )
     private val NATURAL_PREFIXES = listOf("natural", "klasyczn", "tradycyjn", "zwykl", "oryginaln", "original", "podstawow")
 
