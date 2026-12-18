@@ -389,7 +389,7 @@ fun BioOsMainApp(app: BioOsApp) {
                             },
                             scannerSearch = { onPicked, onClose ->
                                 val sScope = androidx.compose.runtime.rememberCoroutineScope()
-                                val picker = remember { com.bioos.data.products.ProductPickerController(app.productCatalog, sScope) }
+                                val picker = remember { com.bioos.data.products.ProductPickerController(app.productCatalog, sScope) { com.bioos.domain.kitchen.ProfileExclusions.of((app.profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile) } }
                                 var q by rememberSaveable { mutableStateOf("") }
                                 androidx.compose.runtime.LaunchedEffect(Unit) { picker.open("Szukaj produktu", q) }
                                 com.bioos.ui.products.ProductPickerBar(
@@ -400,7 +400,7 @@ fun BioOsMainApp(app: BioOsApp) {
                             },
                             scannerSearchWithQuery = { initialQuery, onPicked, onClose ->
                                 val sScope = androidx.compose.runtime.rememberCoroutineScope()
-                                val picker = remember { com.bioos.data.products.ProductPickerController(app.productCatalog, sScope) }
+                                val picker = remember { com.bioos.data.products.ProductPickerController(app.productCatalog, sScope) { com.bioos.domain.kitchen.ProfileExclusions.of((app.profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile) } }
                                 var q by rememberSaveable(initialQuery) { mutableStateOf(initialQuery) }
                                 androidx.compose.runtime.LaunchedEffect(initialQuery) { picker.open("Szukaj produktu", q) }
                                 com.bioos.ui.products.ProductPickerBar(
@@ -411,7 +411,7 @@ fun BioOsMainApp(app: BioOsApp) {
                             },
                             scannerMultiSearch = { selected, onPickedSingle, onToggleSelect, onProceedBatch, onClose ->
                                 val sScope = androidx.compose.runtime.rememberCoroutineScope()
-                                val picker = remember { com.bioos.data.products.ProductPickerController(app.productCatalog, sScope) }
+                                val picker = remember { com.bioos.data.products.ProductPickerController(app.productCatalog, sScope) { com.bioos.domain.kitchen.ProfileExclusions.of((app.profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile) } }
                                 val draftState by com.bioos.ui.newui.BatchLogDraftStore.state.collectAsState()
                                 var q by rememberSaveable { mutableStateOf(draftState.query) }
                                 androidx.compose.runtime.LaunchedEffect(Unit) { picker.open("Szukaj produktu", q) }

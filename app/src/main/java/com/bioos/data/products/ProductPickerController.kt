@@ -44,6 +44,8 @@ data class PickerState(
     val targetLabel: String = "",
     val query: String = "",
     val hits: List<PickerHit> = emptyList(),
+    /** Ostatnio używane produkty z dziennika/wyborów — pokazywane, dopóki pole wyszukiwania jest puste. */
+    val recentHits: List<PickerHit> = emptyList(),
     /** Surowe angielskie pozycje z baz źródłowych (USDA/Matvaretabellen/CIQUAL), ukryte za przyciskiem „Pokaż pozycje angielskie” gdy są polskie wyniki. */
     val extraEnglishHits: List<PickerHit> = emptyList(),
     val showExtraEnglish: Boolean = false,
@@ -71,9 +73,12 @@ class ProductPickerController(
     private val _state = MutableStateFlow(PickerState())
     val state: StateFlow<PickerState> = _state
     private var searchJob: Job? = null
+    private var recentJob: Job? = null
 
     fun open(targetLabel: String, initialQuery: String = "") {
         _state.value = PickerState(open = true, targetLabel = targetLabel)
+        recentJob?.cancel()
+        recentJob = scope.launch { loadRecent() }
         setQuery(initialQuery)
     }
 
@@ -89,7 +94,29 @@ class ProductPickerController(
     }
 
     /** Zamknięcie (X albo wstecz): wraca zwykły widok, nic się nie zmienia. */
-    fun close() { searchJob?.cancel(); _state.value = PickerState() }
+    fun close() { searchJob?.cancel(); recentJob?.cancel(); _state.value = PickerState() }
+
+    /** Wczytuje ostatnio używane produkty z lokalnego dziennika/wyborów (posortowane od najnowszego, z filtrem wykluczeń). */
+    suspend fun loadRecent(limit: Int = RECENT_LIMIT) {
+        val usage = runCatching { catalog.usageForDictation() }.getOrDefault(emptyMap())
+        if (usage.isEmpty()) {
+            _state.update { if (it.open) it.copy(recentHits = emptyList()) else it }
+            return
+        }
+        val excl = exclusions()
+        val allOk = runCatching { catalog.all() }.getOrDefault(emptyList())
+            .filter { ExclusionFilter.matchProduct(it, excl) == null }
+        val recent = allOk
+            .mapNotNull { p -> usage[p.id]?.let { stat -> p to stat } }
+            .sortedWith(
+                compareByDescending<Pair<ProductData, com.bioos.domain.products.UsageStat>> { it.second.lastMs }
+                    .thenByDescending { it.second.count }
+                    .thenBy { it.first.displayName.lowercase() }
+            )
+            .take(limit)
+            .map { (p, _) -> PickerHit(p, SearchTier.of(p).label) }
+        _state.update { if (it.open) it.copy(recentHits = recent) else it }
+    }
 
     /** Rozwija lub zwija opcjonalną sekcję surowych pozycji angielskich z baz źródłowych. */
     fun toggleExtraEnglish() = _state.update { it.copy(showExtraEnglish = !it.showExtraEnglish) }
@@ -372,6 +399,8 @@ class ProductPickerController(
     }
 
     companion object {
+        const val RECENT_LIMIT = 15
+
         /**
          * Sygnatura deduplikacji niemal identycznych wyników (P3-8):
          * usuwa duplikaty typu „Jogurt naturalny (Zott)” ×2 oraz „Banan” + „Banan, surowy” z tym samym kcal/100 g,
