@@ -318,7 +318,7 @@ fun BioOsMainApp(app: BioOsApp) {
                     val today = modules.first { it.id == nav.current.id }
                     if (newUi && today is com.bioos.modules.today.TodayModule) {
                         today.RenderScreen { date ->
-                            com.bioos.ui.newui.TodayHeader(date, steps, hr, toggleH9, onSettings = { nav.go(com.bioos.ui.nav.AppRoute.SETTINGS) }, onFlushSteps = { app.flushStepCounter() })
+                            com.bioos.ui.newui.TodayHeader(date, steps, hr, toggleH9, onSettings = { nav.go(com.bioos.ui.nav.AppRoute.SETTINGS) }, onFlushSteps = { app.flushStepCounter() }, onCalibrateSteps = { app.calibrateTodaySteps(it) })
                         }
                     } else today.RenderScreen()
                 }

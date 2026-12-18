@@ -80,8 +80,28 @@ fun SessionStatusCard(st: SessionState, windowSec: Int?, sessionElapsedMs: Long,
                 if (reviewPending && pendingN == 0) Text("Wypowiedź czeka na sprawdzenie", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = BioTokens.Warn, modifier = Modifier.testTag("session_review_waiting"))
                 if (pendingN > 0) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(com.bioos.domain.voice.ProcessingText.of(pendingN, st.stage, plural(pendingN)), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = BioTokens.Text, modifier = Modifier.testTag("session_processing"))
-                    st.heard.lastOrNull()?.let { h -> Text("„${h.text}”", fontSize = 12.sp, fontStyle = FontStyle.Italic, color = BioTokens.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)) }
                 }
+            }
+            st.heard.lastOrNull()?.let { h ->
+                Text(
+                    "Usłyszano: „${h.text}” → ${h.note}",
+                    fontSize = 12.sp,
+                    fontStyle = FontStyle.Italic,
+                    color = BioTokens.TextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("session_last_heard")
+                )
+            }
+            if (st.notice == null && st.skipped.isNotEmpty()) {
+                Text(
+                    "Pominięte: ${st.skipped.last()}",
+                    fontSize = 12.sp,
+                    color = BioTokens.Warn,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("session_last_skipped")
+                )
             }
             counters?.let { CounterBar(it, listeningSession = active || st.busy) }
         }

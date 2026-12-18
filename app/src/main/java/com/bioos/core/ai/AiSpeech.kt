@@ -1,6 +1,8 @@
 package com.bioos.core.ai
 
 import com.bioos.core.config.AiProvider
+import com.bioos.core.log.BioLog
+import com.bioos.domain.voice.ClipCheck
 import com.bioos.domain.voice.AudioClip
 import com.bioos.domain.voice.SpeechToText
 import com.bioos.domain.voice.SttFailure
@@ -44,11 +46,16 @@ object SttWire {
             .put("generationConfig", JSONObject().put("temperature", 0.0))
     }
 
-    /** Tekst z odpowiedzi Gemini; brak kandydatów/części = pusty wynik (cisza), nie błąd. */
+    /** Tekst z odpowiedzi Gemini (pomija części myślenia `thought: true`); brak kandydatów/części = pusty wynik (cisza), nie błąd. */
     fun geminiText(body: String): String = runCatching {
         val cand = JSONObject(body).optJSONArray("candidates")?.optJSONObject(0)
         val parts = cand?.optJSONObject("content")?.optJSONArray("parts")
-        buildString { if (parts != null) for (i in 0 until parts.length()) append(parts.optJSONObject(i)?.optString("text").orEmpty()) }
+        buildString {
+            if (parts != null) for (i in 0 until parts.length()) {
+                val p = parts.optJSONObject(i) ?: continue
+                if (!p.optBoolean("thought", false)) append(p.optString("text"))
+            }
+        }
     }.getOrDefault("")
 
     /** Pola formularza Whisper (poza plikiem) — nazwa modelu pochodzi z ustawień użytkownika. */
@@ -90,10 +97,20 @@ class GeminiStt(private val apiKey: () -> String, private val model: () -> Strin
 
     override suspend fun transcribe(clip: AudioClip, vocabulary: List<String>): SttResult = withContext(Dispatchers.IO) {
         val m = model().trim()
-        if (m.isEmpty()) return@withContext SttResult.Failed(SttFailure.CONFIG, "Nie wpisano modelu Gemini do rozpoznawania mowy — uzupełnij w Ustawieniach → Głos.")
-        if (VoiceModels.looksVoice(m)) return@withContext SttResult.Failed(SttFailure.CONFIG, "Model „$m” to model głosowy (Live/Realtime) — do rozpoznawania podaj zwykły model tekstowy z dźwiękiem na wejściu.")
+        if (m.isEmpty()) {
+            BioLog.e("STT/gemini konfiguracja: brak nazwy modelu")
+            return@withContext SttResult.Failed(SttFailure.CONFIG, "Nie wpisano modelu Gemini do rozpoznawania mowy — uzupełnij w Ustawieniach → Głos.")
+        }
+        if (VoiceModels.looksVoice(m)) {
+            BioLog.e("STT/gemini konfiguracja: model Live/Realtime model=$m")
+            return@withContext SttResult.Failed(SttFailure.CONFIG, "Model „$m” to model głosowy (Live/Realtime) — do rozpoznawania podaj zwykły model tekstowy z dźwiękiem na wejściu.")
+        }
         val key = ApiKeyCheck.clean(apiKey())
-        if (key.isEmpty()) return@withContext SttResult.Failed(SttFailure.CONFIG, "Brak klucza Gemini — wpisz go w Ustawieniach AI.")
+        if (key.isEmpty()) {
+            BioLog.e("STT/gemini konfiguracja: brak klucza API model=$m")
+            return@withContext SttResult.Failed(SttFailure.CONFIG, "Brak klucza Gemini — wpisz go w Ustawieniach AI.")
+        }
+        val peak = ClipCheck.peakDbfs(clip).toInt()
         try {
             val req = Request.Builder().url(SttWire.GEMINI_URL.format(m)).addHeader("x-goog-api-key", key)
                 .post(SttWire.geminiBody(clip, vocabulary).toString().toRequestBody("application/json".toMediaType())).build()
@@ -103,9 +120,14 @@ class GeminiStt(private val apiKey: () -> String, private val model: () -> Strin
                 b
             }
             val text = SttWire.geminiText(body).trim()
+            BioLog.i("STT/gemini model=$m dlugosc=${clip.durationMs}ms szczyt=${peak}dBFS wynik=${if (text.isEmpty()) "pusty" else "${text.length} zn."}")
             if (text.isEmpty()) SttResult.Empty else SttResult.Ok(text)
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (e: Exception) { classify(e, AiProvider.GEMINI, m) }
+        catch (e: Exception) {
+            val failed = classify(e, AiProvider.GEMINI, m)
+            BioLog.e("STT/gemini błąd model=$m dlugosc=${clip.durationMs}ms szczyt=${peak}dBFS rodzaj=${failed.kind}: ${failed.message}")
+            failed
+        }
     }
 }
 
@@ -115,9 +137,16 @@ class GroqWhisperStt(private val apiKey: () -> String, private val model: () -> 
 
     override suspend fun transcribe(clip: AudioClip, vocabulary: List<String>): SttResult = withContext(Dispatchers.IO) {
         val m = model().trim()
-        if (m.isEmpty()) return@withContext SttResult.Failed(SttFailure.CONFIG, "Nie wpisano nazwy modelu Whisper w Groq — uzupełnij w Ustawieniach → Głos.")
+        if (m.isEmpty()) {
+            BioLog.e("STT/groq konfiguracja: brak nazwy modelu")
+            return@withContext SttResult.Failed(SttFailure.CONFIG, "Nie wpisano nazwy modelu Whisper w Groq — uzupełnij w Ustawieniach → Głos.")
+        }
         val key = ApiKeyCheck.clean(apiKey())
-        if (key.isEmpty()) return@withContext SttResult.Failed(SttFailure.CONFIG, "Brak klucza Groq — wpisz go w Ustawieniach AI.")
+        if (key.isEmpty()) {
+            BioLog.e("STT/groq konfiguracja: brak klucza API model=$m")
+            return@withContext SttResult.Failed(SttFailure.CONFIG, "Brak klucza Groq — wpisz go w Ustawieniach AI.")
+        }
+        val peak = ClipCheck.peakDbfs(clip).toInt()
         try {
             val mb = MultipartBody.Builder().setType(MultipartBody.FORM)
             SttWire.whisperFields(m, vocabulary).forEach { (k, v) -> mb.addFormDataPart(k, v) }
@@ -129,9 +158,18 @@ class GroqWhisperStt(private val apiKey: () -> String, private val model: () -> 
                 b
             }
             val text = SttWire.whisperText(body).trim()
+            BioLog.i("STT/groq model=$m dlugosc=${clip.durationMs}ms szczyt=${peak}dBFS wynik=${if (text.isEmpty()) "pusty" else "${text.length} zn."}")
             if (text.isEmpty()) SttResult.Empty else SttResult.Ok(text)
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (e: IOException) { classify(e, AiProvider.GROQ, m) }
-        catch (e: Exception) { classify(e, AiProvider.GROQ, m) }
+        catch (e: IOException) {
+            val failed = classify(e, AiProvider.GROQ, m)
+            BioLog.e("STT/groq błąd model=$m dlugosc=${clip.durationMs}ms szczyt=${peak}dBFS rodzaj=${failed.kind}: ${failed.message}")
+            failed
+        }
+        catch (e: Exception) {
+            val failed = classify(e, AiProvider.GROQ, m)
+            BioLog.e("STT/groq błąd model=$m dlugosc=${clip.durationMs}ms szczyt=${peak}dBFS rodzaj=${failed.kind}: ${failed.message}")
+            failed
+        }
     }
 }

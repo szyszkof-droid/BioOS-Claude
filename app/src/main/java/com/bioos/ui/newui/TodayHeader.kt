@@ -10,7 +10,9 @@ import androidx.compose.material.icons.outlined.BluetoothDisabled
 import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -19,6 +21,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -32,6 +35,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.bioos.core.bus.HeartRateSnapshot
 import com.bioos.core.bus.SensorStatus
@@ -62,31 +66,74 @@ fun TodayHeader(
     onToggleH9: () -> Unit,
     onSettings: () -> Unit,
     modifier: Modifier = Modifier,
-    onFlushSteps: (() -> Unit)? = null
+    onFlushSteps: (() -> Unit)? = null,
+    onCalibrateSteps: ((Int) -> Unit)? = null
 ) {
     var showStepsInfo by rememberSaveable { mutableStateOf(false) }
     val count = if (steps.hasReading) groupDigits(steps.stepsToday) else "—"
     if (showStepsInfo) {
+        var calibInput by remember(showStepsInfo, steps.stepsToday) {
+            mutableStateOf(if (steps.hasReading) steps.stepsToday.toString() else "")
+        }
+        var calibError by remember(showStepsInfo) { mutableStateOf<String?>(null) }
         AlertDialog(
             onDismissRequest = { showStepsInfo = false },
             containerColor = BioTokens.Surface,
             title = { Text("Kroki dziś: $count", color = BioTokens.Text) },
             text = {
-                Text(
-                    steps.note ?: if (steps.hasReading) {
-                        "Odczyt ze sprzętowego licznika kroków telefonu. Czujnik aktualizuje licznik przy kolejnych krokach."
-                    } else {
-                        "Oczekiwanie na pierwszy odczyt ze sprzętowego licznika kroków telefonu."
-                    },
-                    color = BioTokens.TextSecondary
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        steps.note ?: if (steps.hasReading) {
+                            "Odczyt ze sprzętowego licznika kroków telefonu. Czujnik aktualizuje licznik przy kolejnych krokach."
+                        } else {
+                            "Oczekiwanie na pierwszy odczyt ze sprzętowego licznika kroków telefonu."
+                        },
+                        color = BioTokens.TextSecondary
+                    )
+                    if (onCalibrateSteps != null) {
+                        OutlinedTextField(
+                            value = calibInput,
+                            onValueChange = { raw ->
+                                calibInput = raw.filter { it.isDigit() }.take(6)
+                                calibError = null
+                            },
+                            label = { Text("Ręczna korekta (np. z aplikacji zdrowia)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        calibError?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = BioTokens.Danger)
+                        }
+                        Text(
+                            "Kolejne kroki będą doliczane dokładnie od wpisanej wartości.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = BioTokens.TextSecondary
+                        )
+                    }
+                }
             },
             confirmButton = {
-                TextButton(onClick = { showStepsInfo = false }) { Text("OK", color = BioTokens.Accent) }
+                if (onCalibrateSteps != null) {
+                    TextButton(onClick = {
+                        val parsed = calibInput.toIntOrNull()
+                        if (parsed == null || parsed !in 0..com.bioos.domain.steps.StepsTracker.MAX_CALIBRATION_STEPS) {
+                            calibError = "Wpisz liczbę kroków (0–200 000)."
+                        } else {
+                            if (!steps.hasReading || parsed != steps.stepsToday) onCalibrateSteps(parsed)
+                            showStepsInfo = false
+                        }
+                    }) { Text("Zapisz", color = BioTokens.Accent) }
+                } else {
+                    TextButton(onClick = { showStepsInfo = false }) { Text("OK", color = BioTokens.Accent) }
+                }
             },
-            dismissButton = onFlushSteps?.let { flush ->
-                {
-                    TextButton(onClick = { flush(); showStepsInfo = false }) { Text("Odśwież") }
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (onFlushSteps != null) {
+                        TextButton(onClick = { onFlushSteps(); showStepsInfo = false }) { Text("Odśwież") }
+                    }
+                    TextButton(onClick = { showStepsInfo = false }) { Text("Zamknij") }
                 }
             }
         )

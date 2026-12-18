@@ -78,6 +78,17 @@ class CookingController(private val recipe: RecipeSnapshot, private val clock: (
         return RecipeScaling.scale(recipe, p)?.ingredients ?: recipe.ingredients
     }
 
+    /** Krótki tekst listy składników do przeczytania przez lektora (TTS). */
+    fun ingredientsSpeech(): String {
+        val list = ingredients()
+        if (list.isEmpty()) return "Ten przepis nie ma zapisanych składników."
+        val header = portions?.let { p -> "Składniki dla $p porcji: " } ?: "Składniki: "
+        return header + list.joinToString(", ") { i ->
+            val g = com.bioos.domain.format.PolishNumbers.trimmed(i.grams)
+            "${i.name} $g gramów"
+        } + "."
+    }
+
     /** Podpowiedź minutnika dla bieżącego kroku (null = krok nie podaje czasu). */
     fun timerHint(): Double? = currentStep?.let { TimerHints.minutesIn(it) }
 

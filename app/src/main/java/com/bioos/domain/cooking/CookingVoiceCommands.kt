@@ -1,0 +1,104 @@
+package com.bioos.domain.cooking
+
+/**
+ * Rozpoznane polecenie głosowe w trybie „Gotuj” (czysta funkcja — bez Androida, w pełni testowalna).
+ */
+sealed interface CookingVoiceAction {
+    data object Next : CookingVoiceAction
+    data object Previous : CookingVoiceAction
+    data object Repeat : CookingVoiceAction
+    data object ShowIngredients : CookingVoiceAction
+    data object BackToStep : CookingVoiceAction
+    data class GoToStep(val step: Int) : CookingVoiceAction
+    data class StartTimer(val minutes: Double) : CookingVoiceAction
+    data object CancelTimer : CookingVoiceAction
+    data object Close : CookingVoiceAction
+}
+
+/**
+ * Parser polskich komend głosowych dla trybu gotowania:
+ *  - „dalej”, „następny krok”, „kolejny”, „zacznij” → [CookingVoiceAction.Next]
+ *  - „wstecz”, „poprzedni krok”, „cofnij” → [CookingVoiceAction.Previous]
+ *  - „powtórz”, „jeszcze raz”, „przeczytaj” → [CookingVoiceAction.Repeat]
+ *  - „składniki”, „pokaż składniki”, „lista składników” → [CookingVoiceAction.ShowIngredients]
+ *  - „wróć”, „wróć do kroku”, „ukryj składniki”, „kontynuuj” → [CookingVoiceAction.BackToStep]
+ *  - „krok 3”, „krok trzeci” → [CookingVoiceAction.GoToStep]
+ *  - „minutnik 10 minut”, „ustaw minutnik na pięć minut”, „timer 30 sekund” → [CookingVoiceAction.StartTimer]
+ *  - „wyłącz minutnik”, „anuluj minutnik” → [CookingVoiceAction.CancelTimer]
+ *  - „zakończ gotowanie”, „zamknij przepis” → [CookingVoiceAction.Close]
+ */
+object CookingVoiceCommands {
+    private const val L = """(?<![\p{L}])"""
+    private const val R = """(?![\p{L}])"""
+
+    private val CANCEL_TIMER = Regex("""(?i)$L(wyłącz|wylacz|anuluj|zatrzymaj|usuń|usun|stop)\s+(minutnik\w*|timer\w*|czasomierz\w*)$R|(?i)$L(minutnik\w*|timer\w*)\s+(stop|wyłącz|wylacz|anuluj)$R""")
+    private val TIMER_HINT = Regex("""(?i)$L(minutnik\w*|timer\w*|czasomierz\w*|odlicz\w*|ustaw\s+czas)$R""")
+    private val GO_TO_DIGIT = Regex("""(?i)$L(?:przejdź\s+do\s+kroku|przejdz\s+do\s+kroku|krok(?:u)?|punkt(?:u)?)\s+(\d{1,2})$R""")
+    private val GO_TO_WORD = Regex("""(?i)$L(?:przejdź\s+do\s+kroku|przejdz\s+do\s+kroku|krok(?:u)?)\s+([\p{L}]+)$R""")
+    private val CLOSE = Regex("""(?i)$L(zakończ|zakoncz|zamknij|koniec)\s+(gotowani\w*|przepis\w*|tryb\w*)$R""")
+    private val SHOW_INGREDIENTS = Regex("""(?i)$L(składnik\w*|skladnik\w*|lista\s+składnik\w*|lista\s+skladnik\w*)$R""")
+    private val BACK_TO_STEP = Regex("""(?i)$L(wróć|wroc|powrót|powrot|kontynuuj|ukryj\s+składnik\w*|ukryj\s+skladnik\w*|wracaj|do\s+kroku)$R""")
+    private val NEXT = Regex("""(?i)$L(dalej|następn\w*|nastepn\w*|kolejn\w*|zacznij\w*|start|rozpocznij\w*)$R""")
+    private val PREV = Regex("""(?i)$L(wstecz|poprzedn\w*|cofnij|wcześniejsz\w*|wczesniejsz\w*)$R""")
+    private val REPEAT = Regex("""(?i)$L(powtórz|powtorz|jeszcze\s+raz|przeczytaj|czytaj|od\s+nowa)$R""")
+    private val TIMER_BARE_NUM = Regex("""(?i)$L(minutnik\w*|timer\w*|czasomierz\w*|odlicz\w*)\s+(?:na\s+)?(\d{1,3})$R""")
+
+    private val STEP_WORDS: Map<String, Int> = mapOf(
+        "jeden" to 1, "pierwszy" to 1, "pierwszego" to 1,
+        "dwa" to 2, "drugi" to 2, "drugiego" to 2,
+        "trzy" to 3, "trzeci" to 3, "trzeciego" to 3,
+        "cztery" to 4, "czwarty" to 4, "czwartego" to 4,
+        "pięć" to 5, "piec" to 5, "piąty" to 5, "piaty" to 5, "piątego" to 5,
+        "sześć" to 6, "szesc" to 6, "szósty" to 6, "szosty" to 6, "szóstego" to 6,
+        "siedem" to 7, "siódmy" to 7, "siodmy" to 7, "siódmego" to 7,
+        "osiem" to 8, "ósmy" to 8, "osmy" to 8, "ósmego" to 8,
+        "dziewięć" to 9, "dziewiec" to 9, "dziewiąty" to 9, "dziewiaty" to 9, "dziewiątego" to 9,
+        "dziesięć" to 10, "dziesiec" to 10, "dziesiąty" to 10, "dziesiaty" to 10, "dziesiątego" to 10,
+        "jedenaście" to 11, "jedenascie" to 11, "jedenasty" to 11,
+        "dwanaście" to 12, "dwanascie" to 12, "dwunasty" to 12
+    )
+
+    private val NUMBER_WORDS: List<Pair<Regex, Double>> = listOf(
+        Regex("""(?i)$L(minutę|minute|jedną\s+minut\w*|jedna\s+minut\w*)$R""") to 1.0,
+        Regex("""(?i)$L(dwie|dwa)\s+minut\w*$R""") to 2.0,
+        Regex("""(?i)$L(trzy)\s+minut\w*$R""") to 3.0,
+        Regex("""(?i)$L(cztery)\s+minut\w*$R""") to 4.0,
+        Regex("""(?i)$L(pięć|piec)\s+minut\w*$R""") to 5.0,
+        Regex("""(?i)$L(sześć|szesc)\s+minut\w*$R""") to 6.0,
+        Regex("""(?i)$L(siedem)\s+minut\w*$R""") to 7.0,
+        Regex("""(?i)$L(osiem)\s+minut\w*$R""") to 8.0,
+        Regex("""(?i)$L(dziewięć|dziewiec)\s+minut\w*$R""") to 9.0,
+        Regex("""(?i)$L(dziesięć|dziesiec)\s+minut\w*$R""") to 10.0,
+        Regex("""(?i)$L(piętnaście|pietnascie)\s+minut\w*$R""") to 15.0,
+        Regex("""(?i)$L(dwadzieścia|dwadziescia)\s+minut\w*$R""") to 20.0,
+        Regex("""(?i)$L(trzydzieści|trzydziesci)\s+minut\w*$R""") to 30.0,
+        Regex("""(?i)$L(czterdzieści|czterdziesci)\s+minut\w*$R""") to 40.0,
+        Regex("""(?i)$L(pięćdziesiąt|piecdziesiat)\s+minut\w*$R""") to 50.0,
+        Regex("""(?i)$L(trzydzieści|trzydziesci)\s+sekund\w*$R""") to 0.5
+    )
+
+    fun parse(transcript: String): CookingVoiceAction? {
+        val t = transcript.trim()
+        if (t.isEmpty()) return null
+        if (CANCEL_TIMER.containsMatchIn(t)) return CookingVoiceAction.CancelTimer
+        if (TIMER_HINT.containsMatchIn(t)) {
+            val mins = TimerHints.minutesIn(t)
+                ?: NUMBER_WORDS.firstOrNull { it.first.containsMatchIn(t) }?.second
+                ?: TIMER_BARE_NUM.find(t)?.groupValues?.get(2)?.toDoubleOrNull()?.takeIf { it > 0 && it <= 24 * 60 }
+            if (mins != null) return CookingVoiceAction.StartTimer(mins)
+        }
+        GO_TO_DIGIT.find(t)?.groupValues?.get(1)?.toIntOrNull()?.let { n ->
+            if (n > 0) return CookingVoiceAction.GoToStep(n)
+        }
+        GO_TO_WORD.find(t)?.groupValues?.get(1)?.lowercase()?.let { w ->
+            STEP_WORDS[w]?.let { return CookingVoiceAction.GoToStep(it) }
+        }
+        if (CLOSE.containsMatchIn(t)) return CookingVoiceAction.Close
+        if (BACK_TO_STEP.containsMatchIn(t)) return CookingVoiceAction.BackToStep
+        if (SHOW_INGREDIENTS.containsMatchIn(t)) return CookingVoiceAction.ShowIngredients
+        if (REPEAT.containsMatchIn(t)) return CookingVoiceAction.Repeat
+        if (PREV.containsMatchIn(t)) return CookingVoiceAction.Previous
+        if (NEXT.containsMatchIn(t)) return CookingVoiceAction.Next
+        return null
+    }
+}

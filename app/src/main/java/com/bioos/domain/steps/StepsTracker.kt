@@ -33,6 +33,7 @@ object StepsTracker {
     private const val REBOOT_TOLERANCE_MS = 120_000L
     /** Zapisany odczyt starszy niż to jest pokazywany jako szacunek „~” (od tamtej pory mogły dojść kroki, których czujnik jeszcze nie zgłosił). */
     const val STALE_MS = 5 * 60_000L
+    const val MAX_CALIBRATION_STEPS = 200_000
 
     /** Kroki policzone w dniu [StepState.dayKey] do ostatniego odczytu. */
     fun stepsOfSavedDay(prev: StepState): Long = prev.carried + (prev.lastTotal - prev.base).coerceAtLeast(0)
@@ -97,6 +98,25 @@ object StepsTracker {
         val today = prev.carried + (total - prev.base).coerceAtLeast(0)
         // po restarcie w tym dniu wartość pozostaje przybliżona (część kroków mogła zniknąć)
         return StepResult(st, today.toInt(), prev.carried > 0, if (prev.carried > 0) "Wartość uwzględnia restart telefonu — może być lekko zaniżona." else null)
+    }
+
+    /**
+     * Ręczna korekta dzisiejszych kroków (np. przepisanie z aplikacji zdrowia telefonu po przerwie przez północ):
+     * przestawia bazę czujnika tak, aby bieżący odczyt odpowiadał dokładnie [exactStepsToday], a kolejne kroki doliczały się od tej wartości.
+     */
+    fun calibrateToday(prev: StepState, exactStepsToday: Int, todayKey: String, nowMs: Long, bootTimeMs: Long): StepResult {
+        val steps = exactStepsToday.coerceIn(0, MAX_CALIBRATION_STEPS)
+        val sameBoot = kotlin.math.abs(bootTimeMs - prev.bootTimeMs) <= REBOOT_TOLERANCE_MS
+        val anchorTotal = if (sameBoot) prev.lastTotal else 0L
+        val st = StepState(
+            dayKey = todayKey,
+            base = anchorTotal - steps,
+            carried = 0L,
+            lastTotal = anchorTotal,
+            lastTsMs = nowMs,
+            bootTimeMs = bootTimeMs
+        )
+        return StepResult(st, steps, approximate = false, note = null)
     }
 
     /** Jaka część przedziału [startMs, nowMs] przypada na dzisiaj (od północy); 0..1, bez dzielenia przez zero. */

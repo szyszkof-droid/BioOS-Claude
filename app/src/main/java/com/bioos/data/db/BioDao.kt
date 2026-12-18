@@ -552,6 +552,12 @@ interface BioDao {
         putStepDay(mergeStepDay(stepDay(dayKey), dayKey, steps, goal, approximate, nowMs))
     }
 
+    /** Jawna, ręczna korekta kroków dnia: nadpisuje zapis także w dół i zdejmuje flagę „~” (cel dnia zostaje). */
+    @Transaction
+    suspend fun setStepDayExact(dayKey: String, steps: Int, nowMs: Long) {
+        putStepDay(exactStepDay(stepDay(dayKey), dayKey, steps, nowMs))
+    }
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putGoalResults(rows: List<GoalResultEntity>)
 

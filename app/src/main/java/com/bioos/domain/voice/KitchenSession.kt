@@ -117,7 +117,9 @@ class KitchenSession(
     /** Predykat „słowo pasuje do znanego produktu” (baza użytkownika) — dla bramki dodań z mowy ([SpeechGate]); liczony przy każdej wypowiedzi. */
     private val knownProduct: suspend () -> ((String) -> Boolean) = { { true } },
     /** Zegar ścienny (czas wypowiedzi segmentów, porównywany z czasem zadania pytania); w testach można podać własny. */
-    private val wallMs: () -> Long = System::currentTimeMillis
+    private val wallMs: () -> Long = System::currentTimeMillis,
+    /** Dodatkowy predykat dyktowania składników (np. parser ilości i nazw z baz referencyjnych w GPT BioOS). */
+    private val isDictation: (String) -> Boolean = { false }
 ) {
     private val _state = MutableStateFlow(SessionState())
     val state: StateFlow<SessionState> = _state.asStateFlow()
@@ -330,17 +332,40 @@ class KitchenSession(
     /** @return true = segment załatwiony (można skasować z pamięci podręcznej); false = do ponowienia przy następnej sesji (błąd rozpoznawania albo asystenta). */
     private suspend fun handle(clip: AudioClip, gateCandidate: Boolean, spokenAtMs: Long? = null): Boolean {
         val problem = ClipCheck.problem(clip)
-        if (problem != null) { if (!gateCandidate) skip("segment pominięty: ${problem.substringBefore(" —")}"); return true }
+        if (problem != null) {
+            if (!gateCandidate) {
+                val shortMsg = problem.substringBefore(" —")
+                skip("segment pominięty: $shortMsg")
+                note("$shortMsg.", true)
+            }
+            return true
+        }
         val sec = clip.durationMs / 1000.0
         _state.update { it.copy(audioSentSec = it.audioSentSec + sec, segmentsSent = it.segmentsSent + 1, gate = if (gateCandidate) it.gate.copy(checked = it.gate.checked + 1, audioSec = it.gate.audioSec + sec) else it.gate) }
         brain.prefetch()   // streszczenie rozmowy w tle równolegle ze STT (bezpieczne: osobna tabela, jedno naraz na rozmowę, zapis monotoniczny)
         // każdy etap ma limit czasu: zawieszone połączenie nie trzyma licznika w nieskończoność (segment zostaje w pamięci do następnej sesji, powód widoczny)
         var res = com.bioos.domain.diag.Timing.stage("mowa", "rozpoznawanie_stt") { sttWithTimeout(clip) }
-        if (res is SttResult.Failed && res !== STT_TIMED_OUT) res = sttWithTimeout(clip)   // jedno ponowienie
+        val nonRetryable = res is SttResult.Failed && (res.kind == SttFailure.CONFIG || res.kind == SttFailure.AUTH)
+        if (res is SttResult.Failed && res !== STT_TIMED_OUT && !nonRetryable) res = sttWithTimeout(clip)   // jedno ponowienie dla błędów przejściowych
         val text = when (res) {
             is SttResult.Ok -> res.text
-            SttResult.Empty -> return true
-            is SttResult.Failed -> { if (res === STT_TIMED_OUT) skip("rozpoznawanie mowy nie odpowiada (po ${STT_TIMEOUT_MS / 1000} s) — segment zostaje w pamięci do następnej sesji") else skip("nie rozpoznano wypowiedzi (${res.message.take(80)}) — segment zostaje w pamięci do następnej sesji"); return false }
+            SttResult.Empty -> {
+                if (!gateCandidate) note("Nie wykryto wyraźnej mowy w nagraniu — mów bliżej mikrofonu lub sprawdź Ustawienia → Głos.", false)
+                return true
+            }
+            is SttResult.Failed -> {
+                if (res === STT_TIMED_OUT) {
+                    val m = "Rozpoznawanie mowy nie odpowiada (po ${STT_TIMEOUT_MS / 1000} s) — segment zostaje w pamięci do następnej sesji."
+                    skip(m.replaceFirstChar { it.lowercase() })
+                    note(m, true)
+                    return false
+                }
+                val permanent = res.kind == SttFailure.CONFIG || res.kind == SttFailure.AUTH
+                val suffix = if (permanent) "" else " — segment zostaje w pamięci do następnej sesji"
+                skip("nie rozpoznano wypowiedzi (${res.message.take(120)})$suffix")
+                note(res.message, true)
+                return permanent
+            }
         }
         if (!gateCandidate) VoiceStop.parse(text)?.let { vs ->
             // polecenie głosowe „stop” / „stop i wyślij” (na końcu wypowiedzi albo samo): reszta tekstu jest przetworzona, potem sesja się kończy; kolejka zostaje dokończona
@@ -365,12 +390,12 @@ class KitchenSession(
     }
 
     private suspend fun deliver(text: String, forced: Boolean = false, spokenAtMs: Long? = null): Boolean {
-        if (!forced) {
+        if (!forced && !isDictation(text)) {
             val verdict = SpeechGate.classify(text, knownProduct())
             if (verdict == SpeechGate.Verdict.UNSURE) {
                 val n = ++heardSeq
                 hear(n, text, "niepewne — nie dodano do szkicu (Potwierdź i dodaj)")
-                _state.update { it.copy(unsure = (it.unsure + Unsure(n, text)).takeLast(20)) }
+                _state.update { it.copy(unsure = (it.unsure + Unsure(n, text)).takeLast(20), notice = null, noticeIsError = false) }
                 return true
             }
         }
@@ -385,7 +410,12 @@ class KitchenSession(
         val item = SpeechItem(++seq, text, r.added)
         val spoken = r.spoken.trim()
         _state.update { s ->
-            s.copy(items = if (r.added.isNotEmpty()) s.items + item else s.items, questions = if (spoken.endsWith("?")) s.questions + spoken else s.questions)
+            s.copy(
+                items = if (r.added.isNotEmpty()) s.items + item else s.items,
+                questions = if (spoken.endsWith("?")) s.questions + spoken else s.questions,
+                notice = if (s.noticeIsError) null else s.notice,
+                noticeIsError = if (s.noticeIsError) false else s.noticeIsError
+            )
         }
         return true
     }

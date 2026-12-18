@@ -302,5 +302,6 @@ class ReminderBootReceiver : BroadcastReceiver() {
         WorkoutReminder.reconcile(context)
         CycleReminder.rescheduleAsync(context) // przypomnienie o spodziewanym początku (tylko gdy włączone i jest prognoza)
         MorningReminder.rescheduleIfEnabled(context) // przypomnienie poranne (tylko gdy włączone; po restarcie, zmianie czasu i strefy)
+        com.bioos.sensors.StepAnchorScheduler.ensureScheduled(context)
     }
 }
