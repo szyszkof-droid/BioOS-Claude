@@ -209,12 +209,14 @@ class NutritionModule : BioModule {
         var aiSwapMealType by remember { mutableStateOf<String?>(null) }
         var aiSwapReplacingLogId by remember { mutableStateOf<Long?>(null) }
         var aiSwapMenuIdx by remember { mutableStateOf<Int?>(null) }
-        fun openAiIngredientEditor(title: String, ingredients: String, mealTypeId: String?, replacingLogId: Long? = null, menuIdx: Int? = null) {
+        var aiSwapAutoMatchLocal by remember { mutableStateOf(false) }
+        fun openAiIngredientEditor(title: String, ingredients: String, mealTypeId: String?, replacingLogId: Long? = null, menuIdx: Int? = null, autoMatchLocal: Boolean = false) {
             aiSwapTitle = title
             aiSwapIngredients = ingredients
             aiSwapMealType = mealTypeId
             aiSwapReplacingLogId = replacingLogId
             aiSwapMenuIdx = menuIdx
+            aiSwapAutoMatchLocal = autoMatchLocal
         }
         val renderAiIngredientEditor: @Composable (Boolean) -> Boolean = { isNewUi ->
             val dialogTitle = aiSwapTitle
@@ -244,7 +246,8 @@ class NutritionModule : BioModule {
                         statusMessage = msg
                         aiSwapTitle = null
                     },
-                    newUi = isNewUi
+                    newUi = isNewUi,
+                    autoMatchLocal = aiSwapAutoMatchLocal
                 )
                 true
             } else false
@@ -256,7 +259,7 @@ class NutritionModule : BioModule {
             if (result.resultCode == Activity.RESULT_OK) {
                 val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim().orEmpty()
                 if (spoken.isNotBlank()) {
-                    openAiIngredientEditor(title = "Posiłek podyktowany głosem", ingredients = spoken, mealTypeId = null)
+                    openAiIngredientEditor(title = "Posiłek podyktowany głosem", ingredients = spoken, mealTypeId = null, autoMatchLocal = true)
                 } else {
                     statusMessage = "Nie rozpoznano mowy. Spróbuj ponownie."
                 }
