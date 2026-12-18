@@ -62,6 +62,8 @@ class Phase15KitchenReplaceSpicesMlTest {
         assertNull(SpeechEdits.parse("Zmień jajka na 200 g"))
         assertNull(SpeechEdits.parse("Zmień ilość jajek na 150 g"))
         assertNull(SpeechEdits.parse("Zmień nazwę na zupa"))
+        assertNull(SpeechEdits.parse("Zmień wagę na 200 g"))
+        assertNull(SpeechEdits.parse("Zmień gramaturę na 150 g"))
     }
 
     @Test fun `zamien grzyby suszone na majonez winiary - znajduje w bazie PL i zachowuje gramature`() = runBlocking {
@@ -127,14 +129,18 @@ class Phase15KitchenReplaceSpicesMlTest {
 
     @Test fun `zamiana na niejednoznaczny produkt parkuje pozycje do wyboru w miejscu starej linii`() = runBlocking {
         val e = Kit.Env()
+        e.catalog.products += listOf(
+            Kit.product(32L, "Grzyby suszone Mun", n = Nutrients100(280.0, 9.0, 1.0, 70.0)),
+            Kit.product(33L, "Grzyby suszone Shiitake", n = Nutrients100(296.0, 9.6, 1.0, 75.0))
+        )
         e.executor.execute(ToolCall.AddIngredient("jajka", Quantity(grams = 60.0), productId = 1L))
         val lines = DraftEvaluator.evaluate(e.drafts.load(), e.catalog.all().associateBy { it.id }, emptyList()).lines
 
-        val out = SpeechEditRunner.run(SpeechEdits.parse("Zamień jajka na serek wiejski")!!, e.executor, lines) as SpeechEditRunner.Outcome.Done
+        val out = SpeechEditRunner.run(SpeechEdits.parse("Zamień jajka na grzyby suszone")!!, e.executor, lines) as SpeechEditRunner.Outcome.Done
         assertTrue(out.result.toString(), out.result is ToolResult.Ambiguous)
         val line = e.drafts.draft.ingredients.single()
         assertNull(line.productId)
-        assertEquals("serek wiejski", line.name)
+        assertEquals("grzyby suszone", line.name)
         assertEquals(60.0, line.grams, 0.001)
         assertTrue("kandydaci zapisani w opcjach szkicu", e.drafts.draft.options.values.flatten().size >= 2)
     }

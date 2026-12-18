@@ -20,7 +20,7 @@ object SpeechEdits {
     private val REPLACE = Regex("""^(?:nie[,.]?\s+)(?:to\s+)?(?:było|bylo|miało\s+być|mialo\s+byc|chodziło\s+o|chodzilo\s+o)\s+(.+)$|^(?:poprawka|korekta)[:,]?\s+(.+)$""", RegexOption.IGNORE_CASE)
     private val NUMBER_WORD = Regex("""(?i)(?<![\p{L}])(jeden|jedna|jedno|dwa|dwie|dwóch|trzy|trzech|cztery|czterech|pięć|pięciu|sześć|siedem|osiem|dziewięć|dziesięć|pół|połowa|sto|dwieście|trzysta|czterysta|pięćset|kilka)(?![\p{L}])""")
     private val MEASURE_WORD = Regex("""(?i)(?<![\p{L}])(szklank[aąęi]|łyżk[aąęi]|lyzk[aąęi]|łyżeczk[aąęi]|lyzeczk[aąęi]|garść|garsc|szczypt[aąę]|plasterek|plastry|plastrów|kromk[aąęi])(?![\p{L}])""")
-    private val META_TARGET = Regex("""^(?:ilość|ilosc|wagę|wage|gramaturę|gramature|nazwę|nazwe|porcje|porcji)\b""", RegexOption.IGNORE_CASE)
+    private val META_TARGET = Regex("""^(?:ilość|ilosc|wagę|wage|gramaturę|gramature|nazwę|nazwe|porcje|porcji)(?![\p{L}\d])""", RegexOption.IGNORE_CASE)
     private val ONLY_AMOUNT = Regex("""(?i)^[\s\d.,]*(?:(?:pół|połowa|jeden|jedna|jedno|dwa|dwie|trzy|cztery|pięć|sześć|siedem|osiem|dziewięć|dziesięć|sto|dwieście|trzysta|czterysta|pięćset|kilka|gram\p{L}*|g|dag|dkg|kg|ml|mililitr\p{L}*|litr\p{L}*|l|sztuk\p{L}*|szt|szklank\p{L}*|łyżk\p{L}*|lyzk\p{L}*|łyżeczk\p{L}*|lyzeczk\p{L}*|plaster\p{L}*|plastr\p{L}*|kromk\p{L}*)[\s.,]*)+$""")
 
     private fun clean(s: String) = s.trim().trimEnd('.', '!', '?', ',', ';').trim().removeSuffix("ze szkicu").removeSuffix("z listy").trim()
