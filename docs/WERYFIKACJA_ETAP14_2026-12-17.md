@@ -215,7 +215,7 @@ Weryfikacja na czystej kopii (bez lokalnych diffów).
 
 - `git merge --no-ff` `origin/work/phase14-steps-edit-kitchen-cooking` do `main` dało **`650641a`**. Drzewo jest identyczne z `85ccb55`. Wypchnięte: `origin/main` = `650641a`.
 - Końcowe `assembleGpt` z czystego `main`: BUILD SUCCESSFUL (18.12, 08:26).
-- Instalacja APK z `main` na vivo: 18.12 o 08:27 przerwana („INSTALL_FAILED_ABORTED”), bo telefon był zablokowany i uśpiony, więc nikt nie mógł zatwierdzić instalatora. Na telefonie zostaje `85ccb55` (ten sam kod co `650641a`, inna etykieta rewizji). Instalacja `main` czeka na odblokowanie.
+- Instalacja APK z `main` na vivo: pierwsza próba 18.12 o 08:27 przerwana („INSTALL_FAILED_ABORTED”), bo telefon był zablokowany. Ponowiona po odblokowaniu: zainstalowany 18.12 o 08:36:52, „Interfejs i aplikacja”: „5.0.0-BioOS-GPT · Data kompilacji: 18.12.2026 08:25 · Rewizja kodu: 650641a · Schemat bazy: v37”. Po starcie: 0 × „AIza”, 0 × `FATAL EXCEPTION`, 0 × ANR, 0 aktywnych powiadomień BioOS; alarmy: check-in, poranne przypomnienie, kotwica kroków.
 
 ## Uwagi dla Leada (drobne, bez wpływu na scalenie)
 
