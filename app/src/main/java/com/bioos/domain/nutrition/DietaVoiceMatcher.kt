@@ -21,7 +21,7 @@ import com.bioos.domain.products.ProductSearch
 import com.bioos.domain.products.ProductSource
 
 /**
- * Lokalne, wyłącznie offline dopasowanie składników podyktowanych głosem w module Dieta:
+ * Lokalne, wyłącznie offline dopasowanie składników podyktowanych głosem w module Dieta oraz w wyszukiwarce produktów:
  * szuka w bazie użytkownika (Room) → polskiej bazie społeczności OFF (SQLite) → bazie referencyjnej (USDA/Matvaretabellen/CIQUAL).
  * NIGDY nie wywołuje internetu ani AI (`searchOnline` / `estimateAi`).
  */
@@ -32,47 +32,132 @@ object DietaVoiceMatcher {
         """(?i)^\s*(?:dodaj[ęe]?|zjad[łl](?:em|am)|wypi[łl](?:em|am)|dorzu[ćc]|wlej|we[źz]|poprosz[ęe])\s+(?:(?:do\s+)?diety\s+)?"""
     )
 
+    private val mixedHalfRegex = Regex(
+        """(?i)(?<![\p{L}\d])(\d+|jeden|jedna|jedno|dwa|dwie|trzy|cztery|pięć|piec|sześć|szesc)\s+i\s+(?:pół|pol|1/2)(?![\p{L}\d])"""
+    )
+
+    private val conjunctionRegex = Regex("""(?i)\s+(?:i|oraz)\s+""")
+
+    private val prepBeforeInstrumentalRegex = Regex("""(?i)(?:^|\s)(?:z|ze|o\s+smaku)\s+[^\s]+$""")
+
+    private val wordNumbers = mapOf(
+        "jeden" to 1, "jedna" to 1, "jedno" to 1,
+        "dwa" to 2, "dwie" to 2, "trzy" to 3,
+        "cztery" to 4, "pięć" to 5, "piec" to 5,
+        "sześć" to 6, "szesc" to 6
+    )
+
     private sealed class MatchOutcome {
         data class Matched(val product: ProductData) : MatchOutcome()
         data class Candidates(val options: List<ProductData>) : MatchOutcome()
         object None : MatchOutcome()
     }
 
+    /** Usuwa początkowe słowo dyktowania (np. „dodaj ”, „zjadłem ”) dla wyszukiwania pojedynczej frazy. */
+    fun cleanVoiceQuery(spoken: String): String =
+        spoken.trim().replaceFirst(leadingVoiceVerb, "").trim()
+
     /**
-     * Dzieli wypowiedź głosową na pozycje do edytora składników w Diecie, zachowując podane ilości (g, ml, sztuki, miary).
+     * Rozbija frazę wieloproduktową po „i” / „oraz” również bez ilości (np. „serek wiejski piątnica i banan”),
+     * zachowując nazwy z dwoma dodatkami w narzędniku po „z/ze” (np. „serek ze szczypiorkiem i rzodkiewką”,
+     * „owsianka z bananem i miodem”) oraz ułamki mieszane („2 i pół jajka”).
+     */
+    internal fun splitConjunctions(text: String): List<String> {
+        val normalized = normalizeMixedHalf(text).trim()
+        if (normalized.isEmpty()) return emptyList()
+
+        val matches = conjunctionRegex.findAll(normalized).toList()
+        if (matches.isEmpty()) return listOf(normalized)
+
+        val parts = mutableListOf<String>()
+        var segmentStart = 0
+        for (m in matches) {
+            val left = normalized.substring(segmentStart, m.range.first).trim()
+            val right = normalized.substring(m.range.last + 1).trim()
+            if (left.isEmpty() || right.isEmpty()) continue
+            if (isInstrumentalPairAfterPreposition(left, right)) continue
+            parts += left
+            segmentStart = m.range.last + 1
+        }
+        val tail = normalized.substring(segmentStart).trim()
+        if (tail.isNotEmpty()) parts += tail
+        return parts
+    }
+
+    private fun normalizeMixedHalf(text: String): String =
+        mixedHalfRegex.replace(text) { m ->
+            val raw = m.groupValues[1].lowercase()
+            val whole = raw.toIntOrNull() ?: wordNumbers[raw]
+            if (whole != null) "${whole}.5" else m.value
+        }
+
+    private fun isInstrumentalWord(word: String): Boolean {
+        val w = word.lowercase().trim(',', '.', ';', ':', ')', '(')
+        if (w.length < 3) return false
+        return w.endsWith("ą") ||
+            (w.endsWith("ami") && w.length >= 5) ||
+            (w.endsWith("ymi") && w.length >= 5) ||
+            (w.endsWith("imi") && w.length >= 5) ||
+            (w.endsWith("em") && w.length >= 5)
+    }
+
+    private fun isInstrumentalPairAfterPreposition(left: String, right: String): Boolean {
+        val leftWords = left.split(Regex("""\s+""")).filter { it.isNotBlank() }
+        val rightFirst = right.split(Regex("""\s+""")).firstOrNull { it.isNotBlank() } ?: return false
+        if (!isInstrumentalWord(rightFirst)) return false
+        val leftLast = leftWords.lastOrNull() ?: return false
+        if (!isInstrumentalWord(leftLast)) return false
+        val hasPrep = leftWords.any { it.equals("z", ignoreCase = true) || it.equals("ze", ignoreCase = true) } ||
+            prepBeforeInstrumentalRegex.containsMatchIn(left)
+        return hasPrep
+    }
+
+    /**
+     * Dzieli wypowiedź głosową na pozycje do edytora składników w Diecie, zachowując podane ilości (g, ml, sztuki, miary)
+     * oraz rozbijając wiele produktów podanych po przecinku lub po „i” / „oraz” (także bez ilości).
      */
     fun parseVoiceItems(spoken: String): List<EditableMenuIngredient> {
-        val cleaned = spoken.trim().replaceFirst(leadingVoiceVerb, "").trim()
+        val cleaned = normalizeMixedHalf(spoken.trim()).replaceFirst(leadingVoiceVerb, "").trim()
         if (cleaned.isEmpty()) return emptyList()
 
-        val dictated = IngredientDictation.parse(cleaned, allowBareNames = true)
+        val rawSegments = cleaned
+            .split(Regex("""[,;\n·]+|\s+\+\s+"""))
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .flatMap { splitConjunctions(it) }
+            .map { it.replaceFirst(leadingVoiceVerb, "").trim() }
+            .filter { it.isNotEmpty() }
+
         val out = mutableListOf<EditableMenuIngredient>()
         var nextId = 1
 
-        for (add in dictated.ingredients) {
-            val name = add.product.trim()
-            if (name.isEmpty()) continue
-            val q = add.quantity
-            val rawText = when {
-                q.grams != null -> "${AiMenuIngredients.formatGrams(q.grams)} g $name"
-                !q.measure.isNullOrBlank() -> "${q.measure.trim()} $name"
-                q.pieces != null -> "${AiMenuIngredients.formatGrams(q.pieces)} $name"
-                else -> name
+        for (seg in rawSegments) {
+            val dictated = IngredientDictation.parse(seg, allowBareNames = true)
+            for (add in dictated.ingredients) {
+                val name = add.product.trim()
+                if (name.isEmpty()) continue
+                val q = add.quantity
+                val rawText = when {
+                    q.grams != null -> "${AiMenuIngredients.formatGrams(q.grams)} g $name"
+                    !q.measure.isNullOrBlank() -> "${q.measure.trim()} $name"
+                    q.pieces != null -> "${AiMenuIngredients.formatGrams(q.pieces)} $name"
+                    else -> name
+                }
+                val initialGrams = when {
+                    q.grams != null -> AiMenuIngredients.formatGrams(q.grams)
+                    else -> AiMenuIngredients.extractGramsHint(rawText)
+                }
+                out += EditableMenuIngredient(
+                    id = nextId++,
+                    rawText = rawText,
+                    gramsText = initialGrams
+                )
             }
-            val initialGrams = when {
-                q.grams != null -> AiMenuIngredients.formatGrams(q.grams)
-                else -> AiMenuIngredients.extractGramsHint(rawText)
-            }
-            out += EditableMenuIngredient(
-                id = nextId++,
-                rawText = rawText,
-                gramsText = initialGrams
-            )
-        }
 
-        for (frag in dictated.unrecognized) {
-            for (fallback in AiMenuIngredients.splitIngredients(frag)) {
-                out += fallback.copy(id = nextId++)
+            for (frag in dictated.unrecognized) {
+                for (fallback in AiMenuIngredients.splitIngredients(frag)) {
+                    out += fallback.copy(id = nextId++)
+                }
             }
         }
 

@@ -32,6 +32,12 @@ data class PickerHit(
     }
 }
 
+/** Wynik lokalnego rozpoznania dyktowania wielu produktów na pasku wyszukiwania (bez internetu i AI). */
+data class DictatedPickerResult(
+    val matched: List<ProductData>,
+    val remainingQueries: List<String>
+)
+
 data class PickerState(
     val open: Boolean = false,
     /** Składnik, któremu zmieniamy produkt („Edytujesz: …”). */
@@ -342,6 +348,28 @@ class ProductPickerController(
     fun pickCreated(product: ProductData): ProductData { close(); return product }
 
     fun showMessage(text: String) = _state.update { it.copy(message = text) }
+
+    /**
+     * Rozpoznaje wieloproduktowe dyktowanie głosowe wyłącznie w lokalnych bazach (Room, polska baza OFF, referencyjna — bez internetu i AI).
+     * Zwraca jednoznacznie dopasowane produkty (do szybkiego dodania do wybranych) oraz pozostałe frazy do ręcznego wyboru.
+     */
+    suspend fun matchDictatedProducts(spoken: String): DictatedPickerResult {
+        val items = com.bioos.domain.nutrition.DietaVoiceMatcher.parseVoiceItems(spoken)
+        if (items.isEmpty()) return DictatedPickerResult(emptyList(), emptyList())
+        val resolved = com.bioos.domain.nutrition.DietaVoiceMatcher.matchAll(items, catalog, exclusions())
+        val matched = mutableListOf<ProductData>()
+        val remaining = mutableListOf<String>()
+        for (row in resolved) {
+            val p = row.product
+            if (p != null) {
+                matched += p
+            } else {
+                val q = com.bioos.domain.nutrition.AiMenuIngredients.searchQueryFor(row.rawText).trim()
+                if (q.isNotEmpty()) remaining += q
+            }
+        }
+        return DictatedPickerResult(matched, remaining)
+    }
 
     companion object {
         /**
