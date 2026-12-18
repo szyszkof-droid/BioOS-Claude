@@ -1,5 +1,7 @@
 # Weryfikacja Etapu 14: kroki, „Popraw liczby”, mowa w Kuchni, „Gotuj” (`1e9184a`)
 
+> **Aktualizacja 18.12.2026.** Poprawka Leada `85ccb55` (sekcja na końcu pliku): bramka w 100% zielona, poprawki działają na vivo. **Scalone do `main` jako `650641a`.** Jedno odstępstwo, zaakceptowane przez użytkownika: brak linii `STT/` przy odmowie startu z modelem Live.
+
 **Gałąź:** `origin/work/phase14-steps-edit-kitchen-cooking`, rodzic `b692896` (= `main`).
 - Commit Leada `1e9184a` zmienia 17 plików (+1241/−119), bez zmian w Gradle i bez migracji Room.
 - Nowe pliki: `StepAnchorScheduler`, `CookingVoiceCommands`, `Phase14StepsKitchenCookingTest`.
@@ -170,3 +172,69 @@ Z tym diffem bramka jest zielona (tabela wyżej). Ważne 3–6 wymagają osobnyc
 - **Korekta kroków w górę** (nowa wartość większa od zapisanej w historii). Z kodu: zapis z `approximate=false`.
 - **Start po restarcie telefonu** (`ReminderBootReceiver` → `StepAnchorScheduler.ensureScheduled`).
 - **„Popraw liczby” przy daniach** (`MyDishesCards`), TalkBack, duża czcionka.
+
+---
+
+# Poprawka `85ccb55` i scalenie do `main` (17–18.12.2026)
+
+**Commit Leada:** `85ccb55` nad `1e9184a`, 19 plików (+345/−139). Zawiera:
+- kompilację i 2 testy UI;
+- `setStepDayExact`;
+- przecinek i pełną szerokość w „Popraw liczby”;
+- wykrywanie modelu Live i logi `STT/`;
+- zgodę i status głosu w „Gotuj”;
+- alarm 23:50;
+- sprzątanie powiadomienia `1003`.
+
+Weryfikacja na czystej kopii (bez lokalnych diffów).
+
+## Bramka (po `./gradlew --stop`, `--rerun-tasks`)
+
+| Komenda | Wynik (uruchomione / zaliczone / nieudane / pominięte) |
+|---|---|
+| `testDebugUnitTest` (całość) | ✓ **2783 / 2765 / 0 / 18** (`Phase14StepsKitchenCookingTest` 10/10, `CookingTests` 2/2, `SettingsNavigationTest` 9/9, `SquatHistoryTest` 2/2, `Phase13…` 9/9) |
+| `testGptUnitTest --tests "com.bioos.domain.Phase14StepsKitchenCookingTest" --tests "com.bioos.data.products.GptCatalogTest"` | ✓ **11 / 11 / 0** |
+| `SettingsNavigationTest` osobno, zaraz po `--stop` | ✓ 9 / 9 / 0 |
+| `assembleGpt` | ✓ BUILD SUCCESSFUL (APK 23:27:31) |
+
+## Telefon (APK `85ccb55`, zainstalowany 17.12 o 23:27:59)
+
+| Punkt | Wynik |
+|---|---|
+| **a) Korekta kroków w dół** | ✓ Przed testem `step_history` dla 17.12 = 7405 z „~”. Korekta na 2850: ekran „Kroki dziś: 2 850”, a w kopii SQLite `('2026-12-17', 2850, None, approximate=0, 23:29:02)`. Potem przywrócono 7405 (logcat: `Kroki: ręczna korekta na 2026-12-17 = 7405`) |
+| **a) Kotwica** | ✓ Alarm `StepAnchorReceiver` jest dokładny: `origWhen` 23:50:00, `windowLength 0`. **Wykonał się:** `23:50:00.039 I BioOS : Kroki (kotwica w tle): zapisano odczyt licznika=…`, następny zaplanowany na 18.12, 23:50 |
+| **b) „Popraw liczby”** | ✓ Wpis „jabłko 150 g” (1 wywołanie AI). Siatka na pełną szerokość karty (pola 138–942 px przy 1080 px), widoczne ramki, „Tłuszcze (g)” w całości. Wpisanie „12,5” w Białko zostaje jako „12,5”, a zapis daje **B:13g**, z ostrzeżeniem „Liczby się nie zgadzają: 78 kcal, ale makro (B/W/T) dają ok. 136 kcal (różnica 43%) — sprawdź.”. Wpis usunięty |
+| **c) Ustawienia → Głos** | ✓ Pole „Model Gemini do rozpoznawania” = `gemini-3.8-live` świeci na czerwono, pod nim „Model Live nie obsługuje rozpoznawania mowy — wyczyść to pole (użyje modelu tekstowego z czatu) albo wpisz zwykły model tekstowy z dźwiękiem na wejściu.”. Jest przycisk „Wyczyść pole (użyj modelu z czatu)” (nie stukałem), nagłówek „! Brak konfiguracji” i „! Rozpoznawanie mowy nie jest skonfigurowane. Brakuje: zwykły model tekstowy zamiast modelu Live…” |
+| **c) logcat `STT/`** | ! Próba w Kuchni („Tryb kuchenny” → Start) od razu kończy się komunikatem „Rozpoznawanie mowy nie jest skonfigurowane. Brakuje: zwykły model tekstowy zamiast modelu Live…”, bez włączania mikrofonu. Próba nie dochodzi więc do `GeminiStt` i **w logcat nie ma linii `STT/`**; sama odmowa też nie jest logowana. Odstępstwo zaakceptowane przez użytkownika |
+| **d) „Gotuj” → „Głos”** | ✓ Przy modelu Live „Głos” nie włącza mikrofonu (0 aktywnych nagrań) i pokazuje ten sam komunikat o modelu Live. Okno zgody pojawia się dopiero po kontroli konfiguracji, więc przy obecnym ustawieniu nie da się go zobaczyć. Bez zmiany Twojego ustawienia nie sprawdzałem |
+| **d) Katalog AI** | ✓ „Jakie dane idą do AI?” → „Sterowanie głosem w trybie „Gotuj” — Kiedy: Gdy włączysz „Głos” w trybie gotowania przepisu (po jednorazowej zgodzie) i wypowiesz polecenie. • Krótkie nagranie audio polecenia (…) wysyłane do transkrypcji (STT) …” |
+| **d) Powiadomienie `1003`** | ✓ Po uruchomieniu aplikacji `cmd notification list` nie ma żadnego aktywnego powiadomienia `com.bioos.platform.gpt`; `dumpsys` pokazuje je już tylko w historii |
+| Logcat | ✓ 0 × „AIza”, 0 × `FATAL EXCEPTION`, 0 × ANR. Proces bez restartu (PID 12264 od startu do końca testu). Usługi 0, pliki `Download`/`Documents` jak przed testem |
+
+## Scalenie
+
+- `git merge --no-ff` `origin/work/phase14-steps-edit-kitchen-cooking` do `main` dało **`650641a`**. Drzewo jest identyczne z `85ccb55`. Wypchnięte: `origin/main` = `650641a`.
+- Końcowe `assembleGpt` z czystego `main`: BUILD SUCCESSFUL (18.12, 08:26).
+- Instalacja APK z `main` na vivo: 18.12 o 08:27 przerwana („INSTALL_FAILED_ABORTED”), bo telefon był zablokowany i uśpiony, więc nikt nie mógł zatwierdzić instalatora. Na telefonie zostaje `85ccb55` (ten sam kod co `650641a`, inna etykieta rewizji). Instalacja `main` czeka na odblokowanie.
+
+## Uwagi dla Leada (drobne, bez wpływu na scalenie)
+
+1. **Odmowa startu mowy przy niegotowej konfiguracji** (Kuchnia, „Gotuj”) nie zostawia śladu w logcat. Propozycja: `BioLog.e("STT/konfiguracja: ${choice.message}")` w miejscu, gdzie `SttSelection` zwraca „niegotowe”.
+2. **Zgoda na dźwięk jest wspólna** dla Kuchni i „Gotuj” (`consentGiven`): kto zgodził się w Kuchni, nie zobaczy okna w „Gotuj”. Tekst zgody w Kuchni nie wspomina trybu gotowania.
+3. **Nazwy składników po angielsku** (USDA) w trybie gotowania — bez zmian.
+
+## Stan końcowy telefonu
+
+- Kroki 17.12: 7405 (ręczna korekta, bez „~”).
+- Dziennik bez testowych wpisów, dania 0, produkty 90, przepisy 1.
+- `Download`/`Documents` bez zmian. Kopia SQLite z testu na komputerze: `kopie_vivo_2026-12-17\etap14b_po_korekcie_krokow.sqlite`.
+- Alarmy: check-in i kotwica kroków (18.12, 23:50). Usługi 0, aktywnych powiadomień BioOS 0.
+- Ustawienia głosu bez zmian: model STT `gemini-3.8-live`. **Do poprawy przez Ciebie: „Wyczyść pole (użyj modelu z czatu)”.**
+- 1 wywołanie AI (jabłko 150 g), 0 wywołań STT.
+
+## NIE sprawdzono na telefonie
+
+- **Udane rozpoznanie mowy i komendy głosowe w „Gotuj”**; wymaga poprawy pola modelu STT i Twojego głosu.
+- **Okno zgody w „Gotuj”**: przy modelu Live pojawia się wcześniej komunikat konfiguracji.
+- **Zamknięcie dnia przez kotwicę o północy** (kroki 18.12 po 00:00) i zadanie WorkManagera co 2 h.
+- **TalkBack, duża czcionka.**
