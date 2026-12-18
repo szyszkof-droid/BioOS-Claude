@@ -395,7 +395,7 @@ fun BioOsMainApp(app: BioOsApp) {
                                 com.bioos.ui.products.ProductPickerBar(
                                     expanded = true, controller = picker, repo = app.productRepository, query = q, onQueryChange = { q = it },
                                     onPicked = { picker.close(); onPicked(it) }, onClose = { picker.close(); onClose() },
-                                    adoptOnPick = false
+                                    adoptOnPick = false, showHeader = false
                                 )
                             },
                             scannerSearchWithQuery = { initialQuery, onPicked, onClose ->
@@ -406,7 +406,7 @@ fun BioOsMainApp(app: BioOsApp) {
                                 com.bioos.ui.products.ProductPickerBar(
                                     expanded = true, controller = picker, repo = app.productRepository, query = q, onQueryChange = { q = it },
                                     onPicked = { picker.close(); onPicked(it) }, onClose = { picker.close(); onClose() },
-                                    adoptOnPick = false
+                                    adoptOnPick = false, showHeader = false
                                 )
                             },
                             scannerMultiSearch = { selected, onPickedSingle, onToggleSelect, onProceedBatch, onClose ->
@@ -429,7 +429,8 @@ fun BioOsMainApp(app: BioOsApp) {
                                     onQuickAdd = onToggleSelect,
                                     selectedProducts = selected,
                                     onProceedSelected = onProceedBatch,
-                                    adoptOnPick = false
+                                    adoptOnPick = false,
+                                    showHeader = false
                                 )
                             },
                             onReturnToDiary = { nav.go(com.bioos.ui.nav.AppRoute.NUTRITION) }
