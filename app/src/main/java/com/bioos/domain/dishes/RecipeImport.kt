@@ -63,7 +63,8 @@ object RecipePrompts {
         "2) NIGDY nie podawaj kalorii, białka, tłuszczu, węglowodanów ani mikroelementów. 3) Kroki: krótkie, po polsku, w kolejności z tekstu (3–20 kroków). " +
         "4) Pomiń komentarze, reklamy i rozmowy poboczne. 5) Tagi: 1–4 zwykłe słowa (np. „obiad”, „szybkie”), tylko jeśli wynikają z tekstu. " +
         "6) Wpisuj WYŁĄCZNIE składniki, które są wypisane w tekście; nigdy nie dodawaj składników z własnej wiedzy ani „typowych” dla takiego dania. Każdy składnik musi mieć w polu „tekst” linię skopiowaną z tekstu. " +
-        "Gdy w linii są dwie ilości („8-10 łyżek … +2-3 łyżki do podsypania”), zostaw całą linię w „tekst” — aplikacja ją rozdzieli. Alternatywy („X lub Y”) zostaw w jednej linii „tekst”."
+        "Gdy w linii są dwie ilości („8-10 łyżek … +2-3 łyżki do podsypania”), zostaw całą linię w „tekst” — aplikacja ją rozdzieli. Alternatywy („X lub Y”) zostaw w jednej linii „tekst”. " +
+        "7) Gdy jedna linia wymienia kilka przypraw lub składników po etykiecie albo średniku (np. „przyprawy: pół łyżeczki pieprzu; płaska łyżeczka słodkiej papryki”), rozdziel każdy na osobny wpis w „skladniki” z jego fragmentem w „tekst”. Pomiń sklejony nagłówek „Składniki”."
 
     /** Schemat odpowiedzi (JSON Schema) dla dostawców z trybem strukturalnym; dostawca bez obsługi schematu dostaje zwykłe żądanie JSON (zapas w [com.bioos.core.ai.AiProviders]). */
     const val SCHEMA = "{\"type\":\"object\",\"properties\":{\"nazwa\":{\"type\":\"string\"},\"porcje\":{\"type\":\"number\"},\"czas_min\":{\"type\":\"number\"}," +
@@ -93,15 +94,22 @@ object RecipeParser {
      * Nazwa dla dodatkowej pozycji jest ta sama co głównej; [nameOf] dostaje tylko część główną.
      */
     fun ingredientsOf(line: String, nameFor: (String) -> String = IngredientLine::nameOf): List<ParsedIngredient> {
-        // części listy („A, B”, „A i B”) przechodzą przez te same reguły nazwy co pojedyncza linia („fresh parsley for serving” → „fresh parsley”); same modyfikatory („sliced”, „optional”) odpadają
-        (Companions.parts(line) ?: IngredientNameRules.listParts(line))?.let { raw ->
+        val cleanLine = IngredientNameRules.stripSectionHeader(line).ifBlank { line.trim() }
+        // części listy („A, B”, „A i B”, „przyprawy: A; B”) przechodzą przez te same reguły nazwy co pojedyncza linia („fresh parsley for serving” → „fresh parsley”); same modyfikatory („sliced”, „optional”) odpadają
+        (Companions.parts(cleanLine) ?: IngredientNameRules.splitCompoundLine(cleanLine))?.let { raw ->
             val parts = IngredientNameRules.dropModifierParts(raw)
-            if (parts.size >= 2) return parts.map { ingredientOf(nameFor(it), line).copy(sourceFragment = line) }
-            if (parts.size == 1 && parts.size < raw.size) return listOf(ingredientOf(nameFor(parts[0]), line).copy(sourceFragment = line))
+            if (parts.size >= 2) {
+                val ownQty = parts.any { val q = QuantityParser.parse(it); q.hasAmount || q.pieces != null }
+                return parts.map { part ->
+                    val qtySource = if (ownQty) part else cleanLine
+                    ingredientOf(nameFor(part), qtySource).copy(sourceFragment = cleanLine)
+                }
+            }
+            if (parts.size == 1 && parts.size < raw.size) return listOf(ingredientOf(nameFor(parts[0]), cleanLine).copy(sourceFragment = cleanLine))
         }
-        val split = ExtraQuantity.split(line) ?: return listOf(ingredientOf(nameFor(line), line).copy(sourceFragment = line))
-        val main = ingredientOf(nameFor(split.main), split.main).copy(sourceFragment = line)
-        val extra = ingredientOf(nameFor(split.main), split.extra).copy(optional = true, role = split.role, sourceFragment = line)
+        val split = ExtraQuantity.split(cleanLine) ?: return listOf(ingredientOf(nameFor(cleanLine), cleanLine).copy(sourceFragment = cleanLine))
+        val main = ingredientOf(nameFor(split.main), split.main).copy(sourceFragment = cleanLine)
+        val extra = ingredientOf(nameFor(split.main), split.extra).copy(optional = true, role = split.role, sourceFragment = cleanLine)
         return listOf(main, extra)
     }
 
@@ -116,13 +124,40 @@ object RecipeParser {
         val name = o.optString("nazwa").trim().take(80)
         if (name.length < 2) return RecipeParse.Bad("brak nazwy przepisu")
         val arr = o.optJSONArray("skladniki") ?: return RecipeParse.Bad("brak listy składników")
+        val textCounts = HashMap<String, Int>()
+        for (i in 0 until arr.length()) {
+            val ft = arr.optJSONObject(i)?.optString("tekst")?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+            textCounts[ft] = (textCounts[ft] ?: 0) + 1
+        }
         val ingredients = ArrayList<ParsedIngredient>()
         for (i in 0 until arr.length()) {
             val j = arr.optJSONObject(i) ?: continue
             val n = j.optString("nazwa").trim().take(80)
             if (n.isEmpty()) continue
             fun num(key: String, max: Double): Double? = if (j.has(key) && !j.isNull(key)) j.optDouble(key, Double.NaN).takeIf { it.isFinite() && it > 0.0 && it <= max } else null
-            val fullText = j.optString("tekst").trim().takeIf { it.isNotEmpty() }
+            val rawFullText = j.optString("tekst").trim().takeIf { it.isNotEmpty() }
+            val cleanedFullText = rawFullText?.let { IngredientNameRules.stripSectionHeader(it).ifBlank { it } }
+            val sharedCount = rawFullText?.let { textCounts[it] ?: 1 } ?: 1
+            if (cleanedFullText != null && sharedCount == 1 && !foreign) {
+                val compound = IngredientNameRules.splitCompoundLine(cleanedFullText)?.let { IngredientNameRules.dropModifierParts(it) }?.takeIf { it.size >= 2 }
+                if (compound != null) {
+                    val ownQty = compound.any { val q = QuantityParser.parse(it); q.hasAmount || q.pieces != null }
+                    val opt = j.optBoolean("opcjonalny", false)
+                    compound.forEach { part ->
+                        val qtySource = if (ownQty) part else cleanedFullText
+                        val item = ingredientOf(IngredientLine.nameOf(part), qtySource)
+                        ingredients += item.copy(optional = item.optional || opt)
+                    }
+                    continue
+                }
+            }
+            val fullText = if (cleanedFullText != null && sharedCount > 1) {
+                val nWords = SourceCoverage.norm(n).split(' ').filter { it.length >= 3 }
+                IngredientNameRules.splitCompoundLine(cleanedFullText)?.firstOrNull { part ->
+                    val pWords = SourceCoverage.norm(part).split(' ')
+                    nWords.isNotEmpty() && nWords.all { w -> pWords.any { SourceCoverage.sameWord(w, it) } }
+                } ?: cleanedFullText
+            } else cleanedFullText
             // dwie ilości w jednej linii („… +2-3 łyżki do podsypania”): składnik główny + osobna pozycja opcjonalna
             val split = ExtraQuantity.split(fullText)
             val text = split?.main ?: fullText

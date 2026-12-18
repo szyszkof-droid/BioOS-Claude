@@ -55,6 +55,7 @@ class SpeechEditsTest {
                 val last = e.drafts.draft.ingredients.last(); val idx = e.drafts.draft.ingredients.size
                 e.executor.execute(ToolCall.ReplaceIngredient(idx.toString(), edit.phrase, Quantity(grams = last.grams), apply = true))
             }
+            is SpeechEdit.Replace -> e.executor.execute(ToolCall.ReplaceIngredient(edit.target, edit.replacement, Quantity(), apply = true))
             null -> null
         }
     }

@@ -49,7 +49,8 @@ class AmountInputTest {
     }
 
     @Test fun `produkt bez gestosci i bez wagi lyzki - prosba o gramy, bez domyslnego 1 g na ml`() {
-        assertTrue(bad(AmountInput.parse("200 ml", prod("Mąka pszenna"))).contains("podaj gramy albo ml"))
+        val flourMl = bad(AmountInput.parse("200 ml", prod("Mąka pszenna")))
+        assertTrue(flourMl, flourMl.contains("podaj gramy") && !flourMl.contains("albo ml"))
         assertTrue(bad(AmountInput.parse("1 łyżka", prod("Mąka pszenna"))).contains("podaj gramy albo ml"))
         assertTrue(bad(AmountInput.parse("1 szklanka", prod("Mąka pszenna"))).contains("podaj gramy albo ml"))
     }
@@ -65,7 +66,8 @@ class AmountInputTest {
 
     @Test fun `produkt jeszcze nieznany - tylko gramy albo plyn o znanej gestosci z nazwy`() {
         assertEquals(206.0, ok(AmountInput.parse("200 ml", null, "mleko")).grams, 0.01)
-        assertTrue(bad(AmountInput.parse("200 ml", null, "mąka")).contains("podaj gramy albo ml"))
+        val unknownMl = bad(AmountInput.parse("200 ml", null, "mąka"))
+        assertTrue(unknownMl, unknownMl.contains("podaj gramy") && !unknownMl.contains("albo ml"))
         assertEquals(80.0, ok(AmountInput.parse("80", null, "mąka")).grams, 0.001)
     }
 

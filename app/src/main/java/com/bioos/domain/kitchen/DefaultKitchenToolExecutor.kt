@@ -155,7 +155,7 @@ class DefaultKitchenToolExecutor(
         val q = PolishText.tokens(t)
         if (q.isEmpty()) return LineMatch.None
         val scored = lines.mapIndexedNotNull { i, l ->
-            val lt = (PolishText.tokens(l.name) + l.product?.brand?.let { PolishText.tokens(it) }.orEmpty() + l.product?.aliases.orEmpty().flatMap { PolishText.tokens(it) }).distinct()   // także polskie aliasy produktu (pozycja „Onions, raw” ma alias „cebula”)
+            val lt = (PolishText.tokens(l.name) + l.product?.polishLabel?.let { PolishText.tokens(it) }.orEmpty() + l.product?.brand?.let { PolishText.tokens(it) }.orEmpty() + l.product?.aliases.orEmpty().flatMap { PolishText.tokens(it) }).distinct()   // także polska etykieta i aliasy produktu (pozycja „Onions, raw” ma alias „cebula”)
             val per = q.map { qt -> lt.maxOfOrNull { ProductSearch.tokenScore(qt, it) } ?: 0.0 }
             if (per.all { it >= LINE_MATCH }) i to per.average() else null
         }.sortedByDescending { it.second }
@@ -650,28 +650,121 @@ class DefaultKitchenToolExecutor(
         lineProblem(m, call.target)?.let { return it }
         val idx = (m as LineMatch.One).index
         val line = ev.lines[idx]
-        if (!line.known) return ToolResult.Rejected("Składnik „${line.name}” jest nieznany (bez wartości odżywczych) — nie policzę różnicy. Najpierw dodaj go do bazy produktów.")
 
-        val newP = when (val r = resolveWith(call.newProduct, call.newProductId, all)) {
-            is Resolution.Resolved -> r.product
-            is Resolution.Excluded -> return ToolResult.Excluded(ExclusionFilter.message(r.name, r.exclusion), r.exclusion)
-            is Resolution.Ambiguous -> return ToolResult.Ambiguous("„${call.newProduct}”: pasuje kilka produktów — ${r.candidates.joinToString { disp(it) }}. Który?", r.candidates)
-            Resolution.Unknown -> return ToolResult.UnknownProduct(unknownText(call.newProduct), call.newProduct, addedAsUnknown = false)
+        if (!call.apply) {
+            if (!line.known) return ToolResult.Rejected("Składnik „${line.name}” jest nieznany (bez wartości odżywczych) — nie policzę różnicy. Najpierw dodaj go do bazy produktów.")
+            val newP = when (val r = resolveWith(call.newProduct, call.newProductId, all)) {
+                is Resolution.Resolved -> r.product
+                is Resolution.Excluded -> return ToolResult.Excluded(ExclusionFilter.message(r.name, r.exclusion), r.exclusion)
+                is Resolution.Ambiguous -> return ToolResult.Ambiguous("„${call.newProduct}”: pasuje kilka produktów — ${r.candidates.joinToString { disp(it) }}. Który?", r.candidates)
+                Resolution.Unknown -> return ToolResult.UnknownProduct(unknownText(call.newProduct), call.newProduct, addedAsUnknown = false)
+            }
+            val (g, problem) = if (call.quantity.isGiven) gramsOf(call.quantity, newP, newP.name) else line.grams to null
+            if (problem != null) return problem
+            val calc = ev.calculation ?: return ToolResult.Rejected("Szkic nie ma jeszcze składników z wartościami — nie ma czego porównać.")
+            val knownIdx = ev.lines.take(idx).count { it.known }
+            val sim = DishSimulator.replace(calc, knownIdx, Ingredient(newP.id, newP.name, g!!, newP.nutrients, newP.confirmed, newP.micro, newP.source))
+            val diff = sim.diff ?: return ToolResult.Rejected((sim.modified as? DishCalculation.Invalid)?.messages?.joinToString(" ") ?: "Nie da się policzyć tej zamiany.")
+            val after = (sim.modified as DishCalculation.Ok).totals.macros
+            val partialNote = if (ev.partial) " (bez nieznanych składników: ${ev.unknownNames.joinToString()})" else ""
+            val text = "Zamiana: ${line.name} ${fmt(line.grams)} g → ${disp(newP)} ${fmt(g)} g: ${signed(diff.total.kcal)} kcal, białko ${signed(diff.total.proteinG)} g, " +
+                "tłuszcz ${signed(diff.total.fatG)} g, węglowodany ${signed(diff.total.carbsG)} g. Razem po zamianie: ${fmt(after.kcal)} kcal$partialNote."
+            return ToolResult.Simulated("$text To tylko symulacja — szkic bez zmian.", sim, applied = false)
         }
-        val (g, problem) = if (call.quantity.isGiven) gramsOf(call.quantity, newP, newP.name) else line.grams to null
-        if (problem != null) return problem
-        val calc = ev.calculation ?: return ToolResult.Rejected("Szkic nie ma jeszcze składników z wartościami — nie ma czego porównać.")
-        val knownIdx = ev.lines.take(idx).count { it.known }
-        val sim = DishSimulator.replace(calc, knownIdx, Ingredient(newP.id, newP.name, g!!, newP.nutrients, newP.confirmed, newP.micro, newP.source))
-        val diff = sim.diff ?: return ToolResult.Rejected((sim.modified as? DishCalculation.Invalid)?.messages?.joinToString(" ") ?: "Nie da się policzyć tej zamiany.")
-        val after = (sim.modified as DishCalculation.Ok).totals.macros
-        val partialNote = if (ev.partial) " (bez nieznanych składników: ${ev.unknownNames.joinToString()})" else ""
-        val text = "Zamiana: ${line.name} ${fmt(line.grams)} g → ${disp(newP)} ${fmt(g)} g: ${signed(diff.total.kcal)} kcal, białko ${signed(diff.total.proteinG)} g, " +
-            "tłuszcz ${signed(diff.total.fatG)} g, węglowodany ${signed(diff.total.carbsG)} g. Razem po zamianie: ${fmt(after.kcal)} kcal$partialNote."
-        if (!call.apply) return ToolResult.Simulated("$text To tylko symulacja — szkic bez zmian.", sim, applied = false)
-        drafts.save(draft.copy(ingredients = draft.ingredients.mapIndexed { i, r -> if (i == idx) IngredientRef(newP.id, newP.name, g) else r }))
-        pending = null
-        return ToolResult.Simulated("$text Zamiana zastosowana w szkicu.", sim, applied = true)
+
+        // Zastosowanie zamiany w szkicu: pełna drabina (lokalne + baza PL + internet), w tym zamiana nieznanego składnika lub pozycji bez gramatury
+        pieceNote = ""
+        fun pruneOptions(d: KitchenDraft, extra: Map<String, List<OptionRef>> = emptyMap()): KitchenDraft {
+            val unknown = d.ingredients.filter { it.productId == null }.map { PendingState.key(it.name) }.toSet()
+            return d.copy(options = (d.options + extra).filterKeys { it in unknown })
+        }
+
+        suspend fun parkReplaced(candidates: List<ProductData>): Double {
+            val g = if (call.quantity.isGiven) {
+                (call.quantity.grams ?: call.quantity.measure?.let { MeasureResolver.gramsWithoutProduct(it, call.newProduct) })
+                    ?.takeIf { it.isFinite() && it > 0.0 && it <= MAX_GRAMS } ?: 0.0
+            } else line.grams
+            val name = call.newProduct.trim()
+            val key = PendingState.key(name)
+            val refs = candidates.filter { it.id != 0L }.take(3)
+            if (refs.isNotEmpty()) queue.options[key] = refs.map { it.id }
+            queue.current = key
+            val updated = draft.copy(ingredients = draft.ingredients.mapIndexed { i, r -> if (i == idx) IngredientRef(null, name, g) else r })
+            drafts.save(pruneOptions(updated, if (refs.isNotEmpty()) mapOf(key to refs.map { OptionRef(it.id, it.displayName) }) else emptyMap()))
+            pending = null
+            return g
+        }
+
+        suspend fun commit(newP: ProductData, origin: AddOrigin): ToolResult {
+            val (gVal, problem) = if (call.quantity.isGiven) gramsOf(call.quantity, newP, newP.name) else line.grams to null
+            if (problem != null) return problem
+            val g = gVal!!
+            val updated = draft.copy(ingredients = draft.ingredients.mapIndexed { i, r -> if (i == idx) IngredientRef(newP.id, newP.name, g) else r })
+            drafts.save(pruneOptions(updated))
+            pending = null
+            val calc = ev.calculation
+            if (line.known && line.grams > 0.0 && g > 0.0 && calc != null) {
+                val knownIdx = ev.lines.take(idx).count { it.known }
+                val sim = DishSimulator.replace(calc, knownIdx, Ingredient(newP.id, newP.name, g, newP.nutrients, newP.confirmed, newP.micro, newP.source))
+                val diff = sim.diff
+                if (diff != null && sim.modified is DishCalculation.Ok) {
+                    val after = sim.modified.totals.macros
+                    val partialNote = if (ev.partial) " (bez nieznanych składników: ${ev.unknownNames.joinToString()})" else ""
+                    val text = "Zamiana: ${line.name} ${fmt(line.grams)} g → ${disp(newP)} ${fmt(g)} g: ${signed(diff.total.kcal)} kcal, białko ${signed(diff.total.proteinG)} g, " +
+                        "tłuszcz ${signed(diff.total.fatG)} g, węglowodany ${signed(diff.total.carbsG)} g. Razem po zamianie: ${fmt(after.kcal)} kcal$partialNote."
+                    return ToolResult.Simulated("$text Zamiana zastosowana w szkicu." + originNote(origin) + pieceNote + extraWarn(newP), sim, applied = true)
+                }
+            }
+            val gText = if (g > 0.0) " (${fmt(g)} g)" else " (brak ilości)"
+            return ToolResult.Ok("Zamieniono: ${line.name} → ${disp(newP)}$gText." + originNote(origin) + pieceNote + extraWarn(newP), draftChanged = true, origin = origin)
+        }
+
+        val addLike = ToolCall.AddIngredient(call.newProduct, call.quantity, call.newProductId)
+        val first = resolveWith(call.newProduct, call.newProductId, all)
+        val userOwned = first is Resolution.Resolved &&
+            (first.product.source == com.bioos.domain.products.ProductSource.OWN || first.product.source == com.bioos.domain.products.ProductSource.LABEL || first.product.source == com.bioos.domain.products.ProductSource.LABEL_PHOTO) &&
+            (PolishText.fold(first.product.name) == PolishText.fold(call.newProduct) || PolishText.fold(first.product.displayName) == PolishText.fold(call.newProduct) || first.product.aliases.any { PolishText.fold(it) == PolishText.fold(call.newProduct) })
+        val brandQuery = call.newProductId == null && catalog.isKnownBrand(call.newProduct) && !isCommonProductWord(call.newProduct) && LiquidDensity.of(call.newProduct) == null
+        if (call.newProductId == null && first !is Resolution.Excluded && !userOwned && !brandQuery) {
+            when (val sh = catalog.resolveShared(call.newProduct)) {
+                is SharedResolution.Sure -> { if (sh.isDefault) pieceNote += " Domyślny wybór przyprawy: ${sh.product.name} !"; sh.note?.let { pieceNote += " $it" }; return commit(sh.product, AddOrigin.LOCAL) }
+                is SharedResolution.Choose -> {
+                    val cands = sh.options.mapNotNull { if (it.id != 0L) it else catalog.adopt(it) }.filter { ExclusionFilter.matchProduct(it, exclusions()) == null }
+                    if (cands.size >= 2 || (cands.isNotEmpty() && sh.note != null)) {
+                        parkReplaced(cands)
+                        return ToolResult.Ambiguous("Zamiana „${line.name}” → „${call.newProduct}”: pasuje kilka produktów (${cands.size} opcji) — ${cands.joinToString { disp(it) }}.${sh.note?.let { " $it" }.orEmpty()} Który wybrać? Pozycja czeka w szkicu jako „do wyboru”.", cands)
+                    }
+                    if (cands.size == 1) return commit(cands.single(), AddOrigin.LOCAL)
+                }
+                is SharedResolution.Excluded -> return ToolResult.Rejected("„${call.newProduct}”: ${sh.reason}.")
+                SharedResolution.Unknown -> Unit
+            }
+        }
+        return when (first) {
+            is Resolution.Excluded -> ToolResult.Excluded(ExclusionFilter.message(first.name, first.exclusion), first.exclusion)
+            is Resolution.Resolved -> {
+                brandedFromCommunity(addLike, listOf(first.product))?.let { return commit(it, AddOrigin.COMMUNITY) }
+                commit(first.product, AddOrigin.LOCAL)
+            }
+            is Resolution.Ambiguous -> {
+                brandedFromCommunity(addLike, first.candidates)?.let { return commit(it, AddOrigin.COMMUNITY) }
+                parkReplaced(first.candidates)
+                ToolResult.Ambiguous("Zamiana „${line.name}” → „${call.newProduct}”: pasuje kilka produktów (${first.candidates.size} opcji) — ${first.candidates.joinToString { disp(it) }}. Który wybrać? Pozycja czeka w szkicu jako „do wyboru”.", first.candidates)
+            }
+            Resolution.Unknown -> when (val l = ladder(call.newProduct)) {
+                is Ladder.One -> commit(l.product, l.origin)
+                is Ladder.Choose -> {
+                    val adopted = l.candidates.take(3).mapNotNull { p -> if (p.id != 0L) p else catalog.adopt(p) }
+                    parkReplaced(adopted)
+                    ToolResult.AmbiguousOnline("Zamiana „${line.name}” → „${call.newProduct}”: pasuje kilka różnych produktów (${l.candidates.size} opcji). Wybierz właściwy — pozycja czeka w szkicu jako „do wyboru”.", l.candidates, l.attribution)
+                }
+                is Ladder.Nothing -> {
+                    val g = parkReplaced(emptyList())
+                    val gText = if (g > 0.0) " ${fmt(g)} g" else " (brak ilości)"
+                    ToolResult.UnknownProduct("Zamieniono „${line.name}” na „${call.newProduct.trim()}”$gText — nie znaleziono (sprawdzono: ${l.checked.joinToString()}); pozycja czeka w szkicu jako NIEZNANY.${l.note}", call.newProduct, addedAsUnknown = true, checked = l.checked)
+                }
+            }
+        }
     }
 
     private suspend fun setPieceWeight(call: ToolCall.SetPieceWeight): ToolResult {

@@ -296,7 +296,7 @@ class KitchenChatController(
 
     fun send(text: String, askAi: Boolean = false) {
         if (text.isBlank() || _state.value.busy || turnJob?.isActive == true) return
-        val productEntry = com.bioos.BuildConfig.BUILD_TYPE == "gpt" && !askAi
+        val productEntry = !askAi && (com.bioos.BuildConfig.BUILD_TYPE == "gpt" || com.bioos.domain.kitchen.SpeechEdits.parse(text) != null)
         turnJob = scope.launch {
             if (tryAnswerOpenQuestion(text) != null) {
                 _state.update { it.copy(error = null) }
@@ -324,25 +324,9 @@ class KitchenChatController(
 
     suspend fun sendForVoice(text: String, spokenAtMs: Long? = null): com.bioos.domain.voice.BrainReply {
         if (_state.value.busy) return com.bioos.domain.voice.BrainReply("", "Asystent jeszcze odpowiada na poprzednią wiadomość — poczekaj chwilę.")
-        if (com.bioos.BuildConfig.BUILD_TYPE == "gpt" && brain.isDictation(text)) {
-            val before = draftRefs().toMutableList()
-            val turn = runTurn("Dobieram produkty do szkicu…") { brain.dictate(conversationId, text) }
-                ?: return com.bioos.domain.voice.BrainReply("", _state.value.error?.message)
-            return com.bioos.domain.voice.BrainReply(VoiceSummary.of(turn), turn.error,
-                added = draftRefs().filter { !before.remove(it) }, ignored = turn.ignored)
-        }
-        // sprawdzenie transkryptu: niepewne słowa (nie pasują do żadnej znanej marki ani nazwy) zatrzymują wysyłkę, dopóki użytkownik nie potwierdzi albo nie poprawi tekstu — nic nie jest podmieniane po cichu
-        val terms = voiceTerms?.let { runCatching { it() }.getOrNull() }
-        if (terms != null) {
-            val review = com.bioos.domain.voice.TranscriptChecker.analyze(text, terms)
-            if (review.needsReview) {
-                _state.update { it.copy(voiceReview = VoiceReviewState(text, review)) }
-                return com.bioos.domain.voice.BrainReply("Sprawdź transkrypt na ekranie.")
-            }
-        }
         tryAnswerOpenQuestion(text, spokenAtMs)?.let { return com.bioos.domain.voice.BrainReply(it) }
         val before = draftRefs()
-        // poprawki i usunięcia z mowy rozwiązuje KOD (nazwa → pozycja szkicu), nie model: „usuń X”, „nie, to było X”
+        // poprawki, zamiany i usunięcia z mowy rozwiązuje KOD (nazwa → pozycja szkicu), nie model: „zamień X na Y”, „usuń X”, „nie, to było X”
         var modelText = text
         com.bioos.domain.kitchen.SpeechEdits.parse(text)?.let { edit ->
             val lines = DraftEvaluator.evaluate(session.drafts.load(), session.catalog.all().associateBy { it.id }, exclusions()).lines
@@ -354,6 +338,22 @@ class KitchenChatController(
                 }
                 is com.bioos.domain.kitchen.SpeechEditRunner.Outcome.Empty -> return com.bioos.domain.voice.BrainReply(o.message)
                 is com.bioos.domain.kitchen.SpeechEditRunner.Outcome.Forward -> { refresh(); modelText = o.text }   // z nową ilością: stara pozycja znika, nowa idzie zwykłym dodawaniem
+            }
+        }
+        if (com.bioos.BuildConfig.BUILD_TYPE == "gpt" && brain.isDictation(modelText)) {
+            val beforeDict = draftRefs().toMutableList()
+            val turn = runTurn("Dobieram produkty do szkicu…") { brain.dictate(conversationId, modelText) }
+                ?: return com.bioos.domain.voice.BrainReply("", _state.value.error?.message)
+            return com.bioos.domain.voice.BrainReply(VoiceSummary.of(turn), turn.error,
+                added = draftRefs().filter { !beforeDict.remove(it) }, ignored = turn.ignored)
+        }
+        // sprawdzenie transkryptu: niepewne słowa (nie pasują do żadnej znanej marki ani nazwy) zatrzymują wysyłkę, dopóki użytkownik nie potwierdzi albo nie poprawi tekstu — nic nie jest podmieniane po cichu
+        val terms = voiceTerms?.let { runCatching { it() }.getOrNull() }
+        if (terms != null) {
+            val review = com.bioos.domain.voice.TranscriptChecker.analyze(modelText, terms)
+            if (review.needsReview) {
+                _state.update { it.copy(voiceReview = VoiceReviewState(modelText, review)) }
+                return com.bioos.domain.voice.BrainReply("Sprawdź transkrypt na ekranie.")
             }
         }
         val r = runTurn("AI przygotowuje odpowiedź…") { brain.send(conversationId, modelText, fromSpeech = true) }

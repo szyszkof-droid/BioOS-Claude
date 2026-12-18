@@ -361,13 +361,32 @@ class KitchenBrain(
      * względem lokalnych baz (własne, USDA, baza PL); brak produktu = składnik nieznany (nic nie jest wymyślane). Pomijane fragmenty są wymienione jako „Zignorowane”.
      */
     fun isDictation(text: String): Boolean {
+        if (com.bioos.domain.kitchen.SpeechEdits.parse(text) != null) return false
         val list = IngredientDictation.parse(text)
         return list.unrecognized.isEmpty() && (list.ingredients.isNotEmpty() || list.previousCorrection != null)
     }
 
     suspend fun dictate(id: Long, transcript: String): TurnResult {
         val messageId = repo.append(id, ChatRole.USER, transcript, INGREDIENT_INPUT) ?: return TurnResult.failure("Nie znaleziono szkicu.")
-        return applyDictation(id, repo.messages(id).filter { it.id != messageId }, IngredientDictation.parse(transcript, allowBareNames = true))
+        val history = repo.messages(id).filter { it.id != messageId }
+        com.bioos.domain.kitchen.SpeechEdits.parse(transcript)?.let { edit ->
+            val session = session(id)
+            val lines = DraftEvaluator.evaluate(session.drafts.load(), session.catalog.all().associateBy { it.id }, exclusions()).lines
+            when (val o = com.bioos.domain.kitchen.SpeechEditRunner.run(edit, session.executor, lines)) {
+                is com.bioos.domain.kitchen.SpeechEditRunner.Outcome.Done -> {
+                    val act = ActionLine(edit::class.simpleName.orEmpty(), o.result::class.simpleName.orEmpty(), o.result.message, null, o.result)
+                    repo.append(id, ChatRole.ASSISTANT, o.result.message, details(listOf(act), emptyList(), false))
+                    return TurnResult(o.result.message, listOf(act), emptyList(), session.executor.pending(), null, null, false)
+                }
+                is com.bioos.domain.kitchen.SpeechEditRunner.Outcome.Empty -> {
+                    repo.append(id, ChatRole.ASSISTANT, o.message)
+                    return TurnResult(o.message, emptyList(), emptyList(), session.executor.pending(), null, null, false)
+                }
+                is com.bioos.domain.kitchen.SpeechEditRunner.Outcome.Forward ->
+                    return applyDictation(id, history, IngredientDictation.parse(o.text, allowBareNames = true))
+            }
+        }
+        return applyDictation(id, history, IngredientDictation.parse(transcript, allowBareNames = true))
     }
 
     private suspend fun applyDictation(id: Long, history: List<ChatMessage>, list: DictatedList): TurnResult = withContext(kotlinx.coroutines.Dispatchers.Default + NonCancellable) {

@@ -100,7 +100,7 @@ fun KitchenSessionPanel(c: KitchenChatController, part: SessionPart = SessionPar
     fun start() {
         message = null
         val choice = SttSelection.choose(settings.sttSource, app.voiceSettings.availability(app.configRepository))
-        if (choice is SttChoice.Unavailable) { message = choice.message; return }
+        if (choice is SttChoice.Unavailable) { com.bioos.core.log.BioLog.e("STT/konfiguracja: ${choice.message}"); message = choice.message; return }
         if (!settings.consentGiven) { askConsent = true; return }
         gate { if (!host.begin(c)) message = "Brak zgody na mikrofon." }
     }

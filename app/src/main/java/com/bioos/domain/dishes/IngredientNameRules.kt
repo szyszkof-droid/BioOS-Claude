@@ -38,10 +38,12 @@ object IngredientNameRules {
     /** Przecinek, który NIE jest separatorem dziesiętnym (1,5 kg zostaje; mąka, przesiana się tnie). */
     private val DECIMAL_SAFE_COMMA = Regex("""(?<!\d),|,(?!\d)""")
     private val LABEL = Regex("""^([^:\d]{1,30}):\s*(.+)$""")
+    private val SECTION_HEADER = Regex("""(?i)^(?:składniki|skladniki|ingredients)\s*[:\-–—]?\s+(?=.+)""")
+    private val NOTE_PART = Regex("""(?i)^(?:więcej\s+do\s+smaku|wiecej\s+do\s+smaku|do\s+smaku|według\s+uznania|wedlug\s+uznania|more\s+to\s+taste|to\s+taste|plus\s+more|opcjonalnie|ewentualnie|optional(?:ly)?)$""")
 
     /** Słowa (po złożeniu znaków) usuwane z POCZĄTKU nazwy: miary, opakowania, rozmiary i określenia ilości. */
     private val MEASURE_WORDS = setOf(
-        "kilka", "kilku", "odrobina", "odrobine", "odrobinke", "sporo", "troche", "garsc", "garsci", "plaska", "plaskie", "plaska", "czubata", "czubate", "czubata", "kopiasta", "kopiaste", "gladka", "gladkie",
+        "kilka", "kilku", "odrobina", "odrobine", "odrobinke", "sporo", "troche", "okolo", "ok", "garsc", "garsci", "plaska", "plaskie", "czubata", "czubate", "kopiasta", "kopiaste", "gladka", "gladkie",
         "kropla", "krople", "kropli", "kropel", "slice", "slices", "clove", "cloves", "each", "both", "pkg", "package", "packages", "bunch", "bunches", "handful", "handfuls", "sprig", "sprigs",
         "stalk", "stalks", "knob", "splash", "scoop", "scoops", "heaped", "heaping", "level", "rounded", "generous", "scant", "good", "po", "oba", "obie", "packed", "firmly", "loosely", "lightly"
     )
@@ -127,9 +129,12 @@ object IngredientNameRules {
         return container
     }
 
+    /** Usuwa sklejony nagłówek sekcji z początku linii składnika („Składniki około 700 g wołowiny” → „około 700 g wołowiny”). */
+    fun stripSectionHeader(line: String): String = SECTION_HEADER.replace(normalizeSpaces(HtmlText.plain(line)), "").trim()
+
     /** Nazwa składnika z linii (bez ilości, miar, uwag, cen i opisów przygotowania). */
     fun nameOf(line: String, units: Set<String>): String {
-        var s = normalizeSpaces(HtmlText.plain(line))
+        var s = stripSectionHeader(line)
         s = stripFootnotes(s); s = stripPrices(s); s = stripParens(s); s = normalizeRanges(s)
         s = stripLabel(s)
         s = splitDash(s, units)
@@ -151,8 +156,11 @@ object IngredientNameRules {
     private val MODIFIER_ONLY = setOf("optional", "optionally", "opcjonalnie", "ewentualnie", "sliced", "chopped", "diced", "minced", "grated", "melted", "crushed", "shredded", "softened", "divided",
         "to taste", "do smaku", "for serving", "for garnish", "to serve", "pokrojony", "pokrojona", "posiekany", "posiekana", "starty", "starta", "rozpuszczone", "rozpuszczony", "roztopione", "roztopiony")
 
-    /** Z listy części usuwa fragmenty będące samym modyfikatorem; pusty wynik albo 1 część = to nie jest lista („Red onions, sliced” = jeden składnik). */
-    fun dropModifierParts(parts: List<String>): List<String> = parts.filter { PolishText.fold(it).trim('.', ':', ',', ' ') !in MODIFIER_ONLY }
+    /** Z listy części usuwa fragmenty będące samym modyfikatorem lub uwagą; pusty wynik albo 1 część = to nie jest lista („Red onions, sliced” = jeden składnik). */
+    fun dropModifierParts(parts: List<String>): List<String> = parts.filter {
+        val f = PolishText.fold(it).trim('.', ':', ',', ' ')
+        f !in MODIFIER_ONLY && !NOTE_PART.matches(it.trim().trim('.', ':', ',', ';'))
+    }
 
     /**
      * Linia z DWOMA lub więcej składnikami bez ilości: „lukier: cukier puder, sok z cytryny” (etykieta + lista), „each salt and pepper” (po…/each + „A i B”).
@@ -168,5 +176,38 @@ object IngredientNameRules {
         if (parts.size !in 2..4 || parts.any { it.split(' ').size > 4 || it.length < 3 }) return null
         if (parts.any { Regex("""(?i)(an[aey]|on[aey]|ęt[aey])$""").containsMatchIn(it) }) return null
         return parts
+    }
+
+    /**
+     * Rozdziela złożoną linię z kilkoma składnikami lub przyprawami (także z ich własnymi ilościami), np.:
+     *  - „przyprawy: pół łyżeczki pieprzu; płaska łyżeczka słodkiej papryki”
+     *  - „przyprawy: pieprz mielony, papryka wędzona, czosnek granulowany i majeranek”
+     * Zwraca osobne części albo null dla pojedynczego składnika.
+     */
+    fun splitCompoundLine(line: String): List<String>? {
+        val cleaned = stripSectionHeader(line).trim().trimEnd('.', ';')
+        if (cleaned.isEmpty()) return null
+        val labelMatch = LABEL.find(cleaned)?.takeIf { it.groupValues[1].trim().split(' ').size <= 3 }
+        val hasLabel = labelMatch != null
+        val body = (labelMatch?.groupValues?.get(2) ?: cleaned).trim()
+        if (';' in body) {
+            val raw = body.split(Regex("""\s*;\s*""")).map { it.trim() }.filter { it.isNotEmpty() }
+            val kept = dropModifierParts(raw).filter { part ->
+                val name = IngredientLine.nameOf(part)
+                name.any { it.isLetter() } && name.length >= 3
+            }
+            return if (kept.size in 2..10) kept else null
+        }
+        if (hasLabel && !Regex("""(?i)\b(lub|albo|or)\b""").containsMatchIn(body)) {
+            val raw = Regex("""\s*(?:(?<!\d),|,(?!\d))\s*|\s+(?:i|oraz|and)\s+""", RegexOption.IGNORE_CASE)
+                .split(body).map { it.trim() }.filter { it.isNotEmpty() }
+            val kept = dropModifierParts(raw).filter { part ->
+                val words = part.split(Regex("""\s+""")).filter { it.isNotEmpty() }
+                val name = IngredientLine.nameOf(part)
+                words.size <= 8 && name.any { it.isLetter() } && name.length >= 3
+            }
+            if (kept.size in 2..10) return kept
+        }
+        return listParts(cleaned)
     }
 }

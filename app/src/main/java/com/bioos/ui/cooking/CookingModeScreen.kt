@@ -303,6 +303,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
         val s = bioApp.voiceSettings.state.value
         val choice = SttSelection.choose(s.sttSource, bioApp.voiceSettings.availability(bioApp.configRepository))
         if (choice is SttChoice.Unavailable) {
+            BioLog.e("STT/konfiguracja: ${choice.message}")
             setInfo(choice.message, true)
             return
         }
