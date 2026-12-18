@@ -516,8 +516,38 @@ fun ProductPickerBar(
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
 
-                if (ui.hits.isNotEmpty()) hits()
-                else Spacer(Modifier.weight(1f))
+                if (ui.hits.isNotEmpty()) {
+                    hits()
+                } else if (query.trim().length < 2 && !ui.busy && ui.recentHits.isNotEmpty()) {
+                    LazyColumn(
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .nestedScroll(hideKeyboardOnScroll)
+                            .testTag("picker_recent_list")
+                    ) {
+                        item(key = "recent_hdr") {
+                            Text(
+                                text = "Ostatnio używane",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+                            )
+                        }
+                        items(ui.recentHits, key = { "rec|" + (it.product.barcode ?: "") + "|" + it.product.id + "|" + it.product.name + "|" + it.product.brand }) { h ->
+                            val isSelected = selectedProducts.any { isSamePickedProduct(it, h.product) }
+                            HitRow(
+                                h = h,
+                                onClick = { hitClick(h) },
+                                isSelected = isSelected,
+                                onQuickAdd = if (onQuickAdd == null) null else ({ hitQuickAdd(h, isSelected) })
+                            )
+                        }
+                    }
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
             } else {
                 // Tryb kompaktowy (Kuchnia / przepis): lista wyników nad polem wpisu
                 hits()

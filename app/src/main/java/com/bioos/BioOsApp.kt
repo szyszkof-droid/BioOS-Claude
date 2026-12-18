@@ -288,6 +288,9 @@ class BioOsApp : Application() {
         com.bioos.data.kitchen.RoomProductCatalog(
             com.bioos.data.products.RoomProductStore(dao), productRepository, productSearch, communityImport.store0,
             estimator = com.bioos.data.kitchen.ProviderKitchenLlm(aiBridge, configRepository), microFill = microFill, microScope = appScope,
+            shared = strictMatcher,
+            usage = { com.bioos.data.kitchen.UsageReader.read(dao) },
+            defaultRef = { phrase -> choiceMemory.lookup(phrase)?.productRef },
             referenceCatalog = { loadReferenceCatalog() }
         )
     }
