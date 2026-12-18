@@ -87,12 +87,13 @@ object SourceCoverage {
 
     /** Długa linia (cały akapit w jednym wierszu) → krótki fragment wokół pierwszego słowa nazwy składnika. */
     internal fun snippet(line: String, p: ParsedIngredient, max: Int = 140): String {
-        if (line.length <= max) return line
-        val folded = PolishText.fold(line)
-        val key = significant(p.name).firstOrNull()?.take(4) ?: return line.take(max) + "…"
+        val clean = IngredientNameRules.stripSectionHeader(line).ifBlank { line }
+        if (clean.length <= max) return clean
+        val folded = PolishText.fold(clean)
+        val key = significant(p.name).firstOrNull()?.take(4) ?: return clean.take(max) + "…"
         val at = folded.indexOf(key).takeIf { it >= 0 } ?: 0
-        val from = (at - 50).coerceAtLeast(0); val to = (at + 90).coerceAtMost(line.length)
-        return (if (from > 0) "…" else "") + line.substring(from, to).trim() + (if (to < line.length) "…" else "")
+        val from = (at - 50).coerceAtLeast(0); val to = (at + 90).coerceAtMost(clean.length)
+        return (if (from > 0) "…" else "") + clean.substring(from, to).trim() + (if (to < clean.length) "…" else "")
     }
 
     /**

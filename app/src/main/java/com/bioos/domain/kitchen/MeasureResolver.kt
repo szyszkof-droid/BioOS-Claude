@@ -12,11 +12,21 @@ import com.bioos.domain.products.ProductData
 object LiquidDensity {
     data class Hit(val gPerMl: Double, val what: String)
 
+    private val NON_LIQUID_TAGS = listOf(
+        "powder", "bean", "chocolate", "candy", "candies", "cookie", "cake", "biscuit",
+        "bar", "chip", "dry", "dried", "coconut-milk", "condensed-milk", "ice-cream",
+        "cheese", "meat", "fish", "bread", "pasta", "flour"
+    )
+
     fun of(vararg names: String): Hit? {
-        val t = " " + names.joinToString(" ") { PolishText.fold(it) } + " "
+        val t = " " + names.filter { it.isNotBlank() }.joinToString(" ") { PolishText.fold(it) } + " "
+        val words = Regex("""[a-z0-9]+""").findAll(t).map { it.value }.toSet()
         fun has(vararg w: String) = w.any { t.contains(it) }
+        fun hasWord(vararg w: String) = w.any { it in words }
+        val nonDrinkFood = has("ciast", "czekolad", "baton", "chips", "lody", "lodow", "cukierek", "cukierk", "proszk", "ziarn", "mielon", "rozpuszczaln", "torebk", "lisc")
         return when {
-            has("cola", "coli", "napoj gazowan", "napoje gazowane", "napoju gazowan", "lemoniad", "sprite", "fanta", "pepsi", "carbonated") -> Hit(1.04, "napój gazowany")
+            has("cola", "coli", "napoj gazowan", "napoje gazowane", "napoju gazowan", "lemoniad", "sprite", "fanta", "pepsi", "carbonated", "red bull") ||
+                (!nonDrinkFood && hasWord("energetyk", "monster", "schweppes", "tonic", "tonik")) -> Hit(1.04, "napój gazowany")
             has("mlek", "milk") && !has("kokos", "coconut", "migdal", "almond", "skondensowan", "condensed", "w proszku") -> Hit(1.03, "mleko")
             has(" sok ", " soku ", " soki ", "juice") -> Hit(1.05, "sok")
             has("oliw", "olej", " oil", "oil,") -> Hit(0.92, "olej")
@@ -28,11 +38,48 @@ object LiquidDensity {
             has("smietan", "cream") && !has("ice cream", "lody", "lodow") -> Hit(1.01, "śmietana")
             has("ocet", "vinegar") -> Hit(1.01, "ocet")
             has("bulion", "rosol", "wywar", "broth", "stock") -> Hit(1.0, "bulion")
-            has("wino", "wine", "piwo", "beer") -> Hit(1.0, "napój")
+            has("wino", "wine", "piwo", "piwa", "piwko", "beer") ||
+                (!nonDrinkFood && hasWord(
+                    "corona", "lager", "pils", "pilsner", "ipa", "apa", "stout", "porter", "radler", "cydr", "cider",
+                    "tyskie", "zywiec", "lech", "heineken", "carlsberg", "perla", "okocim", "warka", "zubr", "lomza",
+                    "harnas", "kasztelan", "ksiazece", "desperados", "somersby", "izotonik", "oshee", "powerade",
+                    "kompot", "napoj", "napoje", "napoju"
+                )) -> Hit(1.0, "napój")
+            !nonDrinkFood && hasWord("kawa", "kawy", "kawe", "coffee", "herbata", "herbaty", "herbate", "tea") -> Hit(1.0, "napój")
             has(" woda ", " wody ", " woda,", " wode ", " woda.", " water ", "water,") && !has("coconut", "kokos") -> Hit(1.0, "woda")
             else -> null
         }
     }
+
+    /** Gęstość płynu z tagów kategorii Open Food Facts (`en:beers`, `en:beverages`, `en:fruit-juices`…). */
+    fun fromCategories(categories: List<String>): Hit? {
+        if (categories.isEmpty()) return null
+        val tags = categories.map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+        if (tags.any { tag -> NON_LIQUID_TAGS.any { bad -> tag.contains(bad) } }) return null
+        fun anyTag(vararg exact: String) = tags.any { t -> exact.any { t == it || t.endsWith(":$it") } }
+        fun anySuffix(vararg suf: String) = tags.any { t -> suf.any { t.endsWith(it) } }
+        return when {
+            anyTag("vegetable-oils", "olive-oils", "oils", "cooking-oils") || anySuffix("-oils") -> Hit(0.92, "olej")
+            anyTag("honeys") -> Hit(1.4, "miód")
+            anyTag("syrups", "maple-syrups") || anySuffix("-syrups") -> Hit(1.33, "syrop")
+            anyTag("vinegars") || anySuffix("-vinegars") -> Hit(1.01, "ocet")
+            anyTag("broths", "bouillons", "stocks") -> Hit(1.0, "bulion")
+            anyTag("fruit-juices", "juices-and-nectars", "juices", "vegetable-juices", "nectars") || anySuffix("-juices", "-nectars") -> Hit(1.05, "sok")
+            anyTag("sodas", "colas", "carbonated-drinks", "sweetened-beverages", "energy-drinks", "lemonades", "tonics") -> Hit(1.04, "napój gazowany")
+            anyTag("kefirs", "buttermilks", "fermented-milk-drinks") -> Hit(1.03, "kefir/maślanka")
+            anyTag("milks", "uht-milks", "pasteurized-milks", "cow-milks", "whole-milks", "semi-skimmed-milks", "skimmed-milks", "dairy-drinks") -> Hit(1.03, "mleko")
+            anyTag("beers", "lagers", "pale-lagers", "pilsners", "ales", "ipas", "stouts", "porters", "non-alcoholic-beers", "radlers", "ciders", "wines", "alcoholic-beverages") ||
+                anySuffix("-beers", "-lagers", "-wines", "-ciders") -> Hit(1.0, "napój")
+            anyTag("waters", "spring-waters", "mineral-waters", "sparkling-waters") || anySuffix("-waters") -> Hit(1.0, "woda")
+            anyTag("iced-teas", "iced-coffees", "beverages", "unsweetened-beverages", "non-alcoholic-beverages", "plant-based-beverages") -> Hit(1.0, "napój")
+            else -> null
+        }
+    }
+
+    /** Gęstość dla produktu (nazwa, marka, aliasy, nazwa z wypowiedzi, a następnie tagi kategorii OFF). */
+    fun forProduct(product: ProductData, spokenName: String = ""): Hit? =
+        of(product.displayName, product.name, product.brand.orEmpty(), product.aliases.joinToString(" "), spokenName)
+            ?: fromCategories(product.categories)
 }
 
 /**
@@ -148,7 +195,7 @@ object MeasureResolver {
             each * (lq.houseCount ?: 1.0)
         }
         if (ml != null) {
-            LiquidDensity.of(product.name, spokenName)?.let { d ->
+            LiquidDensity.forProduct(product, spokenName)?.let { d ->
                 return MeasureOutcome.Grams(ml * d.gPerMl, "${fmt(ml)} ml × ${"%.2f".format(java.util.Locale.US, d.gPerMl)} g/ml (założenie: ${d.what}) !", true)
             }
         }
@@ -160,9 +207,13 @@ object MeasureResolver {
             }
         }
         val target = spokenName.trim().ifEmpty { product.displayName }
-        return MeasureOutcome.Unresolved(
+        val ask = if (lq.ml != null) {
+            if (target.isNotEmpty()) "Nie znam gęstości produktu „$target” do przeliczenia „$measure” na gramy — podaj gramy."
+            else "Nie znam gęstości produktu do przeliczenia „$measure” na gramy — podaj gramy."
+        } else {
             if (target.isNotEmpty()) "Nie znam wagi miary „$measure” dla „$target” — podaj gramy albo ml."
             else "Nie znam wagi miary „$measure” — podaj gramy albo ml."
-        )
+        }
+        return MeasureOutcome.Unresolved(ask)
     }
 }

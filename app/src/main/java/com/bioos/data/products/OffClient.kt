@@ -46,7 +46,7 @@ class OffClient(
                 .addQueryParameter("search_terms", query).addQueryParameter("search_simple", "1").addQueryParameter("action", "process")
                 .addQueryParameter("json", "1").addQueryParameter("page_size", pageSize.toString()).addQueryParameter("lc", "pl")
                 .addQueryParameter("sort_by", "unique_scans_n")
-                .addQueryParameter("fields", "code,product_name,product_name_pl,brands,nutriments,countries_tags").build()
+                .addQueryParameter("fields", "code,product_name,product_name_pl,brands,nutriments,countries_tags,categories_tags").build()
             val req = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
             client.newCall(req).execute().use { resp ->
                 val body = resp.body?.string().orEmpty()
@@ -87,7 +87,7 @@ class OffClient(
         if (waitMs > 0L) return@withContext Result.failure(OffRateLimitException("Limit zapytań do Open Food Facts ($BARCODE_MAX_PER_MINUTE/min) — spróbuj za ${(waitMs + 999) / 1000} s."))
         runCatching {
             val url = "https://world.openfoodfacts.org/api/v2/product/$barcode.json" +
-                "?fields=code,product_name,product_name_pl,brands,nutriments,countries_tags"
+                "?fields=code,product_name,product_name_pl,brands,nutriments,countries_tags,categories_tags"
             val req = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
             client.newCall(req).execute().use { resp ->
                 // 404 = produktu nie ma — OFF zwraca wtedy też JSON ze status 0, więc czytamy treść, jeśli jest

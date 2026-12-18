@@ -16,7 +16,7 @@ object SpeechGate {
 
     private const val L = "(?<![\\p{L}])"
     private const val R = "(?![\\p{L}])"
-    private val VERB = Regex("(?i)$L(dodaj|dodaję|dodaje|dodam|dodał(?:em|am)|dorzuć|dorzuc|dorzucam|dołóż|dolóż|wpisz|wpisuję|zapisz|wrzuć|wrzuc|wlej|zjadł(?:em|am)|zjadl(?:em|am)|zjem|zjadł(?:bym|abym)|mam|miał(?:em|am)|usuń|usun|skasuj|wyrzuć|wyrzuc|popraw|zamień|zamien|pokaż|pokaz|podaj|ile)$R")
+    private val VERB = Regex("(?i)$L(dodaj|dodaję|dodaje|dodam|dodał(?:em|am)|dorzuć|dorzuc|dorzucam|dołóż|dolóż|wpisz|wpisuję|zapisz|wrzuć|wrzuc|wlej|zjadł(?:em|am)|zjadl(?:em|am)|zjem|zjadł(?:bym|abym)|mam|miał(?:em|am)|usuń|usun|skasuj|wyrzuć|wyrzuc|popraw|zamień|zamien|podmień|podmien|zmień|zmien|zamiast|pokaż|pokaz|podaj|ile)$R")
     private val QUANTITY = Regex("(?i)(\\d|$L(pół|polowa|połowa|jeden|jedna|jedno|dwa|dwie|trzy|cztery|pięć|sześć|siedem|osiem|dziewięć|dziesięć|sto|dwieście|trzysta|czterysta|pięćset|kilka|szklanka|szklanki|szklankę|łyżka|łyżki|łyżkę|łyżeczka|łyżeczki|łyżeczkę|gram|gramy|gramów|g|dag|dkg|kg|ml|litr|sztuka|sztuki|sztuk|plasterek|plasterki|plasterków|kromka|kromki|kromek|garść|szczypta)$R)")
     private val ONLY_QUANTITY = Regex("(?i)^[\\s\\d.,%]*(?:(?:pół|polowa|połowa|jeden|jedna|jedno|dwa|dwie|trzy|cztery|pięć|sześć|siedem|osiem|dziewięć|dziesięć|sto|dwieście|trzysta|czterysta|pięćset|kilka|szklanka|szklanki|szklankę|łyżka|łyżki|łyżkę|łyżeczka|łyżeczki|łyżeczkę|gram|gramy|gramów|g|dag|dkg|kg|ml|litr|sztuka|sztuki|sztuk|plasterek|plasterki|kromka|kromki|i)[\\s.,]*)*$")
 

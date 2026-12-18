@@ -11,8 +11,32 @@ object SpeechEditRunner {
         data class Empty(val message: String) : Outcome
     }
 
+    private fun splitReplacement(phrase: String, hasQuantity: Boolean): Pair<String, Quantity> {
+        if (!hasQuantity) return IngredientDictation.lookupName(phrase) to Quantity()
+        IngredientDictation.parse(phrase, allowBareNames = false).ingredients.singleOrNull()?.let {
+            return IngredientDictation.lookupName(it.product) to it.quantity
+        }
+        val q = com.bioos.domain.dishes.QuantityParser.parse(phrase)
+        val qty = when {
+            q.grams != null -> Quantity(grams = q.grams)
+            q.ml != null -> Quantity(measure = "${if (q.ml == q.ml.toLong().toDouble()) q.ml.toLong() else q.ml} ml")
+            q.house != null -> Quantity(measure = phrase)
+            q.pieces != null -> Quantity(pieces = q.pieces)
+            else -> Quantity()
+        }
+        val name = if (qty.isGiven) com.bioos.domain.dishes.IngredientLine.nameOf(phrase).ifBlank { phrase } else phrase
+        return IngredientDictation.lookupName(name) to qty
+    }
+
     suspend fun run(edit: SpeechEdit, executor: KitchenToolExecutor, lines: List<DraftLine>): Outcome = when (edit) {
         is SpeechEdit.Remove -> Outcome.Done(executor.execute(ToolCall.RemoveIngredient(edit.target)))
+        is SpeechEdit.Replace -> {
+            if (lines.isEmpty()) Outcome.Empty("Szkic jest pusty — nie ma czego zamienić.")
+            else {
+                val (newProduct, qty) = splitReplacement(edit.replacement, edit.hasQuantity)
+                Outcome.Done(executor.execute(ToolCall.ReplaceIngredient(edit.target, newProduct, qty, apply = true)))
+            }
+        }
         is SpeechEdit.ReplaceLast -> {
             val last = lines.lastOrNull()
             when {

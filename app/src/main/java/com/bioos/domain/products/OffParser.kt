@@ -46,7 +46,8 @@ object OffParser {
         )
         if (!ProductValidation.check(display, nutrients).ok) return OffResult.Incomplete(display, barcode) // dane wewnętrznie sprzeczne
         val qualityNote = DataQuality.onlineOffQualityNote(nutrients)
-        return OffResult.Found(ProductData(name = display, brand = brand, barcode = barcode, nutrients = nutrients, source = ProductSource.OFF, confirmed = false, qualityNote = qualityNote))
+        val categories = p.optJSONArray("categories_tags")?.let { arr -> (0 until arr.length()).mapNotNull { arr.optString(it).trim().takeIf { s -> s.isNotEmpty() } } }.orEmpty()
+        return OffResult.Found(ProductData(name = display, brand = brand, barcode = barcode, nutrients = nutrients, source = ProductSource.OFF, confirmed = false, qualityNote = qualityNote, categories = categories))
     }
 
     /** Wynik wyszukiwania po nazwie: tylko produkty z KOMPLETNYMI wartościami (reszta jest policzona w [skipped], nie zgadujemy braków). */

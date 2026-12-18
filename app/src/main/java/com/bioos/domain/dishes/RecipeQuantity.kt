@@ -191,7 +191,7 @@ object QuantityResolver {
             else -> null
         }
         if (ml != null) {
-            com.bioos.domain.kitchen.LiquidDensity.of(p.displayName, p.name, ingredientText)?.let { hit ->
+            com.bioos.domain.kitchen.LiquidDensity.forProduct(p, ingredientText)?.let { hit ->
                 return ResolvedAmount(ml * hit.gPerMl, "${fmt(ml)} ml × założona gęstość: ${hit.what} (${fmtDensity(hit.gPerMl)} g/ml) !", true)
             }
         }

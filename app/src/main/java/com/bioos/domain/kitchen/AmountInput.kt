@@ -67,8 +67,13 @@ object AmountInput {
         val outcome = if (product != null) MeasureResolver.resolve(t, product, spokenName)
         else MeasureResolver.gramsWithoutProduct(t, spokenName)?.let { MeasureOutcome.Grams(it, "z listy znanych gęstości płynów", true) }
             ?: MeasureOutcome.Unresolved(
-                spokenName.trim().takeIf { it.isNotEmpty() }?.let { "Nie znam wagi miary „$t” dla „$it” — podaj gramy albo ml." }
-                    ?: "Nie znam wagi miary „$t” — podaj gramy albo ml."
+                if (q.ml != null) {
+                    spokenName.trim().takeIf { it.isNotEmpty() }?.let { "Nie znam gęstości produktu „$it” do przeliczenia „$t” na gramy — podaj gramy." }
+                        ?: "Nie znam gęstości produktu do przeliczenia „$t” na gramy — podaj gramy."
+                } else {
+                    spokenName.trim().takeIf { it.isNotEmpty() }?.let { "Nie znam wagi miary „$t” dla „$it” — podaj gramy albo ml." }
+                        ?: "Nie znam wagi miary „$t” — podaj gramy albo ml."
+                }
             )
         return when (outcome) {
             is MeasureOutcome.Unresolved -> AmountResult.Bad(outcome.question)
