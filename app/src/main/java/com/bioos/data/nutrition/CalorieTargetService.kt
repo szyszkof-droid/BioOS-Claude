@@ -64,25 +64,54 @@ class CalorieTargetService(
         return AdaptiveCalories.changeAllowed(source.getState(), DayKeys.of(clock()), profile.goal, params)
     }
 
-    suspend fun refresh(): CalorieDecision? = withContext(NonCancellable) {
+    /**
+     * Czy zapisany stan celu kcal został zmieniony w dniu [dayKey] przy tym samym celu żywieniowym (np. przez adaptacyjny silnik w dniu check-inu).
+     * Tygodniowa Korekta odróżnia tak blokadę „raz na 7 dni” wynikającą z dzisiejszej automatycznej zmiany od blokady po wcześniejszej zmianie.
+     */
+    suspend fun changedOn(dayKey: String): Boolean = mutex.withLock {
+        val profile = (profileRepo.state.value as? ProfileState.Ready)?.profile ?: return@withLock false
+        val state = source.getState() ?: return@withLock false
+        state.goal == profile.goal && state.changedOnDayKey == dayKey
+    }
+
+    suspend fun refresh(): CalorieDecision? = evaluateInternal(persist = true)
+
+    /** Ocena celu kcal BEZ zapisu: nie zmienia stanu w bazie ani [decision] (np. przy generowaniu raportu Tygodniowej Korekty). */
+    suspend fun preview(): CalorieDecision? = evaluateInternal(persist = false)
+
+    /**
+     * Ponowna ocena po zaakceptowanej zmianie naddatku/deficytu z Tygodniowej Korekty. Gdy blokada „raz na 7 dni” wynika ze zmiany z dnia
+     * z [allowDays] (dzień raportu albo dziś), na potrzeby tej oceny jest pomijana, więc zaakceptowana korekta od razu zmienia cel.
+     * Zapisany stan dostaje dzisiejszą datę zmiany, więc kolejna zmiana jest możliwa dopiero za 7 dni.
+     */
+    suspend fun applyOverrideRefresh(allowDays: Set<String>): CalorieDecision? = evaluateInternal(persist = true, ignoreLockForDays = allowDays)
+
+    private suspend fun evaluateInternal(persist: Boolean, ignoreLockForDays: Set<String> = emptySet()): CalorieDecision? = withContext(NonCancellable) {
         mutex.withLock {
             val profile = (profileRepo.state.value as? ProfileState.Ready)?.profile ?: return@withLock null
             val today = DayKeys.of(clock())
             val from = DayKeys.plusDays(today, -params.intakeWindowDays.toLong())
+            val rawState = source.getState()
+            // Tylko do oceny: data zmiany cofnięta o okres blokady, gdy zmiana była w dozwolonym dniu. Zapisany stan zostaje bez zmian, dopóki ocena nie da nowego.
+            val state = if (rawState != null && rawState.goal == profile.goal && rawState.changedOnDayKey in ignoreLockForDays)
+                rawState.copy(changedOnDayKey = DayKeys.plusDays(rawState.changedOnDayKey, -params.minChangeIntervalDays.toLong()))
+            else rawState
             val decision = AdaptiveCalories.evaluate(
                 AdaptiveCalories.Input(
                     profile = profile,
                     todayKey = today,
                     weights = profileRepo.weights.value,
                     intake = source.dailyKcalSince(from),
-                    state = source.getState(),
+                    state = state,
                     userOverrideKcal = overrideKcal(),
                     params = params,
                     holdLowering = holdLowering()
                 )
             )
-            decision.newState?.let { source.saveState(it) }
-            _decision.value = decision
+            if (persist) {
+                decision.newState?.let { source.saveState(it) }
+                _decision.value = decision
+            }
             decision
         }
     }

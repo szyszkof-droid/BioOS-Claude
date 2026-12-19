@@ -21,7 +21,7 @@ data class AdaptiveParams(
     /** Dzień z mniejszą sumą kcal uznajemy za niekompletnie zalogowany i nie liczymy do średniej. */
     val minLoggedDayKcal: Int = 1000,
     val kcalPerKg: Double = 7700.0,
-    /** Pojedynczy wpis odstający od mediany sąsiadów (±3 dni) o więcej niż tyle to woda/sól, nie tkanka. */
+    /** Wpis odstający od mediany sąsiadów (±3 dni, przy mniej niż 4 sąsiadach ±5 dni) o więcej niż tyle to woda/sól, nie tkanka. */
     val spikeKg: Float = 1.5f,
     /** Wzór nigdy nie znika całkiem — zostaje kotwicą przeciw błędom logowania. */
     val maxDataWeight: Double = 0.9,
@@ -103,13 +103,15 @@ object AdaptiveCalories {
         }
     }
 
-    /** Usuwa wpisy odstające o > [spikeKg] od mediany sąsiadów w ±3 dniach (potrzeba min. 3 sąsiadów). */
+    /**
+     * Usuwa wpisy odstające o > [spikeKg] od mediany sąsiadów w ±3 dniach (potrzeba min. 3 sąsiadów). Gdy w ±3 dniach jest mniej niż 4 sąsiadów,
+     * okno poszerza się do ±5 dni: inaczej dzień powrotu do wagi bazowej po 2-dniowym skoku wody (dwóch z trzech sąsiadów to skok) wypadał jako „skok”.
+     */
     fun removeWaterSpikes(entries: List<WeightEntry>, spikeKg: Float): List<WeightEntry> =
         entries.filter { e ->
-            val d = DayKeys.parse(e.dayKey)
-            val neighbours = entries.filter { o ->
-                o !== e && abs(DayKeys.daysBetween(o.dayKey, e.dayKey)) <= 3
-            }.map { it.weightKg }
+            fun within(days: Int) = entries.filter { o -> o !== e && abs(DayKeys.daysBetween(o.dayKey, e.dayKey)) <= days }
+            val near = within(3)
+            val neighbours = (if (near.size < 4) within(5) else near).map { it.weightKg }
             if (neighbours.size < 3) true else abs(e.weightKg - median(neighbours)) <= spikeKg
         }
 

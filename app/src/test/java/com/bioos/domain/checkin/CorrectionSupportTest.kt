@@ -60,6 +60,23 @@ class CorrectionSupportTest {
 
     // ---------- adherence ----------
 
+    @Test fun `talia - zapasowe okno 10-28 dni, zmiana z ponad 21 dni przeliczona na 14 dni, glowne okno 12-21 ma pierwszenstwo`() {
+        fun m(offset: Int, w: Double) = com.bioos.domain.body.BodyMeasurement(day(offset), 0, mapOf(com.bioos.domain.body.Site.WAIST to com.bioos.domain.body.Reading(w, w)))
+        fun waist(vararg ms: com.bioos.domain.body.BodyMeasurement) = SignalsBuilder.build(today, emptyList(), ms.toList()).waist2w
+        // 10 dni (poza 12–21): okno zapasowe, bez przeliczania
+        assertEquals(0.6, waist(m(-10, 84.0), m(0, 84.6))!!, 1e-9)
+        // 21 dni: główne okno, bez przeliczania
+        assertEquals(2.0, waist(m(-21, 84.0), m(0, 86.0))!!, 1e-9)
+        // 24 i 28 dni: okno zapasowe, zmiana przeliczona na 14 dni (−1,2 × 14/24 = −0,7; +2,0 × 14/28 = +1,0)
+        assertEquals(-0.7, waist(m(-24, 84.0), m(0, 82.8))!!, 1e-9)
+        assertEquals(1.0, waist(m(-28, 84.0), m(0, 86.0))!!, 1e-9)
+        // pomiar w głównym oknie (−14) wygrywa z zapasowym (−28): +1,0 cm, a nie +6,0 × 14/28 = +3,0
+        assertEquals(1.0, waist(m(-28, 80.0), m(-14, 85.0), m(0, 86.0))!!, 1e-9)
+        // poza obydwoma oknami (9 i 29 dni): brak trendu talii
+        assertNull(waist(m(-9, 84.0), m(0, 85.0)))
+        assertNull(waist(m(-29, 84.0), m(0, 85.0)))
+    }
+
     @Test fun `adherence bialka - dni z bialkiem co najmniej 90 procent celu, wszystkie dni okna w mianowniku`() {
         val window = (0..6).map { day(-it) }
         val protein = mapOf(day(0) to 160, day(-1) to 150, day(-2) to 144, day(-3) to 143, day(-4) to 0, day(-5) to 200)

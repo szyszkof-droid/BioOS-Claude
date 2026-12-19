@@ -124,6 +124,21 @@ class AdaptiveCaloriesTest {
         assertEquals(2, AdaptiveCalories.removeWaterSpikes(lonely, 1.5f).size)           // mniej niż 3 sąsiadów: nie oceniamy
     }
 
+    @Test fun `removeWaterSpikes - po 2-dniowym skoku wody dzien powrotu do bazy zostaje, a oba dni skoku wypadaja`() {
+        // rzadkie pomiary: dzień powrotu (−5) ma w ±3 dniach tylko 3 sąsiadów (−8, −7, −6), z czego 2 to skok — mediana 82,0 wyrzucała go jako „skok”;
+        // przy < 4 sąsiadach okno poszerza się do ±5 dni (−10 … 0) i mediana wraca do 80,0
+        val weights = listOf(
+            WeightEntry(day(-12), 80.0f), WeightEntry(day(-10), 80.0f), WeightEntry(day(-8), 80.0f),
+            WeightEntry(day(-7), 82.0f), WeightEntry(day(-6), 82.0f),  // 2 dni wody (+2,0 kg)
+            WeightEntry(day(-5), 80.0f),                                 // powrót do bazy
+            WeightEntry(day(-1), 80.0f), WeightEntry(day(0), 80.0f)
+        )
+        val kept = AdaptiveCalories.removeWaterSpikes(weights, 1.5f).map { it.dayKey }
+        assertEquals(listOf(day(-12), day(-10), day(-8), day(-5), day(-1), day(0)), kept)
+        assertTrue(day(-5) in kept)
+        assertFalse(day(-7) in kept || day(-6) in kept)
+    }
+
     @Test fun `trwala zmiana wagi nie jest traktowana jak woda`() {
         // 80 kg przez tydzień, potem stałe 81,2 kg: bez wpisów odstających
         val weights = flatWeights(-20, -7, 80f) + flatWeights(-6, 0, 81.2f)
