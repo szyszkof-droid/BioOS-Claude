@@ -88,16 +88,18 @@ class KitchenChatControllerTest {
     }
 
     @Test fun `waga sztuki - pole liczbowe, zla wartosc zostawia pytanie, dobra zapisuje wage i dodaje 2 sztuki`() = runBlocking {
-        val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
-        f.llm.reply(json("Pytam.", listOf(act("dodaj_skladnik", """{"produkt":"jajka","sztuki":2}"""))))
-        c.send("2 jajka"); c.join()
+        // produkt bez założenia kulinarnego (AssumedCulinaryMeasures): w trybie lokalnym (build gpt) też pada pytanie o wagę sztuki; jajka mają od Etapu 21 założenie 55 g
+        val kiwi = Kit.product(12, "Kiwi", n = com.bioos.domain.products.Nutrients100(61.0, 1.1, 0.5, 14.7), aliases = listOf("kiwi"))
+        val f = Fixture(Kit.catalogProducts().apply { add(kiwi) }); val id = f.conversation(); val c = f.controller(id)
+        f.llm.reply(json("Pytam.", listOf(act("dodaj_skladnik", """{"produkt":"kiwi","sztuki":2}"""))))
+        c.send("2 kiwi"); c.join()
         val q = c.state.value.questions.single() as Question.PieceWeight
         c.answerPieceWeight(q, "abc")
         assertEquals(1, c.state.value.questions.size); assertTrue(c.state.value.notices.last().level == NoticeLevel.ERROR)
         assertTrue(c.state.value.draft.ingredients.isEmpty())
         c.answerPieceWeight(q, "55")
         assertEquals(110.0, c.state.value.draft.ingredients.single().grams, 1e-9)
-        assertEquals(55.0, f.catalog.products.first { it.id == 1L }.pieceWeightG!!, 0.0)
+        assertEquals(55.0, f.catalog.products.first { it.id == 12L }.pieceWeightG!!, 0.0)
         assertTrue(c.state.value.questions.isEmpty())
     }
 
