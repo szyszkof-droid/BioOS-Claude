@@ -490,7 +490,7 @@ class BioOsApp : Application() {
         val prefs = getSharedPreferences(StepCounterManager.PREFS_NAME, MODE_PRIVATE)
         val prev = StepCounterManager.load(prefs)
         if (prev != null) {
-            val r = com.bioos.domain.steps.StepsTracker.calibrateToday(prev, clamped, todayKey, now, now - android.os.SystemClock.elapsedRealtime())
+            val r = com.bioos.domain.steps.StepsTracker.calibrateToday(prev, clamped, todayKey, now, now - android.os.SystemClock.elapsedRealtime(), StepCounterManager.readBootCount(this))
             StepCounterManager.save(prefs, r.state)
         }
         eventBus.updateSteps(com.bioos.core.bus.StepSnapshot(stepsToday = clamped, estimatedMetersToday = clamped * 0.76, approximate = false, note = null))
