@@ -82,6 +82,9 @@ class ProductRepository(
         val check = if (draft.portionBased) ProductValidation.checkPortion(draft.name, draft.portionLabel, draft.nutrients) else ProductValidation.check(draft.name, draft.nutrients)
         val errors = check.errors.toMutableList()
         ProductValidation.pieceWeightError(draft.pieceWeightG)?.let { errors += it }
+        draft.pieceWeightG?.takeIf { !draft.portionBased }?.let { pw ->
+            com.bioos.domain.kitchen.AssumedCulinaryMeasures.implausiblePieceWeightError(draft, pw)?.let { errors += it }
+        }
         if (com.bioos.domain.dishes.Alternatives.isComposite(draft.name)) errors += "Nazwa „${draft.name.trim()}” zawiera alternatywę (lub / albo / „/”) — to dwa różne produkty. Dodaj każdy osobno."
 
         val barcode = draft.barcode?.takeIf { it.isNotBlank() }?.let { Ean.clean(it) }
@@ -148,11 +151,13 @@ class ProductRepository(
         val check = ProductValidation.check(found.name, found.nutrients)
         if (!check.ok) return AdoptResult.Rejected("Dane „${found.name}” ze źródła referencyjnego są niespójne — nie zapisuję: ${check.errors.joinToString(" ")}")
         val polishName = com.bioos.domain.products.PolishProductDisplay.resolvePolishName(found) ?: found.name
-        store.findByNameSource(polishName, found.source)?.let { return AdoptResult.Existing(it) }
+        store.findByNameSource(polishName, found.source)?.let {
+            return AdoptResult.Existing(refreshReferenceMeasures(it, found))
+        }
         if (polishName != found.name) {
             store.findByNameSource(found.name, found.source)?.let { existing ->
                 val renamed = if (store.rename(existing.id, polishName, clock())) existing.copy(name = polishName) else existing
-                return AdoptResult.Existing(renamed)
+                return AdoptResult.Existing(refreshReferenceMeasures(renamed, found))
             }
         }
         val mergedAliases = if (polishName != found.name) {
@@ -161,6 +166,38 @@ class ProductRepository(
         val clean = found.copy(id = 0L, name = polishName, aliases = mergedAliases, confirmed = true)
         val id = store.insert(clean, clock())
         return AdoptResult.Added(clean.copy(id = id))
+    }
+
+    /**
+     * Uzupełnia brakującą lub fizycznie niemożliwą (np. 2 g dla banana) wagę sztuki oraz brakujące miary domowe
+     * w istniejącym rekordzie referencyjnym (USDA/Matvaretabellen/CIQUAL), zachowując poprawne ręczne wagi użytkownika.
+     */
+    private suspend fun refreshReferenceMeasures(existing: ProductData, found: ProductData): ProductData {
+        val fixPiece = found.pieceWeightG != null && (
+            existing.pieceWeightG == null ||
+                com.bioos.domain.kitchen.AssumedCulinaryMeasures.isImplausibleStoredPieceWeight(existing)
+            )
+        val newPiece = if (fixPiece) found.pieceWeightG else existing.pieceWeightG
+        val newPieceDefault = if (fixPiece) found.pieceWeightDefault else existing.pieceWeightDefault
+        val newPieceAi = if (fixPiece) false else existing.pieceWeightAi
+        val newCup = existing.cupG ?: found.cupG
+        val newTbsp = existing.tbspG ?: found.tbspG
+        val newTsp = existing.tspG ?: found.tspG
+        val newDensity = existing.densityGPerMl ?: found.densityGPerMl
+        if (newPiece == existing.pieceWeightG && newPieceDefault == existing.pieceWeightDefault && newPieceAi == existing.pieceWeightAi &&
+            newCup == existing.cupG && newTbsp == existing.tbspG && newTsp == existing.tspG && newDensity == existing.densityGPerMl
+        ) return existing
+        val updated = existing.copy(
+            pieceWeightG = newPiece,
+            pieceWeightDefault = newPieceDefault,
+            pieceWeightAi = newPieceAi,
+            cupG = newCup,
+            tbspG = newTbsp,
+            tspG = newTsp,
+            densityGPerMl = newDensity
+        )
+        store.update(updated, clock())
+        return updated
     }
 
     /**
@@ -216,6 +253,9 @@ class ProductRepository(
         ProductValidation.pieceWeightError(grams)?.let { return Result.failure(IllegalArgumentException(it)) }
         if (!grams.isFinite() || grams <= 0.0) return Result.failure(IllegalArgumentException("Waga sztuki musi być większa od 0 g."))
         val p = store.get(id) ?: return Result.failure(IllegalStateException("Nie ma już takiego produktu."))
+        com.bioos.domain.kitchen.AssumedCulinaryMeasures.implausiblePieceWeightError(p, grams)?.let {
+            return Result.failure(IllegalArgumentException(it))
+        }
         val updated = p.copy(pieceWeightG = grams, pieceWeightDefault = false, pieceWeightAi = ai)
         store.update(updated, clock())
         return Result.success(updated)

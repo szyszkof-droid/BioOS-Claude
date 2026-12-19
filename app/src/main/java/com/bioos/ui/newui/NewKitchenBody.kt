@@ -375,6 +375,9 @@ fun DraftLineRow(l: DraftLine, fromSpeech: Boolean, ui: ChatUiState, c: KitchenC
             if (p?.pieceWeightAi == true) {
                 Text("Waga sztuki: ok. ${fmt(p.pieceWeightG ?: 0.0)} g/szt (szacunek AI) !", fontSize = 11.sp, color = BioTokens.Warn)
                 BioButton("Potwierdź wagę", { scope.launch { c.setPieceWeight(p.id, null) } }, kind = BioButtonKind.GHOST, enabled = !ui.busy)
+            } else if (p != null && p.pieceWeightG != null) {
+                val origin = if (p.pieceWeightDefault) "USDA" else "zapisana"
+                Text("Waga 1 szt.: ${fmt(p.pieceWeightG)} g ($origin)", fontSize = 11.sp, color = BioTokens.TextSecondary)
             }
             if (estimate) Text("! szacunek AI — możliwy błąd (wartości na 100 g oszacowane przez AI, nie z bazy)", fontSize = 12.sp, color = BioTokens.Warn)
             else if (p != null && !p.confirmed) Text("do potwierdzenia — dane ${com.bioos.domain.products.ProductSource.label(p.source)} (niesprawdzone z opakowaniem)", fontSize = 12.sp, color = BioTokens.Warn)

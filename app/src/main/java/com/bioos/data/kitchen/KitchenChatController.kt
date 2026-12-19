@@ -634,6 +634,9 @@ class KitchenChatController(
     suspend fun answerPieceWeight(q: Question.PieceWeight, text: String) {
         val grams = parseNumber(text)
         if (grams == null || grams <= 0.0) { notice("Podaj wagę jednej sztuki w gramach (liczba większa od 0).", NoticeLevel.ERROR); return }
+        com.bioos.domain.kitchen.AssumedCulinaryMeasures.implausiblePieceWeightError(q.product, grams)?.let {
+            notice(it, NoticeLevel.ERROR); return
+        }
         _state.update { it.copy(questions = it.questions - q) }
         runCall(ToolCall.SetPieceWeight(q.product.name, grams, q.product.id))
         // dopiero gdy waga się zapisała, ponawiamy pierwotne polecenie (np. 2 sztuki)

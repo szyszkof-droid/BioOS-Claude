@@ -120,12 +120,27 @@ class DefaultKitchenToolExecutor(
                 // jajko z rozmiarem (S/M/L/XL, small/large…): waga sztuki z danych USDA (przybliżenie klas), nie z produktu
                 val eggPw = q.eggSize?.takeIf { product != null && (product.name.contains("egg", true) || product.name.contains("jaj", true)) }
                 if (eggPw != null) { pieceNote = " Rozmiar jaja ${eggPw.label}: ok. ${fmt(eggPw.grams)} g/szt (dane USDA, klasy przybliżone) !"; return (q.pieces * eggPw.grams) to null }
-                // kolejność: Twoja waga → domyślna z USDA (obie w produkcie) → szacunek AI (zapis ze znacznikiem „!”) → dopiero wtedy pytanie
-                var pw = product?.pieceWeightG
+                // kolejność: Twoja waga → domyślna z USDA (obie w produkcie) → szacunek AI (zapis ze znacznikiem „!”) → w trybie lokalnym założenie kulinarne → dopiero wtedy pytanie
+                val storedPw = product?.pieceWeightG
+                var pw: Double? = if (product != null && storedPw != null && AssumedCulinaryMeasures.isImplausibleStoredPieceWeight(product)) null else storedPw
+                if (storedPw != null && pw == null && product != null) {
+                    val hit = AssumedCulinaryMeasures.pieceWeight(product)
+                    if (hit != null) {
+                        pw = hit.grams
+                        pieceNote = " Zapisana waga 1 szt. (${fmt(storedPw)} g) wyglądała na pomyłkę — przyjęto: ${hit.what} (${fmt(hit.grams)} g/szt.) !"
+                    }
+                }
                 if (!localOnly && pw == null && product != null) {
                     when (val est = catalog.estimatePieceWeight(product)) {
                         is PieceWeightOutcome.Estimated -> { pw = est.grams; pieceNote = " Waga sztuki: ok. ${fmt(est.grams)} g/szt (szacunek AI) !" }
                         else -> Unit
+                    }
+                }
+                if (localOnly && pw == null && product != null) {
+                    val hit = AssumedCulinaryMeasures.pieceWeight(product)
+                    if (hit != null) {
+                        pw = hit.grams
+                        pieceNote = " Przyjęto: ${hit.what} (${fmt(hit.grams)} g/szt.) !"
                     }
                 }
                 pw ?: return null to (if (product != null) ToolResult.NeedPieceWeight(
@@ -771,10 +786,13 @@ class DefaultKitchenToolExecutor(
         ProductValidation.pieceWeightError(call.grams)?.let { return ToolResult.Rejected(it) }
         if (!call.grams.isFinite() || call.grams <= 0.0) return ToolResult.Rejected("Waga sztuki musi być większa od 0 g.")
         return when (val r = resolveWith(call.product, call.productId, products())) {
-            is Resolution.Resolved -> catalog.setPieceWeight(r.product.id, call.grams).fold(
-                onSuccess = { ToolResult.Ok("Zapisano przy produkcie ${disp(it)}: 1 sztuka = ${fmt(call.grams)} g.") },
-                onFailure = { ToolResult.Rejected(it.message ?: "Nie udało się zapisać wagi sztuki.") }
-            )
+            is Resolution.Resolved -> {
+                AssumedCulinaryMeasures.implausiblePieceWeightError(r.product, call.grams)?.let { return ToolResult.Rejected(it) }
+                catalog.setPieceWeight(r.product.id, call.grams).fold(
+                    onSuccess = { ToolResult.Ok("Zapisano przy produkcie ${disp(it)}: 1 sztuka = ${fmt(call.grams)} g.") },
+                    onFailure = { ToolResult.Rejected(it.message ?: "Nie udało się zapisać wagi sztuki.") }
+                )
+            }
             is Resolution.Ambiguous -> ToolResult.Ambiguous("Któremu produktowi zapisać wagę sztuki: ${r.candidates.joinToString { disp(it) }}?", r.candidates)
             is Resolution.Excluded -> ToolResult.Excluded(ExclusionFilter.message(r.name, r.exclusion), r.exclusion)
             Resolution.Unknown -> ToolResult.UnknownProduct(unknownText(call.product), call.product, addedAsUnknown = false)

@@ -265,7 +265,8 @@ object DietaVoiceMatcher {
                         val unitWord = if (PolishText.fold(rawText).contains("plastr") || PolishText.fold(rawText).contains("plaster")) "plaster" else "kromka"
                         AssumedCulinaryMeasures.sliceWeight(product, unitWord)?.grams ?: product.pieceWeightG
                     }
-                    else -> product.pieceWeightG ?: AssumedCulinaryMeasures.pieceWeight(product)?.grams
+                    else -> product.pieceWeightG?.takeIf { !AssumedCulinaryMeasures.isImplausibleStoredPieceWeight(product) }
+                        ?: AssumedCulinaryMeasures.pieceWeight(product)?.grams
                 }
                 if (perPiece != null && perPiece > 0.0) {
                     return AiMenuIngredients.formatGrams(count * perPiece)
