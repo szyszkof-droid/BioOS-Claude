@@ -89,7 +89,8 @@ class StarterImportService(private val store: ProductStore, private val source: 
                     // waga sztuki ustawiona przez użytkownika (nie domyślna) zostaje; domyślna z USDA jest odświeżana
                     // ręczna waga zostaje zawsze; szacunek AI zostaje tylko, gdy USDA nie ma własnej wagi (wtedy domyślna z USDA go zastępuje)
                     val keepAi = old.pieceWeightAi && p.pieceWeightG == null
-                    val keep = (old.pieceWeightG != null && !old.pieceWeightDefault && !old.pieceWeightAi) || keepAi
+                    val keep = (old.pieceWeightG != null && !old.pieceWeightDefault && !old.pieceWeightAi &&
+                        !com.bioos.domain.kitchen.AssumedCulinaryMeasures.isImplausibleStoredPieceWeight(old)) || keepAi
                     store.update(p.copy(id = old.id, pieceWeightG = if (keep) old.pieceWeightG else p.pieceWeightG, pieceWeightDefault = if (keep) false else p.pieceWeightDefault, pieceWeightAi = if (keep) old.pieceWeightAi else false), clock()); updated++
                 }
             }

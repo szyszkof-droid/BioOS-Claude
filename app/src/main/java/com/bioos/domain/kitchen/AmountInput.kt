@@ -51,7 +51,7 @@ object AmountInput {
         if (q.smallAmount || q.range || (pieceCount == null && q.pieceUnit != null)) return AmountResult.Bad("Podaj dokładną ilość w gramach, ml albo sztukach.")
         q.pieces?.let { n ->
             if (q.grams != null || q.ml != null || q.house != null) return AmountResult.Bad("Wpisz jedną ilość, np. 200 ml albo 2 szt.")
-            val knownEach = product?.pieceWeightG?.takeIf { it > 0 }
+            val knownEach = product?.pieceWeightG?.takeIf { it > 0 && !AssumedCulinaryMeasures.isImplausibleStoredPieceWeight(product) }
             if (knownEach != null) {
                 val g = knownEach * n
                 return grams(g, "${fmt(n)} szt. × ${fmt(knownEach)} g" + (if (product.pieceWeightAi) " (szacunek AI)" else if (product.pieceWeightDefault) " (waga z USDA)" else "") + " = ${fmt(g)} g", assumed = product.pieceWeightAi)

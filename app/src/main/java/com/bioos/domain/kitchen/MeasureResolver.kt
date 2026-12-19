@@ -88,7 +88,7 @@ object LiquidDensity {
  * Celowo pomija mąki, ryże i niejednoznaczne produkty (tam dalej prosimy o gramy).
  */
 object AssumedCulinaryMeasures {
-    data class WeightHit(val grams: Double, val what: String)
+    data class WeightHit(val grams: Double, val what: String, val minPlausibleG: Double = 0.0)
 
     private fun joined(vararg names: String): String =
         " " + names.filter { it.isNotBlank() }.joinToString(" ") { PolishText.fold(it) } + " "
@@ -98,36 +98,54 @@ object AssumedCulinaryMeasures {
     fun pieceWeight(product: ProductData): WeightHit? {
         val t = joined(product.displayName, product.name, product.aliases.joinToString(" "))
         return when {
-            hasAny(t, "jajk", "jajo", " egg", "egg,") && !hasAny(t, "makaron", "likier", "ajerkoniak", "sos", "proszk", "majonez", "bialk", "zolt") ->
-                WeightHit(55.0, "jajko M (55 g)")
+            hasAny(t, "jajk", "jajo", " egg", "egg,") && !hasAny(t, "makaron", "likier", "ajerkoniak", "sos", "proszk", "majonez", "bialk", "zolt", "przepior", "quail") ->
+                WeightHit(55.0, "jajko M (55 g)", minPlausibleG = 20.0)
             hasAny(t, "banan") && !hasAny(t, "chips", "susz", "lod", "sok", "jogurt", "koktajl", "ciast") ->
-                WeightHit(120.0, "średni banan bez skórki")
+                WeightHit(120.0, "średni banan bez skórki", minPlausibleG = 30.0)
             hasAny(t, "pomidor", "tomato") && !hasAny(t, "sos", "zup", "przecier", "koncentrat", "sok", "susz", "ketchup", "passat", "krupnik") ->
-                WeightHit(120.0, "średni pomidor")
+                WeightHit(120.0, "średni pomidor", minPlausibleG = 8.0)
             hasAny(t, "ogorek", "ogork", "cucumber") && !hasAny(t, "zup", "salatk") ->
-                WeightHit(150.0, "ogórek")
+                WeightHit(150.0, "ogórek", minPlausibleG = 15.0)
             hasAny(t, "jablk", "apple") && !hasAny(t, "sok", "mus", "ocet", "szarlotk", "chips", "ciast") ->
-                WeightHit(150.0, "średnie jabłko")
+                WeightHit(150.0, "średnie jabłko", minPlausibleG = 30.0)
             hasAny(t, "bulka", "bulk", "kajzerk", "grahamk", "bagietk") && !hasAny(t, "tarta", "tartej") ->
-                WeightHit(60.0, "bułka")
+                WeightHit(60.0, "bułka", minPlausibleG = 15.0)
             hasAny(t, "cebul", "onion") && !hasAny(t, "szczypior", "prosz", "granul", "praz", "zup", "sos", "chips") ->
-                WeightHit(110.0, "średnia cebula")
+                WeightHit(110.0, "średnia cebula", minPlausibleG = 15.0)
             hasAny(t, "marchew", "carrot") && !hasAny(t, "sok", "zup", "ciast", "przecier", "mus") ->
-                WeightHit(61.0, "średnia marchew")
+                WeightHit(61.0, "średnia marchew", minPlausibleG = 8.0)
             hasAny(t, "papryk", "bell pepper", "peppers, sweet") && !hasAny(t, "mielon", "slodk", "ostr", "wedzon", "przypraw", "prosz", "sos", "past", "chili") ->
-                WeightHit(119.0, "średnia papryka")
+                WeightHit(119.0, "średnia papryka", minPlausibleG = 15.0)
             hasAny(t, "ziemniak", "potato") && !hasAny(t, "chips", "frytk", "skrob", "maka", "puree", "plack", "susz") ->
-                WeightHit(170.0, "średni ziemniak")
+                WeightHit(170.0, "średni ziemniak", minPlausibleG = 15.0)
             hasAny(t, "gruszk", "pear") && !hasAny(t, "sok", "susz", "kompot", "dżem", "dzem") ->
-                WeightHit(178.0, "średnia gruszka")
+                WeightHit(178.0, "średnia gruszka", minPlausibleG = 30.0)
             hasAny(t, "pomarancz", "orange") && !hasAny(t, "sok", "skork", "olejek", "aromat", "dżem", "dzem") ->
-                WeightHit(131.0, "średnia pomarańcza")
+                WeightHit(131.0, "średnia pomarańcza", minPlausibleG = 30.0)
             hasAny(t, "cytryn", "lemon") && !hasAny(t, "sok", "kwas", "skork", "aromat", "herbat") ->
-                WeightHit(84.0, "średnia cytryna")
+                WeightHit(84.0, "średnia cytryna", minPlausibleG = 20.0)
             hasAny(t, "awokad", "avocado") && !hasAny(t, "olej", "oil", "past", "guacamole") ->
-                WeightHit(150.0, "średnie awokado")
+                WeightHit(150.0, "średnie awokado", minPlausibleG = 30.0)
             else -> null
         }
+    }
+
+    /**
+     * Sprawdza, czy podana waga 1 sztuki [grams] jest fizycznie nieprawdopodobnie mała dla znanego produktu
+     * (np. 2 g dla banana — typowa pomyłka polegająca na wpisaniu liczby sztuk zamiast wagi jednej sztuki).
+     */
+    fun implausiblePieceWeightError(product: ProductData, grams: Double): String? {
+        val hit = pieceWeight(product) ?: return null
+        if (hit.minPlausibleG <= 0.0 || grams >= hit.minPlausibleG) return null
+        val gText = if (grams == Math.floor(grams)) grams.toLong().toString()
+        else "%.1f".format(java.util.Locale("pl", "PL"), grams)
+        return "Waga 1 sztuki produktu „${product.displayName}” ($gText g) wygląda na pomyłkę — wpisz wagę jednej sztuki w gramach (np. ok. ${Math.round(hit.grams)} g), nie liczbę sztuk."
+    }
+
+    /** True, gdy zapisana przy produkcie waga sztuki jest fizycznie nieprawdopodobnie mała (pomyłkowy zapis). */
+    fun isImplausibleStoredPieceWeight(product: ProductData): Boolean {
+        val pw = product.pieceWeightG ?: return false
+        return implausiblePieceWeightError(product, pw) != null
     }
 
     fun sliceWeight(product: ProductData, unitWord: String): WeightHit? {
