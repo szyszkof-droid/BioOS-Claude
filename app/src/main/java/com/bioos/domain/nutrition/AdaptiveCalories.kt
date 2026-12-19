@@ -160,7 +160,7 @@ object AdaptiveCalories {
                 newState = null,
                 explanation = listOfNotNull(
                     com.bioos.domain.profile.SexParams.sexNote(profile.sex),
-                    "Za mało danych na adaptacyjny cel kalorii — cel z wzoru (Mifflin-St Jeor × ${n1(DailyTargets.ACTIVITY_FACTOR)} + kroki + korekta dla celu).",
+                    "Za mało danych na adaptacyjny cel kalorii — cel z wzoru (Mifflin-St Jeor × ${n2(DailyTargets.ACTIVITY_FACTOR)} + kroki + korekta dla celu).",
                     "Brakuje: " + missing.joinToString("; ") + "."
                 )
             )
@@ -242,6 +242,7 @@ object AdaptiveCalories {
     private fun pct(v: Double) = "${(v * 100).roundToInt()}%"
     private val PL = Locale.forLanguageTag("pl-PL")
     private fun n1(v: Double) = String.format(PL, "%.1f", v)
+    private fun n2(v: Double) = String.format(PL, "%.2f", v)
     private fun signed1(v: Double) = String.format(PL, "%+.1f", v)
     private fun signed0(v: Double) = String.format(PL, "%+d", v.roundToInt())
 }

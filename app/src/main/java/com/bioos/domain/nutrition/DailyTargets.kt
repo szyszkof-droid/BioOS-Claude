@@ -13,6 +13,8 @@ import kotlin.math.roundToInt
  */
 object DailyTargets {
     const val ACTIVITY_FACTOR = 1.35
+    /** Górna granica bezpieczeństwa celu dziennego w trybie wzoru (spójna z [AdaptiveParams.ceilingKcal]). */
+    const val CEILING_KCAL = 4500
 
     fun bmrKcal(p: UserProfile): Int = EnergyMath.mifflinBmrKcal(p.weightKg, p.heightCm, p.ageYears, p.sex)
 
@@ -21,8 +23,9 @@ object DailyTargets {
 
     fun targetKcal(p: UserProfile, stepsToday: Int, calorieAdjustmentKcal: Int): Int {
         val neatAndBase = (bmrKcal(p) * ACTIVITY_FACTOR).roundToInt()
-        val stepsBurn = (stepsToday * 0.04).roundToInt()
-        return (neatAndBase + stepsBurn + calorieAdjustmentKcal).coerceAtLeast(floorKcal(p))
+        val stepsBurn = (stepsToday.coerceAtLeast(0) * 0.04).roundToInt()
+        val floor = floorKcal(p)
+        return (neatAndBase + stepsBurn + calorieAdjustmentKcal).coerceIn(floor, maxOf(floor, CEILING_KCAL))
     }
 
     fun macros(p: UserProfile, stepsToday: Int, calorieAdjustmentKcal: Int): MacroTargets =
