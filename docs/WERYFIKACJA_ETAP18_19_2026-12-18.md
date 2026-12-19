@@ -4,7 +4,8 @@
 **Gałąź:** `work/phase19-picker-recent-products`, commit `bfe26e9`. Zawiera Etap 18 `c09b99f`, Etap 19 `d93fc10` i poprawkę 4 błędów z raportu Etapu 18.
 **Werdykt:**
 - Bramka w 100% zielona. Scalone do `main` jako `ef1a563` i wypchnięte. APK z `main` jest zbudowany.
-- **Build NIE jest zainstalowany na vivo**: telefon odłączył się od adb o ok. 19:51 i nie wrócił przez 30 minut oczekiwania.
+- **Instalacja na vivo 19.12 o 21:09:33** (telefon odłączył się 18.12 ok. 19:51). Rewizja potwierdzona sumą SHA-256.
+- Testy na telefonie są w sekcji „Uzupełnienie 19.12.2026”.
 - Diagnoza celu kalorii: liczby odczytane z telefonu (build `93833ab`) przed rozłączeniem i z kodu.
 
 ## Co zmienia poprawka `bfe26e9` (względem `d93fc10`)
@@ -90,18 +91,69 @@ cel                            =                        4 872 kcal  (zgodne z ek
 3. Zawyżony cel trafia do `daily_goal_snapshot` i `goal_result`, a kroki do `step_history` (Room v34) dla dzisiejszego dnia. Historia celu i kroków z 18.12 będzie przekłamana. Nie sprawdzano tego, bo baza jest niedostępna.
 4. „Ręczna korekta” w oknie kroków (`calibrateToday`) ustawia kroki dziś na wpisaną wartość. **Nie używałem jej:** to trwała zmiana danych użytkownika i decyzja należy do Ciebie.
 
-## NIE sprawdzono na telefonie (telefon odłączony)
+## NIE sprawdzono na telefonie (stan po uzupełnieniu 19.12)
 
-- **Instalacja buildu `ef1a563`** i potwierdzenie sumy SHA-256.
-- **Dyktowanie „banan dwa jajka i 100 ml mleka” w Diecie, offline:** podział na 3 pozycje, dopasowanie „Banan” i „Jajko”, wybór mleka.
-- **Dieta → Szukaj przy pustym polu:** sekcja „Ostatnio używane” i to, czy produkt dodany do dziennika się w niej pojawia.
-  - Według kodu źródłem są tylko wpisy dziennika z zapisanymi składnikami (`ingredientsJson`: dyktowanie „Dodaj z bazy do dziennika”, dania, Kuchnia) i wybory produktu z dziennika poprawek.
-  - Dziś w dzienniku są dwa wpisy „Banan, surowy” (USDA, 120 g i 200 g); nie wiadomo, czy mają `ingredientsJson`.
-- **Notatka w oknie „Kroki dziś”**, która potwierdzi ścieżkę „restartu” w `StepsTracker`.
+- **Notatka „restartu” w oknie „Kroki dziś” z 18.12:** dzień się zmienił i 19.12 kroki liczą się poprawnie, więc wyzwalacz zawyżenia z 18.12 nie jest potwierdzony.
+- **Zapis do dziennika przyciskiem „Dodaj z bazy do dziennika”** w dyktowaniu: nie klikano.
+- **Lista czystych wariantów mleka** przy braku historii: na telefonie z historią „mleko → Mleko 2%” (3×) wybór był automatyczny; zachowania dla nowego użytkownika nie da się tu sprawdzić.
+- **Prawdziwy głos użytkownika:** tylko głos syntetyczny; offline rozpoznawanie dwa razy ucięło frazę.
 - Wpływ zmiany `VariantRank` (suszone, kandyzowane i liofilizowane jako wariant) na Kuchnię i import przepisu.
+- Wpływ `usage` na kolejność wyników w innych miejscach korzystających z `app.productCatalog`.
 
-## Stan telefonu w chwili rozłączenia
+## Uzupełnienie 19.12.2026 (telefon ponownie podłączony)
 
-- Build `93833ab`; ostatni ekran: „Tętno i kalorie” albo Dziś (stuknięcie „DZIŚ” mogło nie dojść).
-- Nic nie zapisywałem: tylko odczyty, rozwinięcie i zwinięcie „Więcej” w Diecie oraz przewijanie.
-- Tryb samolotowy wyłączony.
+### Instalacja
+
+- `adb install -r` APK z `main` `ef1a563`, potwierdzone przez „Continue installing”: `Success`, `lastUpdateTime=2026-12-19 21:09:33`.
+- **Rewizja potwierdzona sumą:** SHA-256 `base.apk` na telefonie = `b0768b371c0a88d3ccbb6b6de9911b2f7c5c4c4774216acda2c478d3ad0d691b`, czyli APK z `main`.
+- Telefon nadal bez restartu (`uptime` 8 dni 18 h).
+
+### Kroki i cel 19.12 (kontrola diagnozy)
+
+- Dziś: **6 608 kroków**, bez „!”. Notatka w oknie kroków: „Odczyt ze sprzętowego licznika kroków telefonu…”, czyli zwykła ścieżka, bez „restartu”.
+- Cel **3 066 kcal** = 2 502 + round(6 608 × 0,04) = 264 + 300. Zgadza się ze wzorem z diagnozy.
+- Po zmianie dnia (`StepsTracker`, gałąź „nowy dzień”: dzielone są tylko kroki od ostatniego odczytu) wartość wróciła do normy. **Notatki z 18.12 nie da się już odczytać**, więc wyzwalacz ścieżki „restartu” z 18.12 pozostaje hipotezą.
+- Historii kroków (`step_history`) nie ma w UI (decyzja 82), więc zapisu z 18.12 nie sprawdzono.
+- Okno kroków zamknięto przyciskiem „Zamknij”; z ręcznej korekty nie korzystano.
+
+### Dyktowanie „banan dwa jajka i 100 ml mleka” w Diecie (tryb samolotowy, 0 sieci)
+
+Głos syntetyczny z komputera (Paulina) przez systemowe rozpoznawanie mowy Google offline.
+
+| Próba | Wynik |
+|---|---|
+| 1 (fraza z polecenia) | Rozpoznawanie oddało tylko „mleka”: 1 pozycja „Mleko 2% — typowa wartość OFF !”, 100 g, 50 kcal. Błąd rozpoznawania mowy, nie aplikacji. |
+| 2 (inna fraza: „banan, dwa jajka i sto mililitrów mleka”, wolniej) | Rozpoznawanie ucięło „banan”; 2 pozycje: jajka i mleko (195 kcal). Wynik pomocniczy. |
+| **3 (fraza z polecenia, mowa 2 s po otwarciu okna)** | **3 pozycje:** (1) „Z BAZY · USDA FOODDATA CENTRAL” **Banan, surowy**, „Zamiast: banan”, 89 kcal; (2) „Z BAZY · USDA FOODDATA CENTRAL” **Jajko kurze, całe, surowe**, „Zamiast: 2 jajka”, 143 kcal; (3) „Z BAZY · TYPOWA WARTOŚĆ Z PRODUKTÓW OFF !” **Mleko 2% — typowa wartość OFF !**, „Zamiast: 100 ml mleka”, 52 kcal (100 ml = 103 g). Przycisk „Dodaj z bazy do dziennika (284 kcal)”. |
+
+- **Mleko:** podstawione od razu jako jeden produkt („Mleko 2% — typowa wartość OFF !”), **bez listy czystych wariantów**.
+  - Ustawienia → Produkty i preferencje pokazują „**Moje domyślne (0)**”, więc nie jest to zapisane „Twoje domyślne”.
+  - Jest tam za to propozycja z dziennika poprawek „„mleko” → Mleko 2% — typowa wartość OFF ! (3×)” z przyciskiem „Zapamiętaj jako domyślne” (nie klikano).
+  - Najpewniej dopasował go produkt z Twojej bazy (wcześniej przyjęty „Mleko 2% — typowa wartość OFF !”), z kolejnością po użyciu (Etap 19: `usage` w `app.productCatalog`). UI nie pokazuje, która ścieżka zadziałała.
+  - Oczekiwanie z polecenia („czyste warianty albo Twoje domyślne mleko”) jest spełnione tylko częściowo: wynik to mleko używane wcześniej, ale bez wyboru wariantu.
+- Wszystkie okna zamknięto przyciskiem „Zamknij” bez zapisu. Tryb samolotowy był włączony ok. 21:10–21:13, potem Wi-Fi i LTE wróciły.
+- Logcat procesu BioOS (136 linii): tylko wpisy systemowe (ART, ImeTracker, grafika); 0 linii AI/HTTP/OFF; 0 awarii; 0× „AIza”.
+
+### Dieta → Szukaj: „Ostatnio używane”
+
+- **Przy pustym polu sekcja „Ostatnio używane” pojawia się od razu.** Kolejność: SEREK WIEJSKI (Piątnica), Banan, surowy, Grzyby suszone Shii-take, Boczek wędzony surowy, Pieprz czarny mielony, Masło klarowane, „grzyby suszone” (szacunek AI !), Boczek wędzony smażony, Twaróg półtłusty — typowa wartość OFF !, HIGH PROTEIN Serek wiejski (Lidl).
+- **„+”** na „Banan, surowy” → „Wybrano (1)” i „Podaj ilości (1) →”; drugie stuknięcie cofa wybór.
+- **Kliknięcie wiersza** („Pieprz czarny mielony”) otwiera kartę produktu („Wybrano z wyszukiwania.”, Ilość, Posiłek). Niczego nie dodawano.
+- **Po dodaniu produktu do dziennika:**
+  - testowo dodałem „Jabłko” 100 g (57 kcal) jako przekąskę przez kartę produktu → „Dodaj do dziennika”;
+  - po wyczyszczeniu pola **„Jabłko” było pierwsze w „Ostatnio używane”**;
+  - po usunięciu wpisu z dziennika („Usuń wpis” + potwierdzenie) Jabłko zniknęło z listy, a Spożyto wróciło do „—”.
+
+### Pozostałość testu do Twojej decyzji
+
+- Zapis do dziennika z wyszukiwarki Diety przyjmuje produkt referencyjny do bazy (`adoptOnPick=false`, adopcja odroczona do zapisu).
+  - Przed testem „Jabłko” (57 kcal, USDA) było „baza referencyjna (USDA)”; jego karta nie miała „Edytuj produkt” ani „Usuń z bazy”.
+  - Po teście jest **„baza startowa (USDA)”** w Twojej bazie produktów, a karta ma „Usuń z bazy”.
+- **Wpis z dziennika usunąłem, produktu „Jabłko” NIE.** Próba „Usuń z bazy” została zablokowana przez zabezpieczenie trybu automatycznego Claude Code. Produkt zostaje w bazie do Twojej decyzji (usunąć: Szukaj → „jablko” → Jabłko → „Usuń z bazy”).
+
+## Stan telefonu na koniec (19.12, ok. 21:20)
+
+- Build `main` `ef1a563`, BioOS na ekranie Dieta.
+- Dziennik 19.12 pusty („—”).
+- Tryb samolotowy wyłączony; Wi-Fi i LTE połączone.
+- Pozostałość: produkt „Jabłko” (USDA) w bazie produktów; opis wyżej.
