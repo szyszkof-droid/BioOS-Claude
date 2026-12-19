@@ -305,7 +305,8 @@ class WeeklyCorrectionTest {
     }
 
     @Test fun `adherence treningu blokuje tylko objetosc, kalorie przechodza`() {
-        val r = decide(sig(wr = 0.3, waist = 0.8, biceps = 0.1, chest = 1.2, c4 = 1.2, b4 = 0.0), ctx(training = Adherence(1, 3)))
+        // R4 (kalorie) + R5 (biceps odstaje w 4 tyg.: c4/b4). Klatka w oknie 2–4 tyg. +0,3 cm, czyli poniżej progu ochrony R4 (≥ 0,4 cm), żeby R4 nadal dawała zmianę kcal.
+        val r = decide(sig(wr = 0.3, waist = 0.8, biceps = 0.1, chest = 0.3, c4 = 1.2, b4 = 0.0), ctx(training = Adherence(1, 3)))
         assertEquals(1, r.changes.size)
         assertTrue(r.changes.single() is Change.KcalOffset)
         assertTrue(r.deferred.joinToString(), r.deferred.any { "adherence treningu" in it.reason })
