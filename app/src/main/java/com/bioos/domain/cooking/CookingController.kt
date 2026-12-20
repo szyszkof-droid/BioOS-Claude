@@ -30,14 +30,24 @@ data class CookingTimer(val id: Int, val label: String, val stepNumber: Int?, va
 object TimerHints {
     private val range = Regex("(\\d+(?:[.,]\\d+)?)(?:\\s*[-–]\\s*(\\d+(?:[.,]\\d+)?))?\\s*(godz\\w*|h|min\\w*|sek\\w*|s)\\b", RegexOption.IGNORE_CASE)
 
-    /** Czas słowami, bez cyfry: „pół godziny”, „kwadrans”, „godzinę”. */
-    private fun words(step: String): Double? = when {
+    /**
+     * Czas słowami, bez cyfry: „półtorej godziny”, „pół godziny”, „pół minuty”, „kwadrans”, „godzinę / godziny”.
+     * Kolejność od najdłuższych fraz: „półtorej godziny” i „dwie godziny” nie mogą zostać przechwycone przez krótsze „godziny”.
+     */
+    private val WORD_TIMES: List<Pair<Regex, Double>> = listOf(
         // bez \b: w JDK 19+ \b jest ASCII-owe, a na Androidzie (ICU) Unicode — granicę słowa wyznaczamy jawnie przez \p{L}
-        Regex("(?i)(?<!\\p{L})pół godziny(?!\\p{L})").containsMatchIn(step) -> 30.0
-        Regex("(?i)(?<!\\p{L})kwadrans(?!\\p{L})").containsMatchIn(step) -> 15.0
-        Regex("(?i)(?<!\\p{L})godzin[ęa](?!\\p{L})").containsMatchIn(step) -> 60.0
-        else -> null
-    }
+        Regex("(?i)(?<!\\p{L})półtorej godziny(?!\\p{L})") to 90.0,
+        Regex("(?i)(?<!\\p{L})półtora godziny(?!\\p{L})") to 90.0,
+        Regex("(?i)(?<!\\p{L})dwie godziny(?!\\p{L})") to 120.0,
+        Regex("(?i)(?<!\\p{L})trzy godziny(?!\\p{L})") to 180.0,
+        Regex("(?i)(?<!\\p{L})cztery godziny(?!\\p{L})") to 240.0,
+        Regex("(?i)(?<!\\p{L})pół godziny(?!\\p{L})") to 30.0,
+        Regex("(?i)(?<!\\p{L})pół minuty(?!\\p{L})") to 0.5,
+        Regex("(?i)(?<!\\p{L})kwadrans(?!\\p{L})") to 15.0,
+        Regex("(?i)(?<!\\p{L})godzin[ęay](?!\\p{L})") to 60.0
+    )
+
+    private fun words(step: String): Double? = WORD_TIMES.firstOrNull { it.first.containsMatchIn(step) }?.second
 
     /** Minuty do ustawienia na minutniku albo null, gdy krok nie podaje czasu. */
     fun minutesIn(step: String): Double? {

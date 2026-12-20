@@ -108,6 +108,25 @@ class RecipeLinkTest {
         assertTrue(t.contains("Zupa & chleb")); assertFalse(t.contains("MENU")); assertFalse(t.contains("STOPKA")); assertFalse(t.contains("var x"))
     }
 
+    @Test fun `dlugi wpis blogowy - przepis za dlugim wstepem nie jest uciety, tytul zostaje, okno od naglowka skladnikow`() {
+        assertEquals(30_000, PageLimits.MAX_PAGE_TEXT)
+        // ok. 85 tys. znaków wstępu (zdanie „Składniki …” we wstępie to nie nagłówek), potem właściwy przepis
+        val intro = "<p>Składniki oraz szczegółowy przepis podaję poniżej, najpierw trochę historii.</p>" +
+            (1..900).joinToString("") { "<p>To jest akapit wstępu numer $it o wakacjach, pogodzie i historii tego dania w naszej rodzinie.</p>" }
+        val recipe = "<h2>Składniki (na 8 porcji):</h2><ul><li>1 kg twarogu</li><li>5 jajek</li><li>200 g cukru</li></ul>" +
+            "<h2>Przygotowanie</h2><p>Zmiksuj twaróg z cukrem i jajkami.</p><p>Piecz 60 minut w 170°C.</p>"
+        val t = PageText.extract("<html><body><article><h1>Sernik babci Zosi</h1>$intro$recipe</article></body></html>")
+        assertTrue(t.length.toString(), t.length <= PageLimits.MAX_PAGE_TEXT)
+        assertTrue(t.take(80), t.startsWith("Sernik babci Zosi"))                 // początek strony z tytułem zostaje
+        assertTrue(t.contains("Składniki (na 8 porcji):")); assertTrue(t.contains("1 kg twarogu")); assertTrue(t.contains("Piecz 60 minut w 170°C."))
+        assertFalse(t.contains("akapit wstępu numer 300 "))                         // środek wstępu pominięty
+        // krótka strona i strona bez nagłówka składników: jak dotąd (cały tekst / początek do limitu)
+        val short = PageText.fit("Tytuł\nSkładniki\n1 jajko")
+        assertEquals("Tytuł\nSkładniki\n1 jajko", short)
+        val noHeader = "x".repeat(40_000)
+        assertEquals(PageLimits.MAX_PAGE_TEXT, PageText.fit(noHeader).length)
+    }
+
     // ---------- serwis (atrapa pobierania, atrapa modelu) ----------
     private class Fetcher(val result: FetchResult, val log: MutableList<String> = mutableListOf()) : PageFetcher {
         override suspend fun fetch(url: String): FetchResult { log += url; return result }

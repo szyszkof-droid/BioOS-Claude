@@ -29,14 +29,37 @@ data class RemainingToday(val kcal: Int, val proteinG: Int)
 
 /** Propozycja po dopasowaniu składników do bazy (drabina produktów z oznaczeniami „!”) i policzeniu wartości — to widzi UI. */
 data class ProposalView(val proposal: RecipeProposal, val lines: List<MatchedLine>, val totals: ProposalTotals?, val numbersRemoved: Int = 0) {
-    /** Wszystkie składniki mają produkt i gramy (można zapisać jako przepis). */
-    val allReady: Boolean get() = lines.isNotEmpty() && lines.all { it.ready }
-    val unresolved: List<MatchedLine> get() = lines.filter { !it.ready }
+    /** Składnik propozycji dla linii [i] (linie idą w kolejności składników; gdy liczby się różnią — po nazwie). */
+    private fun ingredientFor(i: Int): com.bioos.domain.kitchen.ProposalIngredient? =
+        if (lines.size == proposal.ingredients.size) proposal.ingredients.getOrNull(i)
+        else lines.getOrNull(i)?.let { l -> proposal.ingredients.firstOrNull { com.bioos.domain.products.PolishText.fold(it.name) == com.bioos.domain.products.PolishText.fold(l.parsedName) } }
+
+    /**
+     * Przyprawa „do smaku” (model nie podał ilości ani jednostki: amount == null, unit puste), której nie dopasowano do bazy albo bez gramów —
+     * nie blokuje zapisu przepisu ani dodania do szkicu; jest pomijana w składnikach i dopisywana do notatek ([seasoningNote]).
+     */
+    fun isOptionalSeasoning(i: Int): Boolean {
+        val l = lines.getOrNull(i) ?: return false
+        if (l.ready) return false
+        val ing = ingredientFor(i) ?: return false
+        return ing.amount == null && ing.unit.isNullOrBlank()
+    }
+
+    /** Nazwy pominiętych przypraw „do smaku”. */
+    val skippedSeasonings: List<String> get() = lines.indices.filter { isOptionalSeasoning(it) }.map { ingredientFor(it)?.name ?: lines[it].parsedName }
+
+    /** Notatka o pominiętych przyprawach (do notatek przepisu) albo null. */
+    fun seasoningNote(): String? = skippedSeasonings.takeIf { it.isNotEmpty() }?.let { "Do smaku (bez ilości, poza sumami): ${it.joinToString()}." }
+
+    /** Wszystkie składniki mają produkt i gramy (można zapisać jako przepis); przyprawy „do smaku” bez dopasowania nie blokują. */
+    val allReady: Boolean get() = lines.any { it.ready } && lines.indices.all { lines[it].ready || isOptionalSeasoning(it) }
+    val unresolved: List<MatchedLine> get() = lines.filterIndexed { i, l -> !l.ready && !isOptionalSeasoning(i) }
 
     /** Przy każdym składniku: przeliczenie na gramy (gdy podano miarę), oznaczenia „!” (przybliżenie, szacunek AI, do potwierdzenia) i braki. */
     fun lineNotes(): List<String?> = lines.mapIndexed { i, l ->
         val unit = proposal.ingredients.getOrNull(i)?.unit?.lowercase()
         val g = if (l.grams != null && unit != null && unit !in setOf("g", "kg")) "≈ ${fmt(l.grams)} g" else null
+        if (isOptionalSeasoning(i)) return@mapIndexed "(do smaku — poza sumami, w notatkach)"
         when (l.status) {
             LineStatus.MATCHED -> g?.let { "($it)" }
             LineStatus.APPROX -> "(${g ?: "przybliżone"} !)"

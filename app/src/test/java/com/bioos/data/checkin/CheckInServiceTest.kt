@@ -50,6 +50,8 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 class InMemoryCheckInDataSource : CheckInDataSource {
     var protein: Map<String, Int> = emptyMap()
@@ -268,6 +270,106 @@ class CheckInServiceTest {
         val stored = (service.generate() as CheckInService.GenerateOutcome.Created).report
         assertTrue(stored.report.changes.isEmpty())
         assertTrue(stored.report.deferred.joinToString(), stored.report.deferred.any { "7 dni" in it.reason })
+    }
+
+    // ---------- adaptacyjny silnik kalorii w dniu check-inu (brak wzajemnej blokady) ----------
+
+    /** Waga codziennie przez 21 dni (komplet danych dla adaptacyjnego TDEE): przyrost [perWeek] kg/tydz., [nowKg] dziś. */
+    private fun dailyWeights(nowKg: Double, perWeek: Double) { (0..20).forEach { put(it, nowKg - perWeek * it / 7.0) } }
+
+    /** Reguła 2 na danych wystarczających dla trybu adaptacyjnego: waga +0,6 kg/tydz. codziennie, 14 dni jedzenia, talia +1,2 cm, biceps +0,5 cm. */
+    private suspend fun adaptiveMassTooFast() {
+        dailyWeights(82.0, 0.6)
+        calSource.intake = (1..14).map { com.bioos.domain.nutrition.DayIntake(day(-it), 3200) }
+        measure(-14, 84.0, biceps = 35.0); measure(0, 85.2, biceps = 35.5)
+        proteinGood(); trainedThisWeek(3)
+        start()
+    }
+
+    /** Silnik kalorii zmienił cel w dniu check-inu (np. przy otwarciu Diety) — warunek wstępny scenariuszy poniżej. */
+    private suspend fun engineChangedTargetToday(): com.bioos.domain.nutrition.CalorieDecision {
+        val d = calories.refresh()!!
+        assertEquals(com.bioos.domain.nutrition.CalorieMode.ADAPTIVE, d.mode)
+        assertEquals(today(), calSource.state!!.changedOnDayKey)
+        assertFalse(calories.kcalChangeAllowed()) // zwykła zasada „raz na 7 dni” blokuje
+        return d
+    }
+
+    @Test fun `aktywny adaptacyjny silnik w dniu check-inu nie blokuje zmiany kcal - raport ja proponuje, a akceptacja tego samego dnia od razu zmienia cel`() = runBlocking {
+        build(); start(); withPlan(); adaptiveMassTooFast()
+        val before = engineChangedTargetToday()
+        val saves = calSource.saves
+
+        val stored = (service.generate() as CheckInService.GenerateOutcome.Created).report
+        assertEquals(saves, calSource.saves) // generowanie raportu nie zapisuje stanu kalorii (podgląd)
+        val change = stored.report.changes.filterIsInstance<Change.KcalOffset>().single()
+        assertEquals(2, change.rule); assertEquals(125, change.newOffsetKcal) // adaptacyjnie: naddatek z tempa +275 → +125
+        assertTrue(stored.report.deferred.joinToString(), stored.report.deferred.none { "7 dni" in it.reason })
+
+        val out = service.decide(stored.weekKey, stored.report.changes.indexOf(change), accept = true)
+        assertTrue("wynik: $out", out is CheckInService.DecideOutcome.Applied)
+        assertEquals(125, override)
+        val state = calSource.state!!
+        assertEquals(today(), state.changedOnDayKey)
+        assertEquals(before.targetKcal!! - 150, state.targetKcal) // ten sam TDEE, naddatek −150 kcal
+        assertEquals(state.targetKcal, calories.decision.value!!.targetKcal)
+        assertTrue(calories.decision.value!!.explanation.joinToString(), calories.decision.value!!.explanation.any { "+125 kcal" in it })
+    }
+
+    @Test fun `aktywny adaptacyjny silnik w dniu check-inu nie blokuje akceptacji zmiany kcal nastepnego dnia`() = runBlocking {
+        build(); start(); withPlan(); adaptiveMassTooFast()
+        val before = engineChangedTargetToday()
+        val reportDay = today()
+        val stored = (service.generate() as CheckInService.GenerateOutcome.Created).report
+        val change = stored.report.changes.filterIsInstance<Change.KcalOffset>().single()
+
+        nowMs += dayMs // akceptacja dzień po wygenerowaniu raportu: cel zmieniono wczoraj, w dniu raportu
+        assertFalse(calories.kcalChangeAllowed())
+        val out = service.decide(stored.weekKey, stored.report.changes.indexOf(change), accept = true)
+        assertTrue("wynik: $out", out is CheckInService.DecideOutcome.Applied)
+        assertEquals(125, override)
+        val state = calSource.state!!
+        assertEquals(today(), state.changedOnDayKey)
+        assertTrue(reportDay != state.changedOnDayKey)
+        assertTrue("przed ${before.targetKcal}, po ${state.targetKcal}", state.targetKcal < before.targetKcal!!)
+        assertEquals(DecisionStatus.ACCEPTED, ds.reports.values.single().decisions[stored.report.changes.indexOf(change)].status)
+    }
+
+    @Test fun `po zaakceptowanej zmianie kcal z raportu kolejna zmiana kcal w ciagu 7 dni jest odlozona, nawet gdy silnik zmienil cel dzis`() = runBlocking {
+        build(); start(); withPlan(); adaptiveMassTooFast()
+        engineChangedTargetToday()
+        val first = (service.generate() as CheckInService.GenerateOutcome.Created).report
+        val idx = first.report.changes.indexOfFirst { it is Change.KcalOffset }
+        assertTrue(service.decide(first.weekKey, idx, accept = true) is CheckInService.DecideOutcome.Applied)
+
+        nowMs += 5 * dayMs // piątek następnego tygodnia: nowy raport, ale zaakceptowana zmiana kcal była 5 dni temu
+        adaptiveMassTooFast() // te same sygnały względem nowego dnia (reguła 2 nadal proponuje obniżkę)
+        calSource.state = calSource.state!!.copy(changedOnDayKey = today()) // silnik zmienił cel dziś
+        val second = (service.generate() as CheckInService.GenerateOutcome.Created).report
+        assertTrue(second.weekKey != first.weekKey)
+        assertTrue(second.report.changes.joinToString { it.text }, second.report.changes.none { it is Change.KcalOffset })
+        assertTrue(second.report.deferred.joinToString(), second.report.deferred.any { "7 dni" in it.reason })
+    }
+
+    // ---------- adherence białka na masie: 1,6 g/kg ----------
+
+    @Test fun `adherence bialka na masie - prog 80 procent celu 2,0 g na kg, czyli 1,6 g na kg`() = runBlocking {
+        build(); start(); withPlan(); massTooFast()
+        val profile = (profiles.state.value as ProfileState.Ready).profile
+        val target = com.bioos.domain.nutrition.DailyTargets.forToday(profile, calories.preview(), 0, override).proteinG
+        assertEquals((profile.weightKg * 2.0f).roundToInt(), target)
+        val minG = ceil(target * 0.80).toInt()
+        assertEquals(1.6, minG / profile.weightKg.toDouble(), 0.02)
+        assertTrue(minG < target * 0.9) // wcześniejszy próg 90% blokowałby ten dzień
+
+        ds.protein = (1..7).associate { day(-it) to minG - 1 } // tuż poniżej 1,6 g/kg: dieta nie jest trzymana
+        val below = (service.generate() as CheckInService.GenerateOutcome.Created).report
+        assertTrue(below.report.changes.none { it is Change.KcalOffset })
+        assertTrue(below.report.deferred.joinToString(), below.report.deferred.any { "adherence diety" in it.reason })
+
+        ds.protein = (1..7).associate { day(-it) to minG } // dokładnie 1,6 g/kg każdego dnia: adherence 7 z 7
+        val atLimit = (service.generate(force = true) as CheckInService.GenerateOutcome.Created).report
+        assertEquals(2, atLimit.report.changes.filterIsInstance<Change.KcalOffset>().single().rule)
     }
 
     // ---------- objętość ----------

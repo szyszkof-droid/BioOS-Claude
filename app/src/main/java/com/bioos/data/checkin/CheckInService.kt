@@ -22,6 +22,7 @@ import com.bioos.domain.nutrition.AdaptiveCalories
 import com.bioos.domain.nutrition.CalorieMode
 import com.bioos.domain.nutrition.DailyTargets
 import com.bioos.domain.nutrition.DayKeys
+import com.bioos.domain.profile.Goal
 import com.bioos.domain.strength.StrengthTrend
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -107,8 +108,8 @@ class CheckInService(
                 if (existing != null && existing.anyDecided) return@withLock GenerateOutcome.Existing(existing, "W tym tygodniu podjęto już decyzje — nowy raport będzie w przyszłym tygodniu.")
                 if (existing != null && !force) return@withLock GenerateOutcome.Existing(existing, "Raport na ten tydzień już istnieje.")
 
-                calories.refresh() // żeby decyzja o kaloriach była aktualna (tryb wzoru / adaptacyjny)
-                val decision = calories.decision.value
+                // aktualna decyzja o kaloriach (tryb wzoru / adaptacyjny) BEZ zapisu: sam raport nie może ustawiać blokady „raz na 7 dni”
+                val decision = calories.preview() ?: calories.decision.value
                 val override = kcalOverride()
                 val targets = DailyTargets.forToday(profile, decision, 0, override)
 
@@ -117,7 +118,7 @@ class CheckInService(
 
                 // --- adherence: ostatnie 7 pełnych dni (dziś niepełny) i ostatnie 7 dni treningów ---
                 val window = (1..7).map { DayKeys.plusDays(today, -it.toLong()) }
-                val diet = AdherenceMath.protein(source.proteinPerDay(window.last()), window, targets.proteinG)
+                val diet = AdherenceMath.protein(source.proteinPerDay(window.last()), window, targets.proteinG, proteinFraction = proteinFractionFor(profile.goal))
                 val records = training.recordsSince(now - 56L * DAY_MS)
                 val activePlan = (training.plan.value as? PlanState.Ready)?.stored?.plan
                 val planned = activePlan?.days?.size
@@ -137,7 +138,7 @@ class CheckInService(
                     currentKcalOffset = AdaptiveCalories.effectiveOffset(profile, override, adaptiveMode = decision?.mode == CalorieMode.ADAPTIVE),
                     targetKcal = targets.kcal,
                     kcalFloor = DailyTargets.floorKcal(profile),
-                    kcalChangeAllowed = calories.kcalChangeAllowed(),
+                    kcalChangeAllowed = isKcalChangeAllowedForCheckIn(today),
                     diet = diet, training = trainingAdherence,
                     strengthChangePct = strength.changePct, weakestGroup = strength.weakestGroup,
                     hrvWeekly = ReadinessMath.weeklyHrv(morning, today), sleepHours = sleepHours,
@@ -176,7 +177,7 @@ class CheckInService(
                 ChangeDecision(DecisionStatus.REJECTED)
             } else {
                 val note = try {
-                    apply(change)
+                    apply(change, stored.dayKey)
                 } catch (e: Exception) {
                     BioLog.e("Wykonanie zmiany z raportu nie powiodło się", e)
                     return@withLock DecideOutcome.Failed("Nie udało się wykonać zmiany: ${e.message ?: e::class.java.simpleName}")
@@ -197,14 +198,39 @@ class CheckInService(
 
     @Volatile private var lastFailure: String? = null
 
-    /** Wykonuje zmianę; zwraca opis wyniku albo null (powód w [lastFailure]). */
-    private suspend fun apply(change: Change): String? {
+    /**
+     * Czy Tygodniowa Korekta może teraz zmienić kalorie. Poza zwykłą zasadą „raz na 7 dni” ([CalorieTargetService.kcalChangeAllowed]) dopuszcza
+     * przypadek, w którym blokadę ustawił adaptacyjny silnik kalorii DZIŚ albo w dniu raportu [reportDayKey] (inaczej automatyczna zmiana w dniu
+     * check-inu blokowałaby każdą korektę z raportu). Wtedy warunkiem jest brak zaakceptowanej zmiany kcal z raportu w ostatnich 7 dniach.
+     * Blokada po zmianie z wcześniejszego dnia zostaje.
+     */
+    private suspend fun isKcalChangeAllowedForCheckIn(todayKey: String, reportDayKey: String = todayKey): Boolean {
+        if (calories.kcalChangeAllowed()) return true
+        val changedByEngine = calories.changedOn(todayKey) || (reportDayKey != todayKey && calories.changedOn(reportDayKey))
+        if (!changedByEngine) return false
+        val recentAcceptedKcal = source.recentReports(12).any { r ->
+            DayKeys.daysBetween(r.dayKey, todayKey) in 0L until CHECKIN_KCAL_INTERVAL_DAYS &&
+                r.report.changes.withIndex().any { (i, ch) -> ch is Change.KcalOffset && r.decisions.getOrNull(i)?.status == DecisionStatus.ACCEPTED }
+        }
+        return !recentAcceptedKcal
+    }
+
+    /** Próg dnia „białko na celu” jako ułamek celu g/kg z [DailyTargets] (masa 2,0 g/kg × 0,80 = 1,6 g/kg — dolna granica ISSN). */
+    private fun proteinFractionFor(goal: Goal): Double = when (goal) {
+        Goal.MASS -> 0.80
+        Goal.MAINTAIN -> 0.85
+        Goal.CUT -> 0.85
+    }
+
+    /** Wykonuje zmianę z raportu z dnia [reportDayKey]; zwraca opis wyniku albo null (powód w [lastFailure]). */
+    private suspend fun apply(change: Change, reportDayKey: String): String? {
         lastFailure = null
         return when (change) {
             is Change.KcalOffset -> {
-                if (!calories.kcalChangeAllowed()) { lastFailure = "Cel kcal zmieniano niedawno (maks. raz na 7 dni) — spróbuj później."; return null }
+                val today = DayKeys.of(clock())
+                if (!isKcalChangeAllowedForCheckIn(today, reportDayKey)) { lastFailure = "Cel kcal zmieniano niedawno (maks. raz na 7 dni) — spróbuj później."; return null }
                 setKcalOverride(change.newOffsetKcal)
-                val d = calories.refresh()
+                val d = calories.applyOverrideRefresh(setOf(today, reportDayKey))
                 val profile = profileOrNull()
                 val kcal = profile?.let { DailyTargets.forToday(it, d, 0, change.newOffsetKcal).kcal }
                 "Naddatek/deficyt ustawiony na ${String.format("%+d", change.newOffsetKcal)} kcal względem TDEE" + (kcal?.let { "; cel dnia (bez kroków): ok. $it kcal." } ?: ".")
@@ -229,5 +255,7 @@ class CheckInService(
 
     companion object {
         private const val DAY_MS = 24L * 3600 * 1000
+        /** Najwyżej jedna zaakceptowana zmiana kcal z raportu w tylu ostatnich dniach (jak zasada „raz na 7 dni” silnika kalorii). */
+        private const val CHECKIN_KCAL_INTERVAL_DAYS = 7L
     }
 }

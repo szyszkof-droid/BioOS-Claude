@@ -204,10 +204,23 @@ object MeasureResolver {
         return LiquidDensity.of(spokenName)?.let { ml * it.gPerMl }
     }
 
+    private val SLICE_WORD = Regex("""plast\p{L}*|krom\p{L}*""")
+
     fun resolve(measure: String, product: ProductData, spokenName: String): MeasureOutcome {
         val lq = QuantityParser.parse(measure)
         lq.grams?.let { return MeasureOutcome.Grams(it, "z tekstu", false) }
         QuantityResolver.grams(lq, product)?.let { return MeasureOutcome.Grams(it.grams, it.note, it.warn) }
+        // plastry / kromki („2 plastry sera”, „kromka chleba”): waga plastra z założeń kulinarnych, a bez niej — waga sztuki z danych produktu
+        if (lq.pieceUnit == com.bioos.domain.ingredients.PieceUnit.SLICE) {
+            val count = lq.pieces ?: 1.0
+            val unitWord = SLICE_WORD.find(PolishText.fold(measure))?.value ?: "plaster"
+            AssumedCulinaryMeasures.sliceWeight(product, unitWord)?.let { hit ->
+                return MeasureOutcome.Grams(hit.grams * count, "${fmt(count)} × ${hit.what} (${fmt(hit.grams)} g) — założenie !", true)
+            }
+            product.pieceWeightG?.takeIf { it > 0.0 && !AssumedCulinaryMeasures.isImplausibleStoredPieceWeight(product) }?.let { w ->
+                return MeasureOutcome.Grams(w * count, "${fmt(count)} × waga sztuki z danych produktu (${fmt(w)} g) — przyjęto jako plaster !", true)
+            }
+        }
         val ml = lq.ml ?: lq.house?.let { h ->
             val each = when (h) { HouseUnit.GLASS -> RecipeQtyParams.ML_GLASS; HouseUnit.TBSP -> RecipeQtyParams.ML_TBSP; HouseUnit.TSP -> RecipeQtyParams.ML_TSP; HouseUnit.CUP -> UnitConv.CUP_ML }
             each * (lq.houseCount ?: 1.0)

@@ -174,20 +174,29 @@ object WeeklyCorrection {
         val w2 = s.waist2w
         val b = s.bicepsDelta
         val ch = s.chestDelta
+        val th = s.thighDelta
         val cur = c.currentKcalOffset
         if (w2 == null) acc.missing += "brak trendu talii (min. 2 pomiary w odstępie ok. 2 tygodni) — reguły 1–4 pominięte"
 
+        // Wyraźny wzrost klatki albo uda (≥ 0,4 cm): przyrost to nie sam tłuszcz, nawet gdy biceps stoi
+        val otherMuscleGrowing = (ch != null && ch >= 0.4) || (th != null && th >= 0.4)
         // Reguła 4 (najbardziej szczegółowa): waga i talia rosną, biceps nie → tłuszcz, nie mięśnie
-        val r4 = w2 != null && b != null && wr > T.MASS_RATE_MIN && w2 > T.WAIST_STABLE_CM && b <= T.MUSCLE_GROWTH_CM
+        val r4 = w2 != null && b != null && wr > T.MASS_RATE_MIN && w2 > T.WAIST_STABLE_CM && b <= T.MUSCLE_GROWTH_CM && !otherMuscleGrowing
         if (w2 != null && b == null && wr > T.MASS_RATE_MIN && w2 > T.WAIST_STABLE_CM) acc.missing += "brak trendu bicepsa (reguła 4: tłuszcz czy mięśnie)"
         // Reguła 2: za szybko i talia rośnie (nie, gdy zadziałała ostrzejsza 4)
         val r2 = !r4 && w2 != null && wr > T.MASS_RATE_MAX && w2 > T.FAT_WAIST_RISE_CM
-        // Reguła 3: stagnacja 2 tyg. (waga, talia, biceps)
+        // Rekompozycja na masie: mięśnie rosną przy stabilnej lub spadającej talii mimo niższego przyrostu wagi — nie dokładamy kalorii.
+        // Spadek talii jest tu pożądany (bez warunku |talia| ≤ 0,5); górny próg wagi to „stoi” (< 0,1 kg/tydz.), więc zakres R1 zostaje bez zmian.
+        val recompMuscles = (b != null && b >= T.MUSCLE_GROWTH_CM && ((ch != null && ch >= T.MUSCLE_GROWTH_CM) || (th != null && th >= T.MUSCLE_GROWTH_CM))) ||
+            ((listOfNotNull(b, ch, th).maxOrNull() ?: 0.0) >= 0.4 && (b == null || b >= 0.0) && (ch == null || ch >= 0.0) && (th == null || th >= 0.0))
+        val massRecomp = !r4 && !r2 && w2 != null && w2 <= 0.2 && wr < T.STALL_RATE && wr >= -T.CUT_RATE_MAX && recompMuscles
+        // Reguła 3: stagnacja 2 tyg. (waga, talia, biceps; klatka i udo nie rosną wyraźnie, to nie rekompozycja)
         val prev = s.prevWeightRate
-        if (w2 != null && prev == null && abs(wr) < T.STALL_RATE) acc.missing += "brak drugiego tygodnia wagi do oceny stagnacji (reguła 3)"
-        val r3 = w2 != null && prev != null && abs(wr) < T.STALL_RATE && abs(prev) < T.STALL_RATE && abs(w2) <= T.WAIST_STABLE_CM && (b == null || abs(b) <= T.BICEPS_STABLE_CM)
+        if (w2 != null && prev == null && abs(wr) < T.STALL_RATE && !massRecomp) acc.missing += "brak drugiego tygodnia wagi do oceny stagnacji (reguła 3)"
+        val r3 = !massRecomp && w2 != null && prev != null && abs(wr) < T.STALL_RATE && abs(prev) < T.STALL_RATE && abs(w2) <= T.WAIST_STABLE_CM &&
+            (b == null || abs(b) <= T.BICEPS_STABLE_CM) && (ch == null || ch < 0.4) && (th == null || th < 0.4)
         // Reguła 1: idealnie
-        val growth = listOfNotNull(b, ch).maxOrNull()
+        val growth = listOfNotNull(b, ch, th).maxOrNull()
         val r1 = w2 != null && wr in T.MASS_RATE_MIN..T.MASS_RATE_MAX && abs(w2) <= T.WAIST_STABLE_CM && growth != null && growth >= T.MUSCLE_GROWTH_CM
 
         if (r4) {
@@ -223,6 +232,10 @@ object WeeklyCorrection {
         if (r1) {
             acc.matched += 1
             acc.ideal = "Idealnie: waga ${s2(wr)} kg/tydz., talia ${s1(w2!!)} cm, mięśnie rosną — bez zmian."
+        }
+        if (massRecomp && !r1) {
+            acc.matched += 1
+            acc.ideal = "Rekompozycja: mięśnie rosną przy stabilnej lub spadającej talii (${s1(w2!!)} cm) mimo niższego przyrostu wagi (${s2(wr)} kg/tydz.) — nie dokładam kalorii."
         }
 
         // Reguła 5: biceps odstaje od klatki (okno 4 tyg.) — niezależna od pozostałych (tylko gdy biceps jest w planie)

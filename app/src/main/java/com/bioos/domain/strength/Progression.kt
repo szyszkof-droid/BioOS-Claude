@@ -1,5 +1,6 @@
 package com.bioos.domain.strength
 
+import com.bioos.domain.profile.Experience
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -59,7 +60,10 @@ data class ProgressionSpec(val repRange: RepRange, val loadStepKg: Float, val st
 /**
  * Double progression: najpierw dobijasz górną granicę powtórzeń (przy RPE ≤ 8), dopiero potem rośnie ciężar
  * (+2,5 kg ćwiczenia górne, +5 kg dolne) i wracasz do dolnej granicy. Przy niepowodzeniu ciężar zostaje.
- * Zastępuje stare „RIR ≥ 3 → +2,5 kg”. Nie używa e1RM (to tylko do wykresów).
+ * Zastępuje stare „RIR ≥ 3 → +2,5 kg”. Nie używa e1RM (to tylko do trendu siły).
+ *
+ * Dodatkowo: ewidentne serie rozgrzewkowe (RIR ≥ 4 i mniej powtórzeń niż dolna granica) nie są seriami roboczymi; celowo lżejsza sesja
+ * („czuję się słabiej”, deload, wyraźnie lżejszy ciężar bez porażki) nie zmienia bazy ciężaru; początkujący z dużym zapasem dostaje podwójny krok.
  */
 object DoubleProgression {
     /** Maksymalne RPE serii, przy którym wolno dokładać ciężar / powtórzenia. */
@@ -68,14 +72,86 @@ object DoubleProgression {
     /** Seria ≥ tyle × najcięższa z sesji to seria robocza (rozgrzewki odpadają). */
     private const val WORKING_FRACTION = 0.9f
 
+    /** Seria z co najmniej takim zapasem (RIR) i mniejszą liczbą powtórzeń niż dolna granica zakresu to rozgrzewka, nie seria robocza. */
+    private const val WARMUP_MIN_RIR = 4
+
+    /** Sesja z ciężarem ≤ tyle × ciężar poprzedniej (bez porażki) to celowo lżejsza sesja („czuję się słabiej” = −10%). */
+    private const val LIGHT_LOAD_FRACTION = 0.95f
+
+    /** Deload trzyma ciężar i kończy serie z zapasem ≥ 3 powt. — taka sesja z mniejszą liczbą powtórzeń też jest celowo lżejsza. */
+    private const val DELOAD_MIN_RIR = 3
+
+    /** Początkujący: podwójny krok ciężaru, gdy wszystkie serie robocze mają ≥ górna granica + tyle powtórzeń … */
+    private const val BEGINNER_EXTRA_REPS = 3
+
+    /** … przy RPE każdej serii najwyżej tyle (RIR ≥ 4). */
+    private const val BEGINNER_MAX_RPE = 6
+
     const val STALL_NOTICE_AFTER = 3
 
-    fun next(exercise: Exercise, history: List<SessionSets>, bodyWeightKg: Float, deload: Boolean = false, smallSteps: Boolean = false): ProgressionDecision =
-        next(ProgressionSpec.of(exercise, bodyWeightKg, smallSteps), history, deload)
+    fun next(
+        exercise: Exercise, history: List<SessionSets>, bodyWeightKg: Float, deload: Boolean = false, smallSteps: Boolean = false,
+        experience: Experience = Experience.INTERMEDIATE
+    ): ProgressionDecision = next(ProgressionSpec.of(exercise, bodyWeightKg, smallSteps), history, deload, experience)
 
-    fun next(spec: ProgressionSpec, history: List<SessionSets>, deload: Boolean = false): ProgressionDecision {
+    fun next(spec: ProgressionSpec, history: List<SessionSets>, deload: Boolean = false, experience: Experience = Experience.INTERMEDIATE): ProgressionDecision =
+        decide(spec, history.filter { it.sets.isNotEmpty() }, deload, experience, allowLightReturn = true)
+
+    /**
+     * Serie robocze sesji: bez ewidentnych rozgrzewek (RIR ≥ 4 i powtórzeń mniej niż dolna granica; gdy zostałoby nic — wszystkie serie),
+     * potem tylko serie z ciężarem ≥ 90% najcięższej.
+     */
+    fun workingSets(session: SessionSets, range: RepRange): List<LoggedSet> {
+        val candidates = session.sets.filterNot { it.rir >= WARMUP_MIN_RIR && it.reps < range.min }.ifEmpty { session.sets }
+        val top = candidates.maxOf { it.weightKg }
+        return candidates.filter { it.weightKg >= top * WORKING_FRACTION }
+    }
+
+    /**
+     * Czy [last] była celowo lżejszą sesją względem [previous] (pola historii: ciężar, powtórzenia, RIR — sesja nie ma znacznika „lekka”):
+     *  - wyraźnie lżejszy ciężar (≤ 95% poprzedniego, np. „czuję się słabiej” −10%) przy RPE ≤ 8, albo
+     *  - ten sam ciężar, wszystkie serie z zapasem ≥ 3 powt. i mniej powtórzeń niż poprzednio (deload: ciężar bez zmian, krótsze serie).
+     * Warunki: obie sesje bez porażki (każda seria robocza ≥ dolna granica). Lżejszy ciężar po porażce to nowa baza, nie celowa lekka sesja.
+     * Ruch bez ciężaru (masa ciała) nie ma bazy ciężaru do ochrony.
+     */
+    fun isIntentionalLightSession(last: SessionSets, previous: SessionSets, range: RepRange): Boolean {
+        val l = workingSets(last, range)
+        val p = workingSets(previous, range)
+        val lTop = l.maxOf { it.weightKg }
+        val pTop = p.maxOf { it.weightKg }
+        if (pTop <= 0f) return false
+        if (p.any { it.reps < range.min } || l.any { it.reps < range.min }) return false
+        val lighterLoad = lTop <= pTop * LIGHT_LOAD_FRACTION && l.maxOf { it.rpe } <= MAX_RPE_FOR_PROGRESS
+        val easierSameLoad = lTop == pTop && l.all { it.rir >= DELOAD_MIN_RIR } && l.minOf { it.reps } < p.minOf { it.reps }
+        return lighterLoad || easierSameLoad
+    }
+
+    /** Decyzja po celowo lżejszej sesji: baza = ostatnia pełna sesja; ciężar nie rośnie, dopóki nie będzie pełnej sesji na tym ciężarze. */
+    private fun returnAfterLightSession(spec: ProgressionSpec, sessions: List<SessionSets>, experience: Experience): ProgressionDecision? {
+        if (sessions.size < 2 || !isIntentionalLightSession(sessions[0], sessions[1], spec.repRange)) return null
         val range = spec.repRange
-        val last = history.firstOrNull { it.sets.isNotEmpty() }
+        val base = decide(spec, sessions.drop(1), deload = false, experience = experience, allowLightReturn = false)
+        val baseWeight = workingSets(sessions[1], range).maxOf { it.weightKg }
+        val (kind, target) = if (base.kind == ProgressionKind.ADD_LOAD) ProgressionKind.HOLD to range.max else base.kind to base.targetReps
+        val stallNote = if (base.stalledSessions >= STALL_NOTICE_AFTER) " Brak postępu od ${base.stalledSessions} sesji — rozważ zamiennik (przycisk podmiany) lub krótki deload." else ""
+        return ProgressionDecision(
+            baseWeight, target, range, kind,
+            "Ostatnia sesja (${describe(sessions[0], range)}) była celowo lżejsza — nie zmienia bazy ciężaru. " +
+                "Powrót do ostatniej pełnej sesji (${describe(sessions[1], range)}): ${kg(baseWeight)} kg, cel: $target powt." +
+                (if (base.kind == ProgressionKind.ADD_LOAD) " Zwiększenie ciężaru po pełnej sesji na ${kg(baseWeight)} kg." else "") + stallNote,
+            base.stalledSessions
+        )
+    }
+
+    private fun describe(s: SessionSets, range: RepRange): String {
+        val w = workingSets(s, range)
+        val min = w.minOf { it.reps }
+        return "${kg(w.maxOf { it.weightKg })} kg × $min${if (w.any { it.reps != min }) "+" else ""}"
+    }
+
+    private fun decide(spec: ProgressionSpec, sessions: List<SessionSets>, deload: Boolean, experience: Experience, allowLightReturn: Boolean): ProgressionDecision {
+        val range = spec.repRange
+        val last = sessions.firstOrNull()
         if (last == null) {
             val mid = (range.min + range.max) / 2
             val w = spec.startWeightKg
@@ -87,9 +163,10 @@ object DoubleProgression {
             )
         }
 
-        val sessions = history.filter { it.sets.isNotEmpty() }
-        val topWeight = last.sets.maxOf { it.weightKg }
-        val working = last.sets.filter { it.weightKg >= topWeight * WORKING_FRACTION }
+        if (!deload && allowLightReturn) returnAfterLightSession(spec, sessions, experience)?.let { return it }
+
+        val working = workingSets(last, range)
+        val topWeight = working.maxOf { it.weightKg }
         val minReps = working.minOf { it.reps }
         val maxRpe = working.maxOf { it.rpe }
         val avgRpe = working.map { it.rpe }.average()
@@ -114,10 +191,15 @@ object DoubleProgression {
                 stalled
             )
             reachedTop && maxRpe <= MAX_RPE_FOR_PROGRESS -> {
-                val newW = topWeight + spec.loadStepKg
+                // początkujący z dużym zapasem (wszystkie serie ≥ górna granica + 3 powt. przy RPE ≤ 6): podwójny krok ciężaru
+                val bigReserve = experience == Experience.BEGINNER && minReps >= range.max + BEGINNER_EXTRA_REPS && maxRpe <= BEGINNER_MAX_RPE
+                val step = if (bigReserve) spec.loadStepKg * 2 else spec.loadStepKg
+                val newW = topWeight + step
                 ProgressionDecision(
                     newW, range.min, range, ProgressionKind.ADD_LOAD,
-                    "Wszystkie serie na górnej granicy ${range.max} powt. przy RPE ≤ $MAX_RPE_FOR_PROGRESS (ostatnio $lastTxt) → +${kg(spec.loadStepKg)} kg = ${kg(newW)} kg, powrót do ${range.min} powt.",
+                    if (bigReserve) "Początkujący z dużym zapasem: wszystkie serie ≥ ${range.max + BEGINNER_EXTRA_REPS} powt. przy RPE ≤ $BEGINNER_MAX_RPE (ostatnio $lastTxt) → " +
+                        "podwójny krok +${kg(step)} kg = ${kg(newW)} kg, powrót do ${range.min} powt."
+                    else "Wszystkie serie na górnej granicy ${range.max} powt. przy RPE ≤ $MAX_RPE_FOR_PROGRESS (ostatnio $lastTxt) → +${kg(step)} kg = ${kg(newW)} kg, powrót do ${range.min} powt.",
                     stalled
                 )
             }
@@ -163,7 +245,7 @@ object DoubleProgression {
 
 fun roundToStep(value: Float, step: Float): Float = (value / step).roundToInt() * step
 
-/** e1RM — WYŁĄCZNIE do wykresów trendu, nigdy do dobierania ciężaru (CLAUDE.md). */
+/** e1RM — WYŁĄCZNIE do trendu siły (wykresy, [StrengthTrend], [FatigueDetector]), nigdy do dobierania ciężaru (CLAUDE.md). */
 object E1rm {
     fun epley(weightKg: Float, reps: Int): Float = if (reps <= 1) weightKg else weightKg * (1f + reps / 30f)
     fun brzycki(weightKg: Float, reps: Int): Float = if (reps <= 1) weightKg else if (reps >= 37) weightKg else weightKg * 36f / (37f - reps)

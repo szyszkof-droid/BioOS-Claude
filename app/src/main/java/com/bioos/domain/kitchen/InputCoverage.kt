@@ -34,15 +34,28 @@ object InputCoverage {
     // ---------- dzielenie przy początkach ilości (dyktowanie bez przecinków) ----------
 
     private val NUM = Regex("""^(?:\d+(?:[.,]\d+)?(?:/\d+)?|[½¼¾⅓⅔⅛]|\d+[½¼¾⅓⅔⅛])$""")
-    private val NUM_WORDS = setOf("jeden", "jedna", "jedno", "dwa", "dwie", "trzy", "cztery", "piec", "szesc", "siedem", "osiem", "dziewiec", "dziesiec", "pol", "poltora", "poltorej", "dwoch", "trzech")
+    /** Liczebniki słowne (po złożeniu znaków) — ten sam słownik co w dyktowaniu ([PolishNumberWords]): 1–19, 20–90, 100–1000, „pół”, „półtora”. */
+    private val NUM_WORDS = PolishNumberWords.ALL
     private val WORD_QTY = listOf("szczypt", "kilka", "garsc", "odrobin", "troche")
-    private val UNITS = listOf("g", "gr", "gram", "dag", "kg", "ml", "l", "litr", "szt", "sztuk", "szklan", "lyzk", "lyzecz", "kubek", "kubk", "opakowan", "puszk", "zabek", "zabk", "plaster", "kostk", "garsc", "kropl", "peczek", "listk", "porcj")
+    private val UNITS = listOf("g", "gr", "gram", "dag", "dkg", "deko", "dekagram", "kg", "ml", "l", "litr", "szt", "sztuk", "szklan", "lyzk", "lyzecz", "kubek", "kubk",
+        "opakowan", "opak", "puszk", "puszek", "zabek", "zabk", "plaster", "plast", "kromk", "kromek", "kostk", "kostek", "garsc", "kropl", "peczek", "peczk", "sloik", "listk", "porcj", "szczypt")
     private val NOT_QTY_AFTER = listOf("minut", "min", "godz", "sekund", "sek", "stopni", "stopn", "dni", "dzien", "razy", "raz", "tygodn", "cm", "mm", "krok", "proc")
     private val NOT_QTY_BEFORE = setOf("typ", "nr", "x", "numer", "rozmiar", "temperaturze", "temp")
     private val CONNECTORS = setOf("i", "oraz", "plus", "a", "potem", "jeszcze", "dodatkowo")
 
     private fun fold(t: String) = PolishText.fold(t.trim('.', ',', ';', ':', '!', '?', '(', ')'))
     private fun isNumber(t: String) = NUM.matches(t.trim('.', ',', ';', ':').let { if (it.endsWith("°C") || it.endsWith("%")) "x" else it }) || fold(t) in NUM_WORDS
+
+    /**
+     * Token [i] to dalszy człon liczebnika złożonego albo „pół” w „dwa i pół” — nie zaczyna nowej ilości
+     * („dwieście pięćdziesiąt gramów” to JEDNA ilość, nie „dwieście” + „pięćdziesiąt gramów”).
+     */
+    private fun continuesNumber(tk: List<String>, i: Int): Boolean {
+        if (i == 0) return false
+        val f = fold(tk[i]); val prev = fold(tk[i - 1])
+        if (PolishNumberWords.continuesCompound(prev, f)) return true
+        return f == "pol" && prev == "i" && i >= 2 && isNumber(tk[i - 2])
+    }
 
     /** Czy token [i] zaczyna ilość: liczba + jednostka/miara albo sztuki + słowo (nie czas, temperatura, %, „typ 500”), albo słowna miara („szczypta”). */
     private fun isQtyStart(tk: List<String>, i: Int): Boolean {
@@ -51,9 +64,13 @@ object InputCoverage {
         val f = fold(t)
         if (WORD_QTY.any { f.startsWith(it) } && !isNumber(t)) return true
         if (!isNumber(t)) return false
+        if (continuesNumber(tk, i)) return false
         if (i > 0 && fold(tk[i - 1]) in NOT_QTY_BEFORE) return false
         val next = tk.getOrNull(i + 1)?.let(::fold) ?: return false
         if (next.isEmpty() || next.first().isDigit()) return false
+        // „dwa i pół jajka”, „dwieście pięćdziesiąt gramów”: początek ilości wielowyrazowej
+        if (next == "i" && tk.getOrNull(i + 2)?.let(::fold) == "pol") return true
+        if (PolishNumberWords.continuesCompound(f, next)) return true
         if (NOT_QTY_AFTER.any { next == it || next.startsWith(it) } || t.contains('°')) return false
         if (UNITS.any { next == it || (it.length >= 3 && next.startsWith(it)) }) return true
         // liczba + rzeczownik („2 jajka”): tylko całkowita, niewielka; „pół/półtora” + słowo także

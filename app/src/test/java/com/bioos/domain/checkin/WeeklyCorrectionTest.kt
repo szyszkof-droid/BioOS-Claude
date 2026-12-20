@@ -124,6 +124,64 @@ class WeeklyCorrectionTest {
         assertEquals(0, r.kcal()!!.newOffsetKcal)
     }
 
+    @Test fun `R4 nie tnie kalorii przy wyraznym wzroscie klatki albo uda od 0,4 cm, ponizej 0,4 nadal tnie`() {
+        // waga i talia rosną, biceps stoi, ale klatka i/lub udo rosną wyraźnie — to nie sam tłuszcz
+        listOf(sig(wr = 0.3, waist = 0.8, biceps = 0.1, chest = 0.4), sig(wr = 0.3, waist = 0.8, biceps = 0.1, thigh = 0.4),
+            sig(wr = 0.4, waist = 0.8, biceps = 0.0, chest = 0.5, thigh = 0.4)).forEach { s ->
+            val r = decide(s, ctx())
+            assertNull(r.changes.joinToString { it.text }, r.kcal())
+            assertFalse(4 in r.matchedRules)
+        }
+        // klatka i udo tylko +0,3 cm: reguła 4 działa jak dotąd (kalorie do utrzymania)
+        val r4 = decide(sig(wr = 0.3, waist = 0.8, biceps = 0.1, chest = 0.3, thigh = 0.3), ctx())
+        assertTrue(4 in r4.matchedRules)
+        assertEquals(0, r4.kcal()!!.newOffsetKcal)
+    }
+
+    // =====================================================================================================
+    // MASA — rekompozycja (mięśnie rosną przy stabilnej lub spadającej talii, waga stoi albo lekko spada)
+    // =====================================================================================================
+
+    @Test fun `rekompozycja na masie - waga stoi, talia stabilna, biceps i klatka rosna - idealnie, bez R3 i bez dokladania kalorii`() {
+        // bez ochrony to byłaby „stagnacja” R3 (+150 kcal i +2 serie)
+        val r = decide(sig(wr = 0.05, prev = 0.0, waist = 0.0, biceps = 0.3, chest = 0.3), ctx())
+        assertEquals(VerdictKind.IDEAL, r.verdictKind)
+        assertTrue(r.changes.isEmpty())
+        assertFalse(3 in r.matchedRules)
+        assertTrue(1 in r.matchedRules)
+        assertTrue(r.verdict, r.verdict.startsWith("Rekompozycja") && "nie dokładam kalorii" in r.verdict)
+        assertTrue(r.unchanged.joinToString(), r.unchanged.any { it.startsWith("Kalorie bez zmian") })
+    }
+
+    @Test fun `rekompozycja na masie - spadek talii o 0,8 cm i waga minus 0,1 kg na tydzien to nadal idealnie`() {
+        val waistDown = decide(sig(wr = 0.0, prev = 0.0, waist = -0.8, biceps = 0.3, thigh = 0.3), ctx())
+        assertEquals(VerdictKind.IDEAL, waistDown.verdictKind)
+        assertTrue(waistDown.changes.isEmpty()); assertFalse(3 in waistDown.matchedRules)
+        assertTrue(waistDown.verdict, "-0,8 cm" in waistDown.verdict)
+
+        val weightDown = decide(sig(wr = -0.1, prev = -0.05, waist = -0.8, biceps = 0.2, chest = 0.4), ctx())
+        assertEquals(VerdictKind.IDEAL, weightDown.verdictKind)
+        assertTrue(weightDown.changes.isEmpty()); assertFalse(3 in weightDown.matchedRules)
+        assertTrue(weightDown.verdict, "-0,10 kg/tydz." in weightDown.verdict)
+    }
+
+    @Test fun `rekompozycja na masie - granice i brak drugiego tygodnia wagi`() {
+        // jeden mięsień od +0,4 cm wystarczy, gdy żaden nie spada (biceps bez pomiaru)
+        assertEquals(VerdictKind.IDEAL, decide(sig(wr = 0.0, prev = 0.0, waist = 0.1, chest = 0.5), ctx()).verdictKind)
+        // biceps spada: to nie rekompozycja (a klatka +0,5 wyklucza też stagnację R3) — bez zmian kalorii
+        val bicepsDown = decide(sig(wr = 0.0, prev = 0.0, waist = 0.1, biceps = -0.1, chest = 0.5), ctx())
+        assertFalse(bicepsDown.verdictKind == VerdictKind.IDEAL); assertNull(bicepsDown.kcal()); assertFalse(3 in bicepsDown.matchedRules)
+        // talia +0,3 cm (> 0,2) albo waga 0,1 kg/tydz. (nie „stoi”) albo spadek szybszy niż 0,5 kg/tydz.: bez rekompozycji
+        assertFalse(decide(sig(wr = 0.0, prev = 0.0, waist = 0.3, biceps = 0.3, chest = 0.3), ctx()).verdictKind == VerdictKind.IDEAL)
+        assertFalse(decide(sig(wr = 0.1, prev = 0.0, waist = 0.0, biceps = 0.3, chest = 0.3), ctx()).verdictKind == VerdictKind.IDEAL)
+        assertFalse(decide(sig(wr = -0.6, prev = -0.5, waist = -0.8, biceps = 0.3, chest = 0.3), ctx()).verdictKind == VerdictKind.IDEAL)
+        assertEquals(VerdictKind.IDEAL, decide(sig(wr = -0.5, prev = -0.5, waist = -0.8, biceps = 0.3, chest = 0.3), ctx()).verdictKind)
+        // bez drugiego tygodnia wagi rekompozycja nie czeka na ocenę stagnacji (brak „za mało danych”)
+        val noPrev = decide(sig(wr = 0.0, prev = null, waist = 0.0, biceps = 0.3, chest = 0.3), ctx())
+        assertEquals(VerdictKind.IDEAL, noPrev.verdictKind)
+        assertTrue(noPrev.advice.joinToString(), noPrev.advice.none { "drugiego tygodnia" in it })
+    }
+
     // =====================================================================================================
     // MASA — reguła 5: biceps laguje
     // =====================================================================================================
@@ -305,7 +363,8 @@ class WeeklyCorrectionTest {
     }
 
     @Test fun `adherence treningu blokuje tylko objetosc, kalorie przechodza`() {
-        val r = decide(sig(wr = 0.3, waist = 0.8, biceps = 0.1, chest = 1.2, c4 = 1.2, b4 = 0.0), ctx(training = Adherence(1, 3)))
+        // R4 (kalorie) + R5 (biceps odstaje w 4 tyg.: c4/b4). Klatka w oknie 2–4 tyg. +0,3 cm, czyli poniżej progu ochrony R4 (≥ 0,4 cm), żeby R4 nadal dawała zmianę kcal.
+        val r = decide(sig(wr = 0.3, waist = 0.8, biceps = 0.1, chest = 0.3, c4 = 1.2, b4 = 0.0), ctx(training = Adherence(1, 3)))
         assertEquals(1, r.changes.size)
         assertTrue(r.changes.single() is Change.KcalOffset)
         assertTrue(r.deferred.joinToString(), r.deferred.any { "adherence treningu" in it.reason })

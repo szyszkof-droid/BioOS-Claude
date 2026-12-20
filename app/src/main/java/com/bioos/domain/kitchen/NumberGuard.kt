@@ -26,8 +26,17 @@ object NumberGuard {
     // Granice części zdania: koniec zdania, średnik, przecinek ze spacją (przecinek dziesiętny „3,5” nie ma spacji), nowa linia.
     private val CLAUSE = Regex("""[\s\S]+?(?:[.!?;]+(?=\s|$)|,(?=\s)|\n|$)\s*""")
 
+    /** Słowa, po których „X% tłuszczu” to wartość odżywcza („ser MA 50% tłuszczu”, „to jest 30% tłuszczu”), a nie nazwa produktu. */
+    private const val NOT_PRODUCT = """(?:ma|maja|mial\w*|zawier\w*|daj\w*|dostarcz\w*|to|jest|sa|byl\w*|bedzie|stanowi\w*|wynosi\w*|okolo|ok|ca|srednio|prawie|ponad|nawet|az|tylko|niz|mniej|wiecej|tym|czego|ktor\w*|razem|calosc\w*|porcj\w*|danie|posilek)"""
+    /**
+     * Etykieta produktu z zawartością tłuszczu: „serka wiejskiego 5% tłuszczu”, „mleka 2% tłuszczu”, „wołowinę mieloną 10% tłuszczu”, „jogurtu 0% tłuszczu” —
+     * nazwa produktu i 0–2 przymiotniki tuż przed „X% tłuszczu” (bez czasowników typu „ma / zawiera / daje”). To opis produktu, nie wartość odżywcza od modelu.
+     * Samo „50% tłuszczu” (bez nazwy produktu) nadal jest liczbą odżywczą.
+     */
+    private val PRODUCT_FAT_PCT = Regex("""(?<![\p{L}])(?!$NOT_PRODUCT(?![\p{L}]))\p{L}{3,}(?:\s+(?!$NOT_PRODUCT(?![\p{L}]))\p{L}{3,}){0,2}\s+$NUM\s*%\s*tluszcz\p{L}*""")
+
     fun mentionsNutrition(clause: String): Boolean {
-        val f = PolishText.fold(clause)
+        val f = PRODUCT_FAT_PCT.replace(PolishText.fold(clause), " ")
         return ENERGY.containsMatchIn(f) || NUMBER_THEN_KEYWORD.containsMatchIn(f) || KEYWORD_THEN_NUMBER.containsMatchIn(f)
     }
 

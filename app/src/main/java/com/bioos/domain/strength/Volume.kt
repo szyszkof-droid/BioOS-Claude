@@ -175,7 +175,9 @@ object Mesocycle {
 
 /**
  * Wykrywanie objawów przemęczenia: w ostatnich 2 tygodniach średnie RPE wyraźnie wyższe niż w 2 poprzednich,
- * a najlepsza seria słabsza — i to w co najmniej połowie porównywalnych ćwiczeń.
+ * a najlepsza seria słabsza (e1RM, Epley; ruch z masą ciała — powtórzenia) — i to w co najmniej połowie porównywalnych ćwiczeń.
+ * Dołożenie ciężaru roboczego (ADD_LOAD) z powtórzeniami w zakresie ćwiczenia nie jest objawem: wyższe RPE i niższe e1RM wynikają wtedy
+ * z powrotu do dolnej granicy powtórzeń, a nie ze zmęczenia.
  */
 object FatigueDetector {
     data class Params(
@@ -203,21 +205,26 @@ object FatigueDetector {
             val prior = rs.filter { it.timestampMs in priorFrom until recentFrom }
             if (recent.map { it.sessionId }.distinct().size < p.minSessionsPerWindow) continue
             if (prior.map { it.sessionId }.distinct().size < p.minSessionsPerWindow) continue
-            val (rpeR, bestR) = summarize(recent)
-            val (rpeP, bestP) = summarize(prior)
+            val r = summarize(recent)
+            val pr = summarize(prior)
             compared++
-            if (rpeR - rpeP >= p.rpeRise && bestR < bestP * (1 - p.strengthDrop)) symptomatic.add(key)
+            val range = ExerciseCatalog.get(key)?.repRange ?: ProgressionSpec.CUSTOM.repRange
+            // ADD_LOAD: ciężar roboczy wzrósł, a wszystkie serie na nowym ciężarze mają powtórzenia w zakresie (bez porażki) — to postęp, nie zmęczenie
+            val loadStepUp = r.topWeight > pr.topWeight && r.minRepsAtTop >= range.min
+            if (!loadStepUp && r.rpe - pr.rpe >= p.rpeRise && r.bestE1rm < pr.bestE1rm * (1 - p.strengthDrop)) symptomatic.add(key)
         }
         val detected = compared >= p.minExercises && symptomatic.size >= p.minSymptomatic && symptomatic.size.toDouble() / compared >= p.minShare
         return Result(detected, compared, symptomatic.size, symptomatic)
     }
 
-    /** (średnie RPE serii roboczych, wynik najlepszej serii). */
-    private fun summarize(rs: List<SetRecord>): Pair<Double, Float> {
+    /** Średnie RPE serii roboczych, najlepsza seria wg e1RM, ciężar roboczy (najcięższy) i najmniej powtórzeń w seriach na tym ciężarze. */
+    private class Summary(val rpe: Double, val bestE1rm: Float, val topWeight: Float, val minRepsAtTop: Int)
+
+    private fun summarize(rs: List<SetRecord>): Summary {
         val top = rs.maxOf { it.weightKg }
         val working = rs.filter { it.weightKg >= top * 0.9f }
         val rpe = working.map { 10 - it.rir }.average()
-        val best = rs.maxOf { if (it.weightKg > 0f) it.weightKg * it.reps else it.reps.toFloat() }
-        return rpe to best
+        val best = rs.maxOf { if (it.weightKg > 0f) E1rm.epley(it.weightKg, it.reps) else it.reps.toFloat() }
+        return Summary(rpe, best, top, rs.filter { it.weightKg == top }.minOf { it.reps })
     }
 }

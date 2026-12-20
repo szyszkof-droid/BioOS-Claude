@@ -61,6 +61,42 @@ class ImportRobustnessTest {
         assertFalse(RecipeCompleteness.check(page, ingredients = 7, steps = 8).incomplete)
     }
 
+    @Test fun `kompletnosc - nazwa przed iloscia, skroty jednostek z kropka na koncu, kroki konczy sekcja wskazowek i wartosci odzywczych`() {
+        val text = """
+            Leczo z cukinią i jajkiem
+            Składniki
+            Cukinia 1 szt.
+            Jajka 2 szt.
+            1 cebula, 1 szt.
+            Czosnek 2 ząbki
+            Oliwa 1 łyż.
+            Pomidory krojone 400 g
+            Sól i pieprz do smaku
+            Przygotowanie
+            Cukinię i cebulę pokrój w kostkę, podsmaż na oliwie przez 5 minut.
+            Dodaj przeciśnięty czosnek i smaż jeszcze minutę, cały czas mieszając.
+            Wlej pomidory, dopraw solą i pieprzem, duś pod przykryciem 15 minut.
+            Na koniec wbij jajka i mieszaj, aż się zetną, około 2 minuty.
+            Wskazówki
+            Leczo można przygotować dzień wcześniej i odgrzać tuż przed podaniem.
+            Zamiast cukinii możesz użyć bakłażana, czas duszenia będzie podobny.
+            Wartości odżywcze (porcja): 250 kcal
+            Białko w porcji jest wysokie dzięki jajkom, a tłuszcz pochodzi z oliwy.
+        """.trimIndent()
+        assertEquals(
+            listOf("Cukinia 1 szt.", "Jajka 2 szt.", "1 cebula, 1 szt.", "Czosnek 2 ząbki", "Oliwa 1 łyż.", "Pomidory krojone 400 g"),
+            RecipeCompleteness.ingredientLines(text)
+        )
+        val steps = RecipeCompleteness.stepLines(text)
+        assertEquals(steps.joinToString("\n"), 4, steps.size)
+        assertTrue(steps.none { "Leczo można" in it || "bakłażana" in it || "Białko" in it })
+        // zdanie kroku z kropką na końcu nadal nie jest składnikiem
+        assertTrue(RecipeCompleteness.ingredientLines("2 jajka wbij do miski i wymieszaj z mlekiem.").isEmpty())
+        // inne nagłówki końcowe (EN) też kończą kroki
+        val en = "Ingredients\n2 eggs\n1 cup milk\nWhisk the eggs with the milk until smooth and frothy.\nPour into a hot pan and cook for two minutes.\nNotes\nYou can add chopped herbs to the batter for more flavour."
+        assertEquals(2, RecipeCompleteness.stepLines(en).size)
+    }
+
     @Test fun `ucieta odpowiedz nie jest przyjeta - ponowienie z wiekszym limitem`() = runBlocking {
         val llm = ScriptedLlm(mutableListOf(Result.failure(AiTruncatedException("{\"nazwa\":\"Bu", "MAX_TOKENS")), Result.success(json(fullIngredients, fullSteps))))
         val r = RecipeImportService(llm, noMatch).structure(page) as RecipeImportResult.Draft

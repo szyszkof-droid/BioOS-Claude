@@ -10,7 +10,8 @@ import kotlin.math.roundToLong
 /**
  * Z surowych danych (seria wagi, pomiary obwodów) liczy sygnały dla reguł Tygodniowej Korekty.
  * Wagi: średnia 7 dni vs poprzednie 7 dni (wymaga min. 3 wpisów w tygodniu — jeden dzień nic nie znaczy).
- * Obwody: min. trend 2 tyg. (okno 12–21 dni dla talii, 12–30 dla biceps/klatka/udo, 21–35 dla porównania klatka vs biceps w 4 tyg.).
+ * Obwody: min. trend 2 tyg. (okno 12–21 dni dla talii — zapasowo 10–28 dni, powyżej 21 dni przeliczone na 14 dni; 12–30 dla biceps/klatka/udo,
+ * 21–35 dla porównania klatka vs biceps w 4 tyg.).
  */
 object SignalsBuilder {
     const val MIN_ENTRIES_PER_WEEK = 3
@@ -39,10 +40,13 @@ object SignalsBuilder {
         val latestWaist = MeasurementSeries.series(Site.WAIST, measurements).lastOrNull()?.second?.let { round(it, 1) }
 
         fun delta(site: Site, min: Int, max: Int) = MeasurementSeries.delta(site, measurements, min, max)?.let { round(it.change, 1) }
+        // talia: najpierw okno 12–21 dni; bez pomiaru w tym oknie zapasowo 10–28 dni, a zmiana z okresu dłuższego niż 21 dni jest przeliczana na 14 dni
+        val waist = MeasurementSeries.delta(Site.WAIST, measurements, 12, 21) ?: MeasurementSeries.delta(Site.WAIST, measurements, 10, 28)
+        val waist2w = waist?.let { d -> if (d.days > 21) round(d.change * 14.0 / d.days, 1) else round(d.change, 1) }
         return Signals(
             weightRate = rate,
             prevWeightRate = prevRate,
-            waist2w = delta(Site.WAIST, 12, 21),
+            waist2w = waist2w,
             bicepsDelta = delta(Site.BICEPS, 12, 30),
             chestDelta = delta(Site.CHEST, 12, 30),
             thighDelta = delta(Site.THIGH, 12, 30),

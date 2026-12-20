@@ -953,7 +953,8 @@ class KitchenChatController(
         if (view.lines.isEmpty()) { notice("Składniki propozycji nie zostały dopasowane do bazy — dodaj je ręcznie albo napisz je w wiadomości.", NoticeLevel.WARN); return false }
         runCall(ToolCall.SetDraft(view.proposal.name, null, view.proposal.servings))
         var missingAmount = 0
-        for (l in view.lines) {
+        for ((i, l) in view.lines.withIndex()) {
+            if (view.isOptionalSeasoning(i)) continue           // przyprawa „do smaku” bez dopasowania: nie trafia do szkicu jako nieznany składnik
             val grams = l.grams
             if (grams == null) missingAmount++
             val label = l.product?.displayName ?: l.parsedName
@@ -962,7 +963,8 @@ class KitchenChatController(
         view.proposal.steps.forEach { runCall(ToolCall.AddStep(it, null)) }
         refresh()
         val extra = if (missingAmount > 0) " Do uzupełnienia ilości: $missingAmount (w sekcji „Do potwierdzenia”)." else ""
-        notice("Propozycja dodana do szkicu (to propozycja AI — sprawdź składniki z „!”).$extra", if (missingAmount > 0) NoticeLevel.WARN else NoticeLevel.INFO)
+        val seasonings = view.seasoningNote()?.let { " $it" }.orEmpty()
+        notice("Propozycja dodana do szkicu (to propozycja AI — sprawdź składniki z „!”).$extra$seasonings", if (missingAmount > 0) NoticeLevel.WARN else NoticeLevel.INFO)
         return true
     }
 
@@ -972,9 +974,11 @@ class KitchenChatController(
         val view = _state.value.proposal ?: return "Brak propozycji do zapisania."
         if (!view.allReady) return "Nie wszystkie składniki mają produkt z bazy i gramy: ${view.unresolved.joinToString { it.parsedName }.ifEmpty { "brak dopasowania" }}. Dodaj propozycję do szkicu i uzupełnij je, potem zapisz."
         val p = view.proposal
+        // przyprawy „do smaku” bez dopasowania nie wchodzą do składników (ref() == null), ale zostają w notatkach przepisu
+        val notes = (p.tips + listOfNotNull(view.seasoningNote())).joinToString("\n")
         val spec = com.bioos.data.dishes.DishSpec(
             p.name.trim(), view.lines.mapNotNull { it.ref() }, null, p.servings,
-            com.bioos.domain.dishes.RecipeMeta(p.steps, p.minutes, p.tips.joinToString("\n"), emptyList(), com.bioos.domain.dishes.DishOrigin.CHAT)
+            com.bioos.domain.dishes.RecipeMeta(p.steps, p.minutes, notes, emptyList(), com.bioos.domain.dishes.DishOrigin.CHAT)
         )
         return when (val r = saver(spec)) {
             is com.bioos.data.dishes.SaveDishResult.Saved -> { notice("Zapisano przepis „${p.name.trim()}” (Produkty → Moje przepisy).", NoticeLevel.INFO); null }

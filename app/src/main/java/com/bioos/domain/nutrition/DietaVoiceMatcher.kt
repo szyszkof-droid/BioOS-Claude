@@ -8,6 +8,7 @@ import com.bioos.domain.kitchen.FoodExclusion
 import com.bioos.domain.kitchen.IngredientDictation
 import com.bioos.domain.kitchen.MeasureOutcome
 import com.bioos.domain.kitchen.MeasureResolver
+import com.bioos.domain.kitchen.PolishNumberWords
 import com.bioos.domain.kitchen.ProductCatalog
 import com.bioos.domain.kitchen.ProductResolver
 import com.bioos.domain.kitchen.Resolution
@@ -35,30 +36,29 @@ object DietaVoiceMatcher {
     )
 
     private val mixedHalfRegex = Regex(
-        """(?i)(?<![\p{L}\d])(\d+|jeden|jedna|jedno|dwa|dwie|trzy|cztery|pięć|piec|sześć|szesc)\s+i\s+(?:pół|pol|1/2)(?![\p{L}\d])"""
+        """(?i)(?<![\p{L}\d])(\d+|${IngredientDictation.ONES})\s+i\s+(?:pół|pol|1/2)(?![\p{L}\d])"""
     )
 
     private val conjunctionRegex = Regex("""(?i)\s+(?:i|oraz)\s+""")
 
     private val prepBeforeInstrumentalRegex = Regex("""(?i)(?:^|\s)(?:z|ze|o\s+smaku)\s+[^\s]+$""")
 
-    private const val inlineNum =
-        """(?:\d+(?:[.,]\d+)?(?:/\d+)?|półtorej|poltorej|pół|pol|jedn[aoą]|jeden|dwie|dwa|trzy|cztery|pięć|piec|sześć|szesc|siedem|osiem|dziewięć|dziewiec|dziesięć|dziesiec|sto|dwieście|dwiescie|trzysta)"""
-    private const val inlineUnit =
-        """(?:kilogram\p{L}*|gram\p{L}*|mililitr\p{L}*|litr\p{L}*|[łl]y[żz]ecz\p{L}*|[łl]y[żz](?:k\p{L}*|ek)|szklank\p{L}*|sztuk\p{L}*|szt|krom\p{L}*|plastr\p{L}*|plaster\p{L}*|kg|dag|ml|g|l)"""
-    private const val inlineSingular = """(?:[łl]y[żz]eczk[ęeaą]|[łl]y[żz]k[ęeaą]|szklank[ęeaą]|kromk[ęeaą]|plaster(?:ek)?)"""
+    // Liczebniki, jednostki i miary — te same co w dyktowaniu w Kuchni ([IngredientDictation]): liczebniki złożone („dwieście pięćdziesiąt”),
+    // „dwa i pół”, dkg/deko, ząbek, garść, kostka, opakowanie, puszka, kromka, plaster, pęczek, słoik, kubek, szczypta.
+    private const val inlineNumWord = IngredientDictation.WORD_NUMBER
+    private const val inlineNum = """(?:\d+(?:[.,]\d+)?(?:/\d+)?(?:\s+i\s+(?:pół|pol)(?![\p{L}\d]))?|$inlineNumWord)"""   // = IngredientDictation.NUMBER
+    private const val inlineUnit = IngredientDictation.UNIT
+    private const val inlineSingular = IngredientDictation.SINGULAR
     private const val inlineAmount =
         """(?:$inlineNum\s*$inlineUnit(?![\p{L}\d])|$inlineSingular(?![\p{L}\d])|$inlineNum(?![\p{L}\d%.,/])(?!\s*$inlineUnit(?![\p{L}\d])))"""
+    /** Podział przed kolejną ilością; nie przed procentem („mleko 2 procent”), „razy”, czasem ani temperaturą („20 minut”, „180 stopniach”). */
     private val inlineAmountSplit = Regex(
-        """(?i)\s+(?=$inlineAmount\s+(?!procent(?![\p{L}\d])|%|raz(?![\p{L}\d])|razy(?![\p{L}\d]))\p{L})"""
+        """(?i)\s+(?=$inlineAmount\s+(?!procent(?![\p{L}\d])|%|raz(?![\p{L}\d])|razy(?![\p{L}\d])|stopn|minut|godz|sekund|min(?![\p{L}\d])|sek(?![\p{L}\d]))\p{L})"""
     )
-
-    private val wordNumbers = mapOf(
-        "jeden" to 1, "jedna" to 1, "jedno" to 1,
-        "dwa" to 2, "dwie" to 2, "trzy" to 3,
-        "cztery" to 4, "pięć" to 5, "piec" to 5,
-        "sześć" to 6, "szesc" to 6
-    )
+    /** Tekst przed miejscem podziału kończy się liczebnikiem, który ciągnie się dalej („dwieście | pięćdziesiąt gramów”, „dwadzieścia | pięć”). */
+    private val trailingNumWord = Regex("""(?i)(?:^|\s)(?:${IngredientDictation.HUNDREDS}|${IngredientDictation.TENS})$""")
+    /** Tekst przed miejscem podziału kończy się spójnikiem („dwa i | pół jajka”) — to nie jest pełna pozycja. */
+    private val danglingConnector = Regex("""(?i)(?:^|\s)(?:i|oraz)$""")
 
     private sealed class MatchOutcome {
         data class Matched(val product: ProductData) : MatchOutcome()
@@ -112,7 +112,8 @@ object DietaVoiceMatcher {
         var start = 0
         for (m in matches) {
             val before = trimmed.substring(start, m.range.first).trim()
-            if (before.any(Char::isLetter)) {
+            // trailingNumWord: nigdy nie rozcinamy liczebnika złożonego („dwieście pięćdziesiąt gramów kurczaka”)
+            if (before.any(Char::isLetter) && !trailingNumWord.containsMatchIn(before) && !danglingConnector.containsMatchIn(before)) {
                 out += before
                 start = m.range.last + 1
             }
@@ -125,7 +126,7 @@ object DietaVoiceMatcher {
     private fun normalizeMixedHalf(text: String): String =
         mixedHalfRegex.replace(text) { m ->
             val raw = m.groupValues[1].lowercase()
-            val whole = raw.toIntOrNull() ?: wordNumbers[raw]
+            val whole = raw.toIntOrNull() ?: PolishNumberWords.ONES[PolishText.fold(raw)]
             if (whole != null) "${whole}.5" else m.value
         }
 

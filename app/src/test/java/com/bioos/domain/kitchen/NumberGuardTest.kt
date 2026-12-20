@@ -76,6 +76,28 @@ class NumberGuardTest {
         assertEquals("", NumberGuard.sanitize("   ").text)
     }
 
+    @Test fun `etykiety produktow z procentem tluszczu to nazwa produktu, a nie wartosc odzywcza`() {
+        safe("Dodaj 200 g serka wiejskiego 5% tłuszczu.")
+        safe("Wlej 250 ml mleka 2% tłuszczu.")
+        safe("Kup wołowinę mieloną 10% tłuszczu.")
+        safe("Na wierzch daj 150 g jogurtu 0% tłuszczu i garść owoców.")
+        assertFalse(NumberGuard.mentionsNutrition("serka wiejskiego 5% tłuszczu"))
+        assertFalse(NumberGuard.mentionsNutrition("mleka 2% tłuszczu"))
+    }
+
+    @Test fun `procent tluszczu jako wartosc odzywcza nadal jest ukrywany`() {
+        assertTrue(NumberGuard.mentionsNutrition("50% tłuszczu"))
+        flagged("Ten ser ma 50% tłuszczu.")
+        flagged("Danie zawiera 35% tłuszczu.")
+        flagged("To jest 40% tłuszczu w porcji.")
+        // etykieta produktu nie przykrywa liczby odżywczej w tej samej wypowiedzi
+        val g = NumberGuard.sanitize("Dodaj 150 g jogurtu 0% tłuszczu, to daje 15 g białka.")
+        assertTrue(g.text, "Dodaj 150 g jogurtu 0% tłuszczu," in g.text)
+        assertFalse(g.text, "15 g białka" in g.text)
+        assertEquals(1, g.removedClauses)
+        flagged("Wołowina mielona 10% tłuszczu zawiera 20 g białka.")
+    }
+
     @Test fun `ostrzezenie - bialko jako skladnik tez jest ukrywane (znane ograniczenie)`() {
         assertTrue(NumberGuard.mentionsNutrition("Dodaj 30 g białka jajka."))
     }
