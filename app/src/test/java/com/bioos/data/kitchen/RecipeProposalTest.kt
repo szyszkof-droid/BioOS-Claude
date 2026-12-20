@@ -103,6 +103,17 @@ class RecipeProposalTest {
             assertFalse(t, RecipeIntent.detect(t))
     }
 
+    @Test fun `intencja - przymiotniki miedzy czasownikiem a posilkiem, a prosba o propozycje na poczatku wygrywa z iloscia skladnikow`() {
+        for (t in listOf(
+            "zaproponuj szybki obiad z kurczakiem", "wymyśl lekką kolację", "Zaproponuj mi jakieś proste śniadanie",
+            "zaproponuj obiad z 200 g kurczaka i 100 g ryżu", "Wymyśl szybką kolację z 2 jajek i 50 g szpinaku", "Przepis na omlet z 3 jajek i 50 g sera"
+        )) assertTrue(t, RecipeIntent.detect(t))
+        for (t in listOf(
+            "100 g ryżu i 2 jajka, daj przepis", "200 g kurczaka i 100 g ryżu, zaproponuj obiad",
+            "zaproponuj zamiennik dla 100 g masła i 50 g cukru", "dodaj 200 g ryżu i 2 jajka, zaproponuj obiad"
+        )) assertFalse(t, RecipeIntent.detect(t))
+    }
+
     // ---------- tura: tryb propozycji ----------
     @Test fun `prosba o przepis przelacza na prompt tworczy, wynik strukturalny, miary na gramy, wartosci z kodu`() = runBlocking {
         val w = World(all); val brain = w.brain(); val id = w.conversation()
@@ -209,6 +220,29 @@ class RecipeProposalTest {
         w2.llm.reply(oatmeal.replace("""{"name":"sól","amount":null,"unit":null}""", """{"name":"kardamon","amount":1,"unit":"szczypta"}""")); c2.send("Daj przepis na owsiankę"); c2.join()
         val err = c2.saveProposalAsRecipe()
         assertNotNull(err); assertTrue(err!!, err.contains("kardamon")); assertTrue(w2.saved.isEmpty())
+    }
+
+    @Test fun `przyprawa do smaku bez dopasowania nie blokuje zapisu ani szkicu - trafia do notatek`() = runBlocking {
+        // „pieprz kajeński” bez ilości i jednostki, a w bazie go nie ma
+        val withPepper = oatmeal.replace("""{"name":"sól","amount":null,"unit":null}""", """{"name":"sól","amount":null,"unit":null},{"name":"pieprz kajeński","amount":null,"unit":null}""")
+        val w = World(all); val id = w.conversation(); val c = w.controller(id)
+        // askAi = true: jak przycisk „Zapytaj AI” — w buildzie gpt zwykłe „Wyślij” to wpisywanie produktów bez AI (bez propozycji przepisu)
+        w.llm.reply(withPepper); c.send("Daj przepis na owsiankę", askAi = true); c.join()
+        val view = c.state.value.proposal!!
+        assertEquals(6, view.lines.size)
+        assertTrue(view.isOptionalSeasoning(5)); assertFalse(view.isOptionalSeasoning(4))   // sól jest w bazie — zwykły składnik
+        assertTrue(view.allReady); assertTrue(view.unresolved.isEmpty())
+        assertEquals(listOf("pieprz kajeński"), view.skippedSeasonings)
+
+        assertNull(c.saveProposalAsRecipe())
+        val spec = w.saved.single()
+        assertEquals(5, spec.ingredients.size)                               // bez przyprawy
+        assertTrue(spec.meta.notes, spec.meta.notes.contains("Do smaku") && spec.meta.notes.contains("pieprz kajeński"))
+        assertTrue(spec.meta.notes, spec.meta.notes.contains("Banan może być zamrożony"))   // wskazówki zostają
+
+        assertTrue(c.addProposalToDraft())
+        assertEquals(listOf(201L, 202L, 203L, 204L, 205L), w.repo().draft(id).ingredients.map { it.productId })   // przyprawa nie wchodzi jako nieznany składnik
+        assertTrue(c.state.value.notices.any { it.text.contains("pieprz kajeński") })
     }
 
     @Test fun `dopasuj do mojego celu - porcja skalowana do kalorii, ktore zostaly, roznice liczy kod`() = runBlocking {

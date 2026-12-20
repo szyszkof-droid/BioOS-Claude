@@ -11,8 +11,8 @@ object PageLimits {
     const val CONNECT_TIMEOUT_S = 10L
     const val READ_TIMEOUT_S = 15L
     const val CALL_TIMEOUT_S = 25L
-    /** Do AI idzie najwyżej tyle znaków tekstu strony (reszta jest ucinana już w [RecipePrompts]). */
-    const val MAX_PAGE_TEXT = 20_000
+    /** Do AI idzie najwyżej tyle znaków tekstu strony (reszta jest ucinana już w [RecipePrompts]); dłuższy tekst przycina [PageText.fit] wokół przepisu. */
+    const val MAX_PAGE_TEXT = 30_000
 }
 
 sealed class LinkCheck {
@@ -101,7 +101,7 @@ object HtmlText {
     }
 
     /** Tekst z fragmentu HTML (bez znaczników, z zakodowanymi znakami), spacje zwinięte. */
-    fun plain(s: String): String = decode(s.replace(Regex("(?i)<br\\s*/?>|</p>|</li>|</div>"), "\n").replace(Regex("<[^>]+>"), ""))
+    fun plain(s: String): String = decode(s.replace(Regex("(?i)<br\\s*/?>|</p>|</li>|</div>|</h[1-6]>"), "\n").replace(Regex("<[^>]+>"), ""))
         .lines().joinToString("\n") { it.replace(Regex("\\s+"), " ").trim() }.lines().filter { it.isNotEmpty() }.joinToString("\n")
 }
 
@@ -209,7 +209,33 @@ object PageText {
     fun extract(html: String): String {
         val cleaned = DROP.replace(html, " ")
         val body = MAIN.firstNotNullOfOrNull { re -> re.find(cleaned)?.groupValues?.get(1)?.takeIf { it.length > 200 } } ?: cleaned
-        return trimBoilerplate(HtmlText.plain(body)).take(PageLimits.MAX_PAGE_TEXT)
+        return fit(trimBoilerplate(HtmlText.plain(body)))
+    }
+
+    /**
+     * Nagłówek listy składników w osobnej linii („Składniki”, „Składniki (na 4 porcje):”, „Składniki na ciasto:”, „Ingredients”, „Ingredients for the sauce”)
+     * — początek właściwego przepisu. Zdanie we wstępie („Składniki oraz przepis podaję poniżej.”) nim nie jest.
+     */
+    private val RECIPE_START = Regex("""(?im)^[ \t]*(?:sk[łl]adniki|potrzebne sk[łl]adniki|lista sk[łl]adnik[óo]w|ingredients|ingredient list)(?:[ \t]+(?:na|do|for)[ \t][^\n:.]{1,40})?[ \t]*(?:\([^)\n]{0,60}\))?[ \t]*:?[ \t]*$""")
+    /** Początek strony (tytuł, nagłówek) zachowany przy przycinaniu długiego wpisu. */
+    private const val HEAD_KEEP = 1_500
+    /** Tyle tekstu przed nagłówkiem składników zostaje w oknie (nazwa przepisu, porcje, czas). */
+    private const val BEFORE_START = 2_000
+    private const val GAP = "\n…\n"
+
+    /**
+     * Tekst w limicie [PageLimits.MAX_PAGE_TEXT]. Długi wpis blogowy ma przepis dopiero po długim wstępie: zamiast ucinać koniec
+     * (i przepis), zostaje początek strony z tytułem, a okno tekstu zaczyna się tuż przed pierwszym nagłówkiem składników ([RECIPE_START]).
+     * Bez takiego nagłówka — jak dotąd początek tekstu do limitu.
+     */
+    fun fit(text: String, max: Int = PageLimits.MAX_PAGE_TEXT): String {
+        if (text.length <= max) return text
+        val start = RECIPE_START.find(text)?.range?.first ?: return text.take(max)
+        if (start <= max / 2) return text.take(max) // nagłówek w pierwszej połowie limitu: po nim zostaje co najmniej połowa limitu
+        val head = text.take(HEAD_KEEP)
+        val from = (start - BEFORE_START).coerceAtLeast(head.length)
+        val window = text.substring(from, minOf(text.length, from + max - head.length - GAP.length))
+        return head + GAP + window
     }
 
     /** Linie, od których zaczyna się „ogon” strony (zachęty, polecane wpisy, komentarze, reklamy) — wszystko od nich w dół jest odcinane. */

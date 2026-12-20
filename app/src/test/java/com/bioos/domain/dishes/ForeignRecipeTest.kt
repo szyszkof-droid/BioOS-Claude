@@ -119,6 +119,30 @@ Instructions:
         assertTrue(TranslationGuard.check(listOf("Mix 2 eggs, 2 cups flour."), listOf("Wymieszaj 2 jajka, mąkę.")).single().contains("2"))   // liczba występuje 2×, jest 1×
     }
 
+    @Test fun `straznik liczb - poprawne przeliczenia na jednostki metryczne sa zgodne, przeklamane liczby nie`() {
+        val orig = listOf("Preheat oven to 350°F.", "Roll the dough to 1/2 inch thick.", "Add 1 cup milk and 8 oz cheese.", "Add 1 lb ground beef and 4 fl oz stock.")
+        // model sam przeliczył: 350°F ≈ 177°C → 180°C, ½ cala ≈ 1,3 cm, 1 cup ≈ 240 ml, 8 oz ≈ 227 g, 1 lb ≈ 454 g, 4 fl oz ≈ 118 ml
+        val metric = listOf("Rozgrzej piekarnik do 180°C.", "Rozwałkuj ciasto na grubość 1,5 cm.", "Dodaj 240 ml mleka i 225 g sera.", "Dodaj 450 g mielonej wołowiny i 120 ml bulionu.")
+        val ok = TranslationGuard.check(orig, metric)
+        assertTrue(ok.joinToString(), ok.isEmpty())
+        // 350°F → 360°F (zmieniona liczba, bez przeliczenia) i 8 oz → 300 g (nie pasuje do 227 g) nadal są niezgodne
+        val bad = TranslationGuard.check(orig, listOf("Rozgrzej piekarnik do 360°F.", "Rozwałkuj ciasto na grubość 1,5 cm.", "Dodaj 240 ml mleka i 300 g sera.", "Dodaj 450 g mielonej wołowiny i 120 ml bulionu."))
+        assertEquals(bad.joinToString(), 2, bad.size)
+        assertTrue(bad[0], bad[0].startsWith("Krok 1") && bad[0].contains("350"))
+        assertTrue(bad[1], bad[1].startsWith("Krok 3") && bad[1].contains("8"))
+        // przeliczona liczba bez jednostki metrycznej nie wystarcza
+        assertEquals(1, TranslationGuard.check(listOf("Bake at 350°F."), listOf("Piecz w 180.")).size)
+        // 2 kubki (ok. 0,5 l) to nie 1 litr: zła wielkość mimo jednostki metrycznej
+        assertEquals(1, TranslationGuard.check(listOf("Add 2 cups water."), listOf("Dodaj 1 l wody.")).size)
+        assertTrue(TranslationGuard.check(listOf("Add 2 cups water."), listOf("Dodaj 0,5 l wody.")).isEmpty())
+
+        // bez oryginału kroków (kontrola względem tekstu źródłowego)
+        val source = "Preheat oven to 400 F. Melt 2 tbsp butter, add 2 cups flour and 1/2 lb sugar."
+        assertTrue(TranslationGuard.checkAgainstSource(listOf("Rozgrzej piekarnik do 200°C.", "Dodaj 480 ml mąki i 225 g cukru."), source).isEmpty())
+        val wrong = TranslationGuard.checkAgainstSource(listOf("Rozgrzej piekarnik do 220°C."), source)   // 400°F ≈ 204°C, 220 poza tolerancją
+        assertEquals(1, wrong.size); assertTrue(wrong[0], wrong[0].contains("220"))
+    }
+
     // ---------- cały import z atrapą modelu ----------
     private fun mk(id: Long, name: String, n: Nutrients100, aliases: List<String> = emptyList(), piece: Double? = null) =
         Kit.product(id, name, n = n, aliases = aliases, piece = piece).copy(source = "USDA")

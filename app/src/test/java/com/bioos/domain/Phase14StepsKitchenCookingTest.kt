@@ -218,6 +218,37 @@ class Phase14StepsKitchenCookingTest {
         assertNull(CookingVoiceCommands.parse("ala ma kota"))
     }
 
+    @Test fun `komendy glosowe w Gotuj - kolejnosc dopasowan, stoper, kroki do 20 i czasy slowami`() {
+        // składniki: ukrycie przed pokazaniem, pokazanie przed „wróć”
+        assertEquals(CookingVoiceAction.ShowIngredients, CookingVoiceCommands.parse("wróć do składników"))
+        assertEquals(CookingVoiceAction.BackToStep, CookingVoiceCommands.parse("ukryj składniki"))
+        assertEquals(CookingVoiceAction.BackToStep, CookingVoiceCommands.parse("schowaj listę składników"))
+        assertEquals(CookingVoiceAction.BackToStep, CookingVoiceCommands.parse("wróć do kroku"))
+        // „wstecz/dalej” przed „powtórz”
+        assertEquals(CookingVoiceAction.Next, CookingVoiceCommands.parse("przeczytaj następny krok"))
+        assertEquals(CookingVoiceAction.Previous, CookingVoiceCommands.parse("przeczytaj poprzedni krok"))
+        assertEquals(CookingVoiceAction.Repeat, CookingVoiceCommands.parse("przeczytaj jeszcze raz"))
+        // stoper jak minutnik
+        assertEquals(CookingVoiceAction.StartTimer(10.0), CookingVoiceCommands.parse("stoper 10 minut"))
+        assertEquals(CookingVoiceAction.StartTimer(3.0), CookingVoiceCommands.parse("stoper na 3"))
+        assertEquals(CookingVoiceAction.CancelTimer, CookingVoiceCommands.parse("wyłącz stoper"))
+        assertEquals(CookingVoiceAction.CancelTimer, CookingVoiceCommands.parse("stoper stop"))
+        // kroki słownie do 20
+        assertEquals(CookingVoiceAction.GoToStep(11), CookingVoiceCommands.parse("krok jedenasty"))
+        assertEquals(CookingVoiceAction.GoToStep(15), CookingVoiceCommands.parse("przejdź do kroku piętnastego"))
+        assertEquals(CookingVoiceAction.GoToStep(19), CookingVoiceCommands.parse("krok dziewiętnasty"))
+        assertEquals(CookingVoiceAction.GoToStep(20), CookingVoiceCommands.parse("krok dwadzieścia"))
+        // czasy słowami: najdłuższe frazy pierwsze
+        assertEquals(CookingVoiceAction.StartTimer(90.0), CookingVoiceCommands.parse("ustaw minutnik na półtorej godziny"))
+        assertEquals(CookingVoiceAction.StartTimer(90.0), CookingVoiceCommands.parse("stoper półtora godziny"))
+        assertEquals(CookingVoiceAction.StartTimer(0.5), CookingVoiceCommands.parse("minutnik pół minuty"))
+        assertEquals(CookingVoiceAction.StartTimer(120.0), CookingVoiceCommands.parse("minutnik na dwie godziny"))
+        assertEquals(90.0, com.bioos.domain.cooking.TimerHints.minutesIn("Piecz około półtorej godziny.")!!, 1e-9)
+        assertEquals(60.0, com.bioos.domain.cooking.TimerHints.minutesIn("Duś do miękkości, około godziny.")!!, 1e-9)
+        assertEquals(30.0, com.bioos.domain.cooking.TimerHints.minutesIn("Odstaw na pół godziny.")!!, 1e-9)
+        assertEquals(0.5, com.bioos.domain.cooking.TimerHints.minutesIn("Mieszaj przez pół minuty.")!!, 1e-9)
+    }
+
     @Test fun `CookingController buduje tekst listy skladnikow do przeczytania przez lektora`() {
         val snap = RecipeSnapshot(
             "Omlet", 2,

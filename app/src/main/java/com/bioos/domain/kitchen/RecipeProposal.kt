@@ -59,10 +59,23 @@ sealed class ProposalParse {
 object RecipeIntent {
     private val ASK = Regex("""\b(daj|dasz|podaj|poda[jz]|zaproponuj|zaproponowac|wymysl|pokaz|chce|chcialbym|szukam|potrzebuje|prosze o|moge prosic o|masz)\b""")
     private val RECIPE_WORD = Regex("""\b(przepis\w*|pomysl\w*|propozycj\w*)\b""")
+    /** Czasowniki prośby o propozycję (tekst po [PolishText.fold]: bez polskich znaków). */
+    private const val PROPOSE = """(?:zaproponuj|zaproponowac|zaproponujesz|wymysl|wymyslisz|wymyslic|podsun|podpowiedz)"""
+    /** Posiłek albo „coś/danie” jako przedmiot propozycji. */
+    private const val MEAL = """(?:cos|danie|obiad\w*|sniadani\w*|kolacj\w*|przekask\w*|posil\w*|deser\w*|lunch\w*|zup\w*|salatk\w*)"""
+    /** 0–2 słowa (przymiotniki: „szybki”, „lekką”, „jakiś”) między czasownikiem a posiłkiem — bez spójników i przyimków („zamiennik dla …” to nie posiłek). */
+    private const val ADJECTIVES = """(?:(?!(?:do|z|ze|na|dla|w|we|bez|od|i|oraz|lub)\s)[a-z]+\s+){0,2}"""
     private val PATTERNS = listOf(
         Regex("""\bprzepis na\b"""), Regex("""\bpomysl na\b"""), Regex("""\bco (zrobic|ugotowac|przygotowac|zjesc|zrobic) (na|z)\b"""),
         Regex("""\bjak (zrobic|ugotowac|przygotowac|usmazyc|upiec|zrobic)\b"""),
-        Regex("""\bzaproponuj (mi )?(cos|danie|obiad|sniadanie|kolacje|przekaske|posilek|deser)\b""")
+        Regex("""\b$PROPOSE\s+(?:mi\s+)?$ADJECTIVES$MEAL\b""")
+    )
+    /**
+     * Wypowiedź ZACZYNA SIĘ od prośby o propozycję („zaproponuj obiad z 200 g kurczaka i 100 g ryżu”, „przepis na …”, „daj przepis …”):
+     * ilości dalej to warunki przepisu, a nie lista składników do szkicu. Wypowiedź zaczynająca się od składników („100 g ryżu i 2 jajka, daj przepis”) — nie.
+     */
+    private val LEADS_WITH_PROPOSAL = Regex(
+        """^\s*(?:prosze\s+)?(?:$PROPOSE\s+(?:mi\s+)?$ADJECTIVES(?:przepis\w*|pomysl\w*|propozycj\w*|$MEAL)\b|(?:daj|podaj)\s+(?:mi\s+)?(?:jakis\s+)?(?:przepis|pomysl)\w*\b|(?:przepis|pomysl)\s+na\b)"""
     )
     private val QUANTITY = Regex("""\b\d+(?:[.,]\d+)?\s*(g|dag|kg|ml|l|szt|sztuk\w*|lyzk\w*|lyzecz\w*|szklank\w*)\b|\b\d+\s+(jajk|jaj)""")
     private val COMMAND = Regex("""^\s*(dodaj|dodaje|usun|zmien|podmien|zapisz|skaluj|ustaw|pokaz sumy|wyczysc|cofnij)\b""")
@@ -70,6 +83,7 @@ object RecipeIntent {
     fun detect(userText: String): Boolean {
         val t = PolishText.fold(userText)
         if (COMMAND.containsMatchIn(t)) return false
+        if (LEADS_WITH_PROPOSAL.containsMatchIn(t)) return true            // prośba o propozycję na początku: ilości to warunki przepisu
         if (QUANTITY.findAll(t).count() >= 2) return false          // wypowiedź z listą składników = tryb budowania szkicu
         return (ASK.containsMatchIn(t) && RECIPE_WORD.containsMatchIn(t)) || PATTERNS.any { it.containsMatchIn(t) }
     }

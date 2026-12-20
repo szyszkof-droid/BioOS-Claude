@@ -66,8 +66,68 @@ object StepNumbers {
 }
 
 /**
+ * Przeliczenia jednostek imperialnych na metryczne w tekście kroków (°F → °C, cal → cm, fl oz / cup → ml, lb / oz → g), do strażnika liczb:
+ * model tłumaczący czasem sam przelicza jednostki — taka liczba jest poprawna, jeśli mieści się w tolerancji przeliczenia i ma jednostkę metryczną.
+ */
+internal object MetricEquivalence {
+    enum class Dim { TEMP, LENGTH, VOLUME, MASS }
+    /** Wartość imperialna z tekstu i oczekiwane wartości metryczne (°C, cm, ml, g) — kilka, gdy definicja jednostki bywa różna (kubek). */
+    data class Imperial(val value: Double, val dim: Dim, val expected: List<Double>)
+    /** Wartość metryczna z tekstu w jednostce bazowej (°C, cm, ml, g). */
+    data class Metric(val value: Double, val dim: Dim)
+
+    private const val N = """(?:\d+\s+\d+/\d+|\d+/\d+|\d+(?:[.,]\d+)?[½¼¾⅓⅔⅛]?|[½¼¾⅓⅔⅛])"""
+    private val IMPERIAL = Regex(
+        """(?<![\d.,/])($N)\s*(?:((?:°|º|˚)\s*F\b|degrees\s+F\w*|F(?![\p{L}\d]))|(-?inch(?:es)?\b|″)|(fl\.?\s*oz\b|fluid\s+ounces?\b)|(cups?\b)|(lbs?\b|pounds?\b)|(oz\b|ounces?\b))""",
+        RegexOption.IGNORE_CASE
+    )
+    private val METRIC = Regex(
+        """(?<![\d.,/])($N)\s*(?:((?:°|º|˚)\s*C(?!\p{L})|stopni\p{L}*(?:\s+C\p{L}*)?|st\.\s*C(?!\p{L}))|(cm|mm)(?!\p{L})|(ml|l|litr\p{L}*)(?!\p{L})|(g|gram\p{L}*|kg|dag|dkg)(?!\p{L}))""",
+        RegexOption.IGNORE_CASE
+    )
+    /** Kubek bywa 236,6 (USA), 240, 242 (stała aplikacji) albo 250 ml (metryczny). */
+    private val CUPS_ML = listOf(UnitConv.CUP_USDA_ML, 240.0, UnitConv.CUP_ML, 250.0)
+
+    fun imperial(text: String): List<Imperial> = IMPERIAL.findAll(text).mapNotNull { m ->
+        val v = StepNumbers.value(m.groupValues[1]) ?: return@mapNotNull null
+        val g = m.groupValues
+        when {
+            g[2].equals("F", ignoreCase = true) && v !in 100.0..600.0 -> null     // samo „F” bez znaku stopnia: tylko temperatury piekarnika (jak w [StepUnits])
+            g[2].isNotEmpty() -> Imperial(v, Dim.TEMP, listOf(UnitConv.fToC(v)))
+            g[3].isNotEmpty() -> Imperial(v, Dim.LENGTH, listOf(v * UnitConv.INCH_CM))
+            g[4].isNotEmpty() -> Imperial(v, Dim.VOLUME, listOf(v * UnitConv.FL_OZ_ML))
+            g[5].isNotEmpty() -> Imperial(v, Dim.VOLUME, CUPS_ML.map { v * it })
+            g[6].isNotEmpty() -> Imperial(v, Dim.MASS, listOf(v * UnitConv.LB_G))
+            else -> Imperial(v, Dim.MASS, listOf(v * UnitConv.OZ_G))
+        }
+    }.toList()
+
+    fun metric(text: String): List<Metric> = METRIC.findAll(text).mapNotNull { m ->
+        val v = StepNumbers.value(m.groupValues[1]) ?: return@mapNotNull null
+        val g = m.groupValues
+        when {
+            g[2].isNotEmpty() -> Metric(v, Dim.TEMP)
+            g[3].isNotEmpty() -> Metric(if (g[3].equals("mm", true)) v / 10.0 else v, Dim.LENGTH)
+            g[4].isNotEmpty() -> Metric(if (g[4].equals("ml", true)) v else v * 1000.0, Dim.VOLUME)
+            else -> Metric(when { g[5].equals("kg", true) -> v * 1000.0; g[5].lowercase().startsWith("d") -> v * 10.0; else -> v }, Dim.MASS)
+        }
+    }.toList()
+
+    /** Czy [m] to poprawne przeliczenie [imp]: temperatura ±5 °C (zaokrąglenie do 5 °C), reszta ±6% albo ±5 jednostek (zaokrąglenia w przepisach). */
+    fun matches(imp: Imperial, m: Metric): Boolean = imp.dim == m.dim && imp.expected.any { e ->
+        when (imp.dim) {
+            Dim.TEMP -> Math.abs(m.value - e) <= 5.0
+            Dim.LENGTH -> Math.abs(m.value - e) <= maxOf(0.5, e * 0.06)
+            else -> Math.abs(m.value - e) <= maxOf(5.0, e * 0.06)
+        }
+    }
+}
+
+/**
  * Strażnik liczb po tłumaczeniu: każda liczba z kroku oryginalnego musi wystąpić (co najmniej tyle razy) w kroku przetłumaczonym.
  * Zwraca opisy niezgodności (do oznaczenia „do poprawy”); pusta lista = zgodne. Sprawdzamy PRZED przeliczeniem jednostek.
+ * Wyjątek: liczba z jednostką imperialną (°F, cal, fl oz, cup, lb, oz), zastąpiona poprawnym przeliczeniem z jednostką metryczną ([MetricEquivalence]).
+ * Zmieniona liczba bez przeliczenia (np. 350°F → 360°F) albo gramatura niepasująca do przeliczenia nadal jest niezgodnością.
  */
 object TranslationGuard {
     fun check(original: List<String>, translated: List<String>): List<String> {
@@ -76,7 +136,18 @@ object TranslationGuard {
         for (i in original.indices) {
             val want = StepNumbers.extract(original[i]).groupingBy { it }.eachCount()
             val have = StepNumbers.extract(translated[i]).groupingBy { it }.eachCount()
-            val missing = want.filter { (v, n) -> (have[v] ?: 0) < n }.keys
+            val imperial = MetricEquivalence.imperial(original[i])
+            val metric = MetricEquivalence.metric(translated[i]).toMutableList()
+            val missing = want.filter { (v, n) ->
+                var deficit = n - (have[v] ?: 0)
+                // każde wystąpienie z jednostką imperialną, które ma w tłumaczeniu poprawny odpowiednik metryczny, pokrywa jedno brakujące
+                for (imp in imperial.filter { it.value == v }) {
+                    if (deficit <= 0) break
+                    val hit = metric.firstOrNull { MetricEquivalence.matches(imp, it) } ?: continue
+                    metric.remove(hit); deficit--
+                }
+                deficit > 0
+            }.keys
             if (missing.isNotEmpty()) out += "Krok ${i + 1}: po tłumaczeniu brakuje liczb z oryginału (${missing.joinToString { fmt(it) }}) — popraw."
         }
         return out
@@ -85,16 +156,23 @@ object TranslationGuard {
     /**
      * Gdy model nie zwrócił oryginału kroków: każda liczba w krokach (po tłumaczeniu, PRZED przeliczeniem jednostek) musi występować w tekście źródłowym.
      * Kontrola nie wymaga oryginału kroków, więc ostrzeżenie „liczb nie sprawdzono” nie jest potrzebne, gdy znamy tekst źródłowy.
+     * Liczby z jednostką metryczną, które są poprawnym przeliczeniem wartości imperialnej ze źródła, są zgodne.
      */
     fun checkAgainstSource(translated: List<String>, source: String): List<String> {
         val inSource = StepNumbers.extract(source).toSet()
+        val imperial = MetricEquivalence.imperial(source)
         val out = ArrayList<String>()
         for (i in translated.indices) {
-            val missing = StepNumbers.extract(translated[i]).filter { it !in inSource }.distinct()
+            val converted = MetricEquivalence.metric(translated[i]).filter { m -> imperial.any { MetricEquivalence.matches(it, m) } }
+            val missing = StepNumbers.extract(translated[i]).filter { it !in inSource && converted.none { m -> m.rawMatches(it) } }.distinct()
             if (missing.isNotEmpty()) out += "Krok ${i + 1}: liczby ${missing.joinToString { fmt(it) }} nie ma w tekście źródłowym — sprawdź."
         }
         return out
     }
+
+    /** Liczba z kroku odpowiada wartości metrycznej (w jednostce z tekstu: ml/l, g/kg/dag, cm/mm). */
+    private fun MetricEquivalence.Metric.rawMatches(v: Double): Boolean =
+        v == value || v * 1000.0 == value || v * 10.0 == value || v / 10.0 == value
 
     private fun fmt(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.2f".format(Locale.US, v)
 }
