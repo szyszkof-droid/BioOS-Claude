@@ -251,7 +251,7 @@ object WorkoutBuilder {
         val sets = PlanSets.forWeek(plan, experience, strengthPriority, week, VolumeAdjustments.extraByGroup(adjustments))
         val built = day.items.mapIndexedNotNull { pos, item ->
             val ex = ExerciseCatalog.get(item.exerciseId) ?: return@mapIndexedNotNull null
-            val decision = DoubleProgression.next(ex, history(ex.id), bodyWeightKg, deload = week.isDeload, smallSteps = smallSteps)
+            val decision = DoubleProgression.next(ex, history(ex.id), bodyWeightKg, deload = week.isDeload, smallSteps = smallSteps, experience = experience)
             PlannedExercise(pos, ExerciseRef.of(ex), item.group, sets[ItemKey(dayIndex, pos)] ?: 3, decision, ex.restSeconds)
         }
         // „Biceps na początek sesji” (z tygodniowej korekty): grupy z moveFirst idą na początek, reszta zachowuje kolejność.

@@ -60,6 +60,60 @@ class StrengthTrendTest {
         assertFalse(curl.needsSwapOrDeload)
     }
 
+    @Test fun `ADD_LOAD - wyzszy ciezar i mniej powtorzen w zakresie to nie regresja, a spadek na tym samym ciezarze i porazka na wyzszym nadal sa regresja`() {
+        val day = 24L * 3600 * 1000L
+        val records = listOf(
+            // bench_bb (6–12): 60 × 12 → 62,5 × 8 po dołożeniu ciężaru — e1RM 84,0 → 79,2 (−5,7%), ale to ADD_LOAD, nie spadek siły
+            SetRecord("bench_bb", sessionId = 1, timestampMs = 1 * day, weightKg = 60f, reps = 12, rir = 2),
+            SetRecord("bench_bb", sessionId = 2, timestampMs = 4 * day, weightKg = 62.5f, reps = 8, rir = 2),
+            // squat_bb (6–12, +5 kg): 100 × 12 → 105 × 6 (dolna granica) — e1RM 140 → 126 (−10%), też ADD_LOAD
+            SetRecord("squat_bb", sessionId = 1, timestampMs = 1 * day, weightKg = 100f, reps = 12, rir = 2),
+            SetRecord("squat_bb", sessionId = 2, timestampMs = 4 * day, weightKg = 105f, reps = 6, rir = 2),
+            // row_bb: ten sam ciężar, mniej powtórzeń 60 × 10 → 60 × 7 — e1RM 80 → 74 (−7,5%) = prawdziwy spadek
+            SetRecord("row_bb", sessionId = 1, timestampMs = 1 * day, weightKg = 60f, reps = 10, rir = 2),
+            SetRecord("row_bb", sessionId = 2, timestampMs = 4 * day, weightKg = 60f, reps = 7, rir = 1),
+            // ohp_bb: wyższy ciężar, ale porażka poniżej dolnej granicy 40 × 12 → 42,5 × 4 — e1RM 56 → 48,2 = spadek
+            SetRecord("ohp_bb", sessionId = 1, timestampMs = 1 * day, weightKg = 40f, reps = 12, rir = 2),
+            SetRecord("ohp_bb", sessionId = 2, timestampMs = 4 * day, weightKg = 42.5f, reps = 4, rir = 0)
+        )
+        val t = StrengthTrend.analyzeExercises(records).associateBy { it.exerciseKey }
+
+        val bench = t.getValue("bench_bb")
+        assertTrue(bench.latestBestE1rm!! < bench.previousBestE1rm!!) // matematyczne e1RM spadło …
+        assertEquals(0.0, bench.changePct!!, 1e-9)                    // … ale to nie regresja
+        assertEquals(ExerciseTrendKind.PROGRESSING, bench.kind)
+        val squat = t.getValue("squat_bb")
+        assertEquals(0.0, squat.changePct!!, 1e-9)
+        assertEquals(ExerciseTrendKind.PROGRESSING, squat.kind)
+
+        val row = t.getValue("row_bb")
+        assertEquals(ExerciseTrendKind.REGRESSING, row.kind)
+        assertEquals(-0.075, row.changePct!!, 0.001)
+        val ohp = t.getValue("ohp_bb")
+        assertEquals(ExerciseTrendKind.REGRESSING, ohp.kind)
+        assertTrue(ohp.changePct!! <= -0.05)
+    }
+
+    @Test fun `compute - ADD_LOAD nie daje spadku sily ponizej progu w Check-in, a realny spadek na tym samym ciezarze tak`() {
+        val day = 24L * 3600 * 1000L
+        val now = 100 * day
+        /** 2 sesje w poprzednich 4 tygodniach i 2 w ostatnich. */
+        fun lift(key: String, priorKg: Float, priorReps: Int, recentKg: Float, recentReps: Int, base: Long) = listOf(
+            SetRecord(key, base + 1, now - 50 * day, priorKg, priorReps, 2), SetRecord(key, base + 2, now - 40 * day, priorKg, priorReps, 2),
+            SetRecord(key, base + 3, now - 20 * day, recentKg, recentReps, 2), SetRecord(key, base + 4, now - 10 * day, recentKg, recentReps, 2)
+        )
+        // ciężar × powtórzenia spadłby o 31% i 37% (alarm „siła spada” w regule 9 / M4); e1RM spada o 5,7% i 10%, ale to dołożenie ciężaru
+        val addLoad = StrengthTrend.compute(lift("bench_bb", 60f, 12, 62.5f, 8, 0) + lift("squat_bb", 100f, 12, 105f, 6, 10), now)
+        assertEquals(2, addLoad.compared)
+        assertEquals(0.0, addLoad.changePct!!, 1e-9)
+        assertEquals(null, addLoad.weakestGroup)
+
+        // ten sam ciężar, 10 → 7 powtórzeń: e1RM −7,5% w obu ćwiczeniach (poniżej progu −5%)
+        val realDrop = StrengthTrend.compute(lift("bench_bb", 60f, 10, 60f, 7, 0) + lift("squat_bb", 100f, 10, 100f, 7, 10), now)
+        assertEquals(-0.075, realDrop.changePct!!, 0.001)
+        assertTrue(realDrop.weakestGroup != null)
+    }
+
     @Test fun `limit 10 serii na grupe w jednej sesji dziala przy jednym dniu oraz przy nierownym rozkladzie pozycji miedzy dniami (F2)`() {
         val singleDayPlan = TrainingPlan(
             split = SplitType.FULL_BODY,

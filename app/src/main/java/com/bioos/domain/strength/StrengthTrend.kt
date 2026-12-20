@@ -27,14 +27,36 @@ data class ExerciseTrend(
 /**
  * Zmiana siły w ostatnich 4 tygodniach względem poprzednich 4 (do reguły 9: „siła wyraźnie spada”)
  * oraz analiza trendu progresji / stagnacji ćwiczeń (Etap 1).
- * Dla każdego ćwiczenia z katalogu porównujemy wynik najlepszej serii (ciężar × powtórzenia; dla ruchu z masą ciała — powtórzenia)
- * w oknie ostatnim i poprzednim (min. 2 sesje w każdym). Wynik = średnia zmian; [weakestGroup] = grupa ćwiczenia z największym spadkiem.
+ * Dla każdego ćwiczenia z katalogu porównujemy najlepszą serię wg e1RM (Epley; dla ruchu z masą ciała — powtórzenia; lżejsze rozgrzewki
+ * mają niższe e1RM, więc nie decydują) w oknie ostatnim i poprzednim (min. 2 sesje w każdym). Wynik = średnia zmian;
+ * [weakestGroup] = grupa ćwiczenia z największym spadkiem.
+ * Dołożenie ciężaru (ADD_LOAD w double progression, np. 60 kg × 12 → 62,5 kg × 8) obniża e1RM tylko przez powrót do dolnej granicy powtórzeń —
+ * gdy ciężar wzrósł, a powtórzenia są w zakresie ćwiczenia (≥ dolna granica), nie jest to regresja (zmiana ≥ 0).
  */
 object StrengthTrend {
     data class Result(val changePct: Double?, val weakestGroup: MuscleGroup?, val compared: Int)
 
     private const val DAY_MS = 24L * 3600 * 1000
     private const val REGRESSION_DROP_THRESHOLD = -0.05
+
+    /** Najlepsza seria wg siły: ciężar, powtórzenia i wynik (e1RM albo powtórzenia dla masy ciała). */
+    private data class Best(val weightKg: Float, val reps: Int, val score: Float)
+
+    private fun score(weightKg: Float, reps: Int): Float = if (weightKg > 0f) E1rm.epley(weightKg, reps) else reps.toFloat()
+
+    private fun best(sets: List<Pair<Float, Int>>): Best = sets.map { (w, r) -> Best(w, r, score(w, r)) }.maxWith(compareBy({ it.score }, { it.weightKg }))
+
+    private fun rangeOf(exerciseKey: String): RepRange = ExerciseCatalog.get(exerciseKey)?.repRange ?: ProgressionSpec.CUSTOM.repRange
+
+    /** Wyższy ciężar przy powtórzeniach w zakresie (bez porażki): spadek e1RM wynika tylko z powrotu do dolnej granicy powtórzeń. */
+    private fun isLoadStepUp(newer: Best, older: Best, range: RepRange): Boolean =
+        newer.weightKg > older.weightKg && newer.reps >= range.min
+
+    /** Względna zmiana siły [newer] względem [older]; po dołożeniu ciężaru z powtórzeniami w zakresie spadek e1RM nie jest regresją. */
+    private fun strengthChange(newer: Best, older: Best, range: RepRange): Double {
+        val raw = ((newer.score - older.score) / older.score).toDouble()
+        return if (raw < 0 && isLoadStepUp(newer, older, range)) 0.0 else raw
+    }
 
     fun compute(records: List<SetRecord>, nowMs: Long, windowDays: Int = 28, minExercises: Int = 2, minSessions: Int = 2): Result {
         val w = windowDays * DAY_MS
@@ -45,9 +67,9 @@ object StrengthTrend {
             val prior = rs.filter { it.timestampMs in (nowMs - 2 * w) until (nowMs - w) }
             if (recent.map { it.sessionId }.distinct().size < minSessions) continue
             if (prior.map { it.sessionId }.distinct().size < minSessions) continue
-            val r = best(recent); val p = best(prior)
-            if (p <= 0f) continue
-            changes += group to ((r - p) / p).toDouble()
+            val r = best(recent.map { it.weightKg to it.reps }); val p = best(prior.map { it.weightKg to it.reps })
+            if (p.score <= 0f) continue
+            changes += group to strengthChange(r, p, rangeOf(key))
         }
         if (changes.size < minExercises) return Result(null, null, changes.size)
         val avg = changes.map { it.second }.average()
@@ -82,17 +104,18 @@ object StrengthTrend {
                 )
             } else {
                 val stalled = DoubleProgression.stalledSessions(sessions)
-                val latestScore = DoubleProgression.bestScore(sessions[0])
-                val prevScore = DoubleProgression.bestScore(sessions[1])
-                val latestE1rm = bestE1rm(sessions[0])
-                val prevE1rm = bestE1rm(sessions[1])
-                val changePct = if (prevScore > 0f) {
-                    Math.round(((latestScore - prevScore) / prevScore).toDouble() * 1000.0) / 1000.0
+                val range = rangeOf(key)
+                val latest = best(sessions[0].sets.map { it.weightKg to it.reps })
+                val prev = best(sessions[1].sets.map { it.weightKg to it.reps })
+                val latestE1rm = latest.score
+                val prevE1rm = prev.score
+                val changePct = if (prev.score > 0f) {
+                    Math.round(strengthChange(latest, prev, range) * 1000.0) / 1000.0
                 } else null
                 val kind = when {
                     stalled >= stallThreshold -> ExerciseTrendKind.STAGNANT
                     changePct != null && changePct <= REGRESSION_DROP_THRESHOLD -> ExerciseTrendKind.REGRESSING
-                    latestScore > prevScore -> ExerciseTrendKind.PROGRESSING
+                    latest.score > prev.score || isLoadStepUp(latest, prev, range) -> ExerciseTrendKind.PROGRESSING
                     else -> ExerciseTrendKind.STEADY
                 }
                 ExerciseTrend(
@@ -110,10 +133,5 @@ object StrengthTrend {
         }.sortedBy { it.exerciseKey }
     }
 
-    private fun bestE1rm(session: SessionSets): Float =
-        session.sets.maxOf { set ->
-            if (set.weightKg > 0f) E1rm.epley(set.weightKg, set.reps) else set.reps.toFloat()
-        }
-
-    private fun best(rs: List<SetRecord>): Float = rs.maxOf { if (it.weightKg > 0f) it.weightKg * it.reps else it.reps.toFloat() }
+    private fun bestE1rm(session: SessionSets): Float = session.sets.maxOf { score(it.weightKg, it.reps) }
 }

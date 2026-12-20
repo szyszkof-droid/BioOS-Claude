@@ -245,10 +245,11 @@ class TrainingService(
         val exercise = ref.exercise
         val deload = week?.isDeload == true
         val small = profile?.let { com.bioos.domain.profile.SexParams.smallStepsEnabled(it) } ?: false
+        val experience = profile?.experience ?: com.bioos.domain.profile.Experience.INTERMEDIATE
         return if (exercise != null) {
-            com.bioos.domain.strength.DoubleProgression.next(exercise, history, profile?.weightKg ?: 80f, deload, small)
+            com.bioos.domain.strength.DoubleProgression.next(exercise, history, profile?.weightKg ?: 80f, deload, small, experience)
         } else {
-            com.bioos.domain.strength.DoubleProgression.next(com.bioos.domain.strength.ProgressionSpec.CUSTOM, history, deload)
+            com.bioos.domain.strength.DoubleProgression.next(com.bioos.domain.strength.ProgressionSpec.CUSTOM, history, deload, experience)
         }
     }
 

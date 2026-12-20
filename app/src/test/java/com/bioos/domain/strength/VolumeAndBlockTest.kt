@@ -196,6 +196,30 @@ class VolumeAndBlockTest {
         assertEquals(2, r.compared)
     }
 
+    // ADD_LOAD: 100 × 12 (RPE 7) → 102,5 × 8 (RPE 9): RPE +2 i e1RM 140 → 129,8 (−7%) — bez ochrony wyglądałoby jak przemęczenie
+    private fun addLoad(key: String, base: Long) = records(key, 100f, 12, 3, 102.5f, 8, 1, base)
+    // wyższy ciężar, ale porażka: 102,5 × 4 (poniżej dolnej granicy 6) przy RPE 10 — e1RM −17%
+    private fun heavierButFailed(key: String, base: Long) = records(key, 100f, 12, 3, 102.5f, 4, 0, base)
+    // niższy ciężar i niższe e1RM: 100 × 8 → 95 × 7 przy RPE +2 — e1RM −7,5%
+    private fun lighterAndWeaker(key: String, base: Long) = records(key, 100f, 8, 3, 95f, 7, 1, base)
+
+    @Test fun `ADD_LOAD - wyzszy ciezar roboczy z powtorzeniami w zakresie nie wyzwala falszywego deloadu`() {
+        val r = FatigueDetector.evaluate(addLoad("a", 0) + addLoad("b", 10) + addLoad("c", 20), now)
+        assertFalse(r.detected)
+        assertEquals(3, r.compared)
+        assertEquals(0, r.symptomatic)
+    }
+
+    @Test fun `prawdziwa regresja e1RM nadal wykrywana - mniej powtorzen na tym samym ciezarze, spadek ciezaru, porazka na wyzszym ciezarze`() {
+        val r = FatigueDetector.evaluate(worse("a", 0) + lighterAndWeaker("b", 10) + heavierButFailed("c", 20), now)
+        assertTrue(r.detected)
+        assertEquals(3, r.symptomatic)
+        // ADD_LOAD obok dwóch prawdziwych regresji nie zmienia wyniku (2 z 3 to wystarczająco), ale sam nie jest liczony jako objaw
+        val mixed = FatigueDetector.evaluate(worse("a", 0) + lighterAndWeaker("b", 10) + addLoad("c", 20), now)
+        assertTrue(mixed.detected)
+        assertEquals(listOf("a", "b"), mixed.details.sorted())
+    }
+
     @Test fun `za malo sesji w oknie - cwiczenie nie jest porownywane`() {
         val onlyRecent = worse("a", 0).filter { it.timestampMs >= now - 14 * dayMs }
         val r = FatigueDetector.evaluate(onlyRecent + worse("b", 10) + worse("c", 20) + worse("d", 30), now)

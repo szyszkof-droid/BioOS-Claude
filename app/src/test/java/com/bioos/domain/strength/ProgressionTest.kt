@@ -1,5 +1,6 @@
 package com.bioos.domain.strength
 
+import com.bioos.domain.profile.Experience
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -99,6 +100,78 @@ class ProgressionTest {
         val d = next(bench, session(1, set(20f, 10, 5), set(40f, 12, 4), set(60f, 12, 2), set(60f, 12, 2)))
         assertEquals(ProgressionKind.ADD_LOAD, d.kind) // rozgrzewki (20 i 40 kg) pominięte
         assertEquals(62.5f, d.weightKg)
+    }
+
+    @Test fun `rozgrzewka na ciezarze roboczym (RIR od 4 i mniej powtorzen niz dolna granica) nie blokuje ADD_LOAD`() {
+        // 60 × 3 z zapasem 6 powt. to seria wprowadzająca, a nie porażka — bez filtra dawała HOLD_FAILED
+        val d = next(bench, session(1, set(60f, 3, 6), set(60f, 12, 2), set(60f, 12, 2)))
+        assertEquals(ProgressionKind.ADD_LOAD, d.kind)
+        assertEquals(62.5f, d.weightKg)
+        // granice: RIR 3 przy 5 powt. to porażka (nie rozgrzewka); RIR 4 przy pełnych powtórzeniach zostaje serią roboczą
+        assertEquals(ProgressionKind.HOLD_FAILED, next(bench, session(1, set(60f, 5, 3), set(60f, 12, 2))).kind)
+        assertEquals(ProgressionKind.ADD_LOAD, next(bench, session(1, set(60f, 12, 4), set(60f, 12, 2))).kind)
+        // same „rozgrzewki”: zapas na wszystkie serie (jak dotąd), czyli porażka poniżej dolnej granicy
+        assertEquals(ProgressionKind.HOLD_FAILED, next(bench, session(1, set(60f, 4, 5), set(60f, 4, 5))).kind)
+    }
+
+    @Test fun `po celowo lzejszej sesji (czuje sie slabiej, deload) baza ciezaru wraca do ostatniej pelnej sesji`() {
+        // pełna sesja 60 × 10 (RPE 8), potem „czuję się słabiej” 54 kg (−10%) bez porażki
+        val afterWeak = next(bench, session(2, set(54f, 10, 3), set(54f, 10, 3)), session(1, set(60f, 10, 2), set(60f, 10, 2)))
+        assertEquals(60f, afterWeak.weightKg)
+        assertEquals(ProgressionKind.ADD_REPS, afterWeak.kind)
+        assertEquals(11, afterWeak.targetReps) // jak po pełnej sesji 60 × 10
+        assertTrue(afterWeak.reason, "celowo lżejsza" in afterWeak.reason && "54 kg × 10" in afterWeak.reason && "60 kg × 10" in afterWeak.reason)
+
+        // deload: ten sam ciężar, krótsze serie z zapasem ≥ 3 powt. — nie obniża celu powtórzeń
+        val afterDeload = next(bench, session(2, set(60f, 6, 3), set(60f, 6, 4)), session(1, set(60f, 10, 2), set(60f, 10, 2)))
+        assertEquals(60f, afterDeload.weightKg)
+        assertEquals(11, afterDeload.targetReps)
+
+        // pełna sesja na górnej granicy: po lekkiej sesji wraca ten sam ciężar (bez skoku), zwiększenie dopiero po pełnej sesji
+        val afterWeakTop = next(bench, session(2, set(54f, 12, 3), set(54f, 12, 3)), session(1, set(60f, 12, 2), set(60f, 12, 2)))
+        assertEquals(60f, afterWeakTop.weightKg)
+        assertEquals(ProgressionKind.HOLD, afterWeakTop.kind)
+        assertEquals(12, afterWeakTop.targetReps)
+        assertTrue(afterWeakTop.reason, "Zwiększenie ciężaru po pełnej sesji" in afterWeakTop.reason)
+
+        // tydzień deload nadal trzyma ciężar ostatniej sesji (bez zmian)
+        assertEquals(ProgressionKind.DELOAD, next(bench, session(2, set(54f, 10, 3)), session(1, set(60f, 10, 2)), deload = true).kind)
+    }
+
+    @Test fun `lzejszy ciezar po porazce albo z wysokim RPE to nowa baza, nie celowo lekka sesja`() {
+        // poprzednio porażka (60 × 5) → 55 × 9 to reakcja na porażkę: decyduje ostatnia sesja
+        val afterFail = next(bench, session(2, set(55f, 9, 2)), session(1, set(60f, 5, 0), set(60f, 4, 0)))
+        assertEquals(55f, afterFail.weightKg)
+        assertEquals(ProgressionKind.ADD_REPS, afterFail.kind)
+        // lżejsza sesja „na żyletkę” (RPE 9) to nie celowo lżejsza sesja
+        val hardLight = next(bench, session(2, set(54f, 10, 1)), session(1, set(60f, 10, 2)))
+        assertEquals(54f, hardLight.weightKg)
+        // 58 kg to tylko −3,3% (powyżej progu 95%): zwykła sesja, decyduje ostatnia
+        assertEquals(58f, next(bench, session(2, set(58f, 10, 2)), session(1, set(60f, 10, 2))).weightKg)
+    }
+
+    @Test fun `poczatkujacy z duzym zapasem dostaje podwojny krok ciezaru, sredniozaawansowany pojedynczy`() {
+        val easy = listOf(session(1, set(60f, 15, 4), set(60f, 15, 5), set(60f, 16, 4))) // ≥ 12 + 3 powt., RPE ≤ 6
+        val beginner = DoubleProgression.next(bench, easy, 80f, experience = Experience.BEGINNER)
+        assertEquals(ProgressionKind.ADD_LOAD, beginner.kind)
+        assertEquals(65f, beginner.weightKg) // 2 × 2,5 kg
+        assertEquals(6, beginner.targetReps)
+        assertTrue(beginner.reason, "podwójny krok +5 kg = 65 kg" in beginner.reason)
+        assertEquals(62.5f, DoubleProgression.next(bench, easy, 80f, experience = Experience.INTERMEDIATE).weightKg)
+        assertEquals(62.5f, DoubleProgression.next(bench, easy, 80f, experience = Experience.ADVANCED).weightKg)
+        assertEquals(62.5f, DoubleProgression.next(bench, easy, 80f).weightKg) // domyślnie: pojedynczy krok
+        // ćwiczenie dolne: 2 × 5 kg
+        val squatEasy = listOf(session(2, set(100f, 15, 4), set(100f, 15, 4)))
+        assertEquals(110f, DoubleProgression.next(squat, squatEasy, 80f, experience = Experience.BEGINNER).weightKg)
+    }
+
+    @Test fun `granice podwojnego kroku poczatkujacego - gorna granica plus 2 powtorzenia albo RPE 7 to pojedynczy krok`() {
+        val plus2 = listOf(session(1, set(60f, 14, 4), set(60f, 15, 4)))           // najsłabsza seria 14 = 12 + 2
+        assertEquals(62.5f, DoubleProgression.next(bench, plus2, 80f, experience = Experience.BEGINNER).weightKg)
+        val rpe7 = listOf(session(1, set(60f, 15, 3), set(60f, 15, 4)))            // RIR 3 = RPE 7
+        assertEquals(62.5f, DoubleProgression.next(bench, rpe7, 80f, experience = Experience.BEGINNER).weightKg)
+        val exact = listOf(session(1, set(60f, 15, 4), set(60f, 15, 4)))           // dokładnie 12 + 3 przy RPE 6
+        assertEquals(65f, DoubleProgression.next(bench, exact, 80f, experience = Experience.BEGINNER).weightKg)
     }
 
     @Test fun `decyduje ostatnia sesja, starsze tylko do stagnacji`() {
