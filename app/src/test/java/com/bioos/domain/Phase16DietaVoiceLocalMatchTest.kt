@@ -233,4 +233,34 @@ class Phase16DietaVoiceLocalMatchTest {
         assertEquals(0, catalog.onlineCalls)
         assertEquals(0, catalog.aiEstimateCalls)
     }
+
+    private fun food(id: Long, name: String, kcal: Double) = ProductData(
+        id = id, name = name, brand = null, aliases = emptyList(),
+        nutrients = Nutrients100(kcal = kcal, proteinG = 20.0, fatG = 10.0, carbsG = 1.0), source = ProductSource.OWN, confirmed = true
+    )
+
+    @Test fun `Dieta - liczebnik zlozony nie jest rozcinany, plastry i kromki licza sie przez PieceUnit SLICE, czas i temperatura nie dziela`() {
+        // trailingNumWord: „dwieście | pięćdziesiąt gramów” nigdy nie jest rozcinane, a przed całym liczebnikiem — tak
+        assertEquals(listOf("dwieście pięćdziesiąt gramów kurczaka"), DietaVoiceMatcher.splitInlineQuantities("dwieście pięćdziesiąt gramów kurczaka"))
+        assertEquals(listOf("ryż", "dwieście pięćdziesiąt gramów kurczaka"), DietaVoiceMatcher.splitInlineQuantities("ryż dwieście pięćdziesiąt gramów kurczaka"))
+        assertEquals(listOf("dwadzieścia pięć gram orzechów"), DietaVoiceMatcher.splitInlineQuantities("dwadzieścia pięć gram orzechów"))
+        assertEquals(listOf("dwa i pół jajka"), DietaVoiceMatcher.splitInlineQuantities("dwa i pół jajka"))
+
+        val items = DietaVoiceMatcher.parseVoiceItems("dwieście pięćdziesiąt gramów kurczaka i dwa plastry sera")
+        assertEquals(listOf("250 g kurczaka", "2 plastry sera"), items.map { it.rawText })
+        assertEquals("250", items[0].gramsText)
+        // PieceUnit.SLICE: plaster sera 20 g, kromka pieczywa 35 g (założenia kulinarne), bez wagi plastra — waga sztuki produktu
+        assertEquals("40", DietaVoiceMatcher.resolveGramsText(items[1].rawText, items[1].gramsText, food(301, "Ser żółty gouda", 350.0)))
+        assertEquals("70", DietaVoiceMatcher.resolveGramsText("2 kromki chleba", "", food(302, "Chleb żytni", 250.0)))
+        assertEquals("50", DietaVoiceMatcher.resolveGramsText("2 plastry ananasa", "", food(303, "Ananas", 50.0).copy(pieceWeightG = 25.0)))
+
+        // czas i temperatura: brak podziału na „20 minut” / „180 stopniach” i brak pozycji z tych słów
+        val roast = "pierś z kurczaka pieczona 20 minut w 180 stopniach"
+        assertEquals(listOf(roast), DietaVoiceMatcher.splitInlineQuantities(roast))
+        val roastItems = DietaVoiceMatcher.parseVoiceItems(roast)
+        assertEquals(roastItems.toString(), 1, roastItems.size)
+        assertTrue(roastItems.none { it.rawText.trim().startsWith("180") || it.rawText.trim().startsWith("20 minut") })
+        // zwykłe dyktowanie bez przecinków nadal się dzieli
+        assertEquals(listOf("banan", "2 jajka"), DietaVoiceMatcher.splitInlineQuantities("banan 2 jajka"))
+    }
 }

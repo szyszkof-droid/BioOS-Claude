@@ -62,6 +62,15 @@ class InputCoverageTest {
         assertEquals(listOf("cola 0,5 l", "2 jajka"), InputCoverage.items("cola 0,5 l i 2 jajka"))
     }
 
+    @Test fun `liczebniki zlozone to jedna ilosc, a dkg, deko i sloik to jednostki`() {
+        assertEquals(1, InputCoverage.items("dwieście pięćdziesiąt gramów mąki").size)
+        assertEquals(listOf("dwieście pięćdziesiąt gramów mąki", "2 jajka"), InputCoverage.items("dwieście pięćdziesiąt gramów mąki 2 jajka"))
+        assertEquals(listOf("dwa i pół jajka", "100 g mąki"), InputCoverage.items("dwa i pół jajka 100 g mąki"))
+        assertEquals(listOf("sto pięćdziesiąt ml mleka", "dwadzieścia pięć gram masła"), InputCoverage.items("sto pięćdziesiąt ml mleka dwadzieścia pięć gram masła"))
+        assertEquals(listOf("10 dkg sera", "1 słoik ogórków"), InputCoverage.items("10 dkg sera 1 słoik ogórków"))
+        assertEquals(listOf("15 deko szynki", "2 plasterki pomidora"), InputCoverage.items("15 deko szynki 2 plasterki pomidora"))
+    }
+
     @Test fun `liczby w nazwie, czas i temperatura nie dziela`() {
         assertEquals(1, InputCoverage.items("cola 0,5 l").size)
         assertEquals(1, InputCoverage.items("piec 3 minuty w 180 stopniach").size)
