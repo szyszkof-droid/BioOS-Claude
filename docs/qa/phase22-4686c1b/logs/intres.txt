@@ -1,0 +1,41 @@
+JUnit version 4.13.2
+.QA goal old=MASS current=CUT before=2801 cut=2551 applied=Applied(note=Naddatek/deficyt ustawiony na +125 kcal względem TDEE; cel dnia (bez kroków): ok. 2651 kcal.) override=125 after=2651
+.QA first formula Applied(note=Naddatek/deficyt ustawiony na +150 kcal względem TDEE; cel dnia (bez kroków): ok. 2553 kcal.) state=null
+QA again formula=Applied(note=Naddatek/deficyt ustawiony na +100 kcal względem TDEE; cel dnia (bez kroków): ok. 2503 kcal.) offset=100
+QA next week formula=[2] allowed=true state=null verdict=Za szybki przyrost z tłuszczem — zmniejszam naddatek o 50 kcal.
+.QA previous day generate=[] deferred=[Deferred(text=Waga +0,56 kg/tydz. (> 0,50) i talia +1,2 cm w 2 tyg. — za dużo tłuszczu. Zmniejszam naddatek o 150 kcal (+275 → +125 względem TDEE). Białko bez zmian., reason=kalorie zmieniano < 7 dni temu (maks. raz na 7 dni))]
+.QA double delta=0 change=-150 from=2703 morning=2953 tdee=3336 after=3203 applied=Applied(note=Naddatek/deficyt ustawiony na +125 kcal względem TDEE; cel dnia (bez kroków): ok. 3203 kcal.)
+QA double delta=1 change=-150 from=2703 morning=2953 tdee=3336 after=3203 applied=Applied(note=Naddatek/deficyt ustawiony na +125 kcal względem TDEE; cel dnia (bez kroków): ok. 3203 kcal.)
+.QA recipe id=Saved(id=1) saved=1 step=18 cook=[600.0, 40.0] original=[300.0, 20.0] kcal=476.8 meal=200.0g 239kcal log=1
+.QA route result=errorProposal=null add=true errorManual=null saved_dishes=2 recipes=0
+.QA ask 0 llm=1 mode=true err=null before=[] proposal=Obiad/35 ready=true skipped=[kurkuma, tymianek, pieprz ziołowy] saved=1 message=null add=true draft=[(Ryż, 100.0)]
+QA ask 1 llm=1 mode=true err=null before=[] proposal=Obiad/35 ready=true skipped=[kurkuma, tymianek, pieprz ziołowy] saved=1 message=null add=true draft=[(Ryż, 100.0)]
+QA ask 2 llm=2 mode=false err=NETWORK before=[] proposal=null/null ready=null skipped=null saved=0 message=- add=false draft=[]
+QA ask 3 llm=0 mode=null err=null before=[zaproponuj szybki obiad z kurczaka, Ryż] proposal=null/null ready=null skipped=null saved=0 message=- add=false draft=[(zaproponuj szybki obiad z kurczaka, 200.0), (Ryż, 100.0)]
+QA ask 4 llm=1 mode=true err=null before=[] proposal=Obiad/35 ready=true skipped=[tymianek, pieprz ziołowy] saved=1 message=null add=true draft=[(Ryż, 100.0), (Pierś z kurczaka, 1.0)]
+QA ask 5 llm=1 mode=true err=null before=[] proposal=Owsianka bananowa/35 ready=true skipped=[] saved=1 message=null add=true draft=[(Płatki owsiane, 80.0), (Mleko 2%, 257.5), (Miód, 42.0), (Banan, 120.0), (Sól, 1.0)]
+QA ask 6 llm=1 mode=true err=null before=[] proposal=Obiad/35 ready=false skipped=[tymianek, pieprz ziołowy] saved=0 message=Nie wszystkie składniki mają produkt z bazy i gramy: kurkuma. Dodaj propozycję do szkicu i uzupełnij je, potem zapisz. add=true draft=[(Ryż, 100.0), (kurkuma, 0.0)]
+QA ask 7 llm=1 mode=true err=NETWORK before=[] proposal=null/null ready=null skipped=null saved=0 message=- add=false draft=[]
+QA ask 8 llm=1 mode=true err=null before=[] proposal=Obiad/35 ready=true skipped=[filet z dorsza, tymianek, pieprz ziołowy] saved=1 message=null add=true draft=[(Ryż, 100.0)]
+.QA dict 1 action=[Ok, NeedAmount] ignored=[] draft=[(Pierś z kurczaka, 250.0), (Ryż, 0.0)] net=0
+QA dict 2 action=[Ok, Ok, Ok] ignored=[] draft=[(Pierś z kurczaka, 200.0), (Ryż, 100.0), (Oliwa, 13.65)] net=0
+QA dict 3 action=[Ok, Ok] ignored=[] draft=[(Serek wiejski 5%, 206.0), (Ser żółty, 40.0)] net=0
+QA dict 4 action=[Ok, Ok, Ok] ignored=[] draft=[(Banan, 240.0), (Jajko, 110.0), (Twaróg, 125.0)] net=0
+QA dict 5 action=[Ok, Ok, Ok, NeedPieceWeight, UnknownProduct] ignored=[piecz 25 minut w 180 stopniach] draft=[(Wołowina mielona 10%, 250.0), (Czosnek, 150.0), (Pomidor, 120.0), (sól i pieprz do smaku, 0.0)] net=0
+QA dict 6 action=[Ok, Ok, UnknownProduct] ignored=[] draft=[(Chleb żytni, 35.0), (Awokado, 90.0), (soli, 0.0)] net=0
+QA dict 7 action=[Ok] ignored=[] draft=[(Ryż, 150.0)] net=0
+QA dict 8 action=[Ok, Ok, UnknownProduct] ignored=[] draft=[(Ryż, 100.0), (Jajko, 110.0), (daj przepis, 0.0)] net=0
+QA dict 9 action=[Ok, Ok] ignored=[] draft=[(Szynka, 45.0), (Mleko 2%, 206.0)] net=0
+QA dict 10 action=[Ok] ignored=[] draft=[(Czosnek, 150.0)] net=0
+QA dict 11 action=[Ok] ignored=[] draft=[(Pomidor, 120.0)] net=0
+QA dict 12 action=[UnknownProduct] ignored=[] draft=[(zwiększ porcje ×2, 0.0)] net=0
+QA edit 100 g ryżu i 50 g cebuli net=0 draft=[(Ryż, 100.0), (Cebula, 50.0)]
+QA edit zamień ryż na makaron net=0 draft=[(Makaron, 100.0), (Cebula, 50.0)]
+QA edit usuń cebulę net=0 draft=[(Makaron, 100.0)]
+QA edit zwiększ porcje ×2 net=0 draft=[(Makaron, 100.0), (zwiększ porcje ×2, 0.0)]
+QA scale Ok(message=Porcje: 2 → 4; gramatury przeliczone proporcjonalnie (to propozycja — oryginał zmieni dopiero zapis)., draftChanged=true, origin=null, alternatives=[], alternativeFor=null) after=KitchenDraft(name=Obiad, ingredients=[IngredientRef(productId=300, name=Ryż, grams=200.0)], cookedWeightG=800.0, portions=4, steps=[], options={})
+
+Time: 1.845
+
+OK (8 tests)
+

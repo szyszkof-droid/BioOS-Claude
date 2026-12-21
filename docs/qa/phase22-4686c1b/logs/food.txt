@@ -1,0 +1,145 @@
+K1 [dwieście pięćdziesiąt gramów piersi z kurczaka i półtorej szklanki ryżu] = piersi z kurczaka:250.0g | ryżu:1.5 szklanki ?[] strict?[] edit=null proposal=false
+F1 250 g piersi z kurczaka=>Pierś z kurczaka:250 | 1.5 szklanki ryżu=>Ryż:375
+K2 [kurczak 200 g ryż 100 g oliwa 15 ml] = kurczak:200.0g | ryż:100.0g | oliwa:15 ml ?[] strict?[] edit=null proposal=false
+F2 kurczak=>Pierś z kurczaka:100 | 200 g ryż=>Ryż:200 | 100 g oliwa 15 ml=>Oliwa:100
+K3 [200 ml mleka 3,2% i serek wiejski 5% tłuszczu i 2 plastry sera żółtego] = mleka 3,2% i serek wiejski 5% tłuszczu:200 ml | sera żółtego:2 plastry ?[] strict?[] edit=null proposal=false
+F3 200 ml mleka 3=>-2:200 | 2%=>-0:100 | serek wiejski 5% tłuszczu=>Serek wiejski 5%:100 | 2 plastry sera żółtego=>-1:100
+K4 [dwa banany dwa jajka i pół kostki twarogu] = banany:2.0szt | jajka:2.0szt | twarogu:0.5szt ?[] strict?[] edit=null proposal=false
+F4 2 banany=>Banan:240 | 2 jajka=>Jajko:110 | 0.5 twarogu=>Twaróg:125
+K5 [25 dkg wołowiny mielonej 10% tłuszczu, 3 ząbki czosnku, puszka pomidorów, garść szpinaku, sól i pieprz do smaku, piecz 25 minut w 180 stopniach] = wołowiny mielonej 10% tłuszczu:250.0g | czosnku:3.0szt | pomidorów:1.0szt | szpinaku:1.0szt | sól i pieprz do smaku:? ?[piecz 25 minut w 180 stopniach] strict?[sól i pieprz do smaku, piecz 25 minut w 180 stopniach] edit=null proposal=false
+F5 250 g wołowiny mielonej 10% tłuszczu=>Wołowina mielona 10%:250 | 3 czosnku=>Czosnek:150 | 1 pomidorów=>Pomidor:120 | 1 szpinaku=>Szpinak:100 | sól=>-0:100 | pieprz do smaku=>-0:100 | piecz 25 minut w 180 stopniach=>-0:100
+K6 [1 kromka chleba żytniego, pół awokado, szczypta soli] = chleba żytniego:1 kromka | awokado:0.5szt | soli:1 szczypta ?[] strict?[] edit=null proposal=false
+F6 1 kromka chleba żytniego=>Chleb żytni:35 | 0.5 awokado=>Awokado:90 | 1 szczypta soli=>-0:100
+K7 [banan dwa jajka] = banan dwa jajka:? ?[] strict?[banan dwa jajka] edit=null proposal=false
+F7 banan=>Banan:100 | 2 jajka=>Jajko:110
+K8 [2 banany] = banany:2.0szt ?[] strict?[] edit=null proposal=false
+F8 2 banany=>Banan:240
+K9 [dwieście pięćdziesiąt gramów kurczaka i dwie kromki chleba] = kurczaka:250.0g | chleba:2 kromki ?[] strict?[] edit=null proposal=false
+F9 250 g kurczaka=>Pierś z kurczaka:250 | 2 kromki chleba=>Chleb żytni:70
+K10 [3 plastry szynki i 200 ml mleka 2%] = szynki:3 plastry | mleka 2%:200 ml ?[] strict?[] edit=null proposal=false
+F10 3 plastry szynki=>-0:100 | 200 ml mleka 2%=>Mleko 2%:206
+K11 [2 batoniki] = batoniki:2.0szt ?[] strict?[] edit=null proposal=false
+F11 2 batoniki=>Batonik:100
+K12 [2,5 kg ziemniaków] = ziemniaków:2500.0g ?[] strict?[] edit=null proposal=false
+F12 2=>-0:100 | 5000 g ziemniaków=>-0:5000
+K13 [1,5 szklanki mleka] = mleka:1,5 szklanki ?[] strict?[] edit=null proposal=false
+F13 1=>-0:100 | 5 szklanki mleka=>-2:1250
+K14 [200 g kurczkaa i 100 g ryszu] = kurczkaa:200.0g | ryszu:100.0g ?[] strict?[] edit=null proposal=false
+F14 200 g kurczkaa=>Pierś z kurczaka:200 | 100 g ryszu=>-0:100
+K15 [dwiescie piecdziesiat gramow kurczaka i poltorej szklanki ryzu] = kurczaka:250.0g | ryzu:1.5 szklanki ?[] strict?[] edit=null proposal=false
+F15 250 g kurczaka=>Pierś z kurczaka:250 | 1.5 szklanki ryzu=>Ryż:375
+K16 [200 g ryżu, nie, jednak 150 g] = ryżu:150.0g ?[] strict?[] edit=null proposal=false
+F16 200 g ryżu=>Ryż:200 | nie=>-0:100
+K17 [zaproponuj szybki obiad z 200 g kurczaka i 100 g ryżu] = zaproponuj szybki obiad z 200 g kurczaka:? | ryżu:100.0g ?[] strict?[zaproponuj szybki obiad z 200 g kurczaka] edit=null proposal=true
+F17 zaproponuj szybki obiad z=>-0:100 | 200 g kurczaka=>Pierś z kurczaka:200 | 100 g ryżu=>Ryż:100
+K18 [wymyśl lekką kolację białkową bez laktozy do 15 minut] =  ?[wymyśl lekką kolację białkową bez laktozy do 15 minut] strict?[wymyśl lekką kolację białkową bez laktozy do 15 minut] edit=null proposal=true
+F18 wymyśl lekką kolację białkową bez laktozy do 15 minut=>-0:100
+K19 [100 g ryżu i 2 jajka, daj przepis] = ryżu:100.0g | jajka:2.0szt | daj przepis:? ?[] strict?[daj przepis] edit=null proposal=false
+F19 100 g ryżu=>Ryż:100 | 2 jajka=>Jajko:110 | daj przepis=>-0:100
+K20 [zamień ryż na makaron] = zamień ryż na makaron:? ?[] strict?[zamień ryż na makaron] edit=Replace(target=ryż, replacement=makaron, hasQuantity=false) proposal=false
+F20 zamień ryż na makaron=>-0:100
+K21 [usuń cebulę] = usuń cebulę:? ?[] strict?[usuń cebulę] edit=Remove(target=cebulę) proposal=false
+F21 usuń cebulę=>-0:100
+K22 [zwiększ porcje ×2] = zwiększ porcje ×2:? ?[] strict?[zwiększ porcje ×2] edit=null proposal=false
+F22 zwiększ porcje ×2=>-0:100
+K23 [1/2 łyżeczki proszku do pieczenia] = proszku do pieczenia:1/2 lyzeczki ?[] strict?[] edit=null proposal=false
+F23 1/2 lyzeczki proszku do pieczenia=>-0:100
+K24 [2 jajka i 250 ml mleka 3,2%] = jajka:2.0szt | mleka 3,2%:250 ml ?[] strict?[] edit=null proposal=false
+F24 2 jajka=>Jajko:110 | 250 ml mleka 3=>-2:250 | 2%=>-0:100
+K25 [półtorej godziny] =  ?[półtorej godziny] strict?[półtorej godziny] edit=null proposal=false
+F25 półtorej godziny=>-0:100
+K26 [1 puszka pomidorów] = pomidorów:1.0szt ?[] strict?[] edit=null proposal=false
+F26 1 pomidorów=>Pomidor:120
+K27 [3 ząbki czosnku] = czosnku:3.0szt ?[] strict?[] edit=null proposal=false
+F27 3 czosnku=>Czosnek:150
+K28 [2 szklanki ryżu] = ryżu:2 szklanki ?[] strict?[] edit=null proposal=false
+F28 2 szklanki ryżu=>Ryż:500
+K29 [2 kromki chleba i 2 plastry szynki] = chleba:2 kromki | szynki:2 plastry ?[] strict?[] edit=null proposal=false
+F29 2 kromki chleba=>Chleb żytni:70 | 2 plastry szynki=>-0:100
+K30 [200 g ryżu i pół banana] = ryżu i pół banana:200.0g ?[] strict?[] edit=null proposal=false
+F30 200 g ryżu=>Ryż:200 | 0.5 banana=>Banan:60
+K31 [zjadłem dwieście gramów ryżu i 2 jajka] = ryżu:200.0g | jajka:2.0szt ?[] strict?[] edit=null proposal=false
+F31 200 g ryżu=>Ryż:200 | 2 jajka=>Jajko:110
+K32 [półtorej szklanki mleka] = mleka:1.5 szklanki ?[] strict?[] edit=null proposal=false
+F32 1.5 szklanki mleka=>-2:375
+K33 [2.5 kg ziemniaków] = ziemniaków:2500.0g ?[] strict?[] edit=null proposal=false
+F33 2500 g ziemniaków=>-0:2500
+K34 [3 plasterki szynki i banan] = szynki i banan:3 plasterki ?[] strict?[] edit=null proposal=false
+F34 3 plasterki szynki=>Szynka:45 | banan=>Banan:100
+K35 [serek wiejski 5% tłuszczu 200 g] = serek wiejski 5% tłuszczu:200.0g ?[] strict?[] edit=null proposal=false
+F35 200 g serek wiejski 5% tłuszczu=>Serek wiejski 5%:200
+F36 null => 240 suspicious=false
+F36 2.0 => 240 suspicious=true
+F36 120.0 => 240 suspicious=false
+F36 2000.0 => 4000 suspicious=false
+F37 [Szynka, Mleko 2%, Banan]
+F38 [Mleko 2%][plastry szynki]
+K36 GuardedText(text=Mleko 3,2% tłuszczu i serek wiejski 5% tłuszczu, removedClauses=0)
+K36 GuardedText(text=Wołowina mielona 10% tłuszczu. (wartości odżywcze podaje szkic — liczy je aplikacja z bazy produktów)., removedClauses=1)
+I Jajka 2 szt. => Jajka nullg nullml 2.0 PIECE null null completeness=1
+I Mąka pszenna - 1,5 szkl. => Mąka pszenna nullg nullml null null null null completeness=0
+I 1/2 łyżeczki proszku do pieczenia => proszku do pieczenia nullg nullml null null 0.5 TSP completeness=1
+I 1.5 cups milk => milk nullg nullml null null 1.5 CUP completeness=1
+I 12 oz chicken => chicken 340.19399999999996g nullml null null null null completeness=1
+I 2 tbsp olive oil => olive oil nullg nullml null null 2.0 TBSP completeness=1
+I 1 lb beef => beef 453.592g nullml null null null null completeness=1
+I 3 ząbki czosnku => czosnku nullg nullml 3.0 CLOVE null null completeness=1
+I 2 plastry szynki => szynki nullg nullml 2.0 SLICE null null completeness=1
+I 1 kromka chleba => kromka chleba nullg nullml 1.0 SLICE null null completeness=1
+I 2 banany => banany nullg nullml 2.0 PIECE null null completeness=1
+I blog 434 => 433 heading=6 recipeEnd=true tail=true ingredients=4 steps=[Wymieszaj składniki i piecz przez 25 minut., Podaj deser z wcześniej przygotowanym sosem.]
+I blog 2834 => 2833 heading=2406 recipeEnd=true tail=true ingredients=4 steps=[Wymieszaj składniki i piecz przez 25 minut., Podaj deser z wcześniej przygotowanym sosem.]
+I blog 22934 => 22933 heading=22506 recipeEnd=true tail=true ingredients=4 steps=[Wymieszaj składniki i piecz przez 25 minut., Podaj deser z wcześniej przygotowanym sosem.]
+I blog 41432 => 3930 heading=3503 recipeEnd=true tail=true ingredients=4 steps=[Wymieszaj składniki i piecz przez 25 minut., Podaj deser z wcześniej przygotowanym sosem.]
+I blog 377 => 376 heading=6 recipeEnd=true tail=true ingredients=4 steps=[Wymieszaj składniki i piecz przez 25 minut., Podaj deser z wcześniej przygotowanym sosem., Możesz trzymać przykryte w lodówce do trzech dni.]
+I blog 2777 => 2776 heading=2406 recipeEnd=true tail=true ingredients=4 steps=[Wymieszaj składniki i piecz przez 25 minut., Podaj deser z wcześniej przygotowanym sosem., Możesz trzymać przykryte w lodówce do trzech dni.]
+I blog 22877 => 22876 heading=22506 recipeEnd=true tail=true ingredients=4 steps=[Wymieszaj składniki i piecz przez 25 minut., Podaj deser z wcześniej przygotowanym sosem., Możesz trzymać przykryte w lodówce do trzech dni.]
+I blog 41375 => 3873 heading=3503 recipeEnd=true tail=true ingredients=4 steps=[Wymieszaj składniki i piecz przez 25 minut., Podaj deser z wcześniej przygotowanym sosem., Możesz trzymać przykryte w lodówce do trzech dni.]
+I duplicate false
+I duplicate HTML length=30000 eggs=false recipeEnd=false
+I 350°F -> 175°C guard=0 source=0 convert=175°C
+I 9-inch pan -> forma 23 cm guard=0 source=0 convert=23 cm pan
+I 1.5 cups milk -> 360 ml mleka guard=0 source=0 convert=365 ml milk
+I 12 oz chicken -> 340 g kurczaka guard=0 source=0 convert=340 g chicken
+I 2 tbsp olive oil -> 30 ml oliwy guard=1 source=1 convert=2 tbsp olive oil
+I 1 lb beef -> 454 g wołowiny guard=0 source=0 convert=455 g beef
+I Bake 25 min at 350°F -> Piecz 26 min w 175°C guard=1 source=1 convert=Bake 25 min at 175°C
+I Bake 25 min at 350°F -> Piecz 25 min w 175°C i jeszcze 7 min guard=0 source=1 convert=Bake 25 min at 175°C
+I Bake 25 min at 350°F -> Piecz 25 min w 350°C guard=0 source=0 convert=Bake 25 min at 175°C
+I 350°F -> 180°C guard=0 source=0 convert=175°C
+I 12 oz chicken -> 355 g kurczaka guard=0 source=0 convert=340 g chicken
+I 12 oz chicken -> 370 g kurczaka guard=1 source=1 convert=340 g chicken
+I Bake 25 min at 350°F -> Piecz w 175°C guard=1 source=0 convert=Bake 25 min at 175°C
+I Bake for 25 min -> Piecz 25 godzin guard=0 source=0 convert=Bake for 25 min
+I macros Macros(kcal=600.0, proteinG=45.0, fatG=10.0, carbsG=82.0) 100g=Macros(kcal=150.0, proteinG=11.25, fatG=2.5, carbsG=20.5) portion=Macros(kcal=150.0, proteinG=11.25, fatG=2.5, carbsG=20.5) half=200.0g 300kcal 23p
+I fallback 300.0g true Macros(kcal=200.0, proteinG=15.0, fatG=3.333333333333333, carbsG=27.333333333333332)
+C zacznij -> Next step=1 list=false timers=[] speech=null
+C przeczytaj następny krok -> Next step=2 list=false timers=[] speech=Krok 2 z 18: Czynność 2
+C powtórz -> Repeat step=2 list=false timers=[] speech=Krok 2 z 18: Czynność 2
+C cofnij krok -> Previous step=1 list=false timers=[] speech=Krok 1 z 18: Czynność 1
+C krok dwunasty -> GoToStep(step=12) step=12 list=false timers=[] speech=Krok 12 z 18: Czynność 12
+C ustaw timer na 12 minut -> StartTimer(minutes=12.0) step=12 list=false timers=[(12, 720000)] speech=Minutnik: 12 min (Krok 12).
+C krok osiemnasty -> GoToStep(step=18) step=18 list=false timers=[(12, 720000)] speech=Krok 18 z 18: Czynność 18
+C wróć do składników -> ShowIngredients step=18 list=true timers=[(12, 720000)] speech=null
+C schowaj składniki -> BackToStep step=18 list=false timers=[(12, 720000)] speech=null
+C pokaż składniki -> ShowIngredients step=18 list=true timers=[(12, 720000)] speech=null
+C wróć do kroku -> BackToStep step=18 list=false timers=[(12, 720000)] speech=null
+C stoper na półtorej godziny -> StartTimer(minutes=90.0) step=18 list=false timers=[(12, 720000), (18, 5400000)] speech=Minutnik: 90 min (Krok 18).
+C minutnik na pół minuty -> StartTimer(minutes=0.5) step=18 list=false timers=[(12, 720000), (18, 5400000), (18, 30000)] speech=Minutnik: 1 min (Krok 18).
+C anuluj stoper -> CancelTimer step=18 list=false timers=[(12, 720000), (18, 5400000)] speech=Minutnik wyłączony.
+C dalej -> Next step=18 list=false timers=[(12, 720000), (18, 5400000)] speech=To już ostatni krok.
+C krok 19 -> GoToStep(step=19) step=18 list=false timers=[(12, 720000), (18, 5400000)] speech=Nie ma kroku 19 (jest 18).
+C minutnik na pół minuty -> StartTimer(minutes=0.5) step=18 list=false timers=[(12, 720000), (18, 5400000), (18, 30000)] speech=Minutnik: 1 min (Krok 18).
+C +30s [CookingTimer(id=4, label=Krok 18, stepNumber=18, startedAtMs=0, durationMs=30000)] / again []
+C +12m [CookingTimer(id=1, label=Krok 12, stepNumber=12, startedAtMs=0, durationMs=720000)] left=[4680000]
+C timer na dwanaście minut -> null
+C minutnik na dwadzieścia pięć minut -> StartTimer(minutes=5.0)
+C ustaw timer na 1 godzinę i 30 minut -> StartTimer(minutes=60.0)
+C timer na 30 sekund -> StartTimer(minutes=0.5)
+C ustaw timer 25 godzin -> StartTimer(minutes=25.0)
+C minutnik na 2 minuty 30 sekund -> StartTimer(minutes=2.0)
+C stoper na poltorej godziny -> StartTimer(minutes=60.0)
+C timer na 1,5 godziny -> StartTimer(minutes=90.0)
+C zakończ gotowanie -> Close
+C reset 1 [] scale CookingEvent(ok=true, speech=Przeliczono składniki na 8 porcji.) [IngredientRef(productId=1, name=Ryż, grams=400.0), IngredientRef(productId=2, name=Sól, grams=3.0)] original [IngredientRef(productId=1, name=Ryż, grams=200.0), IngredientRef(productId=2, name=Sól, grams=1.5)]
+C all steps [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
