@@ -30,19 +30,29 @@ object EnergyMath {
         NutritionGoal.CUT -> 0.8f
     }
 
+    /** Najniższy tłuszcz (g/kg), do którego wolno zejść, gdy białko i tłuszcz z g/kg nie mieszczą się w celu kcal. */
+    const val MIN_FAT_PER_KG = 0.5f
+
     /**
-     * Makro: białko i tłuszcz z g/kg, węglowodany = reszta kalorii.
-     * [minCarbBudgetKcal] chroni przed ujemnymi/absurdalnie niskimi węglami przy błędnych danych.
+     * Makro: białko i tłuszcz z g/kg, węglowodany = reszta kalorii, więc 4·B + 9·T + 4·W = [targetKcal] (w granicach zaokrągleń).
+     * Gdy białko i tłuszcz same przekraczają cel (bardzo niski budżet względem wagi), tłuszcz schodzi najwyżej do [MIN_FAT_PER_KG];
+     * nadwyżka zostaje dopiero wtedy, gdy nawet to nie wystarcza. [minCarbBudgetKcal] (domyślnie 0) to jawna podłoga węglowodanów —
+     * wartość większa od zera może podnieść sumę makro ponad cel.
      */
     fun macros(
         weightKg: Float,
         targetKcal: Int,
         goal: NutritionGoal,
-        minCarbBudgetKcal: Int = 800
+        minCarbBudgetKcal: Int = 0
     ): MacroTargets {
         val protein = (weightKg * proteinPerKg(goal)).roundToInt()
-        val fat = (weightKg * fatPerKg(goal)).roundToInt()
-        val carbKcal = (targetKcal - protein * 4 - fat * 9).coerceAtLeast(minCarbBudgetKcal)
-        return MacroTargets(protein, fat, carbKcal / 4)
+        var fat = (weightKg * fatPerKg(goal)).roundToInt()
+        if (protein * 4 + fat * 9 > targetKcal) {
+            val minFat = (weightKg * MIN_FAT_PER_KG).roundToInt()
+            val fitting = Math.floorDiv(targetKcal - protein * 4, 9)
+            fat = fitting.coerceIn(minOf(minFat, fat), fat)
+        }
+        val carbs = ((targetKcal - protein * 4 - fat * 9).coerceAtLeast(minCarbBudgetKcal) / 4.0).roundToInt()
+        return MacroTargets(protein, fat, carbs)
     }
 }

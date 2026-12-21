@@ -96,6 +96,8 @@ class CheckInService(
     /**
      * Generuje raport bieżącego tygodnia. Jeśli już istnieje: bez [force] albo po podjętej decyzji zwraca [GenerateOutcome.Existing];
      * z [force] i bez decyzji przelicza od nowa (np. po dopisaniu snu lub nowego pomiaru).
+     * Wyjątek: raport policzony dla innego celu żywieniowego niż obecny w profilu jest nieaktualny — wtedy powstaje świeży raport dla nowego celu,
+     * także gdy w starym podjęto już decyzje (jeden raport na tydzień: stary zostaje zastąpiony).
      */
     suspend fun generate(force: Boolean = false): GenerateOutcome = withContext(NonCancellable) {
         mutex.withLock {
@@ -105,8 +107,11 @@ class CheckInService(
                 val today = DayKeys.of(now)
                 val weekKey = WeekKeys.of(today)
                 val existing = source.getReport(weekKey)
-                if (existing != null && existing.anyDecided) return@withLock GenerateOutcome.Existing(existing, "W tym tygodniu podjęto już decyzje — nowy raport będzie w przyszłym tygodniu.")
-                if (existing != null && !force) return@withLock GenerateOutcome.Existing(existing, "Raport na ten tydzień już istnieje.")
+                val goalChanged = existing != null && existing.report.goal != profile.goal
+                if (!goalChanged) {
+                    if (existing != null && existing.anyDecided) return@withLock GenerateOutcome.Existing(existing, "W tym tygodniu podjęto już decyzje — nowy raport będzie w przyszłym tygodniu.")
+                    if (existing != null && !force) return@withLock GenerateOutcome.Existing(existing, "Raport na ten tydzień już istnieje.")
+                }
 
                 // aktualna decyzja o kaloriach (tryb wzoru / adaptacyjny) BEZ zapisu: sam raport nie może ustawiać blokady „raz na 7 dni”
                 val decision = calories.preview() ?: calories.decision.value
@@ -176,13 +181,20 @@ class CheckInService(
             val newDecision: ChangeDecision = if (!accept) {
                 ChangeDecision(DecisionStatus.REJECTED)
             } else {
+                // Raport liczony dla innego celu żywieniowego jest nieaktualny: jego korekty (np. naddatek dla masy) nie mogą zmienić planu po zmianie celu.
+                val profile = profileOrNull()
+                    ?: return@withLock DecideOutcome.Failed("Brak profilu — nie można wykonać zmiany z raportu.")
+                if (stored.report.goal != profile.goal) return@withLock DecideOutcome.Failed(
+                    "Cel żywieniowy zmienił się (${stored.report.goal.label} → ${profile.goal.label}), więc ten raport jest nieaktualny. " +
+                        "Nic nie zmieniono — wygeneruj nowy raport dla obecnego celu."
+                )
                 val note = try {
                     apply(change, stored.dayKey)
                 } catch (e: Exception) {
                     BioLog.e("Wykonanie zmiany z raportu nie powiodło się", e)
                     return@withLock DecideOutcome.Failed("Nie udało się wykonać zmiany: ${e.message ?: e::class.java.simpleName}")
                 } ?: return@withLock DecideOutcome.Failed(lastFailure ?: "Nie udało się wykonać zmiany.")
-                ChangeDecision(DecisionStatus.ACCEPTED, note)
+                ChangeDecision(DecisionStatus.ACCEPTED, note, decidedOnDayKey = DayKeys.of(clock()))
             }
             val updated = stored.decisions.toMutableList().also { it[index] = newDecision }
             try {
@@ -199,20 +211,23 @@ class CheckInService(
     @Volatile private var lastFailure: String? = null
 
     /**
-     * Czy Tygodniowa Korekta może teraz zmienić kalorie. Poza zwykłą zasadą „raz na 7 dni” ([CalorieTargetService.kcalChangeAllowed]) dopuszcza
-     * przypadek, w którym blokadę ustawił adaptacyjny silnik kalorii DZIŚ albo w dniu raportu [reportDayKey] (inaczej automatyczna zmiana w dniu
-     * check-inu blokowałaby każdą korektę z raportu). Wtedy warunkiem jest brak zaakceptowanej zmiany kcal z raportu w ostatnich 7 dniach.
-     * Blokada po zmianie z wcześniejszego dnia zostaje.
+     * Czy Tygodniowa Korekta może teraz zmienić kalorie.
+     * 1. Zaakceptowana zmiana kcal z raportu w ostatnich [CHECKIN_KCAL_INTERVAL_DAYS] dniach blokuje kolejną — w KAŻDYM trybie (wzór i adaptacyjny),
+     *    także bez zapisanego stanu silnika. Liczy się dzień akceptacji ([ChangeDecision.decidedOnDayKey]); decyzje sprzed tego pola — dzień raportu.
+     * 2. Poza tym zwykła zasada „raz na 7 dni” silnika ([CalorieTargetService.kcalChangeAllowed]) z wyjątkiem blokady ustawionej przez adaptacyjny
+     *    silnik DZIŚ albo w dniu raportu [reportDayKey] (inaczej automatyczna zmiana w dniu check-inu blokowałaby każdą korektę z raportu).
      */
     private suspend fun isKcalChangeAllowedForCheckIn(todayKey: String, reportDayKey: String = todayKey): Boolean {
-        if (calories.kcalChangeAllowed()) return true
-        val changedByEngine = calories.changedOn(todayKey) || (reportDayKey != todayKey && calories.changedOn(reportDayKey))
-        if (!changedByEngine) return false
         val recentAcceptedKcal = source.recentReports(12).any { r ->
-            DayKeys.daysBetween(r.dayKey, todayKey) in 0L until CHECKIN_KCAL_INTERVAL_DAYS &&
-                r.report.changes.withIndex().any { (i, ch) -> ch is Change.KcalOffset && r.decisions.getOrNull(i)?.status == DecisionStatus.ACCEPTED }
+            r.report.changes.withIndex().any { (i, ch) ->
+                val decision = r.decisions.getOrNull(i)
+                ch is Change.KcalOffset && decision?.status == DecisionStatus.ACCEPTED &&
+                    DayKeys.daysBetween(decision.decidedOnDayKey ?: r.dayKey, todayKey) in 0L until CHECKIN_KCAL_INTERVAL_DAYS
+            }
         }
-        return !recentAcceptedKcal
+        if (recentAcceptedKcal) return false
+        if (calories.kcalChangeAllowed()) return true
+        return calories.changedOn(todayKey) || (reportDayKey != todayKey && calories.changedOn(reportDayKey))
     }
 
     /** Próg dnia „białko na celu” jako ułamek celu g/kg z [DailyTargets] (masa 2,0 g/kg × 0,80 = 1,6 g/kg — dolna granica ISSN). */

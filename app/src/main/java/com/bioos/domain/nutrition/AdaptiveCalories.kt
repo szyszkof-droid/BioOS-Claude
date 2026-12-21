@@ -212,6 +212,15 @@ object AdaptiveCalories {
             lines += "Cel kcal ${state!!.targetKcal} kcal zmieniony ${if (sinceChange == 0L) "dziś" else "$sinceChange ${dni(sinceChange.toInt())} temu"} " +
                 "(z ${state.previousKcal} kcal, ${signed0((state.targetKcal - state.previousKcal).toDouble())} kcal). " +
                 "Zmieniam najwyżej raz na ${p.minChangeIntervalDays} dni — kolejna możliwa za $left ${dni(left)}. Dane sugerują obecnie $proposal kcal."
+            // Granice bezpieczeństwa obowiązują ZAWSZE, także w czasie blokady: po zmianie profilu (waga, wiek, płeć) zapisany cel może wypaść poza nie.
+            // Korekta do granicy zachowuje datę ostatniej zmiany, więc blokada „raz na 7 dni” dalej liczy się od niej.
+            val clamped = state.targetKcal.coerceIn(floor, p.ceilingKcal)
+            if (clamped != state.targetKcal) {
+                lines += if (clamped > state.targetKcal)
+                    "Zapisany cel ${state.targetKcal} kcal jest poniżej aktualnej dolnej granicy bezpieczeństwa ($floor kcal: granica dla płci albo BMR z profilu) — cel podniesiony do $clamped kcal."
+                else "Zapisany cel ${state.targetKcal} kcal przekracza górną granicę ${p.ceilingKcal} kcal — cel obniżony do $clamped kcal."
+                return CalorieDecision(CalorieMode.ADAPTIVE, clamped, maintenance, state.copy(targetKcal = clamped, previousKcal = state.targetKcal), lines)
+            }
             return CalorieDecision(CalorieMode.ADAPTIVE, state.targetKcal, maintenance, null, lines)
         }
 

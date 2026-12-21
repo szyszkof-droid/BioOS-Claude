@@ -198,6 +198,36 @@ class AdaptiveCaloriesTest {
         assertTrue(d.text(), "kolejna możliwa za 4 dni" in d.text())
     }
 
+    // ---------- B06: zablokowany cel respektuje aktualne granice profilu ----------
+
+    @Test fun `B06 - zablokowany cel ponizej aktualnej dolnej granicy jest podniesiony, data zmiany i blokada zostaja`() {
+        val params = AdaptiveParams(floorKcal = 2040) // np. po zmianie profilu dolna granica wzrosła
+        val locked = CalorieTargetState(1900, day(-1), Goal.MASS, 1800)
+        val d = decide(state = locked, params = params)
+        assertEquals(CalorieMode.ADAPTIVE, d.mode)
+        assertEquals(2040, d.targetKcal)
+        assertEquals(CalorieTargetState(2040, day(-1), Goal.MASS, 1900), d.newState) // changedOnDayKey bez zmian
+        assertTrue(d.text(), "poniżej aktualnej dolnej granicy bezpieczeństwa (2040 kcal" in d.text())
+        assertTrue(d.text(), "kolejna możliwa za 6 dni" in d.text())
+
+        // następna ocena na zapisanym stanie: nadal blokada (dzień od zmiany ten sam), cel w granicach — nic nie zapisujemy
+        val next = decide(state = d.newState, params = params)
+        assertEquals(2040, next.targetKcal)
+        assertNull(next.newState)
+    }
+
+    @Test fun `B06 - zablokowany cel powyzej gornej granicy jest obnizony, a cel w granicach zostaje bez zapisu`() {
+        val locked = CalorieTargetState(2953, day(-2), Goal.MASS, 2703)
+        val d = decide(state = locked, params = AdaptiveParams(ceilingKcal = 2900))
+        assertEquals(2900, d.targetKcal)
+        assertEquals(CalorieTargetState(2900, day(-2), Goal.MASS, 2953), d.newState)
+        assertTrue(d.text(), "przekracza górną granicę 2900 kcal" in d.text())
+
+        val inside = decide(state = locked) // domyślne granice: 2953 mieści się — zachowanie bez zmian
+        assertEquals(2953, inside.targetKcal)
+        assertNull(inside.newState)
+    }
+
     @Test fun `blokada konczy sie po 7 dniach - granica 6 i 7`() {
         val sixDays = decide(state = CalorieTargetState(2953, day(-6), Goal.MASS, 2703))
         assertNull(sixDays.newState)

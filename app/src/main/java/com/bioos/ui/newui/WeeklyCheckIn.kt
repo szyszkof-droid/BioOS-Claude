@@ -32,6 +32,8 @@ internal fun LazyListScope.weeklyCheckInItems(
     val today = DayKeys.of(System.currentTimeMillis())
     val date = stored?.dayKey ?: today
     val report = stored?.report
+    /** Raport policzony dla innego celu żywieniowego niż obecny w profilu: jego korekt nie można przyjąć (blokuje to też [com.bioos.data.checkin.CheckInService.decide]). */
+    val outdated = report != null && report.goal != goal
     item(key = "weekly_header") {
         Column {
             Text("Check-in tygodniowy", style = MaterialTheme.typography.headlineSmall)
@@ -68,12 +70,23 @@ internal fun LazyListScope.weeklyCheckInItems(
             }
         }
     }
+    if (outdated && report != null) {
+        item(key = "weekly_outdated") {
+            BioCard(tone = BioTone.WARN) {
+                BioSectionLabel("! Raport nieaktualny", tone = BioTone.WARN)
+                Text("Raport policzono dla celu „${report.goal.label}”, a obecny cel to „${goal.label}”. Korekt z tego raportu nie można przyjąć — " +
+                    "kalorie i plan zostają bez zmian.", Modifier.padding(vertical = 6.dp), style = MaterialTheme.typography.bodyMedium)
+                BioButton(if (busy) "Generowanie…" else "Wygeneruj raport dla obecnego celu", onGenerate,
+                    Modifier.fillMaxWidth().padding(top = 8.dp).testTag("weekly_regenerate_goal"), enabled = !busy)
+            }
+        }
+    }
     if (stored != null && report != null) {
         item { Text("Proponowane korekty", style = MaterialTheme.typography.titleMedium) }
         if (report.changes.isEmpty()) item { Text("Brak proponowanych korekt.", color = BioTokens.TextSecondary) }
         report.changes.forEachIndexed { index, change ->
             item(key = "weekly_change_$index") {
-                ChangeCard(change, index, stored.decisions.getOrNull(index), busy, onDecide)
+                ChangeCard(change, index, stored.decisions.getOrNull(index), busy, onDecide, canAccept = !outdated)
             }
         }
         weeklyNotes("Odłożone korekty", report.deferred.map { "${it.text} — ${it.reason}" })
@@ -81,7 +94,7 @@ internal fun LazyListScope.weeklyCheckInItems(
         weeklyNotes("Co zostaje i dlaczego", report.unchanged)
         weeklyNotes("Dane użyte w raporcie", report.trends)
         if (stored.sleepHours != null) item { Text("Średni sen w raporcie: ${fmt(stored.sleepHours)} h", color = BioTokens.TextSecondary) }
-        if (!stored.anyDecided) item {
+        if (!stored.anyDecided && !outdated) item {
             BioButton("Przelicz raport ponownie", onGenerate, Modifier.fillMaxWidth(), kind = BioButtonKind.OUTLINED, enabled = !busy)
         }
     }
@@ -144,7 +157,7 @@ private fun LazyListScope.weeklyNotes(title: String, lines: List<String>) {
 }
 
 @Composable
-private fun ChangeCard(change: Change, index: Int, decision: ChangeDecision?, busy: Boolean, onDecide: (Int, Boolean) -> Unit) {
+private fun ChangeCard(change: Change, index: Int, decision: ChangeDecision?, busy: Boolean, onDecide: (Int, Boolean) -> Unit, canAccept: Boolean = true) {
     val pending = decision?.status == DecisionStatus.PENDING
     BioCard(tone = if (pending) BioTone.WARN else BioTone.NEUTRAL) {
         val label = when (change) {
@@ -172,7 +185,7 @@ private fun ChangeCard(change: Change, index: Int, decision: ChangeDecision?, bu
             BioButton("Odrzuć", { onDecide(index, false) }, Modifier.weight(1f).testTag("weekly_reject_$index"),
                 kind = BioButtonKind.OUTLINED, enabled = !busy, height = 56.dp)
             BioButton("Przyjmij", { onDecide(index, true) }, Modifier.weight(1f).testTag("weekly_accept_$index"),
-                enabled = !busy, height = 56.dp)
+                enabled = !busy && canAccept, height = 56.dp)
         }
     }
 }

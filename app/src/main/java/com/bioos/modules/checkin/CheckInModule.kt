@@ -180,15 +180,18 @@ class CheckInModule : BioModule {
                                     style = MaterialTheme.typography.bodySmall, color = Color.Gray
                                 )
                                 val existing = current
+                                // raport dla innego celu żywieniowego niż obecny jest nieaktualny — można go zastąpić także po decyzjach
+                                val goalChanged = existing != null && existing.report.goal != profile.goal
                                 val label = when {
                                     busy -> "Liczę…"
                                     existing == null -> "Wygeneruj raport tygodnia"
-                                    existing.anyDecided -> "Raport tygodnia (decyzje podjęte)"
                                     confirmRecalc -> "Tak, przelicz od nowa"
+                                    goalChanged -> "Raport nieaktualny (zmiana celu) — wygeneruj nowy"
+                                    existing.anyDecided -> "Raport tygodnia (decyzje podjęte)"
                                     else -> "Przelicz raport ponownie"
                                 }
                                 Button(
-                                    enabled = !busy && !(existing?.anyDecided ?: false),
+                                    enabled = !busy && (goalChanged || !(existing?.anyDecided ?: false)),
                                     onClick = {
                                         if (existing != null && !confirmRecalc) { confirmRecalc = true; return@Button }
                                         generate(existing)

@@ -36,8 +36,35 @@ class EnergyMathTest {
 
     @Test
     fun macros_carbFloorAppliesWhenKcalTooLow() {
-        // graniczny: kalorie nie pokrywają białka+tłuszczu → węgle z podłogi 800 kcal = 200 g
-        val m = EnergyMath.macros(100f, 1000, NutritionGoal.GAIN)
+        // jawna podłoga węglowodanów (parametr): kalorie nie pokrywają białka i tłuszczu → węgle z podłogi 800 kcal = 200 g
+        val m = EnergyMath.macros(100f, 1000, NutritionGoal.GAIN, minCarbBudgetKcal = 800)
         assertEquals(200, m.carbsG)
+    }
+
+    private fun kcalOf(m: MacroTargets) = m.proteinG * 4 + m.fatG * 9 + m.carbsG * 4
+
+    @Test
+    fun macros_B05_cut50kg1400kcal_sumMatchesTarget() {
+        // wcześniej domyślna podłoga 800 kcal dawała 110 B + 40 T + 200 W = 1600 kcal przy celu 1400
+        val m = EnergyMath.macros(50f, 1400, NutritionGoal.CUT)
+        assertEquals(MacroTargets(110, 40, 150), m)
+        assertEquals(1400, kcalOf(m))
+    }
+
+    @Test
+    fun macros_B05_defaultHasNoCarbFloor_fatLoweredToFitTarget() {
+        // białko 200 g (800 kcal) + tłuszcz 100 g (900 kcal) > 1500 → tłuszcz obniżony do 77 g (≥ 0,5 g/kg), węgle z reszty
+        val m = EnergyMath.macros(100f, 1500, NutritionGoal.GAIN)
+        assertEquals(200, m.proteinG)
+        assertEquals(77, m.fatG)
+        assertTrue("suma ${kcalOf(m)}", kotlin.math.abs(kcalOf(m) - 1500) <= 10)
+    }
+
+    @Test
+    fun macros_B05_extremeBudget_fatStopsAtHalfGramPerKg() {
+        // skrajnie niski budżet: nawet 0,5 g/kg tłuszczu się nie mieści — tłuszcz nie schodzi niżej, węgle 0 (nadwyżka zostaje)
+        val m = EnergyMath.macros(100f, 1000, NutritionGoal.GAIN)
+        assertEquals(50, m.fatG)
+        assertEquals(0, m.carbsG)
     }
 }
