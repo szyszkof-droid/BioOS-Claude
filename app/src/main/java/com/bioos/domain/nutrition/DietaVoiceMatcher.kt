@@ -215,7 +215,7 @@ object DietaVoiceMatcher {
 
     fun parseVoiceItems(spoken: String): List<EditableMenuIngredient> {
         // poprawka bez przecinków („200 g ryżu nie jednak 150 g”, „… jednak 150 g”) → „…, a nie jednak 150 g”: ta sama reguła co w Kuchni
-        val cleaned = IngredientDictation.canonicalCorrections(normalizeMixedHalf(spoken.trim()).replaceFirst(leadingVoiceVerb, "").trim())
+        val cleaned = normalizeMixedHalf(IngredientDictation.canonicalCorrections(spoken.trim().replaceFirst(leadingVoiceVerb, "").trim()))
             .replace(correctionWithComma, ", nie jednak").trim().trimStart(',').trim()
         if (cleaned.isEmpty()) return emptyList()
 

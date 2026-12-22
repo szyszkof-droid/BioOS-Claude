@@ -178,7 +178,23 @@ object IngredientDictation {
         .replace(Regex("""(?i)\bdeko\s?morr?eno\b"""), "DecoMorreno")
 
     /** Ujednolica poprawkę ilości z mowy ([spokenCorrection]) — wspólne dla Kuchni ([parse]) i dyktowania w Diecie. */
-    fun canonicalCorrections(text: String): String = text.trimEnd().trimEnd('.', '!').replace(spokenCorrection, ", a nie jednak ")
+    private val correctedHalf = Regex("""(?i)(?<![\p{L}\d])(jednak|poprawka|korekta)[:,]?\s+(\d+|$WORD_NUMBER)\s+i\s+(?:pół|pol)$B""")
+    private val listMarker = Regex("""(?m)^[ \t]*[-•–]\s+""")
+    private val optionalExample = Regex("""(?i)\s*\(np\.\s*[^()]*\)""")
+
+    fun canonicalCorrections(text: String): String {
+        val clean = text.trimEnd().trimEnd('.', '!').replace(listMarker, "").replace(optionalExample, "")
+            .replace("¾", "0.75").replace("¼", "0.25").replace("½", "0.5")
+        val clarified = correctedHalf.replace(clean) { m ->
+            val after = clean.substring(m.range.last + 1).trimStart()
+            val (correctionWord, number) = m.destructured
+            val next = after.takeWhile(Char::isLetter)
+            if (next.isNotEmpty() && !unitWord.matches(next) && next !in CONNECTORS) {
+                "$correctionWord $number; pół"
+            } else "$correctionWord " + PolishNumberWords.normalize(PolishText.fold("$number i pół"))
+        }
+        return clarified.replace(spokenCorrection, ", a nie jednak ")
+    }
 
     fun isAmountCorrection(text: String) = correction.matches(text.trim())
 
@@ -192,10 +208,16 @@ object IngredientDictation {
 
     /** Najpierw przywracamy jednostkę, dopiero potem przeliczamy, np. 0,25 × 1000. */
     fun correct(previousUnit: String?, fix: DictatedAmount): DictatedAmount {
-        if (fix.spokenUnit != null) return fix
+        fun plausible(amount: DictatedAmount): Boolean {
+            val q = amount.quantity
+            val ml = q.measure?.removeSuffix(" ml")?.toDoubleOrNull()
+            return (q.grams ?: 0.0) <= 5000 && (ml ?: 0.0) <= 5000 && (q.pieces ?: 0.0) <= 100
+        }
+        if (fix.spokenUnit != null) return if (plausible(fix)) fix
+            else DictatedAmount(corrected = true, missingUnitFor = fix.quantity.grams?.let(::fmt) ?: fix.quantity.measure ?: fix.quantity.pieces?.let(::fmt).orEmpty())
         val value = fix.quantity.pieces?.let(::fmt) ?: fix.missingUnitFor.orEmpty()
         if (!previousUnit.isNullOrBlank() && unitWord.matches(previousUnit)) {
-            amount("$value $previousUnit", correction = true)?.let { return it }
+            amount("$value $previousUnit", correction = true)?.takeIf(::plausible)?.let { return it }
         }
         return DictatedAmount(corrected = true, missingUnitFor = value)
     }

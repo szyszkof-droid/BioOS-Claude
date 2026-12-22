@@ -36,13 +36,23 @@ object SpeechEdits {
 
     private const val SCALE_TARGET = """(?:porcj\p{L}*|ilo[śs][ćc]\p{L}*|sk[łl]adnik\p{L}*|przepis\p{L}*|szkic\p{L}*|wszystko)"""
     private val SCALE_FACTOR = Regex("""^(?:prosz[ęe]\s+)?(?:zwiększ|zwieksz|pomnóż|pomnoz|przemnóż|przemnoz|przelicz|zmniejsz)\s+$SCALE_TARGET\s*(?:razy|x|×|\*)\s*(\d+(?:[.,]\d+)?)$""", RegexOption.IGNORE_CASE)
+    private val SCALE_ADVERB = Regex("""^(?:prosz[ęe]\s+)?(?:zwiększ|zwieksz|zmniejsz|pomnóż|pomnoz)\s+$SCALE_TARGET\s+(dwukrotnie|trzykrotnie|czterokrotnie)$""", RegexOption.IGNORE_CASE)
     private val SCALE_WORD = Regex("""^(?:prosz[ęe]\s+)?(podwój|podwoj|potrój|potroj)(?:\s+$SCALE_TARGET)?$""", RegexOption.IGNORE_CASE)
     private val SCALE_HALF = Regex("""^(?:prosz[ęe]\s+)?(?:zmniejsz|podziel)\s+$SCALE_TARGET\s+(?:o\s+połowę|o\s+polowe|na\s+pół|na\s+pol|przez\s+(?:2|dwa))$""", RegexOption.IGNORE_CASE)
     private val SCALE_TO = Regex("""^(?:prosz[ęe]\s+)?(?:przelicz|zmień|zmien|ustaw|zrób|zrob)\s+(?:(?:przepis|sk[łl]adniki|szkic|porcje)\s+)?(?:na|do)\s+(\d{1,2})\s+porcj\p{L}*$""", RegexOption.IGNORE_CASE)
 
     /** Polecenie skalowania porcji (rozpoznane W KODZIE, przed dodawaniem produktów). */
     private fun scale(t: String): SpeechEdit.ScalePortions? {
-        SCALE_FACTOR.matchEntire(t)?.let { m -> m.groupValues[1].replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 }?.let { return SpeechEdit.ScalePortions(it, null) } }
+        fun scaled(factor: Double): SpeechEdit.ScalePortions {
+            val divide = t.split(' ').any { it.equals("zmniejsz", ignoreCase = true) }
+            return SpeechEdit.ScalePortions(if (divide) 1.0 / factor else factor, null)
+        }
+        SCALE_FACTOR.matchEntire(t)?.let { m ->
+            m.groupValues[1].replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }?.let { return scaled(it) }
+        }
+        SCALE_ADVERB.matchEntire(t)?.let { m ->
+            return scaled(when (m.groupValues[1].lowercase()) { "dwukrotnie" -> 2.0; "trzykrotnie" -> 3.0; else -> 4.0 })
+        }
         SCALE_WORD.matchEntire(t)?.let { m -> return SpeechEdit.ScalePortions(if (m.groupValues[1].lowercase().startsWith("podw")) 2.0 else 3.0, null) }
         if (SCALE_HALF.matches(t)) return SpeechEdit.ScalePortions(0.5, null)
         SCALE_TO.matchEntire(t)?.let { m -> m.groupValues[1].toIntOrNull()?.takeIf { it > 0 }?.let { return SpeechEdit.ScalePortions(null, it) } }
