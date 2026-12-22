@@ -20,6 +20,7 @@ import com.bioos.domain.products.PolishText
 import com.bioos.domain.products.ProductData
 import com.bioos.domain.products.ProductSearch
 import com.bioos.domain.products.ProductSource
+import com.bioos.domain.products.Qualifiers
 
 /**
  * Lokalne, wyłącznie offline dopasowanie składników podyktowanych głosem w module Dieta oraz w wyszukiwarce produktów:
@@ -358,11 +359,9 @@ object DietaVoiceMatcher {
         if (product.id == 0L && product.source == ProductSource.OFF) "polska baza OFF"
         else ProductSource.label(product.source)
 
-    /** Sprawdza, czy produkt dopasowuje WSZYSTKIE słowa kluczowe zapytania (bez tolerowania brakujących słów). */
-    internal fun isStrongLocalMatch(query: String, product: ProductData): Boolean {
-        if (product.source == ProductSource.AI_ESTIMATE) return false
-        return ProductSearch.search(query, listOf(product), limit = 1, strict = true).isNotEmpty()
-    }
+    /** Wynik wyszukiwania z literówką może być podpowiedzią, ale nie dowodem tożsamości. */
+    internal fun isStrongLocalMatch(query: String, product: ProductData): Boolean =
+        product.source != ProductSource.AI_ESTIMATE && ProductSearch.identifies(query, product)
 
     private suspend fun matchOne(
         rawQuery: String,
@@ -374,152 +373,90 @@ object DietaVoiceMatcher {
         if (query.isEmpty()) return MatchOutcome.None
         if (ExclusionFilter.matchName(query, exclusions) != null) return MatchOutcome.None
 
-        val localAllowed = localProducts.filter {
-            it.source != ProductSource.AI_ESTIMATE && ExclusionFilter.matchProduct(it, exclusions) == null
-        }
-        val roomAmbiguous = mutableListOf<ProductData>()
-        val sharedOptions = mutableListOf<ProductData>()
-        val communityAmbiguous = mutableListOf<ProductData>()
-        val referenceAmbiguous = mutableListOf<ProductData>()
-        val fallbackCandidates = mutableListOf<ProductData>()
+        fun allowed(p: ProductData) = p.source != ProductSource.AI_ESTIMATE && !p.portionBased &&
+            ExclusionFilter.matchProduct(p, exclusions) == null
+        val local = localProducts.filter(::allowed)
+        val suggestions = mutableListOf<ProductData>()
         var communityCache: List<ProductData>? = null
-
-        suspend fun loadCommunity(): List<ProductData> {
+        suspend fun community(): List<ProductData> {
             communityCache?.let { return it }
-            val loaded = runCatching { catalog.searchCommunity(query) }
-                .getOrDefault(emptyList())
-                .filter { it.source != ProductSource.AI_ESTIMATE && ExclusionFilter.matchProduct(it, exclusions) == null }
-            communityCache = loaded
-            return loaded
+            val result = runCatching { catalog.searchCommunity(query) }.getOrDefault(emptyList()).filter(::allowed)
+            communityCache = result
+            return result
         }
 
-        suspend fun pickBrandedCommunityOverride(explainedBy: List<ProductData>): MatchOutcome? {
+        // Jedna ścieżka dla OFF, marki i bazy referencyjnej. Pick.None nie jest zgodą na wybór
+        // nawet wtedy, gdy lista wejściowa zawierała dokładnie jeden wynik.
+        suspend fun pick(products: List<ProductData>): MatchOutcome? {
+            val strong = products.filter { isStrongLocalMatch(query, it) }
+            if (strong.isEmpty()) return null
+            val ordered = runCatching { catalog.orderByUsage(strong, query) }.getOrDefault(strong)
+            return when (val choice = AutoPick.best(query, ordered)) {
+                is Pick.One -> MatchOutcome.Matched(choice.product)
+                is Pick.Ambiguous -> MatchOutcome.Candidates(dedupe(choice.candidates))
+                Pick.None -> null
+            }
+        }
+
+        suspend fun brandedOverride(explainedBy: List<ProductData>): MatchOutcome? {
             if (explainedBy.isEmpty() || explainedBy.any { !it.brand.isNullOrBlank() }) return null
-            val community = loadCommunity()
-            val branded = community.filter { cand ->
-                isStrongLocalMatch(query, cand) && BrandMatch.matchesBeyond(query, cand, explainedBy)
-            }
-            if (branded.isEmpty()) return null
-            val ordered = runCatching { catalog.orderByUsage(branded, query) }.getOrDefault(branded)
-            return when (val pick = AutoPick.best(query, ordered)) {
-                is Pick.One -> MatchOutcome.Matched(pick.product)
-                is Pick.Ambiguous -> MatchOutcome.Candidates(dedupe(pick.candidates))
-                Pick.None -> if (ordered.size == 1) MatchOutcome.Matched(ordered.first()) else MatchOutcome.Candidates(dedupe(ordered))
-            }
+            return pick(community().filter { BrandMatch.matchesBeyond(query, it, explainedBy) })
         }
 
-        // 1. Lokalna baza użytkownika (Room: własne, etykiety, zapisane OFF, lokalne USDA)
-        when (val res = ProductResolver.resolve(query, localAllowed, exclusions)) {
-            is Resolution.Excluded -> return MatchOutcome.None
-            is Resolution.Resolved -> {
-                val p = res.product
-                if (isStrongLocalMatch(query, p)) {
-                    pickBrandedCommunityOverride(listOf(p))?.let { return it }
-                    return MatchOutcome.Matched(p)
-                } else {
-                    fallbackCandidates += p
-                }
-            }
-            is Resolution.Ambiguous -> {
-                val strong = res.candidates.filter { isStrongLocalMatch(query, it) }
-                when {
-                    strong.size == 1 -> {
-                        pickBrandedCommunityOverride(listOf(strong.first()))?.let { return it }
-                        return MatchOutcome.Matched(strong.first())
-                    }
-                    strong.size > 1 -> roomAmbiguous += strong
-                    else -> fallbackCandidates += res.candidates
-                }
-            }
-            Resolution.Unknown -> Unit
+        // Bufor typowych OFF nie jest preferencją użytkownika. Przy braku procentu
+        // nie przesądzamy wariantu na podstawie pojedynczego zapisanego stężenia.
+        val requestedFat = Qualifiers.parse(query).fatPercents
+        val automatic = local.filter {
+            it.source != ProductSource.OFF_TYPICAL &&
+                (requestedFat.isNotEmpty() || Qualifiers.parse(it.name).fatPercents.isEmpty())
+        }
+        val room = ProductResolver.resolve(query, automatic, exclusions)
+        if (room is Resolution.Excluded) return MatchOutcome.None
+        if (room is Resolution.Resolved) {
+            brandedOverride(listOf(room.product))?.let { return it }
+            return MatchOutcome.Matched(room.product)
         }
 
-        // 2. Wspólny lokalny rozstrzygacz (słownik `ingredient_dict.tsv` + rozpoznawacz + „Moje domyślne”)
-        // Sprawdzany PRZED szumem z OFF PL dla niebrandowanych produktów świeżych („banan”, „jajka”, „mleka”);
-        // jeśli zapytanie podaje dodatkową markę (np. „serek wiejski piątnica”), `pickBrandedCommunityOverride` oddaje pierwszeństwo OFF PL.
-        when (val shared = runCatching { catalog.resolveShared(query) }.getOrDefault(SharedResolution.Unknown)) {
+        val shared = runCatching { catalog.resolveShared(query) }.getOrDefault(SharedResolution.Unknown)
+        when (shared) {
             is SharedResolution.Excluded -> return MatchOutcome.None
             is SharedResolution.Sure -> {
                 val p = shared.product
-                val acceptedNote = shared.note == null || shared.note == "twoje domyślne"
-                if (!shared.isDefault && acceptedNote && p.source != ProductSource.AI_ESTIMATE &&
-                    ExclusionFilter.matchProduct(p, exclusions) == null
-                ) {
-                    pickBrandedCommunityOverride(listOf(p))?.let { return it }
-                    return MatchOutcome.Matched(p)
-                } else if (p.source != ProductSource.AI_ESTIMATE && ExclusionFilter.matchProduct(p, exclusions) == null) {
-                    fallbackCandidates += p
+                if (allowed(p)) {
+                    val accepted = !shared.isDefault && (shared.note == null || shared.note == "twoje domyślne")
+                    if (accepted && isStrongLocalMatch(query, p)) {
+                        brandedOverride(listOf(p))?.let { return it }
+                        return MatchOutcome.Matched(p)
+                    }
+                    suggestions += p
                 }
             }
             is SharedResolution.Choose -> {
-                val allowed = shared.options.filter {
-                    it.source != ProductSource.AI_ESTIMATE && ExclusionFilter.matchProduct(it, exclusions) == null
+                val options = shared.options.filter(::allowed)
+                brandedOverride(options)?.let { return it }
+                if (room !is Resolution.Ambiguous && options.any { isStrongLocalMatch(query, it) }) {
+                    return MatchOutcome.Candidates(dedupe(options))
                 }
-                if (allowed.isNotEmpty()) {
-                    pickBrandedCommunityOverride(allowed)?.let { return it }
-                    sharedOptions += allowed
-                }
+                suggestions += options
             }
             SharedResolution.Unknown -> Unit
         }
+        if (room is Resolution.Ambiguous) return MatchOutcome.Candidates(dedupe(room.candidates))
 
-        // Jeśli Room ma konkretne rozbieżne produkty użytkownika (np. „Grzyby suszone Mun” vs „Shiitake”), nie nadpisujemy ich szumem z OFF
-        if (roomAmbiguous.isNotEmpty()) return MatchOutcome.Candidates(dedupe(roomAmbiguous))
-        // Jeśli słownik wskazał czyste warianty produktu (np. „mleka” → 3,2% / 2% / 0,5%), zwracamy je jako kandydatów bez mieszania z OFF
-        if (sharedOptions.isNotEmpty()) return MatchOutcome.Candidates(dedupe(sharedOptions))
-
-        // 3. Lokalna baza referencyjna (USDA / Matvaretabellen / CIQUAL) — dla niebrandowanych produktów świeżych spoza słownika;
-        // jeśli zapytanie podaje markę (np. „serek wiejski piątnica”), `pickBrandedCommunityOverride` oddaje pierwszeństwo OFF PL.
         val reference = runCatching { catalog.searchReference(query, limit = 8) }
-            .getOrDefault(emptyList())
-            .filter { it.source != ProductSource.AI_ESTIMATE && ExclusionFilter.matchProduct(it, exclusions) == null }
-        val strongReference = reference.filter { isStrongLocalMatch(query, it) }
-        if (strongReference.isNotEmpty()) {
-            val ordered = runCatching { catalog.orderByUsage(strongReference, query) }.getOrDefault(strongReference)
-            when (val pick = AutoPick.best(query, ordered)) {
-                is Pick.One -> {
-                    pickBrandedCommunityOverride(listOf(pick.product))?.let { return it }
-                    return MatchOutcome.Matched(pick.product)
-                }
-                is Pick.Ambiguous -> {
-                    pickBrandedCommunityOverride(pick.candidates)?.let { return it }
-                    referenceAmbiguous += pick.candidates
-                }
-                Pick.None -> {
-                    if (ordered.size == 1) {
-                        pickBrandedCommunityOverride(ordered)?.let { return it }
-                        return MatchOutcome.Matched(ordered.first())
-                    }
-                    pickBrandedCommunityOverride(ordered)?.let { return it }
-                    referenceAmbiguous += ordered
-                }
-            }
+            .getOrDefault(emptyList()).filter(::allowed)
+        when (val ref = pick(reference)) {
+            is MatchOutcome.Matched -> return brandedOverride(listOf(ref.product)) ?: ref
+            is MatchOutcome.Candidates -> return brandedOverride(ref.options) ?: ref
+            else -> Unit
         }
-        if (referenceAmbiguous.isNotEmpty()) return MatchOutcome.Candidates(dedupe(referenceAmbiguous))
+        val off = community()
+        pick(off)?.let { return it }
 
-        // 4. Lokalna polska baza społeczności OFF (SQLite offline) — dla produktów markowych i polskich produktów paczkowanych
-        val community = loadCommunity()
-        val strongCommunity = community.filter { isStrongLocalMatch(query, it) }
-        if (strongCommunity.isNotEmpty()) {
-            val ordered = runCatching { catalog.orderByUsage(strongCommunity, query) }.getOrDefault(strongCommunity)
-            when (val pick = AutoPick.best(query, ordered)) {
-                is Pick.One -> return MatchOutcome.Matched(pick.product)
-                is Pick.Ambiguous -> communityAmbiguous += pick.candidates
-                Pick.None -> {
-                    if (ordered.size == 1) return MatchOutcome.Matched(ordered.first())
-                    communityAmbiguous += ordered
-                }
-            }
-        }
-
-        // 5. Najlepsza lista kandydatów do wyboru 1 stuknięciem (bez zgadywania)
-        val bestCandidates = when {
-            referenceAmbiguous.isNotEmpty() -> referenceAmbiguous
-            communityAmbiguous.isNotEmpty() -> communityAmbiguous
-            else -> fallbackCandidates
-        }
-        val unique = dedupe(bestCandidates)
-        return if (unique.isNotEmpty()) MatchOutcome.Candidates(unique) else MatchOutcome.None
+        // Słabsze dopasowania dopiero po sprawdzeniu wszystkich źródeł, wyłącznie do wyboru.
+        val near = ProductSearch.search(query, local + reference + off, limit = MAX_CANDIDATES)
+        val unique = dedupe(suggestions + near.map { it.product })
+        return if (unique.isEmpty()) MatchOutcome.None else MatchOutcome.Candidates(unique)
     }
 
     private fun dedupe(products: List<ProductData>): List<ProductData> {

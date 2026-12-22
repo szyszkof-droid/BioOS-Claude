@@ -29,11 +29,47 @@ object ProductSearch {
         return if (d <= allowed) 0.8 - 0.1 * d else 0.0
     }
 
+    private fun keywords(all: List<String>) = all.filter { it !in STOP_WORDS }.let { tokens ->
+        tokens.filter { it !in SOFT_WORDS }.ifEmpty { tokens }
+    }
+
+    // Przy wyborze nie skracamy słowa o „ka” ani nie sklejamy powtórzonych liter jak przy wyszukiwaniu.
+    // Uznajemy zgodność form fleksyjnych, np. „serka”/„serek”, „ryżu”/„ryż”, „wiejskiego”/„wiejski”.
+    private val inflections = listOf("iego", "ego", "emu", "ami", "ach", "owi", "iej", "ich", "ych", "ymi", "imi", "ow", "ej", "em", "om", "ym", "im")
+
+    private fun forms(word: String): Set<String> = buildSet {
+        add(word)
+        if (word.length > 3 && word.last() in "aeiouy") add(word.dropLast(1))
+        if (word.length > 4 && word.endsWith("ek")) add(word.dropLast(2) + "k")
+        for (suffix in inflections) {
+            if (word.endsWith(suffix) && word.length - suffix.length >= 3) add(word.dropLast(suffix.length))
+        }
+    }
+
+    /**
+     * Dowód tożsamości niezależny od rankingu. Całe zapytanie musi pasować do jednej nazwy,
+     * etykiety lub aliasu i ewentualnie marki. Sama marka, prefiks i odległość edycyjna nie wystarczą.
+     */
+    fun identifies(query: String, product: ProductData): Boolean {
+        if (CompositeGuard.isComposite(query, product) || !Qualifiers.satisfies(Qualifiers.parse(query), product)) return false
+        val all = PolishText.tokens(query)
+        val required = keywords(all).map(::forms)
+        if (required.isEmpty()) return false
+        val brand = PolishText.tokens(product.brand.orEmpty()).flatMapTo(hashSetOf(), ::forms)
+        val cutW = all.none { it == "w" || it == "we" }
+        val cutDo = "do" !in all
+        return (listOfNotNull(product.name, product.polishLabel) + product.aliases).any { label ->
+            val name = headNoun(PolishText.tokens(label), cutW, cutDo).flatMapTo(hashSetOf(), ::forms)
+            required.any { it.any(name::contains) } &&
+                required.all { it.any(name::contains) || it.any(brand::contains) }
+        }
+    }
+
     /** Wyniki od najlepszego; pusty tekst zwraca pustą listę. Przy ≥ 3 słowach wolno jednego nie trafić. */
     fun search(query: String, products: List<ProductData>, limit: Int = 30, strict: Boolean = false): List<ProductHit> {
         // spójniki i przyimki („do”, „z”, „na”…) nie wybierają produktu: „proszek do pieczenia” nie może pasować do „mieszanka nasion do pieczywa” przez samo „do”
         val all = PolishText.tokens(query)
-        val qTokens = all.filter { it !in STOP_WORDS }.let { t -> t.filter { PolishText.fold(it) !in SOFT_WORDS }.ifEmpty { t } }.ifEmpty { all }
+        val qTokens = keywords(all).ifEmpty { all }
         if (qTokens.isEmpty()) return emptyList()
         // zapytanie, w którym sam użytkownik użył „w” („sardynki w oleju”), dopasowuje całą nazwę; inaczej słowa po „w” w nazwie produktu to dopowiedzenie (nie rzeczownik główny)
         val queryHasW = all.any { it == "w" || it == "we" }
