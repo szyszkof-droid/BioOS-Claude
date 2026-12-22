@@ -1,6 +1,10 @@
 package com.bioos.domain.nutrition
 
 import com.bioos.domain.kitchen.ProductCatalog
+import com.bioos.domain.kitchen.Kit
+import com.bioos.domain.kitchen.Quantity
+import com.bioos.domain.kitchen.ToolCall
+import com.bioos.domain.kitchen.ToolResult
 import com.bioos.domain.kitchen.ProductResolver
 import com.bioos.domain.kitchen.Resolution
 import com.bioos.domain.kitchen.SharedResolution
@@ -135,6 +139,27 @@ class DietVoiceIdentityTest {
         assertEquals(chicken, match("kurczaka", shared = SharedResolution.Sure(egg), off = listOf(chicken)).product)
         assertEquals(chicken, match("kurczaka", shared = SharedResolution.Choose(listOf(egg)), off = listOf(chicken)).product)
         assertNull(match("kurczaka", shared = SharedResolution.Choose(listOf(chicken))).product)
+    }
+
+    @Test fun kitchenSingleWeakChoiceCannotWinWhenAddingOrReplacing() = runBlocking {
+        val env = Kit.Env(Kit.FakeCatalog(mutableListOf(egg, duck)))
+        env.catalog.sharedFn = { SharedResolution.Choose(listOf(if (it == "kurczaka") egg else duck)) }
+        env.catalog.communityResults["kurczaka"] = listOf(chicken.copy(id = 0))
+        env.catalog.communityResults["kaszy"] = listOf(groats.copy(id = 0))
+        env.executor.execute(ToolCall.AddIngredient("kurczaka", Quantity(grams = 250.0)))
+        assertEquals(chicken.name, env.drafts.draft.ingredients.single().name)
+        env.executor.execute(ToolCall.ReplaceIngredient("1", "kaszy", Quantity(grams = 100.0), apply = true))
+        assertEquals(groats.name, env.drafts.draft.ingredients.single().name)
+        assertTrue(env.writer.meals.isEmpty())
+    }
+
+    @Test fun kitchenSingleWeakChoiceWithoutBetterSourceRequiresConfirmation() = runBlocking {
+        val env = Kit.Env(Kit.FakeCatalog(mutableListOf(egg)))
+        env.catalog.sharedFn = { SharedResolution.Choose(listOf(egg)) }
+        val result = env.executor.execute(ToolCall.AddIngredient("kurczaka", Quantity(grams = 250.0), localOnly = true))
+        assertTrue(result.toString(), result is ToolResult.Ambiguous)
+        assertNull(env.drafts.draft.ingredients.single().productId)
+        assertTrue(env.writer.meals.isEmpty())
     }
 
     @Test fun pickNoneNeverPromotesSingleWrongQualifier() {

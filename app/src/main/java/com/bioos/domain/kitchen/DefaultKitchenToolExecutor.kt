@@ -292,12 +292,16 @@ class DefaultKitchenToolExecutor(
             when (val sh = catalog.resolveShared(call.product)) {
                 is SharedResolution.Sure -> { if (sh.isDefault) pieceNote += " Domyślny wybór przyprawy: ${sh.product.name} !"; sh.note?.let { pieceNote += " $it" }; return addResolved(sh.product, call, draft, AddOrigin.LOCAL) }
                 is SharedResolution.Choose -> {
-                    val cands = sh.options.mapNotNull { if (it.id != 0L) it else catalog.adopt(it) }.filter { ExclusionFilter.matchProduct(it, exclusions()) == null }
-                    if (cands.size >= 2 || (cands.isNotEmpty() && sh.note != null)) {      // nota (np. „brak danych” dla wariantów bez rekordu) = wybór zawsze, także przy jednej opcji — nic po cichu
+                    val choice = sharedChoice(call.product, sh, first)
+                    if (choice is Ladder.One) return addResolved(choice.product, call, draft, choice.origin)
+                    if (choice is Ladder.Choose) {
+                        val cands = choice.candidates
                         val parked = parkUnresolved(draft, call, cands)
-                        return ToolResult.Ambiguous("„${call.product}”: pasuje kilka produktów (${cands.size} opcji) — ${cands.joinToString { disp(it) }}.${sh.note?.let { " $it" }.orEmpty()} Który dodać?" + if (parked) " Składnik czeka w szkicu jako „do wyboru”." else " Nic jeszcze nie zostało dodane.", cands)
+                        val question = if (cands.size == 1) "Czy chodzi o „${disp(cands.single())}”?"
+                            else "Pasuje kilka produktów (${cands.size} opcji) — ${cands.joinToString { disp(it) }}. Który dodać?"
+                        return ToolResult.Ambiguous("„${call.product}” — $question${sh.note?.let { " $it" }.orEmpty()}" +
+                            if (parked) " Składnik czeka w szkicu jako „do wyboru”." else " Nic jeszcze nie zostało dodane.", cands)
                     }
-                    if (cands.size == 1) return addResolved(cands.single(), call, draft, AddOrigin.LOCAL)
                 }
                 is SharedResolution.Excluded -> return ToolResult.Rejected("„${call.product}”: ${sh.reason}.")
                 SharedResolution.Unknown -> Unit
@@ -560,6 +564,23 @@ class DefaultKitchenToolExecutor(
 
     private fun usable(list: List<ProductData>) = list.filter { ExclusionFilter.matchProduct(it, exclusions()) == null }
 
+    /** Jedyna pozostała opcja słownika wciąż wymaga wyboru. Przy słabej zgodności
+     * sprawdzamy mocniejsze źródła przed zapisaniem opcji potrzebnych w szkicu Kuchni. */
+    private suspend fun sharedChoice(name: String, choice: SharedResolution.Choose, local: Resolution): Ladder? {
+        var options = usable(choice.options)
+        val single = options.singleOrNull()
+        if (single != null && choice.note == null && !ProductSearch.identifies(name, single)) {
+            if (local !is Resolution.Unknown) return null
+            when (val better = pickFrom(name, catalog.searchCommunity(name), AddOrigin.COMMUNITY, "")) {
+                is Ladder.One -> return better
+                is Ladder.Choose -> options = better.candidates
+                else -> Unit
+            }
+        }
+        val saved = options.mapNotNull { if (it.id != 0L) it else catalog.adopt(it) }
+        return usable(saved).takeIf { it.isNotEmpty() }?.let { Ladder.Choose(it, "") }
+    }
+
     /** Wynik wyboru: jeden produkt (zapisany w bazie jako „do potwierdzenia”), kilka niejednoznacznych albo nic. */
     private suspend fun pickFrom(name: String, list: List<ProductData>, origin: AddOrigin, attribution: String): Ladder? =
         when (val pick = AutoPick.best(name, usable(list), medianOfSameName, allowStateMatch = true)) {
@@ -798,12 +819,15 @@ class DefaultKitchenToolExecutor(
             when (val sh = catalog.resolveShared(call.newProduct)) {
                 is SharedResolution.Sure -> { if (sh.isDefault) pieceNote += " Domyślny wybór przyprawy: ${sh.product.name} !"; sh.note?.let { pieceNote += " $it" }; return commit(sh.product, AddOrigin.LOCAL) }
                 is SharedResolution.Choose -> {
-                    val cands = sh.options.mapNotNull { if (it.id != 0L) it else catalog.adopt(it) }.filter { ExclusionFilter.matchProduct(it, exclusions()) == null }
-                    if (cands.size >= 2 || (cands.isNotEmpty() && sh.note != null)) {
+                    val choice = sharedChoice(call.newProduct, sh, first)
+                    if (choice is Ladder.One) return commit(choice.product, choice.origin)
+                    if (choice is Ladder.Choose) {
+                        val cands = choice.candidates
                         parkReplaced(cands)
-                        return ToolResult.Ambiguous("Zamiana „${line.name}” → „${call.newProduct}”: pasuje kilka produktów (${cands.size} opcji) — ${cands.joinToString { disp(it) }}.${sh.note?.let { " $it" }.orEmpty()} Który wybrać? Pozycja czeka w szkicu jako „do wyboru”.", cands)
+                        val question = if (cands.size == 1) "Czy chodzi o „${disp(cands.single())}”?"
+                            else "Pasuje kilka produktów (${cands.size} opcji) — ${cands.joinToString { disp(it) }}. Który wybrać?"
+                        return ToolResult.Ambiguous("Zamiana „${line.name}” → „${call.newProduct}”. $question${sh.note?.let { " $it" }.orEmpty()} Pozycja czeka w szkicu jako „do wyboru”.", cands)
                     }
-                    if (cands.size == 1) return commit(cands.single(), AddOrigin.LOCAL)
                 }
                 is SharedResolution.Excluded -> return ToolResult.Rejected("„${call.newProduct}”: ${sh.reason}.")
                 SharedResolution.Unknown -> Unit
