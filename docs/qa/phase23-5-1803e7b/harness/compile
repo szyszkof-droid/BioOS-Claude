@@ -1,0 +1,3 @@
+#!/bin/bash
+cp=$(printf '%s:' lib/*.jar)
+java -Xmx2200m -cp "lib/*" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -jvm-target 17 -classpath "${cp}out/dom:out/ext:out/test" -Xfriend-paths=out/dom,out/ext "$@"

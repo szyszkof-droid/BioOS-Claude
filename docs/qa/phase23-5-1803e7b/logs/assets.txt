@@ -1,0 +1,48 @@
+REF catalog=11189 foods=7793 dict=453 refs=4408
+REF Jajka 2 szt. -> Jajka PIECE APPROX Egg, whole, raw, fresh 100.0g waga sztuki 50 g z danych produktu
+REF Mąka pszenna - 1,5 szkl. -> Mąka pszenna null MATCHED Wheat flour, white, all-purpose, enriched, bleached 198.12923732395558g 1,5 × szklanka (waga z danych USDA)
+REF Mąka pszenna - 1,5 szklanki -> Mąka pszenna null MATCHED Wheat flour, white, all-purpose, enriched, bleached 198.12923732395558g 1,5 × szklanka (waga z danych USDA)
+REF 1/2 łyżeczki proszku do pieczenia -> proszku do pieczenia null MATCHED Leavening agents, baking powder, double-acting, straight phosphate 2.3g 0,5 × łyżeczka (waga z danych USDA)
+REF 1.5 cups milk -> milk null AMBIGUOUS null nullg do wyboru — bez domyślnego produktu
+REF 12 oz chicken -> chicken null AMBIGUOUS null 340.19399999999996g do wyboru — bez domyślnego produktu
+REF 2 tbsp olive oil -> olive oil null MATCHED Oil, olive, salad or cooking 27.38938576766362g 30 ml × gęstość z danych produktu
+REF 1 lb beef -> beef null AMBIGUOUS null 453.592g do wyboru — bez domyślnego produktu
+REF 3 ząbki czosnku -> czosnku CLOVE APPROX Garlic, raw 15.0g 3 × ząbek czosnku (5 g) — założenie !
+REF 2 plastry szynki -> szynki SLICE APPROX Ham, sliced, regular (approximately 11% fat) 30.0g 2 × plaster wędliny (15 g) — założenie !
+REF 1 kromka chleba żytniego -> kromka chleba żytniego SLICE AMBIGUOUS null nullg w frazie rozpoznano znane produkty — wybierz wła
+REF 2 banany -> banany PIECE APPROX Bananas, raw 236.0g waga sztuki 118 g z danych produktu
+REF 1 puszka pomidorów -> pomidorów z puszki CAN APPROX Tomatoes, red, ripe, canned, packed in tomato juice 164.0g 1 × opakowanie z danych produktu (164 g) — spraw
+REF 1 garść szpinaku -> szpinaku HANDFUL NO_AMOUNT Spinach, raw nullg Nie znam wagi miary „1 garść szpinaku” dla „szpi
+REF 2 łyżki oliwy -> oliwy null MATCHED Oil, olive, salad or cooking 27.38938576766362g 30 ml × gęstość z danych produktu
+REF 200 g piersi z kurczaka -> piersi z kurczaka null AMBIGUOUS null 200.0g do wyboru — bez domyślnego produktu
+REF 100 g ryżu -> ryżu null MATCHED Rice, white, long-grain, regular, raw, enriched 100.0g null
+REF 2 jajka -> jajka PIECE APPROX Egg, whole, raw, fresh 100.0g waga sztuki 50 g z danych produktu
+REF szczypta soli -> soli null APPROX Salt, table 0.5g „szczypta” = przybliżone: umowna mała ilość 0,5 
+REF 1,5 szklanki ryżu -> ryżu null MATCHED Rice, white, long-grain, regular, raw, enriched 293.23127123945426g 1,5 × szklanka (waga z danych USDA)
+REF 200 ml mleka 2% -> mleka 2% null UNCONFIRMED Mleko 2% — typowa wartość OFF ! 206.0g typowa wartość z 31 produktów OFF, rozrzut 49–50
+REFVOICE banan dwa jajka banan=>banan=>Bananas, raw:100 | 2 jajka=>jajka=>Egg, whole, raw, fresh:100
+REFVOICE 2 banany 2 banany=>banany=>Bananas, raw:236
+REFVOICE dwieście pięćdziesiąt gramów kurczaka i dwie kromki chleba 250 g kurczaka=>kurczaka=>-3:250 | 2 kromki chleba=>chleba=>Bread, rye:70
+REFVOICE 3 plastry szynki i 200 ml mleka 2% 3 plastry szynki=>plastry szynki=>Ham, sliced, regular (approximately 11% fat):45 | 200 ml mleka 2%=>mleka 2%=>-1:200
+REFVOICE 2 plastry sera żółtego 2 plastry sera żółtego=>plastry sera żółtego=>-1:100
+REFVOICE 200 ml mleka 3,2% i serek wiejski 5% tłuszczu i 2 plastry sera żółtego 200 ml mleka 3,2%=>mleka 3,2%=>-1:200 | serek wiejski 5% tłuszczu=>serek wiejski 5% tłuszczu=>-0:100 | 2 plastry sera żółtego=>plastry sera żółtego=>-1:100
+REFVOICE dwa banany dwa jajka i pół kostki twarogu 2 banany=>banany=>Bananas, raw:236 | 2 jajka=>jajka=>Egg, whole, raw, fresh:100 | 0.5 kostki twarogu=>kostki twarogu=>-1:100
+REFVOICE 3 ząbki czosnku 3 ząbki czosnku=>ząbki czosnku=>Garlic, raw:15
+REFVOICE 1 puszka pomidorów 1 puszka pomidorów=>puszka pomidorów=>Tomatoes, red, ripe, canned, packed in tomato juice:164
+REFVOICE 100 g ryżu i 2 jajka 100 g ryżu=>ryżu=>Rice, white, long-grain, regular, raw, enriched:100 | 2 jajka=>jajka=>Egg, whole, raw, fresh:100
+REFVOICE dwieście pięćdziesiąt gramów piersi z kurczaka i półtorej szklanki ryżu 250 g piersi z kurczaka=>piersi z kurczaka=>-2:250 | 1.5 szklanki ryżu=>ryżu=>Rice, white, long-grain, regular, raw, enriched:293.2
+FORM 2 plastry szynki SLICE strict=30.0 form=30 dieta=30
+FORM 2 kromki chleba SLICE strict=70.0 form=70 dieta=70
+FORM 3 ząbki czosnku CLOVE strict=15.0 form=15 dieta=15
+FORM 2 banany PIECE strict=240.0 form=240 dieta=240
+FORM 2 łyżki oliwy null strict=27.0 form=27 dieta=27
+SHORT Draft [(Jajka, 100.0), (kromka chleba żytniego, null)]
+SHORT raw Failed(message=Na tej stronie nie ma przepisu. Wklej tekst przepisu ręcznie.)
+EN NeedsAi(text=Chicken pie
+Ingredients:
+- 12 oz chicken
+- 2 tbsp olive oil
+- 1.5 cups milk
+Instructions:
+1. Bake in a 9-inch pan at 350°F for 25 minutes.
+, url=https://example.org/recipe, reason=Przepis jest w innym języku. Mogę wysłać jego tekst do dostawcy AI, żeby przetłumaczył tytuł, kroki i nazwy składników (ilości i jednostki przeliczy aplikacja).)

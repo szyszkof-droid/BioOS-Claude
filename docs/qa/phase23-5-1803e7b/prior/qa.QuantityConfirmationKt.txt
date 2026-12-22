@@ -1,0 +1,8 @@
+Q banan 200 g ryż 100 g oliwa 15 ml -> banan Bananas, raw 100.0g | 200 g ryż Rice, white, long-grain, regular, raw, enriched 200.0g | 100 g oliwa 15 ml Oil, olive, salad or cooking 100.0g allDbReady=true dbKcal=1703
+Q banan 200 g ryż 100 g oliwa 15 ml. -> banan Bananas, raw 100.0g | 200 g ryż Rice, white, long-grain, regular, raw, enriched 200.0g | 100 g oliwa 15 ml Oil, olive, salad or cooking 100.0g allDbReady=true dbKcal=1703
+Q banan 200 g, ryż 100 g, oliwa 15 ml. -> 200 g banan Bananas, raw 200.0g | 100 g ryż Rice, white, long-grain, regular, raw, enriched 100.0g | 15 ml oliwa Oil, olive, salad or cooking 13.7g allDbReady=true dbKcal=664
+Q banan 200 g ryż 100 g oliwa 15 ml! -> banan Bananas, raw 100.0g | 200 g ryż Rice, white, long-grain, regular, raw, enriched 200.0g | 100 g oliwa 15 ml! Oil, olive, salad or cooking 100.0g allDbReady=true dbKcal=1703
+Q ryż 100 g oliwa 15 ml. -> ryż Rice, white, long-grain, regular, raw, enriched 100.0g | 100 g oliwa 15 ml Oil, olive, salad or cooking 100.0g allDbReady=true dbKcal=1249
+Q ryż 100 g oliwa 15 ml -> ryż Rice, white, long-grain, regular, raw, enriched 100.0g | 100 g oliwa 15 ml Oil, olive, salad or cooking 100.0g allDbReady=true dbKcal=1249
+Q 2 ząbki czosnku i 3 plasterki ogórka -> 2 czosnku Garlic, raw 6.0g | 3 plasterki ogórka Cucumber, with peel, raw 903.0g allDbReady=true dbKcal=144
+Q 2 puszki pomidorów -> 2 pomidorów Tomatoes, red, ripe, raw, year round average 246.0g allDbReady=true dbKcal=44

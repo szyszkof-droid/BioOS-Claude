@@ -1,0 +1,84 @@
+NI01 Bake at 425°F for 1 hour --> Piecz przez 60 minut w 220°C | guard [] | against source [] | final [Piecz przez 60 minut w 220°C]
+NI02 Add 1 kg of flour --> Dodaj 1 g mąki | guard [] | against source [] | final [Dodaj 1 g mąki]
+NI03 Add 2 L of water --> Dodaj 2 ml wody | guard [] | against source [] | final [Dodaj 2 ml wody]
+NI04 Cut into 8 mm slices --> Pokrój na plastry o grubości 8 cm | guard [] | against source [] | final [Pokrój na plastry o grubości 8 cm]
+NI05 Store at -18°C --> Przechowuj w 18°C | guard [] | against source [] | final [Przechowuj w 18°C]
+NI06 Bake for an hour --> Piecz 60 min i jeszcze 60 min | guard [] | against source [] | final [Piecz 60 min i jeszcze 60 min]
+NI07 Bake for one hour, then rest for one hour --> Piecz 60 min | guard [] | against source [] | final [Piecz 60 min]
+NI08 Use a 10-inch pan --> Użyj formy 25 cm | guard [Krok 1: po tłumaczeniu brakuje wartości z oryginału (10); tłumaczenie ma wartości, których nie ma w oryginale (25 cm) — popraw.] | against source [Krok 1: wartości 25 cm nie ma w tekście źródłowym — sprawdź.] | final [Użyj formy 25 cm]
+NI09 Add 2 tsp of oil --> Dodaj 10 ml oliwy | guard [] | against source [] | final [Dodaj 10 ml oliwy]
+NI10 Add 2 tsp of oil --> Dodaj 10 g oliwy | guard [Krok 1: po tłumaczeniu brakuje wartości z oryginału (2 tsp); tłumaczenie ma wartości, których nie ma w oryginale (10 g) — popraw.] | against source [Krok 1: wartości 10 g nie ma w tekście źródłowym — sprawdź.] | final [Dodaj 10 g oliwy]
+NI11 Add 1–2 tbsp of oil --> Dodaj 1–2 tbsp oliwy | guard [] | against source [] | final [Dodaj 1–30 ml oliwy]
+NI12 Add 1–2 lb beef --> Dodaj 1–2 lb mięsa | guard [] | against source [] | final [Dodaj 1–905 g mięsa]
+NI13 Preheat to 350–375°F --> Rozgrzej do 350–375°F | guard [] | against source [] | final [Rozgrzej do 175–190°C]
+NI14 Leave for half an hour --> Odstaw na 30 minut | guard [] | against source [] | final [Odstaw na 30 minut]
+NI15 Preheat to 375°F --> Rozgrzej do 375 C | guard [] | against source [] | final [Rozgrzej do 375 C]
+NI16 Add 1 kg of flour --> Dodaj 1000 g mąki | guard [] | against source [] | final [Dodaj 1000 g mąki]
+NI17 Cool for 1 hour and 15 minutes --> Chłodź przez 75 minut | guard [Krok 1: po tłumaczeniu brakuje wartości z oryginału (1 hour, 15 minutes); tłumaczenie ma wartości, których nie ma w oryginale (75 minut) — popraw.] | against source [Krok 1: wartości 75 minut nie ma w tekście źródłowym — sprawdź.] | final [Chłodź przez 75 minut]
+NI18 Mix in 1.5 cups of water --> Dodaj 375 ml wody | guard [] | against source [] | final [Dodaj 375 ml wody]
+NI19 Freeze at -4°F --> Zamroź w -4°F | guard [] | against source [] | final [Zamroź w --15°C]
+NI20 Use a 9 inch pan --> Użyj formy 23 cm | guard [] | against source [] | final [Użyj formy 23 cm]
+NI21 Bake at 400°F for 12 minutes --> Piecz w 205°C przez 13 minut | guard [Krok 1: po tłumaczeniu brakuje wartości z oryginału (12 minutes); tłumaczenie ma wartości, których nie ma w oryginale (13 minut) — popraw.] | against source [Krok 1: wartości 13 minut nie ma w tekście źródłowym — sprawdź.] | final [Piecz w 205°C przez 13 minut]
+NI22 Bake for 25 min --> Piecz 25 min, potem dopiecz przez 25 min | guard [Krok 1: tłumaczenie ma wartości, których nie ma w oryginale (25 min) — popraw.] | against source [] | final [Piecz 25 min, potem dopiecz przez 25 min]
+NI23 source=42962 chars=3678 marker=true ingredients=[2 jajka, 200 g mąki, 200 ml mleka, 100 g cukru] stepLines=[Wszystkie składniki dokładnie wymieszaj., Podawaj natychmiast po przyrządzeniu.]
+NI24 source=42919 chars=30000 marker=false ingredients=[] stepLines=[]
+NI25 source=42917 chars=30000 marker=false ingredients=[] stepLines=[]
+NI26 source=42917 chars=3633 marker=true ingredients=[Jajka - 2 szt., Mąka - 200 g] stepLines=[Wszystkie składniki dokładnie wymieszaj., Podawaj natychmiast po przyrządzeniu.]
+NI27 source=326 chars=326 marker=true ingredients=[2 jajka, 200 g mąki, 200 ml mleka, 100 g cukru] stepLines=[Wszystkie składniki dokładnie wymieszaj., Podawaj natychmiast po przyrządzeniu., Wstaw przykryte do lodówki na noc., Trzymaj w pojemniku maksymalnie trzy dni.]
+NI28 source=336 chars=336 marker=true ingredients=[2 jajka, 200 g mąki, 200 ml mleka, 100 g cukru] stepLines=[Wszystkie składniki dokładnie wymieszaj., Podawaj natychmiast po przyrządzeniu.]
+NI29 source=42937 chars=30000 marker=false ingredients=[] stepLines=[]
+NI30 source=42968 chars=3697 marker=true ingredients=[1 cup milk, 2 tsp oil] stepLines=[Whisk the milk and oil together for 1 minute., Serve immediately with your choice of bread.]
+NI31 3 plasterki sera żółtego @ Ser żółty piece=500.0 => qty=LineQuantity(grams=null, ml=null, house=null, houseCount=null, pieces=3.0, range=false, smallAmount=false, smallCount=null, toTaste=false, optional=false, approx=false, pieceUnit=SLICE, numbers=[3.0]) | strict=APPROX 60.0 3 × plaster sera (20 g) — założenie ! | form=60 warn=true 3 × plaster sera (20 g) — założenie !
+NI32 2 kromki chleba żytniego @ Chleb żytni piece=800.0 => qty=LineQuantity(grams=null, ml=null, house=null, houseCount=null, pieces=2.0, range=false, smallAmount=false, smallCount=null, toTaste=false, optional=false, approx=false, pieceUnit=SLICE, numbers=[2.0]) | strict=APPROX 70.0 2 × kromka pieczywa (35 g) — założenie ! | form=70 warn=true 2 × kromka pieczywa (35 g) — założenie !
+NI33 4 ząbki czosnku @ Czosnek piece=80.0 => qty=LineQuantity(grams=null, ml=null, house=null, houseCount=null, pieces=4.0, range=false, smallAmount=false, smallCount=null, toTaste=false, optional=false, approx=false, pieceUnit=CLOVE, numbers=[4.0]) | strict=APPROX 20.0 4 × ząbek czosnku (5 g) — założenie ! | form=20 warn=true 4 × ząbek czosnku (5 g) — założenie !
+NI34 3 banany @ Banan piece=2000.0 => qty=LineQuantity(grams=null, ml=null, house=null, houseCount=null, pieces=3.0, range=false, smallAmount=false, smallCount=null, toTaste=false, optional=false, approx=false, pieceUnit=PIECE, numbers=[3.0]) | strict=APPROX 6000.0 waga sztuki 2000 g z danych produktu | form=6000 warn=false Gramatura z danych produktu
+NI35 3 banany @ Banan piece=110.0 => qty=LineQuantity(grams=null, ml=null, house=null, houseCount=null, pieces=3.0, range=false, smallAmount=false, smallCount=null, toTaste=false, optional=false, approx=false, pieceUnit=PIECE, numbers=[3.0]) | strict=APPROX 330.0 waga sztuki 110 g z danych produktu | form=330 warn=false Gramatura z danych produktu
+NI36 ½ łyżki oliwy @ Oliwa piece=500.0 => qty=LineQuantity(grams=null, ml=null, house=TBSP, houseCount=0.5, pieces=null, range=false, smallAmount=false, smallCount=null, toTaste=false, optional=false, approx=false, pieceUnit=null, numbers=[0.5]) | strict=MATCHED 6.75 0,5 × łyżka (waga z danych USDA) | form=6,75 warn=false 0,5 × łyżka (waga z danych USDA)
+NI37 Mąka – 1½ szkl. @ Mąka piece=1000.0 => qty=LineQuantity(grams=null, ml=null, house=GLASS, houseCount=1.5, pieces=null, range=false, smallAmount=false, smallCount=null, toTaste=false, optional=false, approx=false, pieceUnit=null, numbers=[1.5]) | strict=MATCHED 237.75508478874667 1,5 × szklanka (waga z danych USDA) | form=237,76 warn=false 1,5 × szklanka (waga z danych USDA)
+NI38 3 × 125 g jogurtu @ Jogurt piece=125.0 => qty=LineQuantity(grams=125.0, ml=null, house=null, houseCount=null, pieces=null, range=false, smallAmount=false, smallCount=null, toTaste=false, optional=false, approx=false, pieceUnit=null, numbers=[3.0, 125.0]) | strict=MATCHED 125.0 null | form=125 warn=false z tekstu
+NI39 2 puszki pomidorów po 400 g @ Pomidory piece=400.0 => qty=LineQuantity(grams=400.0, ml=null, house=null, houseCount=null, pieces=null, range=false, smallAmount=false, smallCount=null, toTaste=false, optional=false, approx=false, pieceUnit=null, numbers=[2.0, 400.0]) | strict=MATCHED 400.0 null | form=400 warn=false z tekstu
+NI40 2 opakowania twarogu po 250 g @ Twaróg piece=250.0 => qty=LineQuantity(grams=250.0, ml=null, house=null, houseCount=null, pieces=null, range=false, smallAmount=false, smallCount=null, toTaste=false, optional=false, approx=false, pieceUnit=null, numbers=[2.0, 250.0]) | strict=MATCHED 250.0 null | form=250 warn=false z tekstu
+NI41 1½ kromki chleba @ Chleb piece=600.0 => qty=LineQuantity(grams=null, ml=null, house=null, houseCount=null, pieces=1.5, range=false, smallAmount=false, smallCount=null, toTaste=false, optional=false, approx=false, pieceUnit=SLICE, numbers=[1.5]) | strict=APPROX 52.5 1.5 × kromka pieczywa (35 g) — założenie ! | form=52,5 warn=true 1.5 × kromka pieczywa (35 g) — założenie !
+NI42 2 kromeczki chleba @ Chleb piece=600.0 => qty=LineQuantity(grams=null, ml=null, house=null, houseCount=null, pieces=2.0, range=false, smallAmount=false, smallCount=null, toTaste=false, optional=false, approx=false, pieceUnit=PIECE, numbers=[2.0]) | strict=APPROX 1200.0 waga sztuki 600 g z danych produktu | form=1200 warn=false Gramatura z danych produktu
+NI43 2 grube plastry szynki @ Szynka piece=300.0 => qty=LineQuantity(grams=null, ml=null, house=null, houseCount=null, pieces=2.0, range=false, smallAmount=false, smallCount=null, toTaste=false, optional=false, approx=false, pieceUnit=SLICE, numbers=[2.0]) | strict=APPROX 30.0 2 × plaster wędliny (15 g) — założenie ! | form=30 warn=true 2 × plaster wędliny (15 g) — założenie !
+NI44 2 cienkie kromki chleba @ Chleb piece=600.0 => qty=LineQuantity(grams=null, ml=null, house=null, houseCount=null, pieces=2.0, range=false, smallAmount=false, smallCount=null, toTaste=false, optional=false, approx=false, pieceUnit=SLICE, numbers=[2.0]) | strict=APPROX 70.0 2 × kromka pieczywa (35 g) — założenie ! | form=70 warn=true 2 × kromka pieczywa (35 g) — założenie !
+NI45 3 duże ząbki czosnku @ Czosnek piece=50.0 => qty=LineQuantity(grams=null, ml=null, house=null, houseCount=null, pieces=3.0, range=false, smallAmount=false, smallCount=null, toTaste=false, optional=false, approx=false, pieceUnit=CLOVE, numbers=[3.0]) | strict=APPROX 15.0 3 × ząbek czosnku (5 g) — założenie ! | form=15 warn=true 3 × ząbek czosnku (5 g) — założenie !
+NI46 0.5/3 macro 60.0 g, 100 kcal, 8 g protein, via grams 100 kcal 8 g protein
+NI47 3.1/3 and 361/360 Error(message=Danie ma tylko 3 porcji, a podano 3,1.) Error(message=Porcja (361 g) jest większa niż całe danie (360 g).)
+NI48 CookingEvent(ok=true, speech=Przeliczono składniki na 6 porcji.) Składniki dla 6 porcji: Ryż 300 gramów, Sól 2,3 gramów. Ugotuj 200 g ryżu.
+NI49 0.1g/4 --> RecipeSnapshot(name=Danie, portions=1, ingredients=[IngredientRef(productId=1, name=Szafran, grams=0.0)], steps=[Czynność 1, Czynność 2, Czynność 3, Czynność 4, Czynność 5, Czynność 6, Czynność 7, Czynność 8, Czynność 9, Czynność 10, Czynność 11, Czynność 12, Czynność 13, Czynność 14, Czynność 15, Czynność 16, Czynność 17, Czynność 18], cookedWeightG=100.0)
+NG35 [1, 14] repeat=[]
+NG01 minutnik na dwadzieścia trzy minuty i czterdzieści pięć sekund --> StartTimer(minutes=23.75) | CookingEvent(ok=true, speech=Minutnik: 23 min 45 s (Krok 8).) | step=8 | ms=[1425000]
+NG02 minutnik na godzinę i pół --> StartTimer(minutes=60.0) | CookingEvent(ok=true, speech=Minutnik: 1 godz. (Krok 8).) | step=8 | ms=[3600000]
+NG03 timer na 2 i pół minuty --> StartTimer(minutes=2.5) | CookingEvent(ok=true, speech=Minutnik: 2 min 30 s (Krok 8).) | step=8 | ms=[150000]
+NG04 timer na godzinę i kwadrans --> StartTimer(minutes=75.0) | CookingEvent(ok=true, speech=Minutnik: 1 godz. 15 min (Krok 8).) | step=8 | ms=[4500000]
+NG05 timer na 10 minut nie jednak 15 minut --> StartTimer(minutes=25.0) | CookingEvent(ok=true, speech=Minutnik: 25 min (Krok 8).) | step=8 | ms=[1500000]
+NG06 minutnik na 12 minut i drugi na 5 minut --> StartTimer(minutes=17.0) | CookingEvent(ok=true, speech=Minutnik: 17 min (Krok 8).) | step=8 | ms=[1020000]
+NG07 timer na 1h30min --> StartTimer(minutes=60.0) | CookingEvent(ok=true, speech=Minutnik: 1 godz. (Krok 8).) | step=8 | ms=[3600000]
+NG08 timer na 24 godziny --> StartTimer(minutes=1440.0) | CookingEvent(ok=true, speech=Minutnik: 24 godz. (Krok 8).) | step=8 | ms=[86400000]
+NG09 timer na 24 godziny i 1 sekundę --> StartTimer(minutes=1440.0166666666667) | CookingEvent(ok=false, speech=Minutnik działa najwyżej 24 godziny — podano 24 godz. 1 s. Nie ustawiono minutnika.) | step=8 | ms=[]
+NG10 timer na 1:30 --> StartTimer(minutes=1.0) | CookingEvent(ok=true, speech=Minutnik: 1 min (Krok 8).) | step=8 | ms=[60000]
+NG11 minutnik na 1,5 --> StartTimer(minutes=1.0) | CookingEvent(ok=true, speech=Minutnik: 1 min (Krok 8).) | step=8 | ms=[60000]
+NG12 minutnik na 1440 --> StartTimer(minutes=144.0) | CookingEvent(ok=true, speech=Minutnik: 2 godz. 24 min (Krok 8).) | step=8 | ms=[8640000]
+NG13 minutnik na -5 minut --> StartTimer(minutes=5.0) | CookingEvent(ok=true, speech=Minutnik: 5 min (Krok 8).) | step=8 | ms=[300000]
+NG14 krok 100 --> GoToStep(step=10) | CookingEvent(ok=true, speech=Krok 10 z 18: Czynność 10) | step=10 | ms=[]
+NG15 wróć do poprzedniego kroku --> BackToStep | null | step=8 | ms=[]
+NG16 wróć do kroku czternastego --> GoToStep(step=14) | CookingEvent(ok=true, speech=Krok 14 z 18: Czynność 14) | step=14 | ms=[]
+NG17 nie anuluj timera --> CancelTimer | CookingEvent(ok=true, speech=Minutnik wyłączony.) | step=8 | ms=[420000]
+NG18 anuluj timer na siedem minut --> CancelTimer | CookingEvent(ok=true, speech=Minutnik wyłączony.) | step=8 | ms=[420000]
+NG19 przejdz do kroku osiemnastego --> GoToStep(step=18) | CookingEvent(ok=true, speech=Krok 18 z 18: Czynność 18) | step=18 | ms=[]
+NG20 krok dwudziesty pierwszy --> GoToStep(step=20) | CookingEvent(ok=false, speech=Nie ma kroku 20 (jest 18).) | step=8 | ms=[]
+NG21 2 min 30 s --> voice=StartTimer(minutes=2.5) | hint=2.0 | CookingEvent(ok=true, speech=Minutnik: 2 min (Krok 1).)
+NG22 1 godz. 15 min --> voice=StartTimer(minutes=75.0) | hint=60.0 | CookingEvent(ok=true, speech=Minutnik: 1 godz. (Krok 1).)
+NG23 godzinę i 20 minut --> voice=StartTimer(minutes=80.0) | hint=20.0 | CookingEvent(ok=true, speech=Minutnik: 20 min (Krok 1).)
+NG24 12–15 min --> voice=StartTimer(minutes=15.0) | hint=15.0 | CookingEvent(ok=true, speech=Minutnik: 15 min (Krok 1).)
+NG25 pół minuty --> voice=StartTimer(minutes=0.5) | hint=0.5 | CookingEvent(ok=true, speech=Minutnik: 30 s (Krok 1).)
+NG26 dwadzieścia pięć minut --> voice=StartTimer(minutes=25.0) | hint=null | null
+NG27 1/2 godziny --> voice=StartTimer(minutes=120.0) | hint=120.0 | CookingEvent(ok=true, speech=Minutnik: 2 godz. (Krok 1).)
+NG28 1,5 minuty --> voice=StartTimer(minutes=1.5) | hint=1.5 | CookingEvent(ok=true, speech=Minutnik: 1 min 30 s (Krok 1).)
+NG29 90 sekund --> voice=StartTimer(minutes=1.5) | hint=1.5 | CookingEvent(ok=true, speech=Minutnik: 1 min 30 s (Krok 1).)
+NG30 dwie i pół godziny --> voice=StartTimer(minutes=150.0) | hint=30.0 | CookingEvent(ok=true, speech=Minutnik: 30 min (Krok 1).)
+NG31 1 godz. i 30 min --> voice=StartTimer(minutes=90.0) | hint=60.0 | CookingEvent(ok=true, speech=Minutnik: 1 godz. (Krok 1).)
+NG32 odlicz kwadrans --> StartTimer(minutes=15.0) | CookingEvent(ok=true, speech=Minutnik: 15 min (Krok 8).) | step=8 | ms=[900000]
+NG33 ustaw minutnik na zero minut --> null | null | step=8 | ms=[]
+NG34 timer na 25 godzin --> StartTimer(minutes=1500.0) | CookingEvent(ok=false, speech=Minutnik działa najwyżej 24 godziny — podano 25 godz.. Nie ustawiono minutnika.) | step=8 | ms=[]

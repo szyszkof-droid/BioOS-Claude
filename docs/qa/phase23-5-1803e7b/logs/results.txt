@@ -1,0 +1,393 @@
+K = IngredientDictation.parse(allowBareNames=true), D = DietaVoiceMatcher.matchAll(shared matcher, bundled assets)
+T1 kurczak 200 g ryż 100 g oliwa 15 ml.
+ K kurczak:200.0g | ryż:100.0g | oliwa:15 ml ?[] edit=null proposal=false
+ D kurczak=>-3:100 | 200 g ryż=>Rice, white, long-grain, regular, raw, enriched:200 | 100 g oliwa 15 ml=>Oil, olive, salad or cooking:100
+T2 kurczak 200 g ryż 100 g oliwa 15 ml i 2 jajka
+ K kurczak:200.0g | ryż:100.0g | oliwa:15 ml | jajka:2.0szt ?[] edit=null proposal=false
+ D 200 g kurczak=>-3:200 | 100 g ryż=>Rice, white, long-grain, regular, raw, enriched:100 | 15 ml oliwa=>Oil, olive, salad or cooking:13.7 | 2 jajka=>Egg, whole, raw, fresh:100
+T3 kurczak 200g ryż 100g oliwa 15ml
+ K kurczak:200.0g | ryż:100.0g | oliwa:15 ml ?[] edit=null proposal=false
+ D 200 g kurczak=>-3:200 | 100 g ryż=>Rice, white, long-grain, regular, raw, enriched:100 | 15 ml oliwa=>Oil, olive, salad or cooking:13.7
+T4 kurczak 200 g ryż 100 g 2 jajka
+ K kurczak:200.0g | ryż:100.0g | jajka:2.0szt ?[] edit=null proposal=false
+ D kurczak=>-3:100 | 200 g ryż 100 g=>Rice, white, long-grain, regular, raw, enriched:200 | 2 jajka=>Egg, whole, raw, fresh:100
+T5 mleko 3,2% 150 ml ryż 75 g
+ K mleko 3,2%:150 ml | ryż:75.0g ?[] edit=null proposal=false
+ D 150 ml mleko 3,2%=>-1:150 | 75 g ryż=>Rice, white, long-grain, regular, raw, enriched:75
+T6 2 jajka kurczak 200 g ryż 100 g
+ K jajka kurczak:2.0szt | ryż 100 g:200.0g ?[] edit=null proposal=false
+ D 2 jajka kurczak=>-0:120 | 200 g ryż 100 g=>Rice, white, long-grain, regular, raw, enriched:200
+T7 0,25 kg kurczaka i półtorej łyżki oliwy
+ K kurczaka:250.0g | oliwy:1.5 łyżki ?[] edit=null proposal=false
+ D 250 g kurczaka=>-3:250 | 1.5 łyżki oliwy=>Oil, olive, salad or cooking:20.5
+T8 pół puszki pomidorów
+ K pomidorów:0.5 puszki ?[] edit=null proposal=false
+ D 0.5 puszki pomidorów=>Tomatoes, red, ripe, canned, packed in tomato juice:82
+T9 dwie puszki pomidorów
+ K pomidorów:2 puszki ?[] edit=null proposal=false
+ D 2 puszki pomidorów=>Tomatoes, red, ripe, canned, packed in tomato juice:328
+T10 jedna puszka pomidorów 400 g
+ K pomidorów:400.0g ?[jedna puszka] edit=null proposal=false
+ D 400 g pomidorów=>Tomatoes, red, ripe, raw, year round average:400 | jedna puszka=>-0:100
+T11 100 g ryżu jednak 75 g i 2 jajka
+ K ryżu:75.0g | jajka:2.0szt ?[] edit=null proposal=false
+ D 75 g ryżu=>Rice, white, long-grain, regular, raw, enriched:75 | 2 jajka=>Egg, whole, raw, fresh:100
+T12 100 g ryżu jednak 75 g 2 jajka
+ K ryżu jednak 75 g:100.0g | jajka:2.0szt ?[] edit=null proposal=false
+ D 75 g ryżu=>Rice, white, long-grain, regular, raw, enriched:75 | 2 jajka=>Egg, whole, raw, fresh:100
+T13 200 g kurczaka nie jednak sto pięćdziesiąt gram
+ K kurczaka:150.0g ?[] edit=null proposal=false
+ D 200 g kurczaka=>-3:200 | a nie jednak=>-0:100 | sto pięćdziesiąt gram=>-0:100
+T14 200 g kurczaka a nie 150 g
+ K kurczaka a nie 150 g:200.0g ?[] edit=null proposal=false
+ D 200 g kurczaka a nie 150 g=>-0:200
+T15 200 g kurczaka nie jednak 150 g.
+ K kurczaka:150.0g ?[] edit=null proposal=false
+ D 150 g kurczaka=>-3:150
+T16 200 g piersi z kurczaka i banan
+ K piersi z kurczaka i banan:200.0g ?[] edit=null proposal=false
+ D 200 g piersi z kurczaka=>-2:200 | banan=>Bananas, raw:100
+T17 200 ml mleka i marchewka
+ K mleka i marchewka:200 ml ?[] edit=null proposal=false
+ D 200 ml mleka=>-3:200 | marchewka=>Carrots, raw:100
+T18 200 g ryżu i gruszka
+ K ryżu i gruszka:200.0g ?[] edit=null proposal=false
+ D 200 g ryżu=>Rice, white, long-grain, regular, raw, enriched:200 | gruszka=>Pears, raw:100
+T19 200 g ryżu i serek wiejski
+ K ryżu:200.0g | serek wiejski:? ?[] edit=null proposal=false
+ D 200 g ryżu=>Rice, white, long-grain, regular, raw, enriched:200 | serek wiejski=>-1:100
+T20 200 g ryżu i jabłko
+ K ryżu:200.0g | jabłko:? ?[] edit=null proposal=false
+ D 200 g ryżu=>Rice, white, long-grain, regular, raw, enriched:200 | jabłko=>Apples, raw, golden delicious, with skin:100
+T21 200 g sera i szynki
+ K sera i szynki:200.0g ?[] edit=null proposal=false
+ D 200 g sera=>-3:200 | szynki=>Ham, sliced, regular (approximately 11% fat):100
+T22 owsianka z bananem i miodem
+ K owsianka z bananem i miodem:? ?[] edit=null proposal=false
+ D owsianka z bananem i miodem=>-0:100
+T23 200 g sera i 20 g szynki
+ K sera:200.0g | szynki:20.0g ?[] edit=null proposal=false
+ D 200 g sera=>-3:200 | 20 g szynki=>Ham, sliced, regular (approximately 11% fat):20
+T24 200 g kurczaka i pół banana
+ K kurczaka:200.0g | banana:0.5szt ?[] edit=null proposal=false
+ D 200 g kurczaka=>-3:200 | 0.5 banana=>Bananas, raw:59
+T25 2 i pół kromki chleba
+ K chleba:2.5 kromki ?[] edit=null proposal=false
+ D 2.5 kromki chleba=>Bread, rye:87.5
+T26 dwa i pół jabłka
+ K jabłka:2.5szt ?[] edit=null proposal=false
+ D 2.5 jabłka=>Apples, raw, golden delicious, with skin:537.5
+T27 1½ łyżki oliwy
+ K 1½ łyżki oliwy:? ?[] edit=null proposal=false
+ D 1½ łyżki oliwy=>-0:100
+T28 trzy łyżki płatków owsianych i łyżeczka masła orzechowego
+ K płatków owsianych:3 łyżki | masła orzechowego:1 łyżeczka ?[] edit=null proposal=false
+ D 3 łyżki płatków owsianych=>Cereals, oats, regular and quick, not fortified, dry:15.4 | 1 łyżeczka masła orzechowego=>Peanut butter, smooth style, with salt (Includes foods for USDA's Food Distribution Program):5.5
+T29 garść migdałów i pół szklanki mleka
+ K migdałów:1 garść | mleka:0.5 szklanki ?[] edit=null proposal=false
+ D 1 garść migdałów=>-0:100 | 0.5 szklanki mleka=>-3:125
+T30 połowa kostki masła
+ K połowa kostki masła:? ?[] edit=null proposal=false
+ D połowa kostki masła=>-0:100
+T31 jedna główka czosnku i 2 ząbki czosnku
+ K główka czosnku:1.0szt | czosnku:2 ząbki ?[] edit=null proposal=false
+ D 1 główka czosnku=>-0:1 | 2 ząbki czosnku=>Garlic, raw:10
+T32 2 ząbki czosnku i 3 plasterki ogórka
+ K czosnku:2 ząbki | ogórka:3 plasterki ?[] edit=null proposal=false
+ D 2 ząbki czosnku=>Garlic, raw:10 | 3 plasterki ogórka=>Cucumber, with peel, raw:903
+T33 dodałem dwieście gramów ryżu i 2 jajka
+ K dodałem dwieście gramów ryżu:? | jajka:2.0szt ?[] edit=null proposal=false
+ D dodałem=>-0:100 | 200 g ryżu=>Rice, white, long-grain, regular, raw, enriched:200 | 2 jajka=>Egg, whole, raw, fresh:100
+T34 200g ryżu, poprawka, 175g
+ K ryżu:175.0g ?[] edit=null proposal=false
+ D 175 g ryżu=>Rice, white, long-grain, regular, raw, enriched:175
+T35 150 g jogurtu 0% i dwa kiwi
+ K jogurtu 0%:150.0g | kiwi:2.0szt ?[] edit=null proposal=false
+ D 150 g jogurtu 0%=>-0:150 | 2 kiwi=>-2:100
+T36 200 g kurczaka, 100 g ryżu nie jednak 80 g i łyżka oliwy
+ K kurczaka:200.0g | ryżu:80.0g | oliwy:1 łyżka ?[] edit=null proposal=false
+ D 200 g kurczaka=>-3:200 | 80 g ryżu=>Rice, white, long-grain, regular, raw, enriched:80 | 1 łyżka oliwy=>Oil, olive, salad or cooking:13.7
+T37 kurczak 200 g ryż 100 g oliwa 15 ml!
+ K kurczak:200.0g | ryż:100.0g | oliwa 15 ml!:? ?[] edit=null proposal=false
+ D kurczak=>-3:100 | 200 g ryż=>Rice, white, long-grain, regular, raw, enriched:200 | 100 g oliwa 15 ml!=>Oil, olive, salad or cooking:100
+T38 kurczak 200 g ryż 100 g oliwa 15 ml, banan
+ K kurczak:200.0g | ryż:100.0g | oliwa:15 ml | banan:? ?[] edit=null proposal=false
+ D 200 g kurczak=>-3:200 | 100 g ryż=>Rice, white, long-grain, regular, raw, enriched:100 | 15 ml oliwa=>Oil, olive, salad or cooking:13.7 | banan=>Bananas, raw:100
+T39 dwie łyżki oliwy i jeden ząbek czosnku
+ K oliwy:2 łyżki | czosnku:1 ząbek ?[] edit=null proposal=false
+ D 2 łyżki oliwy=>Oil, olive, salad or cooking:27.4 | 1 ząbek czosnku=>Garlic, raw:5
+T40 1 łyżka masła orzechowego i 1 łyżeczka miodu
+ K masła orzechowego:1 łyżka | miodu:1 łyżeczka ?[] edit=null proposal=false
+ D 1 łyżka masła orzechowego=>Peanut butter, smooth style, with salt (Includes foods for USDA's Food Distribution Program):16 | 1 łyżeczka miodu=>Honey:7.2
+T41 3 kromki chleba i 2 plasterki sera
+ K chleba:3 kromki | sera:2 plasterki ?[] edit=null proposal=false
+ D 3 kromki chleba=>Bread, rye:105 | 2 plasterki sera=>-3:40
+T42 1 puszka tuńczyka w sosie własnym
+ K tuńczyka w sosie własnym:1 puszka ?[] edit=null proposal=false
+ D 1 puszka tuńczyka w sosie własnym=>-0:100
+T43 2 plastry ananasa
+ K ananasa:2 plastry ?[] edit=null proposal=false
+ D 2 plastry ananasa=>Pineapple, raw, all varieties:332
+T44 200 ml mleka 3,2 procent i 2 jajka
+ K mleka 3,2 procent:200 ml | jajka:2.0szt ?[] edit=null proposal=false
+ D 200 ml mleka 3,2 procent=>-0:200 | 2 jajka=>Egg, whole, raw, fresh:100
+T45 200 gram ryżu i 3 jajka
+ K ryżu:200.0g | jajka:3.0szt ?[] edit=null proposal=false
+ D 200 g ryżu=>Rice, white, long-grain, regular, raw, enriched:200 | 3 jajka=>Egg, whole, raw, fresh:150
+T46 100 g ryżu, nie jednak 150 g, nie jednak 120 g
+ K ryżu:120.0g ?[] edit=null proposal=false
+ D 120 g ryżu=>Rice, white, long-grain, regular, raw, enriched:120
+T47 100 gramów ryżu i 2 jajka, daj przepis
+ route strictDictation=false localInput=(100 gramów ryżu i 2 jajka, true)
+ K ryżu:100.0g | jajka:2.0szt | daj przepis:? ?[] edit=null proposal=true
+ D 100 g ryżu=>Rice, white, long-grain, regular, raw, enriched:100 | 2 jajka=>Egg, whole, raw, fresh:100 | daj przepis=>-0:100
+T48 sto gramów ryżu i dwa jajka, daj przepis
+ route strictDictation=false localInput=(sto gramów ryżu i dwa jajka, true)
+ K ryżu:100.0g | jajka:2.0szt | daj przepis:? ?[] edit=null proposal=true
+ D 100 g ryżu=>Rice, white, long-grain, regular, raw, enriched:100 | 2 jajka=>Egg, whole, raw, fresh:100 | daj przepis=>-0:100
+T49 mam 200 g kurczaka i 100 g ryżu zaproponuj obiad
+ route strictDictation=false localInput=(mam 200 g kurczaka i 100 g ryżu zaproponuj obiad, false)
+ K mam 200 g kurczaka:? | ryżu zaproponuj obiad:100.0g ?[] edit=null proposal=false
+ D mam=>-1:100 | 200 g kurczaka=>-3:200 | 100 g ryżu zaproponuj obiad=>-0:100
+T50 hej, zaproponuj obiad z 200 g kurczaka i 100 g ryżu
+ route strictDictation=false localInput=(hej, zaproponuj obiad z 200 g kurczaka i 100 g ryżu, false)
+ K hej:? | zaproponuj obiad z 200 g kurczaka:? | ryżu:100.0g ?[] edit=null proposal=false
+ D hej=>-0:100 | zaproponuj obiad z=>-0:100 | 200 g kurczaka=>-3:200 | 100 g ryżu=>Rice, white, long-grain, regular, raw, enriched:100
+T51 zaproponuj mi tani obiad z 200 g kurczaka i 100 g ryżu
+ route strictDictation=false localInput=(zaproponuj mi tani obiad z 200 g kurczaka i 100 g ryżu, false)
+ K zaproponuj mi tani obiad z 200 g kurczaka:? | ryżu:100.0g ?[] edit=null proposal=true
+ D zaproponuj mi tani obiad z=>-0:100 | 200 g kurczaka=>-3:200 | 100 g ryżu=>Rice, white, long-grain, regular, raw, enriched:100
+T52 zaproponuj obiad z dwustu gramów ryżu i dwóch jajek
+ route strictDictation=false localInput=(zaproponuj obiad z dwustu gramów ryżu i dwóch jajek, false)
+ K zaproponuj obiad z dwustu gramów ryżu:? | jajek:2.0szt ?[] edit=null proposal=true
+ D zaproponuj obiad z dwustu gramów ryżu=>-0:100 | 2 jajek=>Egg, whole, raw, fresh:100
+T53 podwój liczbę porcji
+ route strictDictation=false localInput=(podwój liczbę porcji, false)
+ K podwój liczbę porcji:? ?[] edit=null proposal=false
+ D podwój liczbę porcji=>-0:100
+T54 zmniejsz porcje o połowę
+ route strictDictation=false localInput=(zmniejsz porcje o połowę, false)
+ K zmniejsz porcje o połowę:? ?[] edit=ScalePortions(factor=0.5, portions=null) proposal=false
+ D zmniejsz porcje o połowę=>-0:100
+T55 zamień 100 g ryżu na 150 g makaronu
+ route strictDictation=false localInput=(zamień 100 g ryżu na 150 g makaronu, false)
+ K zamień:100.0g | ryżu na 150 g makaronu:? ?[] edit=Replace(target=100 g ryżu, replacement=150 g makaronu, hasQuantity=true) proposal=false
+ D zamień=>-0:100 | 100 g ryżu na=>Rice, white, long-grain, regular, raw, enriched:100 | 150 g makaronu=>Pasta, dry, enriched:150
+T56 zwiększ porcje o 2
+ route strictDictation=true localInput=(zwiększ porcje o 2, false)
+ K zwiększ porcje o:2.0szt ?[] edit=null proposal=false
+ D 2 zwiększ porcje o=>-0:100
+T57 usuń cebulę i czosnek
+ route strictDictation=false localInput=(usuń cebulę i czosnek, false)
+ K usuń cebulę i czosnek:? ?[] edit=Remove(target=cebulę i czosnek) proposal=false
+ D usuń cebulę=>-0:100 | czosnek=>Garlic, raw:100
+T58 2 jajka i 100 g sera, piecz 20 minut w 180 stopniach
+ route strictDictation=false localInput=(2 jajka i 100 g sera, piecz 20 minut w 180 stopniach, false)
+ K jajka:2.0szt | sera:100.0g ?[piecz 20 minut w 180 stopniach] edit=null proposal=false
+ D 2 jajka=>Egg, whole, raw, fresh:100 | 100 g sera=>-3:100 | piecz 20 minut w 180 stopniach=>-0:100
+T59 półtora litra mleka
+ route strictDictation=true localInput=(półtora litra mleka, false)
+ K mleka:1500 ml ?[] edit=null proposal=false
+ D 1500 ml mleka=>-3:1500
+T60 200 g ryżu i jedna puszka kukurydzy
+ route strictDictation=true localInput=(200 g ryżu i jedna puszka kukurydzy, false)
+ K ryżu:200.0g | kukurydzy:1 puszka ?[] edit=null proposal=false
+ D 200 g ryżu=>Rice, white, long-grain, regular, raw, enriched:200 | 1 puszka kukurydzy=>Corn, sweet, yellow, canned, whole kernel, drained solids:
+T61 2,5 szklanki mleka i 1,5 łyżeczki kakao
+ route strictDictation=true localInput=(2,5 szklanki mleka i 1,5 łyżeczki kakao, false)
+ K mleka:2,5 szklanki | kakao:1,5 łyżeczki ?[] edit=null proposal=false
+ D 2,5 szklanki mleka=>-3:625 | 1,5 łyżeczki kakao=>-2:7.5
+T62 2 plasterki szynki, dwie kromki chleba i ząbek czosnku
+ route strictDictation=true localInput=(2 plasterki szynki, dwie kromki chleba i ząbek czosnku, false)
+ K szynki:2 plasterki | chleba:2 kromki | czosnku:1 ząbek ?[] edit=null proposal=false
+ D 2 plasterki szynki=>Ham, sliced, regular (approximately 11% fat):30 | 2 kromki chleba=>Bread, rye:70 | 1 ząbek czosnku=>Garlic, raw:5
+T63 kurczak 200 gramów ryż 100 gramów oliwa 15 mililitrów
+ route strictDictation=true localInput=(kurczak 200 gramów ryż 100 gramów oliwa 15 mililitrów, false)
+ K kurczak:200.0g | ryż:100.0g | oliwa:15 ml ?[] edit=null proposal=false
+ D 200 g kurczak=>-3:200 | 100 g ryż=>Rice, white, long-grain, regular, raw, enriched:100 | 15 ml oliwa=>Oil, olive, salad or cooking:13.7
+T64 kurczak 200 g i ryż 100 g i oliwa 15 ml
+ route strictDictation=true localInput=(kurczak 200 g i ryż 100 g i oliwa 15 ml, false)
+ K kurczak:200.0g | ryż:100.0g | oliwa:15 ml ?[] edit=null proposal=false
+ D 200 g kurczak=>-3:200 | 100 g ryż=>Rice, white, long-grain, regular, raw, enriched:100 | 15 ml oliwa=>Oil, olive, salad or cooking:13.7
+T65 2 banany i 2 jajka, nie jednak 3 jajka
+ route strictDictation=false localInput=(2 banany i 2 jajka, nie jednak 3 jajka, false)
+ K banany:2.0szt | jajka:2.0szt | nie jednak 3 jajka:? ?[] edit=null proposal=false
+ D 2 banany=>Bananas, raw:236 | 2 jajka=>Egg, whole, raw, fresh:100 | nie jednak=>-0:100 | 3 jajka=>Egg, whole, raw, fresh:150
+T66 3 banany, poprawka 2
+ route strictDictation=true localInput=(3 banany, poprawka 2, false)
+ K banany:2.0szt ?[] edit=null proposal=false
+ D 2 banany=>Bananas, raw:236
+T67 2 jajka i 150 ml mleka, poprawka 100 ml
+ route strictDictation=true localInput=(2 jajka i 150 ml mleka, poprawka 100 ml, false)
+ K jajka:2.0szt | mleka:100 ml ?[] edit=null proposal=false
+ D 2 jajka=>Egg, whole, raw, fresh:100 | 100 ml mleka=>-3:100
+T68 półtora banana i dwa jajka
+ route strictDictation=true localInput=(półtora banana i dwa jajka, false)
+ K banana:1.5szt | jajka:2.0szt ?[] edit=null proposal=false
+ D 1.5 banana=>Bananas, raw:177 | 2 jajka=>Egg, whole, raw, fresh:100
+T69 ćwierć kostki masła
+ route strictDictation=false localInput=(ćwierć kostki masła, false)
+ K ćwierć kostki masła:? ?[] edit=null proposal=false
+ D ćwierć kostki masła=>-0:100
+T70 1/4 kostki masła
+ route strictDictation=true localInput=(1/4 kostki masła, false)
+ K masła:1/4 kostki ?[] edit=null proposal=false
+ D 1/4 kostki masła=>-0:100
+T71 0,5 kostki masła
+ route strictDictation=true localInput=(0,5 kostki masła, false)
+ K masła:0,5 kostki ?[] edit=null proposal=false
+ D 0,5 kostki masła=>-1:100
+T72 100 g ryżu i 2 jajka, daj przepis
+ route strictDictation=false localInput=(100 g ryżu i 2 jajka, true)
+ K ryżu:100.0g | jajka:2.0szt | daj przepis:? ?[] edit=null proposal=false
+ D 100 g ryżu=>Rice, white, long-grain, regular, raw, enriched:100 | 2 jajka=>Egg, whole, raw, fresh:100 | daj przepis=>-0:100
+T73 100 gram ryżu i dwa jajka, daj przepis
+ route strictDictation=false localInput=(100 gram ryżu i dwa jajka, true)
+ K ryżu:100.0g | jajka:2.0szt | daj przepis:? ?[] edit=null proposal=true
+ D 100 g ryżu=>Rice, white, long-grain, regular, raw, enriched:100 | 2 jajka=>Egg, whole, raw, fresh:100 | daj przepis=>-0:100
+T74 1 puszka pomidorów
+ route strictDictation=true localInput=(1 puszka pomidorów, false)
+ K pomidorów:1 puszka ?[] edit=null proposal=false
+ D 1 puszka pomidorów=>Tomatoes, red, ripe, canned, packed in tomato juice:164
+T75 1 puszka pomidorów 400 g
+ route strictDictation=true localInput=(1 puszka pomidorów 400 g, false)
+ K pomidorów 400 g:1 puszka ?[] edit=null proposal=false
+ D 1 puszka pomidorów 400 g=>Tomatoes, red, ripe, canned, packed in tomato juice:400
+T76 400 g pomidorów z puszki
+ route strictDictation=true localInput=(400 g pomidorów z puszki, false)
+ K pomidorów z puszki:400.0g ?[] edit=null proposal=false
+ D 400 g pomidorów z puszki=>Tomatoes, red, ripe, canned, packed in tomato juice:400
+T77 4 plasterki pomidora
+ route strictDictation=true localInput=(4 plasterki pomidora, false)
+ K pomidora:4 plasterki ?[] edit=null proposal=false
+ D 4 plasterki pomidora=>Tomatoes, red, ripe, raw, year round average:492
+T78 2 główki czosnku
+ route strictDictation=true localInput=(2 główki czosnku, false)
+ K główki czosnku:2.0szt ?[] edit=null proposal=false
+ D 2 główki czosnku=>-0:2
+T79 1 główka czosnku
+ route strictDictation=true localInput=(1 główka czosnku, false)
+ K główka czosnku:1.0szt ?[] edit=null proposal=false
+ D 1 główka czosnku=>-0:1
+T80 2 gruszki i 150 g ryżu
+ route strictDictation=true localInput=(2 gruszki i 150 g ryżu, false)
+ K gruszki:2.0szt | ryżu:150.0g ?[] edit=null proposal=false
+ D 2 gruszki=>-0:100 | 150 g ryżu=>Rice, white, long-grain, regular, raw, enriched:150
+T81 200 g ryżu i jedna gruszka
+ route strictDictation=true localInput=(200 g ryżu i jedna gruszka, false)
+ K ryżu:200.0g | gruszka:1.0szt ?[] edit=null proposal=false
+ D 200 g ryżu=>Rice, white, long-grain, regular, raw, enriched:200 | 1 gruszka=>-0:100
+T82 100 g ryżu, nie jednak sto pięćdziesiąt gramów
+ route strictDictation=true localInput=(100 g ryżu, nie jednak sto pięćdziesiąt gramów, false)
+ K ryżu:150.0g ?[] edit=null proposal=false
+ D 100 g ryżu=>Rice, white, long-grain, regular, raw, enriched:100 | a nie jednak=>-0:100 | sto pięćdziesiąt gramów=>-0:100
+T83 100 g ryżu jednak sto pięćdziesiąt gramów
+ route strictDictation=true localInput=(100 g ryżu jednak sto pięćdziesiąt gramów, false)
+ K ryżu:150.0g ?[] edit=null proposal=false
+ D 100 g ryżu=>Rice, white, long-grain, regular, raw, enriched:100 | a nie jednak=>-0:100 | sto pięćdziesiąt gramów=>-0:100
+T84 100 g ryżu nie jednak pół kilograma
+ route strictDictation=true localInput=(100 g ryżu nie jednak pół kilograma, false)
+ K ryżu:500.0g ?[] edit=null proposal=false
+ D 500 g ryżu=>Rice, white, long-grain, regular, raw, enriched:500
+T85 100 g ryżu nie jednak 0,15 kg
+ route strictDictation=true localInput=(100 g ryżu nie jednak 0,15 kg, false)
+ K ryżu:150.0g ?[] edit=null proposal=false
+ D 150 g ryżu=>Rice, white, long-grain, regular, raw, enriched:150
+T86 100 g ryżu, poprawka na 75 g
+ route strictDictation=true localInput=(100 g ryżu, poprawka na 75 g, false)
+ K ryżu:100.0g | poprawka na:75.0g ?[] edit=null proposal=false
+ D 100 g ryżu=>Rice, white, long-grain, regular, raw, enriched:100 | 75 g poprawka na=>-0:75
+T87 2 jajka i 200 g ryżu nie jednak 150 gramów
+ route strictDictation=true localInput=(2 jajka i 200 g ryżu nie jednak 150 gramów, false)
+ K jajka:2.0szt | ryżu:150.0g ?[] edit=null proposal=false
+ D 2 jajka=>Egg, whole, raw, fresh:100 | 150 g ryżu=>Rice, white, long-grain, regular, raw, enriched:150
+T88 1 ogórek
+ route strictDictation=true localInput=(1 ogórek, false)
+ K ogórek:1.0szt ?[] edit=null proposal=false
+ D 1 ogórek=>Cucumber, with peel, raw:301
+T89 2 plastry ogórka
+ route strictDictation=true localInput=(2 plastry ogórka, false)
+ K ogórka:2 plastry ?[] edit=null proposal=false
+ D 2 plastry ogórka=>Cucumber, with peel, raw:602
+T90 2 ogórki
+ route strictDictation=true localInput=(2 ogórki, false)
+ K ogórki:2.0szt ?[] edit=null proposal=false
+ D 2 ogórki=>Cucumber, with peel, raw:602
+T91 2 plastry pomidora
+ route strictDictation=true localInput=(2 plastry pomidora, false)
+ K pomidora:2 plastry ?[] edit=null proposal=false
+ D 2 plastry pomidora=>Tomatoes, red, ripe, raw, year round average:246
+T92 1 plaster ogórka
+ route strictDictation=true localInput=(1 plaster ogórka, false)
+ K ogórka:1 plaster ?[] edit=null proposal=false
+ D 1 plaster ogórka=>Cucumber, with peel, raw:301
+T93 cześć, zaproponuj obiad z 200 g ryżu i 100 g kurczaka
+ route strictDictation=false localInput=(cześć, zaproponuj obiad z 200 g ryżu i 100 g kurczaka, false)
+ K cześć:? | zaproponuj obiad z 200 g ryżu:? | kurczaka:100.0g ?[] edit=null proposal=false
+ D cześć=>-0:100 | zaproponuj obiad z=>-0:100 | 200 g ryżu=>Rice, white, long-grain, regular, raw, enriched:200 | 100 g kurczaka=>-3:100
+T94 proszę, zaproponuj obiad z 200 g ryżu i 100 g kurczaka
+ route strictDictation=false localInput=(proszę, zaproponuj obiad z 200 g ryżu i 100 g kurczaka, false)
+ K proszę:? | zaproponuj obiad z 200 g ryżu:? | kurczaka:100.0g ?[] edit=null proposal=false
+ D proszę=>-0:100 | zaproponuj obiad z=>-0:100 | 200 g ryżu=>Rice, white, long-grain, regular, raw, enriched:200 | 100 g kurczaka=>-3:100
+T95 proszę zaproponuj obiad z 200 g ryżu i 100 g kurczaka
+ route strictDictation=false localInput=(proszę zaproponuj obiad z 200 g ryżu i 100 g kurczaka, false)
+ K proszę zaproponuj obiad z 200 g ryżu:? | kurczaka:100.0g ?[] edit=null proposal=true
+ D proszę zaproponuj obiad z=>-0:100 | 200 g ryżu=>Rice, white, long-grain, regular, raw, enriched:200 | 100 g kurczaka=>-3:100
+T96 2 kromki chleba i 2 plasterki sera, daj przepis
+ route strictDictation=false localInput=(2 kromki chleba i 2 plasterki sera, true)
+ K chleba:2 kromki | sera:2 plasterki | daj przepis:? ?[] edit=null proposal=true
+ D 2 kromki chleba=>Bread, rye:70 | 2 plasterki sera=>-3:40 | daj przepis=>-0:100
+M = products with explicitly configured piece weight (g)
+M 2 plastry ananasa Ananas 1500.0g => Grams(grams=3000.0, note=2 × waga sztuki z danych produktu (1500 g) — przyjęto jako plaster !, warn=true) D=3000 flagged=false
+M 2 plasterki ogórka Ogórek 270.0g => Grams(grams=540.0, note=2 × waga sztuki z danych produktu (270 g) — przyjęto jako plaster !, warn=true) D=540 flagged=false
+M 2 plastry szynki Szynka 300.0g => Grams(grams=30.0, note=2 × plaster wędliny (15 g) — założenie !, warn=true) D=30 flagged=false
+M 1 puszka pomidorów Pomidory świeże bez konserwantów 120.0g => Grams(grams=120.0, note=1 × opakowanie z danych produktu (120 g) — sprawdź masę netto !, warn=true) D=120 flagged=false
+M 1 puszka pomidorów Pomidor 120.0g => Unresolved(question=Ile waży puszka „Pomidor”? Podaj masę netto (albo po odsączeniu) w gramach.) D= flagged=false
+M 1 puszka pomidorów Pomidory w puszce 400.0g => Grams(grams=400.0, note=1 × opakowanie z danych produktu (400 g) — sprawdź masę netto !, warn=true) D=400 flagged=false
+M 2 banany Banan 2000.0g => Unresolved(question=Nie znam wagi miary „2 banany” dla „Banan” — podaj gramy albo ml.) D=4000 flagged=false
+M 2 banany Banan 2.0g => Unresolved(question=Nie znam wagi miary „2 banany” dla „Banan” — podaj gramy albo ml.) D=240 flagged=true
+M pół kostki twarogu Twaróg 250.0g => Unresolved(question=Nie znam wagi miary „pół kostki twarogu” dla „Twaróg” — podaj gramy.) D= flagged=false
+M 1 kostka masła migdałowego Masło migdałowe 330.0g => Grams(grams=200.0, note=1 × kostka masła (200 g) — założenie !, warn=true) D=200 flagged=false
+M 1 kostka masła orzechowego Masło orzechowe 330.0g => Unresolved(question=Nie znam wagi miary „1 kostka masła orzechowego” dla „Masło orzechowe” — podaj gramy.) D= flagged=false
+M 2 ząbki czosnku Czosnek 80.0g => Grams(grams=10.0, note=2 × ząbek czosnku (5 g) — założenie !, warn=true) D=10 flagged=false
+M garść pistacji Pistacje 150.0g => Grams(grams=30.0, note=1 × garść orzechów/bakalii (30 g) — założenie !, warn=true) D=30 flagged=false
+M garść szpinaku Szpinak 300.0g => Unresolved(question=Nie znam wagi miary „garść szpinaku” dla „Szpinak” — podaj gramy.) D= flagged=false
+M 1 łyżka mąki Mąka 1000.0g => Unresolved(question=Nie znam wagi miary „1 łyżka mąki” dla „Mąka” — podaj gramy albo ml.) D=15 flagged=false
+M 2 plasterki pomidora Pomidor 180.0g => Grams(grams=360.0, note=2 × waga sztuki z danych produktu (180 g) — przyjęto jako plaster !, warn=true) D=360 flagged=false
+S kurkuma => true kurkuma do smaku [(MATCHED, 100.0), (APPROX, 1.0)] allReady=true omitted=[]
+S liść laurowy => true liść laurowy do smaku [(MATCHED, 100.0), (APPROX, 1.0)] allReady=true omitted=[]
+S liść sałaty => false liść sałaty [(MATCHED, 100.0), (AMBIGUOUS, null)] allReady=false omitted=[]
+S koper włoski => true koper włoski do smaku [(MATCHED, 100.0), (AMBIGUOUS, null)] allReady=true omitted=[koper włoski]
+S pieprz ziołowy => true pieprz ziołowy do smaku [(MATCHED, 100.0), (AMBIGUOUS, null)] allReady=true omitted=[pieprz ziołowy]
+S pieprzyca => true pieprzyca do smaku [(MATCHED, 100.0), (UNKNOWN, null)] allReady=true omitted=[pieprzyca]
+S pieprznik jadalny => true pieprznik jadalny do smaku [(MATCHED, 100.0), (UNKNOWN, null)] allReady=true omitted=[pieprznik jadalny]
+S curry z ciecierzycy => true curry z ciecierzycy do smaku [(MATCHED, 100.0), (AMBIGUOUS, null)] allReady=true omitted=[curry z ciecierzycy]
+S czosnek granulowany => true czosnek granulowany do smaku [(MATCHED, 100.0), (APPROX, 1.0)] allReady=true omitted=[]
+S papryka czerwona => false papryka czerwona [(MATCHED, 100.0), (NO_AMOUNT, null)] allReady=false omitted=[]
+S papryka słodka mielona => true papryka słodka mielona do smaku [(MATCHED, 100.0), (APPROX, 1.0)] allReady=true omitted=[]
+S czosnek => false czosnek [(MATCHED, 100.0), (NO_AMOUNT, null)] allReady=false omitted=[]
+S liście szpinaku => false liście szpinaku [(MATCHED, 100.0), (AMBIGUOUS, null)] allReady=false omitted=[]
+S gałka lodów => false gałka lodów [(MATCHED, 100.0), (AMBIGUOUS, null)] allReady=false omitted=[]
+Permutation test: parseVoiceItems rows of concatenated utterance vs single-ingredient rows
+PERM separator=' ' end='' 12/12
+EXAMPLE kurczak 200 g ryż 100 g oliwa 15 ml. -> [kurczak, 200 g ryż, 100 g oliwa 15 ml] expected [200 g kurczak, 100 g ryż, 15 ml oliwa]
+PERM separator=' ' end='.' 0/12
+EXAMPLE kurczak 200 g ryż 100 g oliwa 15 ml! -> [kurczak, 200 g ryż, 100 g oliwa 15 ml!] expected [200 g kurczak, 100 g ryż, 15 ml oliwa]
+PERM separator=' ' end='!' 0/12
+EXAMPLE kurczak 200 g ryż 100 g oliwa 15 ml? -> [kurczak, 200 g ryż, 100 g oliwa 15 ml?] expected [200 g kurczak, 100 g ryż, 15 ml oliwa]
+PERM separator=' ' end='?' 0/12
+PERM separator=', ' end='' 12/12
+PERM separator=', ' end='.' 12/12
+EXAMPLE kurczak 200 g, ryż 100 g, oliwa 15 ml! -> [200 g kurczak, 100 g ryż, oliwa 15 ml!] expected [200 g kurczak, 100 g ryż, 15 ml oliwa]
+PERM separator=', ' end='!' 0/12
+EXAMPLE kurczak 200 g, ryż 100 g, oliwa 15 ml? -> [200 g kurczak, 100 g ryż, oliwa 15 ml?] expected [200 g kurczak, 100 g ryż, 15 ml oliwa]
+PERM separator=', ' end='?' 0/12
+PERM separator=' i ' end='' 12/12
+PERM separator=' i ' end='.' 12/12
+EXAMPLE kurczak 200 g i ryż 100 g i oliwa 15 ml! -> [200 g kurczak, 100 g ryż, oliwa 15 ml!] expected [200 g kurczak, 100 g ryż, 15 ml oliwa]
+PERM separator=' i ' end='!' 0/12
+EXAMPLE kurczak 200 g i ryż 100 g i oliwa 15 ml? -> [200 g kurczak, 100 g ryż, oliwa 15 ml?] expected [200 g kurczak, 100 g ryż, 15 ml oliwa]
+PERM separator=' i ' end='?' 0/12
+PERM total=144 passed=60 failed=84
+USDA 168409 Cucumber, with peel, raw [(cup slices, 104.0), (cucumber (8-1/4"), 301.0)] pieceWeight=301.0
+USDA 170051 Tomatoes, red, ripe, canned, packed in tomato juice [(can, 190.0), (large, 164.0), (medium, 111.0)] pieceWeight=164.0

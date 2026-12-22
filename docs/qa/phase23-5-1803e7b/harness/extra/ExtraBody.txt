@@ -1,0 +1,41 @@
+    @Test fun stage23()= runBlocking {
+        val template="""{"name":"Obiad","servings":2,"time_min":35,"ingredients":[{"name":"ryż","amount":100,"unit":"g"},{"name":"INGR"ATTR}],"steps":["Ugotuj ryż.","Dodaj resztę składników i podawaj."]}"""
+        val variants=listOf("pieprznik jadalny","curry z ciecierzycy","koper włoski","białe pieczarki","świeży koperek","sól","ziele angielskie","chili con carne","papryka słodka czerwona","czosnek","liście szpinaku","ryż","oliwa","oliwa","oliwa","mleko 3,2%","kurkuma","mleko 3,2%")
+        for((i,ing) in variants.withIndex()) {
+            val w=World(qaCatalog())
+            val id=w.conversation()
+            val c=w.controller(id)
+            val a=when(i){
+              12->""","amount":-20,"unit":"ml" """
+              13->""","amount":0,"unit":"ml" """
+              14->""","amount":5,"unit":"ml" """
+              15->""","amount":150,"unit":"ml" """
+              16->""","unit":"do smaku" """
+              17->""","amount":-1,"unit":"ml" """
+              else->""
+            }
+            w.llm.reply(template.replace("INGR",ing).replace("ATTR",a))
+            c.send("zaproponuj obiad",askAi=true)
+            c.join()
+            val v=c.state.value.proposal
+            if (v!=null)c.saveProposalAsRecipe()
+            val add=if(v!=null)c.addProposalToDraft() else false
+            println("S$i $ing $a shown=${v?.proposal?.ingredients?.last()?.display()} ready=${v?.allReady} skipped=${v?.skippedSeasonings} saved=${w.saved.size} add=$add draft=${w.repo().draft(id).ingredients.map{it.name to it.grams}}")
+        }
+        for((i,phrase) in listOf("zwiększ porcje ×2", "podwój porcje", "przelicz na 6 porcji", "zwiększ porcje ×1,5", "zmniejsz porcje o połowę", "zwiększ porcje ×2.").withIndex()){
+            val w=World(qaCatalog()); val id=w.conversation(); val b=w.brain()
+            b.session(id).executor.execute(com.bioos.domain.kitchen.ToolCall.SetDraft("Obiad",400.0,2))
+            b.dictate(id,"100 g ryżu i 50 g cebuli")
+            val r=b.dictate(id,phrase)
+            val d=w.repo().draft(id)
+            println("P$i $phrase action=${r.actions.map{it.status}} after=${d.portions} weight=${d.ingredients.map{it.name to it.grams}}")
+        }
+        for((i,phrase) in listOf("200 ml mleka 3,2%","mleko 3,2% 200 ml","200 ml mleka 2%","200 ml mleka 3,2% i serek wiejski 5% tłuszczu i 2 plastry sera żółtego","200 ml mleka 3.2%", "100 g ryżu i 2 jajka daj przepis", "100 g ryżu i 2 jajka, proszę o przepis", "pół kostki twarogu", "200 g ryżu i pół banana").withIndex()){
+            for(reverse in listOf(false,true)){
+              val w=World(if(reverse)qaCatalog().reversed() else qaCatalog()); val id=w.conversation()
+              val r=w.brain().dictate(id,phrase)
+              println("M$i reverse=$reverse $phrase action=${r.actions.map{it.status}} after=${w.repo().draft(id).ingredients.map{it.name to it.grams}}")
+            }
+        }
+    }
+}
