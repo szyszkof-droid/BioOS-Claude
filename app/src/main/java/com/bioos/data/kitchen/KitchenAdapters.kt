@@ -174,6 +174,8 @@ class RoomProductCatalog(
         is OnlineResult.Failed -> OnlineLookup.Failed(r.message)
     }
 
+    override suspend fun existingForDiet(product: ProductData) = products.existingForDiet(product)
+
     override suspend fun adopt(product: ProductData): ProductData? = when (val r = products.adoptOnline(product)) {
         is AdoptResult.Added -> r.product
         is AdoptResult.Existing -> r.product

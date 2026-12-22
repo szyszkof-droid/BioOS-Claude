@@ -22,6 +22,10 @@ interface ProductCatalog {
     suspend fun searchOnline(query: String): OnlineLookup = OnlineLookup.Off
     /** Zapis wybranego produktu z internetu jako „do potwierdzenia” (albo istniejącego o tym samym kodzie); null = nie udało się. */
     suspend fun adopt(product: ProductData): ProductData? = null
+
+    /** Ten sam klucz co przy zapisie posiłku. Bez adopcji, odświeżania miar i zapisu preferencji. */
+    suspend fun existingForDiet(product: ProductData): ProductData? =
+        if (product.id > 0) all().firstOrNull { it.id == product.id } else null
     /** Zmiany przełącznika szukania w internecie (do automatycznego dokończenia składników po jego włączeniu z dowolnego miejsca). */
     fun onlineEnabledFlow(): kotlinx.coroutines.flow.Flow<Boolean?> = kotlinx.coroutines.flow.flowOf(onlineEnabled())
     /** Lokalna polska baza społeczności (Open Food Facts, przefiltrowana do Polski) — wyniki NIE są jeszcze w bazie produktów (id = 0), zapis przez [adopt]. */

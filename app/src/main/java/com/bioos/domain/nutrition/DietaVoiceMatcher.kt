@@ -286,11 +286,14 @@ object DietaVoiceMatcher {
             val outcome = if (unit == PieceUnit.CAN) matchCanned(query, localProducts, catalog, exclusions)
                 else matchOne(query, localProducts, catalog, exclusions)
             when (outcome) {
-                is MatchOutcome.Matched -> row.copy(
-                    product = outcome.product,
-                    gramsText = resolveGramsText(row, outcome.product, query),
-                    localCandidates = emptyList()
-                )
+                is MatchOutcome.Matched -> {
+                    val existing = catalog.existingForDiet(outcome.product)
+                    // Zachowaj referencję słownikową, i odrębne ID rekordu użytego do obliczeń.
+                    val product = existing?.copy(id = outcome.product.id) ?: outcome.product
+                    if (ExclusionFilter.matchProduct(product, exclusions) != null) row
+                    else row.copy(product = product, gramsText = resolveGramsText(row, product, query),
+                        localCandidates = emptyList(), previewCatalogId = existing?.id?.takeIf { product.id == 0L })
+                }
                 is MatchOutcome.Candidates -> row.copy(
                     product = null,
                     localCandidates = outcome.options.take(MAX_CANDIDATES)

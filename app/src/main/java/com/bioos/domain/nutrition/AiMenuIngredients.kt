@@ -138,7 +138,8 @@ data class EditableMenuIngredient(
     val gramsText: String = "",
     val product: ProductData? = null,
     val localCandidates: List<ProductData> = emptyList(),
-    val correction: AmountCorrection = AmountCorrection.NONE
+    val correction: AmountCorrection = AmountCorrection.NONE,
+    val previewCatalogId: Long? = null
 ) {
     val parsedGrams: Double?
         get() = gramsText.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 && it <= 5000.0 }

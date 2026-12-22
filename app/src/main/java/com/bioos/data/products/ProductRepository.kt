@@ -69,6 +69,20 @@ class ProductRepository(
 ) {
     fun observeAll(): Flow<List<ProductData>> = store.observeAll()
 
+    /** Odczyt odpowiednika dla Diety bez zmian nazwy i miar istniejącego produktu. */
+    suspend fun existingForDiet(found: ProductData): ProductData? {
+        if (found.id > 0) return store.get(found.id)
+        return when {
+            found.source == ProductSource.OFF_TYPICAL -> store.findByNameSource(found.name, found.source)
+            ProductSource.isReference(found.source) -> {
+                val name = com.bioos.domain.products.PolishProductDisplay.resolvePolishName(found) ?: found.name
+                store.findByNameSource(name, found.source)
+                    ?: if (name != found.name) store.findByNameSource(found.name, found.source) else null
+            }
+            else -> found.barcode?.takeIf { it.isNotBlank() }?.let { store.byBarcode(Ean.clean(it)) }
+        }
+    }
+
     /**
      * Zapis nowego (id = 0) lub zmiana istniejącego produktu. [userConfirmed] = użytkownik zaznaczył, że liczby zgadzają się z opakowaniem;
      * bez tego nic nie jest zapisywane. Zmiana liczb produktu z OFF zmienia jego źródło na „własny” (dane już nie są z OFF).

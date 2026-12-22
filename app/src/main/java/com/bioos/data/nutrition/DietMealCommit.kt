@@ -10,6 +10,10 @@ import com.bioos.domain.nutrition.AiMenuIngredients
 import com.bioos.domain.nutrition.EditableMenuIngredient
 import com.bioos.domain.nutrition.EstimateSource
 
+internal class DietPreviewChanged : IllegalStateException(
+    "Dane produktu zmieniły się. Sprawdź ponownie składniki i wartości przed zatwierdzeniem."
+)
+
 internal data class SavedDietMeal(val calories: Int, val description: String)
 
 /**
@@ -32,8 +36,14 @@ internal suspend fun BioDatabase.commitDietMeal(
     val refs = mutableListOf<IngredientRef>()
     val stored = matched.map { row ->
         val p = checkNotNull(row.product)
-        val saved = if (p.id > 0) p else catalog.adopt(p)
+        // Sprawdzenie i zapis muszą widzieć ten sam stan Room. Wyjątek wycofuje również wcześniejsze adopcje.
+        val current = catalog.existingForDiet(p)
+        val expectedId = p.id.takeIf { it > 0 } ?: row.previewCatalogId
+        if (expectedId != null && current != p.copy(id = expectedId)) throw DietPreviewChanged()
+        val saved = current ?: catalog.adopt(p)
         check(saved != null && saved.id > 0) { "Nie udało się zapisać produktu „${p.displayName}”." }
+        if (saved.nutrients != p.nutrients || saved.micro != p.micro ||
+            (current != null && (saved.name != p.name || saved.brand != p.brand))) throw DietPreviewChanged()
         refs += IngredientRef(saved.id, saved.displayName, checkNotNull(row.parsedGrams))
         row.copy(product = saved)
     }
