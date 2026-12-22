@@ -20,7 +20,7 @@ object AutoPick {
     fun best(query: String, candidates0: List<ProductData>, medianOfSameName: Boolean = false, allowStateMatch: Boolean = false): Pick {
         if (candidates0.isEmpty()) return Pick.None
         // złożone danie z bazy społeczności nie odpowiada frazie z jednym składnikiem („jajka pieczone” ≠ „Pieczony bekon, sałata, jajko”): odpada, drabina idzie dalej (internet, szacunek AI z „!”)
-        val candidates = CompositeGuard.filter(query, candidates0)
+        val candidates = candidates0.filter { ProductSearch.compatible(query, it) }
         if (candidates.isEmpty()) return Pick.None
         // kwalifikatory zapytania (stan, tłuszcz %): kandydat bez pasującego wariantu nie jest „najlepszy” — wynik None pozwala drabinie iść do następnego źródła
         val qual = Qualifiers.parse(query)

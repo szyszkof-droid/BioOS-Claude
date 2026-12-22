@@ -113,6 +113,27 @@ class VoiceIdentityEvidenceTest {
         }
     }
 
+    @Test fun excludedPercentCannotPromoteUnrequestedSubtypes() = runBlocking {
+        for ((request, plain, variant) in listOf(
+            Triple("masła", "Masło 82%", "Masło pistacjowe"),
+            Triple("mleka", "Mleko 2%", "Mleko w proszku"),
+            Triple("śmietany", "Śmietana 18%", "Śmietana wegańska")
+        )) {
+            val a = wrong.copy(id = 3, name = plain, brand = null, aliases = emptyList(), source = ProductSource.OFF)
+            val b = a.copy(id = 4, name = variant, source = ProductSource.OWN)
+            val row = DietaVoiceMatcher.matchAll(DietaVoiceMatcher.parseVoiceItems("50 g $request"),
+                Kit.FakeCatalog(mutableListOf(b, a))).single()
+            assertNull(request, row.product)
+            assertTrue(request, a in row.localCandidates)
+        }
+    }
+
+    @Test fun ingredientInDescriptionIsNotAnIdentity() {
+        for (label in listOf("Baton, składniki: migdały, kakao", "Baton (migdały 30%)", "Baton o smaku migdałów")) {
+            assertFalse(label, ProductSearch.identifies("migdały", wrong.copy(name = label, aliases = emptyList())))
+        }
+    }
+
     @Test fun explicitKindsAndAliasesRemainUsable() {
         for (s in listOf("masło orzechowe", "mleko kokosowe", "mleko skondensowane słodzone", "sok z jabłka")) {
             assertTrue(s, ProductSearch.identifies(s, wrong.copy(name = s, aliases = emptyList())))

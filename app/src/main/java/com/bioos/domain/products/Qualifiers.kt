@@ -58,6 +58,26 @@ object Qualifiers {
         return true
     }
 
+    private val kindChanges = listOf("orzechow", "migdalow", "kokosow", "sojow", "owsian", "ryzow",
+        "roslinn", "wegansk", "skondensowan", "zageszczon", "proszk", "klarowan", "bezlaktoz", "bezgluten")
+    private val negative = setOf("bez", "without")
+    private val positive = setOf("z", "ze", "with")
+
+    internal fun conflictingVariant(query: String, label: String): Boolean {
+        val q = PolishText.tokens(query)
+        val name = PolishText.tokens(label)
+        // Samo pominięcie „bez” przy tokenizacji odwraca znaczenie całego warunku.
+        fun attributes(words: List<String>, markers: Set<String>) = words.indices
+            .filter { words[it] in markers }.mapNotNull { words.getOrNull(it + 1) }
+        val absent = attributes(name, negative)
+        if (attributes(q, negative).any { want -> absent.none { ProductSearch.sameWord(want, it) } }) return true
+        if (attributes(q, positive).any { want -> absent.any { ProductSearch.sameWord(want, it) } }) return true
+        if (name.size < 2) return false
+        return name.any { word ->
+            kindChanges.any(word::startsWith) && q.none { ProductSearch.sameWord(it, word) }
+        }
+    }
+
     private val EGG_PARTS = setOf("bialko", "zoltko")
 
     /**

@@ -404,6 +404,18 @@ object DietaVoiceMatcher {
         val qualifiers = Qualifiers.parse(query)
         fun variantSpecified(p: ProductData) = qualifiers.fatPercents.isNotEmpty() ||
             Qualifiers.parse(p.name).fatPercents.isEmpty()
+        // Odfiltrowanie niepodanego procentu nie jest dowodem na inny, niewypowiedziany rodzaj.
+        val requested = PolishText.tokens(query)
+        fun hasHiddenVariant(products: List<ProductData>) = products.any { p ->
+            !variantSpecified(p) && isStrongLocalMatch(query, p)
+        }
+        val hiddenLocal = hasHiddenVariant(local)
+        fun statedKind(p: ProductData): Boolean {
+            val brand = PolishText.tokens(p.brand.orEmpty())
+            return PolishText.tokens(p.name).all { word ->
+                word in brand || requested.any { ProductSearch.sameWord(it, word) }
+            }
+        }
         val suggestions = mutableListOf<ProductData>()
         var communityCache: List<ProductData>? = null
         suspend fun community(): List<ProductData> {
@@ -416,7 +428,8 @@ object DietaVoiceMatcher {
         // Jedna ścieżka dla OFF, marki i bazy referencyjnej. Pick.None nie jest zgodą na wybór
         // nawet wtedy, gdy lista wejściowa zawierała dokładnie jeden wynik.
         suspend fun pick(products: List<ProductData>): MatchOutcome? {
-            val strong = products.filter { variantSpecified(it) && isStrongLocalMatch(query, it) }
+            val hidden = hiddenLocal || hasHiddenVariant(products)
+            val strong = products.filter { variantSpecified(it) && (!hidden || statedKind(it)) && isStrongLocalMatch(query, it) }
             if (strong.isEmpty()) return null
             val ordered = runCatching { catalog.orderByUsage(strong, query) }.getOrDefault(strong)
             return when (val choice = AutoPick.best(query, ordered)) {
@@ -433,7 +446,7 @@ object DietaVoiceMatcher {
 
         // Bufor typowych OFF nie jest preferencją użytkownika. Przy braku procentu
         // nie przesądzamy wariantu na podstawie pojedynczego zapisanego stężenia.
-        val automatic = local.filter { it.source != ProductSource.OFF_TYPICAL && variantSpecified(it) }
+        val automatic = local.filter { it.source != ProductSource.OFF_TYPICAL && variantSpecified(it) && (!hiddenLocal || statedKind(it)) }
         val room = ProductResolver.resolve(query, automatic, exclusions)
         if (room is Resolution.Excluded) return MatchOutcome.None
         if (room is Resolution.Resolved) {
@@ -448,9 +461,9 @@ object DietaVoiceMatcher {
                 val p = shared.product
                 if (allowed(p)) {
                     val accepted = !shared.isDefault &&
-                        ((shared.note == null && variantSpecified(p)) || shared.note == "twoje domyślne")
+                        ((shared.note == null && variantSpecified(p) && (!hiddenLocal || statedKind(p))) || shared.note == "twoje domyślne")
                     // Rozpoznawacz potwierdza też lematy i tłumaczenia ze słownika (np. stan jajka).
-                    val dictionary = shared.verifiedByIndex && Qualifiers.satisfies(qualifiers, p)
+                    val dictionary = shared.verifiedByIndex && ProductSearch.compatible(query, p)
                     if (accepted && (dictionary || isStrongLocalMatch(query, p))) {
                         brandedOverride(listOf(p))?.let { return it }
                         return MatchOutcome.Matched(p)
@@ -483,7 +496,9 @@ object DietaVoiceMatcher {
 
         // Słabsze dopasowania dopiero po sprawdzeniu wszystkich źródeł, wyłącznie do wyboru.
         val near = ProductSearch.search(query, local + reference + off, limit = MAX_CANDIDATES)
-        val unique = dedupe(suggestions + near.map { it.product })
+        // Zachowaj zgodne produkty procentowe wśród propozycji, nawet gdy zablokowano ich automatyczny wybór.
+        val nearProducts = near.map { it.product }
+        val unique = dedupe((suggestions + nearProducts).sortedByDescending { isStrongLocalMatch(query, it) })
         return if (unique.isEmpty()) MatchOutcome.None else MatchOutcome.Candidates(unique)
     }
 

@@ -43,6 +43,29 @@ object CompositeGuard {
 
     fun isComposite(query: String, product: ProductData): Boolean = explain(query, product) != null
 
+    // Nazwa surowca w opisie pochodzenia, smaku lub wykluczenia nie oznacza, że to ten surowiec.
+    private val boundary = setOf("bez", "z", "ze", "o", "w", "we", "na", "do", "dla", "od",
+        "zawiera", "zawierajacy", "sklad", "skladniki", "with", "without", "from", "of", "flavoured")
+    private val cuts = setOf("filet", "filety", "piers", "piersi", "mieso", "udko", "udziec", "poledwica", "plaster", "kawalek")
+
+    internal fun descriptionOnly(query: String, label: String): Boolean {
+        val requested = PolishText.tokens(query).takeWhile { it !in boundary }
+        val title = label.substringBefore('(').substringBefore(';').substringBefore(':')
+        if (title != label) {
+            val main = PolishText.tokens(title)
+            val detail = PolishText.tokens(label.substring(title.length))
+            if (requested.none { q -> main.any { ProductSearch.sameWord(q, it) } } &&
+                requested.any { q -> detail.any { ProductSearch.sameWord(q, it) } }) return true
+        }
+        val tokens = PolishText.tokens(label)
+        val split = tokens.indexOfFirst { it in boundary }
+        if (split <= 0) return false
+        val head = tokens.take(split)
+        if (tokens[split] in setOf("z", "ze") && head.any { it in cuts }) return false
+        return requested.any { q -> tokens.drop(split + 1).any { ProductSearch.sameWord(q, it) } } &&
+            requested.none { q -> head.any { ProductSearch.sameWord(q, it) } }
+    }
+
     /** Słowa nazwy będące SKŁADNIKAMI żywnościowymi (po pominięciu ośrodka po „w”, słów po „bez/dodatkiem”, reszty części po „smaku” i kwalifikatorów). */
     private fun foodTokens(name: String): List<String> {
         val raw = name.split(Regex("[\\s;]+")).filter { it.isNotBlank() }

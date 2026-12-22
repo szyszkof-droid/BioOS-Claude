@@ -290,7 +290,7 @@ class DefaultKitchenToolExecutor(
             (PolishText.fold(first.product.name) == PolishText.fold(call.product) || PolishText.fold(first.product.displayName) == PolishText.fold(call.product) || first.product.aliases.any { PolishText.fold(it) == PolishText.fold(call.product) })
         if (call.productId == null && first !is Resolution.Excluded && !userOwned && !brandQuery) {   // „twaróg”, „mleko” bywają „marką” w bazie PL — to zwykłe słowa produktu, więc decyduje rozstrzygacz
             when (val sh = catalog.resolveShared(call.product)) {
-                is SharedResolution.Sure -> { if (sh.isDefault) pieceNote += " Domyślny wybór przyprawy: ${sh.product.name} !"; sh.note?.let { pieceNote += " $it" }; return addResolved(sh.product, call, draft, AddOrigin.LOCAL) }
+                is SharedResolution.Sure -> if (ProductSearch.compatible(call.product, sh.product)) { if (sh.isDefault) pieceNote += " Domyślny wybór przyprawy: ${sh.product.name} !"; sh.note?.let { pieceNote += " $it" }; return addResolved(sh.product, call, draft, AddOrigin.LOCAL) }
                 is SharedResolution.Choose -> {
                     val choice = sharedChoice(call.product, sh, first)
                     if (choice is Ladder.One) return addResolved(choice.product, call, draft, choice.origin)
@@ -817,7 +817,7 @@ class DefaultKitchenToolExecutor(
         val brandQuery = call.newProductId == null && catalog.isKnownBrand(call.newProduct) && !isCommonProductWord(call.newProduct) && LiquidDensity.of(call.newProduct) == null
         if (call.newProductId == null && first !is Resolution.Excluded && !userOwned && !brandQuery) {
             when (val sh = catalog.resolveShared(call.newProduct)) {
-                is SharedResolution.Sure -> { if (sh.isDefault) pieceNote += " Domyślny wybór przyprawy: ${sh.product.name} !"; sh.note?.let { pieceNote += " $it" }; return commit(sh.product, AddOrigin.LOCAL) }
+                is SharedResolution.Sure -> if (ProductSearch.compatible(call.newProduct, sh.product)) { if (sh.isDefault) pieceNote += " Domyślny wybór przyprawy: ${sh.product.name} !"; sh.note?.let { pieceNote += " $it" }; return commit(sh.product, AddOrigin.LOCAL) }
                 is SharedResolution.Choose -> {
                     val choice = sharedChoice(call.newProduct, sh, first)
                     if (choice is Ladder.One) return commit(choice.product, choice.origin)
