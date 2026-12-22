@@ -62,6 +62,8 @@ object SpeechEdits {
         }
         REMOVE.matchEntire(t)?.let { m -> clean(m.groupValues[1]).takeIf { it.isNotEmpty() }?.let { return SpeechEdit.Remove(it) } }
         REPLACE.matchEntire(t)?.let { m ->
+            // „Poprawka 150” zmienia ilość przez IngredientDictation, także przed kolejnym składnikiem.
+            if (IngredientDictation.parse(t).leadingFix != null) return null
             val phrase = clean(m.groupValues[1].ifEmpty { m.groupValues[2] })
             if (phrase.isNotEmpty()) return SpeechEdit.ReplaceLast(phrase, hasQuantity = hasQuantity(phrase))
         }

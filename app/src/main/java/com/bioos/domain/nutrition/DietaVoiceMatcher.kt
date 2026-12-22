@@ -3,6 +3,7 @@ package com.bioos.domain.nutrition
 import com.bioos.domain.dishes.QuantityParser
 import com.bioos.domain.ingredients.PieceUnit
 import com.bioos.domain.kitchen.AssumedCulinaryMeasures
+import com.bioos.domain.kitchen.DictatedIngredient
 import com.bioos.domain.kitchen.ExclusionFilter
 import com.bioos.domain.kitchen.FoodExclusion
 import com.bioos.domain.kitchen.IngredientDictation
@@ -191,15 +192,25 @@ object DietaVoiceMatcher {
      * (np. „banan dwa jajka i 100 ml mleka”).
      */
     /** Wiersz edytora z nazwy i ilości z dyktowania (ilość w tekście, gramy wprost albo podpowiedź do edycji). */
-    private fun voiceRow(id: Int, name: String, q: com.bioos.domain.kitchen.Quantity): EditableMenuIngredient {
+    private fun voiceRow(id: Int, entry: DictatedIngredient): EditableMenuIngredient {
+        val name = entry.name
+        val amount = entry.amount
+        val q = amount.quantity
+        val correction = when {
+            amount.missingUnitFor != null -> AmountCorrection.NEEDS_UNIT
+            amount.corrected -> AmountCorrection.APPLIED
+            else -> AmountCorrection.NONE
+        }
         val rawText = when {
+            amount.missingUnitFor != null -> "${amount.missingUnitFor} $name"
             q.grams != null -> "${AiMenuIngredients.formatGrams(q.grams)} g $name"
             !q.measure.isNullOrBlank() -> "${q.measure.trim()} $name"
-            q.pieces != null -> "${AiMenuIngredients.formatGrams(q.pieces)} $name"
+            q.pieces != null -> "${q.pieces.toBigDecimal().stripTrailingZeros().toPlainString()} $name"
             else -> name
         }
-        val grams = q.grams?.let(AiMenuIngredients::formatGrams) ?: AiMenuIngredients.extractGramsHint(rawText)
-        return EditableMenuIngredient(id = id, rawText = rawText, gramsText = grams)
+        val grams = q.grams?.let(AiMenuIngredients::formatGrams)
+            ?: if (amount.corrected) "" else AiMenuIngredients.extractGramsHint(rawText)
+        return EditableMenuIngredient(id, rawText, grams, correction = correction)
     }
 
     fun parseVoiceItems(spoken: String): List<EditableMenuIngredient> {
@@ -215,33 +226,37 @@ object DietaVoiceMatcher {
             .flatMap { splitConjunctions(it) }
             .map { it.replaceFirst(leadingVoiceVerb, "").trim() }
             .filter { it.isNotEmpty() }
-            .flatMap { splitTrailingAmountChain(it) ?: splitInlineQuantities(it) }
+            .flatMap { if (IngredientDictation.isAmountCorrection(it)) listOf(it) else splitTrailingAmountChain(it) ?: splitInlineQuantities(it) }
             .map { it.replaceFirst(leadingVoiceVerb, "").trim() }
             .filter { it.isNotEmpty() }
 
         val out = mutableListOf<EditableMenuIngredient>()
-        /** Nazwa z dyktowania dla każdego wiersza [out] (null = wiersz z zapasowego podziału tekstu) — do korekty „nie jednak 150 g”. */
-        val names = mutableListOf<String?>()
+        var last: DictatedIngredient? = null
         var nextId = 1
 
         for (seg in rawSegments) {
             val dictated = IngredientDictation.parse(seg, allowBareNames = true)
             // „nie jednak 150 g” / „jednak 150 g” / „poprawka 150 g” jako osobny fragment: poprawia ilość POPRZEDNIEJ pozycji
-            dictated.previousCorrection?.let { fix ->
-                val lastName = names.lastOrNull()
-                if (lastName != null) out[out.lastIndex] = voiceRow(out.last().id, lastName, fix)
+            dictated.leadingFix?.let { fix ->
+                val old = last
+                if (old == null) {
+                    out += EditableMenuIngredient(nextId++, seg, correction = AmountCorrection.NEEDS_UNIT)
+                } else {
+                    val updated = old.copy(amount = IngredientDictation.correct(old.amount.spokenUnit, fix))
+                    out[out.lastIndex] = voiceRow(out.last().id, updated)
+                    last = updated
+                }
             }
-            for (add in dictated.ingredients) {
-                val name = add.product.trim()
-                if (name.isEmpty()) continue
-                out += voiceRow(nextId++, name, add.quantity)
-                names += name
+            for (entry in dictated.entries) {
+                if (entry.name.isBlank()) continue
+                out += voiceRow(nextId++, entry)
+                last = entry
             }
 
             for (frag in dictated.unrecognized) {
                 for (fallback in AiMenuIngredients.splitIngredients(frag)) {
                     out += fallback.copy(id = nextId++)
-                    names += null
+                    last = null
                 }
             }
         }
@@ -273,7 +288,7 @@ object DietaVoiceMatcher {
             when (outcome) {
                 is MatchOutcome.Matched -> row.copy(
                     product = outcome.product,
-                    gramsText = resolveGramsText(row.rawText, row.gramsText, outcome.product, query),
+                    gramsText = resolveGramsText(row, outcome.product, query),
                     localCandidates = emptyList()
                 )
                 is MatchOutcome.Candidates -> row.copy(
@@ -322,10 +337,17 @@ object DietaVoiceMatcher {
      * nigdy waga sztuki w zastępstwie (ząbek ≠ główka czosnku, puszka ≠ świeży pomidor).
      */
     fun resolveGramsText(
+        row: EditableMenuIngredient, product: ProductData,
+        query: String = AiMenuIngredients.searchQueryFor(row.rawText)
+    ): String = if (row.needsUnitConfirmation) "" else
+        resolveGramsText(row.rawText, row.gramsText, product, query, allowHint = row.correction == AmountCorrection.NONE)
+
+    fun resolveGramsText(
         rawText: String,
         currentGramsText: String,
         product: ProductData,
-        query: String = AiMenuIngredients.searchQueryFor(rawText)
+        query: String = AiMenuIngredients.searchQueryFor(rawText),
+        allowHint: Boolean = true
     ): String {
         val parsed = QuantityParser.parse(rawText)
         parsed.grams?.let { g ->
@@ -351,7 +373,7 @@ object DietaVoiceMatcher {
                 }
             }
         }
-        return currentGramsText.ifBlank { AiMenuIngredients.extractGramsHint(rawText) }
+        return if (allowHint) currentGramsText.ifBlank { AiMenuIngredients.extractGramsHint(rawText) } else ""
     }
 
     /** Zwięzła polska etykieta źródła produktu widoczna na karcie w edytorze Diety. */

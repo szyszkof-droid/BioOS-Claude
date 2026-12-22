@@ -4,12 +4,27 @@ import com.bioos.domain.ingredients.PieceUnit
 import com.bioos.domain.ingredients.QuantityGrammar
 import com.bioos.domain.products.PolishText
 
-/** Transkrypt jednego dyktowania. Poprawka na początku dotyczy poprzedniej wypowiedzi. */
-data class DictatedList(
-    val ingredients: List<ToolCall.AddIngredient>,
-    val previousCorrection: Quantity?,
-    val unrecognized: List<String>
+/** Zachowujemy jednostkę sprzed normalizacji, bo np. 0,5 kg i 500 g wymagają innych poprawek. */
+data class DictatedAmount(
+    val quantity: Quantity = Quantity(),
+    val spokenUnit: String? = null,
+    val corrected: Boolean = false,
+    val missingUnitFor: String? = null
 )
+
+data class DictatedIngredient(val name: String, val amount: DictatedAmount = DictatedAmount()) {
+    val call get() = ToolCall.AddIngredient(name, amount.quantity)
+}
+
+/** Poprawka na początku wypowiedzi wymaga kontekstu poprzedniego wiersza lub poprzedniej tury. */
+data class DictatedList(
+    val entries: List<DictatedIngredient>,
+    val leadingFix: DictatedAmount?,
+    val unrecognized: List<String>
+) {
+    val ingredients = entries.map { it.call }
+    val previousCorrection get() = leadingFix?.quantity
+}
 
 /**
  * Polskie liczebniki słowne do ilości w dyktowaniu: 1–19, 20–90, 100–1000, „pół”, „półtora/półtorej”, liczebniki złożone
@@ -114,14 +129,15 @@ object IngredientDictation {
     private val prefix = Regex("""(?i)^($AMOUNT)\s+(.+)$""")
     private val suffix = Regex("""(?i)^(.+?)\s+($AMOUNT)$""")
     private val onlyAmount = Regex("""(?i)^$AMOUNT$""")
-    private val correction = Regex("""(?i)^(?:(?:a\s+)?nie\s+jednak|jednak|poprawka)\s+($AMOUNT)$""")
+    private val correction = Regex("""(?i)^(?:(?:a\s+)?nie\s+jednak|jednak|poprawka|korekta)[:,]?\s+($AMOUNT)$""")
+    private val explicitUnit = Regex("""(?i)^(?:$NUMBER\s*)?($UNIT)$""")
     /**
      * Poprawka ilości powiedziana BEZ przecinków (systemowe rozpoznawanie mowy ich nie wstawia): „200 g ryżu nie jednak 150 g”, „… a nie jednak 150 g”,
      * „… jednak 150 g”, „… poprawka 150 g”, a także „…, nie, jednak 150 g” → jedna postać „…, a nie jednak 150 g”. Tylko gdy dalej stoi SAMA ilość
      * kończąca pozycję (koniec, przecinek, średnik, kropka albo „i / oraz”) — „jednak” w innym zdaniu niczego nie rozcina. Lookbehind ma stałą długość.
      */
     private val spokenCorrection = Regex(
-        """(?i)\s*,?\s*(?<![\p{L}\d])(?:(?:a\s*,?\s+)?nie\s*,?\s*jednak|jednak|poprawka)(?![\p{L}\d])\s*,?\s*(?=$AMOUNT\s*(?:$|[,;.\n]|(?:i|oraz)\s))"""
+        """(?i)\s*,?\s*(?<![\p{L}\d])(?:(?:a\s*,?\s+)?nie\s*,?\s*jednak|jednak|poprawka|korekta)(?![\p{L}\d])\s*[:,]?\s*(?=$AMOUNT\s*(?:$|[,;.\n]|(?:i|oraz|jednak|poprawka|korekta)\s))"""
     )
     // „i” przed ilością dzieli pozycje („200 g ryżu i pół banana”); „dwa i pół” jest wcześniej zamieniane na „2.5” ([mixedHalf]), więc się nie rozpada
     private val split = Regex("""(?i)[;\n]+|(?<!\d)[.,]|[.,](?!\d)|\s+(?:i|oraz)\s+(?=$AMOUNT\s)|\s+(?=(?:a\s+nie\s+jednak|poprawka)\b)""")
@@ -161,12 +177,32 @@ object IngredientDictation {
         .replace(Regex("""(?i)\bdeko\s?morr?eno\b"""), "DecoMorreno")
 
     /** Ujednolica poprawkę ilości z mowy ([spokenCorrection]) — wspólne dla Kuchni ([parse]) i dyktowania w Diecie. */
-    fun canonicalCorrections(text: String): String = text.replace(spokenCorrection, ", a nie jednak ")
+    fun canonicalCorrections(text: String): String = text.trimEnd().trimEnd('.', '!').replace(spokenCorrection, ", a nie jednak ")
+
+    fun isAmountCorrection(text: String) = correction.matches(text.trim())
+
+    private fun amount(raw: String, correction: Boolean = false): DictatedAmount? {
+        val q = quantity(raw) ?: return null
+        val unit = explicitUnit.matchEntire(raw)?.groupValues?.get(1)
+        // Zwykła liczba przed nazwą oznacza sztuki. Sama liczba po „jednak” czeka na jednostkę.
+        val spoken = unit ?: if (!correction && q.pieces != null) "szt" else null
+        return DictatedAmount(q, spoken, corrected = correction)
+    }
+
+    /** Najpierw przywracamy jednostkę, dopiero potem przeliczamy, np. 0,25 × 1000. */
+    fun correct(previousUnit: String?, fix: DictatedAmount): DictatedAmount {
+        if (fix.spokenUnit != null) return fix
+        val value = fix.quantity.pieces?.let(::fmt) ?: fix.missingUnitFor.orEmpty()
+        if (!previousUnit.isNullOrBlank() && unitWord.matches(previousUnit)) {
+            amount("$value $previousUnit", correction = true)?.let { return it }
+        }
+        return DictatedAmount(corrected = true, missingUnitFor = value)
+    }
 
     fun parse(transcript: String, allowBareNames: Boolean = false): DictatedList {
-        val additions = mutableListOf<ToolCall.AddIngredient>()
+        val additions = mutableListOf<DictatedIngredient>()
         val unresolved = mutableListOf<String>()
-        var previous: Quantity? = null
+        var previous: DictatedAmount? = null
         var lastIndex: Int? = null
         val text = normalizeMixedHalf(canonicalCorrections(transcript).replace(Regex("""(?i)\bnie,\s*jednak\b"""), "nie jednak"))
         val pieces = text.split(split).map { it.trim() }.filter { it.isNotEmpty() }.flatMap(::separateQuantities).map { it.trim() }.filter { it.isNotEmpty() }
@@ -179,19 +215,23 @@ object IngredientDictation {
             val part = fragment.replaceFirst(intro, "")
             val fix = correction.matchEntire(part)
             if (fix != null) {
-                val qty = quantity(fix.groupValues[1])
+                val qty = amount(fix.groupValues[1], correction = true)
                 val index = lastIndex
                 when {
                     qty == null -> unresolved += fragment
-                    index != null -> additions[index] = additions[index].copy(quantity = qty)
-                    additions.isEmpty() && unresolved.isEmpty() -> previous = qty
+                    index != null -> {
+                        val old = additions[index]
+                        additions[index] = old.copy(amount = correct(old.amount.spokenUnit, qty))
+                    }
+                    additions.isEmpty() && unresolved.isEmpty() ->
+                        previous = previous?.spokenUnit?.let { correct(it, qty) } ?: qty
                     else -> unresolved += fragment
                 }
                 continue
             }
             if (PolishText.fold(part) in setOf("sol pieprz", "sol i pieprz", "sol", "pieprz")) {
-                if (PolishText.fold(part).contains("sol")) additions += ToolCall.AddIngredient("sól", Quantity())
-                if (PolishText.fold(part).contains("pieprz")) additions += ToolCall.AddIngredient("pieprz", Quantity())
+                if (PolishText.fold(part).contains("sol")) additions += DictatedIngredient("sól")
+                if (PolishText.fold(part).contains("pieprz")) additions += DictatedIngredient("pieprz")
                 lastIndex = additions.lastIndex
                 continue
             }
@@ -203,19 +243,19 @@ object IngredientDictation {
             val leading = prefix.matchEntire(part)
             val trailing = if (leading == null) suffix.matchEntire(part) else null
             val name = leading?.groupValues?.get(2) ?: trailing?.groupValues?.get(1)
-            val qty = (leading?.groupValues?.get(1) ?: trailing?.groupValues?.get(2))?.let(::quantity)
+            val qty = (leading?.groupValues?.get(1) ?: trailing?.groupValues?.get(2))?.let(::amount)
             if (name == null && timeOrTemperature.containsMatchIn(part)) {
                 // „20 minut w 180 stopniach”: czas/temperatura, nie składnik — nie tworzymy pozycji z „minut” ani „stopniach”
                 unresolved += fragment
                 lastIndex = null
             } else if (allowBareNames && name == null && part.any(Char::isLetter) && '?' !in part) {
-                additions += ToolCall.AddIngredient(part, Quantity())
+                additions += DictatedIngredient(part)
                 lastIndex = additions.lastIndex
             } else if (name == null || qty == null || name.none(Char::isLetter) || name.contains('?')) {
                 unresolved += fragment
                 lastIndex = null
             } else {
-                additions += ToolCall.AddIngredient(name.trim(), qty)
+                additions += DictatedIngredient(name.trim(), qty)
                 lastIndex = additions.lastIndex
             }
         }

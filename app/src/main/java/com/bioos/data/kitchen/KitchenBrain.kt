@@ -407,7 +407,7 @@ class KitchenBrain(
         val previous = history.lastOrNull()?.takeIf { it.role == ChatRole.ASSISTANT }?.detailsJson
             ?.let { runCatching { JSONObject(it).optJSONObject("dictatedLine") }.getOrNull() }
         var target: JSONObject? = null
-        suspend fun apply(call: ToolCall, expectedIndex: Int? = null, choice: String? = null) {
+        suspend fun apply(call: ToolCall, spokenUnit: String?, expectedIndex: Int? = null, choice: String? = null) {
             val before = session.drafts.load().ingredients
             val result = session.executor.execute(call)
             val note = if (choice != null && result is ToolResult.Ok) " $choice." else ""
@@ -421,20 +421,30 @@ class KitchenBrain(
             }
             target = index?.let { i -> after.getOrNull(i)?.let {
                 JSONObject().put("index", i).put("name", it.name).put("product", it.productId ?: 0L).put("grams", it.grams)
+                    .put("spokenUnit", spokenUnit)
             } }
         }
-        list.previousCorrection?.let { quantity ->
+        list.leadingFix?.let { fix ->
             val i = previous?.optInt("index", -1) ?: -1
             val line = session.drafts.load().ingredients.getOrNull(i)
             if (line != null && previous != null && line.name == previous.optString("name") &&
                 (line.productId ?: 0L) == previous.optLong("product") && line.grams == previous.optDouble("grams")) {
-                apply(ToolCall.ChangeAmount((i + 1).toString(), quantity), i)
+                // Dawne wpisy bez jednostki nie pozwalają odróżnić np. 1 szklanki od 250 ml.
+                val corrected = IngredientDictation.correct(previous.optString("spokenUnit"), fix)
+                if (corrected.missingUnitFor != null) {
+                    skipped += "Potwierdź jednostkę dla „${line.name}” (${corrected.missingUnitFor}). Podaj ilość z jednostką."
+                    target = previous
+                } else apply(ToolCall.ChangeAmount((i + 1).toString(), corrected.quantity), corrected.spokenUnit, i)
             } else skipped += "Poprawka ilości wymaga wskazania składnika w przeglądzie"
         }
         if (list.ingredients.isNotEmpty()) {
             val usage = session.catalog.usageForDictation()
             val recent = session.catalog.all().filter { it.id in usage }
-            for (spoken in list.ingredients) {
+            for (entry in list.entries) {
+                val spoken = entry.call
+                if (entry.amount.missingUnitFor != null) {
+                    skipped += "Potwierdź jednostkę dla „${entry.name}” (${entry.amount.missingUnitFor}). Podaj ilość z jednostką."
+                }
                 val call = spoken.copy(product = IngredientDictation.lookupName(spoken.product), localOnly = true)
                 // wariant z polskiej bazy OFF tylko wtedy, gdy wspólny rozstrzygacz (słownik + baza użytkownika) NIE zna frazy na pewno:
                 // „3 ząbki czosnku” → „Czosnek, surowy” z bazy, bez dopisywania markowego „Czosnek (Biedronka)” (błąd z telefonu 22.12.2026).
@@ -449,7 +459,7 @@ class KitchenBrain(
                         }
                     }, usage, exclusions())
                 val product = chosen?.product?.let { if (it.id != 0L) it else session.catalog.adopt(it) }
-                apply(if (product == null) call else call.copy(productId = product.id), choice = chosen?.reason)
+                apply(if (product == null) call else call.copy(productId = product.id), entry.amount.spokenUnit, choice = chosen?.reason)
             }
         }
         val message = compose("", actions, skipped).let { m -> if (hint == null) m else if (m.isBlank()) hint else "$m\n$hint" }

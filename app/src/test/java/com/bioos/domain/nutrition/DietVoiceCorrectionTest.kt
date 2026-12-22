@@ -72,4 +72,38 @@ class DietVoiceCorrectionTest {
         val rows = DietaVoiceMatcher.parseVoiceItems("jednak 150")
         assertTrue(rows.toString(), rows.isEmpty() || rows.all { it.parsedGrams == null })
     }
+
+    @Test fun fractionalPieceIsNotRoundedBeforeMultiplication() = runBlocking {
+        val banana = Kit.product(7, "Banan", n = Kit.rice, piece = 120.0)
+        val row = DietaVoiceMatcher.matchAll(DietaVoiceMatcher.parseVoiceItems("1 banan jednak 0,25"),
+            Kit.FakeCatalog(mutableListOf(banana))).single()
+        assertEquals("30", row.gramsText)
+    }
+
+    @Test fun unknownPieceWeightCannotUseDefaultOrReappearOnReselection() {
+        val p = Kit.product(1, "Produkt", n = Kit.rice)
+        val row = DietaVoiceMatcher.parseVoiceItems("2 sztuki produktu, jednak 5").single()
+        assertNull(row.parsedGrams)
+        assertEquals("", DietaVoiceMatcher.resolveGramsText(row, p))
+        val missing = DietaVoiceMatcher.parseVoiceItems("produkt jednak 5").single()
+        assertEquals("", DietaVoiceMatcher.resolveGramsText(missing, p.copy(pieceWeightG = 50.0)))
+    }
+
+    @Test fun decimalCommaAndMultipleCorrectionsDoNotAffectPercentage() {
+        corrected("200 ml mleka 3,2%, jednak 0,5 l, jednak 0,125", Quantity(measure = "125 ml"), "125 ml mleka 3,2%")
+    }
+
+    @Test fun editingAnUnresolvedCorrectionRequiresAnActualProductAndGrams() {
+        val initial = DietaVoiceMatcher.parseVoiceItems("ryż jednak 150").single()
+        val valid = initial.copy(rawText = "150 g ryżu")
+        val rice = Kit.product(7, "Ryż", n = Kit.rice)
+        assertTrue(initial.needsUnitConfirmation)
+        assertFalse(valid.needsUnitConfirmation)
+        assertEquals("150", DietaVoiceMatcher.resolveGramsText(valid, rice))
+        for (text in listOf("ryż", "150 g", "jednak 150 g", "0 g ryżu", "6000 g ryżu", "150 g ryżu, 2 jajka")) {
+            val edited = valid.copy(rawText = text)
+            assertTrue(text, edited.needsUnitConfirmation)
+            assertEquals(text, "", DietaVoiceMatcher.resolveGramsText(edited, rice))
+        }
+    }
 }

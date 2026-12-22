@@ -53,6 +53,7 @@ import com.bioos.data.products.ProductPickerController
 import com.bioos.domain.dishes.MealType
 import com.bioos.domain.kitchen.ProfileExclusions
 import com.bioos.domain.nutrition.AiMenuIngredients
+import com.bioos.domain.nutrition.AmountCorrection
 import com.bioos.domain.nutrition.DietaVoiceMatcher
 import com.bioos.domain.nutrition.EditableMenuIngredient
 import com.bioos.ui.newui.BioBottomActionBar
@@ -155,7 +156,7 @@ fun AiMealIngredientsDialog(
                             if (targetId != null) {
                                 items = items.map { row ->
                                     if (row.id == targetId) {
-                                        val hintG = DietaVoiceMatcher.resolveGramsText(row.rawText, row.gramsText, product)
+                                        val hintG = DietaVoiceMatcher.resolveGramsText(row, product)
                                         row.copy(product = product, gramsText = hintG, localCandidates = emptyList())
                                     } else row
                                 }
@@ -178,7 +179,8 @@ fun AiMealIngredientsDialog(
                 val invalidDbItems = dbItems.filter { it.parsedGrams == null }
                 val textItems = items.filter { it.product == null && it.rawText.isNotBlank() }
                 val dbTotals = remember(items) { AiMenuIngredients.sumExactDbItems(items) }
-                val canSave = !saving && !matchingLocal && (dbItems.isNotEmpty() || textItems.isNotEmpty()) && invalidDbItems.isEmpty()
+                val needsUnit = textItems.any { it.needsUnitConfirmation }
+                val canSave = !saving && !matchingLocal && !needsUnit && (dbItems.isNotEmpty() || textItems.isNotEmpty()) && invalidDbItems.isEmpty()
 
                 Column(Modifier.fillMaxSize().imePadding().testTag("ai_meal_ingredients_dialog")) {
                     Row(
@@ -276,7 +278,10 @@ fun AiMealIngredientsDialog(
                                             color = BioTokens.Accent
                                         )
                                     } else {
-                                        Text("! Podaj dodatnią gramaturę (1–5000 g).", style = MaterialTheme.typography.bodySmall, color = BioTokens.Warn)
+                                        val message = if (row.correction == AmountCorrection.NEEDS_UNIT)
+                                            "Brakuje jednostki po poprawce. Potwierdź ilość w gramach."
+                                        else "Podaj dodatnią gramaturę (1–5000 g)."
+                                        Text(message, style = MaterialTheme.typography.bodySmall, color = BioTokens.Warn)
                                     }
                                     Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         BioButton(
@@ -327,6 +332,10 @@ fun AiMealIngredientsDialog(
                                         maxLines = 3,
                                         modifier = Modifier.fillMaxWidth()
                                     )
+                                    if (row.needsUnitConfirmation) {
+                                        Text("Potwierdź składnik i ilość w gramach lub wybierz produkt i wpisz gramy.",
+                                            style = MaterialTheme.typography.bodySmall, color = BioTokens.Warn)
+                                    }
                                     if (row.localCandidates.isNotEmpty()) {
                                         Spacer(Modifier.height(8.dp))
                                         Text(
@@ -340,7 +349,7 @@ fun AiMealIngredientsDialog(
                                                 BioChip(
                                                     text = cand.displayName,
                                                     onClick = {
-                                                        val resolvedG = DietaVoiceMatcher.resolveGramsText(row.rawText, row.gramsText, cand)
+                                                        val resolvedG = DietaVoiceMatcher.resolveGramsText(row, cand)
                                                         items = items.map {
                                                             if (it.id == row.id) it.copy(
                                                                 product = cand,
@@ -407,7 +416,9 @@ fun AiMealIngredientsDialog(
                                         color = BioTokens.Accent
                                     )
                                 }
-                                if (textItems.isNotEmpty()) {
+                                if (needsUnit || invalidDbItems.isNotEmpty()) {
+                                    Text("Uzupełnij ilości przed dodaniem posiłku.", color = BioTokens.Warn)
+                                } else if (textItems.isNotEmpty()) {
                                     Text(
                                         "Pozostałe składniki do przeliczenia przez AI: ${textItems.size} (${textItems.joinToString(", ") { it.rawText }})",
                                         style = MaterialTheme.typography.bodySmall,

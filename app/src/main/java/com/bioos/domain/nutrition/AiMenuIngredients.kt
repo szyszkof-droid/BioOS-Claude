@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import com.bioos.core.ai.GeneratedDayMeal
 import com.bioos.core.ai.GeneratedFullDayMenu
 import com.bioos.domain.dishes.MealType
+import com.bioos.domain.kitchen.IngredientDictation
 import com.bioos.domain.micro.Micro
 import com.bioos.domain.products.ProductData
 import org.json.JSONArray
@@ -128,19 +129,32 @@ class AiMenuDayStore(private val prefs: SharedPreferences) {
     }
 }
 
+enum class AmountCorrection { NONE, APPLIED, NEEDS_UNIT }
+
 /** Jeden składnik z posiłku wygenerowanego przez AI — może zostać opisem szacowanym lub zostać podmieniony na produkt z bazy. */
 data class EditableMenuIngredient(
     val id: Int,
     val rawText: String,
     val gramsText: String = "",
     val product: ProductData? = null,
-    val localCandidates: List<ProductData> = emptyList()
+    val localCandidates: List<ProductData> = emptyList(),
+    val correction: AmountCorrection = AmountCorrection.NONE
 ) {
     val parsedGrams: Double?
         get() = gramsText.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 && it <= 5000.0 }
 
     val isDbMatched: Boolean
         get() = product != null && parsedGrams != null
+
+    /** Edycja opisu może ponownie usunąć jednostkę. Sprawdzamy bieżący tekst, bez trwałego odblokowania. */
+    val needsUnitConfirmation: Boolean
+        get() {
+            if (correction != AmountCorrection.NEEDS_UNIT) return false
+            val parsed = IngredientDictation.parse(rawText)
+            val grams = parsed.entries.singleOrNull()?.amount?.quantity?.grams
+            return parsed.leadingFix != null || parsed.unrecognized.isNotEmpty() ||
+                grams == null || !grams.isFinite() || grams <= 0.0 || grams > 5000.0
+        }
 }
 
 /** Dokładne makro i mikro policzone w kodzie dla jednego lub wielu produktów z bazy. */
