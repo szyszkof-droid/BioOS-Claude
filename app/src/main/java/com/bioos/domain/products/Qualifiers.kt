@@ -73,8 +73,16 @@ object Qualifiers {
         if (attributes(q, negative).any { want -> absent.none { ProductSearch.sameWord(want, it) } }) return true
         if (attributes(q, positive).any { want -> absent.any { ProductSearch.sameWord(want, it) } }) return true
         if (name.size < 2) return false
+        // „… z [surowca]” oraz przymiotniki utworzone od surowca/smaku
+        // doprecyzowują rodzaj. Sama zgodność pierwszego rzeczownika nie wystarcza.
+        if (name[1] in positive && name.size >= 3 && q.none { it in positive } && q.any { ProductSearch.sameWord(it, name.first()) }) {
+            // Oddziel pochodzenie (dopełniacz) od cechy produktu wyrażonej narzędnikiem.
+            val modifier = PolishText.originalTokens(label).getOrNull(2).orEmpty()
+            if (!modifier.endsWith('ą') && !modifier.endsWith("ami")) return true
+        }
         return name.any { word ->
-            kindChanges.any(word::startsWith) && q.none { ProductSearch.sameWord(it, word) }
+            val derived = word.length > 4 && word.endsWith("owe") && stateIn(word) == null
+            (derived || kindChanges.any(word::startsWith)) && q.none { ProductSearch.sameWord(it, word) }
         }
     }
 

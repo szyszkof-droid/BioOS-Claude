@@ -463,7 +463,8 @@ object DietaVoiceMatcher {
                     val accepted = !shared.isDefault &&
                         ((shared.note == null && variantSpecified(p) && (!hiddenLocal || statedKind(p))) || shared.note == "twoje domyślne")
                     // Rozpoznawacz potwierdza też lematy i tłumaczenia ze słownika (np. stan jajka).
-                    val dictionary = shared.verifiedByIndex && ProductSearch.compatible(query, p)
+                    val dictionary = shared.verifiedByIndex && (ProductSource.isReference(p.source) || p.source == ProductSource.OFF_TYPICAL) &&
+                        ProductSearch.compatible(query, p)
                     if (accepted && (dictionary || isStrongLocalMatch(query, p))) {
                         brandedOverride(listOf(p))?.let { return it }
                         return MatchOutcome.Matched(p)

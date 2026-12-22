@@ -109,6 +109,18 @@ class DefaultKitchenToolExecutor(
     /** Uwaga o wadze sztuki z szacunku AI („ok. 20 g/szt (szacunek AI) !”) — dopisywana do komunikatu o dodaniu. */
     private var pieceNote = ""
 
+    private fun SharedResolution.Sure.supports(query: String, localOnly: Boolean): Boolean =
+        if (verifiedByIndex) ProductSearch.compatibleWithIndex(query, product)
+        else if (!localOnly && com.bioos.domain.products.ProductSource.isReference(product.source) && note == null && product.brand.isNullOrBlank()) {
+            // Starsze implementacje słownika nie zwracają znacznika indeksu. Przy braku
+            // wariantu marki zachowaj ogólny produkt wyłącznie dla zgodnej nazwy.
+            ProductSearch.identifies(query, product) ||
+                (PolishText.tokens(query).size >= 3 && ProductSearch.compatible(query, product) &&
+                    query.substringAfterLast(' ').firstOrNull()?.isUpperCase() == true &&
+                    product.aliases.any { it.equals(query.substringBeforeLast(' '), ignoreCase = true) })
+        }
+        else ProductSearch.identifies(query, product)
+
     private suspend fun gramsOf(q: Quantity, product: ProductData?, label: String, localOnly: Boolean): Pair<Double?, ToolResult?> {
         val g: Double? = when {
             q.grams != null -> q.grams
@@ -290,7 +302,7 @@ class DefaultKitchenToolExecutor(
             (PolishText.fold(first.product.name) == PolishText.fold(call.product) || PolishText.fold(first.product.displayName) == PolishText.fold(call.product) || first.product.aliases.any { PolishText.fold(it) == PolishText.fold(call.product) })
         if (call.productId == null && first !is Resolution.Excluded && !userOwned && !brandQuery) {   // „twaróg”, „mleko” bywają „marką” w bazie PL — to zwykłe słowa produktu, więc decyduje rozstrzygacz
             when (val sh = catalog.resolveShared(call.product)) {
-                is SharedResolution.Sure -> if (ProductSearch.compatibleWithIndex(call.product, sh.product)) { if (sh.isDefault) pieceNote += " Domyślny wybór przyprawy: ${sh.product.name} !"; sh.note?.let { pieceNote += " $it" }; return addResolved(sh.product, call, draft, AddOrigin.LOCAL) }
+                is SharedResolution.Sure -> if (sh.supports(call.product, call.localOnly)) { if (sh.isDefault) pieceNote += " Domyślny wybór przyprawy: ${sh.product.name} !"; sh.note?.let { pieceNote += " $it" }; return addResolved(sh.product, call, draft, AddOrigin.LOCAL) }
                 is SharedResolution.Choose -> {
                     val choice = sharedChoice(call.product, sh, first)
                     if (choice is Ladder.One) return addResolved(choice.product, call, draft, choice.origin)
@@ -823,7 +835,7 @@ class DefaultKitchenToolExecutor(
         val brandQuery = call.newProductId == null && catalog.isKnownBrand(call.newProduct) && !isCommonProductWord(call.newProduct) && LiquidDensity.of(call.newProduct) == null
         if (call.newProductId == null && first !is Resolution.Excluded && !userOwned && !brandQuery) {
             when (val sh = catalog.resolveShared(call.newProduct)) {
-                is SharedResolution.Sure -> if (ProductSearch.compatibleWithIndex(call.newProduct, sh.product)) { if (sh.isDefault) pieceNote += " Domyślny wybór przyprawy: ${sh.product.name} !"; sh.note?.let { pieceNote += " $it" }; return commit(sh.product, AddOrigin.LOCAL) }
+                is SharedResolution.Sure -> if (sh.supports(call.newProduct, localOnly)) { if (sh.isDefault) pieceNote += " Domyślny wybór przyprawy: ${sh.product.name} !"; sh.note?.let { pieceNote += " $it" }; return commit(sh.product, AddOrigin.LOCAL) }
                 is SharedResolution.Choose -> {
                     val choice = sharedChoice(call.newProduct, sh, first)
                     if (choice is Ladder.One) return commit(choice.product, choice.origin)
