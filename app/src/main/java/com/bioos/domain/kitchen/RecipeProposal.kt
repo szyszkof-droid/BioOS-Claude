@@ -8,15 +8,54 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 
+/**
+ * Przyprawy, zioła i dodatki smakowe, które wolno podać „do smaku” (bez ilości): sól, pieprz, zioła, kurkuma, curry, cynamon, oregano, bazylia,
+ * tymianek, rozmaryn, majeranek, kminek, gałka muszkatołowa, chili, koperek, natka, liść laurowy, ziele angielskie, „przyprawa do …” itp.;
+ * papryka, imbir i czosnek tylko w postaci przyprawy (mielona / słodka / ostra / wędzona, granulowany, w proszku). Główny składnik („filet z dorsza”,
+ * „pierś kurczaka”, „ryż”) nim NIE jest — bez ilości blokuje zapis.
+ */
+object Seasonings {
+    private val LEADING_ADJ = Regex("""^(?:swiez\p{L}*|suszon\p{L}*|mielon\p{L}*|posiekan\p{L}*|drobno|grubo|swiezo|czarn\p{L}*|bial\p{L}*|zielon\p{L}*)\s+""")
+    private val HEADS = listOf("pieprz", "ziol", "kurkum", "curry", "cynamon", "oregano", "bazyli", "tymian", "rozmaryn", "majeran", "kmin", "chili", "chilli",
+        "koper", "natk", "przypraw", "gozdzik", "kolendr", "lubczyk", "estragon", "szalwi", "czaber", "kardamon", "anyz", "kozieradk", "galk", "lisc", "ziele")
+    private val SPICE_FORM = Regex("""mielon|slodk|ostr|wedzon|prosz|granul|suszon|przypraw""")
+
+    fun isSeasoning(name: String): Boolean {
+        val whole = com.bioos.domain.products.PolishText.fold(name).trim()
+        var t = whole
+        repeat(3) { t = t.replaceFirst(LEADING_ADJ, "") }
+        val words = t.split(Regex("""[^\p{L}]+""")).filter { it.isNotEmpty() }
+        val head = words.firstOrNull() ?: return false
+        val rest = words.drop(1).joinToString(" ")
+        return when {
+            head == "sol" || head == "soli" -> true
+            head.startsWith("galk") -> "muszkatol" in rest
+            head.startsWith("lisc") -> "laurow" in rest
+            head == "ziele" -> "angielsk" in rest
+            head.startsWith("papryk") || head.startsWith("imbir") || head.startsWith("czosn") -> SPICE_FORM.containsMatchIn(whole)
+            else -> HEADS.any { head.startsWith(it) }
+        }
+    }
+}
+
 /** Składnik propozycji AI: nazwa, ilość i jednostka dokładnie tak, jak podał model (np. 2 łyżki, 80 g, 1 szt). Gramy liczy KOD. */
 data class ProposalIngredient(val name: String, val amount: Double?, val unit: String?) {
-    /** Linia tekstowa do tego samego parsera ilości, co wklejony przepis („2 łyżki miód”, „sól do smaku”). */
+    /** Przyprawa „do smaku” (bez ilości i jednostki, a nazwa to przyprawa z [Seasonings]). */
+    val isSeasoningToTaste: Boolean get() = amount == null && unit.isNullOrBlank() && Seasonings.isSeasoning(name)
+
+    /**
+     * Linia tekstowa do tego samego parsera ilości, co wklejony przepis („2 łyżki miód”, „sól do smaku”). „Do smaku” tylko dla przyprawy —
+     * główny składnik bez ilości („filet z dorsza”) zostaje bez ilości (do uzupełnienia), a nie umowną szczyptą.
+     */
     fun line(): String = when {
-        amount == null && unit.isNullOrBlank() -> "$name do smaku"
+        isSeasoningToTaste -> "$name do smaku"
+        amount == null && unit.isNullOrBlank() -> name
         amount == null -> "$unit $name"
         else -> "${fmt(amount)} ${unit.orEmpty()} $name".replace("  ", " ")
     }
     fun display(): String = when {
+        isSeasoningToTaste -> "$name (do smaku)"
+        amount == null && unit.isNullOrBlank() -> "$name (podaj ilość)"
         amount == null -> "$name (do smaku)"
         else -> "${fmt(amount)}${unit?.takeIf { it.isNotBlank() }?.let { " ${inflectUnit(amount, it)}" } ?: ""} $name"
     }

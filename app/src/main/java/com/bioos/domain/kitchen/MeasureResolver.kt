@@ -241,8 +241,14 @@ object MeasureResolver {
 
     private val SLICE_WORD = Regex("""plast\p{L}*|krom\p{L}*""")
 
-    fun resolve(measure: String, product: ProductData, spokenName: String): MeasureOutcome {
-        val lq = QuantityParser.parse(measure)
+    fun resolve(measure: String, product: ProductData, spokenName: String): MeasureOutcome =
+        resolveParsed(QuantityParser.parse(measure), measure, product, spokenName)
+
+    /**
+     * Jak [resolve], dla ilości już odczytanej z linii ([lq]); [measure] to tekst linii/miary (słowo jednostki: plaster/kromka, kostka; komunikaty).
+     * Wspólne dla Kuchni, dopasowania importu przepisu i formularza przepisu — ta sama reguła dla plastrów, ząbków, puszek itd.
+     */
+    fun resolveParsed(lq: com.bioos.domain.dishes.LineQuantity, measure: String, product: ProductData, spokenName: String): MeasureOutcome {
         lq.grams?.let { return MeasureOutcome.Grams(it, "z tekstu", false) }
         QuantityResolver.grams(lq, product)?.let { return MeasureOutcome.Grams(it.grams, it.note, it.warn) }
         // plastry / kromki („2 plastry sera”, „kromka chleba”): waga plastra z założeń kulinarnych, a bez niej — waga sztuki z danych produktu

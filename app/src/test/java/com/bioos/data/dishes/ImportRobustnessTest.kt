@@ -61,6 +61,26 @@ class ImportRobustnessTest {
         assertFalse(RecipeCompleteness.check(page, ingredients = 7, steps = 8).incomplete)
     }
 
+    @Test fun `B15 B16 - formularz przepisu - plastry i kromki waga plastra, a bledna waga sztuki banana nie daje 4 g`() {
+        val ham = Kit.product(911, "Szynka konserwowa", n = Nutrients100(110.0, 18.0, 4.0, 1.0)).copy(pieceWeightG = 300.0)
+        val bread = Kit.product(912, "Chleb wiejski", n = Nutrients100(250.0, 8.0, 2.0, 50.0)).copy(pieceWeightG = 600.0)
+        fun line(label: String, measure: String, pieces: Double, unit: com.bioos.domain.ingredients.PieceUnit) =
+            com.bioos.ui.dishes.FormLine(null, label, "", measure = measure, qty = com.bioos.domain.dishes.LineQuantity(pieces = pieces, pieceUnit = unit))
+        val slices = com.bioos.ui.dishes.FormLines.regram(line("szynki", "2 plastry szynki", 2.0, com.bioos.domain.ingredients.PieceUnit.SLICE), ham)
+        assertEquals("30", slices.grams); assertTrue(slices.warn)                                       // nie 600 g
+        val kromki = com.bioos.ui.dishes.FormLines.regram(line("chleba", "2 kromki chleba", 2.0, com.bioos.domain.ingredients.PieceUnit.SLICE), bread)
+        assertEquals("70", kromki.grams)                                                                  // nie 1200 g
+        // ząbek bez wagi ząbka (nie czosnek) — pytanie o gramy zamiast mnożenia wagi sztuki
+        val clove = com.bioos.ui.dishes.FormLines.regram(line("szynki", "2 ząbki szynki", 2.0, com.bioos.domain.ingredients.PieceUnit.CLOVE), ham)
+        assertEquals("", clove.grams); assertTrue(clove.warn)
+
+        // B16: ręczny wybór banana ze starą, błędną wagą 2 g/szt.: bezpieczne założenie 120 g/szt. z „!”, nie 4 g
+        val banana = Kit.product(913, "Banan", n = Nutrients100(89.0, 1.1, 0.3, 23.0)).copy(pieceWeightG = 2.0)
+        val bananas = com.bioos.ui.dishes.FormLines.regram(line("banany", "2 banany", 2.0, com.bioos.domain.ingredients.PieceUnit.PIECE), banana)
+        assertEquals("240", bananas.grams)
+        assertTrue(bananas.warn); assertTrue(bananas.note.orEmpty(), "przyjęto" in bananas.note.orEmpty())
+    }
+
     @Test fun `B11 - skrot szkl to szklanka - 1,5 szkl maki to ok 198 g, a linie licza sie w kontroli kompletnosci`() {
         val q = com.bioos.domain.dishes.QuantityParser.parse("Mąka pszenna - 1,5 szkl.")
         assertEquals(com.bioos.domain.dishes.HouseUnit.GLASS, q.house)

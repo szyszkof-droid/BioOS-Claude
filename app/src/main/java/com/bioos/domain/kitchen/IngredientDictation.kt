@@ -136,6 +136,17 @@ object IngredientDictation {
     private val timeOrTemperature = Regex("""(?i)(?<![\p{L}\d])$NUMBER\s*(?:stopn|minut|godz|sekund|min$B|sek$B)""")
     private val CONNECTORS = setOf("i", "oraz")
 
+    /** Prośba o przepis doczepiona do listy składników („100 g ryżu i 2 jajka, daj przepis”, „podaj przepis”, „zaproponuj przepis na obiad”). */
+    private val recipeRequest = Regex(
+        """(?i)(?:^|[,;.]\s*|\s+(?:i|a|oraz)\s+|\s+)(?:a\s+)?(?:teraz\s+)?(?:daj|podaj|zaproponuj|wymyśl|wymysl|poproszę|poprosze|proszę\s+o|prosze\s+o)\s+(?:mi\s+)?(?:jaki[śs]\s+)?(?:przepis\p{L}*|pomys[łl]\p{L}*\s+na)(?![\p{L}]).*$"""
+    )
+
+    /** Tekst bez doczepionej prośby o przepis i informacja, czy była — prośba NIGDY nie jest parsowana jako produkt („daj przepis” 0 g). */
+    fun withoutRecipeRequest(text: String): Pair<String, Boolean> {
+        val m = recipeRequest.find(text) ?: return text to false
+        return text.substring(0, m.range.first).trim().trimEnd(',', ';', '.').trim() to true
+    }
+
     /** Wyszukiwarka dostaje poprawną pisownię, a wiadomość zachowuje oryginalny transkrypt. */
     fun lookupName(spoken: String): String = spoken
         .replace(Regex("""(?i)\bkako\b"""), "kakao")

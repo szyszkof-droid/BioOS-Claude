@@ -11,6 +11,8 @@ sealed interface SpeechEdit {
     data class Remove(val target: String) : SpeechEdit
     data class ReplaceLast(val phrase: String, val hasQuantity: Boolean) : SpeechEdit
     data class Replace(val target: String, val replacement: String, val hasQuantity: Boolean) : SpeechEdit
+    /** „zwiększ porcje ×2”, „podwój porcje”, „pomnóż porcje razy 2” ([factor]) albo „przelicz na 4 porcje” ([portions]) — skalowanie szkicu, nie produkt. */
+    data class ScalePortions(val factor: Double?, val portions: Int?) : SpeechEdit
 }
 
 object SpeechEdits {
@@ -32,9 +34,25 @@ object SpeechEdits {
 
     private fun isOnlyAmount(phrase: String): Boolean = ONLY_AMOUNT.matches(phrase.trim())
 
+    private const val SCALE_TARGET = """(?:porcj\p{L}*|ilo[śs][ćc]\p{L}*|sk[łl]adnik\p{L}*|przepis\p{L}*|szkic\p{L}*|wszystko)"""
+    private val SCALE_FACTOR = Regex("""^(?:prosz[ęe]\s+)?(?:zwiększ|zwieksz|pomnóż|pomnoz|przemnóż|przemnoz|przelicz|zmniejsz)\s+$SCALE_TARGET\s*(?:razy|x|×|\*)\s*(\d+(?:[.,]\d+)?)$""", RegexOption.IGNORE_CASE)
+    private val SCALE_WORD = Regex("""^(?:prosz[ęe]\s+)?(podwój|podwoj|potrój|potroj)(?:\s+$SCALE_TARGET)?$""", RegexOption.IGNORE_CASE)
+    private val SCALE_HALF = Regex("""^(?:prosz[ęe]\s+)?(?:zmniejsz|podziel)\s+$SCALE_TARGET\s+(?:o\s+połowę|o\s+polowe|na\s+pół|na\s+pol|przez\s+(?:2|dwa))$""", RegexOption.IGNORE_CASE)
+    private val SCALE_TO = Regex("""^(?:prosz[ęe]\s+)?(?:przelicz|zmień|zmien|ustaw|zrób|zrob)\s+(?:(?:przepis|sk[łl]adniki|szkic|porcje)\s+)?(?:na|do)\s+(\d{1,2})\s+porcj\p{L}*$""", RegexOption.IGNORE_CASE)
+
+    /** Polecenie skalowania porcji (rozpoznane W KODZIE, przed dodawaniem produktów). */
+    private fun scale(t: String): SpeechEdit.ScalePortions? {
+        SCALE_FACTOR.matchEntire(t)?.let { m -> m.groupValues[1].replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 }?.let { return SpeechEdit.ScalePortions(it, null) } }
+        SCALE_WORD.matchEntire(t)?.let { m -> return SpeechEdit.ScalePortions(if (m.groupValues[1].lowercase().startsWith("podw")) 2.0 else 3.0, null) }
+        if (SCALE_HALF.matches(t)) return SpeechEdit.ScalePortions(0.5, null)
+        SCALE_TO.matchEntire(t)?.let { m -> m.groupValues[1].toIntOrNull()?.takeIf { it > 0 }?.let { return SpeechEdit.ScalePortions(null, it) } }
+        return null
+    }
+
     fun parse(text: String): SpeechEdit? {
         val t = text.trim().trimEnd('.', '!', '?').trim()
         if (t.isEmpty()) return null
+        scale(t)?.let { return it }
         (SWAP.matchEntire(t) ?: INSTEAD.matchEntire(t))?.let { m ->
             val target = clean(m.groupValues[1])
             val replacement = clean(m.groupValues[2])

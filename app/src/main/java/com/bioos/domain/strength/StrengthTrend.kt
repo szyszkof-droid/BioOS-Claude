@@ -103,8 +103,8 @@ object StrengthTrend {
                     needsSwapOrDeload = false
                 )
             } else {
-                val stalled = DoubleProgression.stalledSessions(sessions)
                 val range = rangeOf(key)
+                val stalled = DoubleProgression.stalledSessions(sessions, range)   // ta sama reguła postępu co w progresji (krok ciężaru ≠ stagnacja)
                 val latest = best(sessions[0].sets.map { it.weightKg to it.reps })
                 val prev = best(sessions[1].sets.map { it.weightKg to it.reps })
                 val latestE1rm = latest.score

@@ -24,18 +24,34 @@ data class KitchenDraft(
     /** Kroki przepisu (rozmowa o przepisie); puste dla zwykłego szkicu dania. */
     val steps: List<String> = emptyList(),
     /** Opcje pozycji „do wyboru” (klucz = [PendingState.key] nazwy linii): id produktów z bazy i etykiety. Zapisywane razem ze szkicem, żeby przeżyły restart. */
-    val options: Map<String, List<OptionRef>> = emptyMap()
+    val options: Map<String, List<OptionRef>> = emptyMap(),
+    /**
+     * Ilość z wypowiedzi dla linii zapisanej z 0 g, bo bez produktu nie dało się jej przeliczyć („3 ząbki czosnku”, „2 plastry sera”, „1 puszka”) —
+     * klucz = [PendingState.key] nazwy linii. Po wyborze produktu kod przelicza ją na gramy (zamiast zostawić 0 g). Zapis razem z opcjami.
+     */
+    val pendingQuantities: Map<String, Quantity> = emptyMap()
 )
 
 /** Kandydat pozycji „do wyboru”: [id] produktu w bazie i [label] (nazwa pokazana użytkownikowi w chwili zapisu). */
 data class OptionRef(val id: Long, val label: String)
 
-/** Kodek opcji szkicu (JSON: {"klucz":[{"id":1,"l":"nazwa"}]}); uszkodzony tekst = brak opcji (pozycje wracają jako „nieznane”, nic nie jest zgadywane). */
+/**
+ * Kodek opcji szkicu (JSON: {"klucz":[{"id":1,"l":"nazwa"}]}); uszkodzony tekst = brak opcji (pozycje wracają jako „nieznane”, nic nie jest zgadywane).
+ * Oczekujące ilości ([KitchenDraft.pendingQuantities]) leżą w tym samym obiekcie pod kluczem [PENDING] — bez zmiany schematu Room; stary zapis bez niego = brak.
+ */
 object DraftOptionsJson {
-    fun encode(m: Map<String, List<OptionRef>>): String {
-        if (m.isEmpty()) return ""
+    private const val PENDING = "__pending_qty"
+
+    fun encode(m: Map<String, List<OptionRef>>, pending: Map<String, Quantity> = emptyMap()): String {
+        if (m.isEmpty() && pending.isEmpty()) return ""
         val o = org.json.JSONObject()
         for ((k, v) in m) o.put(k, org.json.JSONArray().also { a -> v.forEach { a.put(org.json.JSONObject().put("id", it.id).put("l", it.label)) } })
+        if (pending.isNotEmpty()) o.put(PENDING, org.json.JSONObject().also { p ->
+            for ((k, q) in pending) p.put(k, org.json.JSONObject().apply {
+                q.grams?.let { put("g", it) }; q.pieces?.let { put("p", it) }; q.measure?.let { put("m", it) }
+                q.eggSize?.let { put("e", it.name) }; q.unitOnly?.let { put("u", it) }
+            })
+        })
         return o.toString()
     }
 
@@ -44,10 +60,24 @@ object DraftOptionsJson {
         return runCatching {
             val o = org.json.JSONObject(s); val out = LinkedHashMap<String, List<OptionRef>>()
             for (k in o.keys()) {
+                if (k == PENDING) continue
                 val a = o.getJSONArray(k)
                 out[k] = (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { OptionRef(it.getLong("id"), it.optString("l")) } }
             }
             out
+        }.getOrDefault(emptyMap())
+    }
+
+    fun decodePending(s: String?): Map<String, Quantity> {
+        if (s.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val p = org.json.JSONObject(s).optJSONObject(PENDING) ?: return emptyMap()
+            p.keys().asSequence().associateWith { k ->
+                val q = p.getJSONObject(k)
+                fun d(n: String) = if (q.has(n) && !q.isNull(n)) q.getDouble(n) else null
+                fun t(n: String) = if (q.has(n) && !q.isNull(n)) q.getString(n) else null
+                Quantity(d("g"), d("p"), t("m"), t("e")?.let { e -> EggSize.entries.firstOrNull { it.name == e } }, t("u"))
+            }
         }.getOrDefault(emptyMap())
     }
 }

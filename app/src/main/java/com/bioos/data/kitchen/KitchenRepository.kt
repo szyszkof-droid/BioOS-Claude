@@ -52,10 +52,12 @@ class RoomKitchenStore(private val dao: BioDao) : KitchenStore {
     override suspend fun saveSummary(conversationId: Long, s: KitchenSummary, nowMs: Long) = dao.upsertKitchenSummary(KitchenSummaryEntity(conversationId, s.text, s.coversUpToMessageId, nowMs))
     override suspend fun deleteSummary(conversationId: Long) = dao.deleteKitchenSummary(conversationId)
     override suspend fun draft(conversationId: Long): KitchenDraft? = dao.getKitchenDraft(conversationId)?.let {
-        KitchenDraft(it.name, IngredientsJson.decode(it.ingredientsJson).orEmpty(), it.cookedWeightG, it.portions, com.bioos.domain.dishes.RecipeMetaCodec.decodeSteps(it.steps), com.bioos.domain.kitchen.DraftOptionsJson.decode(it.optionsJson))
+        KitchenDraft(it.name, IngredientsJson.decode(it.ingredientsJson).orEmpty(), it.cookedWeightG, it.portions, com.bioos.domain.dishes.RecipeMetaCodec.decodeSteps(it.steps),
+            com.bioos.domain.kitchen.DraftOptionsJson.decode(it.optionsJson), com.bioos.domain.kitchen.DraftOptionsJson.decodePending(it.optionsJson))
     }
     override suspend fun saveDraft(conversationId: Long, d: KitchenDraft, nowMs: Long) =
-        dao.upsertKitchenDraft(KitchenDraftEntity(conversationId, d.name, IngredientsJson.encode(d.ingredients), d.cookedWeightG, d.portions, nowMs, com.bioos.domain.dishes.RecipeMetaCodec.encodeSteps(d.steps), com.bioos.domain.kitchen.DraftOptionsJson.encode(d.options)))
+        dao.upsertKitchenDraft(KitchenDraftEntity(conversationId, d.name, IngredientsJson.encode(d.ingredients), d.cookedWeightG, d.portions, nowMs, com.bioos.domain.dishes.RecipeMetaCodec.encodeSteps(d.steps),
+            com.bioos.domain.kitchen.DraftOptionsJson.encode(d.options, d.pendingQuantities)))
 }
 
 /**

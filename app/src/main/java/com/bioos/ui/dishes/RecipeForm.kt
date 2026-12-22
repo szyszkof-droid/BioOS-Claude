@@ -600,11 +600,22 @@ object FormLines {
     fun regram(l: FormLine, p: com.bioos.domain.products.ProductData): FormLine {
         if (l.grams.isNotBlank() || l.qty == null) return l
         val q = l.qty
+        // plaster, kromka, ząbek, puszka…: waga TEJ jednostki (jak w Kuchni i w imporcie), nigdy masa całej sztuki/opakowania; bez niej — pytanie o gramy
+        val unit = q.pieceUnit
+        if (q.grams == null && q.pieces != null && unit != null && unit != com.bioos.domain.ingredients.PieceUnit.PIECE) {
+            return when (val r = com.bioos.domain.kitchen.MeasureResolver.resolveParsed(q, l.measure ?: l.source ?: l.label, p, l.label)) {
+                is com.bioos.domain.kitchen.MeasureOutcome.Grams ->
+                    l.copy(grams = editableGrams(r.grams), estimated = l.estimated || r.warn, note = r.note, warn = l.warn || r.warn)
+                is com.bioos.domain.kitchen.MeasureOutcome.Unresolved -> l.copy(note = r.question, warn = true)
+            }
+        }
         val resolved = com.bioos.domain.dishes.QuantityResolver.gramsWithAssumed(q, p, l.source ?: l.label)
-        val assumedPiece = if (q.pieces != null && p.pieceWeightG == null) com.bioos.domain.kitchen.AssumedCulinaryMeasures.pieceWeight(p) else null
+        // zapisana waga sztuki, o ile wiarygodna (2 g dla banana to pomyłka): inaczej bezpieczne założenie kulinarne z „!”
+        val storedPiece = p.pieceWeightG?.takeIf { !com.bioos.domain.kitchen.AssumedCulinaryMeasures.isImplausibleStoredPieceWeight(p) }
+        val assumedPiece = if (q.pieces != null && storedPiece == null) com.bioos.domain.kitchen.AssumedCulinaryMeasures.pieceWeight(p) else null
         val g: Double? = when {
             q.grams != null -> q.grams
-            q.pieces != null && p.pieceWeightG != null -> q.pieces * p.pieceWeightG!!
+            q.pieces != null && storedPiece != null -> q.pieces * storedPiece
             q.pieces != null && assumedPiece != null -> q.pieces * assumedPiece.grams
             q.needsProduct -> resolved?.grams
             else -> null

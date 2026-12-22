@@ -205,10 +205,10 @@ object FatigueDetector {
             val prior = rs.filter { it.timestampMs in priorFrom until recentFrom }
             if (recent.map { it.sessionId }.distinct().size < p.minSessionsPerWindow) continue
             if (prior.map { it.sessionId }.distinct().size < p.minSessionsPerWindow) continue
-            val r = summarize(recent)
-            val pr = summarize(prior)
-            compared++
             val range = ExerciseCatalog.get(key)?.repRange ?: ProgressionSpec.CUSTOM.repRange
+            val r = summarize(recent, range)
+            val pr = summarize(prior, range)
+            compared++
             // ADD_LOAD: ciężar roboczy wzrósł, a wszystkie serie na nowym ciężarze mają powtórzenia w zakresie (bez porażki) — to postęp, nie zmęczenie
             val loadStepUp = r.topWeight > pr.topWeight && r.minRepsAtTop >= range.min
             if (!loadStepUp && r.rpe - pr.rpe >= p.rpeRise && r.bestE1rm < pr.bestE1rm * (1 - p.strengthDrop)) symptomatic.add(key)
@@ -220,11 +220,18 @@ object FatigueDetector {
     /** Średnie RPE serii roboczych, najlepsza seria wg e1RM, ciężar roboczy (najcięższy) i najmniej powtórzeń w seriach na tym ciężarze. */
     private class Summary(val rpe: Double, val bestE1rm: Float, val topWeight: Float, val minRepsAtTop: Int)
 
-    private fun summarize(rs: List<SetRecord>): Summary {
-        val top = rs.maxOf { it.weightKg }
-        val working = rs.filter { it.weightKg >= top * 0.9f }
-        val rpe = working.map { 10 - it.rir }.average()
-        val best = rs.maxOf { if (it.weightKg > 0f) E1rm.epley(it.weightKg, it.reps) else it.reps.toFloat() }
-        return Summary(rpe, best, top, rs.filter { it.weightKg == top }.minOf { it.reps })
+    /**
+     * Serie robocze wybierane OSOBNO w każdej sesji tą samą regułą co [DoubleProgression.workingSets] (bez rozgrzewek RIR ≥ 4 poniżej dolnej granicy,
+     * potem ≥ 90% najcięższej w sesji) — dopiero z nich RPE, e1RM, ciężar roboczy i najmniej powtórzeń na nim. Seria wstępna (62,5 × 4 RIR 4)
+     * nie zaniża więc „powtórzeń na nowym ciężarze” i nie wyłącza ochrony kroku ciężaru.
+     */
+    private fun summarize(rs: List<SetRecord>, range: RepRange): Summary {
+        val working = rs.groupBy { it.sessionId }.values.flatMap { session ->
+            DoubleProgression.workingSets(SessionSets(session.first().sessionId, session.maxOf { it.timestampMs }, session.map { LoggedSet(it.weightKg, it.reps, it.rir) }), range)
+        }
+        val top = working.maxOf { it.weightKg }
+        val rpe = working.map { it.rpe }.average()
+        val best = working.maxOf { if (it.weightKg > 0f) E1rm.epley(it.weightKg, it.reps) else it.reps.toFloat() }
+        return Summary(rpe, best, top, working.filter { it.weightKg == top }.minOf { it.reps })
     }
 }

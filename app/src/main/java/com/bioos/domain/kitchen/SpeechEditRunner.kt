@@ -28,7 +28,8 @@ object SpeechEditRunner {
         return IngredientDictation.lookupName(name) to qty
     }
 
-    suspend fun run(edit: SpeechEdit, executor: KitchenToolExecutor, lines: List<DraftLine>): Outcome = when (edit) {
+    /** [portions] = liczba porcji szkicu (do „zwiększ porcje ×2”); null = szkic jej nie ma. */
+    suspend fun run(edit: SpeechEdit, executor: KitchenToolExecutor, lines: List<DraftLine>, portions: Int? = null): Outcome = when (edit) {
         is SpeechEdit.Remove -> Outcome.Done(executor.execute(ToolCall.RemoveIngredient(edit.target)))
         is SpeechEdit.Replace -> {
             if (lines.isEmpty()) Outcome.Empty("Szkic jest pusty — nie ma czego zamienić.")
@@ -43,6 +44,15 @@ object SpeechEditRunner {
                 last == null -> Outcome.Empty("Szkic jest pusty — nie ma czego poprawiać.")
                 !edit.hasQuantity && !last.needsAmount -> Outcome.Done(executor.execute(ToolCall.ReplaceIngredient(last.index.toString(), edit.phrase, Quantity(grams = last.grams), apply = true)))
                 else -> { executor.execute(ToolCall.RemoveIngredient(last.index.toString())); Outcome.Forward(edit.phrase) }
+            }
+        }
+        // skalowanie porcji lokalnie (istniejące narzędzie skaluj_porcje); bez liczby porcji w szkicu — czytelny komunikat, nigdy składnik „zwiększ porcje”
+        is SpeechEdit.ScalePortions -> {
+            val target = edit.portions ?: portions?.let { p -> Math.round(p * (edit.factor ?: 1.0)).toInt() }
+            when {
+                lines.isEmpty() -> Outcome.Empty("Szkic jest pusty — nie ma czego przeliczyć.")
+                target == null -> Outcome.Empty("Szkic nie ma liczby porcji — ustaw ją (np. w szkicu albo „przelicz na 4 porcje” po jej ustawieniu), wtedy przeliczę gramatury.")
+                else -> Outcome.Done(executor.execute(ToolCall.ScalePortions(target.coerceAtLeast(1))))
             }
         }
     }

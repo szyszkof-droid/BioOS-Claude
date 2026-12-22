@@ -370,11 +370,14 @@ class DefaultKitchenToolExecutor(
         val refs = candidates.filter { it.id != 0L }.take(3)
         if (candidates.isNotEmpty()) queue.options[key] = refs.map { it.id }
         queue.current = key
+        // ilość, której bez produktu nie da się przeliczyć („3 ząbki”, „2 plastry”, „1 puszka”): zapamiętana przy linii — po wyborze produktu kod policzy gramy
+        val pendingQty = call.quantity.takeIf { g <= 0.0 && it.isGiven }
         // opcje zapisujemy RAZEM ze szkicem (przeżywają restart); stare klucze bez nieznanej linii są usuwane
         fun withOptions(d: KitchenDraft): KitchenDraft {
             val unknown = d.ingredients.filter { it.productId == null }.map { PendingState.key(it.name) }.toSet() + key
             val merged = (d.options + if (candidates.isNotEmpty()) mapOf(key to refs.map { OptionRef(it.id, it.displayName) }) else emptyMap()).filterKeys { it in unknown }
-            return d.copy(options = merged)
+            val pending = (d.pendingQuantities - key) + (pendingQty?.let { mapOf(key to it) } ?: emptyMap())
+            return d.copy(options = merged, pendingQuantities = pending)
         }
         // KAŻDA wypowiedź Z ILOŚCIĄ tworzy własną pozycję „do wyboru” (decyzja 98): wcześniej drugi „mleko 200 ml” był pomijany, a jego ilość ginęła.
         // Powtórka BEZ ilości nie niesie nic nowego (nic nie ginie), więc nie dubluje pustej pozycji o tej samej nazwie.
@@ -471,11 +474,20 @@ class DefaultKitchenToolExecutor(
             val existingNoAmount = draft.ingredients.indexOfFirst { it.productId == p.id && it.grams <= 0.0 }
             val list0 = draft.ingredients.toMutableList()
             val idx = if (existingNoAmount >= 0) existingNoAmount else { list0 += IngredientRef(p.id, p.name, 0.0); list0.size - 1 }
-            drafts.save(draft.copy(ingredients = list0))
+            // miara bez wagi dla TEGO produktu („1 puszka” przy surowym pomidorze): zapamiętana — zamiana na inny wariant (konserwa) policzy gramy
+            val pending = if (amountQuestion != null && call.quantity.measure != null) draft.pendingQuantities + (PendingState.key(p.name) to call.quantity) else draft.pendingQuantities
+            drafts.save(draft.copy(ingredients = list0, pendingQuantities = pending))
             if (!call.localOnly && p.id != 0L) catalog.requestMicroFill(p.id)
             return ToolResult.NeedAmount("„${disp(p)}” dodany do szkicu BEZ ILOŚCI. ${amountQuestion ?: "Podaj ilość (gramy albo sztuki)."}${originNote(origin)}", idx + 1, p.name, p)
         }
-        val (g, problem) = if (waiting >= 0 && !q.isGiven) draft.ingredients[waiting].grams to null else gramsOf(q, p, p.name, call.localOnly)
+        // czekająca linia bez gramów, a w wypowiedzi była miara („3 ząbki”): ilość z [KitchenDraft.pendingQuantities] przeliczona dla tego produktu
+        val waitingKey = if (waiting >= 0) PendingState.key(draft.ingredients[waiting].name) else null
+        val waitingPending = waitingKey?.let { draft.pendingQuantities[it] }?.takeIf { !q.isGiven && draft.ingredients[waiting].grams <= 0.0 }
+        val (g, problem) = when {
+            waitingPending != null -> (gramsOf(waitingPending, p, p.name, localOnly = true).first?.takeIf { it.isFinite() && it > 0.0 && it <= MAX_GRAMS } ?: 0.0) to null
+            waiting >= 0 && !q.isGiven -> draft.ingredients[waiting].grams to null
+            else -> gramsOf(q, p, p.name, call.localOnly)
+        }
         if (problem != null) return problem
         val grams = g!!
         val list = draft.ingredients.toMutableList()
@@ -490,7 +502,7 @@ class DefaultKitchenToolExecutor(
             list += IngredientRef(p.id, label, grams)
             msg = "Dodano do szkicu: ${disp(p)}${q.eggSize?.let { " (${it.eu})" } ?: ""} ${fmt(grams)} g."
         }
-        drafts.save(draft.copy(ingredients = list))
+        drafts.save(draft.copy(ingredients = list, pendingQuantities = if (waitingKey != null && grams > 0.0) draft.pendingQuantities - waitingKey else draft.pendingQuantities))
         if (!call.localOnly && p.id != 0L) catalog.requestMicroFill(p.id)
         return ToolResult.Ok(msg + originNote(origin) + pieceNote + extraWarn(p), draftChanged = true, origin = origin)
     }
@@ -593,8 +605,9 @@ class DefaultKitchenToolExecutor(
         if (!ref.name.equals(call.name, ignoreCase = true)) return ToolResult.Rejected("Szkic zmienił się w międzyczasie — spróbuj jeszcze raz.")
         val p = all.firstOrNull { it.id == call.productId } ?: return ToolResult.Rejected("Nie ma już takiego produktu w bazie.")
         ExclusionFilter.matchProduct(p, exclusions())?.let { return ToolResult.Excluded(ExclusionFilter.message(p.displayName, it), it) }
-        drafts.save(draft.copy(ingredients = draft.ingredients.mapIndexed { i, r -> if (i == idx) IngredientRef(p.id, p.name, r.grams) else r }))
-        return ToolResult.Ok("Zamieniono wariant: ${disp(old)} → ${disp(p)} (${fmt(ref.grams)} g)." + extraWarn(p), draftChanged = true)
+        val (grams, note, pending) = gramsAfterProduct(draft, ref, p)
+        drafts.save(draft.copy(ingredients = draft.ingredients.mapIndexed { i, r -> if (i == idx) IngredientRef(p.id, p.name, grams) else r }, pendingQuantities = pending))
+        return ToolResult.Ok("Zamieniono wariant: ${disp(old)} → ${disp(p)} (${fmt(grams)} g)." + note + extraWarn(p), draftChanged = true)
     }
 
     /** Przycisk w UI („Szukaj…”): drabina dla nieznanego składnika szkicu; gramatura zostaje. */
@@ -606,8 +619,9 @@ class DefaultKitchenToolExecutor(
         if (!ref.name.equals(call.name, ignoreCase = true)) return ToolResult.Rejected("Szkic zmienił się w międzyczasie — spróbuj jeszcze raz.")
         return when (val l = ladder(ref.name)) {
             is Ladder.One -> {
-                drafts.save(draft.copy(ingredients = draft.ingredients.mapIndexed { i, r -> if (i == idx) IngredientRef(l.product.id, l.product.name, r.grams) else r }))
-                ToolResult.Ok("Przypisano „${disp(l.product)}” do składnika „${ref.name}” (${fmt(ref.grams)} g)." + originNote(l.origin) + extraWarn(l.product), draftChanged = true, origin = l.origin)
+                val (grams, note, pending) = gramsAfterProduct(draft, ref, l.product)
+                drafts.save(draft.copy(ingredients = draft.ingredients.mapIndexed { i, r -> if (i == idx) IngredientRef(l.product.id, l.product.name, grams) else r }, pendingQuantities = pending))
+                ToolResult.Ok("Przypisano „${disp(l.product)}” do składnika „${ref.name}” (${fmt(grams)} g)." + note + originNote(l.origin) + extraWarn(l.product), draftChanged = true, origin = l.origin)
             }
             is Ladder.Choose -> ToolResult.AmbiguousOnline("„${ref.name}”: pasuje kilka różnych produktów. Wybierz właściwy.", l.candidates, l.attribution)
             is Ladder.Nothing -> ToolResult.UnknownProduct("Nie znaleziono „${ref.name}” (sprawdzono: ${l.checked.joinToString()}).${l.note}", ref.name, addedAsUnknown = false, checked = l.checked)
@@ -623,9 +637,28 @@ class DefaultKitchenToolExecutor(
         if (call.name.isNotEmpty() && !ref.name.equals(call.name, ignoreCase = true)) return ToolResult.Rejected("Szkic zmienił się w międzyczasie (składnik ${call.lineIndex} to już nie „${call.name}”) — spróbuj jeszcze raz.")
         val p = all.firstOrNull { it.id == call.productId } ?: return ToolResult.Rejected("Nie ma już takiego produktu w bazie.")
         ExclusionFilter.matchProduct(p, exclusions())?.let { return ToolResult.Excluded(ExclusionFilter.message(p.displayName, it), it) }
-        drafts.save(draft.copy(ingredients = draft.ingredients.mapIndexed { i, r -> if (i == idx) IngredientRef(p.id, p.name, r.grams) else r }))
-        return ToolResult.Ok("Przypisano „${disp(p)}” do składnika „${ref.name}” (${fmt(ref.grams)} g)." + extraWarn(p), draftChanged = true)
+        val (grams, note, pending) = gramsAfterProduct(draft, ref, p)
+        drafts.save(draft.copy(ingredients = draft.ingredients.mapIndexed { i, r -> if (i == idx) IngredientRef(p.id, p.name, grams) else r }, pendingQuantities = pending))
+        return ToolResult.Ok("Przypisano „${disp(p)}” do składnika „${ref.name}” (${fmt(grams)} g)." + note + extraWarn(p), draftChanged = true)
     }
+
+    /**
+     * Gramatura linii, która dostaje produkt: zapisane gramy; a gdy linia czekała z 0 g — ilość z wypowiedzi zapamiętana w [KitchenDraft.pendingQuantities]
+     * („3 ząbki czosnku”, „2 plastry sera”, „1 puszka”) przeliczona dla TEGO produktu ([gramsOf], tylko lokalnie). Zwraca gramy, dopisek do komunikatu
+     * i nową mapę oczekujących ilości (wpis znika; gdy wagi nadal nie da się ustalić — zostaje pod nazwą produktu do następnej zamiany).
+     */
+    private suspend fun gramsAfterProduct(draft: KitchenDraft, ref: IngredientRef, p: ProductData): Triple<Double, String, Map<String, Quantity>> {
+        val oldKey = PendingState.key(ref.name)
+        val q = draft.pendingQuantities[oldKey]
+        val rest = draft.pendingQuantities - oldKey
+        if (ref.grams > 0.0 || q == null) return Triple(ref.grams, "", rest)
+        pieceNote = ""
+        val g = gramsOf(q, p, ref.name, localOnly = true).first?.takeIf { it.isFinite() && it > 0.0 && it <= MAX_GRAMS }
+        if (g != null) return Triple(g, " Ilość z wypowiedzi („${describe(q)}”) przeliczona dla tego produktu.${pieceNote}", rest)
+        return Triple(0.0, " Nie znam wagi „${describe(q)}” dla „${disp(p)}” — podaj gramy.", rest + (PendingState.key(p.name) to q))
+    }
+
+    private fun describe(q: Quantity): String = q.measure ?: q.pieces?.let { "${fmt(it)} szt." } ?: q.unitOnly ?: "podana ilość"
 
     private fun extraWarn(p: ProductData) = if (!p.confirmed) " (dane tego produktu nie są jeszcze potwierdzone)" else ""
 

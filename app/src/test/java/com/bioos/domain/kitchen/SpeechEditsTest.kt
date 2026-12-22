@@ -56,6 +56,8 @@ class SpeechEditsTest {
                 e.executor.execute(ToolCall.ReplaceIngredient(idx.toString(), edit.phrase, Quantity(grams = last.grams), apply = true))
             }
             is SpeechEdit.Replace -> e.executor.execute(ToolCall.ReplaceIngredient(edit.target, edit.replacement, Quantity(), apply = true))
+            // jak SpeechEditRunner: liczba porcji docelowa albo porcje szkicu × współczynnik
+            is SpeechEdit.ScalePortions -> e.executor.execute(ToolCall.ScalePortions(edit.portions ?: Math.round((e.drafts.draft.portions ?: 1) * (edit.factor ?: 1.0)).toInt()))
             null -> null
         }
     }
