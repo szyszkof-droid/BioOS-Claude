@@ -61,6 +61,30 @@ class ImportRobustnessTest {
         assertFalse(RecipeCompleteness.check(page, ingredients = 7, steps = 8).incomplete)
     }
 
+    @Test fun `B11 - skrot szkl to szklanka - 1,5 szkl maki to ok 198 g, a linie licza sie w kontroli kompletnosci`() {
+        val q = com.bioos.domain.dishes.QuantityParser.parse("Mąka pszenna - 1,5 szkl.")
+        assertEquals(com.bioos.domain.dishes.HouseUnit.GLASS, q.house)
+        assertEquals(1.5, q.houseCount!!, 1e-9)
+        val flour = Kit.product(901, "Mąka pszenna", n = Nutrients100(364.0, 10.0, 1.0, 76.0)).copy(cupG = 125.0)
+        assertEquals(198.0, com.bioos.domain.dishes.QuantityResolver.grams(q, flour)!!.grams, 1.0)   // 1,5 × 250 ml przy 125 g na kubek USDA
+
+        val text = """
+            Drożdżówki z kruszonką
+            Składniki na ciasto:
+            Mąka pszenna - 1,5 szkl.
+            Mleko - 1 szkl.
+            Drożdże - 25 g
+            Składniki na kruszonkę:
+            Masło - 50 g
+            Cukier - 0,5 szkl.
+            Przygotowanie
+            Wymieszaj mąkę z drożdżami i ciepłym mlekiem, odstaw do wyrośnięcia na godzinę.
+            Posyp kruszonką i piecz 25 minut w 180°C, aż drożdżówki się zarumienią.
+        """.trimIndent()
+        assertEquals(listOf("Mąka pszenna - 1,5 szkl.", "Mleko - 1 szkl.", "Drożdże - 25 g", "Masło - 50 g", "Cukier - 0,5 szkl."), RecipeCompleteness.ingredientLines(text))
+        assertFalse(RecipeCompleteness.check(text, ingredients = 5, steps = 2).ingredientsIncomplete)   // 5 z 5 pozycji
+    }
+
     @Test fun `kompletnosc - nazwa przed iloscia, skroty jednostek z kropka na koncu, kroki konczy sekcja wskazowek i wartosci odzywczych`() {
         val text = """
             Leczo z cukinią i jajkiem

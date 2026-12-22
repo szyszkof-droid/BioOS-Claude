@@ -127,6 +127,19 @@ class RecipeLinkTest {
         assertEquals(PageLimits.MAX_PAGE_TEXT, PageText.fit(noHeader).length)
     }
 
+    @Test fun `B22 - naglowek Skladniki w spisie tresci przed dlugim wstepem - okno od wlasciwej sekcji skladnikow i przygotowania`() {
+        val toc = "<p>Przejdź do przepisu</p><ul><li>Składniki</li><li>Przygotowanie</li><li>Wskazówki</li></ul>"
+        val intro = (1..900).joinToString("") { "<p>To jest akapit wstępu numer $it o wakacjach, pogodzie i historii tego dania w naszej rodzinie.</p>" }
+        val recipe = "<h2>Składniki</h2><ul><li>500 g mąki pszennej</li><li>250 ml mleka</li><li>2 jajka</li><li>25 g drożdży</li></ul>" +
+            "<h2>Przygotowanie</h2><p>Wymieszaj mąkę z drożdżami i mlekiem.</p><p>Piecz 40 minut w 180°C.</p>"
+        val t = PageText.extract("<html><body><article><h1>Drożdżówki babci</h1>$toc$intro$recipe</article></body></html>")
+        assertTrue(t.length.toString(), t.length <= PageLimits.MAX_PAGE_TEXT)
+        assertTrue(t.take(80), t.startsWith("Drożdżówki babci"))
+        assertTrue(t.contains("500 g mąki pszennej")); assertTrue(t.contains("25 g drożdży"))
+        assertTrue(t.contains("Piecz 40 minut w 180°C."))
+        assertFalse(t.contains("akapit wstępu numer 300 "))
+    }
+
     // ---------- serwis (atrapa pobierania, atrapa modelu) ----------
     private class Fetcher(val result: FetchResult, val log: MutableList<String> = mutableListOf()) : PageFetcher {
         override suspend fun fetch(url: String): FetchResult { log += url; return result }

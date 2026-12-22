@@ -66,115 +66,179 @@ object StepNumbers {
 }
 
 /**
- * Przeliczenia jednostek imperialnych na metryczne w tekście kroków (°F → °C, cal → cm, fl oz / cup → ml, lb / oz → g), do strażnika liczb:
- * model tłumaczący czasem sam przelicza jednostki — taka liczba jest poprawna, jeśli mieści się w tolerancji przeliczenia i ma jednostkę metryczną.
+ * Wartości z jednostką w tekście kroku (do strażnika po tłumaczeniu): temperatura (°F/°C, „degrees”, „stopni”), czas (s/min/godz., „minutes”, „hours”),
+ * masa (g/kg/dag, oz, lb), objętość (ml/l, fl oz, cup/kubek, szklanka, tbsp/łyżka = 15 ml, tsp/łyżeczka = 5 ml) i długość (cm/mm, cal/inch).
+ * Każda wartość ma wielkość fizyczną i wartości w jednostce bazowej (°C, min, g, ml, cm) — kilka, gdy definicja jednostki bywa różna (kubek, łyżka US).
+ * Objętość i masa to RÓŻNE wielkości (łyżka oleju ≠ 15 g bez gęstości). Liczby bez jednostki są osobno (wielkość null).
  */
 internal object MetricEquivalence {
-    enum class Dim { TEMP, LENGTH, VOLUME, MASS }
-    /** Wartość imperialna z tekstu i oczekiwane wartości metryczne (°C, cm, ml, g) — kilka, gdy definicja jednostki bywa różna (kubek). */
-    data class Imperial(val value: Double, val dim: Dim, val expected: List<Double>)
-    /** Wartość metryczna z tekstu w jednostce bazowej (°C, cm, ml, g). */
-    data class Metric(val value: Double, val dim: Dim)
+    enum class Dim { TEMP, LENGTH, VOLUME, MASS, TIME }
+
+    /** [dim] null = liczba bez jednostki; [tag] = jednostka po normalizacji (np. „F”, „C”, „min”, „g”, „oz”, „tbsp”); [canon] = wartości w jednostce bazowej. */
+    data class Measured(val value: Double, val dim: Dim?, val tag: String, val canon: List<Double>, val text: String)
+
+    private data class UnitInfo(val dim: Dim, val tag: String, val canon: (Double) -> List<Double>, val bareF: Boolean = false)
 
     private const val N = """(?:\d+\s+\d+/\d+|\d+/\d+|\d+(?:[.,]\d+)?[½¼¾⅓⅔⅛]?|[½¼¾⅓⅔⅛])"""
-    private val IMPERIAL = Regex(
-        """(?<![\d.,/])($N)\s*(?:((?:°|º|˚)\s*F\b|degrees\s+F\w*|F(?![\p{L}\d]))|(-?inch(?:es)?\b|″)|(fl\.?\s*oz\b|fluid\s+ounces?\b)|(cups?\b)|(lbs?\b|pounds?\b)|(oz\b|ounces?\b))""",
-        RegexOption.IGNORE_CASE
-    )
-    private val METRIC = Regex(
-        """(?<![\d.,/])($N)\s*(?:((?:°|º|˚)\s*C(?!\p{L})|stopni\p{L}*(?:\s+C\p{L}*)?|st\.\s*C(?!\p{L}))|(cm|mm)(?!\p{L})|(ml|l|litr\p{L}*)(?!\p{L})|(g|gram\p{L}*|kg|dag|dkg)(?!\p{L}))""",
-        RegexOption.IGNORE_CASE
-    )
+    private const val UNIT =
+        """(?:°|º|˚)\s*[FC](?![\p{L}])|degrees?\s+[FC]\p{L}*|degrees?|stopni\p{L}*(?:\s+[FC]\p{L}*)?|st\.\s*C(?![\p{L}])""" +
+            """|godz\p{L}*\.?|hours?|hrs?|h(?![\p{L}])|minut\p{L}*|minutes?|mins?|min\.?|sekund\p{L}*|seconds?|secs?|sek\.?|s(?![\p{L}])""" +
+            """|kilogram\p{L}*|dekagram\p{L}*|kg|dag|dkg|gram\p{L}*|g(?![\p{L}])|ounces?|oz|pounds?|lbs?|funt\p{L}*|uncj\p{L}*""" +
+            """|mililitr\p{L}*|ml|litr\p{L}*|l(?![\p{L}])|fl\.?\s*oz|fluid\s+ounces?|cups?|kub(?:ek|ki|ka|k[óo]w)|szklan\p{L}*|szkl\.?""" +
+            """|tablespoons?|tbsps?|tbs|łyżecz\p{L}*|lyzecz\p{L}*|teaspoons?|tsps?|łyż(?:k\p{L}*|ek)|lyz(?:k\p{L}*|ek)""" +
+            """|inch(?:es)?|cal[eia]?(?![\p{L}])|cm|mm|″|F(?![\p{L}\d])"""
+    /** Liczba (albo zakres „55 to 60”, „350–375”) z jednostką; obie wartości zakresu dostają jednostkę po drugiej. */
+    private val WITH_UNIT = Regex("""(?<![\d.,/])($N)(?:\s*(?:-|–|—|to|do)\s*($N))?\s*($UNIT)""", RegexOption.IGNORE_CASE)
+
     /** Kubek bywa 236,6 (USA), 240, 242 (stała aplikacji) albo 250 ml (metryczny). */
     private val CUPS_ML = listOf(UnitConv.CUP_USDA_ML, 240.0, UnitConv.CUP_ML, 250.0)
+    /** Łyżka 15 ml (metryczna) albo 14,8 ml (USA); łyżeczka 5 ml albo 4,9 ml. */
+    const val TBSP_METRIC_ML = 15.0
+    const val TSP_METRIC_ML = 5.0
 
-    fun imperial(text: String): List<Imperial> = IMPERIAL.findAll(text).mapNotNull { m ->
-        val v = StepNumbers.value(m.groupValues[1]) ?: return@mapNotNull null
-        val g = m.groupValues
-        when {
-            g[2].equals("F", ignoreCase = true) && v !in 100.0..600.0 -> null     // samo „F” bez znaku stopnia: tylko temperatury piekarnika (jak w [StepUnits])
-            g[2].isNotEmpty() -> Imperial(v, Dim.TEMP, listOf(UnitConv.fToC(v)))
-            g[3].isNotEmpty() -> Imperial(v, Dim.LENGTH, listOf(v * UnitConv.INCH_CM))
-            g[4].isNotEmpty() -> Imperial(v, Dim.VOLUME, listOf(v * UnitConv.FL_OZ_ML))
-            g[5].isNotEmpty() -> Imperial(v, Dim.VOLUME, CUPS_ML.map { v * it })
-            g[6].isNotEmpty() -> Imperial(v, Dim.MASS, listOf(v * UnitConv.LB_G))
-            else -> Imperial(v, Dim.MASS, listOf(v * UnitConv.OZ_G))
+    private fun classify(rawUnit: String): UnitInfo? {
+        val u = com.bioos.domain.products.PolishText.fold(rawUnit.trim()).replace(Regex("\\s+"), " ")
+        fun temp(f: Boolean) = UnitInfo(Dim.TEMP, if (f) "F" else "C", { v -> listOf(if (f) UnitConv.fToC(v) else v) })
+        return when {
+            u.first() in "°º˚" -> temp(u.last() == 'f')
+            u.startsWith("degree") -> temp(!u.endsWith(" c") && !u.contains(" c"))    // samo „degrees” w przepisie angielskim = °F
+            u.startsWith("stopni") -> temp(u.contains(" f"))
+            u.startsWith("st.") -> temp(false)
+            u == "f" -> UnitInfo(Dim.TEMP, "F", { v -> listOf(UnitConv.fToC(v)) }, bareF = true)
+            u.startsWith("godz") || u.startsWith("hour") || u.startsWith("hr") || u == "h" -> UnitInfo(Dim.TIME, "h", { v -> listOf(v * 60.0) })
+            u.startsWith("min") -> UnitInfo(Dim.TIME, "min", { v -> listOf(v) })
+            u.startsWith("sek") || u.startsWith("sec") || u == "s" -> UnitInfo(Dim.TIME, "s", { v -> listOf(v / 60.0) })
+            u.startsWith("kilogram") || u == "kg" -> UnitInfo(Dim.MASS, "g", { v -> listOf(v * 1000.0) })
+            u.startsWith("dekagram") || u == "dag" || u == "dkg" -> UnitInfo(Dim.MASS, "g", { v -> listOf(v * 10.0) })
+            u.startsWith("gram") || u == "g" -> UnitInfo(Dim.MASS, "g", { v -> listOf(v) })
+            u.startsWith("ounce") || u == "oz" || u.startsWith("uncj") -> UnitInfo(Dim.MASS, "oz", { v -> listOf(v * UnitConv.OZ_G) })
+            u.startsWith("pound") || u.startsWith("lb") || u.startsWith("funt") -> UnitInfo(Dim.MASS, "lb", { v -> listOf(v * UnitConv.LB_G) })
+            u.startsWith("fl") -> UnitInfo(Dim.VOLUME, "floz", { v -> listOf(v * UnitConv.FL_OZ_ML) })
+            u.startsWith("mililitr") || u == "ml" -> UnitInfo(Dim.VOLUME, "ml", { v -> listOf(v) })
+            u.startsWith("litr") || u == "l" -> UnitInfo(Dim.VOLUME, "ml", { v -> listOf(v * 1000.0) })
+            u.startsWith("cup") || u.startsWith("kub") -> UnitInfo(Dim.VOLUME, "cup", { v -> CUPS_ML.map { v * it } })
+            u.startsWith("szkl") -> UnitInfo(Dim.VOLUME, "szkl", { v -> listOf(v * 250.0) })
+            u.startsWith("lyzecz") || u.startsWith("teaspoon") || u.startsWith("tsp") -> UnitInfo(Dim.VOLUME, "tsp", { v -> listOf(v * TSP_METRIC_ML, v * UnitConv.TSP_ML) })
+            u.startsWith("lyz") || u.startsWith("tablespoon") || u.startsWith("tbs") -> UnitInfo(Dim.VOLUME, "tbsp", { v -> listOf(v * TBSP_METRIC_ML, v * UnitConv.TBSP_ML) })
+            u.startsWith("inch") || u.startsWith("cal") || u == "″" -> UnitInfo(Dim.LENGTH, "inch", { v -> listOf(v * UnitConv.INCH_CM) })
+            u == "cm" -> UnitInfo(Dim.LENGTH, "cm", { v -> listOf(v) })
+            u == "mm" -> UnitInfo(Dim.LENGTH, "cm", { v -> listOf(v / 10.0) })
+            else -> null
         }
-    }.toList()
+    }
 
-    fun metric(text: String): List<Metric> = METRIC.findAll(text).mapNotNull { m ->
-        val v = StepNumbers.value(m.groupValues[1]) ?: return@mapNotNull null
-        val g = m.groupValues
-        when {
-            g[2].isNotEmpty() -> Metric(v, Dim.TEMP)
-            g[3].isNotEmpty() -> Metric(if (g[3].equals("mm", true)) v / 10.0 else v, Dim.LENGTH)
-            g[4].isNotEmpty() -> Metric(if (g[4].equals("ml", true)) v else v * 1000.0, Dim.VOLUME)
-            else -> Metric(when { g[5].equals("kg", true) -> v * 1000.0; g[5].lowercase().startsWith("d") -> v * 10.0; else -> v }, Dim.MASS)
-        }
-    }.toList()
+    private fun fmt(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.2f".format(Locale.US, v).trimEnd('0').trimEnd('.')
 
-    /** Czy [m] to poprawne przeliczenie [imp]: temperatura ±5 °C (zaokrąglenie do 5 °C), reszta ±6% albo ±5 jednostek (zaokrąglenia w przepisach). */
-    fun matches(imp: Imperial, m: Metric): Boolean = imp.dim == m.dim && imp.expected.any { e ->
-        when (imp.dim) {
-            Dim.TEMP -> Math.abs(m.value - e) <= 5.0
-            Dim.LENGTH -> Math.abs(m.value - e) <= maxOf(0.5, e * 0.06)
-            else -> Math.abs(m.value - e) <= maxOf(5.0, e * 0.06)
+    /** Wszystkie wartości z tekstu: z jednostką (ze swoją wielkością) i — z pozostałego tekstu — liczby bez jednostki. */
+    fun measured(text: String): List<Measured> {
+        val out = ArrayList<Measured>()
+        val masked = StringBuilder(text)
+        for (m in WITH_UNIT.findAll(text)) {
+            val info = classify(m.groupValues[3]) ?: continue
+            val values = listOfNotNull(StepNumbers.value(m.groupValues[1]), m.groupValues[2].takeIf { it.isNotEmpty() }?.let { StepNumbers.value(it) })
+            if (values.isEmpty()) continue
+            if (info.bareF && values.any { it !in 100.0..600.0 }) continue   // samo „F” bez znaku stopnia: tylko temperatury piekarnika
+            val unitText = m.groupValues[3].trim()
+            for (v in values) out += Measured(v, info.dim, info.tag, info.canon(v), fmt(v) + (if (unitText.first() in "°º˚") "" else " ") + unitText)
+            for (k in m.range) masked.setCharAt(k, ' ')
         }
+        StepNumbers.extract(masked.toString()).forEach { out += Measured(it, null, "", listOf(it), fmt(it)) }
+        return out
+    }
+
+    /** Ta sama wartość w tej samej jednostce (albo ta sama liczba bez jednostki). */
+    fun same(a: Measured, b: Measured): Boolean = a.dim == b.dim && a.tag == b.tag && a.value == b.value
+
+    /**
+     * Zgodność wartości: ta sama wielkość i bliskie wartości w jednostce bazowej (temperatura ±5 °C — zaokrąglenie do 5 °C, czas dokładnie,
+     * masa/objętość ±8% albo ±1, długość ±8% albo ±0,5 cm). Liczba bez jednostki pasuje do tej samej liczby z jednostką (kontekst nieznany).
+     * 350°F ≠ 350°C, 25 min ≠ 25 godzin, 2 łyżki (30 ml) ≠ 300 ml, 2 łyżki (objętość) ≠ 30 g (masa).
+     */
+    fun compatible(a: Measured, b: Measured): Boolean {
+        if (a.dim == null || b.dim == null) return a.value == b.value
+        if (a.dim != b.dim) return false
+        return a.canon.any { x -> b.canon.any { y ->
+            val big = maxOf(Math.abs(x), Math.abs(y))
+            when (a.dim) {
+                Dim.TEMP -> Math.abs(x - y) <= 5.0
+                Dim.TIME -> Math.abs(x - y) <= 0.01
+                Dim.LENGTH -> Math.abs(x - y) <= maxOf(0.5, big * 0.08)
+                else -> Math.abs(x - y) <= maxOf(1.0, big * 0.08)
+            }
+        } }
     }
 }
 
 /**
- * Strażnik liczb po tłumaczeniu: każda liczba z kroku oryginalnego musi wystąpić (co najmniej tyle razy) w kroku przetłumaczonym.
- * Zwraca opisy niezgodności (do oznaczenia „do poprawy”); pusta lista = zgodne. Sprawdzamy PRZED przeliczeniem jednostek.
- * Wyjątek: liczba z jednostką imperialną (°F, cal, fl oz, cup, lb, oz), zastąpiona poprawnym przeliczeniem z jednostką metryczną ([MetricEquivalence]).
- * Zmieniona liczba bez przeliczenia (np. 350°F → 360°F) albo gramatura niepasująca do przeliczenia nadal jest niezgodnością.
+ * Strażnik liczb po tłumaczeniu (sprawdzany PRZED przeliczeniem jednostek). Porównuje wartości RAZEM z wielkością fizyczną i jednostką
+ * ([MetricEquivalence]) w obie strony: brak wartości z oryginału (z krotnością wystąpień) i wartość z jednostką dopisaną w tłumaczeniu
+ * (np. „i jeszcze 7 min”). Poprawne przeliczenie na inną jednostkę (350°F → 175°C, 2 tbsp → 30 ml, 1 cup → 240 ml) jest zgodne;
+ * zmiana jednostki bez przeliczenia (350°F → 350°C, 25 min → 25 godzin) — nie. Numeracja kroku („1.”, „Krok 2:”) jest pomijana.
+ * Zwraca opisy niezgodności (do oznaczenia „do poprawy”), jedną linię na krok; pusta lista = zgodne.
  */
 object TranslationGuard {
+    private val NUMBERING = Regex("""(?i)^\s*(?:(?:krok|step)\s*)?\d+\s*[.):]\s+""")
+    private val EN_NUMBERS = mapOf(
+        "a" to 1, "an" to 1, "one" to 1, "two" to 2, "three" to 3, "four" to 4, "five" to 5, "six" to 6, "seven" to 7, "eight" to 8, "nine" to 9, "ten" to 10,
+        "eleven" to 11, "twelve" to 12, "fifteen" to 15, "twenty" to 20, "thirty" to 30, "forty" to 40, "forty-five" to 45, "fifty" to 50, "sixty" to 60, "ninety" to 90
+    )
+    private val EN_WORD_BEFORE_UNIT = Regex(
+        """(?i)(?<![\p{L}])(${EN_NUMBERS.keys.sortedByDescending { it.length }.joinToString("|")})\s+(?=(?:minutes?|mins?|hours?|hrs?|seconds?|secs?|degrees?)(?![\p{L}]))"""
+    )
+    private val HALF_HOUR = Regex("""(?i)(?<![\p{L}])half\s+an\s+hour(?![\p{L}])""")
+
+    /** Liczebniki angielskie przy jednostkach czasu/temperatury („an hour”, „ten minutes”, „half an hour”) → cyfry, żeby „1 godzinę” w tłumaczeniu nie była „dopisana”. */
+    private fun englishNumbers(text: String): String =
+        EN_WORD_BEFORE_UNIT.replace(HALF_HOUR.replace(text, "30 minutes")) { m -> "${EN_NUMBERS.getValue(m.groupValues[1].lowercase())} " }
+
+    private fun values(text: String) = MetricEquivalence.measured(text.replaceFirst(NUMBERING, ""))
+
     fun check(original: List<String>, translated: List<String>): List<String> {
         if (original.size != translated.size) return listOf("Liczba kroków po tłumaczeniu (${translated.size}) różni się od oryginału (${original.size}) — sprawdź kroki i liczby.")
         val out = ArrayList<String>()
         for (i in original.indices) {
-            val want = StepNumbers.extract(original[i]).groupingBy { it }.eachCount()
-            val have = StepNumbers.extract(translated[i]).groupingBy { it }.eachCount()
-            val imperial = MetricEquivalence.imperial(original[i])
-            val metric = MetricEquivalence.metric(translated[i]).toMutableList()
-            val missing = want.filter { (v, n) ->
-                var deficit = n - (have[v] ?: 0)
-                // każde wystąpienie z jednostką imperialną, które ma w tłumaczeniu poprawny odpowiednik metryczny, pokrywa jedno brakujące
-                for (imp in imperial.filter { it.value == v }) {
-                    if (deficit <= 0) break
-                    val hit = metric.firstOrNull { MetricEquivalence.matches(imp, it) } ?: continue
-                    metric.remove(hit); deficit--
-                }
-                deficit > 0
-            }.keys
-            if (missing.isNotEmpty()) out += "Krok ${i + 1}: po tłumaczeniu brakuje liczb z oryginału (${missing.joinToString { fmt(it) }}) — popraw."
+            val o = values(englishNumbers(original[i]))
+            val t = values(translated[i])
+            val used = BooleanArray(t.size)
+            val matched = BooleanArray(o.size)
+            // 1) ta sama wartość w tej samej jednostce, 2) poprawne przeliczenie albo liczba bez jednostki
+            for (pass in 0..1) for (a in o.indices) {
+                if (matched[a]) continue
+                val b = t.indices.firstOrNull { !used[it] && (if (pass == 0) MetricEquivalence.same(o[a], t[it]) else MetricEquivalence.compatible(o[a], t[it])) } ?: continue
+                used[b] = true; matched[a] = true
+            }
+            // brak: wartość z oryginału bez odpowiednika; wyjątek — wartość z jednostką podana w tłumaczeniu tylko po przeliczeniu (inna jednostka)
+            val missing = o.indices.filter { a ->
+                !matched[a] && !(o[a].dim != null && t.any { it.dim != null && it.tag != o[a].tag && MetricEquivalence.compatible(o[a], it) })
+            }.map { o[it].text }
+            // dopisane: wartość z jednostką bez odpowiednika w oryginale; wyjątek — przeliczenie wartości z oryginału podane obok („350°F (175°C)”)
+            val extra = t.indices.filter { b ->
+                !used[b] && t[b].dim != null && o.none { it.dim != null && it.tag != t[b].tag && MetricEquivalence.compatible(it, t[b]) }
+            }.map { t[it].text }
+            if (missing.isEmpty() && extra.isEmpty()) continue
+            val parts = buildList {
+                if (missing.isNotEmpty()) add("po tłumaczeniu brakuje wartości z oryginału (${missing.joinToString()})")
+                if (extra.isNotEmpty()) add("tłumaczenie ma wartości, których nie ma w oryginale (${extra.joinToString()})")
+            }
+            out += "Krok ${i + 1}: ${parts.joinToString("; ")} — popraw."
         }
         return out
     }
 
     /**
-     * Gdy model nie zwrócił oryginału kroków: każda liczba w krokach (po tłumaczeniu, PRZED przeliczeniem jednostek) musi występować w tekście źródłowym.
-     * Kontrola nie wymaga oryginału kroków, więc ostrzeżenie „liczb nie sprawdzono” nie jest potrzebne, gdy znamy tekst źródłowy.
-     * Liczby z jednostką metryczną, które są poprawnym przeliczeniem wartości imperialnej ze źródła, są zgodne.
+     * Gdy model nie zwrócił oryginału kroków: każda wartość w krokach (po tłumaczeniu, PRZED przeliczeniem jednostek) musi mieć odpowiednik w tekście
+     * źródłowym — z tą samą wielkością i jednostką albo jako poprawne przeliczenie (400 F → 200°C, 2 cups → 480 ml); 350°F w źródle nie uzasadnia 350°C.
      */
     fun checkAgainstSource(translated: List<String>, source: String): List<String> {
-        val inSource = StepNumbers.extract(source).toSet()
-        val imperial = MetricEquivalence.imperial(source)
+        val src = MetricEquivalence.measured(englishNumbers(source))
         val out = ArrayList<String>()
         for (i in translated.indices) {
-            val converted = MetricEquivalence.metric(translated[i]).filter { m -> imperial.any { MetricEquivalence.matches(it, m) } }
-            val missing = StepNumbers.extract(translated[i]).filter { it !in inSource && converted.none { m -> m.rawMatches(it) } }.distinct()
-            if (missing.isNotEmpty()) out += "Krok ${i + 1}: liczby ${missing.joinToString { fmt(it) }} nie ma w tekście źródłowym — sprawdź."
+            val bad = values(translated[i]).filter { v -> src.none { MetricEquivalence.same(it, v) || MetricEquivalence.compatible(it, v) } }
+                .map { it.text }.distinct()
+            if (bad.isNotEmpty()) out += "Krok ${i + 1}: wartości ${bad.joinToString()} nie ma w tekście źródłowym — sprawdź."
         }
         return out
     }
-
-    /** Liczba z kroku odpowiada wartości metrycznej (w jednostce z tekstu: ml/l, g/kg/dag, cm/mm). */
-    private fun MetricEquivalence.Metric.rawMatches(v: Double): Boolean =
-        v == value || v * 1000.0 == value || v * 10.0 == value || v / 10.0 == value
-
-    private fun fmt(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.2f".format(Locale.US, v)
 }
 
 /** Przeliczanie jednostek angielskich w tekście kroków (°F → °C, cale → cm, oz/lb → g, fl oz/cup → ml) — KODEM, po tłumaczeniu i strażniku liczb. */
@@ -191,6 +255,9 @@ object StepUnits {
     private val POUND = Regex("""(?<![a-z])($N)\s*(?:lbs?|pounds?)\b""")
     private val FLOZ = Regex("""(?<![a-z])($N)\s*(?:fl\.?\s*oz|fluid ounces?)\b""")
     private val CUP = Regex("""(?<![a-z])($N)\s*(?:cups?)\b""")
+    /** Łyżka 15 ml i łyżeczka 5 ml (objętość — bez przeliczania na gramy, które zależą od gęstości). */
+    private val TBSP = Regex("""(?<![a-z])($N)\s*(?:tbsps?|tbs|tablespoons?)\b""", RegexOption.IGNORE_CASE)
+    private val TSP = Regex("""(?<![a-z])($N)\s*(?:tsps?|teaspoons?)\b""", RegexOption.IGNORE_CASE)
 
     private fun fmtNum(v: Double): String = if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(Locale.US, v).replace('.', ',')
     private fun round(v: Double, step: Int): Long = (v / step).roundToInt().toLong() * step
@@ -211,6 +278,8 @@ object StepUnits {
         s = INCH.replace(s) { m -> val v = StepNumbers.value(m.groupValues[1]) ?: return@replace m.value; "${fmtNum(Math.round(v * UnitConv.INCH_CM * 2) / 2.0)} cm" }
         s = FLOZ.replace(s) { m -> val v = StepNumbers.value(m.groupValues[1]) ?: return@replace m.value; "${round(v * UnitConv.FL_OZ_ML, 5)} ml" }
         s = CUP.replace(s) { m -> val v = StepNumbers.value(m.groupValues[1]) ?: return@replace m.value; "${round(v * UnitConv.CUP_ML, 5)} ml" }
+        s = TBSP.replace(s) { m -> val v = StepNumbers.value(m.groupValues[1]) ?: return@replace m.value; "${fmtNum(v * MetricEquivalence.TBSP_METRIC_ML)} ml" }
+        s = TSP.replace(s) { m -> val v = StepNumbers.value(m.groupValues[1]) ?: return@replace m.value; "${fmtNum(v * MetricEquivalence.TSP_METRIC_ML)} ml" }
         s = POUND.replace(s) { m -> val v = StepNumbers.value(m.groupValues[1]) ?: return@replace m.value; "${round(v * UnitConv.LB_G, 5)} g" }
         // angielskie jednostki czasu → polskie (zakresy i pojedyncze wartości)
         s = TIME_RANGE.replace(s) { m -> "${m.groupValues[1]}–${m.groupValues[2]} ${timeUnit(m.groupValues[3])}" }

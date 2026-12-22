@@ -10,7 +10,7 @@ object RecipeCompleteness {
     private const val MAX_LINE = 130
 
     /** Jednostki i miary (pełne i skrócone) używane po ilości. */
-    private const val UNIT = """(?:g|gr|kg|dag|dkg|ml|l|szt|sztuk\p{L}*|łyż\p{L}*|lyz\p{L}*|szklan\p{L}*|ząb\p{L}*|zab\p{L}*|opak\p{L}*|op|puszk\p{L}*|puszek|plastr\p{L}*|plaster\p{L}*|garś\p{L}*|garsc\p{L}*|szczypt\p{L}*|pęcz\p{L}*|pecz\p{L}*|kostk\p{L}*|tbsp|tsp|cups?|oz|lbs?)"""
+    private const val UNIT = """(?:g|gr|kg|dag|dkg|ml|l|szt|sztuk\p{L}*|łyż\p{L}*|lyz\p{L}*|szklan\p{L}*|szkl|ząb\p{L}*|zab\p{L}*|opak\p{L}*|op|puszk\p{L}*|puszek|plastr\p{L}*|plaster\p{L}*|garś\p{L}*|garsc\p{L}*|szczypt\p{L}*|pęcz\p{L}*|pecz\p{L}*|kostk\p{L}*|tbsp|tsp|cups?|oz|lbs?)"""
     private const val QTY = """(?:\d+(?:[.,]\d+)?|\d+/\d+|½|¼|¾)(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?"""
 
     /**
@@ -19,7 +19,7 @@ object RecipeCompleteness {
      */
     private val NAME_FIRST_QTY = Regex("""^[-•*–]?\s*\p{L}[\p{L}\d\s,%-]{0,40}?\s$QTY\s*$UNIT(?!\p{L})\.?\s*$""", RegexOption.IGNORE_CASE)
     /** Linia kończy się skrótem jednostki z kropką („2 jajka – 2 szt.”, „1 cebula, 1 szt.”, „Oliwa 1 łyż.”) — kropka to skrót, a nie koniec zdania kroku. */
-    private val ABBR_END = Regex("""\s(?:$QTY)?\s*(?:szt|łyżecz|lyzecz|łyż|lyz|opak|op|gr)(?!\p{L})\.\s*$""", RegexOption.IGNORE_CASE)
+    private val ABBR_END = Regex("""\s(?:$QTY)?\s*(?:szt|łyżecz|lyzecz|łyż|lyz|szkl|opak|op|gr)(?!\p{L})\.\s*$""", RegexOption.IGNORE_CASE)
     /** Linie nazwa-przed-ilością są krótkie (dłuższe to zdania kroków z liczbą na końcu). */
     private const val MAX_NAME_FIRST_LINE = 60
 
