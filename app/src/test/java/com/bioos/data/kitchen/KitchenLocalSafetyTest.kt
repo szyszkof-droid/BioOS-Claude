@@ -163,10 +163,24 @@ class KitchenLocalSafetyTest {
         val snapshot = draft
         for (s in listOf("zaproponuj szybki obiad z 200 g kurczaka i 100 g ryżu",
             "wymyśl lekką kolację białkową bez laktozy", "mam ochotę na coś słodkiego",
-            "co mogę zrobić z dwóch jajek?", "zapisz", "zwiększ porcje dwukrotnie")) {
+            "co mogę zrobić z dwóch jajek?", "zapisz", "zwiększ porcje dowolnie", "ile mam kalorii dziś", "pokaż sumy")) {
             send(s)
             assertEquals(s, snapshot, draft)
         }
+    }
+
+    @Test fun doublePortionsOnlyChangesQuantities() = conversation {
+        send("100 g ryżu")
+        val snapshot = draft
+        send("zwiększ porcje dwukrotnie")
+        assertEquals(snapshot.copy(portions = 4, ingredients = listOf(snapshot.ingredients.single().copy(grams = 200.0))), draft)
+    }
+
+    @Test fun assistantModeReceivesQuantitiesWhenRequested() = conversation(1) {
+        llm.reply("""{"reply":"Dodaję.","actions":[{"tool":"dodaj_skladnik","args":{"produkt":"ryż","gramy":100}}],"ignored":[]}""")
+        send("100 g ryżu", ai = true)
+        assertEquals(100.0, draft.ingredients.single().grams, 0.0)
+        assertTrue(llm.calls.single().second.contains("100 g ryżu"))
     }
 
     @Test fun renameDraftLocally() = conversation {

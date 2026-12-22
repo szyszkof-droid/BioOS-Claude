@@ -89,6 +89,21 @@ class RecipeProposalTest {
         )
     }
 
+    @Test fun creativeRequestIncludesCurrentDraftEvenAfterRestart() = runBlocking {
+        val w = World(all)
+        val id = w.conversation()
+        w.brain().dictate(id, "125 g banana")
+        val draft = w.repo().draft(id)
+        assertEquals(204L, draft.ingredients.single().productId)
+        w.store.saveDraft(id, draft.copy(ingredients = listOf(draft.ingredients.single().copy(grams = 172.0))), 5L)
+        w.llm.reply(oatmeal)
+        val result = w.brain().send(id, "zaproponuj szybki obiad")
+        assertNotNull(result.proposal)
+        val prompt = w.llm.calls.single().second
+        assertTrue(prompt, prompt.contains("Banan") && prompt.contains("172 g"))
+        assertEquals(172.0, w.repo().draft(id).ingredients.single().grams, 0.0)
+    }
+
     private val oatmeal = """{"name":"Owsianka bananowa","servings":2,"time_min":15,
         "ingredients":[{"name":"płatki owsiane","amount":80,"unit":"g"},{"name":"mleko","amount":250,"unit":"ml"},{"name":"miód","amount":2,"unit":"łyżka"},
                        {"name":"banan","amount":1,"unit":"szt"},{"name":"sól","amount":null,"unit":null}],
