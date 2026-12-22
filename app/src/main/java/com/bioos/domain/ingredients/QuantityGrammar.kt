@@ -130,7 +130,7 @@ object QuantityGrammar {
         w == "pint" || w == "pints" || w == "pt" -> Unit(Kind.VOLUME, 473.176, metric = false)
         w == "quart" || w == "quarts" || w == "qt" -> Unit(Kind.VOLUME, 946.353, metric = false)
         w == "gallon" || w == "gallons" || w == "gal" -> Unit(Kind.VOLUME, 3785.41, metric = false)
-        w.startsWith("szklank") -> Unit(Kind.HOUSE, house = HouseUnit.GLASS)
+        w.startsWith("szklank") || w == "szkl" -> Unit(Kind.HOUSE, house = HouseUnit.GLASS)   // „szkl.” — skrót szklanki w przepisach
         w.startsWith("lyzeczk") || w == "teaspoon" || w == "teaspoons" || w == "tsp" || w == "tsps" -> Unit(Kind.HOUSE, house = HouseUnit.TSP)
         w.startsWith("lyzk") || w == "lyzek" || w == "tablespoon" || w == "tablespoons" || w == "tbsp" || w == "tbsps" || w == "tbs" || w == "tbl" -> Unit(Kind.HOUSE, house = HouseUnit.TBSP)
         w == "cup" || w == "cups" || w == "kubek" || w.startsWith("kubk") -> Unit(Kind.HOUSE, house = HouseUnit.CUP)

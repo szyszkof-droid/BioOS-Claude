@@ -36,6 +36,20 @@ class ReportCodecTest {
         assertEquals(emptyList<ChangeDecision>(), ReportCodec.decodeDecisions(ReportCodec.encodeDecisions(emptyList())))
     }
 
+    @Test fun `decyzja z dniem akceptacji przechodzi przez JSON, a stary JSON bez tego pola daje null`() {
+        val d = listOf(ChangeDecision(DecisionStatus.ACCEPTED, "Naddatek +150 kcal", decidedOnDayKey = "2026-03-27"), ChangeDecision(DecisionStatus.REJECTED), ChangeDecision())
+        val json = ReportCodec.encodeDecisions(d)
+        assertEquals(d, ReportCodec.decodeDecisions(json))
+        assertTrue(json, "\"decidedOnDayKey\":\"2026-03-27\"" in json)
+
+        // zapis sprzed pola decidedOnDayKey (kolumna tekstowa w Room bez zmiany schematu)
+        val old = """[{"status":"ACCEPTED","note":"Naddatek +150 kcal"},{"status":"REJECTED","note":null},{"status":"PENDING","note":null}]"""
+        val decoded = ReportCodec.decodeDecisions(old)
+        assertEquals(listOf(ChangeDecision(DecisionStatus.ACCEPTED, "Naddatek +150 kcal"), ChangeDecision(DecisionStatus.REJECTED), ChangeDecision()), decoded)
+        assertNull(decoded[0].decidedOnDayKey)
+        assertNull(ReportCodec.decodeDecisions("""[{"status":"ACCEPTED","note":"x","decidedOnDayKey":null}]""").single().decidedOnDayKey)
+    }
+
     @Test fun `nieznany typ zmiany w JSON to jawny wyjatek, a nie ciche pominiecie`() {
         val json = ReportCodec.encodeReport(full).replace("\"type\":\"kcal\"", "\"type\":\"kosmos\"")
         assertThrows(IllegalArgumentException::class.java) { ReportCodec.decodeReport(json) }

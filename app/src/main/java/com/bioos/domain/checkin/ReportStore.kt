@@ -8,8 +8,15 @@ import org.json.JSONObject
 
 enum class DecisionStatus { PENDING, ACCEPTED, REJECTED }
 
-/** Decyzja użytkownika o jednej proponowanej zmianie ([note] = wynik wykonania albo powód błędu). */
-data class ChangeDecision(val status: DecisionStatus = DecisionStatus.PENDING, val note: String? = null)
+/**
+ * Decyzja użytkownika o jednej proponowanej zmianie ([note] = wynik wykonania albo powód błędu).
+ * [decidedOnDayKey] = dzień akceptacji (od niego liczy się zasada „kcal najwyżej raz na 7 dni”); null w decyzjach zapisanych przed tym polem.
+ */
+data class ChangeDecision(
+    val status: DecisionStatus = DecisionStatus.PENDING,
+    val note: String? = null,
+    val decidedOnDayKey: String? = null
+)
 
 /** Raport zapisany w bazie: jeden na tydzień (klucz = poniedziałek tygodnia). */
 data class StoredReport(
@@ -85,13 +92,21 @@ object ReportCodec {
     }
 
     fun encodeDecisions(list: List<ChangeDecision>): String = JSONArray().also { arr ->
-        list.forEach { arr.put(JSONObject().put("status", it.status.name).put("note", it.note ?: JSONObject.NULL)) }
+        list.forEach { d ->
+            arr.put(JSONObject().put("status", d.status.name).put("note", d.note ?: JSONObject.NULL).also { o ->
+                d.decidedOnDayKey?.let { o.put("decidedOnDayKey", it) } // pole opcjonalne: brak = decyzja sprzed jego wprowadzenia
+            })
+        }
     }.toString()
 
     fun decodeDecisions(json: String): List<ChangeDecision> = JSONArray(json).let { a ->
         (0 until a.length()).map {
             val o = a.getJSONObject(it)
-            ChangeDecision(DecisionStatus.valueOf(o.getString("status")), if (o.isNull("note")) null else o.getString("note"))
+            ChangeDecision(
+                DecisionStatus.valueOf(o.getString("status")),
+                if (o.isNull("note")) null else o.getString("note"),
+                if (!o.has("decidedOnDayKey") || o.isNull("decidedOnDayKey")) null else o.getString("decidedOnDayKey")
+            )
         }
     }
 }

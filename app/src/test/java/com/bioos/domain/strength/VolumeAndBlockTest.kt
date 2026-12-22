@@ -220,6 +220,29 @@ class VolumeAndBlockTest {
         assertEquals(listOf("a", "b"), mixed.details.sorted())
     }
 
+    /** Ten sam zestaw serii z dodatkową serią wstępną (ciężar roboczy × [reps] przy RIR 4) przed seriami każdej sesji z okna „ostatniego”. */
+    private fun withWarmups(rs: List<SetRecord>, reps: Int = 4): List<SetRecord> {
+        val recentFrom = now - 14 * dayMs
+        val warm = rs.filter { it.timestampMs >= recentFrom }.groupBy { it.sessionId }
+            .map { (sid, s) -> SetRecord(s.first().exerciseKey, sid, s.first().timestampMs - 1, s.maxOf { it.weightKg }, reps, 4) }
+        return rs + warm
+    }
+
+    @Test fun `B02 - seria wstepna 62,5 x 4 RIR 4 przed seriami roboczymi nie wyzwala falszywego deloadu - wynik jak bez niej`() {
+        fun step(key: String, base: Long) = records(key, 60f, 12, 3, 62.5f, 8, 1, base)   // 60 × 12 → 62,5 × 8 (ADD_LOAD)
+        val without = FatigueDetector.evaluate(step("a", 0) + step("b", 10) + step("c", 20), now)
+        val with = FatigueDetector.evaluate(withWarmups(step("a", 0)) + withWarmups(step("b", 10)) + withWarmups(step("c", 20)), now)
+        assertFalse(without.detected)
+        assertFalse(with.detected)
+        assertEquals(3, with.compared)
+        assertEquals(0, with.symptomatic)                                   // 0/3, jak bez serii wstępnej
+        assertEquals(without, with)
+        // prawdziwe zmęczenie (ten sam ciężar, mniej powtórzeń, RPE w górę) z seriami wstępnymi nadal wykrywane
+        val tired = FatigueDetector.evaluate(withWarmups(worse("a", 0)) + withWarmups(worse("b", 10)) + withWarmups(worse("c", 20)), now)
+        assertTrue(tired.detected)
+        assertEquals(3, tired.symptomatic)
+    }
+
     @Test fun `za malo sesji w oknie - cwiczenie nie jest porownywane`() {
         val onlyRecent = worse("a", 0).filter { it.timestampMs >= now - 14 * dayMs }
         val r = FatigueDetector.evaluate(onlyRecent + worse("b", 10) + worse("c", 20) + worse("d", 30), now)

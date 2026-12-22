@@ -87,6 +87,70 @@ class KitchenChatControllerTest {
         assertTrue(c.state.value.questions.isEmpty())
     }
 
+    // ---------- B10: polecenia w trybie wpisywania produktów (bez AI) ----------
+
+    @Test fun `B10 - prosba o przepis doczepiona do listy i skalowanie porcji nie tworza skladnikow`() = runBlocking {
+        val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
+        c.dictate("100 g ryżu i 2 jajka, daj przepis"); c.join()
+        val names = c.state.value.draft.ingredients.map { it.name.lowercase() }
+        assertTrue(names.toString(), names.none { "przepis" in it })
+        assertEquals(names.toString(), 2, c.state.value.draft.ingredients.size)                      // ryż 100 g i jajka
+        assertTrue(c.state.value.draft.ingredients.all { it.grams > 0.0 })
+        val reply = f.repo().messages(id).last { it.role == ChatRole.ASSISTANT }.text
+        assertTrue(reply, "Zapytaj AI" in reply)                                                          // podpowiedź o trybie AI
+
+        c.dictate("zwiększ porcje ×2"); c.join()                                                         // szkic bez liczby porcji: komunikat, bez składnika
+        assertTrue(c.state.value.draft.ingredients.map { it.name.lowercase() }.none { "porcj" in it })
+        assertEquals(2, c.state.value.draft.ingredients.size)
+        assertTrue(f.repo().messages(id).last().text, "liczby porcji" in f.repo().messages(id).last().text)
+
+        RepoDraftStore(f.repo(), id).let { s -> s.save(s.load().copy(portions = 2)) }                  // z liczbą porcji: przeliczenie gramatur ×2
+        val before = f.repo().draft(id)!!.ingredients.map { it.grams }
+        c.send("zwiększ porcje x2"); c.join()
+        val after = f.repo().draft(id)!!
+        assertEquals(4, after.portions)
+        assertEquals(before.map { it * 2 }, after.ingredients.map { it.grams })
+        assertEquals(2, after.ingredients.size)
+    }
+
+    // ---------- „do wyboru” z miarą: wybór kandydata przelicza miarę na gramy (błąd z telefonu: 0 g) ----------
+
+    @Test fun `do wyboru z miara - wybor kandydata przelicza 2 plastry sera na 40 g i 3 zabki czosnku na 15 g`() = runBlocking {
+        val gouda = Kit.product(301, "Ser żółty gouda", n = com.bioos.domain.products.Nutrients100(356.0, 25.0, 27.0, 2.0)).copy(source = "USDA", pieceWeightG = 300.0)
+        val edam = Kit.product(302, "Ser żółty edam", n = com.bioos.domain.products.Nutrients100(357.0, 25.0, 28.0, 1.0)).copy(source = "USDA", pieceWeightG = 300.0)
+        val garlicPl = Kit.product(303, "Czosnek polski", n = com.bioos.domain.products.Nutrients100(149.0, 6.4, 0.5, 33.0)).copy(source = "USDA", pieceWeightG = 50.0)
+        val garlicEs = Kit.product(304, "Czosnek hiszpański", n = com.bioos.domain.products.Nutrients100(149.0, 6.4, 0.5, 33.0)).copy(source = "USDA", pieceWeightG = 50.0)
+        val f = Fixture((Kit.catalogProducts() + listOf(gouda, edam, garlicPl, garlicEs)).toMutableList())
+        f.catalog.sharedFn = { p ->
+            val t = com.bioos.domain.products.PolishText.fold(p)
+            when {
+                "ser" in t -> com.bioos.domain.kitchen.SharedResolution.Choose(listOf(gouda, edam))
+                "czosn" in t -> com.bioos.domain.kitchen.SharedResolution.Choose(listOf(garlicPl, garlicEs))
+                else -> com.bioos.domain.kitchen.SharedResolution.Unknown
+            }
+        }
+        val id = f.conversation(); val c = f.controller(id)
+        c.dictate("2 plastry sera"); c.join()
+        c.dictate("3 ząbki czosnku"); c.join()
+        val parked = f.repo().draft(id)!!
+        assertEquals(parked.ingredients.toString(), listOf(null, null), parked.ingredients.map { it.productId })   // obie pozycje „do wyboru”
+        assertEquals(listOf(0.0, 0.0), parked.ingredients.map { it.grams })
+        assertEquals(setOf("2 plastry", "3 ząbki"), parked.pendingQuantities.values.mapNotNull { it.measure }.toSet())  // miara zapamiętana
+        // zapis w kolumnie opcji szkicu (Room bez zmian): przechodzi przez JSON, opcje bez zmian, stary zapis bez ilości = brak
+        val stored = com.bioos.domain.kitchen.DraftOptionsJson.encode(parked.options, parked.pendingQuantities)
+        assertEquals(parked.pendingQuantities, com.bioos.domain.kitchen.DraftOptionsJson.decodePending(stored))
+        assertEquals(parked.options, com.bioos.domain.kitchen.DraftOptionsJson.decode(stored))
+        assertTrue(com.bioos.domain.kitchen.DraftOptionsJson.decodePending(com.bioos.domain.kitchen.DraftOptionsJson.encode(parked.options)).isEmpty())
+
+        val cheeseItem = c.state.value.pending.first { "ser" in com.bioos.domain.products.PolishText.fold(it.name) }
+        c.resolvePending(cheeseItem.id, edam)
+        val garlicItem = c.state.value.pending.first { "czosn" in com.bioos.domain.products.PolishText.fold(it.name) }
+        c.resolvePending(garlicItem.id, garlicPl)
+        val done = f.repo().draft(id)!!
+        assertEquals(listOf(302L to 40.0, 303L to 15.0), done.ingredients.map { it.productId to it.grams })   // nie 0 g, nie 600 / 150 g
+        assertTrue(done.pendingQuantities.isEmpty())
+    }
+
     @Test fun `waga sztuki - pole liczbowe, zla wartosc zostawia pytanie, dobra zapisuje wage i dodaje 2 sztuki`() = runBlocking {
         // produkt bez założenia kulinarnego (AssumedCulinaryMeasures): w trybie lokalnym (build gpt) też pada pytanie o wagę sztuki; jajka mają od Etapu 21 założenie 55 g
         val kiwi = Kit.product(12, "Kiwi", n = com.bioos.domain.products.Nutrients100(61.0, 1.1, 0.5, 14.7), aliases = listOf("kiwi"))

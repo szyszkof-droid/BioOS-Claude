@@ -71,34 +71,54 @@ object CookingVoiceCommands {
         "dwadzieścia" to 20, "dwadziescia" to 20, "dwudziesty" to 20, "dwudziestego" to 20
     )
 
-    private val NUMBER_WORDS: List<Pair<Regex, Double>> = listOf(
-        Regex("""(?i)$L(minutę|minute|jedną\s+minut\w*|jedna\s+minut\w*)$R""") to 1.0,
-        Regex("""(?i)$L(dwie|dwa)\s+minut\w*$R""") to 2.0,
-        Regex("""(?i)$L(trzy)\s+minut\w*$R""") to 3.0,
-        Regex("""(?i)$L(cztery)\s+minut\w*$R""") to 4.0,
-        Regex("""(?i)$L(pięć|piec)\s+minut\w*$R""") to 5.0,
-        Regex("""(?i)$L(sześć|szesc)\s+minut\w*$R""") to 6.0,
-        Regex("""(?i)$L(siedem)\s+minut\w*$R""") to 7.0,
-        Regex("""(?i)$L(osiem)\s+minut\w*$R""") to 8.0,
-        Regex("""(?i)$L(dziewięć|dziewiec)\s+minut\w*$R""") to 9.0,
-        Regex("""(?i)$L(dziesięć|dziesiec)\s+minut\w*$R""") to 10.0,
-        Regex("""(?i)$L(piętnaście|pietnascie)\s+minut\w*$R""") to 15.0,
-        Regex("""(?i)$L(dwadzieścia|dwadziescia)\s+minut\w*$R""") to 20.0,
-        Regex("""(?i)$L(trzydzieści|trzydziesci)\s+minut\w*$R""") to 30.0,
-        Regex("""(?i)$L(czterdzieści|czterdziesci)\s+minut\w*$R""") to 40.0,
-        Regex("""(?i)$L(pięćdziesiąt|piecdziesiat)\s+minut\w*$R""") to 50.0,
-        Regex("""(?i)$L(trzydzieści|trzydziesci)\s+sekund\w*$R""") to 0.5
+    /** Składnik czasu po zamianie liczebników na cyfry: „25 minut”, „1 godzinę”, „30 sekund”, „1.5 godziny”. */
+    private val TIME_PART = Regex("""(?i)(?<![\p{L}\d.,])(\d+(?:[.,]\d+)?)\s*(godz\p{L}*|h|minut\p{L}*|min|sekund\p{L}*|sek|s)$R""")
+    /** Jednostka czasu bez liczby („godzinę”, „minutę”, „sekundę”, „kwadrans”) = jedna jednostka. */
+    private val BARE_TIME: List<Pair<Regex, Double>> = listOf(
+        Regex("""(?i)${L}godzin[ęea]$R""") to 60.0,
+        Regex("""(?i)${L}minut[ęea]$R""") to 1.0,
+        Regex("""(?i)${L}sekund[ęea]$R""") to 1.0 / 60.0,
+        Regex("""(?i)${L}kwadrans$R""") to 15.0
     )
+
+    /** Liczebniki słowne (także złożone: „dwadzieścia pięć”, „półtorej”) na cyfry, pozostałe słowa bez zmian. */
+    private fun normalizeNumbers(t: String): String =
+        com.bioos.domain.kitchen.PolishNumberWords.normalizeKeepingWords(t.replace(Regex("""[!?;:]"""), " ").trimEnd('.', ' '))
+
+    /**
+     * Łączny czas z wypowiedzi w minutach: godziny × 60 + minuty + sekundy / 60 („1 godzinę i 30 minut” = 90, „2 minuty 30 sekund” = 2,5,
+     * „dwadzieścia pięć minut” = 25, „półtorej godziny” = 90). Null, gdy wypowiedź nie podaje jednostki czasu. Bez limitu — limit sprawdza kontroler.
+     */
+    internal fun spokenMinutes(normalized: String): Double? {
+        var total = 0.0
+        var found = false
+        val masked = StringBuilder(normalized)
+        for (m in TIME_PART.findAll(normalized)) {
+            val v = m.groupValues[1].replace(',', '.').toDoubleOrNull() ?: continue
+            val u = com.bioos.domain.products.PolishText.fold(m.groupValues[2])
+            total += when {
+                u.startsWith("godz") || u == "h" -> v * 60.0
+                u.startsWith("sek") || u == "s" -> v / 60.0
+                else -> v
+            }
+            found = true
+            for (k in m.range) masked.setCharAt(k, ' ')
+        }
+        for ((re, minutes) in BARE_TIME) re.findAll(masked).forEach { total += minutes; found = true }
+        return if (found) total else null
+    }
 
     fun parse(transcript: String): CookingVoiceAction? {
         val t = transcript.trim()
         if (t.isEmpty()) return null
         if (CANCEL_TIMER.containsMatchIn(t)) return CookingVoiceAction.CancelTimer
         if (TIMER_HINT.containsMatchIn(t)) {
-            val mins = TimerHints.minutesIn(t)
-                ?: NUMBER_WORDS.firstOrNull { it.first.containsMatchIn(t) }?.second
-                ?: TIMER_BARE_NUM.find(t)?.groupValues?.get(2)?.toDoubleOrNull()?.takeIf { it > 0 && it <= 24 * 60 }
-            if (mins != null) return CookingVoiceAction.StartTimer(mins)
+            val normalized = normalizeNumbers(t)
+            // jawna jednostka czasu: zawsze ten czas — także ponad limit 24 godzin (kontroler odrzuci go z komunikatem o limicie),
+            // nigdy krótszy zamiennik z gołej liczby („25 godzin” to nie 25 minut)
+            spokenMinutes(normalized)?.let { return CookingVoiceAction.StartTimer(it) }
+            TIMER_BARE_NUM.find(normalized)?.groupValues?.get(2)?.toDoubleOrNull()?.takeIf { it > 0 && it <= 24 * 60 }
+                ?.let { return CookingVoiceAction.StartTimer(it) }
         }
         GO_TO_DIGIT.find(t)?.groupValues?.get(1)?.toIntOrNull()?.let { n ->
             if (n > 0) return CookingVoiceAction.GoToStep(n)

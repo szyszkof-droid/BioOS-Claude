@@ -172,7 +172,7 @@ object DoubleProgression {
         val avgRpe = working.map { it.rpe }.average()
         val reachedTop = working.all { it.reps >= range.max }
         val failed = working.any { it.reps < range.min }
-        val stalled = stalledSessions(sessions)
+        val stalled = stalledSessions(sessions, range)
         val stallNote = if (stalled >= STALL_NOTICE_AFTER) " Brak postępu od $stalled sesji — rozważ zamiennik (przycisk podmiany) lub krótki deload." else ""
         val lastTxt = "${kg(topWeight)} kg × $minReps${if (working.any { it.reps != minReps }) "+" else ""}"
 
@@ -227,13 +227,40 @@ object DoubleProgression {
     /** Wynik najlepszej serii sesji (do wykrywania stagnacji; dla ruchu z masą ciała liczą się powtórzenia). */
     fun bestScore(session: SessionSets): Float = session.sets.maxOf { if (it.weightKg > 0f) it.weightKg * it.reps else it.reps.toFloat() }
 
-    /** Ile ostatnich sesji z rzędu nie poprawiło wyniku względem poprzedniej (0 = ostatnia sesja była postępem). */
+    /** Ile ostatnich sesji z rzędu nie poprawiło wyniku względem poprzedniej (0 = ostatnia sesja była postępem). Bez zakresu powtórzeń: wynik najlepszej serii. */
     fun stalledSessions(sessions: List<SessionSets>): Int {
         var count = 0
         for (i in 0 until sessions.size - 1) {
             if (bestScore(sessions[i]) <= bestScore(sessions[i + 1])) count++ else break
         }
         return count
+    }
+
+    /**
+     * Stagnacja z regułą postępu wspólną z [StrengthTrend] i [FatigueDetector] (serie robocze, bez rozgrzewek): udany krok ciężaru
+     * (60 × 12 → 62,5 × 8 w zakresie) zeruje licznik, mimo że ciężar × powtórzenia spadł.
+     */
+    fun stalledSessions(sessions: List<SessionSets>, range: RepRange): Int {
+        var count = 0
+        for (i in 0 until sessions.size - 1) {
+            if (isProgress(sessions[i], sessions[i + 1], range)) break else count++
+        }
+        return count
+    }
+
+    /**
+     * Czy [current] to postęp względem [previous]: wyższy ciężar roboczy, a wszystkie serie robocze na nim mają co najmniej dolną granicę powtórzeń
+     * (udany krok progresji); inaczej lepsze e1RM (Epley) najlepszej serii roboczej; ruch z masą ciała — więcej powtórzeń.
+     */
+    fun isProgress(current: SessionSets, previous: SessionSets, range: RepRange): Boolean {
+        val c = workingSets(current, range)
+        val p = workingSets(previous, range)
+        val cTop = c.maxOf { it.weightKg }
+        val pTop = p.maxOf { it.weightKg }
+        if (cTop > pTop && c.filter { it.weightKg == cTop }.minOf { it.reps } >= range.min) return true
+        if (cTop <= 0f && pTop <= 0f) return c.maxOf { it.reps } > p.maxOf { it.reps }
+        fun best(sets: List<LoggedSet>) = sets.maxOf { if (it.weightKg > 0f) E1rm.epley(it.weightKg, it.reps) else it.reps.toFloat() }
+        return best(c) > best(p)
     }
 
     /** „Czuję się słabiej”: −10% ciężaru na dziś, zaokrąglone do 0,5 kg (bez ruszania zapisanej rekomendacji). */

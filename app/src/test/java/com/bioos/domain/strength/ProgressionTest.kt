@@ -218,6 +218,23 @@ class ProgressionTest {
         assertTrue(d.reason, "Brak postępu od 3 sesji" in d.reason)
     }
 
+    @Test fun `B01 - udany krok ciezaru 60 x 12 na 62,5 x 8 w zakresie zeruje stagnacje mimo nizszego ciezar x powtorzenia`() {
+        val flat = (1L..3L).map { session(it, set(60f, 12, 2), set(60f, 12, 2), set(60f, 12, 2)) }.reversed()   // najnowsza pierwsza
+        val history = listOf(session(4, set(62.5f, 8, 2), set(62.5f, 8, 2), set(62.5f, 8, 1))) + flat
+        assertEquals(0, DoubleProgression.stalledSessions(history, bench.repRange))
+        assertEquals(0, next(bench, *history.toTypedArray()).stalledSessions)
+        assertEquals(3, DoubleProgression.stalledSessions(history))          // stary wynik „ciężar × powtórzenia” (bez zakresu) liczył to jako 3 sesje stagnacji
+        // seria rozgrzewkowa przed seriami roboczymi nie zmienia wyniku
+        val withWarmup = listOf(session(5, set(40f, 5, 5), set(62.5f, 8, 2), set(62.5f, 8, 2))) + flat
+        assertEquals(0, DoubleProgression.stalledSessions(withWarmup, bench.repRange))
+        // wyższy ciężar z porażką (62,5 × 5 < 6 powt.) i niższym e1RM to nie postęp
+        val failed = listOf(session(6, set(62.5f, 5, 0), set(62.5f, 5, 0))) + flat
+        assertEquals(3, DoubleProgression.stalledSessions(failed, bench.repRange))
+        // ten sam ciężar: więcej powtórzeń = postęp (e1RM)
+        assertEquals(0, DoubleProgression.stalledSessions(listOf(session(7, set(60f, 12, 2)), session(8, set(60f, 11, 2))), bench.repRange))
+        assertEquals(1, DoubleProgression.stalledSessions(listOf(session(9, set(60f, 11, 2)), session(10, set(60f, 11, 2))), bench.repRange))
+    }
+
     @Test fun `postep w ostatniej sesji zeruje stagnacje`() {
         val s = listOf(session(3, set(62.5f, 8, 2)), session(2, set(60f, 8, 2)), session(1, set(60f, 8, 2)))
         assertEquals(0, DoubleProgression.stalledSessions(s))

@@ -59,6 +59,14 @@ object DietaVoiceMatcher {
     private val trailingNumWord = Regex("""(?i)(?:^|\s)(?:${IngredientDictation.HUNDREDS}|${IngredientDictation.TENS})$""")
     /** Tekst przed miejscem podziału kończy się spójnikiem („dwa i | pół jajka”) — to nie jest pełna pozycja. */
     private val danglingConnector = Regex("""(?i)(?:^|\s)(?:i|oraz)$""")
+    /** Separator pozycji: średnik, nowa linia, „·”, „+” i przecinek — ale NIE przecinek dziesiętny między cyframi („2,5 kg”, „mleko 3,2%”). */
+    private val itemSeparator = Regex("""[;\n·]+|\s+\+\s+|(?<!\d),|,(?!\d)""")
+    /** „…, nie, jednak 150 g” / „a nie, jednak” — jedna zbitka korekty (przecinek w środku nie może jej rozerwać). */
+    private val correctionWithComma = Regex("""(?i)(?:,\s*)?(?<![\p{L}\d])(?:a\s+)?nie\s*,\s*jednak(?![\p{L}\d])""")
+    /** Ilość z jednostką („200 g”, „15 ml”, „dwieście gramów”) — element łańcucha z ilością na końcu pozycji. */
+    private val unitAmount = Regex("""(?i)(?<![\p{L}\d])$inlineNum\s*$inlineUnit(?![\p{L}\d])""")
+    /** Słowo-jednostka na początku zapytania („ząbki czosnku” → „czosnku”, „puszka pomidorów” → „pomidorów”). */
+    private val leadingUnitWord = Regex("""(?i)^$inlineUnit(?![\p{L}\d])\s*""")
 
     private sealed class MatchOutcome {
         data class Matched(val product: ProductData) : MatchOutcome()
@@ -123,6 +131,26 @@ object DietaVoiceMatcher {
         return out
     }
 
+    /**
+     * Szyk z ilością NA KOŃCU każdej pozycji: „kurczak 200 g ryż 100 g oliwa 15 ml” → ["kurczak 200 g", "ryż 100 g", "oliwa 15 ml"]
+     * (podział po jednostce, jak w Kuchni). Null, gdy fraza nie jest takim łańcuchem (np. „banan 2 jajka 100 ml mleka”) — wtedy [splitInlineQuantities].
+     * Warunki: co najmniej 2 ilości z jednostką, fraza kończy się ilością, a przed każdą ilością stoi nazwa (zaczyna się literą).
+     */
+    internal fun splitTrailingAmountChain(segment: String): List<String>? {
+        val t = segment.trim()
+        val amounts = unitAmount.findAll(t).toList()
+        if (amounts.size < 2 || amounts.last().range.last != t.lastIndex) return null
+        val out = mutableListOf<String>()
+        var start = 0
+        for (m in amounts) {
+            val name = t.substring(start, m.range.first).trim()
+            if (name.isEmpty() || !name.first().isLetter()) return null
+            out += t.substring(start, m.range.last + 1).trim()
+            start = m.range.last + 1
+        }
+        return out
+    }
+
     private fun normalizeMixedHalf(text: String): String =
         mixedHalfRegex.replace(text) { m ->
             val raw = m.groupValues[1].lowercase()
@@ -156,50 +184,57 @@ object DietaVoiceMatcher {
      * oraz rozbijając wiele produktów podanych po przecinku, po „i” / „oraz” albo bezpośrednio przed kolejną ilością
      * (np. „banan dwa jajka i 100 ml mleka”).
      */
+    /** Wiersz edytora z nazwy i ilości z dyktowania (ilość w tekście, gramy wprost albo podpowiedź do edycji). */
+    private fun voiceRow(id: Int, name: String, q: com.bioos.domain.kitchen.Quantity): EditableMenuIngredient {
+        val rawText = when {
+            q.grams != null -> "${AiMenuIngredients.formatGrams(q.grams)} g $name"
+            !q.measure.isNullOrBlank() -> "${q.measure.trim()} $name"
+            q.pieces != null -> "${AiMenuIngredients.formatGrams(q.pieces)} $name"
+            else -> name
+        }
+        val grams = q.grams?.let(AiMenuIngredients::formatGrams) ?: AiMenuIngredients.extractGramsHint(rawText)
+        return EditableMenuIngredient(id = id, rawText = rawText, gramsText = grams)
+    }
+
     fun parseVoiceItems(spoken: String): List<EditableMenuIngredient> {
         val cleaned = normalizeMixedHalf(spoken.trim()).replaceFirst(leadingVoiceVerb, "").trim()
+            .replace(correctionWithComma, ", nie jednak")
         if (cleaned.isEmpty()) return emptyList()
 
         val rawSegments = cleaned
-            .split(Regex("""[,;\n·]+|\s+\+\s+"""))
+            .split(itemSeparator)
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .flatMap { splitConjunctions(it) }
             .map { it.replaceFirst(leadingVoiceVerb, "").trim() }
             .filter { it.isNotEmpty() }
-            .flatMap { splitInlineQuantities(it) }
+            .flatMap { splitTrailingAmountChain(it) ?: splitInlineQuantities(it) }
             .map { it.replaceFirst(leadingVoiceVerb, "").trim() }
             .filter { it.isNotEmpty() }
 
         val out = mutableListOf<EditableMenuIngredient>()
+        /** Nazwa z dyktowania dla każdego wiersza [out] (null = wiersz z zapasowego podziału tekstu) — do korekty „nie jednak 150 g”. */
+        val names = mutableListOf<String?>()
         var nextId = 1
 
         for (seg in rawSegments) {
             val dictated = IngredientDictation.parse(seg, allowBareNames = true)
+            // „nie jednak 150 g” / „jednak 150 g” / „poprawka 150 g” jako osobny fragment: poprawia ilość POPRZEDNIEJ pozycji
+            dictated.previousCorrection?.let { fix ->
+                val lastName = names.lastOrNull()
+                if (lastName != null) out[out.lastIndex] = voiceRow(out.last().id, lastName, fix)
+            }
             for (add in dictated.ingredients) {
                 val name = add.product.trim()
                 if (name.isEmpty()) continue
-                val q = add.quantity
-                val rawText = when {
-                    q.grams != null -> "${AiMenuIngredients.formatGrams(q.grams)} g $name"
-                    !q.measure.isNullOrBlank() -> "${q.measure.trim()} $name"
-                    q.pieces != null -> "${AiMenuIngredients.formatGrams(q.pieces)} $name"
-                    else -> name
-                }
-                val initialGrams = when {
-                    q.grams != null -> AiMenuIngredients.formatGrams(q.grams)
-                    else -> AiMenuIngredients.extractGramsHint(rawText)
-                }
-                out += EditableMenuIngredient(
-                    id = nextId++,
-                    rawText = rawText,
-                    gramsText = initialGrams
-                )
+                out += voiceRow(nextId++, name, add.quantity)
+                names += name
             }
 
             for (frag in dictated.unrecognized) {
                 for (fallback in AiMenuIngredients.splitIngredients(frag)) {
                     out += fallback.copy(id = nextId++)
+                    names += null
                 }
             }
         }
@@ -223,9 +258,12 @@ object DietaVoiceMatcher {
         val localProducts = runCatching { catalog.all() }.getOrDefault(emptyList())
         return items.map { row ->
             if (row.product != null || row.rawText.isBlank()) return@map row
-            val query = AiMenuIngredients.searchQueryFor(row.rawText)
+            val unit = QuantityParser.parse(row.rawText).pieceUnit
+            val query = queryFor(row.rawText, unit)
             if (query.isBlank()) return@map row
-            when (val outcome = matchOne(query, localProducts, catalog, exclusions)) {
+            val outcome = if (unit == PieceUnit.CAN) matchCanned(query, localProducts, catalog, exclusions)
+                else matchOne(query, localProducts, catalog, exclusions)
+            when (outcome) {
                 is MatchOutcome.Matched -> row.copy(
                     product = outcome.product,
                     gramsText = resolveGramsText(row.rawText, row.gramsText, outcome.product, query),
@@ -241,7 +279,40 @@ object DietaVoiceMatcher {
     }
 
     /**
-     * Przelicza wypowiedzianą ilość (g, ml, miary domowe, sztuki, kromki/plastry) na gramy dla wybranego produktu.
+     * Zapytanie do wyszukiwania dla wiersza: bez liczby i słowa-jednostki („3 ząbki czosnku” → „czosnku”); przy puszce z dopiskiem stanu
+     * „z puszki” (rozpoznawacz traktuje go jako stan produktu, więc konserwa wygrywa z surowym warzywem).
+     */
+    private fun queryFor(rawText: String, unit: PieceUnit?): String {
+        val base = AiMenuIngredients.searchQueryFor(rawText)
+        if (unit == null || unit == PieceUnit.PIECE) return base
+        val name = base.replaceFirst(leadingUnitWord, "").trim().ifEmpty { base }
+        return if (unit == PieceUnit.CAN && !Regex("""(?i)pusz|konserw""").containsMatchIn(name)) "$name z puszki" else name
+    }
+
+    /**
+     * Dopasowanie dla „N puszek X”: najpierw produkt konserwowy („X z puszki”); gdy go nie ma, zwykłe dopasowanie, ale produkt
+     * niekonserwowy (np. surowy pomidor) jest tylko kandydatem do wyboru, nigdy dopasowaniem automatycznym.
+     */
+    private suspend fun matchCanned(
+        cannedQuery: String,
+        localProducts: List<ProductData>,
+        catalog: ProductCatalog,
+        exclusions: List<FoodExclusion>
+    ): MatchOutcome {
+        val canned = matchOne(cannedQuery, localProducts, catalog, exclusions)
+        if (canned != MatchOutcome.None) return canned
+        val plainQuery = cannedQuery.removeSuffix(" z puszki").trim()
+        return when (val plain = matchOne(plainQuery, localProducts, catalog, exclusions)) {
+            is MatchOutcome.Matched ->
+                if (AssumedCulinaryMeasures.isCanned(plain.product)) plain else MatchOutcome.Candidates(listOf(plain.product))
+            else -> plain
+        }
+    }
+
+    /**
+     * Przelicza wypowiedzianą ilość (g, ml, miary domowe, sztuki, kromki/plastry, ząbki, puszki…) na gramy dla wybranego produktu.
+     * Jednostki inne niż zwykła sztuka liczy [MeasureResolver]; gdy nie zna ich wagi, pole zostaje PUSTE (zapis wymaga wpisania gramów) —
+     * nigdy waga sztuki w zastępstwie (ząbek ≠ główka czosnku, puszka ≠ świeży pomidor).
      */
     fun resolveGramsText(
         rawText: String,
@@ -259,16 +330,15 @@ object DietaVoiceMatcher {
                 return AiMenuIngredients.formatGrams(resolved.grams)
             }
         }
+        val unit = parsed.pieceUnit
+        if (parsed.pieces != null && unit != null && unit != PieceUnit.PIECE) {
+            val resolved = MeasureResolver.resolve(rawText, product, query)
+            return if (resolved is MeasureOutcome.Grams && resolved.grams > 0.0) AiMenuIngredients.formatGrams(resolved.grams) else ""
+        }
         parsed.pieces?.let { count ->
             if (count > 0.0) {
-                val perPiece = when (parsed.pieceUnit) {
-                    PieceUnit.SLICE -> {
-                        val unitWord = if (PolishText.fold(rawText).contains("plastr") || PolishText.fold(rawText).contains("plaster")) "plaster" else "kromka"
-                        AssumedCulinaryMeasures.sliceWeight(product, unitWord)?.grams ?: product.pieceWeightG
-                    }
-                    else -> product.pieceWeightG?.takeIf { !AssumedCulinaryMeasures.isImplausibleStoredPieceWeight(product) }
-                        ?: AssumedCulinaryMeasures.pieceWeight(product)?.grams
-                }
+                val perPiece = product.pieceWeightG?.takeIf { !AssumedCulinaryMeasures.isImplausibleStoredPieceWeight(product) }
+                    ?: AssumedCulinaryMeasures.pieceWeight(product)?.grams
                 if (perPiece != null && perPiece > 0.0) {
                     return AiMenuIngredients.formatGrams(count * perPiece)
                 }

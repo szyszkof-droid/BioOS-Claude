@@ -263,4 +263,61 @@ class Phase16DietaVoiceLocalMatchTest {
         // zwykłe dyktowanie bez przecinków nadal się dzieli
         assertEquals(listOf("banan", "2 jajka"), DietaVoiceMatcher.splitInlineQuantities("banan 2 jajka"))
     }
+
+    @Test fun `B19 - przecinek dziesietny nie dzieli produktu, przecinek miedzy produktami nadal tak`() {
+        val potatoes = DietaVoiceMatcher.parseVoiceItems("2,5 kg ziemniaków")
+        assertEquals(listOf("2500 g ziemniaków"), potatoes.map { it.rawText })
+        assertEquals("2500", potatoes.single().gramsText)
+
+        val milkGlass = DietaVoiceMatcher.parseVoiceItems("1,5 szklanki mleka").single()
+        assertTrue(milkGlass.rawText, milkGlass.rawText.endsWith("szklanki mleka"))
+        assertEquals(1.5, com.bioos.domain.dishes.QuantityParser.parse(milkGlass.rawText).houseCount!!, 1e-9)
+
+        assertEquals(listOf("200 ml mleka 3,2%"), DietaVoiceMatcher.parseVoiceItems("200 ml mleka 3,2%").map { it.rawText })
+
+        val both = DietaVoiceMatcher.parseVoiceItems("2,5 kg ziemniaków, 200 ml mleka 3,2%")
+        assertEquals(listOf("2500 g ziemniaków", "200 ml mleka 3,2%"), both.map { it.rawText })
+        assertTrue(both.joinToString { it.rawText }, both.none { it.rawText.trim() == "2%" || it.rawText.startsWith("5 ") })
+    }
+
+    @Test fun `B20 - szyk z iloscia na koncu - ilosc zostaje przy swoim produkcie, a oliwa liczy sie gestoscia`() {
+        assertEquals(listOf("kurczak 200 g", "ryż 100 g", "oliwa 15 ml"), DietaVoiceMatcher.splitTrailingAmountChain("kurczak 200 g ryż 100 g oliwa 15 ml"))
+        assertNull(DietaVoiceMatcher.splitTrailingAmountChain("banan 2 jajka 100 ml mleka"))
+        assertNull(DietaVoiceMatcher.splitTrailingAmountChain("zupa babci krysi 300 g"))
+
+        val items = DietaVoiceMatcher.parseVoiceItems("kurczak 200 g ryż 100 g oliwa 15 ml")
+        assertEquals(listOf("200 g kurczak", "100 g ryż", "15 ml oliwa"), items.map { it.rawText })
+        assertEquals(listOf("200", "100"), items.take(2).map { it.gramsText })
+        val oil = food(304, "Oliwa z oliwek extra virgin", 884.0)
+        assertEquals("13.8", DietaVoiceMatcher.resolveGramsText(items[2].rawText, items[2].gramsText, oil)) // 15 ml × 0,92 g/ml, nie 100 g
+
+        // szyk mieszany bez jednostki wagi — bez zmian
+        assertEquals(listOf("banan", "2 jajka", "100 ml mleka"), DietaVoiceMatcher.parseVoiceItems("banan 2 jajka 100 ml mleka").map { it.rawText })
+    }
+
+    @Test fun `B21 - korekta nie, jednak 150 g poprawia ilosc poprzedniej pozycji`() {
+        val items = DietaVoiceMatcher.parseVoiceItems("200 g ryżu, nie, jednak 150 g")
+        assertEquals(listOf("150 g ryżu"), items.map { it.rawText })
+        assertEquals("150", items.single().gramsText)
+        assertEquals(listOf("150 g ryżu"), DietaVoiceMatcher.parseVoiceItems("200 g ryżu, jednak 150 g").map { it.rawText })
+        assertEquals(listOf("2 jajka", "150 g ryżu"), DietaVoiceMatcher.parseVoiceItems("2 jajka, 200 g ryżu, a nie, jednak 150 g").map { it.rawText })
+    }
+
+    @Test fun `B08 - puszka nie podstawia surowego pomidora, a zabki nie mnoza wagi glowki czosnku`() = runBlocking {
+        val rawTomato = food(305, "Pomidor, surowy", 18.0).copy(pieceWeightG = 123.0)
+        assertEquals("", DietaVoiceMatcher.resolveGramsText("1 puszka pomidorów", "100", rawTomato)) // pole puste: trzeba wpisać masę netto
+        val parsed = DietaVoiceMatcher.parseVoiceItems("1 puszka pomidorów")
+        assertEquals(listOf("1 puszka pomidorów"), parsed.map { it.rawText })
+        val matched = DietaVoiceMatcher.matchAll(parsed, TrackingCatalog(reference = listOf(rawTomato))).single()
+        assertNull(matched.toString(), matched.product)                    // surowy pomidor najwyżej jako kandydat do wyboru
+        assertTrue(matched.gramsText != "123")
+
+        val garlic = food(306, "Czosnek", 149.0).copy(pieceWeightG = 50.0, aliases = listOf("czosnek"))
+        val cloves = DietaVoiceMatcher.parseVoiceItems("3 ząbki czosnku").single()
+        assertEquals("3 ząbki czosnku", cloves.rawText)
+        assertEquals("15", DietaVoiceMatcher.resolveGramsText(cloves.rawText, cloves.gramsText, garlic)) // 3 × 5 g, nie 3 × 50 g
+        val m = DietaVoiceMatcher.matchAll(listOf(cloves), TrackingCatalog(reference = listOf(garlic))).single()
+        assertEquals(garlic, m.product)
+        assertEquals("15", m.gramsText)
+    }
 }

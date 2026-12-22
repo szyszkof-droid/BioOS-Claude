@@ -35,14 +35,15 @@ data class ProposalView(val proposal: RecipeProposal, val lines: List<MatchedLin
         else lines.getOrNull(i)?.let { l -> proposal.ingredients.firstOrNull { com.bioos.domain.products.PolishText.fold(it.name) == com.bioos.domain.products.PolishText.fold(l.parsedName) } }
 
     /**
-     * Przyprawa „do smaku” (model nie podał ilości ani jednostki: amount == null, unit puste), której nie dopasowano do bazy albo bez gramów —
-     * nie blokuje zapisu przepisu ani dodania do szkicu; jest pomijana w składnikach i dopisywana do notatek ([seasoningNote]).
+     * Przyprawa „do smaku” (model nie podał ilości ani jednostki, a nazwa to przyprawa / zioło z [com.bioos.domain.kitchen.Seasonings]), której nie
+     * dopasowano do bazy albo bez gramów — nie blokuje zapisu przepisu ani dodania do szkicu; jest pomijana w składnikach i dopisywana do notatek
+     * ([seasoningNote]). Główny składnik bez ilości („filet z dorsza”) NIE jest przyprawą: blokuje zapis i wymaga podania ilości.
      */
     fun isOptionalSeasoning(i: Int): Boolean {
         val l = lines.getOrNull(i) ?: return false
         if (l.ready) return false
         val ing = ingredientFor(i) ?: return false
-        return ing.amount == null && ing.unit.isNullOrBlank()
+        return ing.isSeasoningToTaste
     }
 
     /** Nazwy pominiętych przypraw „do smaku”. */

@@ -26,6 +26,22 @@ data class CookingTimer(val id: Int, val label: String, val stepNumber: Int?, va
     fun isDone(nowMs: Long): Boolean = remainingMs(nowMs) == 0L
 }
 
+/** Opis czasu minutnika z dokładnością do sekundy (ten sam tekst na ekranie i dla lektora): 30 s, 2 min 30 s, 1 godz. 30 min. */
+object TimerFormat {
+    fun describe(durationMs: Long): String {
+        val total = Math.round(durationMs / 1000.0)
+        val h = total / 3600; val m = (total % 3600) / 60; val s = total % 60
+        val parts = buildList {
+            if (h > 0) add("$h godz.")
+            if (m > 0) add("$m min")
+            if (s > 0 || isEmpty()) add("$s s")
+        }
+        return parts.joinToString(" ")
+    }
+
+    fun describeMinutes(minutes: Double): String = describe(Math.round(minutes * 60_000))
+}
+
 /** Minuty zapisane w tekście kroku („gotuj 15 minut”, „smaż 2–3 min”, „godzinę”, „30 sekund”) → podpowiedź minutnika. Bierze GÓRNĄ wartość przedziału. */
 object TimerHints {
     private val range = Regex("(\\d+(?:[.,]\\d+)?)(?:\\s*[-–]\\s*(\\d+(?:[.,]\\d+)?))?\\s*(godz\\w*|h|min\\w*|sek\\w*|s)\\b", RegexOption.IGNORE_CASE)
@@ -122,12 +138,19 @@ class CookingController(private val recipe: RecipeSnapshot, private val clock: (
     }
 
     private fun startTimer(c: CookingCommand.StartTimer): CookingEvent {
-        if (!c.minutes.isFinite() || c.minutes <= 0.0 || c.minutes > 24 * 60) return CookingEvent(false, "Czas minutnika: od chwili do 24 godzin.")
+        if (!c.minutes.isFinite() || c.minutes <= 0.0) return CookingEvent(false, "Czas minutnika: od chwili do 24 godzin.")
+        if (c.minutes > MAX_TIMER_MINUTES) return CookingEvent(false,
+            "Minutnik działa najwyżej 24 godziny — podano ${TimerFormat.describeMinutes(c.minutes)}. Nie ustawiono minutnika.")
         val step = c.stepNumber ?: (stepIndex + 1).takeIf { stepCount > 0 }
         val label = step?.let { "Krok $it" } ?: "Minutnik"
-        val t = CookingTimer(nextTimerId++, label, step, clock(), (c.minutes * 60_000).toLong())
+        val t = CookingTimer(nextTimerId++, label, step, clock(), Math.round(c.minutes * 60_000))
         timersList += t
-        return CookingEvent(true, "Minutnik: ${"%.0f".format(c.minutes)} min ($label).")
+        // opis z czasu trwania (z sekundami): 0,5 min = „30 s”, a nie „1 min”
+        return CookingEvent(true, "Minutnik: ${TimerFormat.describe(t.durationMs)} ($label).")
+    }
+
+    companion object {
+        const val MAX_TIMER_MINUTES = 24 * 60.0
     }
 
     /** Minutniki, które właśnie się skończyły (zwracane raz). */

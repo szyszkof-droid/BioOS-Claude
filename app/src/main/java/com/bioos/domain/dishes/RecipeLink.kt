@@ -223,14 +223,42 @@ object PageText {
     private const val BEFORE_START = 2_000
     private const val GAP = "\n…\n"
 
+    /** Nagłówek sekcji przygotowania — jego bliskość potwierdza, że nagłówek składników otwiera właściwy przepis. */
+    private val PREP_START = Regex("""(?im)^[ \t]*(?:przygotowanie|spos[óo]b przygotowania|wykonanie|instrukcj\p{L}*|instructions|directions|method|preparation)[ \t]*:?[ \t]*$""")
+    /** Tyle niepustych linii po nagłówku liczymy jako „jego” listę składników. */
+    private const val SCORE_LINES = 40
+    /** W takim zasięgu po nagłówku szukamy sekcji przygotowania. */
+    private const val PREP_WINDOW = 8_000
+
+    /**
+     * Początek właściwego przepisu spośród WSZYSTKICH nagłówków składników: ocena = liczba linii z ilością tuż pod nagłówkiem
+     * (jak w [RecipeCompleteness.ingredientLines]) + bliska sekcja przygotowania. Pozycja ze spisu treści („Składniki” → „Przygotowanie” → wstęp)
+     * nie ma pod sobą składników i przegrywa. Wybierany jest pierwszy nagłówek z oceną co najmniej połowy najlepszej (podsekcje „na ciasto” / „na krem”
+     * zostają razem); bez żadnej listy — jak dotąd pierwszy nagłówek.
+     */
+    private fun recipeStart(text: String): Int? {
+        val starts = RECIPE_START.findAll(text).toList()
+        if (starts.isEmpty()) return null
+        val scores = starts.map { m ->
+            val from = m.range.last + 1
+            val lines = text.substring(from, minOf(text.length, from + 6_000)).lines().map { it.trim() }.filter { it.isNotEmpty() }.take(SCORE_LINES)
+            val ingredients = RecipeCompleteness.ingredientLines(lines.joinToString("\n")).size
+            val prep = ingredients > 0 && PREP_START.containsMatchIn(text.substring(from, minOf(text.length, from + PREP_WINDOW)))
+            ingredients * 2 + (if (prep) 1 else 0)
+        }
+        val best = scores.max()
+        if (best <= 0) return starts.first().range.first
+        return starts[scores.indexOfFirst { it > 0 && it * 2 >= best }].range.first
+    }
+
     /**
      * Tekst w limicie [PageLimits.MAX_PAGE_TEXT]. Długi wpis blogowy ma przepis dopiero po długim wstępie: zamiast ucinać koniec
-     * (i przepis), zostaje początek strony z tytułem, a okno tekstu zaczyna się tuż przed pierwszym nagłówkiem składników ([RECIPE_START]).
-     * Bez takiego nagłówka — jak dotąd początek tekstu do limitu.
+     * (i przepis), zostaje początek strony z tytułem, a okno tekstu zaczyna się tuż przed właściwym nagłówkiem składników ([recipeStart]:
+     * nie pozycja ze spisu treści, tylko nagłówek z listą składników pod spodem). Bez takiego nagłówka — jak dotąd początek tekstu do limitu.
      */
     fun fit(text: String, max: Int = PageLimits.MAX_PAGE_TEXT): String {
         if (text.length <= max) return text
-        val start = RECIPE_START.find(text)?.range?.first ?: return text.take(max)
+        val start = recipeStart(text) ?: return text.take(max)
         if (start <= max / 2) return text.take(max) // nagłówek w pierwszej połowie limitu: po nim zostaje co najmniej połowa limitu
         val head = text.take(HEAD_KEEP)
         val from = (start - BEFORE_START).coerceAtLeast(head.length)

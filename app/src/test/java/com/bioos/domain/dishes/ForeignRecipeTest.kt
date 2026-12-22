@@ -143,6 +143,44 @@ Instructions:
         assertEquals(1, wrong.size); assertTrue(wrong[0], wrong[0].contains("220"))
     }
 
+    @Test fun `B12 - straznik porownuje wartosci z jednostka i wielkoscia - 350F to nie 350C, 25 min to nie 25 godzin`() {
+        val f2c = TranslationGuard.check(listOf("Bake 25 min at 350°F."), listOf("Piecz 25 min w 350°C."))
+        assertEquals(f2c.joinToString(), 1, f2c.size)
+        assertTrue(f2c[0], "350°F" in f2c[0] && "350°C" in f2c[0])
+        assertTrue(TranslationGuard.check(listOf("Bake 25 min at 350°F."), listOf("Piecz 25 min w 175°C.")).isEmpty())
+        assertTrue(TranslationGuard.check(listOf("Bake 25 min at 350°F."), listOf("Piecz 25 min w 177°C.")).isEmpty())
+        val hours = TranslationGuard.check(listOf("Simmer for 25 min."), listOf("Gotuj na wolnym ogniu 25 godzin."))
+        assertEquals(1, hours.size)
+        assertTrue(hours[0], "25 min" in hours[0] && "25 godzin" in hours[0])
+        assertTrue(TranslationGuard.check(listOf("Bake for 1 hour."), listOf("Piecz 60 minut.")).isEmpty())       // przeliczenie czasu jest zgodne
+        assertTrue(TranslationGuard.check(listOf("Bake for an hour."), listOf("Piecz 1 godzinę.")).isEmpty())     // liczebnik angielski przy jednostce
+        // bez oryginału kroków: 350°F w źródle nie uzasadnia 350°C ani 25 godzin
+        val source = "Bake 25 min at 350°F."
+        assertEquals(1, TranslationGuard.checkAgainstSource(listOf("Piecz 25 min w 350°C."), source).size)
+        assertTrue(TranslationGuard.checkAgainstSource(listOf("Piecz 25 min w 175°C."), source).isEmpty())
+        assertEquals(1, TranslationGuard.checkAgainstSource(listOf("Piecz 25 godzin."), source).size)
+    }
+
+    @Test fun `B13 - straznik w obie strony - wartosc dopisana w tlumaczeniu, krotnosc, bez numeracji kroku`() {
+        val added = TranslationGuard.check(listOf("Bake 25 min at 175°C."), listOf("Piecz 25 min w 175°C i jeszcze 7 min."))
+        assertEquals(added.joinToString(), 1, added.size)
+        assertTrue(added[0], "7 min" in added[0] && "nie ma w oryginale" in added[0])
+        assertEquals(1, TranslationGuard.check(listOf("Bake 25 min."), listOf("Piecz 25 min, potem jeszcze 25 min.")).size)   // 1× w oryginale, 2× w tłumaczeniu
+        assertTrue(TranslationGuard.check(listOf("3. Bake 25 min at 175°C."), listOf("Krok 3: Piecz 25 min w 175°C.")).isEmpty())
+        assertTrue(TranslationGuard.check(listOf("Bake 25 min at 350°F."), listOf("Piecz 25 min w 350°F (175°C).")).isEmpty())  // przeliczenie podane obok
+        assertTrue(TranslationGuard.check(listOf("Mix 2 eggs."), listOf("Wymieszaj 2 jajka, odstaw.")).isEmpty())
+    }
+
+    @Test fun `B14 - tbsp i tsp to objetosc 15 i 5 ml - zgodne przeliczenie, zla wielkosc i masa daja ostrzezenie`() {
+        assertTrue(TranslationGuard.check(listOf("Add 2 tbsp olive oil."), listOf("Dodaj 30 ml oliwy.")).isEmpty())
+        assertTrue(TranslationGuard.check(listOf("Add 2 tbsp olive oil."), listOf("Dodaj 2 łyżki oliwy.")).isEmpty())
+        assertTrue(TranslationGuard.check(listOf("Add 1/2 tsp salt."), listOf("Dodaj 2,5 ml soli.")).isEmpty())
+        assertEquals(1, TranslationGuard.check(listOf("Add 2 tbsp olive oil."), listOf("Dodaj 300 ml oliwy.")).size)
+        assertEquals(1, TranslationGuard.check(listOf("Add 2 tbsp butter."), listOf("Dodaj 30 g masła.")).size)   // objętość ≠ masa bez gęstości
+        assertEquals("Dodaj 30 ml oliwy.", StepUnits.convert("Dodaj 2 tbsp oliwy."))
+        assertEquals("Dodaj 2,5 ml soli.", StepUnits.convert("Dodaj 1/2 tsp soli."))
+    }
+
     // ---------- cały import z atrapą modelu ----------
     private fun mk(id: Long, name: String, n: Nutrients100, aliases: List<String> = emptyList(), piece: Double? = null) =
         Kit.product(id, name, n = n, aliases = aliases, piece = piece).copy(source = "USDA")

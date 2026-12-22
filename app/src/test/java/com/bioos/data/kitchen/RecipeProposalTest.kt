@@ -245,6 +245,31 @@ class RecipeProposalTest {
         assertTrue(c.state.value.notices.any { it.text.contains("pieprz kajeński") })
     }
 
+    @Test fun `B09 - glowny skladnik bez ilosci (filet z dorsza) blokuje zapis, a przyprawa bez ilosci (oregano, pieprz) nadal jest opcjonalna`() = runBlocking {
+        val json = oatmeal.replace("""{"name":"sól","amount":null,"unit":null}""",
+            """{"name":"sól","amount":null,"unit":null},{"name":"filet z dorsza","amount":null,"unit":null},{"name":"oregano","amount":null,"unit":null},{"name":"pieprz","amount":null,"unit":null}""")
+        val w = World(all); val id = w.conversation(); val c = w.controller(id)
+        w.llm.reply(json); c.send("Daj przepis na owsiankę", askAi = true); c.join()
+        val view = c.state.value.proposal!!
+        val names = view.proposal.ingredients.map { it.name }
+        assertFalse(view.isOptionalSeasoning(names.indexOf("filet z dorsza")))
+        assertTrue(view.isOptionalSeasoning(names.indexOf("oregano")))
+        assertTrue(view.isOptionalSeasoning(names.indexOf("pieprz")))
+        assertFalse(view.allReady)
+        assertTrue(view.unresolved.joinToString { it.parsedName }, view.unresolved.any { "dorsz" in it.parsedName })
+        val err = c.saveProposalAsRecipe()
+        assertNotNull(err); assertTrue(err!!, "dorsz" in err); assertTrue(w.saved.isEmpty())
+
+        // „do smaku” tylko dla przypraw; główny składnik bez ilości zostaje „podaj ilość”
+        assertEquals("filet z dorsza", com.bioos.domain.kitchen.ProposalIngredient("filet z dorsza", null, null).line())
+        assertEquals("oregano do smaku", com.bioos.domain.kitchen.ProposalIngredient("oregano", null, null).line())
+        assertEquals("filet z dorsza (podaj ilość)", com.bioos.domain.kitchen.ProposalIngredient("filet z dorsza", null, null).display())
+        val s = com.bioos.domain.kitchen.Seasonings
+        assertTrue(s.isSeasoning("sól morska")); assertTrue(s.isSeasoning("świeża bazylia")); assertTrue(s.isSeasoning("liść laurowy"))
+        assertTrue(s.isSeasoning("papryka słodka mielona")); assertTrue(s.isSeasoning("czosnek granulowany")); assertTrue(s.isSeasoning("gałka muszkatołowa"))
+        assertFalse(s.isSeasoning("papryka czerwona")); assertFalse(s.isSeasoning("pierś z kurczaka")); assertFalse(s.isSeasoning("ryż")); assertFalse(s.isSeasoning("czosnek"))
+    }
+
     @Test fun `dopasuj do mojego celu - porcja skalowana do kalorii, ktore zostaly, roznice liczy kod`() = runBlocking {
         val w = World(all, targets = 1000 to 100); w.diary.sums = DaySums(750, 20, 10, 100, 5, 2, 0)      // zostało 250 kcal, 80 g białka
         val (c, id) = controllerWithProposal(w)

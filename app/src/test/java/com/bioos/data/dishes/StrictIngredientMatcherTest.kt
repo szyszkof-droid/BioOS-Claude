@@ -41,6 +41,23 @@ class StrictIngredientMatcherTest {
     private fun ing(name: String, grams: Double? = null, pieces: Double? = null, qty: LineQuantity = LineQuantity(), alts: List<String> = emptyList(), en: String? = null) =
         ParsedIngredient(name = name, grams = grams, pieces = pieces, qty = qty, alternatives = alts, originalName = en)
 
+    @Test fun `B15 - plastry i kromki licza sie waga plastra, nie waga calej sztuki - 2 plastry szynki ok 30 g, 2 kromki chleba ok 70 g`() = runBlocking {
+        val ham = ProductData(501, "Szynka konserwowa", nutrients = com.bioos.domain.products.Nutrients100(110.0, 18.0, 4.0, 1.0), source = "OWN", pieceWeightG = 300.0)
+        val bread = ProductData(502, "Chleb wiejski", nutrients = com.bioos.domain.products.Nutrients100(250.0, 8.0, 2.0, 50.0), source = "OWN", pieceWeightG = 600.0)
+        val store = MemStore()
+        val memory = ChoiceMemory(store) { recognizer.phraseKey(it) }
+        memory.remember("szynki", ProductRefs.of(ham), ham.name, explicit = true)
+        memory.remember("chleba", ProductRefs.of(bread), bread.name, explicit = true)
+        val m = StrictIngredientMatcher(index = { index }, memory = memory, adopt = { it }, savedLookup = { _, key -> listOf(ham, bread).firstOrNull { it.name == key } }, exclusions = { emptyList() })
+
+        val slices = m.match(ParsedIngredient("szynki", null, 2.0, text = "2 plastry szynki", qty = LineQuantity(pieces = 2.0, pieceUnit = PieceUnit.SLICE)))
+        assertEquals(ham, slices.product)
+        assertEquals(30.0, slices.grams!!, 1e-9)                                                        // 2 × 15 g, nie 2 × 300 g
+        assertTrue(slices.note.orEmpty(), "!" in slices.note.orEmpty())
+        val kromki = m.match(ParsedIngredient("chleba", null, 2.0, text = "2 kromki chleba", qty = LineQuantity(pieces = 2.0, pieceUnit = PieceUnit.SLICE)))
+        assertEquals(70.0, kromki.grams!!, 1e-9)                                                         // 2 × 35 g, nie 1200 g
+    }
+
     @Test fun `pewne dopasowanie daje widoczny produkt z gramami`() = runBlocking {
         val l = matcher().match(ing("mąki pszennej", grams = 250.0))
         assertEquals(LineStatus.MATCHED, l.status); assertTrue(l.product!!.name.contains("wheat flour", true)); assertEquals(250.0, l.grams!!, 0.01); assertTrue(l.product!!.id >= 100)

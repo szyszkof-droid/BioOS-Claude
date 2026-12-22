@@ -329,8 +329,9 @@ class KitchenChatController(
         // poprawki, zamiany i usunięcia z mowy rozwiązuje KOD (nazwa → pozycja szkicu), nie model: „zamień X na Y”, „usuń X”, „nie, to było X”
         var modelText = text
         com.bioos.domain.kitchen.SpeechEdits.parse(text)?.let { edit ->
-            val lines = DraftEvaluator.evaluate(session.drafts.load(), session.catalog.all().associateBy { it.id }, exclusions()).lines
-            when (val o = com.bioos.domain.kitchen.SpeechEditRunner.run(edit, session.executor, lines)) {
+            val draftNow = session.drafts.load()
+            val lines = DraftEvaluator.evaluate(draftNow, session.catalog.all().associateBy { it.id }, exclusions()).lines
+            when (val o = com.bioos.domain.kitchen.SpeechEditRunner.run(edit, session.executor, lines, draftNow.portions)) {
                 is com.bioos.domain.kitchen.SpeechEditRunner.Outcome.Done -> {
                     refresh()
                     if (edit is com.bioos.domain.kitchen.SpeechEdit.Remove && o.result is ToolResult.Ok) com.bioos.domain.quality.CorrectionRecorder.correction(com.bioos.domain.quality.CorrectionContext.SPEECH, edit.target, com.bioos.domain.quality.OriginalStatus.SURE, null, null, com.bioos.domain.quality.ChosenKind.REMOVED)
@@ -938,7 +939,7 @@ class KitchenChatController(
         val portions = portionsText.trim().takeIf { it.isNotEmpty() }?.let { it.toIntOrNull()?.takeIf { p -> p in 1..50 } ?: return "Porcje: liczba od 1 do 50." } ?: draft.portions
         val spec = com.bioos.data.dishes.DishSpec(name.trim(), draft.ingredients, draft.cookedWeightG, portions, com.bioos.domain.dishes.RecipeMeta(steps, minutes, "", emptyList(), com.bioos.domain.dishes.DishOrigin.CHAT))
         return when (val r = saver(spec)) {
-            is com.bioos.data.dishes.SaveDishResult.Saved -> { notice("Zapisano przepis „${name.trim()}” (Produkty → Moje przepisy).", NoticeLevel.INFO); null }
+            is com.bioos.data.dishes.SaveDishResult.Saved -> { notice("Zapisano danie „${name.trim()}” (Produkty → Moje dania).", NoticeLevel.INFO); null }
             is com.bioos.data.dishes.SaveDishResult.Unknown -> "Nie znam produktów: ${r.ingredients.joinToString()} — dodaj je do bazy."
             is com.bioos.data.dishes.SaveDishResult.Rejected -> r.messages.joinToString(" ")
         }
@@ -981,7 +982,7 @@ class KitchenChatController(
             com.bioos.domain.dishes.RecipeMeta(p.steps, p.minutes, notes, emptyList(), com.bioos.domain.dishes.DishOrigin.CHAT)
         )
         return when (val r = saver(spec)) {
-            is com.bioos.data.dishes.SaveDishResult.Saved -> { notice("Zapisano przepis „${p.name.trim()}” (Produkty → Moje przepisy).", NoticeLevel.INFO); null }
+            is com.bioos.data.dishes.SaveDishResult.Saved -> { notice("Zapisano danie „${p.name.trim()}” (Produkty → Moje dania).", NoticeLevel.INFO); null }
             is com.bioos.data.dishes.SaveDishResult.Unknown -> "Nie znam produktów: ${r.ingredients.joinToString()} — dodaj je do bazy."
             is com.bioos.data.dishes.SaveDishResult.Rejected -> r.messages.joinToString(" ")
         }

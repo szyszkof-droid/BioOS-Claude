@@ -4,6 +4,7 @@ import com.bioos.core.ai.SttWire
 import com.bioos.data.db.StepDayEntity
 import com.bioos.data.db.exactStepDay
 import com.bioos.domain.nutrition.Estimates
+import com.bioos.domain.cooking.CookingCommand
 import com.bioos.domain.cooking.CookingController
 import com.bioos.domain.cooking.CookingVoiceAction
 import com.bioos.domain.cooking.CookingVoiceCommands
@@ -247,6 +248,36 @@ class Phase14StepsKitchenCookingTest {
         assertEquals(60.0, com.bioos.domain.cooking.TimerHints.minutesIn("Duś do miękkości, około godziny.")!!, 1e-9)
         assertEquals(30.0, com.bioos.domain.cooking.TimerHints.minutesIn("Odstaw na pół godziny.")!!, 1e-9)
         assertEquals(0.5, com.bioos.domain.cooking.TimerHints.minutesIn("Mieszaj przez pół minuty.")!!, 1e-9)
+    }
+
+    private fun omelet() = CookingController(RecipeSnapshot("Omlet", 2, listOf(IngredientRef(1, "Jajko", 120.0)), listOf("Roztrzep jajka.", "Usmaż.")))
+
+    @Test fun `B18 - minutnik glosem - liczebniki zlozone, suma godzin minut i sekund, ponad 24 godziny bez krotszego zamiennika`() {
+        assertEquals(CookingVoiceAction.StartTimer(25.0), CookingVoiceCommands.parse("ustaw minutnik na dwadzieścia pięć minut")) // nie 5 z „pięć minut”
+        assertEquals(CookingVoiceAction.StartTimer(90.0), CookingVoiceCommands.parse("minutnik na 1 godzinę i 30 minut"))
+        assertEquals(CookingVoiceAction.StartTimer(2.5), CookingVoiceCommands.parse("timer 2 minuty 30 sekund"))
+        assertEquals(CookingVoiceAction.StartTimer(90.0), CookingVoiceCommands.parse("ustaw minutnik na półtorej godziny"))
+        assertEquals(CookingVoiceAction.StartTimer(0.5), CookingVoiceCommands.parse("minutnik pół minuty"))
+        assertEquals(CookingVoiceAction.StartTimer(75.0), CookingVoiceCommands.parse("minutnik na godzinę i kwadrans"))
+        assertEquals(CookingVoiceAction.StartTimer(12.0), CookingVoiceCommands.parse("stoper na dwanaście"))      // goła liczba = minuty, jak dotąd
+
+        val tooLong = CookingVoiceCommands.parse("ustaw minutnik na 25 godzin")
+        assertEquals(CookingVoiceAction.StartTimer(1500.0), tooLong)                                           // nie 25 minut z gołej liczby
+        val c = omelet()
+        val ev = c.handle(CookingCommand.StartTimer((tooLong as CookingVoiceAction.StartTimer).minutes))
+        assertFalse(ev.ok)
+        assertTrue(ev.speech, "24 godziny" in ev.speech && "25 godz." in ev.speech)
+        assertTrue(c.timers.isEmpty())
+    }
+
+    @Test fun `B17 - komunikat minutnika z sekundami - ten sam tekst na ekran i dla lektora`() {
+        val c = omelet()
+        assertEquals("Minutnik: 30 s (Krok 1).", c.handle(CookingCommand.StartTimer(0.5)).speech)            // nie „1 min”
+        assertEquals("Minutnik: 2 min 30 s (Krok 1).", c.handle(CookingCommand.StartTimer(2.5)).speech)
+        assertEquals(listOf(30_000L, 150_000L), c.timers.map { it.durationMs })
+        assertEquals("Minutnik: 10 min (Krok 1).", c.handle(CookingCommand.StartTimer(10.0)).speech)
+        assertEquals("1 godz. 30 min", com.bioos.domain.cooking.TimerFormat.describeMinutes(90.0))
+        assertEquals("1 godz. 1 min 5 s", com.bioos.domain.cooking.TimerFormat.describe(3_665_000L))
     }
 
     @Test fun `CookingController buduje tekst listy skladnikow do przeczytania przez lektora`() {

@@ -238,7 +238,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
         }
     }
 
-    fun run(cmd: CookingCommand, speakOverride: Boolean = false) {
+    fun run(cmd: CookingCommand, speakOverride: Boolean = false): com.bioos.domain.cooking.CookingEvent {
         val ev = controller.handle(cmd)
         val text = when (cmd) {
             CookingCommand.Next, CookingCommand.Previous, CookingCommand.Repeat -> if (ev.ok) null else ev.speech
@@ -255,6 +255,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
         } else if (speakOverride && ev.speech.isNotBlank()) {
             speakText(ev.speech)
         }
+        return ev
     }
 
     val notifGate = rememberPermissionGate(
@@ -269,8 +270,9 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
 
     fun startTimer(minutes: Double) {
         notifGate {
-            run(CookingCommand.StartTimer(minutes), speakOverride = readAloud)
-            controller.timers.lastOrNull()?.let { t ->
+            // odrzucony czas (np. ponad 24 godziny) = tylko komunikat o limicie; nie planujemy alarmu (ani ponownie poprzedniego minutnika)
+            val ev = run(CookingCommand.StartTimer(minutes), speakOverride = readAloud)
+            if (ev.ok) controller.timers.lastOrNull()?.let { t ->
                 allTimerIds += t.id
                 if (!CookingTimers.schedule(context, t.id, t.startedAtMs + t.durationMs)) {
                     setInfo("Minutnik działa tylko na ekranie (system nie pozwolił zaplanować alarmu).", false)
@@ -573,7 +575,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
         } else {
             controller.timerHint()?.let { m ->
                 Button(onClick = { startTimer(m) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                    Text("Minutnik z kroku: ${PolishNumbers.trimmed(m)} min")
+                    Text("Minutnik z kroku: ${com.bioos.domain.cooking.TimerFormat.describeMinutes(m)}")
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

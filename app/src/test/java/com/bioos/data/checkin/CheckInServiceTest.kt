@@ -351,6 +351,113 @@ class CheckInServiceTest {
         assertTrue(second.report.deferred.joinToString(), second.report.deferred.any { "7 dni" in it.reason })
     }
 
+    // ---------- B03: zmiana celu żywieniowego unieważnia stary raport ----------
+
+    private suspend fun switchGoalToCut() {
+        val profile = (profiles.state.value as ProfileState.Ready).profile
+        assertEquals(ProfileRepository.SaveResult.Saved, profiles.save(profile.copy(goal = Goal.CUT, paceKgPerWeek = 0.5f, targetWeightKg = 70f)))
+        assertEquals(Goal.CUT, (profiles.state.value as ProfileState.Ready).profile.goal)
+    }
+
+    @Test fun `B03 - stary raport MASS po zmianie celu na CUT nie zmienia kalorii, a ponowne generowanie tworzy raport CUT`() = runBlocking {
+        build(); start(); withPlan(); adaptiveMassTooFast()
+        engineChangedTargetToday()
+        val mass = (service.generate() as CheckInService.GenerateOutcome.Created).report
+        assertEquals(Goal.MASS, mass.report.goal)
+        val idx = mass.report.changes.indexOfFirst { it is Change.KcalOffset }
+        assertEquals(125, (mass.report.changes[idx] as Change.KcalOffset).newOffsetKcal)
+
+        switchGoalToCut()
+        val cutDecision = calories.refresh()!! // kalorie odświeżone po zmianie celu (jak w aplikacji po zapisie profilu)
+        val stateBefore = calSource.state
+        val savesBefore = calSource.saves
+
+        val out = service.decide(mass.weekKey, idx, accept = true)
+        assertTrue("wynik: $out", out is CheckInService.DecideOutcome.Failed)
+        val msg = (out as CheckInService.DecideOutcome.Failed).message
+        assertTrue(msg, "Masa → Redukcja" in msg && "nowy raport" in msg)
+        assertNull(override) // naddatek +125 dla masy NIE trafił do celu redukcji
+        assertEquals(stateBefore, calSource.state)
+        assertEquals(savesBefore, calSource.saves)
+        assertEquals(cutDecision.targetKcal, calories.decision.value!!.targetKcal)
+        assertEquals(DecisionStatus.PENDING, ds.reports.getValue(mass.weekKey).decisions[idx].status)
+
+        val cut = service.generate() // bez wymuszenia: raport dla innego celu jest nieaktualny
+        assertTrue("wynik: $cut", cut is CheckInService.GenerateOutcome.Created)
+        val fresh = (cut as CheckInService.GenerateOutcome.Created).report
+        assertEquals(Goal.CUT, fresh.report.goal)
+        assertEquals(mass.weekKey, fresh.weekKey)
+        assertEquals(1, ds.reports.size) // jeden raport na tydzień: stary zastąpiony
+        assertEquals(fresh, service.current.value)
+    }
+
+    @Test fun `B03 - po zmianie celu nowy raport powstaje mimo decyzji w starym, a bez zmiany celu nadal nie`() = runBlocking {
+        build(); start(); withPlan(); massTooFast()
+        val mass = (service.generate() as CheckInService.GenerateOutcome.Created).report
+        assertEquals(CheckInService.DecideOutcome.Rejected, service.decide(mass.weekKey, 0, accept = false))
+        assertTrue(service.generate(force = true) is CheckInService.GenerateOutcome.Existing) // ten sam cel: decyzje blokują przeliczenie
+
+        switchGoalToCut()
+        val cut = service.generate(force = true)
+        assertTrue("wynik: $cut", cut is CheckInService.GenerateOutcome.Created)
+        assertEquals(Goal.CUT, (cut as CheckInService.GenerateOutcome.Created).report.report.goal)
+        assertTrue(cut.report.decisions.none { it.status != DecisionStatus.PENDING })
+    }
+
+    // ---------- B04: 7 dni między zmianami kcal z raportu — także w trybie wzoru, liczone od dnia akceptacji ----------
+
+    /** Oczekująca kopia [source] jako raport bieżącego tygodnia (np. policzona, zanim przyjęto poprzednią zmianę). */
+    private fun pendingCopyThisWeek(source: StoredReport, id: Long): String {
+        val week = WeekKeys.of(today())
+        ds.reports[week] = StoredReport(id, week, today(), nowMs, null, source.report, source.report.changes.map { ChangeDecision() })
+        return week
+    }
+
+    @Test fun `B04 - tryb wzoru - zmiana kcal przyjeta w niedziele blokuje kolejna w poniedzialek`() = runBlocking {
+        build(); start(); withPlan(); massTooFast()
+        val sunday = (service.generate() as CheckInService.GenerateOutcome.Created).report
+        val idx = sunday.report.changes.indexOfFirst { it is Change.KcalOffset }
+        assertTrue(service.decide(sunday.weekKey, idx, accept = true) is CheckInService.DecideOutcome.Applied)
+        assertEquals(150, override)
+        assertNull(calSource.state) // tryb wzoru: brak stanu adaptacyjnego, więc zasada silnika („raz na 7 dni”) niczego nie blokuje
+        assertEquals(today(), ds.reports.getValue(sunday.weekKey).decisions[idx].decidedOnDayKey)
+
+        nowMs += dayMs // poniedziałek, nowy tydzień
+        assertTrue(calories.kcalChangeAllowed())
+        val week = pendingCopyThisWeek(sunday, id = 99)
+        val out = service.decide(week, idx, accept = true)
+        assertTrue("wynik: $out", out is CheckInService.DecideOutcome.Failed)
+        assertTrue((out as CheckInService.DecideOutcome.Failed).message, "7 dni" in out.message)
+        assertEquals(150, override)
+        assertEquals(DecisionStatus.PENDING, ds.reports.getValue(week).decisions[idx].status)
+
+        massTooFast() // te same sygnały względem poniedziałku: nowy raport odkłada zmianę kcal
+        val monday = (service.generate(force = true) as CheckInService.GenerateOutcome.Created).report
+        assertTrue(monday.report.changes.joinToString { it.text }, monday.report.changes.none { it is Change.KcalOffset })
+        assertTrue(monday.report.deferred.joinToString(), monday.report.deferred.any { "7 dni" in it.reason })
+    }
+
+    @Test fun `B04 - odroczona akceptacja - raport z dnia 0 przyjety w dniu 5 blokuje zmiane kcal w dniu 8, a w dniu 12 juz nie`() = runBlocking {
+        build(); start(); withPlan(); massTooFast()
+        val day0 = (service.generate() as CheckInService.GenerateOutcome.Created).report
+        val idx = day0.report.changes.indexOfFirst { it is Change.KcalOffset }
+
+        nowMs += 5 * dayMs
+        assertTrue(service.decide(day0.weekKey, idx, accept = true) is CheckInService.DecideOutcome.Applied)
+        val accepted = ds.reports.getValue(day0.weekKey).decisions[idx]
+        assertEquals(today(), accepted.decidedOnDayKey)
+        assertEquals(5L, DayKeys.daysBetween(day0.dayKey, accepted.decidedOnDayKey!!))
+
+        nowMs += 3 * dayMs // dzień 8: od raportu minęło 8 dni, ale od akceptacji dopiero 3
+        val blocked = service.decide(pendingCopyThisWeek(day0, id = 99), idx, accept = true)
+        assertTrue("wynik: $blocked", blocked is CheckInService.DecideOutcome.Failed)
+        assertTrue((blocked as CheckInService.DecideOutcome.Failed).message, "7 dni" in blocked.message)
+
+        nowMs += 4 * dayMs // dzień 12: 7 dni od akceptacji
+        val allowed = service.decide(pendingCopyThisWeek(day0, id = 100), idx, accept = true)
+        assertTrue("wynik: $allowed", allowed is CheckInService.DecideOutcome.Applied)
+    }
+
     // ---------- adherence białka na masie: 1,6 g/kg ----------
 
     @Test fun `adherence bialka na masie - prog 80 procent celu 2,0 g na kg, czyli 1,6 g na kg`() = runBlocking {

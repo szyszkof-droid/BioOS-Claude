@@ -63,15 +63,71 @@ class IngredientDictationTest {
         assertEquals(Quantity(grams = 100.0), q("10 dkg sera"))
         assertEquals(Quantity(grams = 150.0), q("15 deko szynki"))
         assertEquals(Quantity(grams = 200.0), q("20 dekagramów twarogu"))
-        assertEquals(Quantity(pieces = 2.0), q("2 ząbki czosnku"))
-        assertEquals(Quantity(pieces = 1.0), q("ząbek czosnku"))
-        assertEquals(Quantity(pieces = 1.0), q("garść orzechów"))
+        // B08: konkretna jednostka (ząbek, garść, słoik, puszka, kostka, plaster) zostaje miarą — gramy liczy MeasureResolver dla produktu
+        assertEquals(Quantity(measure = "2 ząbki"), q("2 ząbki czosnku"))
+        assertEquals(Quantity(measure = "3 ząbki"), q("trzy ząbki czosnku"))
+        assertEquals(Quantity(measure = "1 ząbek"), q("ząbek czosnku"))
+        assertEquals(Quantity(measure = "1 garść"), q("garść orzechów"))
         assertEquals(Quantity(measure = "2 plastry"), q("dwa plastry sera"))          // SLICE → MeasureResolver
         assertEquals(Quantity(measure = "1 kromka"), q("kromka chleba"))
-        assertEquals(Quantity(pieces = 1.0), q("słoik ogórków"))
-        assertEquals(Quantity(pieces = 2.0), q("2 puszki pomidorów"))
-        assertEquals(Quantity(pieces = 1.0), q("kostka masła"))
+        assertEquals(Quantity(measure = "1 słoik"), q("słoik ogórków"))
+        assertEquals(Quantity(measure = "2 puszki"), q("2 puszki pomidorów"))
+        assertEquals(Quantity(measure = "1 kostka"), q("kostka masła"))
         assertEquals(Quantity(measure = "1 szczypta"), q("szczypta soli"))
+        assertEquals(Quantity(pieces = 2.0), q("2 sztuki bułek"))                    // zwykła sztuka nadal liczbą sztuk
+        assertEquals(Quantity(pieces = 3.0), q("3 jajka"))
+    }
+
+    @Test fun measureResolverB08ClovesCansAndOtherUnitsNeverUseWholePieceWeight() {
+        val base = Kit.catalogProducts().first()
+        val garlic = base.copy(id = 501, name = "Czosnek", aliases = emptyList(), pieceWeightG = 50.0)       // waga główki w danych
+        val cloves = MeasureResolver.resolve("3 ząbki", garlic, "czosnku") as MeasureOutcome.Grams
+        assertEquals(15.0, cloves.grams, 1e-9)                                                               // 3 × 5 g, nie 150 g
+        assertTrue(cloves.warn)
+        assertEquals(50.0, (MeasureResolver.resolve("1 główka", garlic, "czosnku") as MeasureOutcome.Grams).grams, 1e-9)
+
+        val tomato = base.copy(id = 502, name = "Pomidor, surowy", aliases = emptyList(), pieceWeightG = 123.0)
+        val can = MeasureResolver.resolve("1 puszka", tomato, "pomidorów")
+        assertTrue("wynik: $can", can is MeasureOutcome.Unresolved)                                         // nie 123 g świeżego pomidora
+        assertTrue((can as MeasureOutcome.Unresolved).question, "masę netto" in can.question)
+        val canned = base.copy(id = 503, name = "Pomidory krojone z puszki", aliases = emptyList(), pieceWeightG = 400.0)
+        assertEquals(800.0, (MeasureResolver.resolve("2 puszki", canned, "pomidorów") as MeasureOutcome.Grams).grams, 1e-9)
+
+        val nuts = base.copy(id = 504, name = "Orzechy włoskie", aliases = emptyList(), pieceWeightG = 4.0)
+        assertEquals(30.0, (MeasureResolver.resolve("1 garść", nuts, "orzechów") as MeasureOutcome.Grams).grams, 1e-9)
+        val butter = base.copy(id = 505, name = "Masło extra", aliases = emptyList(), pieceWeightG = 5.0)
+        assertEquals(200.0, (MeasureResolver.resolve("1 kostka", butter, "masła") as MeasureOutcome.Grams).grams, 1e-9)
+        val parsley = base.copy(id = 506, name = "Natka pietruszki", aliases = emptyList(), pieceWeightG = 1.0)
+        assertTrue(MeasureResolver.resolve("1 pęczek", parsley, "natki") is MeasureOutcome.Unresolved)        // brak wagi pęczka → pytanie o gramy
+        assertTrue(MeasureResolver.resolve("1 słoik", base.copy(id = 507, name = "Ogórki konserwowe", aliases = emptyList(), pieceWeightG = 60.0), "ogórków") is MeasureOutcome.Unresolved)
+    }
+
+    @Test fun b07HalfAfterConjunctionSplitsOnlyAfterAName() {
+        val l = IngredientDictation.parse("200 g ryżu i pół banana")
+        assertEquals(listOf(ToolCall.AddIngredient("ryżu", Quantity(grams = 200.0)), ToolCall.AddIngredient("banana", Quantity(pieces = 0.5))), l.ingredients)
+        assertTrue(l.unrecognized.isEmpty())
+        // „dwa i pół” / „2 i pół” przed nazwą nadal jedną ilością
+        assertEquals(2.5, IngredientDictation.parse("dwa i pół jajka").ingredients.single().quantity.pieces!!, 1e-9)
+        assertEquals(2.5, IngredientDictation.parse("2 i pół jajka").ingredients.single().quantity.pieces!!, 1e-9)
+        assertEquals(listOf("ryżu", "jajka"), IngredientDictation.parse("100 g ryżu i dwa i pół jajka").ingredients.map { it.product })
+    }
+
+    @Test fun b07SeparateProductAfterCompleteItemIsNotGluedToIt() {
+        val text = "200 ml mleka 3,2% i serek wiejski 5% tłuszczu i 2 plastry sera żółtego"
+        val kitchen = IngredientDictation.parse(text)                                 // Kuchnia: produkt bez ilości → do dopytania
+        assertEquals(listOf("mleka 3,2%", "sera żółtego"), kitchen.ingredients.map { it.product })
+        assertEquals(listOf("200 ml", "2 plastry"), kitchen.ingredients.map { it.quantity.measure })
+        assertEquals(listOf("serek wiejski 5% tłuszczu"), kitchen.unrecognized)
+        val bare = IngredientDictation.parse(text, allowBareNames = true)             // Dieta: osobny produkt bez gramatury
+        assertEquals(listOf("mleka 3,2%", "serek wiejski 5% tłuszczu", "sera żółtego"), bare.ingredients.map { it.product })
+        assertEquals(Quantity(), bare.ingredients[1].quantity)
+
+        // bez zmian: wspólna gramatura w dopełniaczu i dodatki w narzędniku po „z”
+        assertEquals(listOf("sera i szynki"), IngredientDictation.parse("200 g sera i szynki").ingredients.map { it.product })
+        assertEquals(listOf("sera i szynki"), IngredientDictation.parse("200 g sera i szynki", allowBareNames = true).ingredients.map { it.product })
+        assertEquals(listOf("owsianki z bananem i miodem"), IngredientDictation.parse("300 g owsianki z bananem i miodem", allowBareNames = true).ingredients.map { it.product })
+        // nazwa w mianowniku po pełnej pozycji, gdy dalej stoi kolejna pozycja z ilością
+        assertEquals(listOf("ryżu", "chleb żytni", "jajka"), IngredientDictation.parse("200 g ryżu i chleb żytni i 2 jajka", allowBareNames = true).ingredients.map { it.product })
     }
 
     @Test fun slicesResolveThroughPieceUnitSliceInMeasureResolver() {
