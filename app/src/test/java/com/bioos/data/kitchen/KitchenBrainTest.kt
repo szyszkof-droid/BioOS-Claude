@@ -39,6 +39,39 @@ class FakeLlm : KitchenLlm {
 
 class KitchenBrainTest {
 
+    @Test fun dictationInheritsOriginalKilogramsAcrossReopen() = runBlocking {
+        val w = World()
+        val id = w.newConversation()
+        w.newBrain().dictate(id, "0,5 kg ryżu")
+        val turn = w.newBrain().dictate(id, "jednak 0,25")
+        assertTrue(turn.assistantText, turn.ignored.isEmpty())
+        assertEquals(listOf(250.0), w.draft(id).ingredients.map { it.grams })
+        w.newBrain().dictate(id, "poprawka 0,125")
+        assertEquals(listOf(125.0), w.draft(id).ingredients.map { it.grams })
+        assertTrue(w.writer.meals.isEmpty())
+    }
+
+    @Test fun dictationUsesMostRecentExplicitUnitAcrossReopen() = runBlocking {
+        val w = World()
+        val id = w.newConversation()
+        w.newBrain().dictate(id, "20 g masła")
+        w.newBrain().dictate(id, "jednak 15")
+        assertEquals(listOf(15.0), w.draft(id).ingredients.map { it.grams })
+        w.newBrain().dictate(id, "jednak 3 deko")
+        w.newBrain().dictate(id, "jednak 4")
+        assertEquals(listOf(40.0), w.draft(id).ingredients.map { it.grams })
+        assertTrue(w.llm.calls.isEmpty())
+    }
+
+    @Test fun dictationWithoutPreviousTargetAsksAndDoesNotMutate() = runBlocking {
+        val w = World()
+        val id = w.newConversation()
+        val correction = w.newBrain().dictate(id, "jednak 120")
+        assertTrue(correction.assistantText, correction.ignored.isNotEmpty())
+        assertTrue(w.draft(id).ingredients.isEmpty())
+        assertTrue(w.writer.meals.isEmpty())
+    }
+
     @Test fun dictationCorrectsPreviousTurnAcrossReopenWithoutLoggingMeal() = runBlocking {
         val w = World()
         val id = w.newConversation()
