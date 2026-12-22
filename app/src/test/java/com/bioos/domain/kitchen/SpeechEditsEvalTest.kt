@@ -8,7 +8,7 @@ import java.io.File
 
 /**
  * POMIAR ROZWOJOWY (zanieczyszczony: reguły i fraza powstały razem) poprawek/usunięć z mowy: 10 nowych fraz TTS (Windows SAPI, Paulina; `tools/edits-eval`) przepuszczonych przez rozpoznawanie (Gemini) i kod
- * (`SpeechEdits` + `SpeechEditRunner` na szkicu) oraz dwa segmenty z nagrania C01 (#7, #13; transkrypty z `wake-gate`). Cel ≥ 90%. Wynik do `C:\Gry\BioOS-eval\edits-eval\wynik.txt`.
+ * (`SpeechEdits` + `SpeechEditRunner` na szkicu) oraz dwa segmenty z nagrania C01 (#7, #13; transkrypty z `wake-gate`). Cel ≥ 90%. Wynik do `build/reports/speech-edits/wynik.txt`.
  */
 class SpeechEditsEvalTest {
     private val dir = File("C:/Gry/BioOS-eval/edits-eval")

@@ -1,6 +1,5 @@
 package com.bioos.data.kitchen
 
-import com.bioos.BuildConfig
 import com.bioos.data.products.LookupResult
 import com.bioos.data.products.ProductRepository
 import com.bioos.data.products.ProductStore
@@ -55,8 +54,7 @@ private class Conversation {
     }
 
     suspend fun send(text: String, ai: Boolean = false) {
-        if (ai || BuildConfig.BUILD_TYPE == "gpt") controller.send(text, askAi = ai)
-        else controller.dictate(text)
+        controller.send(text, askAi = ai)
         controller.join()
         assertNull(controller.state.value.error)
     }
