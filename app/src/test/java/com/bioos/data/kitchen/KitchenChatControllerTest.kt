@@ -68,7 +68,7 @@ class KitchenChatControllerTest {
     @Test fun `nieznany produkt - pytanie ze skrotami, szkic oznaczony, zapis zablokowany`() = runBlocking {
         val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
         f.llm.reply(json("Dodaję.", listOf(act("dodaj_skladnik", """{"produkt":"twaróg Tajemniczy","gramy":100}"""))))
-        c.send("100 g twarogu Tajemniczy"); c.join()
+        c.send("100 g twarogu Tajemniczy", askAi = true); c.join()
         val s = c.state.value
         assertTrue("nieznany z gramaturą trafia na kartę brakujących, bez osobnego pytania", s.questions.isEmpty())
         assertEquals(listOf("twaróg Tajemniczy"), s.missing.map { it.name })
@@ -198,7 +198,7 @@ class KitchenChatControllerTest {
         val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
         f.llm.reply(json("Dodaję.", listOf(act("dodaj_skladnik", """{"produkt":"ryż"}"""))))   // bez ilości = wynik niejednoznaczny, odpowiada model (faza 2)
         f.llm.reply("Ryż jest w szkicu. To około 450 kcal.")
-        c.send("ryż"); c.join()
+        c.send("ryż", askAi = true); c.join()
         assertTrue(c.state.value.notices.any { "usunięto je z odpowiedzi" in it.text && "szkicu" in it.text })
         assertFalse(c.state.value.messages.last().text.contains("450"))
     }
@@ -206,7 +206,7 @@ class KitchenChatControllerTest {
     @Test fun `zly format odpowiedzi - jawny komunikat o regulach z kodu, nie cichy fallback`() = runBlocking {
         val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
         f.llm.reply("nie json"); f.llm.reply("nadal nie")
-        c.send("100 g ryżu"); c.join()
+        c.send("100 g ryżu", askAi = true); c.join()
         assertTrue(c.state.value.notices.any { it.level == NoticeLevel.WARN && "prostych reguł" in it.text })
         assertEquals(1, c.state.value.draft.ingredients.size)
     }
@@ -215,7 +215,7 @@ class KitchenChatControllerTest {
         val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
         val raw = json("OK")
         f.llm.reply(raw)
-        c.send("cześć"); c.join()
+        c.send("cześć", askAi = true); c.join()
         assertFalse(c.state.value.showRaw); assertEquals(listOf(raw), c.state.value.rawResponses)
         c.setShowRaw(true); assertTrue(c.state.value.showRaw)
     }
@@ -225,7 +225,7 @@ class KitchenChatControllerTest {
     @Test fun `brak klucza lub modelu - blad CONFIG z komunikatem`() = runBlocking {
         val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
         f.llm.custom { _, _ -> Result.failure(AiConfigException("Brak klucza API dostawcy AI. Wpisz go w Ustawieniach.")) }
-        c.send("100 g ryżu"); c.join()
+        c.send("100 g ryżu", askAi = true); c.join()
         val e = c.state.value.error!!
         assertEquals(ErrorKind.CONFIG, e.kind); assertTrue(e.message, "Ustawieniach" in e.message)
         assertFalse(c.state.value.busy)
@@ -234,7 +234,7 @@ class KitchenChatControllerTest {
     @Test fun `brak sieci - blad NETWORK, ponow dziala i czysci blad`() = runBlocking {
         val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
         f.llm.fail("timeout")
-        c.send("dodaj coś ciepłego"); c.join()
+        c.send("dodaj coś ciepłego", askAi = true); c.join()
         assertEquals(ErrorKind.NETWORK, c.state.value.error!!.kind); assertTrue(c.state.value.canRetry)
         f.llm.reply(json("Dodaję.", listOf(act("dodaj_skladnik", """{"produkt":"ryż","gramy":100}"""))))
         c.retry(); c.join()
@@ -246,7 +246,7 @@ class KitchenChatControllerTest {
         val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
         val started = CompletableDeferred<Unit>(); val never = CompletableDeferred<Result<String>>()
         f.llm.custom { _, _ -> started.complete(Unit); never.await() }
-        c.send("100 g ryżu")
+        c.send("100 g ryżu", askAi = true)
         withTimeout(2_000) { started.await() }
         assertTrue(c.state.value.busy)
         c.cancel(); c.join()
@@ -262,8 +262,8 @@ class KitchenChatControllerTest {
         val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
         val started = CompletableDeferred<Unit>(); val gate = CompletableDeferred<Result<String>>()
         f.llm.custom { _, _ -> started.complete(Unit); gate.await() }
-        c.send("pierwsza"); withTimeout(2_000) { started.await() }
-        c.send("druga")
+        c.send("pierwsza", askAi = true); withTimeout(2_000) { started.await() }
+        c.send("druga", askAi = true)
         gate.complete(Result.success(json("OK"))); c.join()
         assertEquals(1, f.repo().messages(id).count { it.role == ChatRole.USER })
     }
@@ -272,7 +272,7 @@ class KitchenChatControllerTest {
 
     private suspend fun Fixture.draftWith(c: KitchenChatController) {
         llm.reply(json("OK", listOf(act("dodaj_skladnik", """{"produkt":"jajka","gramy":100}"""), act("dodaj_skladnik", """{"produkt":"ryż","gramy":100}"""))))
-        c.send("100 g jajek i 100 g ryżu"); c.join()
+        c.send("100 g jajek i 100 g ryżu", askAi = true); c.join()
     }
 
     @Test fun `przycisk zapisu tylko zglasza prosbe, zapis dopiero po potwierdzeniu, potem stan zapisano i brak podwojnego zapisu`() = runBlocking {
@@ -303,7 +303,7 @@ class KitchenChatControllerTest {
     @Test fun `prosba od modelu pojawia sie jako baner do potwierdzenia`() = runBlocking {
         val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
         f.llm.reply(json("Proszę o zapis.", listOf(act("dodaj_skladnik", """{"produkt":"ryż","gramy":100}"""), act("zapisz_posilek", """{"typ":"obiad"}"""))))
-        c.send("100 g ryżu na obiad, zapisz"); c.join()
+        c.send("100 g ryżu na obiad, zapisz", askAi = true); c.join()
         assertTrue(c.state.value.confirm!!.pending is PendingAction.SaveMeal); assertTrue(f.writer.meals.isEmpty())
         c.confirm()
         assertEquals(1, f.writer.meals.size)

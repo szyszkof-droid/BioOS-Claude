@@ -38,7 +38,7 @@ class NoSilentIgnoreTest {
         val f = Fixture(); f.catalog.knownBrands += "Cola"; val c = f.controller()     // „cola” jest też marką w bazie PL: odzyskany składnik nie może zostać scalony z „jajka” w „jajka cola”
         f.llm.reply("""{"reply":"","actions":[{"tool":"dodaj_skladnik","args":{"produkt":"łyżki pieprzu"}}],"ignored":["jajka m 2 szt","szklanka coli","szklanka mleka","umyłeś już łazienkę?"]}""")
         f.llm.reply("Zapisane.")
-        c.send("jajka M 2 szt, szklanka coli, szklanka mleka, 2 łyżki pieprzu"); c.join()
+        c.send("jajka M 2 szt, szklanka coli, szklanka mleka, 2 łyżki pieprzu", askAi = true); c.join()
         val ev = c.state.value.evaluation!!
         val byName = ev.lines.associateBy { it.name }
         assertEquals(100.0, byName.getValue("Jajka").grams, 1e-9)                           // M ≈ US large 50 g × 2

@@ -48,7 +48,7 @@ class BrandMergeTest {
     // ---------- scalanie ----------
     @Test fun `model zwraca dwa skladniki serek wiejski i piatnica - marka dolaczona do sasiada, jeden skladnik`() = runBlocking {
         val f = fixture(); val c = f.controller(f.conversation())
-        f.llm.reply(json(add("serek wiejski", 200), add("piątnica", 200))); c.send("200 g serka wiejskiego Piątnica"); c.join()
+        f.llm.reply(json(add("serek wiejski", 200), add("piątnica", 200))); c.send("200 g serka wiejskiego Piątnica", askAi = true); c.join()
         val s = c.state.value
         val line = s.draft.ingredients.single()
         assertEquals(200.0, line.grams, 0.0)
@@ -60,7 +60,7 @@ class BrandMergeTest {
 
     @Test fun `kolejnosc odwrotna - marka przed produktem`() = runBlocking {
         val f = fixture(); val c = f.controller(f.conversation())
-        f.llm.reply(json(add("piątnica", 200), add("serek wiejski", 200))); c.send("x"); c.join()
+        f.llm.reply(json(add("piątnica", 200), add("serek wiejski", 200))); c.send("x", askAi = true); c.join()
         val line = c.state.value.draft.ingredients.single()
         assertEquals("Piątnica", f.catalog.products.first { it.id == line.productId }.brand)
     }
@@ -68,7 +68,7 @@ class BrandMergeTest {
     @Test fun `sama marka bez sasiada - pytanie o produkt marki, bez komunikatu o skanowaniu, nic nie dodane`() = runBlocking {
         val f = fixture(); val c = f.controller(f.conversation())
         f.catalog.communityResults["piątnica"] = listOf(Kit.product(0, "Serek wiejski", "Piątnica", Nutrients100(97.0, 11.0, 4.0, 3.0), confirmed = false), Kit.product(0, "Skyr naturalny", "Piątnica", Nutrients100(63.0, 11.0, 0.2, 4.0), confirmed = false))
-        f.llm.reply(json(add("piątnica", 200))); c.send("x"); c.join()
+        f.llm.reply(json(add("piątnica", 200))); c.send("x", askAi = true); c.join()
         val s = c.state.value
         val q = s.questions.single() as Question.BrandOnly
         assertTrue(q.text, q.text.startsWith("Który produkt marki Piątnica?"))
@@ -85,16 +85,16 @@ class BrandMergeTest {
     @Test fun `sasiad ma juz marke - nie scalamy, marka pyta o produkt`() = runBlocking {
         val f = fixture(); val c = f.controller(f.conversation())
         f.catalog.products += Kit.product(30, "Jogurt naturalny", "Bakoma", Nutrients100(60.0, 4.0, 3.0, 5.0))
-        f.llm.reply(json(add("jogurt bakoma", 150), add("piątnica", 100))); c.send("x"); c.join()
+        f.llm.reply(json(add("jogurt bakoma", 150), add("piątnica", 100))); c.send("x", askAi = true); c.join()
         assertEquals(listOf(30L), c.state.value.draft.ingredients.map { it.productId })
         assertTrue(c.state.value.questions.single() is Question.BrandOnly)
     }
 
     @Test fun `zwykly skladnik niebedacy marka nie jest ruszany, odpowiedz bez nazwy jest odrzucona`() = runBlocking {
         val f = fixture(); val c = f.controller(f.conversation())
-        f.llm.reply(json(add("ryż", 100), add("masło", 10))); c.send("x"); c.join()
+        f.llm.reply(json(add("ryż", 100), add("masło", 10))); c.send("x", askAi = true); c.join()
         assertEquals(2, c.state.value.draft.ingredients.size)
-        f.llm.reply(json(add("piątnica", 50))); c.send("y"); c.join()
+        f.llm.reply(json(add("piątnica", 50))); c.send("y", askAi = true); c.join()
         val q = c.state.value.questions.single() as Question.BrandOnly
         c.answerBrand(q, " ")
         assertTrue(c.state.value.notices.last().text.contains("Wpisz nazwę")); assertEquals(1, c.state.value.questions.size)
@@ -120,7 +120,7 @@ class BrandMergeTest {
     @Test fun `brak wyniku - najpierw co sprawdzono, bez podpowiedzi skanowania w tekscie`() = runBlocking {
         val f = Fixture(); val c = f.controller(f.conversation())
         f.catalog.communityCountValue = 24319; f.catalog.online = true
-        f.llm.reply(json(add("zupełnienieznany", 100))); c.send("x"); c.join()
+        f.llm.reply(json(add("zupełnienieznany", 100))); c.send("x", askAi = true); c.join()
         val reply = c.state.value.messages.last().text
         assertTrue(reply, "Nie znaleziono (1): zupełnienieznany. Szukano w: Twoje produkty i bazę startową, bazę PL, internet." in reply)
         assertFalse(reply, reply.contains("Zeskanuj", ignoreCase = true) && !reply.contains("akcje"))
@@ -129,14 +129,14 @@ class BrandMergeTest {
 
     @Test fun `bez bazy PL i internetu - lista zrodel jest krotsza i prawdziwa`() = runBlocking {
         val f = Fixture(); val c = f.controller(f.conversation())
-        f.llm.reply(json(add("zupełnienieznany", 100))); c.send("x"); c.join()
+        f.llm.reply(json(add("zupełnienieznany", 100))); c.send("x", askAi = true); c.join()
         assertEquals(listOf("Twoje produkty i bazę startową"), c.state.value.checkedSources)
     }
 
     @Test fun `szacunek AI odrzucony jest wymieniony wsrod sprawdzonych zrodel`() = runBlocking {
         val f = Fixture(); val c = f.controller(f.conversation())
         f.catalog.aiResults["zupełnienieznany"] = AiEstimateOutcome.Inconsistent("niespójne")
-        f.llm.reply(json(add("zupełnienieznany", 100))); c.send("x"); c.join()
+        f.llm.reply(json(add("zupełnienieznany", 100))); c.send("x", askAi = true); c.join()
         assertTrue("szacunek AI" in c.state.value.checkedSources)
     }
 
@@ -145,7 +145,7 @@ class BrandMergeTest {
         val f = Fixture(); val c = f.controller(f.conversation())
         c.refresh(); assertNull(c.state.value.summaryBar)
         f.catalog.aiResults["skyr x"] = AiEstimateOutcome.Estimated(Kit.product(0, "Skyr x", n = Nutrients100(63.0, 11.0, 0.2, 4.0), confirmed = false))
-        f.llm.reply(json(add("ryż", 100), add("skyr x", 100), add("zupełnienieznany", 50))); c.send("x"); c.join()
+        f.llm.reply(json(add("ryż", 100), add("skyr x", 100), add("zupełnienieznany", 50))); c.send("x", askAi = true); c.join()
         val bar = c.state.value.summaryBar!!
         assertEquals(3, bar.ingredients); assertEquals(1, bar.aiEstimates); assertEquals(1, bar.missing); assertTrue(bar.partial)
         val t = bar.text()
@@ -154,7 +154,7 @@ class BrandMergeTest {
 
     @Test fun `pasek - pelny szkic bez zastrzezen to tylko liczba skladnikow i kcal`() = runBlocking {
         val f = Fixture(); val c = f.controller(f.conversation())
-        f.llm.reply(json(add("ryż", 100), add("jajka", 100))); c.send("x"); c.join()
+        f.llm.reply(json(add("ryż", 100), add("jajka", 100))); c.send("x", askAi = true); c.join()
         val t = c.state.value.summaryBar!!.text()
         assertEquals("Szkic: 2 skł. • 500 kcal", t)
     }
