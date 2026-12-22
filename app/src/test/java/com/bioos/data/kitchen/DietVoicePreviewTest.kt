@@ -86,6 +86,32 @@ class DietVoicePreviewTest {
         assertEquals(0, f.store.writes)
     }
 
+    @Test fun cachedVariantsDoNotReplaceAnExplicitMilkPreference() = runBlocking {
+        val variants = Fixture().preview("szklanka mleka").localCandidates
+        val light = variants.single { "1,5%" in it.name }
+        val medium = variants.single { "2%" in it.name && "3,2%" !in it.name }
+        for (cached in listOf(emptyList(), listOf(medium), variants)) {
+            val f = Fixture()
+            cached.forEachIndexed { i, p -> f.store.rows[i + 1L] = p.copy(id = i + 1L) }
+            val snapshot = f.store.rows.toMap()
+            val plain = f.preview("szklanka mleka")
+            assertNull(plain.product)
+            assertEquals(variants, plain.localCandidates)
+            assertEquals(0, f.store.writes)
+
+            assertTrue(f.memory.remember("mleko", ProductRefs.of(light), light.name, explicit = true))
+            val preferences = f.store.all()
+            f.store.writes = 0
+            assertEquals(light, f.preview("szklanka mleka").product)
+            val specific = f.preview("200 ml mleka 3,2%")
+            val best = specific.product ?: specific.localCandidates.first()
+            assertTrue(best.name, "3,2%" in best.name)
+            assertEquals(0, f.store.writes)
+            assertEquals(snapshot, f.store.rows)
+            assertEquals(preferences, f.store.all())
+        }
+    }
+
     @Test fun rememberedChoiceIsReadOnlyAndTemporaryIdIsNotARoomId() = runBlocking {
         val f = Fixture()
         val banana = (index.decide("banan") as com.bioos.domain.ingredients.Decision.Sure).product
