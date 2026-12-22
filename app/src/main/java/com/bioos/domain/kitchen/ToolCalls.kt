@@ -21,7 +21,8 @@ data class Quantity(
 sealed class ToolCall {
     data class SearchProduct(val query: String) : ToolCall()
     /** [productId] ustawia UI po wyborze z listy kandydatów (wtedy nazwa służy tylko do opisu); model go nie podaje. */
-    data class AddIngredient(val product: String, val quantity: Quantity, val productId: Long? = null, val localOnly: Boolean = false) : ToolCall()
+    data class AddIngredient(val product: String, val quantity: Quantity, val productId: Long? = null,
+        val localOnly: Boolean = false, val requireKnownPiece: Boolean = false) : ToolCall()
     data class RemoveIngredient(val target: String) : ToolCall()
     data class ChangeAmount(val target: String, val quantity: Quantity) : ToolCall()
     /** Symulacja „co jeśli”; [apply] = true dopiero po poleceniu użytkownika („zrób tak”). */

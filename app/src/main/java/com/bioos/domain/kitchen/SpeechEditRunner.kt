@@ -30,19 +30,19 @@ object SpeechEditRunner {
 
     /** [portions] = liczba porcji szkicu (do „zwiększ porcje ×2”); null = szkic jej nie ma. */
     suspend fun run(edit: SpeechEdit, executor: KitchenToolExecutor, lines: List<DraftLine>, portions: Int? = null): Outcome = when (edit) {
-        is SpeechEdit.Remove -> Outcome.Done(executor.execute(ToolCall.RemoveIngredient(edit.target)))
+        is SpeechEdit.Remove -> Outcome.Done(executor.execute(ToolCall.RemoveIngredient(edit.target), localOnly = true))
         is SpeechEdit.Replace -> {
             if (lines.isEmpty()) Outcome.Empty("Szkic jest pusty — nie ma czego zamienić.")
             else {
                 val (newProduct, qty) = splitReplacement(edit.replacement, edit.hasQuantity)
-                Outcome.Done(executor.execute(ToolCall.ReplaceIngredient(edit.target, newProduct, qty, apply = true)))
+                Outcome.Done(executor.execute(ToolCall.ReplaceIngredient(edit.target, newProduct, qty, apply = true), localOnly = true))
             }
         }
         is SpeechEdit.ReplaceLast -> {
             val last = lines.lastOrNull()
             when {
                 last == null -> Outcome.Empty("Szkic jest pusty — nie ma czego poprawiać.")
-                !edit.hasQuantity && !last.needsAmount -> Outcome.Done(executor.execute(ToolCall.ReplaceIngredient(last.index.toString(), edit.phrase, Quantity(grams = last.grams), apply = true)))
+                !edit.hasQuantity && !last.needsAmount -> Outcome.Done(executor.execute(ToolCall.ReplaceIngredient(last.index.toString(), edit.phrase, Quantity(grams = last.grams), apply = true), localOnly = true))
                 else -> { executor.execute(ToolCall.RemoveIngredient(last.index.toString())); Outcome.Forward(edit.phrase) }
             }
         }
@@ -52,7 +52,7 @@ object SpeechEditRunner {
             when {
                 lines.isEmpty() -> Outcome.Empty("Szkic jest pusty — nie ma czego przeliczyć.")
                 target == null -> Outcome.Empty("Szkic nie ma liczby porcji — ustaw ją (np. w szkicu albo „przelicz na 4 porcje” po jej ustawieniu), wtedy przeliczę gramatury.")
-                else -> Outcome.Done(executor.execute(ToolCall.ScalePortions(target.coerceAtLeast(1))))
+                else -> Outcome.Done(executor.execute(ToolCall.ScalePortions(target.coerceAtLeast(1)), localOnly = true))
             }
         }
     }

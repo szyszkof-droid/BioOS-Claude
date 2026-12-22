@@ -70,7 +70,13 @@ object ProductSearch {
      * etykiety lub aliasu i ewentualnie marki. Sama marka, prefiks i odległość edycyjna nie wystarczą.
      */
     internal fun compatible(query: String, product: ProductData): Boolean {
-        if (CompositeGuard.isComposite(query, product) || !Qualifiers.satisfies(Qualifiers.parse(query), product)) return false
+        if (CompositeGuard.isComposite(query, product)) return false
+        return compatibleWithIndex(query, product)
+    }
+
+    // Indeks odrzuca złożone dania przed adopcją. Po adopcji źródło może wskazywać pamięć OFF.
+    internal fun compatibleWithIndex(query: String, product: ProductData): Boolean {
+        if (!Qualifiers.satisfies(Qualifiers.parse(query), product)) return false
         return listOfNotNull(product.name, product.polishLabel).none {
             CompositeGuard.descriptionOnly(query, it) || Qualifiers.conflictingVariant(query, it)
         }

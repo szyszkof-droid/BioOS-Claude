@@ -290,7 +290,7 @@ class KitchenBrain(
                 val plan2 = RuleFallback.parse(userText)
                 ModelReply(
                     "Nie udało się odczytać odpowiedzi AI, więc użyto prostych reguł: rozpoznawana jest tylko lista składników z ilościami.",
-                    plan2.calls.map { ParsedCall.Ok(it as ToolCall) }, plan2.ignored
+                    plan2.calls.map { ParsedCall.Ok(it.copy(requireKnownPiece = true)) }, plan2.ignored
                 )
             }
         }
@@ -308,7 +308,7 @@ class KitchenBrain(
             val lines = executedCalls.map { call ->
                 when (call) {
                     is ParsedCall.Invalid -> ActionLine("pominięte", "Invalid", "Pominięto polecenie „${call.name}”: ${call.reason}.")
-                    is ParsedCall.Ok -> runCatching { session.executor.execute(call.call) }.fold(
+                    is ParsedCall.Ok -> runCatching { session.executor.execute(call.call, localOnly = usedFallback) }.fold(
                         onSuccess = { ActionLine(call.call::class.simpleName.orEmpty(), it::class.simpleName.orEmpty(), it.message, call.call, it) },
                         onFailure = { BioLog.e("Błąd wykonania narzędzia", it); ActionLine(call.call::class.simpleName.orEmpty(), "Error", "Nie udało się wykonać polecenia (${it.message}).", call.call) }
                     )
@@ -409,7 +409,7 @@ class KitchenBrain(
         var target: JSONObject? = null
         suspend fun apply(call: ToolCall, spokenUnit: String?, expectedIndex: Int? = null, choice: String? = null) {
             val before = session.drafts.load().ingredients
-            val result = session.executor.execute(call)
+            val result = session.executor.execute(call, localOnly = true)
             val note = if (choice != null && result is ToolResult.Ok) " $choice." else ""
             actions += ActionLine(call::class.simpleName.orEmpty(), result::class.simpleName.orEmpty(), result.message + note, call, result)
             val after = session.drafts.load().ingredients
@@ -472,7 +472,7 @@ class KitchenBrain(
         val lines = BrandMerge.merge(plan.calls.map { ParsedCall.Ok(it as ToolCall) }, session.catalog).map { call ->
             when (call) {
                 is ParsedCall.Invalid -> ActionLine("pominięte", "Invalid", "Pominięto polecenie „${call.name}”: ${call.reason}.")
-                is ParsedCall.Ok -> runCatching { session.executor.execute(call.call) }.fold(
+                is ParsedCall.Ok -> runCatching { session.executor.execute(call.call, localOnly = true) }.fold(
                     onSuccess = { ActionLine(call.call::class.simpleName.orEmpty(), it::class.simpleName.orEmpty(), it.message, call.call, it) },
                     onFailure = { BioLog.e("Błąd wykonania narzędzia (tryb offline)", it); ActionLine(call.call::class.simpleName.orEmpty(), "Error", "Nie udało się wykonać polecenia (${it.message}).", call.call) }
                 )

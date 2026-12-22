@@ -167,7 +167,8 @@ sealed class ToolResult {
  * (przycisk w UI albo potwierdzenie głosowe tą samą ścieżką).
  */
 interface KitchenToolExecutor {
-    suspend fun execute(call: ToolCall): ToolResult
+    /** Zakres pojedynczej operacji. Tryb lokalny dotyczy także zmian ilości, zamian i wyszukiwania. */
+    suspend fun execute(call: ToolCall, localOnly: Boolean = false): ToolResult
     fun pending(): PendingAction?
     suspend fun confirm(pending: PendingAction): ToolResult
     fun cancelPending()

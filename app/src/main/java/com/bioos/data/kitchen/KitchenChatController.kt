@@ -364,7 +364,7 @@ class KitchenChatController(
         return com.bioos.domain.voice.BrainReply(VoiceSummary.of(r), added = added, ignored = r.ignored)
     }
 
-    private suspend fun applySpeechEdit(call: ToolCall): ToolResult { val res = session.executor.execute(call); refresh(); return res }
+    private suspend fun applySpeechEdit(call: ToolCall): ToolResult { val res = session.executor.execute(call, localOnly = true); refresh(); return res }
 
     private suspend fun speechEditReply(res: ToolResult, before: List<com.bioos.domain.voice.AddedRef>): com.bioos.domain.voice.BrainReply {
         val added = draftRefs().let { after -> val pool = before.toMutableList(); after.filter { a -> !pool.remove(a) } }
@@ -584,7 +584,7 @@ class KitchenChatController(
     // ---------- odpowiedzi na pytania asystenta ----------
 
     private suspend fun runCall(call: ToolCall) {
-        val result = session.executor.execute(call)
+        val result = session.executor.execute(call, localOnly = true)
         val line = ActionLine(call::class.simpleName.orEmpty(), result::class.simpleName.orEmpty(), result.message, call, result)
         val level = when (result) { is ToolResult.Rejected, is ToolResult.Excluded -> NoticeLevel.ERROR; else -> NoticeLevel.OK }
         val qs = ordered(questionsOf(listOf(line)))
@@ -1065,7 +1065,7 @@ class KitchenChatController(
     suspend fun requestSaveDish() = requestSave(ToolCall.SaveDish(_state.value.dishNameText.ifBlank { null }))
 
     private suspend fun requestSave(call: ToolCall) {
-        val r = session.executor.execute(call)
+        val r = session.executor.execute(call, localOnly = true)
         when (r) {
             is ToolResult.NeedsConfirmation -> _state.update { it.copy(confirm = ConfirmRequest(r.pending, r.pending.description)) }
             else -> notice(r.message, NoticeLevel.ERROR)
