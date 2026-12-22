@@ -87,7 +87,7 @@ class DietMealCommitTest {
         val old = store.get(currentId)
         val result = runCatching {
             db.commitDietMeal(catalog, listOf(row, row.copy(id = 2, product = transient)), null,
-                day, 42L, "", "lunch", logId)
+                day, 42L, "", "lunch", original.copy(id = logId))
         }
         assertTrue("changed barcode requires confirmation", result.isFailure)
         assertEquals(listOf(old), catalog.all())
@@ -160,7 +160,7 @@ class DietMealCommitTest {
         val current = snapshot.copy(calories = 180, proteinG = 22)
         dao.updateNutritionLog(current)
         val result = runCatching {
-            db.commitDietMeal(catalog, listOf(row), null, day, 42L, "", "lunch", snapshot.id)
+            db.commitDietMeal(catalog, listOf(row), null, day, 42L, "", "lunch", snapshot)
         }
         assertTrue("outdated edit", result.isFailure)
         assertEquals(listOf(current), dao.getNutritionForDay(day))
@@ -171,7 +171,7 @@ class DietMealCommitTest {
         val original = NutritionLogEntity(dayKey = day, timestampMs = 10L, mealDescription = "Test",
             calories = 100, proteinG = 2, fatG = 3, carbsG = 4)
         val id = dao.insertNutritionLog(original)
-        db.commitDietMeal(catalog, listOf(row), original, "2026-01-02", 42L, "", "lunch", id)
+        db.commitDietMeal(catalog, listOf(row), original, "2026-01-02", 42L, "", "lunch", original.copy(id = id))
         val entries = dao.getNutritionForDay(day).sortedBy { it.timestampMs }
         assertEquals(listOf(548, 100), entries.map { it.calories })
         assertEquals(listOf(10L, 11L), entries.map { it.timestampMs })

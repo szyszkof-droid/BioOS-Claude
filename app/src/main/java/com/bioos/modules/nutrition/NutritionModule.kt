@@ -207,14 +207,14 @@ class NutritionModule : BioModule {
         var aiSwapTitle by remember { mutableStateOf<String?>(null) }
         var aiSwapIngredients by remember { mutableStateOf("") }
         var aiSwapMealType by remember { mutableStateOf<String?>(null) }
-        var aiSwapReplacingLogId by remember { mutableStateOf<Long?>(null) }
+        var aiSwapReplacingLog by remember { mutableStateOf<NutritionLogEntity?>(null) }
         var aiSwapMenuIdx by remember { mutableStateOf<Int?>(null) }
         var aiSwapAutoMatchLocal by remember { mutableStateOf(false) }
-        fun openAiIngredientEditor(title: String, ingredients: String, mealTypeId: String?, replacingLogId: Long? = null, menuIdx: Int? = null, autoMatchLocal: Boolean = false) {
+        fun openAiIngredientEditor(title: String, ingredients: String, mealTypeId: String?, replacingLog: NutritionLogEntity? = null, menuIdx: Int? = null, autoMatchLocal: Boolean = false) {
             aiSwapTitle = title
             aiSwapIngredients = ingredients
             aiSwapMealType = mealTypeId
-            aiSwapReplacingLogId = replacingLogId
+            aiSwapReplacingLog = replacingLog
             aiSwapMenuIdx = menuIdx
             aiSwapAutoMatchLocal = autoMatchLocal
         }
@@ -227,7 +227,7 @@ class NutritionModule : BioModule {
                     mealTitle = dialogTitle,
                     initialIngredientsText = aiSwapIngredients,
                     initialMealTypeId = aiSwapMealType,
-                    replacingLogId = aiSwapReplacingLogId,
+                    replacingLog = aiSwapReplacingLog,
                     configRepo = configRepo,
                     config = config,
                     aiBridge = aiBridge,
@@ -457,7 +457,7 @@ class NutritionModule : BioModule {
                                 title = log.mealDescription.substringBefore("(").trim().ifBlank { "Składniki wpisu" },
                                 ingredients = log.mealDescription,
                                 mealTypeId = log.mealType,
-                                replacingLogId = log.id
+                                replacingLog = log
                             )
                         }
                     )
@@ -685,7 +685,7 @@ class NutritionModule : BioModule {
                                     title = entry.mealDescription,
                                     ingredients = entry.mealDescription,
                                     mealTypeId = entry.mealType,
-                                    replacingLogId = entry.id
+                                    replacingLog = entry
                                 )
                             }
                         )

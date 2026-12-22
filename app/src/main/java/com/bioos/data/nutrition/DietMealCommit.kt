@@ -28,10 +28,12 @@ internal suspend fun BioDatabase.commitDietMeal(
     now: Long,
     title: String,
     mealType: String?,
-    replacingLogId: Long?
+    original: NutritionLogEntity?
 ): SavedDietMeal = withTransaction {
     val dao = bioDao()
-    val original = replacingLogId?.let { checkNotNull(dao.getNutritionLog(it)) { "Wpis już nie istnieje." } }
+    if (original != null && dao.getNutritionLog(original.id) != original) {
+        error("Wpis zmienił się lub został usunięty. Otwórz go ponownie i sprawdź wartości.")
+    }
     val entries = mutableListOf<NutritionLogEntity>()
     val refs = mutableListOf<IngredientRef>()
     val stored = matched.map { row ->

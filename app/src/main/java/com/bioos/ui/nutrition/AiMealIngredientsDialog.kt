@@ -48,6 +48,7 @@ import com.bioos.core.ai.AiBridge
 import com.bioos.core.config.AiProvider
 import com.bioos.core.config.ConfigRepository
 import com.bioos.core.config.UserProfileConfig
+import com.bioos.data.db.NutritionLogEntity
 import com.bioos.data.nutrition.commitDietMeal
 import com.bioos.data.products.ProductPickerController
 import com.bioos.domain.dishes.MealType
@@ -81,7 +82,7 @@ fun AiMealIngredientsDialog(
     mealTitle: String,
     initialIngredientsText: String,
     initialMealTypeId: String?,
-    replacingLogId: Long? = null,
+    replacingLog: NutritionLogEntity? = null,
     configRepo: ConfigRepository,
     config: UserProfileConfig,
     aiBridge: AiBridge,
@@ -447,7 +448,7 @@ fun AiMealIngredientsDialog(
                         val buttonText = when {
                             saving -> "Zapisywanie…"
                             matchingLocal -> "Sprawdzam lokalną bazę…"
-                            replacingLogId != null -> "Zapisz zmiany w dzienniku"
+                            replacingLog != null -> "Zapisz zmiany w dzienniku"
                             textItems.isEmpty() -> "Dodaj z bazy do dziennika (${dbTotals.kcal} kcal)"
                             else -> "Przelicz i Zjedzone"
                         }
@@ -473,9 +474,9 @@ fun AiMealIngredientsDialog(
                                         }
                                         val saved = app.database.commitDietMeal(
                                             app.productCatalog, matched, estimate, todayKey, System.currentTimeMillis(),
-                                            mealTitle, selectedMealType, replacingLogId
+                                            mealTitle, selectedMealType, replacingLog
                                         )
-                                        val action = if (replacingLogId != null) "Zaktualizowano wpis" else "Dodano do dziennika"
+                                        val action = if (replacingLog != null) "Zaktualizowano wpis" else "Dodano do dziennika"
                                         val msg = "$action (${saved.calories} kcal, z bazy ${matched.size})."
                                         onSaved(msg, listOf(saved.description, textDesc).filter { it.isNotBlank() }.joinToString(", "))
                                     } catch (changed: com.bioos.data.nutrition.DietPreviewChanged) {
