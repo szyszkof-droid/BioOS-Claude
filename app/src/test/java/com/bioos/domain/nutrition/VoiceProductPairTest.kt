@@ -134,6 +134,29 @@ class VoiceIdentityEvidenceTest {
         }
     }
 
+    @Test fun unrequestedFlavourOrIngredientCannotBeTheOnlyAutomaticChoice() {
+        for ((request, label) in listOf("masło" to "Masło pistacjowe", "mleko" to "Mleko bananowe",
+            "masło" to "Masło z orzechów nerkowca", "mleko" to "Mleko z migdałów")) {
+            val p = wrong.copy(name = label, aliases = listOf(request), brand = null)
+            assertFalse(label, ProductSearch.identifies(request, p))
+            assertEquals(label, Pick.None, AutoPick.best(request, listOf(p)))
+            assertTrue(label, ProductSearch.identifies(label, p))
+        }
+    }
+
+    @Test fun sharedProductCannotOverrideAnUnrelatedIdentity() = runBlocking {
+        val unrelated = wrong.copy(name = "Kaczka", brand = null, aliases = emptyList())
+        val catalog = object : Kit.FakeCatalog(mutableListOf(unrelated)) {
+            override suspend fun previewShared(phrase: String) = SharedResolution.Sure(unrelated, verifiedByIndex = true)
+            override suspend fun resolveShared(phrase: String) = SharedResolution.Sure(unrelated, note = "twoje domyślne")
+        }
+        val row = DietaVoiceMatcher.matchAll(DietaVoiceMatcher.parseVoiceItems("100 g kaszy"), catalog).single()
+        assertNull(row.product)
+        val env = Kit.Env(catalog)
+        env.executor.execute(ToolCall.AddIngredient("kaszy", Quantity(grams = 100.0)), localOnly = true)
+        assertTrue(env.drafts.draft.ingredients.none { it.productId == unrelated.id })
+    }
+
     @Test fun explicitKindsAndAliasesRemainUsable() {
         for (s in listOf("masło orzechowe", "mleko kokosowe", "mleko skondensowane słodzone", "sok z jabłka")) {
             assertTrue(s, ProductSearch.identifies(s, wrong.copy(name = s, aliases = emptyList())))

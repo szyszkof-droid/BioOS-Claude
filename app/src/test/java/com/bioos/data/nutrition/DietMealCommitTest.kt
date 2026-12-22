@@ -153,6 +153,20 @@ class DietMealCommitTest {
         assertTrue(UsageReader.read(dao).isEmpty())
     }
 
+    @Test fun editingAnOutdatedLogDoesNotOverwriteNewerValues() = runBlocking {
+        val log = NutritionLogEntity(dayKey = day, timestampMs = 10L, mealDescription = "Test",
+            calories = 100, proteinG = 2, fatG = 3, carbsG = 4)
+        val snapshot = log.copy(id = dao.insertNutritionLog(log))
+        val current = snapshot.copy(calories = 180, proteinG = 22)
+        dao.updateNutritionLog(current)
+        val result = runCatching {
+            db.commitDietMeal(catalog, listOf(row), null, day, 42L, "", "lunch", snapshot.id)
+        }
+        assertTrue("outdated edit", result.isFailure)
+        assertEquals(listOf(current), dao.getNutritionForDay(day))
+        assertTrue(catalog.all().isEmpty())
+    }
+
     @Test fun replacementPreservesOriginalAndAddsOnlyOneExtraEntry() = runBlocking {
         val original = NutritionLogEntity(dayKey = day, timestampMs = 10L, mealDescription = "Test",
             calories = 100, proteinG = 2, fatG = 3, carbsG = 4)
