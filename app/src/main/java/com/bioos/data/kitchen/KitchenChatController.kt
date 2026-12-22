@@ -327,7 +327,7 @@ class KitchenChatController(
         tryAnswerOpenQuestion(text, spokenAtMs)?.let { return com.bioos.domain.voice.BrainReply(it) }
         val before = draftRefs()
         // poprawki, zamiany i usunięcia z mowy rozwiązuje KOD (nazwa → pozycja szkicu), nie model: „zamień X na Y”, „usuń X”, „nie, to było X”
-        var modelText = text
+        val modelText = text
         com.bioos.domain.kitchen.SpeechEdits.parse(text)?.let { edit ->
             val draftNow = session.drafts.load()
             val lines = DraftEvaluator.evaluate(draftNow, session.catalog.all().associateBy { it.id }, exclusions()).lines
@@ -338,7 +338,6 @@ class KitchenChatController(
                     return speechEditReply(o.result, before)
                 }
                 is com.bioos.domain.kitchen.SpeechEditRunner.Outcome.Empty -> return com.bioos.domain.voice.BrainReply(o.message)
-                is com.bioos.domain.kitchen.SpeechEditRunner.Outcome.Forward -> { refresh(); modelText = o.text }   // z nową ilością: stara pozycja znika, nowa idzie zwykłym dodawaniem
             }
         }
         if (com.bioos.BuildConfig.BUILD_TYPE == "gpt" && brain.isDictation(modelText)) {

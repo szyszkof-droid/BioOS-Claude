@@ -1,13 +1,9 @@
 package com.bioos.domain.kitchen
 
-/**
- * Wykonanie poprawki/usunięcia z mowy ([SpeechEdit]) na szkicu przez ten sam wykonawca narzędzi co czat (jedno miejsce dla aplikacji i pomiaru).
- * [Done] = wynik gotowy (komunikat z wykonawcy, także odmowa); [Forward] = stara pozycja usunięta, a [Forward.text] idzie do zwykłego dodawania (poprawka z nową ilością); [Empty] = pusty szkic.
- */
+/** Korekta z mowy przechodzi przez tego samego wykonawcę narzędzi co czat. */
 object SpeechEditRunner {
     sealed interface Outcome {
         data class Done(val result: ToolResult) : Outcome
-        data class Forward(val text: String) : Outcome
         data class Empty(val message: String) : Outcome
     }
 
@@ -40,13 +36,22 @@ object SpeechEditRunner {
         }
         is SpeechEdit.ReplaceLast -> {
             val last = lines.lastOrNull()
+            val parsed = IngredientDictation.parse(edit.phrase)
+            val specified = parsed.ingredients.singleOrNull()
+            val name = if (edit.hasQuantity) specified?.product else edit.phrase
+            val quantity = if (edit.hasQuantity) specified?.quantity else last?.let { Quantity(grams = it.grams) }
             when {
                 last == null -> Outcome.Empty("Szkic jest pusty — nie ma czego poprawiać.")
-                !edit.hasQuantity && !last.needsAmount -> Outcome.Done(executor.execute(ToolCall.ReplaceIngredient(last.index.toString(), edit.phrase, Quantity(grams = last.grams), apply = true), localOnly = true))
-                else -> { executor.execute(ToolCall.RemoveIngredient(last.index.toString())); Outcome.Forward(edit.phrase) }
+                name.isNullOrBlank() || quantity == null || !quantity.isGiven ||
+                    (edit.hasQuantity && (parsed.unrecognized.isNotEmpty() || parsed.leadingFix != null)) ||
+                    (!edit.hasQuantity && last.needsAmount) ->
+                    Outcome.Empty("Nie rozumiem poprawki. Podaj składnik i ilość. Szkic pozostał bez zmian.")
+                else -> Outcome.Done(executor.execute(ToolCall.ReplaceIngredient(
+                    last.index.toString(), IngredientDictation.lookupName(name), quantity,
+                    apply = true, requireResolved = true
+                ), localOnly = true))
             }
         }
-        // skalowanie porcji lokalnie (istniejące narzędzie skaluj_porcje); bez liczby porcji w szkicu — czytelny komunikat, nigdy składnik „zwiększ porcje”
         is SpeechEdit.ScalePortions -> {
             val target = edit.portions ?: portions?.let { p -> Math.round(p * (edit.factor ?: 1.0)).toInt() }
             when {

@@ -41,7 +41,7 @@ class SpeechEditsEvalTest {
         val runs = listOf(
             Run("E01", t["E01"]!!, { setup(it, 22L to 100.0, 9L to 250.0) }) { e, _, _ -> if (names(e).size == 2 && names(e).last().contains("2%") && e.drafts.draft.ingredients.last().grams == 250.0) null else "szkic: ${names(e)}" },
             Run("E02", t["E02"]!!, { setup(it, 21L to 150.0, 22L to 100.0) }) { e, _, _ -> if (names(e) == listOf("Onions, raw")) null else "szkic: ${names(e)}" },
-            Run("E03", t["E03"]!!, { setup(it, 22L to 100.0) }) { e, edit, o -> if (edit == SpeechEdit.ReplaceLast("trzy jajka", true) && o is SpeechEditRunner.Outcome.Forward && names(e).isEmpty()) null else "edit=$edit, wynik=$o, szkic=${names(e)}" },
+            Run("E03", t["E03"]!!, { setup(it, 22L to 100.0) }) { e, edit, o -> if (edit == SpeechEdit.ReplaceLast("trzy jajka", true) && o is SpeechEditRunner.Outcome.Done && e.drafts.draft.ingredients.singleOrNull()?.let { it.productId == 1L && it.grams == 165.0 } == true) null else "edit=$edit, wynik=$o, szkic=${names(e)}" },
             Run("E04", t["E04"]!!, { setup(it, 27L to 20.0, 22L to 100.0) }) { e, _, _ -> if (names(e) == listOf("Eggs, whole, raw")) null else "szkic: ${names(e)}" },
             Run("E05", t["E05"]!!, { setup(it, 21L to 150.0, 27L to 10.0) }) { e, _, _ -> if (names(e) == listOf("Butter, salted")) null else "szkic: ${names(e)}" },
             Run("E06", t["E06"]!!, { setup(it, 22L to 100.0, 23L to 200.0) }) { e, _, _ -> if (names(e).size == 2 && names(e).last().startsWith("Yogurt") && e.drafts.draft.ingredients.last().grams == 200.0) null else "szkic: ${names(e)}" },

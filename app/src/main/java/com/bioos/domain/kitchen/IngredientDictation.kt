@@ -129,6 +129,7 @@ object IngredientDictation {
     private val prefix = Regex("""(?i)^($AMOUNT)\s+(.+)$""")
     private val suffix = Regex("""(?i)^(.+?)\s+($AMOUNT)$""")
     private val onlyAmount = Regex("""(?i)^$AMOUNT$""")
+    private val incompleteCorrection = Regex("""(?i)^(?:poprawka|korekta|jednak|nie\s+(?:to\s+)?(?:było|bylo|chodziło o|chodzilo o|miało być|mialo byc))[\s:!?…]*$""")
     private val correction = Regex("""(?i)^(?:(?:a\s+)?nie\s+jednak|jednak|poprawka|korekta)[:,]?\s+($AMOUNT)$""")
     private val explicitUnit = Regex("""(?i)^(?:$NUMBER\s*)?($UNIT)$""")
     /**
@@ -213,6 +214,11 @@ object IngredientDictation {
         }
         for (fragment in fragments) {
             val part = fragment.replaceFirst(intro, "")
+            if (incompleteCorrection.matches(part)) {
+                unresolved += fragment
+                lastIndex = null
+                continue
+            }
             val fix = correction.matchEntire(part)
             if (fix != null) {
                 val qty = amount(fix.groupValues[1], correction = true)

@@ -772,6 +772,8 @@ class DefaultKitchenToolExecutor(
             return d.copy(options = (d.options + extra).filterKeys { it in unknown })
         }
 
+        fun unresolved() = ToolResult.Rejected("Nie udało się jednoznacznie ustalić zamiennika. Podaj produkt i ilość. Szkic pozostał bez zmian.")
+
         suspend fun parkReplaced(candidates: List<ProductData>): Double {
             val g = if (call.quantity.isGiven) {
                 (call.quantity.grams ?: call.quantity.measure?.let { MeasureResolver.gramsWithoutProduct(it, call.newProduct) })
@@ -792,6 +794,7 @@ class DefaultKitchenToolExecutor(
             val (gVal, problem) = if (call.quantity.isGiven) gramsOf(call.quantity, newP, newP.name, localOnly) else line.grams to null
             if (problem != null) return problem
             val g = gVal!!
+            if (call.requireResolved && (g <= 0.0 || drafts.load() != draft)) return unresolved()
             val updated = draft.copy(ingredients = draft.ingredients.mapIndexed { i, r -> if (i == idx) IngredientRef(newP.id, newP.name, g) else r })
             drafts.save(pruneOptions(updated))
             pending = null
@@ -826,6 +829,7 @@ class DefaultKitchenToolExecutor(
                     if (choice is Ladder.One) return commit(choice.product, choice.origin)
                     if (choice is Ladder.Choose) {
                         val cands = choice.candidates
+                        if (call.requireResolved) return unresolved()
                         parkReplaced(cands)
                         val question = if (cands.size == 1) "Czy chodzi o „${disp(cands.single())}”?"
                             else "Pasuje kilka produktów (${cands.size} opcji) — ${cands.joinToString { disp(it) }}. Który wybrać?"
@@ -844,17 +848,20 @@ class DefaultKitchenToolExecutor(
             }
             is Resolution.Ambiguous -> {
                 brandedFromCommunity(addLike, first.candidates)?.let { return commit(it, AddOrigin.COMMUNITY) }
+                if (call.requireResolved) return unresolved()
                 parkReplaced(first.candidates)
                 ToolResult.Ambiguous("Zamiana „${line.name}” → „${call.newProduct}”: pasuje kilka produktów (${first.candidates.size} opcji) — ${first.candidates.joinToString { disp(it) }}. Który wybrać? Pozycja czeka w szkicu jako „do wyboru”.", first.candidates)
             }
             Resolution.Unknown -> when (val l = ladder(call.newProduct, localOnly)) {
                 is Ladder.One -> commit(l.product, l.origin)
                 is Ladder.Choose -> {
+                    if (call.requireResolved) return unresolved()
                     val adopted = l.candidates.take(3).mapNotNull { p -> if (p.id != 0L) p else catalog.adopt(p) }
                     parkReplaced(adopted)
                     ToolResult.AmbiguousOnline("Zamiana „${line.name}” → „${call.newProduct}”: pasuje kilka różnych produktów (${l.candidates.size} opcji). Wybierz właściwy — pozycja czeka w szkicu jako „do wyboru”.", l.candidates, l.attribution)
                 }
                 is Ladder.Nothing -> {
+                    if (call.requireResolved || localOnly) return unresolved()
                     val g = parkReplaced(emptyList())
                     val gText = if (g > 0.0) " ${fmt(g)} g" else " (brak ilości)"
                     ToolResult.UnknownProduct("Zamieniono „${line.name}” na „${call.newProduct.trim()}”$gText — nie znaleziono (sprawdzono: ${l.checked.joinToString()}); pozycja czeka w szkicu jako NIEZNANY.${l.note}", call.newProduct, addedAsUnknown = true, checked = l.checked)

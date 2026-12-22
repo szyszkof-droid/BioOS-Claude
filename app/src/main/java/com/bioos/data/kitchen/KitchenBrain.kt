@@ -386,8 +386,6 @@ class KitchenBrain(
                     repo.append(id, ChatRole.ASSISTANT, o.message)
                     return TurnResult(o.message, emptyList(), emptyList(), session.executor.pending(), null, null, false)
                 }
-                is com.bioos.domain.kitchen.SpeechEditRunner.Outcome.Forward ->
-                    return applyDictation(id, history, IngredientDictation.parse(o.text, allowBareNames = true))
             }
         }
         // „…, daj przepis” doczepione do listy: składniki dodajemy, a prośba o przepis NIE staje się składnikiem — przepis daje tryb AI
