@@ -1,0 +1,7 @@
+#!/bin/bash
+set -e
+python3 make_integrate.py
+sed 's@out/ext:out/test@out/ext:out/test:out/next@;s@out/dom,out/ext@out/dom,out/ext,out/test,out/next@' compile >tmp/compiler
+bash tmp/compiler tmp/integrate/*.kt -d out/integrate >tmp/inte 2>&1
+sed 's@out/next:out/qa@out/next:out/integrate:out/qa@' junit >tmp/junitI
+bash tmp/junitI out/integrate >tmp/intres

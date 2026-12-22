@@ -1,0 +1,45 @@
+E zmniejsz porcje razy 2 before=4 [IngredientRef(productId=2, name=Ryż, grams=400.0)]
+ after=4 [IngredientRef(productId=2, name=Ryż, grams=400.0), IngredientRef(productId=null, name=zmniejsz porcje razy, grams=0.0)] cooked=800.0 message=TurnResult(assistantText=Z aplikacji:
+• Nie znaleziono (1): zmniejsz porcje razy. Szukano w: Twoje produkty i bazę startową. Dodane jako nieznane — akcje na karcie poniżej., actions=[ActionLine(tool=AddIngredient, status=Unkn
+E zmniejsz porcje x2 before=4 [IngredientRef(productId=2, name=Ryż, grams=400.0)]
+ after=4 [IngredientRef(productId=2, name=Ryż, grams=400.0), IngredientRef(productId=null, name=zmniejsz porcje x2, grams=0.0)] cooked=800.0 message=TurnResult(assistantText=Z aplikacji:
+• Nie znaleziono (1): zmniejsz porcje x2. Szukano w: Twoje produkty i bazę startową. Dodane jako nieznane — akcje na karcie poniżej., actions=[ActionLine(tool=AddIngredient, status=Unknow
+E zmniejsz porcje o połowę before=4 [IngredientRef(productId=2, name=Ryż, grams=400.0)]
+ after=4 [IngredientRef(productId=2, name=Ryż, grams=400.0), IngredientRef(productId=null, name=zmniejsz porcje o połowę, grams=0.0)] cooked=800.0 message=TurnResult(assistantText=Z aplikacji:
+• Nie znaleziono (1): zmniejsz porcje o połowę. Szukano w: Twoje produkty i bazę startową. Dodane jako nieznane — akcje na karcie poniżej., actions=[ActionLine(tool=AddIngredient, status=
+E podziel porcje przez dwa before=4 [IngredientRef(productId=2, name=Ryż, grams=400.0)]
+ after=4 [IngredientRef(productId=2, name=Ryż, grams=400.0), IngredientRef(productId=null, name=podziel porcje przez, grams=0.0)] cooked=800.0 message=TurnResult(assistantText=Z aplikacji:
+• Nie znaleziono (1): podziel porcje przez. Szukano w: Twoje produkty i bazę startową. Dodane jako nieznane — akcje na karcie poniżej., actions=[ActionLine(tool=AddIngredient, status=Unkn
+E zwiększ porcje o 2 before=4 [IngredientRef(productId=2, name=Ryż, grams=400.0)]
+ after=4 [IngredientRef(productId=2, name=Ryż, grams=400.0), IngredientRef(productId=null, name=zwiększ porcje o, grams=0.0)] cooked=800.0 message=TurnResult(assistantText=Z aplikacji:
+• Nie znaleziono (1): zwiększ porcje o. Szukano w: Twoje produkty i bazę startową. Dodane jako nieznane — akcje na karcie poniżej., actions=[ActionLine(tool=AddIngredient, status=UnknownP
+E podwój liczbę porcji before=4 [IngredientRef(productId=2, name=Ryż, grams=400.0)]
+ after=4 [IngredientRef(productId=2, name=Ryż, grams=400.0), IngredientRef(productId=null, name=podwój liczbę porcji, grams=0.0)] cooked=800.0 message=TurnResult(assistantText=Z aplikacji:
+• Nie znaleziono (1): podwój liczbę porcji. Szukano w: Twoje produkty i bazę startową. Dodane jako nieznane — akcje na karcie poniżej., actions=[ActionLine(tool=AddIngredient, status=Unkn
+E zwiększ porcje ×2 before=4 [IngredientRef(productId=2, name=Ryż, grams=400.0)]
+ after=4 [IngredientRef(productId=2, name=Ryż, grams=400.0), IngredientRef(productId=null, name=zwiększ porcje ×2, grams=0.0)] cooked=800.0 message=TurnResult(assistantText=Z aplikacji:
+• Nie znaleziono (1): zwiększ porcje ×2. Szukano w: Twoje produkty i bazę startową. Dodane jako nieznane — akcje na karcie poniżej., actions=[ActionLine(tool=AddIngredient, status=Unknown
+E zamień 400 g ryżu na 150 g jajek before=4 [IngredientRef(productId=2, name=Ryż, grams=400.0)]
+ after=4 [IngredientRef(productId=2, name=Ryż, grams=400.0)] cooked=800.0 message=TurnResult(assistantText=Nie ma w szkicu składnika „400 g ryżu”., actions=[ActionLine(tool=Replace, status=Rejected, message=Nie ma w szkicu składnika „400 g ryżu”., call=null, result=Rejected(message=Nie ma w szkicu składnik
+E zamień ryż na 150 g jajek before=4 [IngredientRef(productId=2, name=Ryż, grams=400.0)]
+ after=4 [IngredientRef(productId=1, name=Jajka, grams=150.0)] cooked=800.0 message=TurnResult(assistantText=Zamiana: Ryż 400 g → Jajka 150 g: −1230 kcal, białko −10 g, tłuszcz +11 g, węglowodany −318,5 g. Razem po zamianie: 210 kcal. Zamiana zastosowana w szkicu., actions=[ActionLine(tool=Replace, status=Si
+E 100 g ryżu, poprawka na 75 g before=null []
+ after=null [IngredientRef(productId=null, name=ryżu, grams=100.0), IngredientRef(productId=null, name=poprawka na, grams=75.0)] cooked=null message=TurnResult(assistantText=Z aplikacji:
+• Nie znaleziono (2): ryżu, poprawka na. Szukano w: Twoje produkty i bazę startową. Dodane jako nieznane — akcje na karcie poniżej., actions=[ActionLine(tool=AddIngredient, status=Unknown
+E 100 g ryżu, nie jednak sto pięćdziesiąt gramów before=null []
+ after=null [IngredientRef(productId=null, name=ryżu, grams=150.0)] cooked=null message=TurnResult(assistantText=Z aplikacji:
+• Nie znaleziono (1): ryżu. Szukano w: Twoje produkty i bazę startową. Dodane jako nieznane — akcje na karcie poniżej., actions=[ActionLine(tool=AddIngredient, status=UnknownProduct, mess
+E sto gramów ryżu i dwa jajka, daj przepis before=null []
+ after=null [IngredientRef(productId=null, name=ryżu, grams=100.0), IngredientRef(productId=1, name=Jajka, grams=110.0), IngredientRef(productId=null, name=daj przepis, grams=0.0)] cooked=null message=TurnResult(assistantText=Z aplikacji:
+• Dodano 1 składnik (1 z bazy).
+• Nie znaleziono (2): ryżu, daj przepis. Szukano w: Twoje produkty i bazę startową. Dodane jako nieznane — akcje na karcie poniżej., actions=[ActionLine(to
+E 200 g ryżu i gruszka before=null []
+ after=null [IngredientRef(productId=null, name=ryżu i gruszka, grams=200.0)] cooked=null message=TurnResult(assistantText=Z aplikacji:
+• Nie znaleziono (1): ryżu i gruszka. Szukano w: Twoje produkty i bazę startową. Dodane jako nieznane — akcje na karcie poniżej., actions=[ActionLine(tool=AddIngredient, status=UnknownPro
+E 200 g ryżu i jabłko before=null []
+ after=null [IngredientRef(productId=null, name=ryżu i jabłko, grams=200.0)] cooked=null message=TurnResult(assistantText=Z aplikacji:
+• Nie znaleziono (1): ryżu i jabłko. Szukano w: Twoje produkty i bazę startową. Dodane jako nieznane — akcje na karcie poniżej., actions=[ActionLine(tool=AddIngredient, status=UnknownProd
+E 2 jajka i 200 g ryżu, nie jednak 150 gramów before=null []
+ after=null [IngredientRef(productId=1, name=Jajka, grams=110.0), IngredientRef(productId=null, name=ryżu, grams=150.0)] cooked=null message=TurnResult(assistantText=Z aplikacji:
+• Dodano 1 składnik (1 z bazy).
+• Nie znaleziono (1): ryżu. Szukano w: Twoje produkty i bazę startową. Dodane jako nieznane — akcje na karcie poniżej., actions=[ActionLine(tool=AddIngredi

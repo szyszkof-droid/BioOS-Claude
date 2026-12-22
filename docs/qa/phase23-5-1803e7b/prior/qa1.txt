@@ -1,0 +1,76 @@
+T01 ADD_LOAD 65.0x8 stall=0
+T02 ADD_LOAD 62.5x8 stall=0
+T03 ADD_LOAD 62.5x8 stall=0
+T04 HOLD 60.0x12 stall=0
+T05 HOLD 60.0x12 stall=0
+T06 ADD_REPS 54.0x11 stall=2
+T07 HOLD 54.0x10 stall=1
+T08 DELOAD 60.0x12 stall=0
+T09 HOLD_FAILED 55.0x8 stall=0
+T10-step Result(changePct=0.0, weakestGroup=null, compared=3) Result(detected=false, compared=3, symptomatic=0, details=[])
+T10-decline Result(changePct=0.0, weakestGroup=null, compared=3) Result(detected=true, compared=3, symptomatic=3, details=[bench_bb, bench_db, incline_db])
+T10-below Result(changePct=0.0, weakestGroup=null, compared=3) Result(detected=true, compared=3, symptomatic=3, details=[bench_bb, bench_db, incline_db])
+T11 [ExerciseTrend(exerciseKey=bench_bb, group=CHEST, kind=PROGRESSING, sessionsCount=2, stalledSessions=1, latestBestE1rm=79.166664, previousBestE1rm=84.0, changePct=0.0, needsSwapOrDeload=false)]
+T12 [ExerciseTrend(exerciseKey=bench_bb, group=CHEST, kind=STAGNANT, sessionsCount=4, stalledSessions=3, latestBestE1rm=79.166664, previousBestE1rm=84.0, changePct=0.0, needsSwapOrDeload=true)]
+T13 [ExerciseTrend(exerciseKey=bench_bb, group=CHEST, kind=REGRESSING, sessionsCount=2, stalledSessions=1, latestBestE1rm=72.0, previousBestE1rm=84.0, changePct=-0.143, needsSwapOrDeload=false)]
+T14 Result(changePct=0.0, weakestGroup=null, compared=3) Result(detected=false, compared=3, symptomatic=0, details=[])
+T15 warmups-only-effect Result(detected=false, compared=3, symptomatic=0, details=[])
+T15b same-load-warmups Result(detected=false, compared=3, symptomatic=0, details=[])
+T15c Result(detected=false, compared=3, symptomatic=0, details=[]) withPrimer=Result(detected=true, compared=3, symptomatic=3, details=[bench_bb, bench_db, incline_db])
+T14b Result(changePct=0.0, weakestGroup=null, compared=3)
+T16 Evaluation(block=TrainingBlock(startDayKey=2026-11-30, accumulationWeeks=5, deloadStartDayKey=null), week=WeekInfo(phase=ACCUMULATION, weekInBlock=4, accumulationWeeks=5, reason=Tydzień 4 z 5 bloku (objętość rośnie od dolnej granicy), deload za 1 tydzień.), changed=false)
+T16 Evaluation(block=TrainingBlock(startDayKey=2026-11-30, accumulationWeeks=5, deloadStartDayKey=2026-12-21), week=WeekInfo(phase=DELOAD, weekInBlock=6, accumulationWeeks=5, reason=Automatyczny deload: RPE rośnie przy spadku siły w ostatnich tygodniach. Tydzień lżejszy (ok. 45% objętości).), changed=true)
+T18b input=8 built=7 invalidDay=0
+T17 ADD_LOAD 62.5x8 stall=0
+T18 HOME tiers=[HOME] groups=[QUADS, HAMSTRINGS, CHEST, BACK, SHOULDERS, BICEPS, CALVES, GLUTES, TRICEPS, ABS]
+T18 DUMBBELLS tiers=[DUMBBELLS, HOME] groups=[QUADS, HAMSTRINGS, CHEST, BACK, SHOULDERS, BICEPS, CALVES, GLUTES, TRICEPS, ABS]
+T18 GYM tiers=[GYM, DUMBBELLS, HOME] groups=[QUADS, HAMSTRINGS, CHEST, BACK, SHOULDERS, BICEPS, CALVES, GLUTES, TRICEPS, ABS]
+T19 without biceps IDEAL [1] changes=[] | Idealnie: waga +0,35 kg/tydz., talia +0,1 cm, mięśnie rosną — bez zmian.
+T20 with biceps CHANGES [1, 5] changes=[Volume] | Biceps odstaje od klatki — dokładam 3 serie bicepsa.
+T21 HRV DELOAD [0] changes=[Deload] | Organizm jest przemęczony (HRV w dół, mało snu) — proponuję tydzień deload zamiast dokładania.
+D01 ADAPTIVE TDEE=2372 kcal=2800 saved=CalorieTargetState(targetKcal=2800, changedOnDayKey=2026-12-21, goal=MASS, previousKcal=3050)
+D02 IDEAL [1] changes=[] | Rekompozycja: mięśnie rosną przy stabilnej lub spadającej talii (-0,6 cm) mimo niższego przyrostu wagi (-0,10 kg/tydz.) — nie dokładam kalorii.
+D03 IDEAL [1] changes=[] | Rekompozycja: mięśnie rosną przy stabilnej lub spadającej talii (-0,6 cm) mimo niższego przyrostu wagi (+0,00 kg/tydz.) — nie dokładam kalorii.
+D04 NO_CHANGE [] changes=[] | Bez zmian: brak wyraźnego sygnału (waga +0,40 kg/tydz., talia +0,8 cm) — kontynuuj plan.
+D05 CHANGES [4] changes=[KcalOffset] | Przybywa tłuszczu, nie mięśni — sprowadzam kalorie do poziomu utrzymania.
+D06 CHANGES [2] changes=[KcalOffset] | Za szybki przyrost z tłuszczem — zmniejszam naddatek o 150 kcal.
+D07 CHANGES [3] changes=[Volume] | Postęp stoi — dokładam 2 serie dla „Biceps”.
+D08 CHANGES [3] changes=[KcalOffset] | Postęp stoi od 2 tygodni — dokładam 75 kcal naddatku.
+D09 n=0 retained=21 checkIn=0.0
+D09 n=0 ADAPTIVE TDEE=2273 kcal=2548 saved=CalorieTargetState(targetKcal=2548, changedOnDayKey=2026-12-21, goal=MASS, previousKcal=2784)
+D09 n=0 NO_CHANGE [] changes=[] | Bez zmian: brak wyraźnego sygnału (waga +0,00 kg/tydz., talia +0,8 cm) — kontynuuj plan.
+D09 n=1 retained=20 checkIn=0.29
+D09 n=1 ADAPTIVE TDEE=2273 kcal=2548 saved=CalorieTargetState(targetKcal=2548, changedOnDayKey=2026-12-21, goal=MASS, previousKcal=2784)
+D09 n=1 CHANGES [4] changes=[KcalOffset] | Przybywa tłuszczu, nie mięśni — sprowadzam kalorie do poziomu utrzymania.
+D09 n=2 retained=19 checkIn=0.57
+D09 n=2 ADAPTIVE TDEE=2273 kcal=2548 saved=CalorieTargetState(targetKcal=2548, changedOnDayKey=2026-12-21, goal=MASS, previousKcal=2784)
+D09 n=2 CHANGES [4] changes=[KcalOffset] | Przybywa tłuszczu, nie mięśni — sprowadzam kalorie do poziomu utrzymania.
+D09 n=3 retained=19 checkIn=0.86
+D09 n=3 ADAPTIVE TDEE=1877 kcal=2534 saved=CalorieTargetState(targetKcal=2534, changedOnDayKey=2026-12-21, goal=MASS, previousKcal=2784)
+D09 n=3 CHANGES [4] changes=[KcalOffset] | Przybywa tłuszczu, nie mięśni — sprowadzam kalorie do poziomu utrzymania.
+D10 n=9 delta=null
+D10 n=10 delta=1.0
+D10 n=14 delta=1.0
+D10 n=21 delta=1.0
+D10 n=22 delta=0.6
+D10 n=25 delta=0.6
+D10 n=28 delta=0.5
+D10 n=35 delta=null
+D11 stale=1.0
+D12 MASS target=160 adherence=Adherence(done=7, total=7)
+D13 MASS ADAPTIVE TDEE=2372 kcal=2800 saved=CalorieTargetState(targetKcal=2800, changedOnDayKey=2026-12-21, goal=MASS, previousKcal=3050)
+D12 CUT target=176 adherence=Adherence(done=0, total=7)
+D13 CUT ADAPTIVE TDEE=2372 kcal=2550 saved=CalorieTargetState(targetKcal=2550, changedOnDayKey=2026-12-21, goal=CUT, previousKcal=2800)
+D12 MAINTAIN target=144 adherence=Adherence(done=7, total=7)
+D13 MAINTAIN ADAPTIVE TDEE=2372 kcal=2372 saved=CalorieTargetState(targetKcal=2372, changedOnDayKey=2026-12-21, goal=MAINTAIN, previousKcal=2550)
+D14 80.0 steps=0 bmr=1840 floor=1840 targets=Today(kcal=2784, proteinG=160, fatG=80, carbsG=356) sum=2784
+D14 80.0 steps=100000 bmr=1840 floor=1840 targets=Today(kcal=4500, proteinG=160, fatG=80, carbsG=785) sum=4500
+D14 50.0 steps=0 bmr=952 floor=1400 targets=Today(kcal=1400, proteinG=110, fatG=40, carbsG=200) sum=1600
+D14 50.0 steps=100000 bmr=952 floor=1400 targets=Today(kcal=4500, proteinG=110, fatG=40, carbsG=925) sum=4500
+D14 145.0 steps=0 bmr=2490 floor=2490 targets=Today(kcal=2962, proteinG=319, fatG=116, carbsG=200) sum=3120
+D14 145.0 steps=100000 bmr=2490 floor=2490 targets=Today(kcal=4500, proteinG=319, fatG=116, carbsG=545) sum=4500
+D15 min ADAPTIVE TDEE=1029 kcal=1400 saved=CalorieTargetState(targetKcal=1400, changedOnDayKey=2026-12-21, goal=CUT, previousKcal=885)
+D16 max ADAPTIVE TDEE=5266 kcal=4182 saved=CalorieTargetState(targetKcal=4182, changedOnDayKey=2026-12-21, goal=MASS, previousKcal=3932)
+D17 lock-floor ADAPTIVE TDEE=2300 kcal=1900 saved=null
+D18 FORMULA TDEE=2484 kcal=null saved=null
+D19 Today(kcal=2800, proteinG=160, fatG=80, carbsG=360)

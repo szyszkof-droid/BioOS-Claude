@@ -1,0 +1,41 @@
+E zmniejsz porcje razy 2 before=4 [IngredientRef(productId=2, name=Ryż, grams=400.0)]
+ after=8 [IngredientRef(productId=2, name=Ryż, grams=800.0)] cooked=1600.0 message=TurnResult(assistantText=Porcje: 4 → 8; gramatury przeliczone proporcjonalnie (to propozycja — oryginał zmieni dopiero zapis)., actions=[ActionLine(tool=ScalePortions, status=Ok, message=Porcje: 4 → 8; gramatury przeliczone p
+E zmniejsz porcje x2 before=4 [IngredientRef(productId=2, name=Ryż, grams=400.0)]
+ after=8 [IngredientRef(productId=2, name=Ryż, grams=800.0)] cooked=1600.0 message=TurnResult(assistantText=Porcje: 4 → 8; gramatury przeliczone proporcjonalnie (to propozycja — oryginał zmieni dopiero zapis)., actions=[ActionLine(tool=ScalePortions, status=Ok, message=Porcje: 4 → 8; gramatury przeliczone p
+E zmniejsz porcje o połowę before=4 [IngredientRef(productId=2, name=Ryż, grams=400.0)]
+ after=2 [IngredientRef(productId=2, name=Ryż, grams=200.0)] cooked=400.0 message=TurnResult(assistantText=Porcje: 4 → 2; gramatury przeliczone proporcjonalnie (to propozycja — oryginał zmieni dopiero zapis)., actions=[ActionLine(tool=ScalePortions, status=Ok, message=Porcje: 4 → 2; gramatury przeliczone p
+E podziel porcje przez dwa before=4 [IngredientRef(productId=2, name=Ryż, grams=400.0)]
+ after=2 [IngredientRef(productId=2, name=Ryż, grams=200.0)] cooked=400.0 message=TurnResult(assistantText=Porcje: 4 → 2; gramatury przeliczone proporcjonalnie (to propozycja — oryginał zmieni dopiero zapis)., actions=[ActionLine(tool=ScalePortions, status=Ok, message=Porcje: 4 → 2; gramatury przeliczone p
+E zwiększ porcje o 2 before=4 [IngredientRef(productId=2, name=Ryż, grams=400.0)]
+ after=4 [IngredientRef(productId=2, name=Ryż, grams=400.0), IngredientRef(productId=null, name=zwiększ porcje o, grams=0.0)] cooked=800.0 message=TurnResult(assistantText=Z aplikacji:
+• Nie znaleziono (1): zwiększ porcje o. Szukano w: Twoje produkty i bazę startową. Dodane jako nieznane — akcje na karcie poniżej., actions=[ActionLine(tool=AddIngredient, status=UnknownP
+E podwój liczbę porcji before=4 [IngredientRef(productId=2, name=Ryż, grams=400.0)]
+ after=4 [IngredientRef(productId=2, name=Ryż, grams=400.0), IngredientRef(productId=null, name=podwój liczbę porcji, grams=0.0)] cooked=800.0 message=TurnResult(assistantText=Z aplikacji:
+• Nie znaleziono (1): podwój liczbę porcji. Szukano w: Twoje produkty i bazę startową. Dodane jako nieznane — akcje na karcie poniżej., actions=[ActionLine(tool=AddIngredient, status=Unkn
+E zwiększ porcje ×2 before=4 [IngredientRef(productId=2, name=Ryż, grams=400.0)]
+ after=8 [IngredientRef(productId=2, name=Ryż, grams=800.0)] cooked=1600.0 message=TurnResult(assistantText=Porcje: 4 → 8; gramatury przeliczone proporcjonalnie (to propozycja — oryginał zmieni dopiero zapis)., actions=[ActionLine(tool=ScalePortions, status=Ok, message=Porcje: 4 → 8; gramatury przeliczone p
+E zamień 400 g ryżu na 150 g jajek before=4 [IngredientRef(productId=2, name=Ryż, grams=400.0)]
+ after=4 [IngredientRef(productId=2, name=Ryż, grams=400.0)] cooked=800.0 message=TurnResult(assistantText=Nie ma w szkicu składnika „400 g ryżu”., actions=[ActionLine(tool=Replace, status=Rejected, message=Nie ma w szkicu składnika „400 g ryżu”., call=null, result=Rejected(message=Nie ma w szkicu składnik
+E zamień ryż na 150 g jajek before=4 [IngredientRef(productId=2, name=Ryż, grams=400.0)]
+ after=4 [IngredientRef(productId=1, name=Jajka, grams=150.0)] cooked=800.0 message=TurnResult(assistantText=Zamiana: Ryż 400 g → Jajka 150 g: −1230 kcal, białko −10 g, tłuszcz +11 g, węglowodany −318,5 g. Razem po zamianie: 210 kcal. Zamiana zastosowana w szkicu., actions=[ActionLine(tool=Replace, status=Si
+E 100 g ryżu, poprawka na 75 g before=null []
+ after=null [IngredientRef(productId=null, name=ryżu, grams=100.0), IngredientRef(productId=null, name=poprawka na, grams=75.0)] cooked=null message=TurnResult(assistantText=Z aplikacji:
+• Nie znaleziono (2): ryżu, poprawka na. Szukano w: Twoje produkty i bazę startową. Dodane jako nieznane — akcje na karcie poniżej., actions=[ActionLine(tool=AddIngredient, status=Unknown
+E 100 g ryżu, nie jednak sto pięćdziesiąt gramów before=null []
+ after=null [IngredientRef(productId=null, name=ryżu, grams=150.0)] cooked=null message=TurnResult(assistantText=Z aplikacji:
+• Nie znaleziono (1): ryżu. Szukano w: Twoje produkty i bazę startową. Dodane jako nieznane — akcje na karcie poniżej., actions=[ActionLine(tool=AddIngredient, status=UnknownProduct, mess
+E sto gramów ryżu i dwa jajka, daj przepis before=null []
+ after=null [IngredientRef(productId=null, name=ryżu, grams=100.0), IngredientRef(productId=1, name=Jajka, grams=110.0)] cooked=null message=TurnResult(assistantText=Z aplikacji:
+• Dodano 1 składnik (1 z bazy).
+• Nie znaleziono (1): ryżu. Szukano w: Twoje produkty i bazę startową. Dodane jako nieznane — akcje na karcie poniżej.
+Przepis proponuje AI: włącz „Zapytaj
+E 200 g ryżu i gruszka before=null []
+ after=null [IngredientRef(productId=null, name=ryżu i gruszka, grams=200.0)] cooked=null message=TurnResult(assistantText=Z aplikacji:
+• Nie znaleziono (1): ryżu i gruszka. Szukano w: Twoje produkty i bazę startową. Dodane jako nieznane — akcje na karcie poniżej., actions=[ActionLine(tool=AddIngredient, status=UnknownPro
+E 200 g ryżu i jabłko before=null []
+ after=null [IngredientRef(productId=null, name=ryżu, grams=200.0), IngredientRef(productId=null, name=jabłko, grams=0.0)] cooked=null message=TurnResult(assistantText=Z aplikacji:
+• Nie znaleziono (2): ryżu, jabłko. Szukano w: Twoje produkty i bazę startową. Dodane jako nieznane — akcje na karcie poniżej., actions=[ActionLine(tool=AddIngredient, status=UnknownProdu
+E 2 jajka i 200 g ryżu, nie jednak 150 gramów before=null []
+ after=null [IngredientRef(productId=1, name=Jajka, grams=110.0), IngredientRef(productId=null, name=ryżu, grams=150.0)] cooked=null message=TurnResult(assistantText=Z aplikacji:
+• Dodano 1 składnik (1 z bazy).
+• Nie znaleziono (1): ryżu. Szukano w: Twoje produkty i bazę startową. Dodane jako nieznane — akcje na karcie poniżej., actions=[ActionLine(tool=AddIngredi

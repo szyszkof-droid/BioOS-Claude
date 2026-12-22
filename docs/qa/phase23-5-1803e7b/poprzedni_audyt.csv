@@ -1,0 +1,23 @@
+﻿ID i problem;Próby;Wniosek
+B01 · Udane zwiększenie ciężaru nalicza stagnację;T10;Skok ciężaru zeruje stagnację. Wynik przy dodatkowej serii sprawdza NT04.
+B02 · Seria wstępna może wywołać fałszywe przemęczenie;T12;Rozgrzewka na docelowym ciężarze nie uruchamia alarmu. Test z faktyczną porażką w NT07 nadal wykrywa problem.
+B03 · Stary raport masy zmienia cel po przejściu na redukcję;C13;Przejście na CUT unieważnia stary raport. Odmienny przypadek zmiany naddatku bez zmiany celu w NC03.
+B04 · Ograniczenie jednej korekty co 7 dni nie działa w trybie FORMULA;C14;Ochrona w trybie wzoru działa do chwili zastąpienia raportu po zmianie celu. NC02 i NC12.
+B05 · Kalorie i makroskładniki są jednocześnie nieosiągalne;C23;Oba zestawy trzymają budżet w granicach zaokrąglenia. Przy krokach pozostaje NC06.
+B06 · Zablokowany cel omija aktualną dolną granicę;C24;Blokada respektuje obecne minimum, NC08 także górną granicę.
+B07 · Kuchnia łączy produkty przy nierównym szyku;K03 K09;Produkty są rozdzielone. W K03 wciąż występuje zły wariant mleka. W NK05 niektóre pary nadal się sklejają.
+B08 · Puszka i ząbek tracą typ miary;K05 D16;Ząbek poprawiony. Puszka ma już właściwą kategorię, ale nadal złą masę.
+B09 · Każdy składnik bez ilości może stać się przyprawą;K16;Pierś i dorsz blokują zapis. NK17 i NK22 pokazują problem z dopasowaniem początku nazwy przyprawy.
+B10 · Polecenie tworzy fikcyjny składnik;K13 K18;Zniknęły fałszywe składniki w oryginalnych frazach. Kierunek skalowania i warianty poleceń w NK09–10 wymagają poprawek.
+B11 · Skrót „szkl.” znika z ilości i kontroli kompletności;I08;Skrót i pełna forma dają tę samą ilość.
+B12 · Błędna jednostka temperatury lub czasu przechodzi kontrolę;I14;Ostrzeżenie działa dla obu starych zamian. NI51 traci je w szkicu, a NI52 pomija zmianę kg → g.
+B13 · Dodatkowy czas w tłumaczeniu nie wywołuje ostrzeżenia;I15;Dodatkowe 7 min wykryte, powtórzenie 60 min przechodzi w NI06.
+B14 · Prawidłowe przeliczenie łyżek generuje fałszywy alarm;I17;Poprawne 2 tbsp → 30 ml. Przedział w NI11 traci dolną granicę.
+B15 · Dwa plastry liczone jak dwa opakowania;I18;Dwa plastry i dwie kromki poprawne. Inny produkt i odmiana jednostki zawodzą w ND09 i NI59.
+B16 · Ręczny wybór produktu omija zabezpieczenie masy sztuki;I19;Zaniżona waga wykryta, górna granica pozostaje do rozważenia w ND13.
+B17 · Potwierdzenie głosowe nie zgadza się z odliczaniem;G06;Tekst potwierdzenia to 30 sekund.
+B18 · Timer uruchamia inną długość niż podana;G09 G10 G11;Oba czasy złożone i liczebniki działają. Ponad dobę zatrzymuje kontroler. Nowe ułamki, poprawki i negacja w NG02–30.
+B19 · Polski przecinek dziesiętny dzieli produkt;D08 D09;Przecinek w ilości i procencie nie rozdziela już produktu w Diecie. Osobny problem Kuchni w NK20.
+B20 · Ilość trafia do sąsiedniego produktu;D10;Bez kropki prawidłowo. ND01 i ND03 wykrywają niepełną poprawkę.
+B21 · Korekta „nie, jednak” nie trafia do poprzedniego produktu;D11;Korekta cyframi działa. W pełni słowny wariant w ND06 nadal się rozpada.
+B22 · Nagłówek ze spisu treści wypiera cały przepis;I06;Duplikat nagłówka obsłużony. Odmiana z półpauzą i reklama w NI24–29 wciąż gubią treść.

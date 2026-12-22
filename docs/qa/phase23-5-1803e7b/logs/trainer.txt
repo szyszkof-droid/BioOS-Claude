@@ -1,0 +1,122 @@
+JUnit version 4.13.2
+.NC01 first=2026-03-22 regenerate=false history=[(MASS, 1)] monday=2026-03-23 second=null offset=null
+.NC12 first=2026-03-22 MASS +150 -> MAINTAIN deferred=[Deferred(text=Waga rośnie od 2 tygodni (+0,60 i +0,40 kg/tydz.), talia +1,2 cm — to nie jest utrzymanie. Zmniejszam kalorie o 150 (+0 → -150 kcal względem TDEE)., reason=kalorie zmieniano < 7 dni temu (maks. raz na 7 dni))] monday=2026-03-23 second=Applied(note=Naddatek/deficyt ustawiony na -150 kcal względem TDEE; cel dnia (bez kroków): ok. 2253 kcal.) offset=-150
+E.NC04 reject=Failed(message=Cel żywieniowy zmienił się (Masa → Utrzymanie), więc ten raport jest nieaktualny. Nic nie zmieniono — wygeneruj nowy raport dla obecnego celu.) goal=MAINTAIN rules=[2] offset=null
+.NC03 expectedDelta=-150 before=2453 after=2553 offset=150 result=Applied(note=Naddatek/deficyt ustawiony na +150 kcal względem TDEE; cel dnia (bez kroków): ok. 2553 kcal.)
+E.NC02 first=2026-03-22 regenerate=true history=[(CUT, 0)] monday=2026-03-23 second=Applied(note=Naddatek/deficyt ustawiony na +150 kcal względem TDEE; cel dnia (bez kroków): ok. 2553 kcal.) offset=150
+E.NT07 repeated failures after primer=Result(detected=true, compared=3, symptomatic=3, details=[bench_bb, row_bb, squat_bb])
+.NC10 sparse weights n=18 retained=17 recent=[WeightEntry(dayKey=2026-12-21, weightKg=82.0), WeightEntry(dayKey=2026-12-16, weightKg=80.0), WeightEntry(dayKey=2026-12-15, weightKg=80.0), WeightEntry(dayKey=2026-12-14, weightKg=80.0)] rate=1.0 mode=ADAPTIVE tdee=1819
+.NC09 10 days vs 9 days + 999 kcal at 8000 steps -> [(ADAPTIVE, 2200), (FORMULA, 3023)]
+.NT04 top 6 + backoff 9 -> global=Result(changePct=-0.071, weakestGroup=CHEST, compared=3) local=ExerciseTrend(exerciseKey=bench_bb, group=CHEST, kind=REGRESSING, sessionsCount=3, stalledSessions=0, latestBestE1rm=104.0, previousBestE1rm=112.0, changePct=-0.071, needsSwapOrDeload=false) stall=0
+E.NT05 mixed top -> trend=ExerciseTrend(exerciseKey=bench_bb, group=CHEST, kind=PROGRESSING, sessionsCount=2, stalledSessions=1, latestBestE1rm=104.5, previousBestE1rm=112.0, changePct=0.0, needsSwapOrDeload=false) decision=HOLD_FAILED stall=1
+E.NC08 upper bound mode=ADAPTIVE target=4500 state=CalorieTargetState(targetKcal=4500, changedOnDayKey=2026-12-15, goal=MASS, previousKcal=4720)
+.NT06 fatigue with early step=Result(detected=false, compared=3, symptomatic=0, details=[]) without=Result(detected=true, compared=3, symptomatic=3, details=[bench_bb, row_bb, squat_bb])
+.NT02 curl_db primer 7 RIR 4 vs 3 -> [ADD_LOAD, HOLD_FAILED]
+.NC07 formula CUT 8000 steps n=352 deficits>2kcal=31 worst=260
+E.NT01 curl_db smallSteps RIR 4/4 vs 4/3 -> [14.5, 13.25]
+.NC05 zero steps -> Today(kcal=1703, proteinG=242, fatG=81, carbsG=2) sum=1705
+.NT09 pullup bodyweight trend=ExerciseTrend(exerciseKey=pullup, group=BACK, kind=PROGRESSING, sessionsCount=2, stalledSessions=0, latestBestE1rm=10.0, previousBestE1rm=9.0, changePct=0.111, needsSwapOrDeload=false) decision=ADD_REPS reps=11
+.NT08 light 95% vs 95.625% -> [(80.0, 12), (76.5, 10)]
+.NC06 5000 steps -> Today(kcal=1903, proteinG=242, fatG=81, carbsG=36) sum=1841 macrosAtActualSteps=MacroTargets(proteinG=242, fatG=88, carbsG=36)
+E.NT10 extraSet=false trend=Result(changePct=0.0, weakestGroup=null, compared=3) rules=[6] changes=[]
+NT10 extraSet=true trend=Result(changePct=-0.071, weakestGroup=CHEST, compared=3) rules=[9] changes=[Volume(rule=9, group=CHEST, extraSets=2, moveFirst=false, text=Waga i talia spadają (-0,40 kg/tydz., talia -0,6 cm), ale siła spadła o 7% w 4 tyg. — chronię mięśnie: nie pogłębiam deficytu i dokładam 2 serie dla grupy „Klatka piersiowa”., lagging=false)]
+E.NC11 week=0 mode=ADAPTIVE floor=2158 Today(kcal=2263, proteinG=374, fatG=85, carbsG=1) sum=2265
+NC11 week=1 mode=ADAPTIVE floor=2158 Today(kcal=2158, proteinG=374, fatG=85, carbsG=0) sum=2261
+NC11 week=2 mode=ADAPTIVE floor=2158 Today(kcal=2158, proteinG=374, fatG=85, carbsG=0) sum=2261
+.NT03 top 6 + primer RIR 4 -> global=Result(changePct=0.0, weakestGroup=null, compared=3) local=ExerciseTrend(exerciseKey=bench_bb, group=CHEST, kind=PROGRESSING, sessionsCount=3, stalledSessions=0, latestBestE1rm=99.00001, previousBestE1rm=112.0, changePct=0.0, needsSwapOrDeload=false) stall=0
+
+Time: 1.994
+There were 8 failures:
+1) NC12_singleGoalSwitchAcrossWeek(com.bioos.data.checkin.TrainerCheckTest)
+java.lang.AssertionError: Kolejna akceptacja przed upływem 7 dni po jednej zmianie celu
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.bioos.data.checkin.TrainerCheckTest$NC12_singleGoalSwitchAcrossWeek$1.invokeSuspend(TrainerCheckTest.kt:260)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTaskKt.resume(DispatchedTask.kt:221)
+	at kotlinx.coroutines.DispatchedTaskKt.dispatch(DispatchedTask.kt:154)
+	at kotlinx.coroutines.CancellableContinuationImpl.dispatchResume(CancellableContinuationImpl.kt:470)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl$kotlinx_coroutines_core(CancellableContinuationImpl.kt:504)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl$kotlinx_coroutines_core$default(CancellableContinuationImpl.kt:493)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeUndispatched(CancellableContinuationImpl.kt:596)
+	at kotlinx.coroutines.EventLoopImplBase$DelayedResumeTask.run(EventLoop.common.kt:497)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:95)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:69)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:47)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source)
+	at com.bioos.data.checkin.TrainerCheckTest.NC12_singleGoalSwitchAcrossWeek(TrainerCheckTest.kt:243)
+2) NC03_changedOffsetSinceReport(com.bioos.data.checkin.TrainerCheckTest)
+java.lang.AssertionError: Raport obiecuje obniżkę, ale podnosi cel
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.bioos.data.checkin.TrainerCheckTest$NC03_changedOffsetSinceReport$1.invokeSuspend(TrainerCheckTest.kt:226)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTaskKt.resume(DispatchedTask.kt:221)
+	at kotlinx.coroutines.DispatchedTaskKt.dispatch(DispatchedTask.kt:154)
+	at kotlinx.coroutines.CancellableContinuationImpl.dispatchResume(CancellableContinuationImpl.kt:470)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl$kotlinx_coroutines_core(CancellableContinuationImpl.kt:504)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl$kotlinx_coroutines_core$default(CancellableContinuationImpl.kt:493)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeUndispatched(CancellableContinuationImpl.kt:596)
+	at kotlinx.coroutines.EventLoopImplBase$DelayedResumeTask.run(EventLoop.common.kt:497)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:95)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:69)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:47)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source)
+	at com.bioos.data.checkin.TrainerCheckTest.NC03_changedOffsetSinceReport(TrainerCheckTest.kt:214)
+3) NC02_switchWithIntermediateReport(com.bioos.data.checkin.TrainerCheckTest)
+java.lang.AssertionError: Kolejna akceptacja przed upływem 7 dni
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.bioos.data.checkin.TrainerCheckTest.sundayToMonday(TrainerCheckTest.kt:203)
+	at com.bioos.data.checkin.TrainerCheckTest.access$sundayToMonday(TrainerCheckTest.kt:56)
+	at com.bioos.data.checkin.TrainerCheckTest$sundayToMonday$1.invokeSuspend(TrainerCheckTest.kt)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTaskKt.resume(DispatchedTask.kt:221)
+	at kotlinx.coroutines.DispatchedTaskKt.dispatch(DispatchedTask.kt:154)
+	at kotlinx.coroutines.CancellableContinuationImpl.dispatchResume(CancellableContinuationImpl.kt:470)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl$kotlinx_coroutines_core(CancellableContinuationImpl.kt:504)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl$kotlinx_coroutines_core$default(CancellableContinuationImpl.kt:493)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeUndispatched(CancellableContinuationImpl.kt:596)
+	at kotlinx.coroutines.EventLoopImplBase$DelayedResumeTask.run(EventLoop.common.kt:497)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:95)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:69)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:47)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source)
+	at com.bioos.data.checkin.TrainerCheckTest.NC02_switchWithIntermediateReport(TrainerCheckTest.kt:210)
+4) NT04_backoffAfterSuccessfulStep(qa.ExtendedTrainerTest)
+java.lang.AssertionError: Udany krok nie powinien dawać regresji
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at qa.ExtendedTrainerTest.NT04_backoffAfterSuccessfulStep(ExtendedTrainerTest.kt:67)
+5) NT05_failedSecondTopSet(qa.ExtendedTrainerTest)
+java.lang.AssertionError: Nieudany krok bez rekordu e1RM nie jest postępem
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at qa.ExtendedTrainerTest.NT05_failedSecondTopSet(ExtendedTrainerTest.kt:77)
+6) NC07_macroGrid(qa.ExtendedTrainerTest)
+java.lang.AssertionError: Zaniżona suma makro expected:<0> but was:<31>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at qa.ExtendedTrainerTest.NC07_macroGrid(ExtendedTrainerTest.kt:175)
+7) NC06_formulaAfterWalking(qa.ExtendedTrainerTest)
+java.lang.AssertionError: Niespójność makro po doliczeniu kroków
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at qa.ExtendedTrainerTest.NC06_formulaAfterWalking(ExtendedTrainerTest.kt:157)
+8) NT10_backoffReachesCutRuleNine(qa.ExtendedTrainerTest)
+java.lang.AssertionError: Udany krok z dodatkową serią nie uzasadnia dokładania objętości z reguły 9 expected:<[6]> but was:<[9]>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:120)
+	at qa.ExtendedTrainerTest.NT10_backoffReachesCutRuleNine(ExtendedTrainerTest.kt:132)
+
+FAILURES!!!
+Tests run: 22,  Failures: 8
+

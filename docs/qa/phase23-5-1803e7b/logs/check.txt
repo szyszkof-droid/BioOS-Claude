@@ -1,0 +1,47 @@
+FAIL NI03 — ostrzeżenie o zmianie wartości w kroku
+FAIL NI04 — ostrzeżenie o zmianie wartości w kroku
+FAIL NI05 — ostrzeżenie o zmianie wartości w kroku
+FAIL NI15 — ostrzeżenie o zmianie wartości w kroku
+PASS NI21 — ostrzeżenie o zmianie wartości w kroku
+FAIL NI08 — poprawny wymiar bez alarmu
+PASS NI20 — poprawny wymiar bez alarmu
+PASS NI23 — zachowaj listę oraz kroki
+FAIL NI24 — zachowaj listę oraz kroki
+FAIL NI25 — zachowaj listę oraz kroki
+PASS NI26 — zachowaj listę oraz kroki
+FAIL NI29 — zachowaj listę oraz kroki
+PASS NI50 — ostrzeżenie, oryginał i brak zatwierdzenia po imporcie lub ponownym otwarciu
+FAIL NI51 — ostrzeżenie, oryginał i brak zatwierdzenia po imporcie lub ponownym otwarciu
+FAIL NI52 — ostrzeżenie w formularzu
+FAIL NI53 — ostrzeżenie w formularzu
+FAIL NI54 — połowa dwóch porcji po 250 g to 250 g i 300 kcal dla tego produktu
+FAIL NI55 — połowa dwóch porcji po 250 g to 250 g i 300 kcal dla tego produktu
+PASS NI56 — połowa dwóch porcji po 250 g to 250 g i 300 kcal dla tego produktu
+PASS NI57 — połowa dwóch porcji po 250 g to 250 g i 300 kcal dla tego produktu
+PASS NI58 — 140 g lub pytanie o gramy
+FAIL NI59 — 175 g lub pytanie o gramy
+PASS NI60 — 18 g lub pytanie o gramy
+FAIL NI61 — 22.5 g lub pytanie o gramy
+FAIL NI63 — 70 g lub pytanie o gramy
+PASS NG01 — czas 1425000 ms
+FAIL NG02 — czas 5400000 ms
+PASS NG03 — czas 150000 ms
+PASS NG04 — czas 4500000 ms
+FAIL NG07 — czas 5400000 ms
+FAIL NG21 — głos i przycisk po 2.5 min
+FAIL NG23 — głos i przycisk po 80.0 min
+FAIL NG27 — głos i przycisk po 30.0 min
+FAIL NG30 — głos i przycisk po 150.0 min
+PASS NG34 — brak timera powyżej doby
+PASS ND01/2-0 — 664 kcal niezależnie od interpunkcji
+FAIL ND01/2-1 — 664 kcal niezależnie od interpunkcji
+PASS ND01/2-2 — 664 kcal niezależnie od interpunkcji
+FAIL NK08/9-0 — dwie porcje po zmniejszeniu
+FAIL NK08/9-1 — dwie porcje po zmniejszeniu
+PASS NK08/9-2 — dwie porcje po zmniejszeniu
+PASS NK08/9-3 — dwie porcje po zmniejszeniu
+FAIL NK20-M0 — mleko 3,2% w obu kolejnościach katalogu
+FAIL NK20-M1 — mleko 3,2% w obu kolejnościach katalogu
+FAIL NK20-M3 — mleko 3,2% w obu kolejnościach katalogu
+PASS NK20-M4 — mleko 3,2% w obu kolejnościach katalogu
+TOTAL 46 PASS 18 FAIL 28

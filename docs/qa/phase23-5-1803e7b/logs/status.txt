@@ -1,0 +1,11 @@
+results1 exit=0
+gpt exit=1
+red exit=1
+debug exit=0
+baseD exit=0
+additional exit=1
+additionalD exit=0
+plus exit=0
+trainer exit=1
+old638 exit=1
+old638debug exit=1

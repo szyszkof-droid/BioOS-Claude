@@ -1,0 +1,18 @@
+NI50 sourceLang=EN | form grams=[1000] | warn=[false] | approved=[false] | warnings=[Krok 1: po tłumaczeniu brakuje wartości z oryginału (350°F); tłumaczenie ma wartości, których nie ma w oryginale (350°C) — popraw.] | original=123 | steps=Dodaj 1 kg twarogu i piecz 25 minut w 350°C.
+NI51 DRAFT --> form approved=[true] | warnings=[] | original=0 | steps=Dodaj 1 kg twarogu i piecz 25 minut w 350°C. | skipped=[false] | quantityOK=[true] | product=[1] | ready=Saved(id=1) | snapshot=[Dodaj 1 kg twarogu i piecz 25 minut w 350°C.]
+NI52 sourceLang=EN | form grams=[1000] | warn=[false] | approved=[false] | warnings=[] | original=123 | steps=Dodaj 1 g twarogu i piecz 25 minut w 175°C.
+NI53 sourceLang=EN | form grams=[1000] | warn=[false] | approved=[false] | warnings=[] | original=123 | steps=Dodaj 1 kg twarogu i piecz 55 minut w 175°C.
+NI54 sourceLang=PL | form grams=[250] | warn=[false] | approved=[false] | warnings=[] | original=0 | steps=Dokładnie wymieszaj i podawaj.
+NI54 2 opakowania twarogu po 250 g | 120 kcal per 100g | form approved explicitly | made=250.0 | half=125.0g 150 kcal | logs=1
+NI55 sourceLang=PL | form grams=[250] | warn=[false] | approved=[false] | warnings=[] | original=0 | steps=Dokładnie wymieszaj i podawaj.
+NI55 2 × 250 g twarogu | 120 kcal per 100g | form approved explicitly | made=250.0 | half=125.0g 150 kcal | logs=2
+NI56 sourceLang=PL | form grams=[500] | warn=[false] | approved=[false] | warnings=[] | original=0 | steps=Dokładnie wymieszaj i podawaj.
+NI56 2 x 250 g twarogu | 120 kcal per 100g | form approved explicitly | made=500.0 | half=250.0g 300 kcal | logs=3
+NI57 sourceLang=PL | form grams=[500] | warn=[false] | approved=[false] | warnings=[] | original=0 | steps=Dokładnie wymieszaj i podawaj.
+NI57 2 opakowania (250 g) twarogu | 120 kcal per 100g | form approved explicitly | made=500.0 | half=250.0g 300 kcal | logs=4
+NI58 4 kromki chleba @ gram per piece 600.0 gram per tsp null | form grams=[140] | notes=[przybliżone ! — 4 × kromka pieczywa (35 g) — założenie !] | approved=[false] | warnings=[] | unit=[SLICE]
+NI59 5 kromek chleba @ gram per piece 600.0 gram per tsp null | form grams=[3000] | notes=[przybliżone ! — waga sztuki 600 g z danych produktu] | approved=[false] | warnings=[] | unit=[PIECE]
+NI60 4 łyżeczki oliwy @ gram per piece 500.0 gram per tsp 4.5 | form grams=[18] | notes=[null] | approved=[false] | warnings=[] | unit=[null]
+NI61 5 łyżeczek oliwy @ gram per piece 500.0 gram per tsp 4.5 | form grams=[2500] | notes=[przybliżone ! — waga sztuki 500 g z danych produktu] | approved=[false] | warnings=[] | unit=[PIECE]
+NI62 5 łyżek oliwy @ gram per piece 500.0 gram per tsp 4.5 | form grams=[69] | notes=[przybliżone ! — 75 ml × założona gęstość: olej (0,92 g/ml) !] | approved=[false] | warnings=[] | unit=[null]
+NI63 2 kromeczki chleba @ gram per piece 600.0 gram per tsp null | form grams=[1200] | notes=[przybliżone ! — waga sztuki 600 g z danych produktu] | approved=[false] | warnings=[] | unit=[PIECE]
