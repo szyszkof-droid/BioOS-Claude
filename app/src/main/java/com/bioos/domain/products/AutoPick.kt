@@ -17,7 +17,7 @@ object AutoPick {
      * [candidates] w kolejności źródła (np. produkty z Polski najpierw). Ocena = [ProductSearch] względem zapytania (nazwa + marka); przy remisie rozstrzyga
      * kolejność źródła, więc remis dotyczy tylko produktów o IDENTYCZNEJ ocenie i różnych nazwach (albo markach) — wtedy [Pick.Ambiguous].
      */
-    fun best(query: String, candidates0: List<ProductData>, medianOfSameName: Boolean = false): Pick {
+    fun best(query: String, candidates0: List<ProductData>, medianOfSameName: Boolean = false, allowStateMatch: Boolean = false): Pick {
         if (candidates0.isEmpty()) return Pick.None
         // złożone danie z bazy społeczności nie odpowiada frazie z jednym składnikiem („jajka pieczone” ≠ „Pieczony bekon, sałata, jajko”): odpada, drabina idzie dalej (internet, szacunek AI z „!”)
         val candidates = CompositeGuard.filter(query, candidates0)
@@ -25,8 +25,25 @@ object AutoPick {
         // kwalifikatory zapytania (stan, tłuszcz %): kandydat bez pasującego wariantu nie jest „najlepszy” — wynik None pozwala drabinie iść do następnego źródła
         val qual = Qualifiers.parse(query)
         // zapytanie BEZ stanu („jajko”, „ryż”): wersje przetworzone (smażone, ugotowane…) przegrywają z surową/bez stanu, jeśli taka jest wśród kandydatów
-        val eligible = ProductSearch.search(query, candidates, limit = candidates.size).filter {
-            (qual.isEmpty || Qualifiers.satisfies(qual, it.product)) && ProductSearch.identifies(query, it.product)
+        val ranked = ProductSearch.search(query, candidates, limit = candidates.size)
+            .filter { qual.isEmpty || Qualifiers.satisfies(qual, it.product) }
+        val eligible = ranked.filter { ProductSearch.identifies(query, it.product) }.ifEmpty {
+            // Tylko dla Kuchni. Krótsza nazwa ze stanem musi być aliasem tej samej
+            // reguły słownika. Sam zgodny stan nie pozwala zgubić odmiany lub marki.
+            if (!allowStateMatch || qual.state == null) emptyList()
+            else {
+                val words = PolishText.tokens(query)
+                val aliases = UsdaNameMap.rules.filter { rule ->
+                    (rule.aliases + rule.name).any { PolishText.tokens(it) == words }
+                }.flatMap { it.aliases }.filter { Qualifiers.stateIn(it) == qual.state }.map(PolishText::tokens)
+                ranked.filter { hit ->
+                    val name = PolishText.tokens(hit.product.name)
+                    aliases.any { alias ->
+                        name.take(alias.size) == alias &&
+                            (name.size == alias.size || Qualifiers.stateIn(name.drop(alias.size).joinToString(" ")) != null)
+                    }
+                }
+            }
         }
         val hits = Qualifiers.typical(query, eligible) { it.product }
         if (hits.isEmpty()) return Pick.None

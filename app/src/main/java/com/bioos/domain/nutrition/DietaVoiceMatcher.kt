@@ -376,6 +376,9 @@ object DietaVoiceMatcher {
         fun allowed(p: ProductData) = p.source != ProductSource.AI_ESTIMATE && !p.portionBased &&
             ExclusionFilter.matchProduct(p, exclusions) == null
         val local = localProducts.filter(::allowed)
+        val qualifiers = Qualifiers.parse(query)
+        fun variantSpecified(p: ProductData) = qualifiers.fatPercents.isNotEmpty() ||
+            Qualifiers.parse(p.name).fatPercents.isEmpty()
         val suggestions = mutableListOf<ProductData>()
         var communityCache: List<ProductData>? = null
         suspend fun community(): List<ProductData> {
@@ -388,7 +391,7 @@ object DietaVoiceMatcher {
         // Jedna ścieżka dla OFF, marki i bazy referencyjnej. Pick.None nie jest zgodą na wybór
         // nawet wtedy, gdy lista wejściowa zawierała dokładnie jeden wynik.
         suspend fun pick(products: List<ProductData>): MatchOutcome? {
-            val strong = products.filter { isStrongLocalMatch(query, it) }
+            val strong = products.filter { variantSpecified(it) && isStrongLocalMatch(query, it) }
             if (strong.isEmpty()) return null
             val ordered = runCatching { catalog.orderByUsage(strong, query) }.getOrDefault(strong)
             return when (val choice = AutoPick.best(query, ordered)) {
@@ -405,11 +408,7 @@ object DietaVoiceMatcher {
 
         // Bufor typowych OFF nie jest preferencją użytkownika. Przy braku procentu
         // nie przesądzamy wariantu na podstawie pojedynczego zapisanego stężenia.
-        val requestedFat = Qualifiers.parse(query).fatPercents
-        val automatic = local.filter {
-            it.source != ProductSource.OFF_TYPICAL &&
-                (requestedFat.isNotEmpty() || Qualifiers.parse(it.name).fatPercents.isEmpty())
-        }
+        val automatic = local.filter { it.source != ProductSource.OFF_TYPICAL && variantSpecified(it) }
         val room = ProductResolver.resolve(query, automatic, exclusions)
         if (room is Resolution.Excluded) return MatchOutcome.None
         if (room is Resolution.Resolved) {
@@ -423,9 +422,10 @@ object DietaVoiceMatcher {
             is SharedResolution.Sure -> {
                 val p = shared.product
                 if (allowed(p)) {
-                    val accepted = !shared.isDefault && (shared.note == null || shared.note == "twoje domyślne")
+                    val accepted = !shared.isDefault &&
+                        ((shared.note == null && variantSpecified(p)) || shared.note == "twoje domyślne")
                     // Rozpoznawacz potwierdza też lematy i tłumaczenia ze słownika (np. stan jajka).
-                    val dictionary = shared.verifiedByIndex && Qualifiers.satisfies(Qualifiers.parse(query), p)
+                    val dictionary = shared.verifiedByIndex && Qualifiers.satisfies(qualifiers, p)
                     if (accepted && (dictionary || isStrongLocalMatch(query, p))) {
                         brandedOverride(listOf(p))?.let { return it }
                         return MatchOutcome.Matched(p)

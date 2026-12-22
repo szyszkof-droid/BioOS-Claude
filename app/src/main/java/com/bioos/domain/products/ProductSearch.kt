@@ -20,6 +20,9 @@ object ProductSearch {
         val c = PolishText.canon(candidateToken)
         if (q.isEmpty() || c.isEmpty()) return 0.0
         if (q == c) return 1.0
+        // stem() pozostawia czteroliterowe formy krótkich rzeczowników („ryżu”, „soku”, „sera”).
+        if (candidateToken.length == 3 && queryToken.length == 4 && queryToken.last() in "ua" &&
+            queryToken.dropLast(1) == candidateToken) return 1.0
         // użytkownik jeszcze pisze ("pia" → "piatnica"); krótkie przedrostki nie liczą się
         if (q.length >= 3 && c.startsWith(q)) return 0.85
         val maxLen = maxOf(q.length, c.length)
@@ -46,22 +49,33 @@ object ProductSearch {
         }
     }
 
+    private fun sameWord(a: String, b: String): Boolean {
+        val first = PolishText.fold(a)
+        val second = PolishText.fold(b)
+        if (first == second) return true
+        // Dla trzyznakowej nazwy nie łączymy usunięcia końcówki z utratą znaków
+        // diakrytycznych. Bez tego np. „mąka” traciłaby zarówno „ą”, jak i „a”.
+        if (minOf(a.length, b.length) == 3 && a.take(3) != b.take(3)) return false
+        return forms(first).any(forms(second)::contains)
+    }
+
     /**
      * Dowód tożsamości niezależny od rankingu. Całe zapytanie musi pasować do jednej nazwy,
      * etykiety lub aliasu i ewentualnie marki. Sama marka, prefiks i odległość edycyjna nie wystarczą.
      */
     fun identifies(query: String, product: ProductData): Boolean {
         if (CompositeGuard.isComposite(query, product) || !Qualifiers.satisfies(Qualifiers.parse(query), product)) return false
-        val all = PolishText.tokens(query)
-        val required = keywords(all).map(::forms)
+        val all = PolishText.originalTokens(query)
+        val words = all.filter { it !in STOP_WORDS }
+        val required = words.filter { PolishText.fold(it) !in SOFT_WORDS }.ifEmpty { words }
         if (required.isEmpty()) return false
-        val brand = PolishText.tokens(product.brand.orEmpty()).flatMapTo(hashSetOf(), ::forms)
+        val brand = PolishText.originalTokens(product.brand.orEmpty())
         val cutW = all.none { it == "w" || it == "we" }
         val cutDo = "do" !in all
         return (listOfNotNull(product.name, product.polishLabel) + product.aliases).any { label ->
-            val name = headNoun(PolishText.tokens(label), cutW, cutDo).flatMapTo(hashSetOf(), ::forms)
-            required.any { it.any(name::contains) } &&
-                required.all { it.any(name::contains) || it.any(brand::contains) }
+            val name = headNoun(PolishText.originalTokens(label), cutW, cutDo)
+            val missing = required.filterNot { token -> name.any { sameWord(token, it) } }
+            missing.size < required.size && missing.all { token -> brand.any { sameWord(token, it) } }
         }
     }
 

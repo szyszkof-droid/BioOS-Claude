@@ -63,6 +63,51 @@ class DietVoiceIdentityTest {
         }
     }
 
+    @Test fun fatPercentageCannotBeInferredFromAnIsolatedSearchResult() {
+        assertNull(match("mleko", local = listOf(wrongMilk.copy(id = 6))).product)
+        assertNull(match("mleko", ref = listOf(wrongMilk)).product)
+        assertNull(match("mleko", off = listOf(wrongMilk)).product)
+        assertEquals(wrongMilk, match("mleko", shared = SharedResolution.Sure(wrongMilk, note = "twoje domyślne")).product)
+        assertEquals(wrongMilk, match("mleko 2%", off = listOf(wrongMilk)).product)
+    }
+
+    @Test fun stateDoesNotOverrideWrongProductVariantInKitchen() {
+        val white = food(11, "Ryż biały ugotowany")
+        assertEquals(Pick.None, AutoPick.best("ryż czerwony ugotowany", listOf(white), allowStateMatch = true))
+        val ambiguous = food(12, "Mak")
+        assertNull(com.bioos.domain.kitchen.DictationProductChoice.choose("mąka", listOf(ambiguous), emptyMap(), emptyList()))
+    }
+
+    @Test fun shortNounIsNotAProductWhoseDiacriticWasRemoved() {
+        val seeds = food(9, "Mak")
+        val flour = food(10, "Mąka pszenna")
+        assertNull(match("100 g mąka", listOf(seeds)).product)
+        assertNull(match("100 g mak", listOf(flour)).product)
+        assertEquals(flour, match("100 g maki pszennej", listOf(flour)).product)
+    }
+
+    @Test fun wrongBrandQualifierNeverBypassesPickNone() {
+        val branded = wrongMilk.copy(brand = "Extra")
+        assertNull(match("mleko Extra 3,2%", shared = SharedResolution.Sure(correctMilk), off = listOf(branded)).product)
+        assertNull(match("mleko Extra 3,2%", ref = listOf(branded)).product)
+        assertNull(match("mleko Extra 3,2%", off = listOf(branded)).product)
+    }
+
+    @Test fun autoPickCannotPromoteWeakHitsOrMixAliases() {
+        assertEquals(Pick.None, AutoPick.best("kurczaka", listOf(egg)))
+        assertEquals(Pick.One(groats), AutoPick.best("kaszy", listOf(duck, groats)))
+        val soup = food(7, "Zupa").copy(aliases = listOf("Pomidor", "Krem grzybowy"))
+        assertNull(match("krem pomidor", listOf(soup)).product)
+    }
+
+    @Test fun shortNounsInGenitiveAreNotArbitraryPrefixes() {
+        for ((query, name) in listOf("ryżu" to "Ryż", "soku" to "Sok", "sera" to "Ser")) {
+            val item = food(9, name)
+            assertEquals(query, item, match("150 g $query", listOf(item)).product)
+        }
+        assertNull(match("150 g sera", listOf(food(9, "Serwatka"))).product)
+    }
+
     @Test fun searchKeepsTyposWithoutAutomaticallySelectingThem() {
         val yogurt = food(5, "Jogurt naturalny")
         for (q in listOf("jogutr", "jogurt natualny")) {

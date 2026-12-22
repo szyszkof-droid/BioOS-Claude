@@ -9,6 +9,7 @@ import com.bioos.domain.dishes.PortionCalc
 import com.bioos.domain.dishes.PortionResult
 import com.bioos.domain.products.AutoPick
 import com.bioos.domain.products.BrandMatch
+import com.bioos.domain.products.CompositeGuard
 import com.bioos.domain.products.Pick
 import com.bioos.domain.products.ProductLadder
 import com.bioos.domain.products.PolishText
@@ -310,16 +311,25 @@ class DefaultKitchenToolExecutor(
                 return ToolResult.Ambiguous("„${call.product}”: pasuje kilka produktów (${r.candidates.size} opcji) — ${r.candidates.joinToString { disp(it) }}. Który dodać?" + if (parked) " Składnik czeka w szkicu jako „do wyboru”." else " Nic jeszcze nie zostało dodane.", r.candidates)
             }
             Resolution.Unknown -> {
-                // W trybie składników długa fraza bywa pełną nazwą handlową. Najpierw sprawdzamy ją w katalogu na telefonie.
-                if (!call.localOnly && NoisePhrase.hasNoise(call.product)) rescueNoisy(call, draft)?.let { return it }
+                // Pełna nazwa handlowa z bazy PL ma pierwszeństwo przed odrzuceniem słów jako szumu.
+                val community = catalog.searchCommunity(call.product)
+                if (!call.localOnly && !brandQuery && NoisePhrase.hasNoise(call.product) &&
+                    usable(community).none { ProductSearch.identifies(call.product, it) }) {
+                    rescueNoisy(call, draft)?.let { return it }
+                }
                 // drabina bez pytań: (własne, baza startowa, zapisane z internetu — sprawdził resolver) → baza społeczności PL → internet → szacunek AI → ręcznie
-                when (val l = ladder(call.product, call.localOnly)) {
+                when (val l = ladder(call.product, call.localOnly, community)) {
                     is Ladder.One -> return addResolved(l.product, call, draft, l.origin)
                     is Ladder.Choose -> {
                         val options = if (call.localOnly) l.candidates.take(3).mapNotNull { p ->
                             if (p.id != 0L) p else catalog.adopt(p)
                         } else emptyList()
                         val parked = parkUnresolved(draft, call, options)
+                        if (options.isNotEmpty()) {
+                            // Lokalna karta ma już identyfikatory opcji ze szkicu. Druga karta
+                            // online pokazałaby ponownie te same kody z tymczasowym id = 0.
+                            return ToolResult.Ambiguous("Wybierz produkt dla „${call.product}” w sekcji „Do potwierdzenia”.", options)
+                        }
                         return ToolResult.AmbiguousOnline(
                             "„${call.product}”: pasuje kilka różnych produktów (${l.candidates.size} opcji). Wybierz właściwy — zapiszę go jako DO POTWIERDZENIA." + if (parked) " Składnik czeka w szkicu jako „do wyboru”." else " Nic jeszcze nie zostało dodane.", l.candidates, l.attribution
                         )
@@ -552,7 +562,7 @@ class DefaultKitchenToolExecutor(
 
     /** Wynik wyboru: jeden produkt (zapisany w bazie jako „do potwierdzenia”), kilka niejednoznacznych albo nic. */
     private suspend fun pickFrom(name: String, list: List<ProductData>, origin: AddOrigin, attribution: String): Ladder? =
-        when (val pick = AutoPick.best(name, usable(list), medianOfSameName)) {
+        when (val pick = AutoPick.best(name, usable(list), medianOfSameName, allowStateMatch = true)) {
             is Pick.One -> adoptOrNeighbour(pick.product, usable(list), origin)
             is Pick.Ambiguous -> Ladder.Choose(pick.candidates, attribution)
             Pick.None -> null
@@ -569,13 +579,22 @@ class DefaultKitchenToolExecutor(
         return null
     }
 
-    private suspend fun ladder(name: String, localOnly: Boolean = false): Ladder {
+    private suspend fun ladder(name: String, localOnly: Boolean = false, prefetched: List<ProductData>? = null): Ladder {
         var note = ""
         val checked = mutableListOf("Twoje produkty i bazę startową")
         // 1) polska baza społeczności (lokalna, offline)
         if (catalog.communityCount() > 0) checked += "bazę PL"
-        pickFrom(name, catalog.searchCommunity(name), AddOrigin.COMMUNITY, "Dane: Open Food Facts (polska baza społeczności), licencja ODbL.")?.let { return it }
-        if (localOnly) return Ladder.Nothing(note, checked)
+        val community = prefetched ?: catalog.searchCommunity(name)
+        val attribution = "Dane: Open Food Facts (polska baza społeczności), licencja ODbL."
+        pickFrom(name, community, AddOrigin.COMMUNITY, attribution)?.let { return it }
+        if (localOnly) {
+            // W trybie lokalnym nie będzie następnego źródła. Literówka może dać opcję
+            // do potwierdzenia, również pojedynczą, nigdy automatyczne przypisanie.
+            val qual = Qualifiers.parse(name)
+            val candidates = CompositeGuard.filter(name, usable(community)).filter { Qualifiers.satisfies(qual, it) }
+            val near = ProductSearch.search(name, candidates, limit = 3).map { it.product }
+            return if (near.isEmpty()) Ladder.Nothing(note, checked) else Ladder.Choose(near, attribution)
+        }
         // 2) Open Food Facts online po nazwie (tylko przy włączonym przełączniku)
         if (catalog.onlineEnabled() == true) checked += "internet"
         when (val on = catalog.searchOnline(name)) {
