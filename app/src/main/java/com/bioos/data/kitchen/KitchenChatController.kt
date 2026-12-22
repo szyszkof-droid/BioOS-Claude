@@ -340,13 +340,6 @@ class KitchenChatController(
                 is com.bioos.domain.kitchen.SpeechEditRunner.Outcome.Empty -> return com.bioos.domain.voice.BrainReply(o.message)
             }
         }
-        if (com.bioos.BuildConfig.BUILD_TYPE == "gpt" && brain.isDictation(modelText)) {
-            val beforeDict = draftRefs().toMutableList()
-            val turn = runTurn("Dobieram produkty do szkicu…") { brain.dictate(conversationId, modelText) }
-                ?: return com.bioos.domain.voice.BrainReply("", _state.value.error?.message)
-            return com.bioos.domain.voice.BrainReply(VoiceSummary.of(turn), turn.error,
-                added = draftRefs().filter { !beforeDict.remove(it) }, ignored = turn.ignored)
-        }
         // sprawdzenie transkryptu: niepewne słowa (nie pasują do żadnej znanej marki ani nazwy) zatrzymują wysyłkę, dopóki użytkownik nie potwierdzi albo nie poprawi tekstu — nic nie jest podmieniane po cichu
         val terms = voiceTerms?.let { runCatching { it() }.getOrNull() }
         if (terms != null) {
@@ -355,6 +348,13 @@ class KitchenChatController(
                 _state.update { it.copy(voiceReview = VoiceReviewState(modelText, review)) }
                 return com.bioos.domain.voice.BrainReply("Sprawdź transkrypt na ekranie.")
             }
+        }
+        if (com.bioos.BuildConfig.BUILD_TYPE == "gpt" && brain.isDictation(modelText)) {
+            val beforeDict = draftRefs().toMutableList()
+            val turn = runTurn("Dobieram produkty do szkicu…") { brain.dictate(conversationId, modelText) }
+                ?: return com.bioos.domain.voice.BrainReply("", _state.value.error?.message)
+            return com.bioos.domain.voice.BrainReply(VoiceSummary.of(turn), turn.error,
+                added = draftRefs().filter { !beforeDict.remove(it) }, ignored = turn.ignored)
         }
         val r = runTurn("AI przygotowuje odpowiedź…") { brain.send(conversationId, modelText, fromSpeech = true) }
             ?: return com.bioos.domain.voice.BrainReply("", _state.value.error?.message ?: "Nie udało się przetworzyć wypowiedzi (szczegóły w czacie).")
@@ -410,9 +410,10 @@ class KitchenChatController(
     suspend fun tryAnswerOpenQuestion(text: String, spokenAtMs: Long? = null): String? {
         refresh()
         val item = currentQuestion() ?: return null
-        // odpowiedź tylko z wypowiedzi PO zadaniu pytania: stary zapisany fragment (np. z poprzedniej sesji) nie zamyka go bez udziału użytkownika
-        if (spokenAtMs != null && spokenAtMs < synchronized(questionSince) { questionSince[com.bioos.domain.kitchen.PendingState.key(item.name)] ?: 0L }) return null
         val ans = com.bioos.domain.kitchen.AnswerMatcher.match(text, item) ?: return null
+        // Stara odpowiedź pasująca do pytania nie rozpoczyna też nowej tury u asystenta.
+        val asked = synchronized(questionSince) { questionSince[com.bioos.domain.kitchen.PendingState.key(item.name)] }
+        if (spokenAtMs != null && asked != null && spokenAtMs < asked) return ""
         val reply = when (ans) {
             is com.bioos.domain.kitchen.PendingAnswer.Pick -> { resolvePending(item.id, item.options[ans.index]); "Wybrano: ${item.options[ans.index].displayName}." }
             is com.bioos.domain.kitchen.PendingAnswer.Grams -> { setAmount(item.id, ans.grams, null); "Ustawiono ${item.name}: ${Math.round(ans.grams)} g." }
@@ -1155,7 +1156,11 @@ class KitchenListController(private val repo: KitchenRepository, private val pre
 object VoiceSummary {
     fun of(r: TurnResult): String {
         r.proposal?.let { return com.bioos.domain.voice.SpokenReply.forProposal(it.proposal.name) }
-        val base = com.bioos.domain.voice.SpokenReply.from(r.assistantText)
+        val base = com.bioos.domain.voice.SpokenReply.from(r.assistantText).ifEmpty {
+            if (r.actions.isNotEmpty() && r.actions.all { it.call is ToolCall.AddIngredient && it.result is ToolResult.Ok }) {
+                "Dodano do szkicu."
+            } else ""
+        }
         val tail = if (r.pending != null) " Zapis czeka na potwierdzenie na ekranie." else ""
         val openQuestions = r.actions.any { it.result is ToolResult.Ambiguous || it.result is ToolResult.NeedPieceWeight || it.result is ToolResult.AmbiguousOnline || it.result is ToolResult.NeedProductName }
         val ask = if (openQuestions && base.isEmpty()) "Potrzebuję Twojej decyzji — pytanie jest na ekranie." else ""

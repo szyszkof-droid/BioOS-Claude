@@ -12,6 +12,7 @@ import com.bioos.domain.kitchen.DraftStore
 import com.bioos.domain.kitchen.DictatedList
 import com.bioos.domain.kitchen.DictationProductChoice
 import com.bioos.domain.kitchen.IngredientDictation
+import com.bioos.domain.kitchen.LocalKitchenRequest
 import com.bioos.domain.kitchen.FoodExclusion
 import com.bioos.domain.kitchen.KitchenPrompts
 import com.bioos.domain.kitchen.CodeCalls
@@ -104,8 +105,6 @@ data class TurnResult(
  * model nigdy nie zapisuje do dziennika (zapis tylko przez potwierdzenie z UI). Cały stan jest w bazie, więc rozmowę da się wznowić po restarcie.
  */
 private const val INGREDIENT_INPUT = """{"input":"ingredients"}"""
-/** Prośba o przepis w trybie wpisywania produktów (bez AI): nie jest składnikiem; przepis proponuje tryb AI. */
-private const val RECIPE_IN_AI_MODE = "Przepis proponuje AI: włącz „Zapytaj AI” i wyślij prośbę jeszcze raz. W tym trybie dodawane są tylko składniki."
 
 class KitchenBrain(
     private val llm: KitchenLlm,
@@ -156,8 +155,7 @@ class KitchenBrain(
         val last = all.lastOrNull()
         if (last == null || last.role != ChatRole.USER) return TurnResult.failure("Nie ma wiadomości do ponowienia.")
         if (last.detailsJson == INGREDIENT_INPUT) {
-            val (ingredientsText, askedForRecipe) = IngredientDictation.withoutRecipeRequest(last.text)
-            return applyDictation(conversationId, all.dropLast(1), IngredientDictation.parse(ingredientsText, allowBareNames = true), if (askedForRecipe) RECIPE_IN_AI_MODE else null)
+            return dictateTurn(conversationId, all.dropLast(1), last.text)
         }
         return turn(conversationId, all.dropLast(1), last.text)
     }
@@ -173,12 +171,16 @@ class KitchenBrain(
     private suspend fun recipeTurn(conversationId: Long, history: List<ChatMessage>, userText: String): TurnResult {
         val plan = ContextWindow.plan(history, repo.summary(conversationId))
         val system = RecipeProposalPrompts.system(exclusions())
+        val draft = session(conversationId).drafts.load()
+        val ingredients = draft.ingredients.joinToString { line ->
+            if (line.grams > 0) "${line.name} ${DefaultFmt.grams(line.grams)} g" else "${line.name} (bez ilości)"
+        }
         val raw = mutableListOf<String>()
         var extra: String? = null
         var proposal: RecipeProposal? = null
         var excludedLeft: List<String> = emptyList()
         for (attempt in 0 until 3) {
-            val prompt = RecipeProposalPrompts.user(plan, userText, extra)
+            val prompt = RecipeProposalPrompts.user(plan, userText, extra, ingredients)
             val text = callLlmFor(LlmTask.RECIPE, system, prompt).getOrElse { return failureOf(it, raw) }
             raw += text
             when (val parsed = RecipeProposalParser.parse(text)) {
@@ -222,9 +224,7 @@ class KitchenBrain(
     }
 
     private suspend fun turn(conversationId: Long, history: List<ChatMessage>, userText: String, fromSpeech: Boolean = false): TurnResult {
-        if (com.bioos.BuildConfig.BUILD_TYPE == "gpt" && isDictation(userText)) {
-            return applyDictation(conversationId, history, IngredientDictation.parse(userText))
-        }
+        // Do tej ścieżki trafia rozmowa z asystentem. Wejście lokalne i jego ponowienie obsługuje dictateTurn.
         // prośba o przepis (słowa kluczowe) → osobny tryb twórczy; lista składników z ilościami zostaje w trybie budowania szkicu
         if (RecipeIntent.detect(userText) && !linkedToRecipe(conversationId)) return recipeTurn(conversationId, history, userText)
         val session = session(conversationId)
@@ -372,6 +372,10 @@ class KitchenBrain(
     suspend fun dictate(id: Long, transcript: String): TurnResult {
         val messageId = repo.append(id, ChatRole.USER, transcript, INGREDIENT_INPUT) ?: return TurnResult.failure("Nie znaleziono szkicu.")
         val history = repo.messages(id).filter { it.id != messageId }
+        return dictateTurn(id, history, transcript)
+    }
+
+    private suspend fun dictateTurn(id: Long, history: List<ChatMessage>, transcript: String): TurnResult {
         com.bioos.domain.kitchen.SpeechEdits.parse(transcript)?.let { edit ->
             val session = session(id)
             val draftNow = session.drafts.load()
@@ -388,17 +392,14 @@ class KitchenBrain(
                 }
             }
         }
-        // „…, daj przepis” doczepione do listy: składniki dodajemy, a prośba o przepis NIE staje się składnikiem — przepis daje tryb AI
-        val (ingredientsText, askedForRecipe) = IngredientDictation.withoutRecipeRequest(transcript)
-        val hint = if (askedForRecipe) RECIPE_IN_AI_MODE else null
-        if (askedForRecipe && ingredientsText.isBlank()) {
-            repo.append(id, ChatRole.ASSISTANT, RECIPE_IN_AI_MODE)
-            return TurnResult(RECIPE_IN_AI_MODE, emptyList(), emptyList(), session(id).executor.pending(), null, null, false)
-        }
-        return applyDictation(id, history, IngredientDictation.parse(ingredientsText, allowBareNames = true), hint)
+        val request = LocalKitchenRequest.parse(transcript)
+        val items = IngredientDictation.parse(request.ingredients, allowBareNames = true)
+        return applyDictation(id, history, items, request)
     }
 
-    private suspend fun applyDictation(id: Long, history: List<ChatMessage>, list: DictatedList, hint: String? = null): TurnResult = withContext(kotlinx.coroutines.Dispatchers.Default + NonCancellable) {
+    private suspend fun applyDictation(
+        id: Long, history: List<ChatMessage>, list: DictatedList, request: LocalKitchenRequest
+    ): TurnResult = withContext(kotlinx.coroutines.Dispatchers.Default + NonCancellable) {
         val session = session(id)
         val actions = mutableListOf<ActionLine>()
         val skipped = list.unrecognized.toMutableList()
@@ -460,7 +461,14 @@ class KitchenBrain(
                 apply(if (product == null) call else call.copy(productId = product.id), entry.amount.spokenUnit, choice = chosen?.reason)
             }
         }
-        val message = compose("", actions, skipped).let { m -> if (hint == null) m else if (m.isBlank()) hint else "$m\n$hint" }
+        if (request.command != null && skipped.isEmpty() && actions.all { it.result is ToolResult.Ok }) {
+            apply(request.command, null)
+        }
+        val summary = if (list.entries.size >= 2) {
+            "Usłyszano ${list.entries.size} składników. " + list.entries.joinToString { it.name }
+        } else ""
+        val message = listOfNotNull(compose(summary, actions, skipped), request.hint)
+            .filter { it.isNotBlank() }.joinToString("\n").ifBlank { "Podaj składnik i ilość." }
         val json = JSONObject(details(actions, skipped, false)).put("dictatedLine", target)
         repo.append(id, ChatRole.ASSISTANT, message, json.toString())
         TurnResult(message, actions, skipped, session.executor.pending(), null, null, false)
