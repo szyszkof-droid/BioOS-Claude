@@ -1,0 +1,37 @@
+JUnit version 4.13.2
+.E..E...
+Time: 0.361
+There were 2 failures:
+1) glos nie czyta liczb odzywczych ani listy ze szkicu(com.bioos.data.kitchen.VoiceKitchenTest)
+java.lang.AssertionError: Gotowe, szkic jest na ekranie.
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.bioos.data.kitchen.VoiceKitchenTest$glos nie czyta liczb odzywczych ani listy ze szkicu$1.invokeSuspend(VoiceKitchenTest.kt:58)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:95)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:69)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:47)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source)
+	at com.bioos.data.kitchen.VoiceKitchenTest.glos nie czyta liczb odzywczych ani listy ze szkicu(VoiceKitchenTest.kt:52)
+2) wypowiedz z mikrofonu buduje szkic tymi samymi narzedziami, zapis dziennika nadal wymaga potwierdzenia(com.bioos.data.kitchen.VoiceKitchenTest)
+java.lang.AssertionError: wartosci szkicu liczy kod expected:<500.0> but was:<140.0>
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.failNotEquals(Assert.java:835)
+	at org.junit.Assert.assertEquals(Assert.java:555)
+	at com.bioos.data.kitchen.VoiceKitchenTest$wypowiedz z mikrofonu buduje szkic tymi samymi narzedziami, zapis dziennika nadal wymaga potwierdzenia$1.invokeSuspend(VoiceKitchenTest.kt:45)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:95)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:69)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:47)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source)
+	at com.bioos.data.kitchen.VoiceKitchenTest.wypowiedz z mikrofonu buduje szkic tymi samymi narzedziami, zapis dziennika nadal wymaga potwierdzenia(VoiceKitchenTest.kt:39)
+
+FAILURES!!!
+Tests run: 6,  Failures: 2
+

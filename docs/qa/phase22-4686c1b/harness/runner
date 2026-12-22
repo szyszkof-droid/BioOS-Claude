@@ -1,0 +1,3 @@
+#!/bin/bash
+set -e
+java -Duser.timezone=Europe/Warsaw -cp 'lib/*:out/dom:out/ext:out/test:out/next:out/qa:snap/app/src/test/resources' "$@"
