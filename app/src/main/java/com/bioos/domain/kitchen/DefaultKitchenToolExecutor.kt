@@ -232,7 +232,9 @@ class DefaultKitchenToolExecutor(
             val lq = com.bioos.domain.dishes.QuantityParser.parse(s.measure)
             q = when {
                 lq.grams != null -> q.copy(grams = lq.grams)
-                lq.pieces != null && lq.house == null && lq.ml == null -> q.copy(pieces = lq.pieces)
+                // gołe sztuki („2 szt”, „3 jajka”) → liczba sztuk; konkretna jednostka (ząbek, puszka, plaster, garść…) zostaje miarą dla MeasureResolver
+                lq.pieces != null && lq.house == null && lq.ml == null &&
+                    (lq.pieceUnit == null || lq.pieceUnit == com.bioos.domain.ingredients.PieceUnit.PIECE) -> q.copy(pieces = lq.pieces)
                 else -> q.copy(measure = s.measure)
             }
         }

@@ -166,6 +166,41 @@ object AssumedCulinaryMeasures {
         }
     }
 
+    private fun isGarlic(t: String) = hasAny(t, "czosn", "garlic") && !hasAny(t, "granul", "prosz", "powder", "suszon", "niedzwiedz", "sos", "past", "olej", "oil", "chips")
+
+    /** Waga 1 ząbka (nigdy waga całej główki / sztuki z danych produktu). Tylko czosnek; inaczej null (pytanie o gramy). */
+    fun cloveWeight(product: ProductData): WeightHit? =
+        if (isGarlic(joined(product.displayName, product.name, product.aliases.joinToString(" ")))) WeightHit(5.0, "ząbek czosnku") else null
+
+    /** Waga 1 główki. Tylko czosnek; inaczej null. */
+    fun headWeight(product: ProductData): WeightHit? =
+        if (isGarlic(joined(product.displayName, product.name, product.aliases.joinToString(" ")))) WeightHit(50.0, "główka czosnku") else null
+
+    /** Garść orzechów, pestek i bakalii (ok. 30 g); dla innych produktów null (pytanie o gramy). */
+    fun handfulWeight(product: ProductData): WeightHit? {
+        val t = joined(product.displayName, product.name, product.aliases.joinToString(" "))
+        return if (hasAny(t, "orzech", "migdal", "nerkow", "pistacj", "pestk", "slonecznik", "rodzynk", "zurawin", "bakali", " nut", "nuts", "almond", "cashew", "seed", "raisin") &&
+            !hasAny(t, "maslo", "masla", "krem", "past", "mleko", "milk", "napoj", "drink", "olej", "oil")
+        ) WeightHit(30.0, "garść orzechów/bakalii") else null
+    }
+
+    /** „Kostka” masła/margaryny (200 g) albo drożdży (100 g); inne opakowania (słoik, opakowanie, saszetka) — null (pytanie o gramy). */
+    fun packWeight(product: ProductData, foldedMeasure: String): WeightHit? {
+        if (!foldedMeasure.contains("kostk") && !foldedMeasure.contains("kostek")) return null
+        val t = joined(product.displayName, product.name, product.aliases.joinToString(" "))
+        return when {
+            hasAny(t, "maslo", "masla", "margaryn", "butter") && !hasAny(t, "maslank", "orzech", "peanut", "kakao", "shea") -> WeightHit(200.0, "kostka masła")
+            hasAny(t, "drozdz", "yeast") -> WeightHit(100.0, "kostka drożdży")
+            else -> null
+        }
+    }
+
+    /** Produkt konserwowy / w puszce (nazwa, aliasy, kategorie OFF) — tylko jego wagę opakowania wolno przyjąć jako „puszkę”. */
+    fun isCanned(product: ProductData): Boolean {
+        val t = joined(product.displayName, product.name, product.aliases.joinToString(" "), product.categories.joinToString(" "))
+        return hasAny(t, "puszk", "puszce", "konserw", "canned", "in tin", "tinned")
+    }
+
     fun spoonWeight(unit: HouseUnit, vararg names: String): WeightHit? {
         if (unit != HouseUnit.TBSP && unit != HouseUnit.TSP) return null
         val t = joined(*names)
@@ -220,6 +255,30 @@ object MeasureResolver {
             product.pieceWeightG?.takeIf { it > 0.0 && !AssumedCulinaryMeasures.isImplausibleStoredPieceWeight(product) }?.let { w ->
                 return MeasureOutcome.Grams(w * count, "${fmt(count)} × waga sztuki z danych produktu (${fmt(w)} g) — przyjęto jako plaster !", true)
             }
+        }
+        // inne konkretne jednostki (ząbek, puszka, garść, główka, kostka, pęczek, liść…): waga TEJ jednostki albo pytanie o gramy —
+        // nigdy waga sztuki produktu w zastępstwie (ząbek ≠ główka czosnku, puszka ≠ świeży pomidor)
+        val unit = lq.pieceUnit
+        if (unit != null && unit != com.bioos.domain.ingredients.PieceUnit.PIECE && unit != com.bioos.domain.ingredients.PieceUnit.SLICE) {
+            val count = lq.pieces ?: 1.0
+            val target = spokenName.trim().ifEmpty { product.displayName }
+            val hit = when (unit) {
+                com.bioos.domain.ingredients.PieceUnit.CLOVE -> AssumedCulinaryMeasures.cloveWeight(product)
+                com.bioos.domain.ingredients.PieceUnit.HEAD -> AssumedCulinaryMeasures.headWeight(product)
+                com.bioos.domain.ingredients.PieceUnit.HANDFUL -> AssumedCulinaryMeasures.handfulWeight(product)
+                com.bioos.domain.ingredients.PieceUnit.PACK -> AssumedCulinaryMeasures.packWeight(product, PolishText.fold(measure))
+                else -> null
+            }
+            hit?.let { return MeasureOutcome.Grams(it.grams * count, "${fmt(count)} × ${it.what} (${fmt(it.grams)} g) — założenie !", true) }
+            if (unit == com.bioos.domain.ingredients.PieceUnit.CAN) {
+                if (AssumedCulinaryMeasures.isCanned(product)) {
+                    product.pieceWeightG?.takeIf { it > 0.0 && !AssumedCulinaryMeasures.isImplausibleStoredPieceWeight(product) }?.let { w ->
+                        return MeasureOutcome.Grams(w * count, "${fmt(count)} × opakowanie z danych produktu (${fmt(w)} g) — sprawdź masę netto !", true)
+                    }
+                }
+                return MeasureOutcome.Unresolved("Ile waży puszka „$target”? Podaj masę netto (albo po odsączeniu) w gramach.")
+            }
+            return MeasureOutcome.Unresolved("Nie znam wagi miary „$measure” dla „$target” — podaj gramy.")
         }
         val ml = lq.ml ?: lq.house?.let { h ->
             val each = when (h) { HouseUnit.GLASS -> RecipeQtyParams.ML_GLASS; HouseUnit.TBSP -> RecipeQtyParams.ML_TBSP; HouseUnit.TSP -> RecipeQtyParams.ML_TSP; HouseUnit.CUP -> UnitConv.CUP_ML }
