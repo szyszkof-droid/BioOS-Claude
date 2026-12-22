@@ -127,7 +127,7 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
         val text = input.trim()
         if (text.isEmpty()) return
         justSent = true
-        c.send(text, askAi)
+        if (gpt) c.send(text, askAi) else c.send(text)
         input = ""
     }
     val toggleAi = {

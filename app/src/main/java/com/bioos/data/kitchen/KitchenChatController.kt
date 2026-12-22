@@ -294,13 +294,17 @@ class KitchenChatController(
 
     // ---------- tury z modelem ----------
 
-    fun send(text: String, askAi: Boolean = false) {
+    // Stary ekran rozmowy wybiera asystenta domyślnie. Jawne false wymusza
+    // wykonanie lokalne w każdym wariancie, także przy ponowieniu wiadomości.
+    fun send(
+        text: String,
+        askAi: Boolean = com.bioos.BuildConfig.BUILD_TYPE != "gpt" && com.bioos.domain.kitchen.SpeechEdits.parse(text) == null
+    ) {
         if (text.isBlank() || _state.value.busy || turnJob?.isActive == true) return
-        val productEntry = !askAi && (com.bioos.BuildConfig.BUILD_TYPE == "gpt" || com.bioos.domain.kitchen.SpeechEdits.parse(text) != null)
         turnJob = scope.launch {
             if (tryAnswerOpenQuestion(text) != null) {
                 _state.update { it.copy(error = null) }
-            } else if (productEntry) {
+            } else if (!askAi) {
                 runTurn("Szukam składników w katalogu…") { brain.dictate(conversationId, text) }
             } else {
                 runTurn("AI przygotowuje odpowiedź…") { brain.send(conversationId, text) }
