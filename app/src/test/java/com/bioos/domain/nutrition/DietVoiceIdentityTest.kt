@@ -37,7 +37,7 @@ class DietVoiceIdentityTest {
             override suspend fun setPieceWeight(id: Long, grams: Double): Result<ProductData> = error("write")
             override suspend fun searchCommunity(query: String) = off
             override suspend fun searchReference(query: String, limit: Int) = ref
-            override suspend fun resolveShared(phrase: String) = shared
+            override suspend fun previewShared(phrase: String) = shared
         }
         DietaVoiceMatcher.matchAll(DietaVoiceMatcher.parseVoiceItems(phrase), catalog).single()
     }

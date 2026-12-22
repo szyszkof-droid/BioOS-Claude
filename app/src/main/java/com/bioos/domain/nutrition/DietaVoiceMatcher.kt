@@ -417,14 +417,16 @@ object DietaVoiceMatcher {
             return MatchOutcome.Matched(room.product)
         }
 
-        val shared = runCatching { catalog.resolveShared(query) }.getOrDefault(SharedResolution.Unknown)
+        val shared = runCatching { catalog.previewShared(query) }.getOrDefault(SharedResolution.Unknown)
         when (shared) {
             is SharedResolution.Excluded -> return MatchOutcome.None
             is SharedResolution.Sure -> {
                 val p = shared.product
                 if (allowed(p)) {
                     val accepted = !shared.isDefault && (shared.note == null || shared.note == "twoje domyślne")
-                    if (accepted && isStrongLocalMatch(query, p)) {
+                    // Rozpoznawacz potwierdza też lematy i tłumaczenia ze słownika (np. stan jajka).
+                    val dictionary = shared.verifiedByIndex && Qualifiers.satisfies(Qualifiers.parse(query), p)
+                    if (accepted && (dictionary || isStrongLocalMatch(query, p))) {
                         brandedOverride(listOf(p))?.let { return it }
                         return MatchOutcome.Matched(p)
                     }
@@ -434,7 +436,8 @@ object DietaVoiceMatcher {
             is SharedResolution.Choose -> {
                 val options = shared.options.filter(::allowed)
                 brandedOverride(options)?.let { return it }
-                if (room !is Resolution.Ambiguous && options.any { isStrongLocalMatch(query, it) }) {
+                if (room !is Resolution.Ambiguous && (shared.verifiedByIndex || options.any { isStrongLocalMatch(query, it) })) {
+                    if (options.isEmpty()) return MatchOutcome.None
                     return MatchOutcome.Candidates(dedupe(options))
                 }
                 suggestions += options

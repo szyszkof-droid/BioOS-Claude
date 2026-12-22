@@ -44,6 +44,8 @@ interface ProductCatalog {
     suspend fun confirmProduct(id: Long): Boolean = false
     /** Wspólny rozstrzygacz (ten sam co import przepisu): słownik, rozpoznawacz, pamięć wyborów, wykluczenia. Domyślnie „nieznane” (wtedy działa dotychczasowa drabina). */
     suspend fun resolveShared(phrase: String): SharedResolution = SharedResolution.Unknown
+    /** Podgląd bez adopcji i bez odświeżania rekordów. Nigdy nie zastępuj go zapisującym resolveShared. */
+    suspend fun previewShared(phrase: String): SharedResolution = SharedResolution.Unknown
     /** Kolejność opcji w wyborze produktu wg użycia („Moje domyślne” → ostatnio użyte → najczęstsze); tylko kolejność, nic nie jest wybierane. Domyślnie bez zmian. */
     suspend fun orderByUsage(candidates: List<ProductData>, phrase: String): List<ProductData> = candidates
     suspend fun usageForDictation(): Map<Long, com.bioos.domain.products.UsageStat> = emptyMap()

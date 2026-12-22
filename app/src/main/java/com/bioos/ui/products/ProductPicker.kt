@@ -123,7 +123,9 @@ fun ProductPickerBar(
     /** Czy wybór wyniku od razu zapisuje produkt w „Twoich produktach”; false = odroczona adopcja dopiero przy zapisie do dziennika. */
     adoptOnPick: Boolean = true,
     /** Czy pokazać wewnętrzny pasek nagłówka z X (false w ekranie „Szukaj produktu”, który ma już własny nagłówek). */
-    showHeader: Boolean = true
+    showHeader: Boolean = true,
+    /** Edytor Diety nie tworzy produktów ani nie zmienia zgód podczas wyboru składnika. */
+    previewOnly: Boolean = false
 ) {
     val ui by controller.state.collectAsState()
     if (!ui.open) return
@@ -234,7 +236,7 @@ fun ProductPickerBar(
     val surfaceElevation = if (expanded && !showHeader) 0.dp else 6.dp
     val surfaceShadow = if (expanded && !showHeader) 0.dp else 8.dp
     val gpt = com.bioos.BuildConfig.BUILD_TYPE == "gpt"
-    val showOnlineAction = !ui.busy && (ui.offerOnline || (gpt && query.trim().length >= 2))
+    val showOnlineAction = !previewOnly && !ui.busy && (ui.offerOnline || (gpt && query.trim().length >= 2))
 
     Surface(
         modifier.fillMaxWidth().imePadding(),
@@ -278,7 +280,7 @@ fun ProductPickerBar(
                 keyboardController?.hide()
                 scope.launch {
                     if (selectedProducts.isNotEmpty() && onQuickAdd != null && onProceedSelected != null) {
-                        val picked = if (adoptOnPick) controller.pickWithoutClosing(h) else controller.pickTransient(h)
+                        val picked = if (adoptOnPick && !previewOnly) controller.pickWithoutClosing(h) else controller.pickTransient(h)
                         picked ?: return@launch
                         if (selectedProducts.none { isSamePickedProduct(it, picked) }) {
                             onQuickAdd(picked)
@@ -286,7 +288,7 @@ fun ProductPickerBar(
                         controller.close()
                         onProceedSelected()
                     } else {
-                        val picked = if (adoptOnPick) controller.pick(h) else controller.pickTransient(h)?.also { controller.close() }
+                        val picked = if (adoptOnPick && !previewOnly) controller.pick(h) else controller.pickTransient(h)?.also { controller.close() }
                         picked?.let { onPicked(it) }
                     }
                 }
@@ -299,7 +301,7 @@ fun ProductPickerBar(
                         val match = selectedProducts.firstOrNull { isSamePickedProduct(it, h.product) } ?: h.product
                         onQuickAdd(match)
                     } else {
-                        val picked = if (adoptOnPick) controller.pickWithoutClosing(h) else controller.pickTransient(h)
+                        val picked = if (adoptOnPick && !previewOnly) controller.pickWithoutClosing(h) else controller.pickTransient(h)
                         picked?.let(onQuickAdd)
                     }
                 }
@@ -439,7 +441,7 @@ fun ProductPickerBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    if (repo != null || onNew != null) {
+                    if (!previewOnly && (repo != null || onNew != null)) {
                         TextButton(
                             onClick = { if (onNew != null) onNew() else newDialog = true },
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
@@ -450,7 +452,7 @@ fun ProductPickerBar(
                             Text("Nowy")
                         }
                     }
-                    TextButton(
+                    if (!previewOnly) TextButton(
                         onClick = { scope.launch { controller.estimateAi()?.let { onPicked(it) } } },
                         enabled = !ui.aiBusy,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
@@ -578,7 +580,7 @@ fun ProductPickerBar(
                             }
                         }
                     }
-                    if (repo != null || onNew != null) {
+                    if (!previewOnly && (repo != null || onNew != null)) {
                         TextButton(
                             onClick = { if (onNew != null) onNew() else newDialog = true },
                             modifier = Modifier
@@ -589,7 +591,7 @@ fun ProductPickerBar(
                             Text("Nowy")
                         }
                     }
-                    IconButton(onClick = { scope.launch { controller.estimateAi()?.let { onPicked(it) } } }, enabled = !ui.aiBusy, modifier = Modifier.size(48.dp)) {
+                    if (!previewOnly) IconButton(onClick = { scope.launch { controller.estimateAi()?.let { onPicked(it) } } }, enabled = !ui.aiBusy, modifier = Modifier.size(48.dp)) {
                         if (ui.aiBusy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Default.AutoAwesome, contentDescription = "Szacunek AI dla wpisanej nazwy")
                     }
                 }

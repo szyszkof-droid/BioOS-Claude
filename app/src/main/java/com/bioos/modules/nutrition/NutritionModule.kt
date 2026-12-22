@@ -231,7 +231,6 @@ class NutritionModule : BioModule {
                     configRepo = configRepo,
                     config = config,
                     aiBridge = aiBridge,
-                    dao = dao,
                     onDismiss = { aiSwapTitle = null },
                     onSaved = { msg, summary ->
                         val mIdx = aiSwapMenuIdx

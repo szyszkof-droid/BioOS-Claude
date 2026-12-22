@@ -48,17 +48,13 @@ import com.bioos.core.ai.AiBridge
 import com.bioos.core.config.AiProvider
 import com.bioos.core.config.ConfigRepository
 import com.bioos.core.config.UserProfileConfig
-import com.bioos.data.db.BioDao
-import com.bioos.data.db.NutritionLogEntity
+import com.bioos.data.nutrition.commitDietMeal
 import com.bioos.data.products.ProductPickerController
-import com.bioos.domain.dishes.IngredientRef
-import com.bioos.domain.dishes.IngredientsJson
 import com.bioos.domain.dishes.MealType
 import com.bioos.domain.kitchen.ProfileExclusions
 import com.bioos.domain.nutrition.AiMenuIngredients
 import com.bioos.domain.nutrition.DietaVoiceMatcher
 import com.bioos.domain.nutrition.EditableMenuIngredient
-import com.bioos.domain.nutrition.EstimateSource
 import com.bioos.ui.newui.BioBottomActionBar
 import com.bioos.ui.newui.BioButton
 import com.bioos.ui.newui.BioButtonKind
@@ -88,14 +84,17 @@ fun AiMealIngredientsDialog(
     configRepo: ConfigRepository,
     config: UserProfileConfig,
     aiBridge: AiBridge,
-    dao: BioDao,
     onDismiss: () -> Unit,
     onSaved: (statusMessage: String, updatedIngredientsSummary: String) -> Unit,
     newUi: Boolean = false,
     autoMatchLocal: Boolean = false
 ) {
     val scope = rememberCoroutineScope()
-    val picker = remember { ProductPickerController(app.productCatalog, scope) }
+    val picker = remember(app, scope) {
+        ProductPickerController(app.productCatalog, scope) {
+            ProfileExclusions.of((app.profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile)
+        }
+    }
     var items by remember(initialIngredientsText, autoMatchLocal) {
         mutableStateOf(
             (if (autoMatchLocal) DietaVoiceMatcher.parseVoiceItems(initialIngredientsText)
@@ -146,7 +145,9 @@ fun AiMealIngredientsDialog(
                 Box(Modifier.fillMaxSize().imePadding()) {
                     ProductPickerBar(
                         controller = picker,
-                        repo = app.productRepository,
+                        repo = null,
+                        previewOnly = true,
+                        adoptOnPick = false,
                         query = pickerQuery,
                         onQueryChange = { pickerQuery = it },
                         onPicked = { product ->
@@ -440,104 +441,25 @@ fun AiMealIngredientsDialog(
                                 error = null
                                 scope.launch {
                                     try {
-                                        val now = System.currentTimeMillis()
-                                        val toInsert = mutableListOf<NutritionLogEntity>()
-                                        val summaryParts = mutableListOf<String>()
-
-                                        // 1. Składniki podmienione na realne produkty z bazy — dokładne sumy + ingredientsJson (pełna edytowalność później!)
                                         val matched = items.filter { it.isDbMatched }
-                                        if (matched.isNotEmpty()) {
-                                            val refs = mutableListOf<IngredientRef>()
-                                            for (row in matched) {
-                                                val p = row.product!!
-                                                val g = row.parsedGrams!!
-                                                val persisted = if (p.id != 0L) p else (app.productCatalog.adopt(p) ?: p)
-                                                refs += IngredientRef(persisted.id, persisted.displayName, g)
-                                                summaryParts += "${persisted.displayName} ${AiMenuIngredients.formatGrams(g)} g"
-                                            }
-                                            val exact = AiMenuIngredients.sumExactDbItems(matched)
-                                            val desc = if (textItems.isEmpty() && mealTitle.isNotBlank()) {
-                                                "$mealTitle (${summaryParts.joinToString(", ")})"
-                                            } else {
-                                                summaryParts.joinToString(", ")
-                                            }
-                                            toInsert += NutritionLogEntity(
-                                                dayKey = todayKey,
-                                                timestampMs = now,
-                                                mealDescription = desc,
-                                                calories = exact.kcal,
-                                                proteinG = exact.proteinG,
-                                                fatG = exact.fatG,
-                                                carbsG = exact.carbsG,
-                                                fiberG = exact.fiberG,
-                                                potassiumMg = exact.potassiumMg,
-                                                magnesiumMg = exact.magnesiumMg,
-                                                sodiumMg = exact.sodiumMg,
-                                                zincMg = exact.zincMg,
-                                                seleniumMcg = exact.seleniumMcg,
-                                                vitaminDIu = exact.vitaminDIu,
-                                                omega3Mg = exact.omega3Mg,
-                                                needsAiSync = false,
-                                                estimateSource = EstimateSource.DATABASE,
-                                                estimateConfirmed = true,
-                                                ingredientsJson = IngredientsJson.encode(refs),
-                                                mealType = selectedMealType
-                                            )
-                                        }
-
-                                        // 2. Pozostałe niepodmienione składniki tekstowe — przeliczenie przez AI
-                                        if (textItems.isNotEmpty()) {
-                                            val textDesc = textItems.joinToString(", ") { it.rawText.trim() }
-                                            summaryParts += textDesc
-                                            val apiKey = configRepo.getApiKey(config.aiProvider)
-                                            val groqBackup = configRepo.getApiKey(AiProvider.GROQ)
-                                            val promptText = if (matched.isEmpty() && mealTitle.isNotBlank()) "$mealTitle — $textDesc" else textDesc
-                                            val recalc = aiBridge.analyzeMealTextWithAiOrFallback(
-                                                todayKey, promptText, config.aiProvider, config.activeModelName(), apiKey, groqBackup
-                                            )
-                                            if (recalc == null) {
+                                        val textDesc = textItems.joinToString(", ") { it.rawText.trim() }
+                                        val estimate = if (textItems.isEmpty()) null else {
+                                            val prompt = if (matched.isEmpty() && mealTitle.isNotBlank()) "$mealTitle — $textDesc" else textDesc
+                                            aiBridge.analyzeMealTextWithAiOrFallback(
+                                                todayKey, prompt, config.aiProvider, config.activeModelName(),
+                                                configRepo.getApiKey(config.aiProvider), configRepo.getApiKey(AiProvider.GROQ)
+                                            ) ?: run {
                                                 error = com.bioos.core.ai.AiMessages.INCOMPLETE
-                                                saving = false
                                                 return@launch
                                             }
-                                            toInsert += recalc.copy(
-                                                timestampMs = now + 1,
-                                                mealType = selectedMealType
-                                            )
                                         }
-
-                                        if (replacingLogId != null) {
-                                            val orig = dao.getNutritionLog(replacingLogId)
-                                            val origDay = orig?.dayKey ?: todayKey
-                                            val origTs = orig?.timestampMs ?: now
-                                            if (toInsert.isNotEmpty()) {
-                                                // Aktualizujemy oryginalny rekord w miejscu (zachowuje id, dzień i godzinę — brak ryzyka utraty wpisu).
-                                                dao.updateNutritionLog(
-                                                    toInsert.first().copy(
-                                                        id = replacingLogId,
-                                                        dayKey = origDay,
-                                                        timestampMs = origTs
-                                                    )
-                                                )
-                                                toInsert.drop(1).forEachIndexed { extraIdx, extra ->
-                                                    dao.insertNutritionLog(
-                                                        extra.copy(
-                                                            dayKey = origDay,
-                                                            timestampMs = origTs + extraIdx + 1
-                                                        )
-                                                    )
-                                                }
-                                            }
-                                        } else {
-                                            toInsert.forEach { dao.insertNutritionLog(it) }
-                                        }
-                                        val totalKcal = toInsert.sumOf { it.calories }
-                                        val msg = if (replacingLogId != null) {
-                                            "Zaktualizowano wpis (${totalKcal} kcal; z bazy: ${matched.size})."
-                                        } else {
-                                            "Dodano do dziennika (${totalKcal} kcal; z bazy: ${matched.size})."
-                                        }
-                                        onSaved(msg, summaryParts.joinToString(", "))
+                                        val saved = app.database.commitDietMeal(
+                                            app.productCatalog, matched, estimate, todayKey, System.currentTimeMillis(),
+                                            mealTitle, selectedMealType, replacingLogId
+                                        )
+                                        val action = if (replacingLogId != null) "Zaktualizowano wpis" else "Dodano do dziennika"
+                                        val msg = "$action (${saved.calories} kcal, z bazy ${matched.size})."
+                                        onSaved(msg, listOf(saved.description, textDesc).filter { it.isNotBlank() }.joinToString(", "))
                                     } catch (e: Exception) {
                                         com.bioos.core.log.BioLog.e("Dieta: błąd zapisu składników posiłku AI", e)
                                         error = "Nie udało się zapisać posiłku: ${e.message ?: "błąd"}"

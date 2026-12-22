@@ -80,6 +80,9 @@ class RoomProductCatalog(
 
     override suspend fun resolveShared(phrase: String): com.bioos.domain.kitchen.SharedResolution = shared?.resolve(phrase) ?: com.bioos.domain.kitchen.SharedResolution.Unknown
 
+    override suspend fun previewShared(phrase: String): com.bioos.domain.kitchen.SharedResolution =
+        shared?.preview(phrase) ?: com.bioos.domain.kitchen.SharedResolution.Unknown
+
     override fun requestMicroFill(productId: Long) {
         val svc = microFill ?: return; val scope = microScope ?: return
         scope.launch { runCatching { svc.fill(productId) } } // wynik widać przy produkcie (mikro: X/15); błędy nie przerywają czatu
