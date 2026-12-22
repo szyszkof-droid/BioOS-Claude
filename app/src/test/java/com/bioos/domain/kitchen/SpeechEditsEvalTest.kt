@@ -64,6 +64,9 @@ class SpeechEditsEvalTest {
             sb.append("${r.id}: ${if (pass) "OK" else "BŁĄD"} | rozpoznano: „${r.text}” | ${edit ?: "nie jest poprawką"}" + (problem?.let { " | $it" } ?: "") + "\n")
         }
         sb.append("WYNIK: $ok z ${runs.size} (frazy TTS $okTts z 10; C01: ${ok - okTts} z 2)\n")
-        File(dir, "wynik.txt").writeText(sb.toString(), Charsets.UTF_8); println(sb)
+        val report = File("build/reports/speech-edits/wynik.txt")
+        report.parentFile.mkdirs()
+        report.writeText(sb.toString(), Charsets.UTF_8)
+        println(sb)
     }
 }
