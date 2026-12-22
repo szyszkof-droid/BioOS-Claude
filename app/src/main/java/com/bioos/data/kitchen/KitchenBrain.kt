@@ -436,8 +436,12 @@ class KitchenBrain(
             val recent = session.catalog.all().filter { it.id in usage }
             for (spoken in list.ingredients) {
                 val call = spoken.copy(product = IngredientDictation.lookupName(spoken.product), localOnly = true)
+                // wariant z polskiej bazy OFF tylko wtedy, gdy wspólny rozstrzygacz (słownik + baza użytkownika) NIE zna frazy na pewno:
+                // „3 ząbki czosnku” → „Czosnek, surowy” z bazy, bez dopisywania markowego „Czosnek (Biedronka)” (błąd z telefonu 22.12.2026).
+                // Rozstrzygacz pytany dopiero po „ostatnio używanym” (przy wyniku pewnym zapisuje produkt do bazy — tak samo zrobi wykonawca).
                 val chosen = DictationProductChoice.choose(call.product, recent, usage, exclusions())
-                    ?: DictationProductChoice.choose(call.product, session.catalog.searchCommunity(call.product).filter { p ->
+                    ?: if (runCatching { session.catalog.resolveShared(call.product) }.getOrNull() is com.bioos.domain.kitchen.SharedResolution.Sure) null
+                    else DictationProductChoice.choose(call.product, session.catalog.searchCommunity(call.product).filter { p ->
                         when {
                             call.quantity.pieces != null -> p.pieceWeightG != null
                             call.quantity.measure != null -> com.bioos.domain.kitchen.MeasureResolver.resolve(call.quantity.measure, p, call.product) is com.bioos.domain.kitchen.MeasureOutcome.Grams

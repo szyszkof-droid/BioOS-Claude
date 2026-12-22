@@ -37,14 +37,16 @@ object ProductSearch {
         if (qTokens.isEmpty()) return emptyList()
         // zapytanie, w którym sam użytkownik użył „w” („sardynki w oleju”), dopasowuje całą nazwę; inaczej słowa po „w” w nazwie produktu to dopowiedzenie (nie rzeczownik główny)
         val queryHasW = all.any { it == "w" || it == "we" }
+        // to samo dla „do”: „przyprawa do kurczaka” w zapytaniu dopasowuje całą nazwę; samo „kurczak” nie trafia w przeznaczenie („Przyprawa do kurczaka”, „Mleko do kawy”)
+        val queryHasDo = all.any { it == "do" }
         val allowedMisses = if (qTokens.size >= 3 && !strict) 1 else 0
         val hits = ArrayList<ProductHit>()
         for (p in products) {
             // nazwa złożona z alternatyw („olej lub roztopione masło”) nie jest produktem: nigdy nie jest dopasowywana
             if (com.bioos.domain.dishes.Alternatives.isComposite(p.name)) continue
             // słowa po polach (nazwa, polska etykieta, marka, aliasy); sklejone sąsiednie słowa pozwalają znaleźć „decomoreno” w „Deco Moreno”
-            val nameTokens = PolishText.tokens(p.name).let { t -> if (queryHasW) t else headNoun(t) }
-            val polishTokens = p.polishLabel?.let { PolishText.tokens(it).let { t -> if (queryHasW) t else headNoun(t) } }.orEmpty()
+            val nameTokens = headNoun(PolishText.tokens(p.name), cutW = !queryHasW, cutDo = !queryHasDo)
+            val polishTokens = p.polishLabel?.let { headNoun(PolishText.tokens(it), cutW = !queryHasW, cutDo = !queryHasDo) }.orEmpty()
             val brandTokens = PolishText.tokens(p.brand.orEmpty())
             val aliasFields = p.aliases.map { PolishText.tokens(it) }
             val nonBrandFields = listOf(nameTokens, polishTokens) + aliasFields
@@ -86,9 +88,12 @@ object ProductSearch {
         return hits.sortedWith(compareByDescending<ProductHit> { it.score }.thenBy { it.product.name.length }).take(limit)
     }
 
-    /** Rzeczownik główny nazwy: słowa od „w”/„we” (poza pierwszym) to dopowiedzenie: „Szprot w oleju roślinnym” → „szprot”. */
-    internal fun headNoun(tokens: List<String>): List<String> {
-        val i = tokens.indexOfFirst { it == "w" || it == "we" }
+    /**
+     * Rzeczownik główny nazwy: słowa od „w”/„we” (poza pierwszym) to dopowiedzenie („Szprot w oleju roślinnym” → „szprot”), a od „do” — przeznaczenie
+     * („Przyprawa do kurczaka” → „przyprawa”, „Sos do makaronu” → „sos”). [cutW] / [cutDo] = false, gdy zapytanie samo używa tego przyimka.
+     */
+    internal fun headNoun(tokens: List<String>, cutW: Boolean = true, cutDo: Boolean = true): List<String> {
+        val i = tokens.indexOfFirst { (cutW && (it == "w" || it == "we")) || (cutDo && it == "do") }
         return if (i > 0) tokens.subList(0, i) else tokens
     }
 

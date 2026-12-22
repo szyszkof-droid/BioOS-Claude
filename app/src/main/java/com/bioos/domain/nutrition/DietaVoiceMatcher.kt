@@ -57,6 +57,8 @@ object DietaVoiceMatcher {
     )
     /** Tekst przed miejscem podziału kończy się liczebnikiem, który ciągnie się dalej („dwieście | pięćdziesiąt gramów”, „dwadzieścia | pięć”). */
     private val trailingNumWord = Regex("""(?i)(?:^|\s)(?:${IngredientDictation.HUNDREDS}|${IngredientDictation.TENS})$""")
+    /** Tekst po miejscu podziału zaczyna się od jednostki albo miary („| puszka pomidorów”, „| ząbek czosnku”, „| gramów”). */
+    private val leadingMeasure = Regex("""(?i)^(?:$inlineSingular|$inlineUnit)(?![\p{L}\d])""")
     /** Tekst przed miejscem podziału kończy się spójnikiem („dwa i | pół jajka”) — to nie jest pełna pozycja. */
     private val danglingConnector = Regex("""(?i)(?:^|\s)(?:i|oraz)$""")
     /** Separator pozycji: średnik, nowa linia, „·”, „+” i przecinek — ale NIE przecinek dziesiętny między cyframi („2,5 kg”, „mleko 3,2%”). */
@@ -120,8 +122,11 @@ object DietaVoiceMatcher {
         var start = 0
         for (m in matches) {
             val before = trimmed.substring(start, m.range.first).trim()
-            // trailingNumWord: nigdy nie rozcinamy liczebnika złożonego („dwieście pięćdziesiąt gramów kurczaka”)
-            if (before.any(Char::isLetter) && !trailingNumWord.containsMatchIn(before) && !danglingConnector.containsMatchIn(before)) {
+            // trailingNumWord: nigdy nie rozcinamy liczebnika złożonego („dwieście pięćdziesiąt gramów kurczaka”);
+            // numberBeforeMeasure: liczebnik słowny tuż przed miarą należy do niej („jedna | puszka pomidorów”, „jeden | ząbek czosnku”) — nigdy osobna pozycja
+            val numberBeforeMeasure = PolishText.fold(before.substringAfterLast(' ')) in PolishNumberWords.ALL &&
+                leadingMeasure.containsMatchIn(trimmed.substring(m.range.last + 1))
+            if (before.any(Char::isLetter) && !trailingNumWord.containsMatchIn(before) && !numberBeforeMeasure && !danglingConnector.containsMatchIn(before)) {
                 out += before
                 start = m.range.last + 1
             }
@@ -197,8 +202,9 @@ object DietaVoiceMatcher {
     }
 
     fun parseVoiceItems(spoken: String): List<EditableMenuIngredient> {
-        val cleaned = normalizeMixedHalf(spoken.trim()).replaceFirst(leadingVoiceVerb, "").trim()
-            .replace(correctionWithComma, ", nie jednak")
+        // poprawka bez przecinków („200 g ryżu nie jednak 150 g”, „… jednak 150 g”) → „…, a nie jednak 150 g”: ta sama reguła co w Kuchni
+        val cleaned = IngredientDictation.canonicalCorrections(normalizeMixedHalf(spoken.trim()).replaceFirst(leadingVoiceVerb, "").trim())
+            .replace(correctionWithComma, ", nie jednak").trim().trimStart(',').trim()
         if (cleaned.isEmpty()) return emptyList()
 
         val rawSegments = cleaned

@@ -151,6 +151,31 @@ class KitchenChatControllerTest {
         assertTrue(done.pendingQuantities.isEmpty())
     }
 
+    @Test fun `dyktowanie 3 zabki czosnku - Czosnek surowy z bazy, bez markowego duplikatu z polskiej bazy OFF`() = runBlocking {
+        // błąd z telefonu 22.12.2026: rozstrzygacz zna „czosnek” na pewno (słownik → „Czosnek, surowy”), a dyktowanie dopisywało „Czosnek (Biedronka)” z bazy PL
+        val garlicRaw = Kit.product(305, "Czosnek, surowy", n = com.bioos.domain.products.Nutrients100(149.0, 6.4, 0.5, 33.0)).copy(source = "USDA", pieceWeightG = 50.0)
+        val garlicOff = ProductData(0, "Czosnek", "Biedronka", "5900000000017", emptyList(), com.bioos.domain.products.Nutrients100(149.0, 6.4, 0.5, 33.0), com.bioos.domain.products.ProductSource.OFF, false)
+        val f = Fixture((Kit.catalogProducts() + garlicRaw).toMutableList())
+        f.catalog.sharedFn = { p ->
+            if ("czosn" in com.bioos.domain.products.PolishText.fold(p)) com.bioos.domain.kitchen.SharedResolution.Sure(garlicRaw)
+            else com.bioos.domain.kitchen.SharedResolution.Unknown
+        }
+        f.catalog.communityResults["czosnku"] = listOf(garlicOff)
+        val productsBefore = f.catalog.products.size
+        val id = f.conversation(); val c = f.controller(id)
+        c.dictate("3 ząbki czosnku"); c.join()
+        val line = f.repo().draft(id)!!.ingredients.single()
+        assertEquals(305L to 15.0, line.productId to line.grams)                                          // 3 × 5 g z „Czosnek, surowy”
+        assertEquals(productsBefore, f.catalog.products.size)                                             // nic nie dopisano do bazy
+        assertTrue(f.catalog.products.none { it.brand == "Biedronka" })
+
+        // fraza, której rozstrzygacz NIE zna na pewno — wariant z bazy PL jak dotąd (zachowanie bez zmian)
+        val cocoaOff = ProductData(0, "Kakao", "Wawel", "5900000000024", emptyList(), com.bioos.domain.products.Nutrients100(360.0, 20.0, 11.0, 12.0), com.bioos.domain.products.ProductSource.OFF, false)
+        f.catalog.communityResults["kakao"] = listOf(cocoaOff)
+        c.dictate("20 g kakao"); c.join()
+        assertTrue(f.catalog.products.any { it.brand == "Wawel" })
+    }
+
     @Test fun `waga sztuki - pole liczbowe, zla wartosc zostawia pytanie, dobra zapisuje wage i dodaje 2 sztuki`() = runBlocking {
         // produkt bez założenia kulinarnego (AssumedCulinaryMeasures): w trybie lokalnym (build gpt) też pada pytanie o wagę sztuki; jajka mają od Etapu 21 założenie 55 g
         val kiwi = Kit.product(12, "Kiwi", n = com.bioos.domain.products.Nutrients100(61.0, 1.1, 0.5, 14.7), aliases = listOf("kiwi"))

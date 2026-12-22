@@ -182,9 +182,14 @@ class RoomProductCatalog(
 
 /** Zapis do dań i dziennika przez [DishService] (jedyna droga do `nutrition_logs`). */
 class ServiceDishWriter(private val service: DishService) : DishWriter {
+    companion object {
+        /** Jeden tekst po zapisie dania z Kuchni (przycisk „Zapisz jako danie”, zapis szkicu jako przepisu, zapis propozycji AI): wskazuje, gdzie danie leży. */
+        fun savedMessage(name: String): String = "Zapisano danie „${name.trim()}” (Produkty → Moje dania)."
+    }
+
     override suspend fun saveDish(name: String, ingredients: List<IngredientRef>, cookedWeightG: Double?, portions: Int?, steps: List<String>): WriteOutcome =
         when (val r = service.saveDish(DishSpec(name, ingredients, cookedWeightG, portions, if (steps.isEmpty()) com.bioos.domain.dishes.RecipeMeta() else com.bioos.domain.dishes.RecipeMeta(steps = steps, origin = com.bioos.domain.dishes.DishOrigin.CHAT)))) {
-            is SaveDishResult.Saved -> WriteOutcome(true, "Zapisano danie „$name”.", r.id)
+            is SaveDishResult.Saved -> WriteOutcome(true, savedMessage(name), r.id)
             is SaveDishResult.Unknown -> WriteOutcome(false, "Nie znam produktów: ${r.ingredients.joinToString()}.")
             is SaveDishResult.Rejected -> WriteOutcome(false, r.messages.joinToString(" "))
         }

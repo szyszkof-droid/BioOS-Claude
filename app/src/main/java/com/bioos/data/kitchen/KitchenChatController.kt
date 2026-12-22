@@ -939,7 +939,7 @@ class KitchenChatController(
         val portions = portionsText.trim().takeIf { it.isNotEmpty() }?.let { it.toIntOrNull()?.takeIf { p -> p in 1..50 } ?: return "Porcje: liczba od 1 do 50." } ?: draft.portions
         val spec = com.bioos.data.dishes.DishSpec(name.trim(), draft.ingredients, draft.cookedWeightG, portions, com.bioos.domain.dishes.RecipeMeta(steps, minutes, "", emptyList(), com.bioos.domain.dishes.DishOrigin.CHAT))
         return when (val r = saver(spec)) {
-            is com.bioos.data.dishes.SaveDishResult.Saved -> { notice("Zapisano danie „${name.trim()}” (Produkty → Moje dania).", NoticeLevel.INFO); null }
+            is com.bioos.data.dishes.SaveDishResult.Saved -> { notice(ServiceDishWriter.savedMessage(name), NoticeLevel.INFO); null }
             is com.bioos.data.dishes.SaveDishResult.Unknown -> "Nie znam produktów: ${r.ingredients.joinToString()} — dodaj je do bazy."
             is com.bioos.data.dishes.SaveDishResult.Rejected -> r.messages.joinToString(" ")
         }
@@ -982,7 +982,7 @@ class KitchenChatController(
             com.bioos.domain.dishes.RecipeMeta(p.steps, p.minutes, notes, emptyList(), com.bioos.domain.dishes.DishOrigin.CHAT)
         )
         return when (val r = saver(spec)) {
-            is com.bioos.data.dishes.SaveDishResult.Saved -> { notice("Zapisano danie „${p.name.trim()}” (Produkty → Moje dania).", NoticeLevel.INFO); null }
+            is com.bioos.data.dishes.SaveDishResult.Saved -> { notice(ServiceDishWriter.savedMessage(p.name), NoticeLevel.INFO); null }
             is com.bioos.data.dishes.SaveDishResult.Unknown -> "Nie znam produktów: ${r.ingredients.joinToString()} — dodaj je do bazy."
             is com.bioos.data.dishes.SaveDishResult.Rejected -> r.messages.joinToString(" ")
         }

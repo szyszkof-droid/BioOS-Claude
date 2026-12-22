@@ -63,6 +63,15 @@ class DishServiceTest {
 
     private val eggRice = arrayOf(IngredientRef(1, "Jajko", 100.0), IngredientRef(2, "Ryż", 100.0))
 
+    @Test fun `zapis dania z Kuchni (przycisk Zapisz jako danie) - komunikat wskazuje Produkty, Moje dania`() = runBlocking {
+        // błąd z telefonu 22.12.2026: główna ścieżka zapisu (ServiceDishWriter) miała stary tekst bez wskazania zakładki
+        val e = env()
+        val out = com.bioos.data.kitchen.ServiceDishWriter(e.service).saveDish("Test QA 23 ", eggRice.toList(), null, null, emptyList())
+        assertTrue(out.ok)
+        assertEquals("Zapisano danie „Test QA 23” (Produkty → Moje dania).", out.message)
+        assertEquals(out.message, com.bioos.data.kitchen.ServiceDishWriter.savedMessage("Test QA 23"))
+    }
+
     @Test fun `zapis dania - sumy, skladniki jako odwolania, zrodlo baza produktow, istniejace dania nietkniete`() = runBlocking {
         val e = env()
         e.dishes.dishes[99] = SavedDishEntity(99, "Stare", "x", 400, 800, 70, 20, 60)

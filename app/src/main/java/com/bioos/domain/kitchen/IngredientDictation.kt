@@ -115,6 +115,14 @@ object IngredientDictation {
     private val suffix = Regex("""(?i)^(.+?)\s+($AMOUNT)$""")
     private val onlyAmount = Regex("""(?i)^$AMOUNT$""")
     private val correction = Regex("""(?i)^(?:(?:a\s+)?nie\s+jednak|jednak|poprawka)\s+($AMOUNT)$""")
+    /**
+     * Poprawka ilości powiedziana BEZ przecinków (systemowe rozpoznawanie mowy ich nie wstawia): „200 g ryżu nie jednak 150 g”, „… a nie jednak 150 g”,
+     * „… jednak 150 g”, „… poprawka 150 g”, a także „…, nie, jednak 150 g” → jedna postać „…, a nie jednak 150 g”. Tylko gdy dalej stoi SAMA ilość
+     * kończąca pozycję (koniec, przecinek, średnik, kropka albo „i / oraz”) — „jednak” w innym zdaniu niczego nie rozcina. Lookbehind ma stałą długość.
+     */
+    private val spokenCorrection = Regex(
+        """(?i)\s*,?\s*(?<![\p{L}\d])(?:(?:a\s*,?\s+)?nie\s*,?\s*jednak|jednak|poprawka)(?![\p{L}\d])\s*,?\s*(?=$AMOUNT\s*(?:$|[,;.\n]|(?:i|oraz)\s))"""
+    )
     // „i” przed ilością dzieli pozycje („200 g ryżu i pół banana”); „dwa i pół” jest wcześniej zamieniane na „2.5” ([mixedHalf]), więc się nie rozpada
     private val split = Regex("""(?i)[;\n]+|(?<!\d)[.,]|[.,](?!\d)|\s+(?:i|oraz)\s+(?=$AMOUNT\s)|\s+(?=(?:a\s+nie\s+jednak|poprawka)\b)""")
     /** „<liczba> i pół” = jedna ilość (bez lookbehindu o zmiennej długości: liczba jest grupą, a nie warunkiem wstecz). */
@@ -152,12 +160,15 @@ object IngredientDictation {
         .replace(Regex("""(?i)\bkako\b"""), "kakao")
         .replace(Regex("""(?i)\bdeko\s?morr?eno\b"""), "DecoMorreno")
 
+    /** Ujednolica poprawkę ilości z mowy ([spokenCorrection]) — wspólne dla Kuchni ([parse]) i dyktowania w Diecie. */
+    fun canonicalCorrections(text: String): String = text.replace(spokenCorrection, ", a nie jednak ")
+
     fun parse(transcript: String, allowBareNames: Boolean = false): DictatedList {
         val additions = mutableListOf<ToolCall.AddIngredient>()
         val unresolved = mutableListOf<String>()
         var previous: Quantity? = null
         var lastIndex: Int? = null
-        val text = normalizeMixedHalf(transcript.replace(Regex("""(?i)\bnie,\s*jednak\b"""), "nie jednak"))
+        val text = normalizeMixedHalf(canonicalCorrections(transcript).replace(Regex("""(?i)\bnie,\s*jednak\b"""), "nie jednak"))
         val pieces = text.split(split).map { it.trim() }.filter { it.isNotEmpty() }.flatMap(::separateQuantities).map { it.trim() }.filter { it.isNotEmpty() }
         // osobny produkt bez ilości po „i” wydzielamy jako nazwę, gdy nazwy są dozwolone albo dalej stoi kolejna pozycja z ilością
         val fragments = pieces.flatMapIndexed { idx, piece ->
@@ -336,7 +347,8 @@ object IngredientDictation {
         return when {
             q.grams != null -> Quantity(grams = q.grams)
             q.ml != null -> Quantity(measure = "${fmt(q.ml)} ml")
-            q.house != null -> Quantity(measure = normalized)
+            // miara domowa w pisowni z wypowiedzi („2 łyżki”, nie „2 lyzki”): tak ją pokazuje Dieta i tak rozpoznaje podpowiedź gramów i wyszukiwarka
+            q.house != null -> Quantity(measure = if (singular) normalized else PolishNumberWords.normalizeKeepingWords(raw))
             q.smallAmount -> Quantity(measure = normalized)                       // „szczypta” → umowna mała ilość w MeasureResolver
             // każda konkretna jednostka poza zwykłą sztuką (plaster, ząbek, puszka, garść, pęczek, opakowanie, główka…) zostaje miarą:
             // gramy liczy MeasureResolver dla wybranego produktu (nigdy waga całej sztuki/główki jako ząbek ani surowego warzywa jako puszka)
