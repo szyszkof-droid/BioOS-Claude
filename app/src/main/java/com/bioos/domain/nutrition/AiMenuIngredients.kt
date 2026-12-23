@@ -4,6 +4,12 @@ import android.content.SharedPreferences
 import com.bioos.core.ai.GeneratedDayMeal
 import com.bioos.core.ai.GeneratedFullDayMenu
 import com.bioos.domain.dishes.MealType
+import com.bioos.domain.dishes.DishCalc
+import com.bioos.domain.dishes.DishCalculation
+import com.bioos.domain.dishes.DishDraft
+import com.bioos.domain.dishes.Ingredient
+import com.bioos.domain.dishes.MealEntry
+import com.bioos.domain.dishes.PortionCalc
 import com.bioos.domain.kitchen.IngredientDictation
 import com.bioos.domain.micro.Micro
 import com.bioos.domain.products.ProductData
@@ -306,65 +312,37 @@ object AiMenuIngredients {
         if (kotlin.math.abs(grams - grams.roundToInt()) < 0.05) grams.roundToInt().toString()
         else String.format(java.util.Locale.US, "%.1f", grams)
 
-    /** Liczy dokładne makro i mikro dla jednego produktu z bazy i podanej gramatury. */
-    fun exactNutrients(product: ProductData, grams: Double): ExactIngredientMacros {
+    private val emptyMacros = ExactIngredientMacros(0, 0, 0, 0, 0, 0, 0, 0, 0f, 0, 0, 0)
+
+    private fun MealEntry.exact() = ExactIngredientMacros(kcal, proteinG, fatG, carbsG, fiberG,
+        potassiumMg, magnesiumMg, sodiumMg, zincMg, seleniumMcg, vitaminDIu, omega3Mg)
+
+    private fun ingredient(product: ProductData, grams: Double): Ingredient {
         require(!product.portionBased) { "Podaj masę porcji przed przeliczeniem na gramy." }
-        val factor = (grams.coerceAtLeast(0.0)) / 100.0
-        val n = product.nutrients
-        return ExactIngredientMacros(
-            kcal = (n.kcal * factor).roundToInt(),
-            proteinG = (n.proteinG * factor).roundToInt(),
-            fatG = (n.fatG * factor).roundToInt(),
-            carbsG = (n.carbsG * factor).roundToInt(),
-            fiberG = ((n.fiberG ?: 0.0) * factor).roundToInt(),
-            potassiumMg = ((n.potassiumMg ?: 0.0) * factor).roundToInt(),
-            magnesiumMg = ((n.magnesiumMg ?: 0.0) * factor).roundToInt(),
-            sodiumMg = ((n.sodiumMg ?: 0.0) * factor).roundToInt(),
-            zincMg = ((n.zincMg ?: 0.0) * factor).toFloat(),
-            seleniumMcg = ((n.seleniumMcg ?: 0.0) * factor).roundToInt(),
-            vitaminDIu = ((n.vitaminDIu ?: 0.0) * factor).roundToInt(),
-            omega3Mg = ((n.omega3Mg ?: 0.0) * factor).roundToInt()
-        )
+        return Ingredient(product.id, product.displayName, grams, product.nutrients, product.confirmed,
+            product.micro, product.source)
     }
 
-    /** Sumuje dokładne makro i mikro wszystkich składników dopasowanych do bazy produktów. */
-    fun sumExactDbItems(items: List<EditableMenuIngredient>): ExactIngredientMacros {
-        var kcal = 0.0; var prot = 0.0; var fat = 0.0; var carbs = 0.0
-        var fiber = 0.0; var pot = 0.0; var mag = 0.0; var sod = 0.0
-        var zinc = 0.0; var sel = 0.0; var vitD = 0.0; var om3 = 0.0
-        for (item in items) {
-            if (!item.isDbMatched) continue
-            val p = item.product ?: continue
-            val g = item.parsedGrams ?: continue
-            val f = g / 100.0
-            val n = p.nutrients
-            kcal += n.kcal * f
-            prot += n.proteinG * f
-            fat += n.fatG * f
-            carbs += n.carbsG * f
-            fiber += (n.fiberG ?: 0.0) * f
-            pot += (n.potassiumMg ?: 0.0) * f
-            mag += (n.magnesiumMg ?: 0.0) * f
-            sod += (n.sodiumMg ?: 0.0) * f
-            zinc += (n.zincMg ?: 0.0) * f
-            sel += (n.seleniumMcg ?: 0.0) * f
-            vitD += (n.vitaminDIu ?: 0.0) * f
-            om3 += (n.omega3Mg ?: 0.0) * f
+    private fun wholeMeal(ingredients: List<Ingredient>, description: String): MealEntry {
+        val calculation = DishCalc.compute(DishDraft(description, ingredients))
+        check(calculation is DishCalculation.Ok) { "Sprawdź dane składników." }
+        return PortionCalc.whole(calculation, description)
+    }
+
+    fun exactNutrients(product: ProductData, grams: Double): ExactIngredientMacros =
+        if (grams.isFinite() && grams > 0) wholeMeal(listOf(ingredient(product, grams)), "").exact() else emptyMacros
+
+    internal fun exactMeal(items: List<EditableMenuIngredient>, description: String): MealEntry {
+        val ingredients = items.map {
+            check(it.isDbMatched)
+            ingredient(checkNotNull(it.product), checkNotNull(it.parsedGrams))
         }
-        return ExactIngredientMacros(
-            kcal = kcal.roundToInt(),
-            proteinG = prot.roundToInt(),
-            fatG = fat.roundToInt(),
-            carbsG = carbs.roundToInt(),
-            fiberG = fiber.roundToInt(),
-            potassiumMg = pot.roundToInt(),
-            magnesiumMg = mag.roundToInt(),
-            sodiumMg = sod.roundToInt(),
-            zincMg = zinc.toFloat(),
-            seleniumMcg = sel.roundToInt(),
-            vitaminDIu = vitD.roundToInt(),
-            omega3Mg = om3.roundToInt()
-        )
+        return wholeMeal(ingredients, description)
+    }
+
+    fun sumExactDbItems(items: List<EditableMenuIngredient>): ExactIngredientMacros {
+        val valid = items.filter { it.isDbMatched }
+        return if (valid.isEmpty()) emptyMacros else exactMeal(valid, "").exact()
     }
 
     /** Dopasowuje nazwę pory posiłku z menu AI do typu posiłku w Dzienniku. */

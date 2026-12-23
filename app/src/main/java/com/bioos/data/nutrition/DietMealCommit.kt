@@ -10,7 +10,7 @@ import com.bioos.domain.products.checkedDietRecord
 import com.bioos.domain.products.DietProductConflict
 import com.bioos.domain.nutrition.AiMenuIngredients
 import com.bioos.domain.nutrition.EditableMenuIngredient
-import com.bioos.domain.nutrition.EstimateSource
+import com.bioos.data.dishes.DishMapper
 
 internal class DietPreviewChanged : IllegalStateException(
     "Dane produktu zmieniły się. Sprawdź ponownie składniki i wartości przed zatwierdzeniem."
@@ -63,16 +63,10 @@ internal suspend fun BioDatabase.commitDietMeal(
     }
     val description = refs.joinToString(", ") { "${it.name} ${AiMenuIngredients.formatGrams(it.grams)} g" }
     if (stored.isNotEmpty()) {
-        val exact = AiMenuIngredients.sumExactDbItems(stored)
-        entries += NutritionLogEntity(
-            dayKey = dayKey, timestampMs = now,
-            mealDescription = if (estimate == null && title.isNotBlank()) "$title ($description)" else description,
-            calories = exact.kcal, proteinG = exact.proteinG, fatG = exact.fatG, carbsG = exact.carbsG,
-            fiberG = exact.fiberG, potassiumMg = exact.potassiumMg, magnesiumMg = exact.magnesiumMg,
-            sodiumMg = exact.sodiumMg, zincMg = exact.zincMg, seleniumMcg = exact.seleniumMcg,
-            vitaminDIu = exact.vitaminDIu, omega3Mg = exact.omega3Mg,
-            estimateSource = EstimateSource.DATABASE, estimateConfirmed = true,
-            ingredientsJson = IngredientsJson.encode(refs), mealType = mealType
+        val label = if (estimate == null && title.isNotBlank()) "$title ($description)" else description
+        val meal = AiMenuIngredients.exactMeal(stored, label)
+        entries += DishMapper.toLog(meal, dayKey, now).copy(
+            estimateConfirmed = true, ingredientsJson = IngredientsJson.encode(refs), mealType = mealType
         )
     }
     estimate?.let { entries += it.copy(id = 0, timestampMs = now + 1, mealType = mealType) }

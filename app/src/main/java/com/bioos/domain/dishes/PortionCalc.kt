@@ -69,6 +69,11 @@ object PortionCalc {
         )
     }
 
+    /** Całość obliczonego dania, bez ponownego dzielenia zaokrąglonej masy. */
+    fun whole(c: DishCalculation.Ok, description: String): MealEntry =
+        scale(storedFrom(c, description), 1.0, c.weightG, null, description)
+            .copy(zincMg = c.totals.micros.zincMg.value.toFloat())
+
     fun byGrams(dish: StoredDish, grams: Double, mealType: MealType?): PortionResult {
         if (!grams.isFinite() || grams <= 0.0) return PortionResult.Error("Podaj porcję większą od 0 g.")
         if (dish.weightG <= 0) return PortionResult.Error("Danie „${dish.name}” nie ma wagi — nie da się policzyć porcji.")
