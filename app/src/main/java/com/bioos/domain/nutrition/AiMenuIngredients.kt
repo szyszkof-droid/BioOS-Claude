@@ -281,15 +281,9 @@ object AiMenuIngredients {
 
     /** Wyciąga wstępną gramaturę jako podpowiedź (g/ml lub szacunek ze sztuk/kromek), zawsze do edycji przez użytkownika. */
     fun extractGramsHint(rawText: String): String {
-        val direct = gramUnitRegex.find(rawText)
-        if (direct != null) {
-            val num = direct.groupValues[1].replace(',', '.').toDoubleOrNull()
-            if (num != null && num > 0.0) return formatGrams(when (direct.groupValues[2].lowercase()) {
-                "kg" -> num * 1000
-                "dag" -> num * 10
-                else -> num
-            })
-        }
+        val q = com.bioos.domain.dishes.QuantityParser.parse(IngredientDictation.normalizeFractions(rawText))
+        q.grams?.takeIf { it.isFinite() && it > 0 }?.let { return formatGrams(it) }
+        q.ml?.takeIf { it.isFinite() && it > 0 }?.let { return formatGrams(it) }
         val piece = pieceHintRegex.find(rawText)
         if (piece != null) {
             val count = piece.groupValues[1].replace(',', '.').toDoubleOrNull() ?: 1.0

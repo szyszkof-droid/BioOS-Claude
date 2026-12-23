@@ -117,7 +117,7 @@ object DietaVoiceMatcher {
      * Nie rozrywa ilości na końcu („zupa babci krysi 300 g”) ani zawartości procentowej („mleko 3,2% łaciate”, „mleko 2 procent”).
      */
     internal fun splitInlineQuantities(segment: String): List<String> {
-        val trimmed = segment.trim()
+        val trimmed = IngredientDictation.normalizeFractions(segment).trim()
         if (trimmed.isEmpty()) return emptyList()
         val matches = inlineAmountSplit.findAll(trimmed).toList()
         if (matches.isEmpty()) return listOf(trimmed)

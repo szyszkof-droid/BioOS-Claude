@@ -451,7 +451,28 @@ class KitchenChatController(
         if (spokenAtMs != null && asked != null && spokenAtMs < asked) return ""
         val reply = when (ans) {
             is com.bioos.domain.kitchen.PendingAnswer.Pick -> { resolvePending(item.id, item.options[ans.index]); "Wybrano: ${item.options[ans.index].displayName}." }
-            is com.bioos.domain.kitchen.PendingAnswer.Grams -> { setAmount(item.id, ans.grams, null); "Ustawiono ${item.name}: ${Math.round(ans.grams)} g." }
+            is com.bioos.domain.kitchen.PendingAnswer.Grams,
+            is com.bioos.domain.kitchen.PendingAnswer.Pieces -> {
+                val grams = (ans as? com.bioos.domain.kitchen.PendingAnswer.Grams)?.grams
+                val pieces = (ans as? com.bioos.domain.kitchen.PendingAnswer.Pieces)?.count
+                val before = _state.value.draft.ingredients.getOrNull(item.id - 1)
+                val product = _state.value.evaluation?.lines?.getOrNull(item.id - 1)?.product
+                val weight = product?.pieceWeightG?.takeIf { it.isFinite() && it > 0 && !product.pieceWeightAi &&
+                    !com.bioos.domain.kitchen.AssumedCulinaryMeasures.isImplausibleStoredPieceWeight(product) }
+                if (pieces != null && weight == null) {
+                    "Nie znam wiarygodnej masy sztuki. Podaj masę w gramach."
+                } else {
+                    setAmount(item.id, grams, pieces)
+                    val after = _state.value.draft.ingredients.getOrNull(item.id - 1)
+                    if (after == null || before?.productId != after.productId || after.grams <= 0 ||
+                        after.grams != (grams ?: (checkNotNull(pieces) * checkNotNull(weight)))) {
+                        "Nie udało się ustawić ilości. Sprawdź gramaturę."
+                    } else {
+                        val shown = after.grams.toBigDecimal().stripTrailingZeros().toPlainString().replace('.', ',')
+                        "Ustawiono ${item.name} na $shown g."
+                    }
+                }
+            }
             com.bioos.domain.kitchen.PendingAnswer.Skip -> { skipPending(item.id); "Pominięto: ${item.name}." }
         }
         // ślad w transkrypcie (odpowiedź kodu, bez modelu)

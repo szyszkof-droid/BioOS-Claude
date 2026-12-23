@@ -186,7 +186,30 @@ object IngredientDictation {
     internal val listSeparator = Regex("""[;\n·]+|\s+\+\s+|(?<!\d),|,(?!\d)""")
     private val unicodeFraction = Regex("""(?:(\d+)[ \t\u00a0]*)?([¼½¾])""")
 
-    internal fun normalizeFractions(text: String): String = unicodeFraction.replace(text) { match ->
+    // Złóż jedną ilość przed podziałem na składniki. Jednostka zostaje, również dla późniejszej korekty.
+    private val compoundNumber = Regex("""(?i)(?<![\d.,/])(?:\d+\s+(?:i\s+)?\d+/[1-9]\d*|\d+\s*[×x]\s*\d+(?:[.,]\d+)?)(?=\s*$UNIT$B)""")
+    private val percentage = Regex("""(?i)(?<![\p{L}\d.,])(\d+|$WORD_NUMBER|zero)(?:\s+przecinek\s+(\d+|$WORD_NUMBER|zero))?\s+procent(?:a|ów|ow)?$B""")
+
+    private fun normalizePercentages(text: String): String = percentage.replace(text) { m ->
+        fun digits(value: String) = if (value.equals("zero", true)) "0"
+            else PolishNumberWords.normalize(PolishText.fold(value))
+        val whole = digits(m.groupValues[1])
+        val fraction = digits(m.groupValues[2])
+        when {
+            fraction.isEmpty() -> "$whole%"
+            whole.all(Char::isDigit) && fraction.all(Char::isDigit) -> "$whole,$fraction%"
+            else -> m.value
+        }
+    }
+
+    private fun normalizeCompoundNumbers(text: String): String = compoundNumber.replace(text) { m ->
+        val number = m.value.replace('×', 'x')
+        val value = QuantityGrammar.parse("$number g").grams
+        if (value != null && value.isFinite() && value > 0) value.toBigDecimal().stripTrailingZeros().toPlainString()
+        else m.value
+    }
+
+    internal fun normalizeFractions(text: String): String = unicodeFraction.replace(normalizeCompoundNumbers(text)) { match ->
         val whole = match.groupValues[1].ifEmpty { "0" }
         val decimal = when (match.groupValues[2]) {
             "¼" -> "25"
@@ -197,7 +220,7 @@ object IngredientDictation {
     }
 
     fun canonicalCorrections(text: String): String {
-        val clean = normalizeFractions(text).trimEnd().trimEnd('.', '!').replace(listMarker, "").replace(optionalExample, "")
+        val clean = normalizePercentages(normalizeFractions(text)).trimEnd().trimEnd('.', '!').replace(listMarker, "").replace(optionalExample, "")
         val clarified = correctedHalf.replace(clean) { m ->
             val after = clean.substring(m.range.last + 1).trimStart()
             val (correctionWord, number) = m.destructured
@@ -346,7 +369,7 @@ object IngredientDictation {
         val first = words.firstOrNull()?.lowercase()?.trim(',', '.', ';', ':') ?: return false
         if (first.isEmpty() || !first.first().isLetter() || isInstrumental(first)) return false
         if (percentLabel.containsMatchIn(right)) return true
-        if (!bareNamesOk || preposition.containsMatchIn(" $left ")) return false
+        if (!bareNamesOk || (preposition.containsMatchIn(" $left ") && "bez" !in PolishText.tokens(left))) return false
         return looksNominative(PolishText.fold(first), words.getOrNull(1)?.lowercase()?.let(PolishText::fold))
     }
 
@@ -372,8 +395,13 @@ object IngredientDictation {
     // Bez jawnej kolejnej ilości „bez X i Y” pozostaje jednym opisem produktu.
     internal fun continuesExclusion(left: String, right: String): Boolean {
         val scope = PolishText.tokens(left).lastOrNull { it in setOf("bez", "z", "ze", "with", "without") }
-        return (scope == "bez" || scope == "without") && !prefix.matches(right) &&
-            !trailingItem.matches(right.substringBefore(" i ").substringBefore(" oraz "))
+        if (scope != "bez" && scope != "without") return false
+        val next = right.substringBefore(" i ").substringBefore(" oraz ").trim()
+        if (prefix.matches(next) || trailingItem.matches(next)) return false
+        val words = PolishText.tokens(next)
+        val noun = words.firstOrNull() ?: return false
+        // Polski przyimek „bez” wymaga dopełniacza. Samodzielny mianownik zaczyna nową pozycję.
+        return scope == "without" || !looksNominative(noun, words.getOrNull(1))
     }
 
     private fun splitConjunctions(fragment: String, bareNamesOk: Boolean = false): List<String> {
