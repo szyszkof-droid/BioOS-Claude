@@ -249,7 +249,7 @@ fun KitchenSessionPanel(c: KitchenChatController, part: SessionPart = SessionPar
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(phaseText, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 2)
                 if (!active) Button(onClick = ::start, modifier = Modifier.heightIn(min = 48.dp)) { Text("Start") }
-                if (st.items.any { it.added.isNotEmpty() }) OutlinedButton(onClick = { session?.undoLast() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cofnij z mowy") }
+                if (st.items.any { it.added.isNotEmpty() }) OutlinedButton(onClick = { session?.undoLast() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cofnij dodanie") }
                 TextButton(onClick = { expanded = !expanded }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(if (expanded) "Ukryj" else "Szczegóły" + (st.unsure.size.takeIf { it > 0 }?.let { " ($it)" } ?: ""))
                 }

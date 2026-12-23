@@ -259,11 +259,11 @@ class VoiceEtap9Test {
 
     @Test fun controlMultipleReviewCardsKeepOrderAndManualChange() = chat(Chat(words = VoiceTerms())) {
         listen(SttResult.Ok("2 jajka"))
-        listen(SttResult.Ok("75 g ryżu"))
+        listen(SttResult.Ok("75 g majonezu"))
         assertEquals("2 jajka", ui.state.value.voiceReview?.text)
         ui.sendVoiceReview()
         ui.join()
-        assertEquals("75 g ryżu", ui.state.value.voiceReview?.text)
+        assertEquals("75 g majonezu", ui.state.value.voiceReview?.text)
         ui.sendVoiceReview()
         ui.join()
         assertEquals(listOf(110.0, 75.0), repo.draft(id).ingredients.map { it.grams })
@@ -271,6 +271,18 @@ class VoiceEtap9Test {
         listener.undoLast()
         withTimeout(5000) { listener.state.first { it.items.isEmpty() } }
         assertEquals(listOf(110.0, 85.0), repo.draft(id).ingredients.map { it.grams })
+        assertTrue(llm.calls.isEmpty())
+    }
+
+    @Test fun controlDismissReviewAdvancesWithoutAdding() = chat(Chat(words = VoiceTerms())) {
+        listen(SttResult.Ok("100 g kurczaka"))
+        listen(SttResult.Ok("100 g łososia"))
+        assertEquals("100 g kurczaka", ui.state.value.voiceReview?.text)
+        ui.dismissVoiceReview()
+        assertEquals("100 g łososia", ui.state.value.voiceReview?.text)
+        ui.dismissVoiceReview()
+        assertNull(ui.state.value.voiceReview)
+        assertTrue(repo.draft(id).ingredients.isEmpty())
         assertTrue(llm.calls.isEmpty())
     }
 

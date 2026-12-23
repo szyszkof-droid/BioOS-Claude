@@ -26,6 +26,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import com.bioos.domain.voice.VoiceTurn
 
 /** Szukanie kodu kreskowego: najpierw baza użytkownika, potem Open Food Facts (to samo co ekran Produkty — [com.bioos.data.products.ProductRepository]). */
 fun interface BarcodeLookup {
@@ -365,7 +367,10 @@ class KitchenChatController(
         if (terms != null) {
             val review = com.bioos.domain.voice.TranscriptChecker.analyze(modelText, terms)
             if (review.needsReview) {
-                _state.update { it.copy(voiceReview = VoiceReviewState(modelText, review)) }
+                val turn = currentCoroutineContext()[VoiceTurn]
+                turn?.checkOwner(conversationId)
+                reviews.addLast(ReviewCard(VoiceReviewState(modelText, review), turn))
+                showNextReview()
                 return com.bioos.domain.voice.BrainReply("Sprawdź transkrypt na ekranie.")
             }
         }
@@ -517,20 +522,47 @@ class KitchenChatController(
     /** Ręczna poprawka tekstu w polu (zanim trafi do asystenta). */
     suspend fun editVoiceReview(text: String) = updateReview(text)
 
+    private class ReviewCard(var state: VoiceReviewState, val turn: VoiceTurn?)
+    private val reviews = ArrayDeque<ReviewCard>()
+
+    private fun showNextReview() {
+        while (reviews.firstOrNull()?.turn?.active?.invoke() == false) reviews.removeFirst()
+        _state.update { it.copy(voiceReview = reviews.firstOrNull()?.state) }
+    }
+
     private suspend fun updateReview(text: String) {
+        val card = reviews.firstOrNull() ?: return
         val terms = voiceTerms?.let { runCatching { it() }.getOrNull() }
         val review = terms?.let { com.bioos.domain.voice.TranscriptChecker.analyze(text, it) } ?: com.bioos.domain.voice.TranscriptReview(text, emptyList())
-        _state.update { it.copy(voiceReview = VoiceReviewState(text, review)) }
+        if (card !== reviews.firstOrNull()) return
+        card.state = VoiceReviewState(text, review)
+        showNextReview()
     }
 
-    /** „Wyślij”: tekst (poprawiony albo nie) idzie do asystenta zwykłą turą — zapis do dziennika dalej wymaga „Potwierdź zapis”. */
+    /** Potwierdzenie transkrypcji jest lokalne i nie udziela zgody na AI. */
     fun sendVoiceReview() {
-        val cur = _state.value.voiceReview ?: return
-        _state.update { it.copy(voiceReview = null) }
-        if (cur.text.isNotBlank()) send(cur.text.trim(), askAi = false)
+        if (_state.value.busy || turnJob?.isActive == true) return
+        val card = reviews.removeFirstOrNull() ?: return
+        showNextReview()
+        val text = card.state.text.trim()
+        val source = card.turn
+        if (text.isEmpty() || source?.active?.invoke() == false) return
+        turnJob = scope.launch {
+            withContext(source ?: kotlin.coroutines.EmptyCoroutineContext) {
+                source?.checkOwner(conversationId)
+                if (tryAnswerOpenQuestion(text) != null) return@withContext
+                val before = repo.snapshot(conversationId)
+                val result = runTurn("Szukam składników w katalogu…") { brain.dictate(conversationId, text) }
+                    ?: return@withContext
+                source?.reviewed?.invoke(text, rememberAdds(before, result))
+            }
+        }
     }
 
-    fun dismissVoiceReview() = _state.update { it.copy(voiceReview = null) }
+    fun dismissVoiceReview() {
+        reviews.removeFirstOrNull()
+        showNextReview()
+    }
 
     fun retry() {
         if (_state.value.busy) return

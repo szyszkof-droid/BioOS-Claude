@@ -202,7 +202,7 @@ fun NewKitchenBody(
                         }
                     }
                     Row {
-                        if (st.items.any { it.added.isNotEmpty() }) BioButton("Cofnij z mowy", { session?.undoLast() }, kind = BioButtonKind.GHOST)
+                        if (st.items.any { it.added.isNotEmpty() }) BioButton("Cofnij dodanie", { session?.undoLast() }, kind = BioButtonKind.GHOST)
                         BioButton("Nowy szkic", {
                             if (emptyDraft) {
                                 if (askAi) onToggleAi()
