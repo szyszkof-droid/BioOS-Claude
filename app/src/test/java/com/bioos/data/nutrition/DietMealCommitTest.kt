@@ -72,7 +72,9 @@ class DietMealCommitTest {
         val off = milk.copy(name = "Chleb bez glutenu", source = ProductSource.OFF, barcode = "5901234123457")
         val own = off.copy(name = "Chleb z glutenem", source = ProductSource.OWN)
         val local = store.get(store.insert(own, 1L))!!
-        val selected = catalog.existingForDiet(off)
+        val lookup = runCatching { catalog.existingForDiet(off) }
+        assertTrue(lookup.exceptionOrNull() is com.bioos.domain.products.DietProductConflict)
+        val selected = lookup.getOrNull()
         assertFalse("Kolizja EAN nie może podmienić wybranego produktu", selected == local)
         assertEquals(listOf(local), catalog.all())
     }

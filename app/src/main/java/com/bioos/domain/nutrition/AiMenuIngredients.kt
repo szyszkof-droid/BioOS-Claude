@@ -139,13 +139,14 @@ data class EditableMenuIngredient(
     val product: ProductData? = null,
     val localCandidates: List<ProductData> = emptyList(),
     val correction: AmountCorrection = AmountCorrection.NONE,
-    val previewCatalogId: Long? = null
+    val previewCatalogId: Long? = null,
+    val conflict: String? = null
 ) {
     val parsedGrams: Double?
         get() = gramsText.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 && it <= 5000.0 }
 
     val isDbMatched: Boolean
-        get() = product != null && parsedGrams != null
+        get() = product != null && !product.portionBased && conflict == null && parsedGrams != null
 
     /** Edycja opisu może ponownie usunąć jednostkę. Sprawdzamy bieżący tekst, bez trwałego odblokowania. */
     val needsUnitConfirmation: Boolean
@@ -304,6 +305,7 @@ object AiMenuIngredients {
 
     /** Liczy dokładne makro i mikro dla jednego produktu z bazy i podanej gramatury. */
     fun exactNutrients(product: ProductData, grams: Double): ExactIngredientMacros {
+        require(!product.portionBased) { "Podaj masę porcji przed przeliczeniem na gramy." }
         val factor = (grams.coerceAtLeast(0.0)) / 100.0
         val n = product.nutrients
         return ExactIngredientMacros(
@@ -328,6 +330,7 @@ object AiMenuIngredients {
         var fiber = 0.0; var pot = 0.0; var mag = 0.0; var sod = 0.0
         var zinc = 0.0; var sel = 0.0; var vitD = 0.0; var om3 = 0.0
         for (item in items) {
+            if (!item.isDbMatched) continue
             val p = item.product ?: continue
             val g = item.parsedGrams ?: continue
             val f = g / 100.0

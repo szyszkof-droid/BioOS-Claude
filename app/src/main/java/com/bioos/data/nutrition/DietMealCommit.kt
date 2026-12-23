@@ -6,6 +6,8 @@ import com.bioos.data.db.NutritionLogEntity
 import com.bioos.domain.dishes.IngredientRef
 import com.bioos.domain.dishes.IngredientsJson
 import com.bioos.domain.kitchen.ProductCatalog
+import com.bioos.domain.products.checkedDietRecord
+import com.bioos.domain.products.DietProductConflict
 import com.bioos.domain.nutrition.AiMenuIngredients
 import com.bioos.domain.nutrition.EditableMenuIngredient
 import com.bioos.domain.nutrition.EstimateSource
@@ -39,11 +41,21 @@ internal suspend fun BioDatabase.commitDietMeal(
     val stored = matched.map { row ->
         val p = checkNotNull(row.product)
         // Sprawdzenie i zapis muszą widzieć ten sam stan Room. Wyjątek wycofuje również wcześniejsze adopcje.
-        val current = catalog.existingForDiet(p)
+        if (!row.isDbMatched) throw DietPreviewChanged()
+        val current = try {
+            p.checkedDietRecord(catalog.existingForDiet(p))
+        } catch (_: DietProductConflict) {
+            throw DietPreviewChanged()
+        }
         val expectedId = p.id.takeIf { it > 0 } ?: row.previewCatalogId
         if (expectedId != null && current != p.copy(id = expectedId)) throw DietPreviewChanged()
         val saved = current ?: catalog.adopt(p)
         check(saved != null && saved.id > 0) { "Nie udało się zapisać produktu „${p.displayName}”." }
+        try {
+            p.checkedDietRecord(saved)
+        } catch (_: DietProductConflict) {
+            throw DietPreviewChanged()
+        }
         if (saved.nutrients != p.nutrients || saved.micro != p.micro ||
             (current != null && (saved.name != p.name || saved.brand != p.brand))) throw DietPreviewChanged()
         refs += IngredientRef(saved.id, saved.displayName, checkNotNull(row.parsedGrams))

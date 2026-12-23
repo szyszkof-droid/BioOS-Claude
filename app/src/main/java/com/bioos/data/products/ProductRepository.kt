@@ -1,6 +1,7 @@
 package com.bioos.data.products
 
 import com.bioos.domain.products.Ean
+import com.bioos.domain.products.checkedDietRecord
 import com.bioos.domain.products.OffParser
 import com.bioos.domain.products.OffResult
 import com.bioos.domain.products.ProductData
@@ -71,8 +72,8 @@ class ProductRepository(
 
     /** Odczyt odpowiednika dla Diety bez zmian nazwy i miar istniejącego produktu. */
     suspend fun existingForDiet(found: ProductData): ProductData? {
-        if (found.id > 0) return store.get(found.id)
-        return when {
+        val current = when {
+            found.id > 0 -> store.get(found.id)
             found.source == ProductSource.OFF_TYPICAL -> store.findByNameSource(found.name, found.source)
             ProductSource.isReference(found.source) -> {
                 val name = com.bioos.domain.products.PolishProductDisplay.resolvePolishName(found) ?: found.name
@@ -81,6 +82,7 @@ class ProductRepository(
             }
             else -> found.barcode?.takeIf { it.isNotBlank() }?.let { store.byBarcode(Ean.clean(it)) }
         }
+        return found.checkedDietRecord(current)
     }
 
     /**

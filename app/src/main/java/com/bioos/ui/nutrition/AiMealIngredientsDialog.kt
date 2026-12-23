@@ -51,6 +51,8 @@ import com.bioos.core.config.UserProfileConfig
 import com.bioos.data.db.NutritionLogEntity
 import com.bioos.data.nutrition.commitDietMeal
 import com.bioos.data.products.ProductPickerController
+import com.bioos.domain.products.checkedDietRecord
+import com.bioos.domain.products.DietProductConflict
 import com.bioos.domain.dishes.MealType
 import com.bioos.domain.kitchen.ProfileExclusions
 import com.bioos.domain.nutrition.AiMenuIngredients
@@ -141,7 +143,7 @@ fun AiMealIngredientsDialog(
         matchingLocal = true
         scope.launch {
             try {
-                val stored = app.productCatalog.existingForDiet(candidate)
+                val stored = candidate.checkedDietRecord(app.productCatalog.existingForDiet(candidate))
                 val product = stored ?: candidate.takeIf { it.id == 0L }
                     ?: throw com.bioos.data.nutrition.DietPreviewChanged()
                 val exclusions = ProfileExclusions.of(
@@ -153,10 +155,13 @@ fun AiMealIngredientsDialog(
                 items = if (target == null) {
                     items + EditableMenuIngredient(nextId++, product.displayName, "100", product)
                 } else items.map { row ->
-                    if (row.id != target) row else row.copy(product = product, previewCatalogId = null,
+                    if (row.id != target) row else row.copy(product = product, previewCatalogId = null, conflict = null,
                         gramsText = DietaVoiceMatcher.resolveGramsText(row, product), localCandidates = emptyList())
                 }
                 error = null
+            } catch (conflict: DietProductConflict) {
+                items = items.map { if (it.id == target && it.product == null) it.copy(conflict = conflict.message) else it }
+                error = conflict.message
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 error = e.message ?: "Nie udało się odczytać produktu."
@@ -195,7 +200,7 @@ fun AiMealIngredientsDialog(
                 val invalidDbItems = dbItems.filter { it.parsedGrams == null }
                 val textItems = items.filter { it.product == null && it.rawText.isNotBlank() }
                 val dbTotals = remember(items) { AiMenuIngredients.sumExactDbItems(items) }
-                val needsUnit = textItems.any { it.needsUnitConfirmation || it.previewCatalogId != null }
+                val needsUnit = items.any { it.conflict != null } || textItems.any { it.needsUnitConfirmation || it.previewCatalogId != null }
                 val canSave = !saving && !matchingLocal && !needsUnit && (dbItems.isNotEmpty() || textItems.isNotEmpty()) && invalidDbItems.isEmpty()
 
                 Column(Modifier.fillMaxSize().imePadding().testTag("ai_meal_ingredients_dialog")) {
@@ -348,6 +353,7 @@ fun AiMealIngredientsDialog(
                                         maxLines = 3,
                                         modifier = Modifier.fillMaxWidth()
                                     )
+                                    row.conflict?.let { Text(it, color = BioTokens.Warn) }
                                     if (row.needsUnitConfirmation) {
                                         Text("Potwierdź składnik i ilość w gramach lub wybierz produkt i wpisz gramy.",
                                             style = MaterialTheme.typography.bodySmall, color = BioTokens.Warn)

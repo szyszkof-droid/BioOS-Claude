@@ -7,6 +7,8 @@ import com.bioos.domain.kitchen.DictatedIngredient
 import com.bioos.domain.kitchen.ExclusionFilter
 import com.bioos.domain.kitchen.FoodExclusion
 import com.bioos.domain.kitchen.IngredientDictation
+import com.bioos.domain.products.DietProductConflict
+import com.bioos.domain.products.checkedDietRecord
 import com.bioos.domain.kitchen.MeasureOutcome
 import com.bioos.domain.kitchen.MeasureResolver
 import com.bioos.domain.kitchen.PolishNumberWords
@@ -287,12 +289,16 @@ object DietaVoiceMatcher {
                 else matchOne(query, localProducts, catalog, exclusions)
             when (outcome) {
                 is MatchOutcome.Matched -> {
-                    val existing = catalog.existingForDiet(outcome.product)
+                    val existing = try {
+                        outcome.product.checkedDietRecord(catalog.existingForDiet(outcome.product))
+                    } catch (conflict: DietProductConflict) {
+                        return@map row.copy(product = null, localCandidates = emptyList(), conflict = conflict.message)
+                    }
                     // Zachowaj referencję słownikową, i odrębne ID rekordu użytego do obliczeń.
                     val product = existing?.copy(id = outcome.product.id) ?: outcome.product
                     if (ExclusionFilter.matchProduct(product, exclusions) != null) row
                     else row.copy(product = product, gramsText = resolveGramsText(row, product, query),
-                        localCandidates = emptyList(), previewCatalogId = existing?.id?.takeIf { product.id == 0L })
+                        localCandidates = emptyList(), conflict = null, previewCatalogId = existing?.id?.takeIf { product.id == 0L })
                 }
                 is MatchOutcome.Candidates -> row.copy(
                     product = null,
