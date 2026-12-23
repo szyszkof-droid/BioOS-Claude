@@ -46,6 +46,31 @@ class DietVoiceIdentityTest {
         DietaVoiceMatcher.matchAll(DietaVoiceMatcher.parseVoiceItems(phrase), catalog).single()
     }
 
+    @Test fun statedPercentageAlsoFiltersIndexedSuggestions() {
+        val options = listOf(food(0, "Mleko skondensowane słodzone"), correctMilk, wrongMilk)
+        val r = match("szklanka mleka trzy przecinek dwa procent",
+            shared = SharedResolution.Choose(options, verifiedByIndex = true))
+        assertEquals(listOf(correctMilk), r.localCandidates)
+        assertNull(r.product)
+    }
+
+    @Test fun contradictoryPercentDoesNotBlockBetterOffHit() {
+        val wanted = food(0, "Jogurt 4%")
+        val r = match("200 g jogurtu cztery procent", off = listOf(wanted),
+            shared = SharedResolution.Choose(listOf(food(0, "Jogurt naturalny 1%")), verifiedByIndex = true))
+        assertEquals(wanted, r.product)
+    }
+
+    @Test fun sizeAndCorrectionUseTheSameEggWeightAsKitchen() {
+        val choices = listOf(egg.copy(pieceWeightG = 50.0))
+        for ((text, expected) in listOf("2 jajka XL" to 126.0, "2 jajka XL jednak 3" to 189.0,
+            "2 jajka L" to 112.0, "2 jajka" to 100.0, "80 g jajka XL" to 80.0)) {
+            val row = match(text, local = choices)
+            assertEquals(text, choices.single(), row.product)
+            assertEquals(text, expected, row.parsedGrams)
+        }
+    }
+
     @Test fun chickenBeatsEggInEarlierTier() {
         assertEquals(chicken, match("250 g kurczaka", listOf(egg, chicken)).product)
         assertEquals(chicken, match("kurczak 200 g", listOf(chicken, egg)).product)

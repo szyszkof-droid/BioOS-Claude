@@ -311,6 +311,27 @@ class VoiceEtap9Test {
         }
     }
 
+    @Test fun controlIndexedVariantsStaySelectableDespiteCommunityHit() {
+        val choices = Kit.catalogProducts().filter { it.name.startsWith("Mleko") }
+        val cat = object : Kit.FakeCatalog(mutableListOf()) {
+            override suspend fun previewShared(phrase: String) =
+                com.bioos.domain.kitchen.SharedResolution.Choose(choices.map { it.copy(id = 0L) }, verifiedByIndex = true)
+            override suspend fun resolveShared(phrase: String) = previewShared(phrase)
+        }
+        cat.communityFn = { listOf(choices.first().copy(id = 0L)) }
+        chat(Chat(cat)) {
+            ui.dictate("100 g mleka")
+            ui.join()
+            val item = ui.state.value.pending.single()
+            assertEquals(choices.map { it.name }, item.options.map { it.name })
+            ui.dictate("drugi")
+            ui.join()
+            assertEquals(choices.last().name, ui.state.value.evaluation!!.lines.single().product!!.name)
+            assertEquals(100.0, repo.draft(id).ingredients.single().grams, 0.001)
+            assertTrue(llm.calls.isEmpty())
+        }
+    }
+
     @Test fun discardBlocksLateRemoval() = chat {
         val original = seedRice()
         finishDuringStt(SttResult.Ok("usuń ryż"), discard = true)
