@@ -66,6 +66,31 @@ class DietMealCommitTest {
         assertEquals(p.copy(id = id), store.get(id))
     }
 
+    @Test fun referenceCatalogIdIsNotTheRoomPrimaryKey() = runBlocking {
+        val other = rice.copy(name = "Płatki", source = ProductSource.OWN)
+        val existing = store.insert(other, 1L)
+        val external = rice.copy(id = existing)
+        val adopted = checkNotNull(repo.adoptForGrams(external))
+        assertNotEquals(existing, adopted.id)
+        assertEquals(rice.name, adopted.name)
+        assertEquals(other.copy(id = existing), store.get(existing))
+        assertEquals(adopted, repo.adoptForGrams(external))
+    }
+
+    @Test fun staleConfirmationIsRejectedInsideRoomTransaction() = runBlocking {
+        val saved = store.get(store.insert(rice, 1L))!!
+        val spec = com.bioos.data.dishes.DishSpec("Próba", listOf(com.bioos.domain.dishes.IngredientRef(saved.id, saved.name, 70.0)))
+        val service = com.bioos.data.dishes.DishService(com.bioos.data.dishes.RoomDishStore(db), store)
+        val fresh = saved.copy(nutrients = saved.nutrients.copy(sodiumMg = 82.0))
+        store.update(fresh, 2L)
+        suspend fun log(p: ProductData) = service.logDraft(spec, com.bioos.domain.dishes.MealType.LUNCH, expectedProducts = mapOf(p.id to p))
+        assertTrue(log(saved) is com.bioos.data.dishes.LogMealResult.Rejected)
+        assertNull(dao.getNutritionLog(1L))
+        assertTrue(log(fresh) is com.bioos.data.dishes.LogMealResult.Logged)
+        assertTrue(dao.getNutritionLog(1L)!!.estimateConfirmed)
+        assertEquals(fresh, store.get(saved.id))
+    }
+
     @Test fun portionProductCannotBeCommittedAsGrams() = runBlocking {
         val p = milk.copy(name = "Baton", source = ProductSource.OWN, portionBased = true,
             portionLabel = "1 sztuka", nutrients = Nutrients100(120.0, 3.6, 4.8, 15.6))

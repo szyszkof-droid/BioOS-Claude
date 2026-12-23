@@ -293,6 +293,24 @@ class VoiceEtap9Test {
         assertTrue(llm.calls.isEmpty())
     }
 
+    @Test fun controlDiscardDuringToolExecution() {
+        val cat = TestCatalog()
+        chat(Chat(cat, VoiceTerms(myWords = listOf("pitaję")))) {
+            val original = seedRice()
+            cat.online = true
+            cat.onSearch = { listener.discard() }
+            listener.setChatEnabled(true)
+            llm.reply("""{"reply":"Dodaję.","actions":[{"tool":"dodaj_skladnik","args":{"produkt":"pitaja","gramy":100}}],"ignored":[]}""")
+            listen(SttResult.Ok("dodaj pitaję"))
+            withTimeout(5000) { ui.state.first { !it.busy } }
+            assertEquals(listOf("pitaja"), cat.searched)
+            assertEquals(original, repo.draft(id))
+            assertTrue(cat.estimator.calls.isEmpty())
+            assertTrue(clipStore.loadAll().isEmpty())
+            assertEquals(1, llm.calls.size)
+        }
+    }
+
     @Test fun discardBlocksLateRemoval() = chat {
         val original = seedRice()
         finishDuringStt(SttResult.Ok("usuń ryż"), discard = true)
