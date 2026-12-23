@@ -74,6 +74,7 @@ class ProductRepository(
     suspend fun existingForDiet(found: ProductData): ProductData? {
         val current = when {
             found.id > 0 -> store.get(found.id)
+                ?: throw com.bioos.domain.products.DietProductConflict("Produkt jest niedostępny. Wybierz go ponownie.")
             found.source == ProductSource.OFF_TYPICAL -> store.findByNameSource(found.name, found.source)
             ProductSource.isReference(found.source) -> {
                 val name = com.bioos.domain.products.PolishProductDisplay.resolvePolishName(found) ?: found.name

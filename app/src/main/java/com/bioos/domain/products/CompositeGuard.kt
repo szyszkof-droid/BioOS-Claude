@@ -32,7 +32,7 @@ object CompositeGuard {
     private val EN_CONNECTOR = Regex("(?i)\\s(with|and)\\s")
 
     /** Produkty POCHODNE: „z X” wskazuje źródło, nie dodatkowy składnik (olej z awokado, szynka z indyka). Dla nich próg to dwa dodatkowe składniki. */
-    private val DERIVED = listOf("olej", "ocet", "syrop", "maka", "napoj", "mleko", "woda", "skrobia", "szynk", "kielbas", "wedlin", "parowk", "pasztet", "maslo", "smietan", "jogurt", "kefir", "twarog", "ser", "margaryn", "cukier", "sol", "miod")
+    private val DERIVED = listOf("olej", "oliwa", "ocet", "syrop", "maka", "napoj", "mleko", "woda", "skrobia", "szynk", "kielbas", "wedlin", "parowk", "pasztet", "maslo", "smietan", "jogurt", "kefir", "twarog", "ser", "margaryn", "cukier", "sol", "miod")
 
     /** Kwalifikatory, które nie dodają składnika nawet gdyby wyglądały jak żywność (forma, proces). */
     private val QUALIFIERS = setOf("liscie", "liscia", "lisciach", "plastry", "plasterki", "kawalki", "kostki", "kostka", "tloczenia", "dodatkiem", "dodatek", "smaku", "smakiem", "aromacie", "naturalny", "naturalne")
@@ -71,8 +71,13 @@ object CompositeGuard {
         val head = tokens.take(split)
         val connector = tokens[split]
         val tail = tokens.drop(split + 1)
-        if (connector in conjunctions && queryTokens.none { it in conjunctions }) return true
-        if (connector in links && tail.any { word ->
+        // „Flesh and skin” lub „dehydrated and reconstituted” opisują ten sam produkt.
+        if (connector in conjunctions && queryTokens.none { it in conjunctions } &&
+            (connector != "and" || tail.any(::isFood))) return true
+        val askedForAddition = queryTokens.any { it in links } && tail.firstOrNull()?.let { added ->
+            queryTokens.any { ProductSearch.sameWord(it, added) }
+        } == true
+        if (connector in links && !askedForAddition && (cut || !isDerivedHead(head)) && tail.any { word ->
                 (isFood(word) || word.endsWith("ami")) && queryTokens.none { ProductSearch.sameWord(it, word) }
             } && tail.firstOrNull() != "dodatkiem") return true
         return requested.any { q -> tokens.drop(split + 1).any { ProductSearch.sameWord(q, it) } } &&

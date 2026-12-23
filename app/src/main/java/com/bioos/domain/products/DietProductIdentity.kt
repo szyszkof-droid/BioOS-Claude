@@ -8,10 +8,7 @@ internal fun ProductData.checkedDietRecord(stored: ProductData?): ProductData? {
     if (portionBased || stored?.portionBased == true) {
         throw DietProductConflict("Wartości dotyczą porcji. Podaj masę porcji na karcie produktu i przelicz na 100 g lub wybierz produkt z danymi na 100 g.")
     }
-    if (stored == null) {
-        if (id > 0) throw DietProductConflict("Produkt jest niedostępny. Wybierz go ponownie.")
-        return null
-    }
+    if (stored == null) return null
     fun key(value: String) = value.trim().lowercase().replace(Regex("""\s+"""), " ")
         .replace(Regex("""(?<=\d),(?=\d)"""), ".")
     val names = buildSet {

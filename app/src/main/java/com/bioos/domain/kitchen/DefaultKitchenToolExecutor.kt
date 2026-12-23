@@ -177,7 +177,7 @@ class DefaultKitchenToolExecutor(
         object None : LineMatch()
     }
 
-    private fun findLine(target: String, lines: List<DraftLine>): LineMatch {
+    private fun findLine(target: String, lines: List<DraftLine>, allowBrand: Boolean = false): LineMatch {
         val t = target.trim()
         if (t.isNotEmpty() && t.all { it.isDigit() }) {
             val n = t.toIntOrNull() ?: return LineMatch.None
@@ -186,7 +186,10 @@ class DefaultKitchenToolExecutor(
         // Ranking toleruje literówki przy szukaniu. Zmiana szkicu wymaga jednoznacznego celu.
         val matches = lines.indices.filter { i ->
             val line = lines[i]
-            line.product?.let { ProductSearch.identifies(t, it) }
+            line.product?.let { p ->
+                ProductSearch.identifies(t, p) || (allowBrand && !p.brand.isNullOrBlank() &&
+                    PolishText.fold(t) == PolishText.fold(p.brand.trim()))
+            }
                 ?: (t.isNotBlank() && t.equals(line.name.trim(), ignoreCase = true))
         }
         return when (matches.size) {
@@ -742,7 +745,7 @@ class DefaultKitchenToolExecutor(
     private suspend fun change(call: ToolCall.ChangeAmount, localOnly: Boolean): ToolResult {
         val all = products(); val draft = drafts.load()
         val ev = evalNow(draft, all)
-        val m = findLine(call.target, ev.lines)
+        val m = findLine(call.target, ev.lines, allowBrand = true)
         lineProblem(m, call.target)?.let { return it }
         val idx = (m as LineMatch.One).index
         val line = ev.lines[idx]
