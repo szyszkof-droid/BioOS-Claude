@@ -1,6 +1,7 @@
 package com.bioos.data.nutrition
 
 import android.app.Application
+import com.bioos.domain.micro.*
 import androidx.room.Room
 import com.bioos.data.db.BioDatabase
 import com.bioos.data.db.NutritionLogEntity
@@ -44,6 +45,64 @@ class DietMealCommitTest {
     private val day = "2026-01-01"
 
     @After fun close() = db.close()
+
+    @Test fun portionProductCannotBeCommittedAsGrams() = runBlocking {
+        val p = milk.copy(name = "Baton", source = ProductSource.OWN, portionBased = true,
+            portionLabel = "1 sztuka", nutrients = Nutrients100(120.0, 3.6, 4.8, 15.6))
+        val product = store.get(store.insert(p, 1L))!!
+        val invalid = row.copy(id = 2, rawText = "30 g batonu", product = product, gramsText = "30")
+        assertTrue(runCatching { db.commitDietMeal(catalog, listOf(row, invalid), null, day, 42L, "", null, null) }.isFailure)
+        assertEquals(listOf(product), catalog.all())
+        assertTrue(dao.getNutritionForDay(day).isEmpty())
+    }
+
+    @Test fun barcodeUnitChangesDespiteSameNumbersRollBack() = runBlocking {
+        val off = milk.copy(name = "Baton", source = ProductSource.OFF, barcode = "5901234123457")
+        val own = off.copy(portionBased = true, portionLabel = "1 baton", source = ProductSource.OWN)
+        val local = store.get(store.insert(own, 1L))!!
+        val result = runCatching {
+            db.commitDietMeal(catalog, listOf(row, row.copy(id = 2, product = off)), null, day, 42L, "", null, null)
+        }
+        assertTrue(result.isFailure)
+        assertEquals(listOf(local), catalog.all())
+        assertTrue(dao.getNutritionForDay(day).isEmpty())
+    }
+
+    @Test fun manualBarcodeConflictMustBeVisible() = runBlocking {
+        val off = milk.copy(name = "Chleb bez glutenu", source = ProductSource.OFF, barcode = "5901234123457")
+        val own = off.copy(name = "Chleb z glutenem", source = ProductSource.OWN)
+        val local = store.get(store.insert(own, 1L))!!
+        val selected = catalog.existingForDiet(off)
+        assertFalse("Kolizja EAN nie może podmienić wybranego produktu", selected == local)
+        assertEquals(listOf(local), catalog.all())
+    }
+
+    @Test fun extraMicrosPreserveKnownZeroAndAi() = runBlocking {
+        val food = milk.copy(name = "Jogurt", micro = mapOf(
+            Micro.CALCIUM to MicroEntry(120.0, MicroSource.MANUAL, MicroConfidence.HIGH),
+            Micro.IRON to MicroEntry(1.0, MicroSource.AI_ESTIMATE, MicroConfidence.MEDIUM),
+            Micro.VITAMIN_C to MicroEntry(0.0, MicroSource.MANUAL, MicroConfidence.HIGH)))
+        val local = store.get(store.insert(food, 1L))!!
+        db.commitDietMeal(catalog, listOf(row.copy(rawText = "200 g jogurtu", product = local, gramsText = "200")),
+            null, day, 42L, "", null, null)
+        val log = dao.getNutritionForDay(day).single()
+        assertEquals(mapOf(Micro.CALCIUM to 240.0, Micro.IRON to 2.0, Micro.VITAMIN_C to 0.0), MicroCodec.decodeValues(log.microExtra))
+        assertEquals(setOf(Micro.IRON), MicroCodec.decodeSet(log.microAi))
+        val missing = MicroCodec.decodeSet(log.microMissing)
+        assertTrue(Micro.FOLATE in missing)
+        assertFalse(missing.any { it == Micro.IRON || it == Micro.CALCIUM || it == Micro.VITAMIN_C })
+    }
+
+    @Test fun incompleteMicrosKeepPartialAmount() = runBlocking {
+        val food = milk.copy(micro = mapOf(Micro.CALCIUM to MicroEntry(100.0, MicroSource.OFF, MicroConfidence.HIGH)))
+        val local = store.get(store.insert(food, 1L))!!
+        db.commitDietMeal(catalog, listOf(row, row.copy(id = 2, product = local)), null, day, 42L, "", null, null)
+        val log = dao.getNutritionForDay(day).single()
+        assertEquals(150.0, MicroCodec.decodeValues(log.microExtra)[Micro.CALCIUM])
+        assertTrue(Micro.CALCIUM in MicroCodec.decodeSet(log.microMissing))
+        assertTrue(log.microIncomplete)
+    }
+
 
     private val milk = ProductData(0, "Mleko 2%", nutrients = Nutrients100(50.0, 3.4, 2.0, 4.8),
         source = ProductSource.OFF_TYPICAL)

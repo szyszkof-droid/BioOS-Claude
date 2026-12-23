@@ -1,0 +1,71 @@
+package com.bioos.ui
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.bioos.BioOsApp
+import com.bioos.data.products.SaveResult
+import com.bioos.domain.products.*
+import com.bioos.ui.nutrition.AiMealIngredientsDialog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+// Test okna nie inicjuje cyklicznego pobierania bazy produktów.
+@org.robolectric.annotation.Implements(com.bioos.data.products.WeeklyOffWorker.Companion::class, isInAndroidSdk = false)
+class NoWeeklyImport {
+    @org.robolectric.annotation.Implementation
+    fun schedule(context: android.content.Context) = Unit
+}
+
+@RunWith(AndroidJUnit4::class)
+@Config(application = BioOsApp::class, qualifiers = "w420dp-h900dp-port-mdpi",
+    shadows = [KitchenTestMasterKey::class, KitchenTestPreferences::class, NoWeeklyImport::class],
+    instrumentedPackages = ["androidx.security.crypto", "com.bioos.data.products"])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class Stage8DietDialogTest {
+    private val rule = createAndroidComposeRule<ComponentActivity>()
+
+    // Tylko wariant Debug dołącza ui-test-manifest.
+    @get:Rule val rules: org.junit.rules.RuleChain = org.junit.rules.RuleChain.outerRule(
+        object : org.junit.rules.ExternalResource() {
+            override fun before() {
+                val app = org.robolectric.RuntimeEnvironment.getApplication()
+                org.robolectric.Shadows.shadowOf(app.packageManager)
+                    .addActivityIfNotPresent(android.content.ComponentName(app, ComponentActivity::class.java))
+            }
+        }
+    ).around(rule)
+
+    private fun awaitNode(matcher: SemanticsMatcher): SemanticsNodeInteraction {
+        rule.waitUntil(15000) { rule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+        return rule.onAllNodes(matcher).onFirst()
+    }
+
+    @Test fun changingProductKeepsEditedGrams() {
+        val app = rule.activity.application as BioOsApp
+        fun seed(name: String) = runBlocking(Dispatchers.IO) {
+            val p = ProductData(name = name, nutrients = Nutrients100(60.0, 3.0, 4.0, 3.0), source = ProductSource.OWN)
+            check(app.productRepository.save(p, true) is SaveResult.Saved)
+        }
+        seed("Jogurt")
+        rule.setContent {
+            AiMealIngredientsDialog(app, "2026-01-01", "Test", "200 g jogurtu", null,
+                configRepo = app.configRepository, config = app.configRepository.config.value, aiBridge = app.aiBridge,
+                onDismiss = {}, onSaved = { _, _ -> error("Nieoczekiwany zapis") }, autoMatchLocal = true)
+        }
+        awaitNode(hasSetTextAction() and hasText("200")).performTextReplacement("80")
+        awaitNode(hasSetTextAction() and hasText("80"))
+        seed("Jogurt waniliowy")
+        rule.onNodeWithText("Zmień produkt").performScrollTo().performClick()
+        awaitNode(hasText("Jogurt waniliowy", substring = true)).performClick()
+        awaitNode(hasText("Zmień produkt"))
+        rule.onNode(hasSetTextAction() and hasText("80")).assertExists()
+        rule.onNodeWithText("Jogurt waniliowy", substring = true).assertExists()
+    }
+}
