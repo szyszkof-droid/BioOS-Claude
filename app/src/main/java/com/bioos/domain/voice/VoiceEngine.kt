@@ -128,6 +128,8 @@ interface VoiceBrainPort {
     suspend fun handle(transcript: String): BrainReply
     /** Wypowiedź z mowy z czasem jej wypowiedzenia ([spokenAtMs], zegar ścienny; null = teraz): odpowiedź na OTWARTE pytanie może pochodzić tylko z wypowiedzi po zadaniu pytania — stary zapisany fragment nie zamyka go sam. Domyślnie jak [handle]. */
     suspend fun handleSpoken(transcript: String, spokenAtMs: Long?): BrainReply = handle(transcript)
+    /** Krótkie odpowiedzi mają sens w kontekście otwartego pytania, także przed bramką mowy. */
+    suspend fun answerIfPending(transcript: String, spokenAtMs: Long?): BrainReply? = null
     suspend fun handleSession(transcript: String, spokenAtMs: Long?, askAi: Boolean): BrainReply =
         handleSpoken(transcript, spokenAtMs)
     /** Cofa dodania z mowy (sesja kuchenna): przywraca stan sprzed wskazanych operacji; zwraca liczbę usuniętych. Domyślnie nic (silniki bez szkicu). */

@@ -12,6 +12,8 @@ import com.bioos.domain.kitchen.DraftStore
 import com.bioos.domain.kitchen.DictatedList
 import com.bioos.domain.kitchen.DictationProductChoice
 import com.bioos.domain.kitchen.IngredientDictation
+import com.bioos.domain.kitchen.EggSize
+import com.bioos.domain.kitchen.ProductPhrase
 import com.bioos.domain.kitchen.LocalKitchenRequest
 import com.bioos.domain.kitchen.FoodExclusion
 import com.bioos.domain.kitchen.KitchenPrompts
@@ -418,9 +420,14 @@ class KitchenBrain(
                 after.size == before.size -> after.indices.filter { before[it] != after[it] }.singleOrNull()
                 else -> null
             }
+            val eggSize = when (call) {
+                is ToolCall.AddIngredient -> call.quantity.eggSize ?: ProductPhrase.split(call.product).eggSize
+                is ToolCall.ChangeAmount -> call.quantity.eggSize
+                else -> null
+            }
             target = index?.let { i -> after.getOrNull(i)?.let {
                 JSONObject().put("index", i).put("name", it.name).put("product", it.productId ?: 0L).put("grams", it.grams)
-                    .put("spokenUnit", spokenUnit)
+                    .put("spokenUnit", spokenUnit).put("eggSize", eggSize?.name)
             } }
         }
         list.leadingFix?.let { fix ->
@@ -433,7 +440,12 @@ class KitchenBrain(
                 if (corrected.missingUnitFor != null) {
                     skipped += "Potwierdź jednostkę dla „${line.name}” (${corrected.missingUnitFor}). Podaj ilość z jednostką."
                     target = previous
-                } else apply(ToolCall.ChangeAmount((i + 1).toString(), corrected.quantity), corrected.spokenUnit, i)
+                } else {
+                    val q = corrected.quantity
+                    val size = if (q.pieces == null) null else q.eggSize ?:
+                        EggSize.entries.firstOrNull { it.name == previous.optString("eggSize") }
+                    apply(ToolCall.ChangeAmount((i + 1).toString(), q.copy(eggSize = size)), corrected.spokenUnit, i)
+                }
             } else skipped += "Poprawka ilości wymaga wskazania składnika w przeglądzie"
         }
         if (list.ingredients.isNotEmpty()) {

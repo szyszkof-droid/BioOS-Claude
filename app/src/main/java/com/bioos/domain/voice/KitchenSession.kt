@@ -40,7 +40,7 @@ enum class ResumeSource { TAP, NOTIFICATION, BLUETOOTH, GATE }
 /** Wypowiedź z mowy: tekst i pozycje, które dodała do szkicu. */
 data class SpeechItem(val seq: Int, val text: String, val added: List<AddedRef>)
 
-data class Unsure(val seq: Int, val text: String)
+data class Unsure(val seq: Int, val text: String, val spokenAtMs: Long? = null)
 
 /** Rozpoznana wypowiedź: [note] = co z nią zrobiono („dodano: …”, „pominięto”, „pytanie”). */
 data class Heard(val seq: Int, val text: String, val note: String)
@@ -220,7 +220,7 @@ class KitchenSession(
         val u = _state.value.unsure.firstOrNull { it.seq == seq } ?: return
         CorrectionRecorder.correction(com.bioos.domain.quality.CorrectionContext.SPEECH, u.text.take(60), com.bioos.domain.quality.OriginalStatus.UNKNOWN, null, null, com.bioos.domain.quality.ChosenKind.ADDED_ANYWAY)
         _state.update { it.copy(unsure = it.unsure.filter { x -> x.seq != seq }) }
-        queue.addLast(Item(null, false, null, forcedText = u.text))
+        queue.addLast(Item(null, false, null, forcedText = u.text, spokenAtMs = u.spokenAtMs))
         _state.update { it.copy(queued = queue.size) }
         if (worker?.isActive != true) worker = scope.launch { drain() }
     }
@@ -337,7 +337,7 @@ class KitchenSession(
             try {
                 com.bioos.domain.diag.Timing.log("mowa", "kolejka_oczekiwanie", com.bioos.domain.diag.Timing.ms(item.arrivedNs))
                 curArrivedNs = item.arrivedNs
-                val done = if (item.forcedText != null) deliver(item.forcedText, forced = true) else handle(item.clip!!, item.gate, item.spokenAtMs, item.chatConsent)
+                val done = if (item.forcedText != null) deliver(item.forcedText, forced = true, spokenAtMs = item.spokenAtMs) else handle(item.clip!!, item.gate, item.spokenAtMs, item.chatConsent)
                 com.bioos.domain.diag.Timing.log("mowa", "segment_razem_od_wykrycia_konca", com.bioos.domain.diag.Timing.ms(item.arrivedNs))
                 if (done && item.id != null) runCatching { store?.delete(item.id) }
             } finally { _state.update { it.copy(processing = false, stage = ProcessStage.IDLE) } }
@@ -404,17 +404,18 @@ class KitchenSession(
     }
 
     private suspend fun deliver(text: String, forced: Boolean = false, spokenAtMs: Long? = null, chatConsent: Any? = null): Boolean {
-        if (!forced && !isDictation(text)) {
+        val answer = brain.answerIfPending(text, spokenAtMs)
+        if (answer == null && !forced && !isDictation(text)) {
             val verdict = SpeechGate.classify(text, knownProduct())
             if (verdict == SpeechGate.Verdict.UNSURE) {
                 val n = ++heardSeq
                 hear(n, text, "niepewne — nie dodano do szkicu (Potwierdź i dodaj)")
-                _state.update { it.copy(unsure = (it.unsure + Unsure(n, text)).takeLast(20), notice = null, noticeIsError = false) }
+                _state.update { it.copy(unsure = (it.unsure + Unsure(n, text, spokenAtMs)).takeLast(20), notice = null, noticeIsError = false) }
                 return true
             }
         }
         _state.update { it.copy(stage = ProcessStage.ASSISTANT) }
-        val r = com.bioos.domain.diag.Timing.stage("mowa", "bramka_i_asystent_do_szkicu") {
+        val r = answer ?: com.bioos.domain.diag.Timing.stage("mowa", "bramka_i_asystent_do_szkicu") {
             withTimeoutOrNull(ASSISTANT_TIMEOUT_MS) { brain.handleSession(text, spokenAtMs, chatConsent != null && chatConsent === consent) } ?: BrainReply("", "Asystent nie odpowiada (po ${ASSISTANT_TIMEOUT_MS / 1000} s). Wypowiedź zostaje w pamięci do następnej sesji.")
         }
         val n = ++heardSeq

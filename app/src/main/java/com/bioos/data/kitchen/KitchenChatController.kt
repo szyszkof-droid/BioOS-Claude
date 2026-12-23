@@ -322,18 +322,18 @@ class KitchenChatController(
         override suspend fun handleSpoken(transcript: String, spokenAtMs: Long?) =
             handleSession(transcript, spokenAtMs, false)
 
+        override suspend fun answerIfPending(transcript: String, spokenAtMs: Long?): com.bioos.domain.voice.BrainReply? {
+            if (_state.value.busy || turnJob?.isActive == true) return null
+            return tryAnswerOpenQuestion(transcript, spokenAtMs)?.let { com.bioos.domain.voice.BrainReply(it) }
+        }
+
         override suspend fun handleSession(transcript: String, spokenAtMs: Long?, askAi: Boolean) =
             sendForVoice(transcript, spokenAtMs, askAi)
 
         override suspend fun undo(refs: List<AddedRef>) = undoSpeechAdds(refs)
     }
 
-    fun dictate(text: String) {
-        if (text.isBlank() || _state.value.busy) return
-        turnJob = scope.launch {
-            runTurn("Dobieram produkty do szkicu…") { brain.dictate(conversationId, text) }
-        }
-    }
+    fun dictate(text: String) = send(text, askAi = false)
 
     suspend fun sendForVoice(
         text: String, spokenAtMs: Long? = null, askAi: Boolean = com.bioos.BuildConfig.BUILD_TYPE != "gpt"

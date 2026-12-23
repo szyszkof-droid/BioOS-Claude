@@ -131,7 +131,7 @@ class DefaultKitchenToolExecutor(
                 if (!q.pieces.isFinite() || q.pieces <= 0.0) return null to ToolResult.Rejected("Liczba sztuk dla „$label” musi być większa od 0.")
                 // jajko z rozmiarem (S/M/L/XL, small/large…): waga sztuki z danych USDA (przybliżenie klas), nie z produktu
                 val eggPw = q.eggSize?.takeIf { product != null && (product.name.contains("egg", true) || product.name.contains("jaj", true)) }
-                if (eggPw != null) { pieceNote = " Rozmiar jaja ${eggPw.label}: ok. ${fmt(eggPw.grams)} g/szt (dane USDA, klasy przybliżone) !"; return (q.pieces * eggPw.grams) to null }
+                if (eggPw != null) { pieceNote = " Rozmiar jaja ${eggPw.label}: ok. ${fmt(eggPw.grams)} g/szt (dane USDA, klasy przybliżone) !"; return validatedGrams(q.pieces * eggPw.grams, label) }
                 // kolejność: Twoja waga → domyślna z USDA (obie w produkcie) → szacunek AI (zapis ze znacznikiem „!”) → w trybie lokalnym założenie kulinarne → dopiero wtedy pytanie
                 val storedPw = product?.pieceWeightG
                 var pw: Double? = if (product != null && storedPw != null && AssumedCulinaryMeasures.isImplausibleStoredPieceWeight(product)) null else storedPw
@@ -162,6 +162,10 @@ class DefaultKitchenToolExecutor(
             }
             else -> return null to ToolResult.Rejected("Podaj ilość dla „$label” (gramy albo sztuki).")
         }
+        return validatedGrams(g, label)
+    }
+
+    private fun validatedGrams(g: Double?, label: String): Pair<Double?, ToolResult?> {
         if (g == null || !g.isFinite() || g <= 0.0) return null to ToolResult.Rejected("Ilość dla „$label” musi być większa od 0 g.")
         if (g > MAX_GRAMS) return null to ToolResult.Rejected("Ilość dla „$label” (${fmt(g)} g) wygląda na pomyłkę — podaj ją jeszcze raz.")
         return g to null
