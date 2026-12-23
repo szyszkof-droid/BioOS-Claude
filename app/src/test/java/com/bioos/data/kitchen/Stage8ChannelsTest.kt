@@ -31,6 +31,7 @@ class Stage8ChannelsTest {
         var spokenAt = System.currentTimeMillis() + 5000
         var response: SttResult = SttResult.Empty
         var sttCalls = 0
+        var duringStt: () -> Unit = {}
         val cap = Capture()
         lateinit var listener: ListeningSession
 
@@ -46,7 +47,7 @@ class Stage8ChannelsTest {
             }, { emptyList() }, bgScope = scope)
             ui = KitchenChatController(id, brain, repo, { emptyList() }, { LookupResult.Failed("test") }, scope)
             ui.join()
-            listener = ListeningSession(scope, cap, { sttCalls++; response },
+            listener = ListeningSession(scope, cap, { sttCalls++; duringStt(); response },
                 ui.voicePort(),
                 object : Haptics { override fun tick() = Unit }, { VadParams() to CaptureSource.MIC },
                 { SessionConfig() }, { now }, knownProduct = { ui.knownWordPredicate() }, wallMs = { spokenAt },
@@ -149,6 +150,75 @@ class Stage8ChannelsTest {
         listen(SttResult.Ok("ile kalorii ma jabłko"))
         assertEquals(1, listener.state.value.heard.size)
     }
+    @Test fun continuousExplicitContext() = chat(2) {
+        localHistory()
+        listener.setChatEnabled(true)
+        llm.reply("""{"reply":"Propozycja","actions":[],"ignored":[]}""")
+        llm.reply("Podsumowanie testowe.")
+        listen(SttResult.Ok("ile kalorii ma jabłko"))
+        assertEquals(1, llm.chatCalls.size)
+        assertEquals(1, llm.calls.count { it.first.contains("STRESZCZENIE_ROZMOWY") })
+        assertNotNull(repo.summary(id))
+    }
+
+    @Test fun continuousRevokedInFlight() = chat(1) {
+        localHistory()
+        listener.setChatEnabled(true)
+        llm.custom { _, _ ->
+            listener.setChatEnabled(false)
+            Result.success("""{"reply":"Propozycja","actions":[],"ignored":[]}""")
+        }
+        listen(SttResult.Ok("ile kalorii ma jabłko"))
+        assertEquals(1, llm.chatCalls.size)
+        assertNull(repo.summary(id))
+    }
+
+    @Test fun continuousConsentAfterCaptureIsNotRetroactive() = chat {
+        localHistory()
+        duringStt = { listener.setChatEnabled(true) }
+        listen(SttResult.Ok("ile kalorii ma jabłko"))
+    }
+
+    @Test fun continuousReconsentDoesNotReleaseOldClip() = chat {
+        localHistory()
+        listener.setChatEnabled(true)
+        duringStt = {
+            listener.setChatEnabled(false)
+            listener.setChatEnabled(true)
+        }
+        listen(SttResult.Ok("ile kalorii ma jabłko"))
+    }
+
+    @Test fun continuousRestartRequiresNewConsent() = chat {
+        localHistory()
+        listener.setChatEnabled(true)
+        listener.stop()
+        listener.start()
+        assertFalse(listener.state.value.chatEnabled)
+        listen(SttResult.Ok("ile kalorii ma jabłko"))
+    }
+
+    @Test fun continuousUndoTwoBatches() = chat {
+        val original = turn("90 g ryżu")
+        listen(SttResult.Ok("35 g masła"))
+        val after = listen(SttResult.Ok("40 g ryżu"))
+        assertEquals(3, after.ingredients.size)
+        listener.undoLast()
+        withTimeout(5000) { listener.state.first { it.items.isEmpty() } }
+        assertEquals(original, repo.draft(id))
+    }
+
+    @Test fun continuousUndoPendingChoice() = chat {
+        val original = turn("90 g ryżu")
+        val after = listen(SttResult.Ok("100 g mleka"))
+        assertEquals(2, after.ingredients.size)
+        assertTrue(ui.state.value.pending.any { it.open })
+        listener.undoLast()
+        withTimeout(5000) { listener.state.first { it.items.isEmpty() } }
+        assertEquals(original, repo.draft(id))
+        assertFalse(ui.state.value.pending.any { it.open })
+    }
+
     @Test fun continuousResumeLocal() = chat {
         localHistory()
         listener.setChatEnabled(true)
