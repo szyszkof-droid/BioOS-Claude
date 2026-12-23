@@ -24,6 +24,14 @@ class Stage8DietTest {
         assertEquals("80", DietaVoiceMatcher.resolveGramsText(row, Kit.product(60, "Jogurt", n = Kit.cottage)))
     }
 
+    @Test fun explicitEditOverridesDensityAndAllowsClearing() {
+        val product = Kit.product(60, "Jogurt", n = Kit.cottage).copy(densityGPerMl = 1.15)
+        val row = DietaVoiceMatcher.parseVoiceItems("200 ml jogurtu").single()
+        assertEquals("70,5", DietaVoiceMatcher.resolveGramsText(row.editGrams("70,5"), product))
+        assertEquals("", DietaVoiceMatcher.resolveGramsText(row.editGrams(""), product))
+        assertEquals("200", DietaVoiceMatcher.resolveGramsText(row.editGrams("200"), product))
+    }
+
     private fun choose(phrase: String, expected: String, rival: String) = runBlocking {
         val good = Kit.product(71, expected, n = Kit.cottage).copy(source = ProductSource.OFF)
         val bad = good.copy(id = 72, name = rival, source = ProductSource.OWN)

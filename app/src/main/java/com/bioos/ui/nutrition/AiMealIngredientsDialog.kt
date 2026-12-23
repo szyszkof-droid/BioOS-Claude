@@ -280,7 +280,7 @@ fun AiMealIngredientsDialog(
                                     OutlinedTextField(
                                         value = row.gramsText,
                                         onValueChange = { v ->
-                                            items = items.map { if (it.id == row.id) it.copy(gramsText = v) else it }
+                                            items = items.map { if (it.id == row.id) it.editGrams(v) else it }
                                             error = null
                                         },
                                         label = { Text("Ilość (g)") },
@@ -345,7 +345,7 @@ fun AiMealIngredientsDialog(
                                     OutlinedTextField(
                                         value = row.rawText,
                                         onValueChange = { v ->
-                                            items = items.map { if (it.id == row.id) it.copy(rawText = v, localCandidates = emptyList(), previewCatalogId = null) else it }
+                                            items = items.map { if (it.id == row.id) it.copy(rawText = v, gramsText = "", manualGrams = false, localCandidates = emptyList(), previewCatalogId = null) else it }
                                             error = null
                                         },
                                         label = { Text("Składnik i ilość") },
@@ -491,7 +491,7 @@ fun AiMealIngredientsDialog(
                                             val previous = row.product ?: return@map row
                                             val fresh = runCatching { app.productCatalog.existingForDiet(previous) }.getOrNull()
                                             if (fresh != null && fresh == previous.copy(id = row.previewCatalogId ?: previous.id)) row
-                                            else row.copy(product = null, previewCatalogId = row.previewCatalogId ?: previous.id, gramsText = "", localCandidates = listOfNotNull(fresh),
+                                            else row.copy(product = null, previewCatalogId = row.previewCatalogId ?: previous.id, gramsText = "", manualGrams = false, localCandidates = listOfNotNull(fresh),
                                                 correction = com.bioos.domain.nutrition.AmountCorrection.NEEDS_UNIT)
                                         }
                                         error = changed.message

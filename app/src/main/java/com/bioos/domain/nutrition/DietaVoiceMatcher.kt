@@ -348,8 +348,14 @@ object DietaVoiceMatcher {
     fun resolveGramsText(
         row: EditableMenuIngredient, product: ProductData,
         query: String = AiMenuIngredients.searchQueryFor(row.rawText)
-    ): String = if (row.needsUnitConfirmation) "" else
-        resolveGramsText(row.rawText, row.gramsText, product, query, allowHint = row.correction == AmountCorrection.NONE)
+    ): String {
+        if (row.manualGrams) return row.gramsText
+        if (row.needsUnitConfirmation) return ""
+        // W starszych wierszach różnica względem jawnych gramów też wskazuje na edycję.
+        val explicit = QuantityParser.parse(row.rawText).grams
+        if (explicit != null && row.parsedGrams != null && row.parsedGrams != explicit) return row.gramsText
+        return resolveGramsText(row.rawText, row.gramsText, product, query, allowHint = row.correction == AmountCorrection.NONE)
+    }
 
     fun resolveGramsText(
         rawText: String,
