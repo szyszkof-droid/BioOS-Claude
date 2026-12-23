@@ -32,7 +32,7 @@ class Stage9KitchenRoomTest {
                 nutrients = Nutrients100(360.0, 7.0, 1.0, 80.0))
             val saved = store.get(store.insert(p, 1L))!!
             val catalog = RoomProductCatalog(store, ProductRepository(store, { error("Internet") }))
-            val service = DishService(RoomDishStore(dao), store)
+            val service = DishService(RoomDishStore(db), store)
             val repo = KitchenRepository(FakeKitchenStore())
             val id = repo.newConversation()
             repo.saveDraft(id, KitchenDraft(portions = 1))

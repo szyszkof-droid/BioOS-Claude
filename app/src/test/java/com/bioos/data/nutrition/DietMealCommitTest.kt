@@ -59,7 +59,7 @@ class DietMealCommitTest {
     @Test fun kitchenRejectsPortionProductEvenWhenCalledDirectly() = runBlocking {
         val p = rice.copy(name = "Kapsułka", source = ProductSource.OWN, portionBased = true, portionLabel = "1 sztuka")
         val id = store.insert(p, 1L)
-        val service = com.bioos.data.dishes.DishService(com.bioos.data.dishes.RoomDishStore(dao), store)
+        val service = com.bioos.data.dishes.DishService(com.bioos.data.dishes.RoomDishStore(db), store)
         val ref = com.bioos.domain.dishes.IngredientRef(id, p.name, 15.0)
         val r = service.logDraft(com.bioos.data.dishes.DishSpec("Próba", listOf(ref)), com.bioos.domain.dishes.MealType.LUNCH)
         assertTrue(r is com.bioos.data.dishes.LogMealResult.Rejected)

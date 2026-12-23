@@ -4,6 +4,7 @@ import com.bioos.domain.dishes.IngredientRef
 import com.bioos.domain.dishes.MealType
 import com.bioos.domain.dishes.Simulation
 import com.bioos.domain.products.ProductData
+import com.bioos.domain.products.checkedDietRecord
 
 // ---------- porty (implementacje: Room w data/kitchen, atrapy w testach) ----------
 
@@ -22,6 +23,9 @@ interface ProductCatalog {
     suspend fun searchOnline(query: String): OnlineLookup = OnlineLookup.Off
     /** Zapis wybranego produktu z internetu jako „do potwierdzenia” (albo istniejącego o tym samym kodzie); null = nie udało się. */
     suspend fun adopt(product: ProductData): ProductData? = null
+
+    /** Konflikt danych przerywa automatyczny wybór także wtedy, gdy są inni kandydaci. */
+    suspend fun adoptForGrams(product: ProductData): ProductData? = product.checkedDietRecord(adopt(product))
 
     /** Ten sam klucz co przy zapisie posiłku. Bez adopcji, odświeżania miar i zapisu preferencji. */
     suspend fun existingForDiet(product: ProductData): ProductData? =
@@ -103,7 +107,8 @@ interface DishWriter {
     /** [steps] = kroki szkicu (np. po „Dodaj do szkicu” z propozycji przepisu); danie z krokami to to samo danie, tylko z przepisem. */
     suspend fun saveDish(name: String, ingredients: List<IngredientRef>, cookedWeightG: Double?, portions: Int?, steps: List<String> = emptyList()): WriteOutcome
     suspend fun logMeal(
-        name: String, ingredients: List<IngredientRef>, cookedWeightG: Double?, portions: Int?, mealType: MealType, eatenGrams: Double?
+        name: String, ingredients: List<IngredientRef>, cookedWeightG: Double?, portions: Int?, mealType: MealType, eatenGrams: Double?,
+        expectedProducts: Map<Long, ProductData>
     ): WriteOutcome
 
     /** Usuwa wpis dziennika dodany przez [logMeal] (cofnięcie ostatniego zapisu). */
@@ -125,7 +130,8 @@ sealed class PendingAction {
 
     data class SaveDish(val name: String, override val description: String, override val fingerprint: Int) : PendingAction()
     data class SaveMeal(
-        val mealType: MealType, val eatenGrams: Double?, override val description: String, override val fingerprint: Int
+        val mealType: MealType, val eatenGrams: Double?, override val description: String, override val fingerprint: Int,
+        val expectedProducts: Map<Long, ProductData> = emptyMap()
     ) : PendingAction()
 }
 

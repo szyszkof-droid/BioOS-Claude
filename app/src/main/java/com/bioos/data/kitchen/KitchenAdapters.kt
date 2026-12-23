@@ -181,10 +181,12 @@ class RoomProductCatalog(
 
     override suspend fun existingForDiet(product: ProductData) = products.existingForDiet(product)
 
-    override suspend fun adopt(product: ProductData): ProductData? = when (val r = products.adoptOnline(product)) {
-        is AdoptResult.Added -> r.product
-        is AdoptResult.Existing -> r.product
-        is AdoptResult.Rejected -> null
+    override suspend fun adoptForGrams(product: ProductData) = products.adoptForGrams(product)
+
+    override suspend fun adopt(product: ProductData): ProductData? = try {
+        adoptForGrams(product)
+    } catch (_: com.bioos.domain.products.DietProductConflict) {
+        null
     }
 
     override suspend fun confirmProduct(id: Long): Boolean = products.confirmOff(id)
@@ -205,8 +207,9 @@ class ServiceDishWriter(private val service: DishService) : DishWriter {
         }
 
     override suspend fun logMeal(
-        name: String, ingredients: List<IngredientRef>, cookedWeightG: Double?, portions: Int?, mealType: MealType, eatenGrams: Double?
-    ): WriteOutcome = when (val r = service.logDraft(DishSpec(name, ingredients, cookedWeightG, portions), mealType, eatenGrams)) {
+        name: String, ingredients: List<IngredientRef>, cookedWeightG: Double?, portions: Int?, mealType: MealType, eatenGrams: Double?,
+        expectedProducts: Map<Long, ProductData>
+    ): WriteOutcome = when (val r = service.logDraft(DishSpec(name, ingredients, cookedWeightG, portions), mealType, eatenGrams, expectedProducts = expectedProducts)) {
         is LogMealResult.Logged -> WriteOutcome(true, "Zapisano do dziennika (${mealType.label}): ${r.entry.description} — ${r.entry.kcal} kcal.", r.logId)
         is LogMealResult.Rejected -> WriteOutcome(false, r.message)
     }

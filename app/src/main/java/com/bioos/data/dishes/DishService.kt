@@ -1,7 +1,8 @@
 package com.bioos.data.dishes
 
 import com.bioos.domain.ingredients.TypicalDeviation
-import com.bioos.data.db.BioDao
+import androidx.room.withTransaction
+import com.bioos.data.db.BioDatabase
 import com.bioos.data.db.NutritionLogEntity
 import com.bioos.data.db.SavedDishEntity
 import com.bioos.data.products.ProductStore
@@ -24,6 +25,7 @@ import kotlin.math.roundToInt
 
 /** Magazyn dań i dziennika (Room w aplikacji, atrapa w testach). */
 interface DishStore {
+    suspend fun logTransaction(block: suspend () -> LogMealResult): LogMealResult = block()
     suspend fun getDish(id: Long): SavedDishEntity?
     suspend fun insertDish(dish: SavedDishEntity): Long
     suspend fun updateDish(dish: SavedDishEntity)
@@ -36,7 +38,9 @@ interface DishStore {
     suspend fun markUsed(id: Long, nowMs: Long) {}
 }
 
-class RoomDishStore(private val dao: BioDao) : DishStore {
+class RoomDishStore(private val db: BioDatabase) : DishStore {
+    private val dao = db.bioDao()
+    override suspend fun logTransaction(block: suspend () -> LogMealResult) = db.withTransaction { block() }
     override suspend fun getDish(id: Long) = dao.getSavedDish(id)
     override suspend fun insertDish(dish: SavedDishEntity) = dao.insertSavedDish(dish)
     override suspend fun updateDish(dish: SavedDishEntity) = dao.updateSavedDish(dish)
@@ -83,7 +87,7 @@ class DishService(
 ) {
     /** Zamiana odwołań na składniki z wartościami z bazy produktów; produkt usunięty lub nieznany = składnik „nieznany”. */
     suspend fun resolve(refs: List<IngredientRef>): List<Ingredient> = refs.map { r ->
-        val p = r.productId?.let { products.get(it) }
+        val p = r.productId?.let { products.get(it) }?.takeUnless { it.portionBased }
         Ingredient(r.productId, p?.name ?: r.name, r.grams, p?.nutrients, p?.confirmed ?: true, p?.micro.orEmpty(), p?.source)
     }
 
@@ -145,8 +149,9 @@ class DishService(
         if (!p.portionBased) return LogMealResult.Rejected("„${p.displayName}” jest liczony w gramach — dodaj go przez dania albo Kuchnię.")
         if (!count.isFinite() || count <= 0.0) return LogMealResult.Rejected("Liczba porcji musi być większa od 0.")
         if (count > MAX_PRODUCT_PORTIONS) return LogMealResult.Rejected("Za dużo porcji naraz (max ${MAX_PRODUCT_PORTIONS.toInt()}) — sprawdź liczbę.")
-        val spec = DishSpec(p.displayName, listOf(IngredientRef(p.id, p.displayName, UNITS_PER_PORTION * count)))
-        return when (val calc = DishCalc.compute(draftOf(spec))) {
+        // Tylko ta ścieżka przyjmuje liczbę porcji. Nie przepuszczamy ich przez resolver gramów.
+        val scaled = Ingredient(p.id, p.displayName, UNITS_PER_PORTION * count, p.nutrients, p.confirmed, p.micro, p.source)
+        return when (val calc = DishCalc.compute(DishDraft(p.displayName, listOf(scaled), null))) {
             is DishCalculation.Invalid -> LogMealResult.Rejected(calc.messages.joinToString(" "))
             is DishCalculation.Unknown -> LogMealResult.Rejected("Nie znam wartości produktu „${p.displayName}”.")
             is DishCalculation.Ok -> {
@@ -164,7 +169,16 @@ class DishService(
     private fun fmtCount(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(java.util.Locale.US, v).replace('.', ',')
 
     /** Posiłek ze szkicu bez zapisywania dania („dodaj jako moje śniadanie”); [eatenGrams] null = zjedzone całe. */
-    suspend fun logDraft(spec: DishSpec, mealType: MealType, eatenGrams: Double? = null, description: String? = null): LogMealResult =
+    suspend fun logDraft(
+        spec: DishSpec, mealType: MealType, eatenGrams: Double? = null, description: String? = null,
+        expectedProducts: Map<Long, ProductData>? = null
+    ): LogMealResult = dishes.logTransaction {
+        if (expectedProducts != null && spec.ingredients.any { ref ->
+                val id = ref.productId
+                id == null || id !in expectedProducts || products.get(id) != expectedProducts[id]
+            }) {
+            return@logTransaction LogMealResult.Rejected("Dane produktu zmieniły się. Sprawdź wartości i potwierdź ponownie.")
+        }
         when (val calc = DishCalc.compute(draftOf(spec))) {
             is DishCalculation.Invalid -> LogMealResult.Rejected(calc.messages.joinToString(" "))
             is DishCalculation.Unknown -> LogMealResult.Rejected("Nie znam produktów: ${calc.ingredients.joinToString()} — dodaj je do bazy produktów.")
@@ -176,6 +190,7 @@ class DishService(
                 log(stored, PortionSpec.Grams(eaten), mealType, null, refsJson, description)
             }
         }
+    }
 
     /** Podgląd wpisu z JEDNEGO produktu ze skanera: te same sumy co zapis (ten sam [DishCalc]); [unconfirmed] = produkt z OFF „do potwierdzenia” (znacznik „!” w wpisie). */
     data class ProductPreview(val macros: Macros, val unconfirmed: Boolean, val microIncomplete: Boolean)

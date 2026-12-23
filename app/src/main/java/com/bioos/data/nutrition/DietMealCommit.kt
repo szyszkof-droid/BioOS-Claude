@@ -66,7 +66,7 @@ internal suspend fun BioDatabase.commitDietMeal(
         val label = if (estimate == null && title.isNotBlank()) "$title ($description)" else description
         val meal = AiMenuIngredients.exactMeal(stored, label)
         entries += DishMapper.toLog(meal, dayKey, now).copy(
-            estimateConfirmed = true, ingredientsJson = IngredientsJson.encode(refs), mealType = mealType
+            ingredientsJson = IngredientsJson.encode(refs), mealType = mealType
         )
     }
     estimate?.let { entries += it.copy(id = 0, timestampMs = now + 1, mealType = mealType) }

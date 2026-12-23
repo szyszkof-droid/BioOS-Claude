@@ -423,6 +423,9 @@ fun AiMealIngredientsDialog(
                         item {
                             BioCard(tone = if (textItems.isEmpty() && dbItems.isNotEmpty()) BioTone.OK else BioTone.NEUTRAL) {
                                 BioSectionLabel("Podsumowanie przed dodaniem")
+                                if (dbItems.any { it.product?.confirmed == false }) {
+                                    Text("Wartości niektórych produktów są niepotwierdzone. Po zapisie wpis pozostanie oznaczony do sprawdzenia.", color = BioTokens.Warn)
+                                }
                                 if (dbItems.isNotEmpty() && invalidDbItems.isEmpty()) {
                                     Text(
                                         "Z bazy produktów (${dbItems.size}): ${dbTotals.kcal} kcal · B ${dbTotals.proteinG} g · W ${dbTotals.carbsG} g · T ${dbTotals.fatG} g",

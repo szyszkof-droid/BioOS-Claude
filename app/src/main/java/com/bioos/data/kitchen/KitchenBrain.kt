@@ -482,8 +482,13 @@ class KitchenBrain(
                             else -> true
                         }
                     }, usage, exclusions())
-                val product = chosen?.product?.let { if (it.id != 0L) it else session.catalog.adopt(it) }
-                apply(if (product == null) call else call.copy(productId = product.id), entry.amount.spokenUnit, choice = chosen?.reason)
+                val candidate = chosen?.product
+                val selected = when {
+                    candidate == null -> call
+                    candidate.id != 0L -> call.copy(productId = candidate.id)
+                    else -> call.copy(candidate = candidate)
+                }
+                apply(selected, entry.amount.spokenUnit, choice = chosen?.reason)
             }
         }
         if (request.command != null && skipped.isEmpty() && actions.all { it.result is ToolResult.Ok }) {

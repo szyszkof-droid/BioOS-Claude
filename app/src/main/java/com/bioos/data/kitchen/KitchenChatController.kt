@@ -1070,6 +1070,8 @@ class KitchenChatController(
      * @return czy dziennik został zapisany.
      */
     suspend fun saveMealOneTap(): Boolean {
+        val shown = _state.value
+        val expected = shown.evaluation?.lines?.mapNotNull { it.product }?.associateBy { it.id }
         refresh()
         val s = _state.value
         val unresolved = s.pending.count { it.open || it.status == com.bioos.domain.kitchen.PendingStatus.SKIPPED }
@@ -1078,7 +1080,12 @@ class KitchenChatController(
         oneTapSaving = true
         try {
             requestSaveMeal()
-            if (_state.value.confirm == null) return false     // prośba odrzucona (powód w komunikacie)
+            val pending = _state.value.confirm?.pending as? PendingAction.SaveMeal ?: return false
+            if (shown.draft != _state.value.draft || expected != pending.expectedProducts) {
+                dismissConfirm()
+                notice("Po wyświetleniu podglądu zmienił się szkic lub produkt. Sprawdź wartości przed ponownym zapisem.", NoticeLevel.WARN)
+                return false
+            }
             confirm()
         } finally { oneTapSaving = false }
         return _state.value.saved?.matchesDraft == true

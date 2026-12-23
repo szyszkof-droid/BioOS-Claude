@@ -132,6 +132,19 @@ class ProductRepository(
         return SaveResult.Saved(id, check.warnings)
     }
 
+    /** Do przepisów i szkiców w gramach. Sama zgodność kodu nie oznacza zgodnej karty. */
+    suspend fun adoptForGrams(found: ProductData): ProductData? {
+        com.bioos.domain.voice.checkVoiceTurn()
+        existingForDiet(found)?.let { return it }
+        com.bioos.domain.voice.checkVoiceTurn()
+        val saved = when (val r = adoptOnline(found)) {
+            is AdoptResult.Added -> r.product
+            is AdoptResult.Existing -> r.product
+            is AdoptResult.Rejected -> return null
+        }
+        return found.checkedDietRecord(saved)
+    }
+
     /**
      * Produkt znaleziony w internecie po nazwie trafia do bazy ze źródłem OFF i jako „do potwierdzenia” (niepotwierdzony; sumy w szkicu to zaznaczają).
      * NIGDY nie nadpisuje istniejących produktów: gdy kod kreskowy już jest w bazie, zwracamy istniejący wiersz bez zmian.

@@ -65,7 +65,14 @@ class DefaultKitchenToolExecutor(
 
     override suspend fun execute(call: ToolCall, localOnly: Boolean): ToolResult {
         com.bioos.domain.voice.checkVoiceTurn()
-        return executeChecked(call, localOnly || !com.bioos.domain.voice.voiceChatAllowed())
+        return try {
+            executeChecked(call, localOnly || !com.bioos.domain.voice.voiceChatAllowed())
+        } catch (conflict: com.bioos.domain.products.DietProductConflict) {
+            val reason = conflict.message ?: "Sprawdź dane produktu na karcie."
+            if (call !is ToolCall.AddIngredient) return ToolResult.Rejected(reason)
+            parkUnresolved(drafts.load(), call)
+            ToolResult.UnknownProduct(reason, call.product, addedAsUnknown = true, checked = listOf("kartę produktu"))
+        }
     }
 
     private suspend fun executeChecked(call: ToolCall, localOnly: Boolean): ToolResult {
@@ -270,6 +277,10 @@ class DefaultKitchenToolExecutor(
 
     private suspend fun add(rawCall: ToolCall.AddIngredient): ToolResult {
         val call = normalizeAdd(rawCall)
+        call.candidate?.let { candidate ->
+            val selected = catalog.adoptForGrams(candidate) ?: return ToolResult.Rejected("Sprawdź dane wybranego produktu.")
+            return addOne(call.copy(productId = selected.id, candidate = null))
+        }
         // „X lub Y” to wybór między RÓŻNYMI produktami (nie jeden produkt z połączonej nazwy): ZAWSZE pytamy który (nic nie jest dodane po cichu)
         if (call.productId == null) {
             val rawParts = com.bioos.domain.dishes.Alternatives.split(call.product)
@@ -352,7 +363,7 @@ class DefaultKitchenToolExecutor(
                     is Ladder.One -> return addResolved(l.product, call, draft, l.origin)
                     is Ladder.Choose -> {
                         val options = if (call.localOnly) l.candidates.take(3).mapNotNull { p ->
-                            if (p.id != 0L) p else catalog.adopt(p)
+                            if (p.id != 0L) p else catalog.adoptForGrams(p)
                         } else emptyList()
                         val parked = parkUnresolved(draft, call, options)
                         if (options.isNotEmpty()) {
@@ -468,7 +479,7 @@ class DefaultKitchenToolExecutor(
             for (c in cands) if (ExclusionFilter.matchProduct(c, exclusions()) == null) found.putIfAbsent(c.name.lowercase(), term to c)
         }
         if (found.isEmpty()) return null
-        val saved = found.values.mapNotNull { (_, p) -> if (p.id != 0L) p else catalog.adopt(p) }.take(6)
+        val saved = found.values.mapNotNull { (_, p) -> if (p.id != 0L) p else catalog.adoptForGrams(p) }.take(6)
         if (saved.isEmpty()) return null
         val words = found.values.map { it.first }.distinct().take(4).joinToString(", ")
         if (call.localOnly) {
@@ -557,7 +568,7 @@ class DefaultKitchenToolExecutor(
         if (call.productId != null || local.any { BrandMatch.matches(call.product, it) }) return null
         val branded = usable(catalog.searchCommunity(call.product)).filter { BrandMatch.matchesBeyond(call.product, it, local) }
         if (branded.isEmpty()) return null
-        return (AutoPick.best(call.product, branded) as? Pick.One)?.let { catalog.adopt(it.product) }
+        return (AutoPick.best(call.product, branded) as? Pick.One)?.let { catalog.adoptForGrams(it.product) }
     }
 
     /**
@@ -605,7 +616,7 @@ class DefaultKitchenToolExecutor(
                 else -> Unit
             }
         }
-        val saved = options.mapNotNull { if (it.id != 0L) it else catalog.adopt(it) }
+        val saved = options.mapNotNull { if (it.id != 0L) it else catalog.adoptForGrams(it) }
         return usable(saved).takeIf { it.isNotEmpty() }?.let { Ladder.Choose(it, "") }
     }
 
@@ -619,11 +630,11 @@ class DefaultKitchenToolExecutor(
 
     /** Zapis wybranego produktu; gdy dane są niespójne (walidacja odrzuca zapis), w imporcie przepisu bierzemy najbliższy kaloryczne wariant o tej samej nazwie zamiast gubić składnik. */
     private suspend fun adoptOrNeighbour(first: ProductData, pool: List<ProductData>, origin: AddOrigin): Ladder? {
-        catalog.adopt(first)?.let { return Ladder.One(it, origin) }
+        catalog.adoptForGrams(first)?.let { return Ladder.One(it, origin) }
         if (!medianOfSameName) return null
         val key = GenericVariants.key(first.name)
         for (p in pool.filter { it !== first && GenericVariants.key(it.name) == key }.sortedBy { kotlin.math.abs(it.nutrients.kcal - first.nutrients.kcal) }) {
-            catalog.adopt(p)?.let { return Ladder.One(it, origin) }
+            catalog.adoptForGrams(p)?.let { return Ladder.One(it, origin) }
         }
         return null
     }
@@ -882,7 +893,7 @@ class DefaultKitchenToolExecutor(
                 is Ladder.One -> commit(l.product, l.origin)
                 is Ladder.Choose -> {
                     if (call.requireResolved) return unresolved()
-                    val adopted = l.candidates.take(3).mapNotNull { p -> if (p.id != 0L) p else catalog.adopt(p) }
+                    val adopted = l.candidates.take(3).mapNotNull { p -> if (p.id != 0L) p else catalog.adoptForGrams(p) }
                     parkReplaced(adopted)
                     ToolResult.AmbiguousOnline("Zamiana „${line.name}” → „${call.newProduct}”: pasuje kilka różnych produktów (${l.candidates.size} opcji). Wybierz właściwy — pozycja czeka w szkicu jako „do wyboru”.", l.candidates, l.attribution)
                 }
@@ -1022,7 +1033,7 @@ class DefaultKitchenToolExecutor(
             is PortionResult.Ok -> r.entry
         }
         val desc = "Zapisać do dziennika (${call.mealType.label}): ${entry.description} — ${entry.kcal} kcal, B ${entry.proteinG} g, T ${entry.fatG} g, W ${entry.carbsG} g${notes(calc, ev)}?"
-        val p = PendingAction.SaveMeal(call.mealType, grams, desc, draft.hashCode())
+        val p = PendingAction.SaveMeal(call.mealType, grams, desc, draft.hashCode(), ev.lines.mapNotNull { it.product }.associateBy { it.id })
         pending = p
         return ToolResult.NeedsConfirmation("$desc Potwierdź przyciskiem w aplikacji — dziennik jest bez zmian.", p)
     }
@@ -1037,9 +1048,13 @@ class DefaultKitchenToolExecutor(
         val ev = evalNow(draft, products())
         savingProblem(ev)?.let { this.pending = null; return ToolResult.Rejected(it) }
 
+        if (current is PendingAction.SaveMeal && current.expectedProducts != ev.lines.mapNotNull { it.product }.associateBy { it.id }) {
+            this.pending = null
+            return ToolResult.Rejected("Karta produktu zmieniła się. Sprawdź ponownie składniki i wartości posiłku.")
+        }
         val outcome = when (current) {
             is PendingAction.SaveDish -> writer.saveDish(current.name, draft.ingredients, draft.cookedWeightG, draft.portions, draft.steps)
-            is PendingAction.SaveMeal -> writer.logMeal(draft.name.ifBlank { "Posiłek" }, draft.ingredients, draft.cookedWeightG, draft.portions, current.mealType, current.eatenGrams)
+            is PendingAction.SaveMeal -> writer.logMeal(draft.name.ifBlank { "Posiłek" }, draft.ingredients, draft.cookedWeightG, draft.portions, current.mealType, current.eatenGrams, current.expectedProducts)
         }
         if (!outcome.ok) return ToolResult.Rejected(outcome.message) // prośba zostaje — można spróbować jeszcze raz
         this.pending = null

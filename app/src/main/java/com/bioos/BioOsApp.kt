@@ -164,7 +164,7 @@ class BioOsApp : Application() {
         com.bioos.data.dishes.StrictIngredientMatcher(
             index = { ingredientIndex.await() },
             memory = choiceMemory,
-            adopt = { p -> when (val r = productRepository.adoptOnline(p)) { is com.bioos.data.products.AdoptResult.Added -> r.product; is com.bioos.data.products.AdoptResult.Existing -> r.product; is com.bioos.data.products.AdoptResult.Rejected -> null } },
+            adopt = { p -> try { productRepository.adoptForGrams(p) } catch (_: com.bioos.domain.products.DietProductConflict) { null } },
             savedLookup = { src, name -> store.findByNameSource(name, src) },
             exclusions = { com.bioos.domain.kitchen.ProfileExclusions.of((profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile) }
         )
@@ -436,7 +436,7 @@ class BioOsApp : Application() {
     private var historyRecorder: com.bioos.data.history.HistoryRecorder? = null
     private var dayStatusRecorder: com.bioos.data.history.DayStatusRecorder? = null
     /** Edycja składników wpisów dziennika (v35): gramatura i ponowny wybór produktu; sumy liczy silnik dań. */
-    val logEditService: com.bioos.data.dishes.LogEditService by lazy { com.bioos.data.dishes.LogEditService(com.bioos.data.dishes.RoomDishStore(database.bioDao()), dishService) }
+    val logEditService: com.bioos.data.dishes.LogEditService by lazy { com.bioos.data.dishes.LogEditService(com.bioos.data.dishes.RoomDishStore(database), dishService) }
 
     /** Puste rozmowy w Kuchni (bez wiadomości i bez treści szkicu) znikają przy wyjściu z zakładki; rozmowy z treścią zostają. */
     fun purgeEmptyKitchenConversations(exceptId: Long? = null) { appScope.launch { runCatching { kitchenRepository.purgeEmpty(0L, exceptId) } } }
@@ -570,7 +570,7 @@ class BioOsApp : Application() {
                 }
             }.onFailure { com.bioos.core.log.BioLog.e("USDA katalog: import nieudany (ponowienie przy następnym starcie)", it) }
         }
-        dishService = com.bioos.data.dishes.DishService(com.bioos.data.dishes.RoomDishStore(database.bioDao()), com.bioos.data.products.RoomProductStore(database.bioDao()))
+        dishService = com.bioos.data.dishes.DishService(com.bioos.data.dishes.RoomDishStore(database), com.bioos.data.products.RoomProductStore(database.bioDao()))
         heartRateSource = PolarH9Manager(this, appScope)
         heartRateHub = HeartRateHub(heartRateSource, eventBus, appScope)
         readinessRepository = ReadinessRepository(RoomReadinessDataSource(database.bioDao()), appScope)
