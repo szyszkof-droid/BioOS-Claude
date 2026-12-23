@@ -129,7 +129,7 @@ class KitchenSession(
     // Zgoda na STT nie upoważnia do wysyłania historii do modelu rozmowy.
     // Identyfikator jest ulotny. Wznowienie starej kolejki ani ponowne włączenie AI
     // nie autoryzuje wcześniejszych nagrań.
-    private var consent: Any? = null
+    @Volatile private var consent: Any? = null
     private var speechConsent: Any? = null
     fun setChatEnabled(enabled: Boolean) {
         if (enabled && phase() == SessionPhase.OFF) return
@@ -416,7 +416,7 @@ class KitchenSession(
         }
         _state.update { it.copy(stage = ProcessStage.ASSISTANT) }
         val r = answer ?: com.bioos.domain.diag.Timing.stage("mowa", "bramka_i_asystent_do_szkicu") {
-            withTimeoutOrNull(ASSISTANT_TIMEOUT_MS) { brain.handleSession(text, spokenAtMs, chatConsent != null && chatConsent === consent) } ?: BrainReply("", "Asystent nie odpowiada (po ${ASSISTANT_TIMEOUT_MS / 1000} s). Wypowiedź zostaje w pamięci do następnej sesji.")
+            withTimeoutOrNull(ASSISTANT_TIMEOUT_MS) { brain.handleSession(text, spokenAtMs) { chatConsent != null && chatConsent === consent } } ?: BrainReply("", "Asystent nie odpowiada (po ${ASSISTANT_TIMEOUT_MS / 1000} s). Wypowiedź zostaje w pamięci do następnej sesji.")
         }
         val n = ++heardSeq
         if (r.error != null) { note(r.error, true); hear(n, text, "błąd: ${r.error.take(60)}"); return false }

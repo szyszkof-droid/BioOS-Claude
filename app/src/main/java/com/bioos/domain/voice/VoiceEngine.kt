@@ -130,7 +130,7 @@ interface VoiceBrainPort {
     suspend fun handleSpoken(transcript: String, spokenAtMs: Long?): BrainReply = handle(transcript)
     /** Krótkie odpowiedzi mają sens w kontekście otwartego pytania, także przed bramką mowy. */
     suspend fun answerIfPending(transcript: String, spokenAtMs: Long?): BrainReply? = null
-    suspend fun handleSession(transcript: String, spokenAtMs: Long?, askAi: Boolean): BrainReply =
+    suspend fun handleSession(transcript: String, spokenAtMs: Long?, chatAllowed: () -> Boolean): BrainReply =
         handleSpoken(transcript, spokenAtMs)
     /** Cofa dodania z mowy (sesja kuchenna): przywraca stan sprzed wskazanych operacji; zwraca liczbę usuniętych. Domyślnie nic (silniki bez szkicu). */
     suspend fun undo(refs: List<AddedRef>): Int = 0

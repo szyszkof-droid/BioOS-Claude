@@ -318,17 +318,17 @@ class KitchenChatController(
      * dla silnika głosowego — krótki tekst do przeczytania. Zapis do dziennika nadal wymaga „Potwierdź zapis” na ekranie.
      */
     fun voicePort() = object : com.bioos.domain.voice.VoiceBrainPort {
-        override suspend fun handle(transcript: String) = handleSession(transcript, null, false)
+        override suspend fun handle(transcript: String) = handleSession(transcript, null) { false }
         override suspend fun handleSpoken(transcript: String, spokenAtMs: Long?) =
-            handleSession(transcript, spokenAtMs, false)
+            handleSession(transcript, spokenAtMs) { false }
 
         override suspend fun answerIfPending(transcript: String, spokenAtMs: Long?): com.bioos.domain.voice.BrainReply? {
             if (_state.value.busy || turnJob?.isActive == true) return null
             return tryAnswerOpenQuestion(transcript, spokenAtMs)?.let { com.bioos.domain.voice.BrainReply(it) }
         }
 
-        override suspend fun handleSession(transcript: String, spokenAtMs: Long?, askAi: Boolean) =
-            sendForVoice(transcript, spokenAtMs, askAi)
+        override suspend fun handleSession(transcript: String, spokenAtMs: Long?, chatAllowed: () -> Boolean) =
+            voiceTurn(transcript, spokenAtMs, chatAllowed)
 
         override suspend fun undo(refs: List<AddedRef>) = undoSpeechAdds(refs)
     }
@@ -337,6 +337,10 @@ class KitchenChatController(
 
     suspend fun sendForVoice(
         text: String, spokenAtMs: Long? = null, askAi: Boolean = com.bioos.BuildConfig.BUILD_TYPE != "gpt"
+    ): com.bioos.domain.voice.BrainReply = voiceTurn(text, spokenAtMs) { askAi }
+
+    private suspend fun voiceTurn(
+        text: String, spokenAtMs: Long?, chatAllowed: () -> Boolean
     ): com.bioos.domain.voice.BrainReply {
         if (_state.value.busy) return com.bioos.domain.voice.BrainReply("", "Asystent jeszcze odpowiada na poprzednią wiadomość — poczekaj chwilę.")
         tryAnswerOpenQuestion(text, spokenAtMs)?.let { return com.bioos.domain.voice.BrainReply(it) }
@@ -364,13 +368,13 @@ class KitchenChatController(
                 return com.bioos.domain.voice.BrainReply("Sprawdź transkrypt na ekranie.")
             }
         }
-        if (!askAi || (com.bioos.BuildConfig.BUILD_TYPE == "gpt" && brain.isDictation(modelText))) {
+        if (!chatAllowed() || (com.bioos.BuildConfig.BUILD_TYPE == "gpt" && brain.isDictation(modelText))) {
             val turn = runTurn("Dobieram produkty do szkicu…") { brain.dictate(conversationId, modelText) }
                 ?: return com.bioos.domain.voice.BrainReply("", _state.value.error?.message)
             return com.bioos.domain.voice.BrainReply(VoiceSummary.of(turn), turn.error,
                 added = rememberAdds(before, turn), ignored = turn.ignored)
         }
-        val r = runTurn("AI przygotowuje odpowiedź…") { brain.send(conversationId, modelText, fromSpeech = true) }
+        val r = runTurn("AI przygotowuje odpowiedź…") { brain.send(conversationId, modelText, fromSpeech = true, chatAllowed = chatAllowed) }
             ?: return com.bioos.domain.voice.BrainReply("", _state.value.error?.message ?: "Nie udało się przetworzyć wypowiedzi (szczegóły w czacie).")
         if (r.error != null) return com.bioos.domain.voice.BrainReply("", r.error)
         val added = rememberAdds(before, r)

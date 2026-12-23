@@ -143,12 +143,12 @@ class KitchenBrain(
     fun session(conversationId: Long): KitchenSession = sessions.getOrPut(conversationId) { sessionFactory(conversationId) }
 
     /** Dopisuje wiadomość użytkownika i odpowiada. Wiadomość zostaje zapisana nawet wtedy, gdy tura się nie powiedzie lub zostanie anulowana. */
-    suspend fun send(conversationId: Long, userText: String, fromSpeech: Boolean = false): TurnResult {
+    suspend fun send(conversationId: Long, userText: String, fromSpeech: Boolean = false, chatAllowed: () -> Boolean = { true }): TurnResult {
         val text = userText.trim()
         if (text.isEmpty()) return TurnResult.failure("Napisz coś — wiadomość jest pusta.")
         val newId = repo.append(conversationId, ChatRole.USER, text) ?: return TurnResult.failure("Ta rozmowa już nie istnieje.")
         val history = repo.messages(conversationId).filter { it.id != newId }
-        return turn(conversationId, history, text, fromSpeech)
+        return turn(conversationId, history, text, fromSpeech, chatAllowed)
     }
 
     /** Ponawia ostatnią wiadomość użytkownika, na którą nie ma odpowiedzi (po błędzie sieci albo anulowaniu). */
@@ -170,7 +170,15 @@ class KitchenBrain(
      * miary na gramy liczy kod (te same przeliczniki co wklejony przepis), wartości odżywcze liczy [com.bioos.domain.dishes.DishCalc]; model nie podaje żadnych liczb odżywczych.
      * Wykluczenia z Profilu: propozycja z wykluczonym składnikiem jest ponawiana raz z zakazem, a gdy to nie pomoże — odrzucana.
      */
-    private suspend fun recipeTurn(conversationId: Long, history: List<ChatMessage>, userText: String): TurnResult {
+    private suspend fun chatDisabled(id: Long): TurnResult {
+        val message = "Wyłączono asystenta AI. Pominięto odpowiedź, szkic pozostał bez zmian."
+        repo.append(id, ChatRole.ASSISTANT, message)
+        return TurnResult(message, emptyList(), emptyList(), null, null, null, false)
+    }
+
+    private suspend fun recipeTurn(
+        conversationId: Long, history: List<ChatMessage>, userText: String, chatAllowed: () -> Boolean
+    ): TurnResult {
         val plan = ContextWindow.plan(history, repo.summary(conversationId))
         val system = RecipeProposalPrompts.system(exclusions())
         val draft = session(conversationId).drafts.load()
@@ -183,7 +191,9 @@ class KitchenBrain(
         var excludedLeft: List<String> = emptyList()
         for (attempt in 0 until 3) {
             val prompt = RecipeProposalPrompts.user(plan, userText, extra, ingredients)
+            if (!chatAllowed()) return chatDisabled(conversationId)
             val text = callLlmFor(LlmTask.RECIPE, system, prompt).getOrElse { return failureOf(it, raw) }
+            if (!chatAllowed()) return chatDisabled(conversationId)
             raw += text
             when (val parsed = RecipeProposalParser.parse(text)) {
                 is ProposalParse.Bad -> { extra = RecipeProposalPrompts.repair(text); continue }
@@ -225,10 +235,10 @@ class KitchenBrain(
         runCatching { JSONObject(d).optJSONObject("recipe") }.getOrNull()?.let { (RecipeProposalParser.parse(it.toString()) as? ProposalParse.Ok)?.proposal }
     }
 
-    private suspend fun turn(conversationId: Long, history: List<ChatMessage>, userText: String, fromSpeech: Boolean = false): TurnResult {
+    private suspend fun turn(conversationId: Long, history: List<ChatMessage>, userText: String, fromSpeech: Boolean = false, chatAllowed: () -> Boolean = { true }): TurnResult {
         // Do tej ścieżki trafia rozmowa z asystentem. Wejście lokalne i jego ponowienie obsługuje dictateTurn.
         // prośba o przepis (słowa kluczowe) → osobny tryb twórczy; lista składników z ilościami zostaje w trybie budowania szkicu
-        if (RecipeIntent.detect(userText) && !linkedToRecipe(conversationId)) return recipeTurn(conversationId, history, userText)
+        if (RecipeIntent.detect(userText) && !linkedToRecipe(conversationId)) return recipeTurn(conversationId, history, userText, chatAllowed)
         val session = session(conversationId)
         // streszczenie NIE blokuje odpowiedzi: starsze, jeszcze nieobjęte streszczeniem wiadomości idą do modelu wprost (do MAX_EXTRA), a nowe streszczenie powstaje w tle po odpowiedzi
         val plan = contextFor(history, repo.summary(conversationId))
@@ -243,22 +253,25 @@ class KitchenBrain(
         val raw = mutableListOf<String>()
         val flow = if (fromSpeech) "asystent-mowa" else "tekst"
         val turnStart = com.bioos.domain.diag.Timing.now()
+        if (!chatAllowed()) return chatDisabled(conversationId)
         val first = com.bioos.domain.diag.Timing.stage(flow, "faza1_parsowanie_llm") { callLlm(system, prompt) }.getOrElse { e ->
             // brak sieci: prosta lista składników z ilościami jest rozpoznawana regułami z kodu (bez AI); inaczej zwykły błąd z „Ponów”
             val plan = if (AiErrorClassifier.classify(e).kind == AiErrorKind.NETWORK && e !is com.bioos.core.ai.AiTimeoutException) RuleFallback.parse(userText) else null   // zawieszenie modelu = komunikat i „Ponów”, nie ciche reguły
             if (plan != null && plan.calls.isNotEmpty()) return runOffline(conversationId, session, plan, raw)
             return failureOf(e, raw)
         }
+        if (!chatAllowed()) return chatDisabled(conversationId)
         raw += first
         var parsed = KitchenReplyParser.parse(first)
         if (parsed is ReplyParse.Bad) {
             val second = callLlm(system, prompt + "\n\n" + KitchenPrompts.repair(first)).getOrElse { return failureOf(it, raw) }
+            if (!chatAllowed()) return chatDisabled(conversationId)
             raw += second
             parsed = KitchenReplyParser.parse(second)
         }
 
         // model sam rozpoznał prośbę o przepis (pole intent) — przełączamy na tryb propozycji
-        if (parsed is ReplyParse.Ok && parsed.reply.wantsRecipe && parsed.reply.calls.isEmpty() && !linkedToRecipe(conversationId)) return recipeTurn(conversationId, history, userText)
+        if (parsed is ReplyParse.Ok && parsed.reply.wantsRecipe && parsed.reply.calls.isEmpty() && !linkedToRecipe(conversationId)) return recipeTurn(conversationId, history, userText, chatAllowed)
 
         // model odpowiedział samym tekstem (pytanie o ilość / wybór) i nic nie wywołał: kod sam tworzy polecenia z tego, co użytkownik napisał
         // (lista składników z ilością; sam produkt bez ilości → „brak ilości” z kartą „Podaj ilość”)
@@ -310,7 +323,7 @@ class KitchenBrain(
             val lines = executedCalls.map { call ->
                 when (call) {
                     is ParsedCall.Invalid -> ActionLine("pominięte", "Invalid", "Pominięto polecenie „${call.name}”: ${call.reason}.")
-                    is ParsedCall.Ok -> runCatching { session.executor.execute(call.call, localOnly = usedFallback) }.fold(
+                    is ParsedCall.Ok -> runCatching { session.executor.execute(call.call, localOnly = usedFallback || !chatAllowed()) }.fold(
                         onSuccess = { ActionLine(call.call::class.simpleName.orEmpty(), it::class.simpleName.orEmpty(), it.message, call.call, it) },
                         onFailure = { BioLog.e("Błąd wykonania narzędzia", it); ActionLine(call.call::class.simpleName.orEmpty(), "Error", "Nie udało się wykonać polecenia (${it.message}).", call.call) }
                     )
@@ -334,7 +347,7 @@ class KitchenBrain(
             }
             val modelText: String = if (lines.isEmpty()) (if (usedFallback) "" else reply.reply) else if (codeText != null) { com.bioos.domain.diag.Timing.log(flow, "faza2_z_kodu", 0); codeText } else {
                 val queueNow = queueDescription(session)
-                val final = com.bioos.domain.diag.Timing.stage(flow, "faza2_odpowiedz_koncowa_llm") { callLlm(
+                val final = if (usedFallback || !chatAllowed()) null else com.bioos.domain.diag.Timing.stage(flow, "faza2_odpowiedz_koncowa_llm") { callLlm(
                     KitchenPrompts.finalSystem(askMode()),
                     KitchenPrompts.finalPrompt(userText, lines.map { it.tool to KitchenPrompts.statusOf(it.result) }, queueNow)
                 ) }.getOrNull()
@@ -356,7 +369,7 @@ class KitchenBrain(
             }
             repo.append(conversationId, ChatRole.ASSISTANT, text, details(lines, ignoredShown, usedFallback))
             com.bioos.domain.diag.Timing.log(flow, "tura_razem", com.bioos.domain.diag.Timing.ms(turnStart))
-            summarizeLater(conversationId)
+            if (!usedFallback && chatAllowed()) summarizeLater(conversationId, chatAllowed)
             TurnResult(text, lines, ignoredShown, session.executor.pending(), null, null, usedFallback, raw, guarded.removedClauses)
         }
     }
@@ -524,12 +537,12 @@ class KitchenBrain(
     }
 
     /** Streszczenie kroczące w tle: najwyżej jedno naraz na rozmowę, tylko gdy przybyło [SUMMARY_BATCH] wiadomości; zapis nie cofa pokrycia (monotonicznie). Nie dotyka szkicu. */
-    fun summarizeLater(conversationId: Long) {
+    internal fun summarizeLater(conversationId: Long, chatAllowed: () -> Boolean = { true }) {
         if (!summarizing.add(conversationId)) return
         bgScope.launch {   // kotlinx.coroutines.launch
             try {
                 val plan = ContextWindow.plan(repo.messages(conversationId), repo.summary(conversationId))
-                if (plan.toSummarize.size < SUMMARY_BATCH) return@launch
+                if (plan.toSummarize.size < SUMMARY_BATCH || !chatAllowed()) return@launch
                 val s = summarize(conversationId, plan.summaryText, plan.toSummarize) ?: return@launch
                 val latest = repo.summary(conversationId)
                 if (latest == null || s.coversUpToMessageId > latest.coversUpToMessageId) repo.saveSummary(conversationId, s)
