@@ -150,10 +150,10 @@ class VoiceEtap9Test {
 
     private class Store : ClipQueueStore {
         private val clips = linkedMapOf<Long, StoredClip>()
-        override fun save(id: Long, clip: AudioClip) {
-            clips[id] = StoredClip(id, clip, System.currentTimeMillis())
+        override fun save(id: Long, clip: AudioClip, conversationId: Long?) {
+            clips[id] = StoredClip(id, clip, System.currentTimeMillis(), conversationId)
         }
-        override fun delete(id: Long) { clips.remove(id) }
+        override fun delete(id: Long, conversationId: Long?) { clips.remove(id) }
         override fun loadAll() = clips.values.toList()
         override fun purgeStale(maxAgeMs: Long) = 0
     }

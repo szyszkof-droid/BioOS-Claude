@@ -325,7 +325,7 @@ class KitchenBrain(
                     is ParsedCall.Invalid -> ActionLine("pominięte", "Invalid", "Pominięto polecenie „${call.name}”: ${call.reason}.")
                     is ParsedCall.Ok -> runCatching { session.executor.execute(call.call, localOnly = usedFallback || !chatAllowed()) }.fold(
                         onSuccess = { ActionLine(call.call::class.simpleName.orEmpty(), it::class.simpleName.orEmpty(), it.message, call.call, it) },
-                        onFailure = { BioLog.e("Błąd wykonania narzędzia", it); ActionLine(call.call::class.simpleName.orEmpty(), "Error", "Nie udało się wykonać polecenia (${it.message}).", call.call) }
+                        onFailure = { if (it is kotlinx.coroutines.CancellationException) throw it; BioLog.e("Błąd wykonania narzędzia", it); ActionLine(call.call::class.simpleName.orEmpty(), "Error", "Nie udało się wykonać polecenia (${it.message}).", call.call) }
                     )
                 }
             }
@@ -369,7 +369,7 @@ class KitchenBrain(
             }
             repo.append(conversationId, ChatRole.ASSISTANT, text, details(lines, ignoredShown, usedFallback))
             com.bioos.domain.diag.Timing.log(flow, "tura_razem", com.bioos.domain.diag.Timing.ms(turnStart))
-            if (!usedFallback && chatAllowed()) summarizeLater(conversationId, chatAllowed)
+            if (!usedFallback && chatAllowed()) summarizeLater(conversationId, chatAllowed, kotlinx.coroutines.currentCoroutineContext()[com.bioos.domain.voice.VoiceTurn])
             TurnResult(text, lines, ignoredShown, session.executor.pending(), null, null, usedFallback, raw, guarded.removedClauses)
         }
     }
@@ -505,7 +505,7 @@ class KitchenBrain(
                 is ParsedCall.Invalid -> ActionLine("pominięte", "Invalid", "Pominięto polecenie „${call.name}”: ${call.reason}.")
                 is ParsedCall.Ok -> runCatching { session.executor.execute(call.call, localOnly = true) }.fold(
                     onSuccess = { ActionLine(call.call::class.simpleName.orEmpty(), it::class.simpleName.orEmpty(), it.message, call.call, it) },
-                    onFailure = { BioLog.e("Błąd wykonania narzędzia (tryb offline)", it); ActionLine(call.call::class.simpleName.orEmpty(), "Error", "Nie udało się wykonać polecenia (${it.message}).", call.call) }
+                    onFailure = { if (it is kotlinx.coroutines.CancellationException) throw it; BioLog.e("Błąd wykonania narzędzia (tryb offline)", it); ActionLine(call.call::class.simpleName.orEmpty(), "Error", "Nie udało się wykonać polecenia (${it.message}).", call.call) }
                 )
             }
         }
@@ -537,13 +537,14 @@ class KitchenBrain(
     }
 
     /** Streszczenie kroczące w tle: najwyżej jedno naraz na rozmowę, tylko gdy przybyło [SUMMARY_BATCH] wiadomości; zapis nie cofa pokrycia (monotonicznie). Nie dotyka szkicu. */
-    internal fun summarizeLater(conversationId: Long, chatAllowed: () -> Boolean = { true }) {
+    internal fun summarizeLater(conversationId: Long, chatAllowed: () -> Boolean = { true }, voice: com.bioos.domain.voice.VoiceTurn? = null) {
         if (!summarizing.add(conversationId)) return
-        bgScope.launch {   // kotlinx.coroutines.launch
+        bgScope.launch(voice ?: kotlin.coroutines.EmptyCoroutineContext) {
             try {
                 val plan = ContextWindow.plan(repo.messages(conversationId), repo.summary(conversationId))
                 if (plan.toSummarize.size < SUMMARY_BATCH || !chatAllowed()) return@launch
                 val s = summarize(conversationId, plan.summaryText, plan.toSummarize) ?: return@launch
+                if (!chatAllowed()) return@launch
                 val latest = repo.summary(conversationId)
                 if (latest == null || s.coversUpToMessageId > latest.coversUpToMessageId) repo.saveSummary(conversationId, s)
             } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { BioLog.e("Streszczenie w tle nie powiodło się", e) }

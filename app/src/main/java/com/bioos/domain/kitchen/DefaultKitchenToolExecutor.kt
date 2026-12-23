@@ -64,6 +64,11 @@ class DefaultKitchenToolExecutor(
     }
 
     override suspend fun execute(call: ToolCall, localOnly: Boolean): ToolResult {
+        com.bioos.domain.voice.checkVoiceTurn()
+        return executeChecked(call, localOnly || !com.bioos.domain.voice.voiceChatAllowed())
+    }
+
+    private suspend fun executeChecked(call: ToolCall, localOnly: Boolean): ToolResult {
         // każda zmiana szkicu odwołuje wcześniejszą prośbę o potwierdzenie; same prośby ustawiają ją na nowo
         if (call !is ToolCall.SaveDish && call !is ToolCall.SaveMeal && call !is ToolCall.SearchProduct && call !is ToolCall.ShowDaySums) pending = null
         return when (call) {
@@ -142,13 +147,13 @@ class DefaultKitchenToolExecutor(
                         pieceNote = " Zapisana waga 1 szt. (${fmt(storedPw)} g) wyglądała na pomyłkę — przyjęto: ${hit.what} (${fmt(hit.grams)} g/szt.) !"
                     }
                 }
-                if (!localOnly && pw == null && product != null) {
+                if (!localOnly && pw == null && product != null && com.bioos.domain.voice.voiceChatAllowed()) {
                     when (val est = catalog.estimatePieceWeight(product)) {
                         is PieceWeightOutcome.Estimated -> { pw = est.grams; pieceNote = " Waga sztuki: ok. ${fmt(est.grams)} g/szt (szacunek AI) !" }
                         else -> Unit
                     }
                 }
-                if (localOnly && pw == null && product != null) {
+                if ((localOnly || !com.bioos.domain.voice.voiceChatAllowed()) && pw == null && product != null) {
                     val hit = AssumedCulinaryMeasures.pieceWeight(product)
                     if (hit != null) {
                         pw = hit.grams
@@ -512,7 +517,7 @@ class DefaultKitchenToolExecutor(
             // miara bez wagi dla TEGO produktu („1 puszka” przy surowym pomidorze): zapamiętana — zamiana na inny wariant (konserwa) policzy gramy
             val pending = if (amountQuestion != null && call.quantity.measure != null) draft.pendingQuantities + (PendingState.key(p.name) to call.quantity) else draft.pendingQuantities
             drafts.save(draft.copy(ingredients = list0, pendingQuantities = pending))
-            if (!call.localOnly && p.id != 0L) catalog.requestMicroFill(p.id)
+            if (!call.localOnly && p.id != 0L && kotlinx.coroutines.currentCoroutineContext()[com.bioos.domain.voice.VoiceTurn] == null) catalog.requestMicroFill(p.id)
             return ToolResult.NeedAmount("„${disp(p)}” dodany do szkicu BEZ ILOŚCI. ${amountQuestion ?: "Podaj ilość (gramy albo sztuki)."}${originNote(origin)}", idx + 1, p.name, p)
         }
         // czekająca linia bez gramów, a w wypowiedzi była miara („3 ząbki”): ilość z [KitchenDraft.pendingQuantities] przeliczona dla tego produktu
@@ -540,7 +545,7 @@ class DefaultKitchenToolExecutor(
             msg = "Dodano do szkicu: ${disp(p)}${q.eggSize?.let { " (${it.eu})" } ?: ""} ${fmt(grams)} g."
         }
         drafts.save(draft.copy(ingredients = list, pendingQuantities = if (waitingKey != null && grams > 0.0) draft.pendingQuantities - waitingKey else draft.pendingQuantities))
-        if (!call.localOnly && p.id != 0L) catalog.requestMicroFill(p.id)
+        if (!call.localOnly && p.id != 0L && kotlinx.coroutines.currentCoroutineContext()[com.bioos.domain.voice.VoiceTurn] == null) catalog.requestMicroFill(p.id)
         return ToolResult.Ok(msg + originNote(origin) + pieceNote + extraWarn(p), draftChanged = true, origin = origin)
     }
 
@@ -631,7 +636,7 @@ class DefaultKitchenToolExecutor(
         val community = prefetched ?: catalog.searchCommunity(name)
         val attribution = "Dane: Open Food Facts (polska baza społeczności), licencja ODbL."
         pickFrom(name, community, AddOrigin.COMMUNITY, attribution)?.let { return it }
-        if (localOnly) {
+        if (localOnly || !com.bioos.domain.voice.voiceChatAllowed()) {
             // W trybie lokalnym nie będzie następnego źródła. Literówka może dać opcję
             // do potwierdzenia, również pojedynczą, nigdy automatyczne przypisanie.
             val qual = Qualifiers.parse(name)
@@ -648,7 +653,7 @@ class DefaultKitchenToolExecutor(
             else -> Unit
         }
         // 3) szacunek AI — osobne, walidowane zapytanie; wynik oznaczony „!”
-        if (!allowEstimate) return Ladder.Nothing(note, checked)
+        if (!allowEstimate || !com.bioos.domain.voice.voiceChatAllowed()) return Ladder.Nothing(note, checked)
         val ai = catalog.estimateAi(name)
         if (ai !is AiEstimateOutcome.Off) checked += "szacunek AI"
         when (ai) {

@@ -318,6 +318,7 @@ class KitchenChatController(
      * dla silnika głosowego — krótki tekst do przeczytania. Zapis do dziennika nadal wymaga „Potwierdź zapis” na ekranie.
      */
     fun voicePort() = object : com.bioos.domain.voice.VoiceBrainPort {
+        override val conversationId = this@KitchenChatController.conversationId
         override suspend fun handle(transcript: String) = handleSession(transcript, null) { false }
         override suspend fun handleSpoken(transcript: String, spokenAtMs: Long?) =
             handleSession(transcript, spokenAtMs) { false }

@@ -2,6 +2,9 @@ package com.bioos.domain.voice
 
 import com.bioos.domain.quality.CorrectionRecorder
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -141,6 +144,9 @@ class KitchenSession(
     private var curArrivedNs = 0L   // diagnostyka czasów: moment wykrycia końca wypowiedzi przez VAD dla przetwarzanego segmentu
     private var nextId = 1L
     private var worker: Job? = null
+    private val owner = brain.conversationId
+    @Volatile private var generation: Any? = null
+    private var current: Item? = null
     private var seq = 0
     private var heardSeq = 0
     private fun hear(n: Int, text: String, note: String) = _state.update { it.copy(heard = (it.heard + Heard(n, text, note)).takeLast(50)) }
@@ -156,7 +162,8 @@ class KitchenSession(
     // ---------- sterowanie ----------
 
     fun start() {
-        if (phase() != SessionPhase.OFF) return
+        if (!_state.value.finished || owner != brain.conversationId) return
+        generation = Any()
         seq = 0; queue.clear()
         consent = null
         speechConsent = null
@@ -203,12 +210,17 @@ class KitchenSession(
      */
     fun discard() {
         setChatEnabled(false)
-        val dropped = queue.size + (if (_state.value.speaking) 1 else 0)
-        queue.forEach { it.id?.let { id -> runCatching { store?.delete(id) } } }
+        generation = null
+        val abandoned = queue + listOfNotNull(current)
+        val dropped = abandoned.size + (if (_state.value.speaking) 1 else 0)
+        worker?.cancel()
+        worker = null
+        current = null
+        abandoned.forEach { it.id?.let { id -> runCatching { store?.delete(id, owner) } } }
         queue.clear()
         if (micOn) { capture.stop(); micOn = false }
         closeGateWindow()
-        _state.update { it.copy(speaking = false, remainingMs = null, queued = 0, stoppedBy = "Odrzucono nieprzetworzone nagrania ($dropped).", notice = if (dropped > 0) "Odrzucono $dropped nieprzetworzonych nagrań." else null, noticeIsError = false) }
+        _state.update { it.copy(speaking = false, remainingMs = null, queued = 0, processing = false, stage = ProcessStage.IDLE, stoppedBy = "Odrzucono nieprzetworzone nagrania ($dropped).", notice = if (dropped > 0) "Odrzucono $dropped nieprzetworzonych nagrań." else null, noticeIsError = false) }
         if (phase() != SessionPhase.OFF) setPhase(SessionPhase.OFF)
     }
 
@@ -222,7 +234,7 @@ class KitchenSession(
         _state.update { it.copy(unsure = it.unsure.filter { x -> x.seq != seq }) }
         queue.addLast(Item(null, false, null, forcedText = u.text, spokenAtMs = u.spokenAtMs))
         _state.update { it.copy(queued = queue.size) }
-        if (worker?.isActive != true) worker = scope.launch { drain() }
+        startWorker()
     }
 
     /** „Usuń” przy pominiętej (niepewnej) wypowiedzi: znika z listy, nic nie jest dodane do szkicu (jawna decyzja użytkownika). */
@@ -277,7 +289,10 @@ class KitchenSession(
 
     private fun openMic(): Boolean {
         val (v, src) = vad()
-        val refused = capture.startSegments(v, src) { ev -> scope.launch { onCapture(ev) } }
+        val started = generation ?: return false
+        val refused = capture.startSegments(v, src) { ev ->
+            scope.launch { if (started === generation && owner == brain.conversationId) onCapture(ev) }
+        }
         if (refused != null) { note("Nie można włączyć mikrofonu (${refused}).", true); return false }
         micOn = true; micOpenedNs = com.bioos.domain.diag.Timing.now(); lastActivityMs = nowMs(); _state.update { it.copy(ready = false) }; return true
     }
@@ -308,39 +323,70 @@ class KitchenSession(
     private fun restoreStored() {
         val st = store ?: return
         val purged = runCatching { st.purgeStale(maxAgeMs) }.getOrDefault(0)
-        val left = runCatching { st.loadAll() }.getOrDefault(emptyList())
-        nextId = (left.maxOfOrNull { it.id } ?: 0L) + 1
+        val stored = runCatching { st.loadAll() }.getOrDefault(emptyList())
+        val left = stored.filter { it.conversationId == owner }
+        nextId = (stored.maxOfOrNull { it.id } ?: 0L) + 1
         left.forEach { queue.addLast(Item(it.clip, false, it.id, spokenAtMs = it.savedAtMs)) }   // fragment z poprzedniej sesji: czas zapisu (0 = stary) — nie zamyka otwartego pytania
         val msg = buildList {
             if (purged > 0) add("Usunięto $purged niedokończonych wypowiedzi starszych niż ${maxAgeMs / 3_600_000L} h.")
             if (left.isNotEmpty()) add("Przywrócono ${left.size} niedokończonych wypowiedzi z poprzedniej sesji — przetwarzam.")
         }.joinToString(" ")
         _state.update { it.copy(queued = queue.size, notice = msg.ifEmpty { null }) }
-        if (queue.isNotEmpty() && worker?.isActive != true) worker = scope.launch { drain() }
+        startWorker()
     }
 
     private fun enqueue(clip: AudioClip, gateCandidate: Boolean) {
-        val id = if (gateCandidate) null else store?.let { s -> runCatching { val i = nextId++; s.save(i, clip); i }.getOrNull() }
+        val id = if (gateCandidate) null else store?.let { s -> runCatching { val i = nextId++; s.save(i, clip, owner); i }.getOrNull() }
         queue.addLast(Item(clip, gateCandidate, id, chatConsent = speechConsent, spokenAtMs = wallMs()))
         _state.update { it.copy(queued = queue.size) }
-        if (worker?.isActive != true) worker = scope.launch { drain() }
+        startWorker()
     }
 
-    private suspend fun drain() {
-        try { drainLoop() } finally { _state.update { if (queue.isEmpty() && it.notice?.startsWith("Przywrócono") == true) it.copy(notice = null) else it } }
+    private fun startWorker() {
+        val started = generation ?: return
+        if (queue.isEmpty() || worker?.isActive == true) return
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                drainLoop(started)
+            } finally {
+                if (generation === started) _state.update {
+                    if (queue.isEmpty() && it.notice?.startsWith("Przywrócono") == true) it.copy(notice = null) else it
+                }
+            }
+        }
+        worker = job
+        job.start()
     }
 
-    private suspend fun drainLoop() {
-        while (queue.isNotEmpty()) {
+    private suspend fun drainLoop(started: Any) {
+        while (generation === started && queue.isNotEmpty()) {
             val item = queue.removeFirst()
+            current = item
+            val active = { generation === started && owner == brain.conversationId }
+            val turn = VoiceTurn(owner, active, { active() && item.chatConsent != null && item.chatConsent === consent }) { text, added ->
+                if (active() && added.isNotEmpty()) {
+                    val reviewed = SpeechItem(++seq, text, added)
+                    _state.update { it.copy(items = it.items + reviewed) }
+                }
+            }
             _state.update { it.copy(queued = queue.size, processing = true, stage = ProcessStage.TRANSCRIBING) }
             try {
                 com.bioos.domain.diag.Timing.log("mowa", "kolejka_oczekiwanie", com.bioos.domain.diag.Timing.ms(item.arrivedNs))
                 curArrivedNs = item.arrivedNs
-                val done = if (item.forcedText != null) deliver(item.forcedText, forced = true, spokenAtMs = item.spokenAtMs) else handle(item.clip!!, item.gate, item.spokenAtMs, item.chatConsent)
+                val done = withContext(turn) {
+                    turn.checkOwner()
+                    if (item.forcedText != null) deliver(item.forcedText, forced = true, spokenAtMs = item.spokenAtMs)
+                    else handle(item.clip!!, item.gate, item.spokenAtMs, item.chatConsent)
+                }
+                turn.checkOwner()
                 com.bioos.domain.diag.Timing.log("mowa", "segment_razem_od_wykrycia_konca", com.bioos.domain.diag.Timing.ms(item.arrivedNs))
-                if (done && item.id != null) runCatching { store?.delete(item.id) }
-            } finally { _state.update { it.copy(processing = false, stage = ProcessStage.IDLE) } }
+                if (done && item.id != null) runCatching { store?.delete(item.id, owner) }
+            } finally {
+                if (generation === started) {
+                    current = null
+                    _state.update { it.copy(processing = false, stage = ProcessStage.IDLE) }
+                }
+            }
         }
     }
 
@@ -404,6 +450,7 @@ class KitchenSession(
     }
 
     private suspend fun deliver(text: String, forced: Boolean = false, spokenAtMs: Long? = null, chatConsent: Any? = null): Boolean {
+        checkVoiceTurn()
         val answer = brain.answerIfPending(text, spokenAtMs)
         if (answer == null && !forced && !isDictation(text)) {
             val verdict = SpeechGate.classify(text, knownProduct())
@@ -414,10 +461,13 @@ class KitchenSession(
                 return true
             }
         }
+        checkVoiceTurn()
+        val turn = currentCoroutineContext()[VoiceTurn]
         _state.update { it.copy(stage = ProcessStage.ASSISTANT) }
         val r = answer ?: com.bioos.domain.diag.Timing.stage("mowa", "bramka_i_asystent_do_szkicu") {
-            withTimeoutOrNull(ASSISTANT_TIMEOUT_MS) { brain.handleSession(text, spokenAtMs) { chatConsent != null && chatConsent === consent } } ?: BrainReply("", "Asystent nie odpowiada (po ${ASSISTANT_TIMEOUT_MS / 1000} s). Wypowiedź zostaje w pamięci do następnej sesji.")
+            withTimeoutOrNull(ASSISTANT_TIMEOUT_MS) { brain.handleSession(text, spokenAtMs) { chatConsent != null && turn?.chatAllowed?.invoke() == true } } ?: BrainReply("", "Asystent nie odpowiada (po ${ASSISTANT_TIMEOUT_MS / 1000} s). Wypowiedź zostaje w pamięci do następnej sesji.")
         }
+        checkVoiceTurn()
         val n = ++heardSeq
         if (r.error != null) { note(r.error, true); hear(n, text, "błąd: ${r.error.take(60)}"); return false }
         hear(n, text, when { r.added.isNotEmpty() -> "dodano: ${r.added.joinToString { it.name }}"; r.ignored.isNotEmpty() -> "pominięto (nie do asystenta)"; r.spoken.trim().endsWith("?") -> "pytanie asystenta"; else -> r.spoken.trim().take(70).ifEmpty { "bez zmian w szkicu" } })
@@ -435,7 +485,10 @@ class KitchenSession(
         return true
     }
 
-    private suspend fun sttWithTimeout(clip: AudioClip): SttResult = withTimeoutOrNull(STT_TIMEOUT_MS) { transcribe(clip) } ?: STT_TIMED_OUT
+    private suspend fun sttWithTimeout(clip: AudioClip): SttResult = withTimeoutOrNull(STT_TIMEOUT_MS) {
+        checkVoiceTurn()
+        transcribe(clip).also { checkVoiceTurn() }
+    } ?: STT_TIMED_OUT
 
     companion object {
         /** Limity czasu etapów (powyżej nich licznik nie wisi: segment wraca do pamięci z powodem). Model ma własny limit 60 s w [com.bioos.data.kitchen.KitchenBrain]. */

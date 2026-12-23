@@ -40,10 +40,10 @@ class KitchenSessionTest {
 
     private class MemStore(var staleToPurge: Int = 0) : ClipQueueStore {
         val clips = linkedMapOf<Long, AudioClip>()
-        override fun save(id: Long, clip: AudioClip) { clips[id] = clip }
+        override fun save(id: Long, clip: AudioClip, conversationId: Long?) { clips[id] = clip }
         var savedAt = 0L
         override fun loadAll() = clips.map { StoredClip(it.key, it.value, savedAt) }
-        override fun delete(id: Long) { clips.remove(id) }
+        override fun delete(id: Long, conversationId: Long?) { clips.remove(id) }
         override fun purgeStale(maxAgeMs: Long) = staleToPurge
     }
 

@@ -87,6 +87,7 @@ class KitchenRepository(private val store: KitchenStore, private val clock: () -
 
     /** Dopisuje wiadomość. Pierwsza wiadomość użytkownika nadaje rozmowie tytuł automatycznie. */
     suspend fun append(conversationId: Long, role: ChatRole, text: String, detailsJson: String? = null, retitle: Boolean = false): Long? {
+        com.bioos.domain.voice.checkVoiceTurn(conversationId)
         val conv = store.conversation(conversationId) ?: return null
         val now = clock()
         val id = store.insertMessage(ChatMessage(0, conversationId, role, text, now, detailsJson))
@@ -111,6 +112,7 @@ class KitchenRepository(private val store: KitchenStore, private val clock: () -
     }
 
     private suspend fun writeDraft(id: Long, value: KitchenDraft) {
+        com.bioos.domain.voice.checkVoiceTurn(id)
         store.saveDraft(id, value, clock())
         versions[id] = (versions[id] ?: 0L) + 1
     }

@@ -125,6 +125,8 @@ data class LiveMeter(val levelDb: Double, val thresholdDb: Double, val noiseDb: 
 
 /** Przekazuje transkrypt do KitchenBrain (te same narzędzia i to samo potwierdzenie zapisu) i zwraca krótki tekst do przeczytania. */
 interface VoiceBrainPort {
+    /** Stały identyfikator szkicu. Porty bez rozmowy służą wyłącznie do obsługi bezstanowej. */
+    val conversationId: Long? get() = null
     suspend fun handle(transcript: String): BrainReply
     /** Wypowiedź z mowy z czasem jej wypowiedzenia ([spokenAtMs], zegar ścienny; null = teraz): odpowiedź na OTWARTE pytanie może pochodzić tylko z wypowiedzi po zadaniu pytania — stary zapisany fragment nie zamyka go sam. Domyślnie jak [handle]. */
     suspend fun handleSpoken(transcript: String, spokenAtMs: Long?): BrainReply = handle(transcript)
@@ -196,7 +198,7 @@ class PushToTalkEngine(
     private val brainLock = Mutex()
 
     private val recordings = RecordingQueue(
-        scope = scope, store = queueStore, params = queueParams, nowMs = nowMs,
+        scope = scope, store = queueStore, params = queueParams, nowMs = nowMs, conversationId = brain.conversationId,
         transcribe = { clip -> router.transcribe(clip).result },
         deliver = { text ->
             val r = brainLock.withLock { brain.handle(text) }

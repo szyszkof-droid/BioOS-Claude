@@ -38,6 +38,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.async
 import com.bioos.data.micro.LogMicroMapper
 import kotlinx.coroutines.flow.first
@@ -118,11 +119,13 @@ class RoomProductCatalog(
     }
 
     override suspend fun estimatePieceWeight(product: ProductData): PieceWeightOutcome {
+        if (!com.bioos.domain.voice.voiceChatAllowed()) return PieceWeightOutcome.Off
         val llm = estimator ?: return PieceWeightOutcome.Off
         val raw = llm.complete(com.bioos.domain.products.PieceWeightPrompts.SYSTEM, com.bioos.domain.products.PieceWeightPrompts.user(product.name, product.brand)).getOrElse {
             return if (it is AiConfigException || (it as? com.bioos.core.ai.AiClassifiedException)?.error?.needsSettings == true) PieceWeightOutcome.Off
             else PieceWeightOutcome.Failed("połączenie z AI nie powiodło się")
         }
+        if (!com.bioos.domain.voice.voiceChatAllowed()) return PieceWeightOutcome.Off
         return when (val g = com.bioos.domain.products.PieceWeightParser.parse(raw)) {
             is com.bioos.domain.products.PieceWeightParse.Ok ->
                 products.setPieceWeight(product.id, g.grams, ai = true).fold({ PieceWeightOutcome.Estimated(g.grams, it) }, { PieceWeightOutcome.Failed("zapis odrzucony") })
@@ -139,12 +142,14 @@ class RoomProductCatalog(
         community?.let { runCatching { com.bioos.domain.products.CommunitySearch.search(it, query) }.getOrDefault(emptyList()) }.orEmpty()
 
     override suspend fun estimateAi(name: String): AiEstimateOutcome {
+        if (!com.bioos.domain.voice.voiceChatAllowed()) return AiEstimateOutcome.Off
         val llm = estimator ?: return AiEstimateOutcome.Off
         val raw = llm.complete(com.bioos.domain.products.AiEstimatePrompts.SYSTEM, com.bioos.domain.products.AiEstimatePrompts.user(name, null)).getOrElse {
             // brak klucza/modelu to nie błąd tego kroku — po prostu go pomijamy (użytkownik dostanie zwykłe pytanie)
             return if (it is AiConfigException || (it as? com.bioos.core.ai.AiClassifiedException)?.error?.needsSettings == true) AiEstimateOutcome.Off
             else AiEstimateOutcome.Failed("połączenie z AI nie powiodło się")
         }
+        if (!com.bioos.domain.voice.voiceChatAllowed()) return AiEstimateOutcome.Off
         return when (val parsed = com.bioos.domain.products.AiEstimateParser.parse(com.bioos.domain.products.StatedName.of(name), null, raw)) {
             com.bioos.domain.products.AiEstimateParse.Unknown -> AiEstimateOutcome.Unknown
             is com.bioos.domain.products.AiEstimateParse.Bad -> AiEstimateOutcome.Inconsistent(parsed.reason)
@@ -263,8 +268,9 @@ class ProviderKitchenLlm(private val bridge: AiBridge, private val config: Confi
             purpose = purpose
         ) else com.bioos.core.ai.TextOptions(purpose = purpose)
         if (task == LlmTask.RECIPE) BioLog.i("AI/przepis start: dostawca=${provider.name} model=$model duzy_limit=$large wejscie_znakow=${system.length + prompt.length}")
+        val voice = kotlinx.coroutines.currentCoroutineContext()[com.bioos.domain.voice.VoiceTurn]
         val job = scope.async {
-            bridge.completeBlocking(provider, model, primaryKey, backupKey, system, prompt, forceJson = !(system.contains("STRESZCZENIE_ROZMOWY") || system.contains("ODPOWIEDZ_KONCOWA")), options = options)
+            bridge.completeBlocking(provider, model, primaryKey, backupKey, system, prompt, forceJson = !(system.contains("STRESZCZENIE_ROZMOWY") || system.contains("ODPOWIEDZ_KONCOWA")), options = options.copy(maySend = { isActive && (voice?.chatAllowed?.invoke() != false) }))
         }
         val res = try { job.await() } catch (e: CancellationException) { job.cancel(); throw e }
         if (task == LlmTask.RECIPE) {
