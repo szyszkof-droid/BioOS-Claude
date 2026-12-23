@@ -20,6 +20,7 @@ import com.bioos.domain.products.Nutrients100
 import com.bioos.domain.products.ProductData
 import com.bioos.domain.products.ProductSource
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
@@ -52,7 +53,8 @@ class DietMealCommitTest {
         val product = store.get(store.insert(p, 1L))!!
         val invalid = row.copy(id = 2, rawText = "30 g batonu", product = product, gramsText = "30")
         assertTrue(runCatching { db.commitDietMeal(catalog, listOf(row, invalid), null, day, 42L, "", null, null) }.isFailure)
-        assertEquals(listOf(product), catalog.all())
+        assertEquals(listOf(product), store.observeAll().first())
+        assertTrue(catalog.all().isEmpty())
         assertTrue(dao.getNutritionForDay(day).isEmpty())
     }
 
@@ -64,7 +66,27 @@ class DietMealCommitTest {
             db.commitDietMeal(catalog, listOf(row, row.copy(id = 2, product = off)), null, day, 42L, "", null, null)
         }
         assertTrue(result.isFailure)
-        assertEquals(listOf(local), catalog.all())
+        assertEquals(listOf(local), store.observeAll().first())
+        assertTrue(catalog.all().isEmpty())
+        assertTrue(dao.getNutritionForDay(day).isEmpty())
+    }
+
+    @Test fun sevenConflictingCodesStayUnmatched() = runBlocking {
+        val pairs = listOf("Chleb bez glutenu" to "Chleb z glutenem", "Serek 3%" to "Serek 5%",
+            "Baton" to "Batonik z kakao", "Jogurt bez cukru" to "Jogurt z cukrem",
+            "Makaron surowy" to "Makaron ugotowany", "Migdały" to "Napój z migdałów",
+            "Masło" to "Masło orzechowe")
+        for ((i, pair) in pairs.withIndex()) {
+            val prefix = "59012341234$i"
+            val checksum = (10 - prefix.mapIndexed { pos, digit -> digit.digitToInt() * (if (pos % 2 == 0) 1 else 3) }.sum() % 10) % 10
+            val off = milk.copy(name = pair.first, source = ProductSource.OFF, barcode = prefix + checksum)
+            assertNull(catalog.existingForDiet(off))
+            val local = off.copy(name = pair.second, source = ProductSource.OWN)
+            val id = store.insert(local, 1L)
+            assertTrue(runCatching { catalog.existingForDiet(off) }.exceptionOrNull() is com.bioos.domain.products.DietProductConflict)
+            assertEquals(local.copy(id = id), store.get(id))
+        }
+        assertEquals(7, store.observeAll().first().size)
         assertTrue(dao.getNutritionForDay(day).isEmpty())
     }
 
