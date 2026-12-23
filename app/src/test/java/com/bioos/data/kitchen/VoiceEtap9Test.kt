@@ -275,8 +275,15 @@ class VoiceEtap9Test {
     }
 
     @Test fun controlDismissReviewAdvancesWithoutAdding() = chat(Chat(words = VoiceTerms())) {
-        listen(SttResult.Ok("100 g kurczaka"))
-        listen(SttResult.Ok("100 g łososia"))
+        for (text in listOf("100 g kurczaka", "100 g łososia")) {
+            listen(SttResult.Ok(text))
+            // Debug najpierw zatrzymuje nazwę spoza małego katalogu na bramce mowy.
+            listener.state.value.unsure.singleOrNull()?.let { held ->
+                assertEquals(text, held.text)
+                listener.addAnyway(held.seq)
+                withTimeout(5000) { listener.state.first { !it.busy } }
+            }
+        }
         assertEquals("100 g kurczaka", ui.state.value.voiceReview?.text)
         ui.dismissVoiceReview()
         assertEquals("100 g łososia", ui.state.value.voiceReview?.text)
