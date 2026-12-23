@@ -130,6 +130,20 @@ fun KitchenSessionPanel(c: KitchenChatController, part: SessionPart = SessionPar
     )
 
     // ---------- nowy interfejs: karta stanu (góra ekranu) i pasek akcji (dół) ----------
+    var confirmChat by remember(session) { mutableStateOf(false) }
+    if (confirmChat && st.phase != SessionPhase.OFF) AlertDialog(
+        onDismissRequest = { confirmChat = false },
+        title = { Text("Włączyć asystenta AI w tej sesji?") },
+        text = { Text("Dostawca modelu rozmowy może otrzymać transkrypcję, szkic i wcześniejsze wiadomości z tej rozmowy, także do streszczenia. Rozpoznawanie mowy działa osobno.") },
+        confirmButton = { TextButton(onClick = { confirmChat = false; session?.setChatEnabled(true) }) { Text("Włącz w tej sesji") } },
+        dismissButton = { TextButton(onClick = { confirmChat = false }) { Text("Zostaw bez AI") } }
+    )
+    @Composable fun chatChoice() {
+        if (st.phase != SessionPhase.OFF && host.controller === c) TextButton(onClick = {
+            if (st.chatEnabled) session?.setChatEnabled(false) else confirmChat = true
+        }) { Text(if (st.chatEnabled) "Wyłącz asystenta AI" else "Włącz asystenta AI…") }
+    }
+
     if (part == SessionPart.STATUS) {
         var askWindow by remember { mutableStateOf(false) }
         val elapsed by androidx.compose.runtime.produceState(0L, st.startedAtMs, st.phase) {
@@ -150,6 +164,7 @@ fun KitchenSessionPanel(c: KitchenChatController, part: SessionPart = SessionPar
             confirmButton = { TextButton(onClick = { askWindow = false }) { Text("Gotowe") } }
         )
         Column(Modifier.fillMaxWidth()) {
+            chatChoice()
             com.bioos.ui.newui.SessionStatusCard(st, cfg.silenceLimitSec, elapsed, onStart = ::start, onResume = { host.resume(ResumeSource.TAP) }, onWindow = { askWindow = true }, reviewPending = c.state.collectAsState().value.voiceReview != null, counters = counters)
             st.notice?.let { Text(it, color = if (st.noticeIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
             message?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
@@ -166,6 +181,7 @@ fun KitchenSessionPanel(c: KitchenChatController, part: SessionPart = SessionPar
     val detailsMaxHeight = (LocalConfiguration.current.screenHeightDp * 0.4f).dp   // szczegóły: własne przewijanie, najwyżej ok. 40% ekranu
     Card(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            chatChoice()
             // PRZYCISKI NA DOLE PANELU: panel rośnie w górę (szczegóły, komunikaty), przyciski zostają w tym samym miejscu ekranu
             // ---------- szczegóły: rozwijany blok z własnym przewijaniem (max. ok. 40% ekranu) ----------
             if (expanded) Column(Modifier.fillMaxWidth().heightIn(max = detailsMaxHeight).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {

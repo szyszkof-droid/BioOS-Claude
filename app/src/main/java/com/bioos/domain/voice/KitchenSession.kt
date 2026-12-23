@@ -58,6 +58,7 @@ object ProcessingText {
 
 data class SessionState(
     val phase: SessionPhase = SessionPhase.OFF,
+    val chatEnabled: Boolean = false,
     /** Ile ms zostało do zamknięcia okna (null = tryb ciągły, wstrzymanie albo wyłączone). */
     val remainingMs: Long? = null,
     /** Segmenty czekające na przetworzenie (bez bieżącego). */
@@ -124,7 +125,18 @@ class KitchenSession(
     private val _state = MutableStateFlow(SessionState())
     val state: StateFlow<SessionState> = _state.asStateFlow()
 
-    private class Item(val clip: AudioClip?, val gate: Boolean, val id: Long?, val forcedText: String? = null, val arrivedNs: Long = com.bioos.domain.diag.Timing.now(), val spokenAtMs: Long? = null)
+    private class Item(val clip: AudioClip?, val gate: Boolean, val id: Long?, val chatConsent: Any? = null, val forcedText: String? = null, val arrivedNs: Long = com.bioos.domain.diag.Timing.now(), val spokenAtMs: Long? = null)
+    // Zgoda na STT nie upoważnia do wysyłania historii do modelu rozmowy.
+    // Identyfikator jest ulotny. Wznowienie starej kolejki ani ponowne włączenie AI
+    // nie autoryzuje wcześniejszych nagrań.
+    private var consent: Any? = null
+    private var speechConsent: Any? = null
+    fun setChatEnabled(enabled: Boolean) {
+        if (enabled && phase() == SessionPhase.OFF) return
+        consent = if (enabled) Any() else null
+        _state.update { it.copy(chatEnabled = enabled) }
+    }
+
     private val queue = ArrayDeque<Item>()
     private var curArrivedNs = 0L   // diagnostyka czasów: moment wykrycia końca wypowiedzi przez VAD dla przetwarzanego segmentu
     private var nextId = 1L
@@ -146,6 +158,8 @@ class KitchenSession(
     fun start() {
         if (phase() != SessionPhase.OFF) return
         seq = 0; queue.clear()
+        consent = null
+        speechConsent = null
         _state.value = SessionState(notice = null, startedAtMs = nowMs())
         restoreStored()
         if (!openMic()) return
@@ -188,6 +202,7 @@ class KitchenSession(
      * „Stop” i „Wyślij” NIGDY nie odrzucają niczego.
      */
     fun discard() {
+        setChatEnabled(false)
         val dropped = queue.size + (if (_state.value.speaking) 1 else 0)
         queue.forEach { it.id?.let { id -> runCatching { store?.delete(id) } } }
         queue.clear()
@@ -242,7 +257,7 @@ class KitchenSession(
 
     private fun onCapture(ev: CaptureEvent) {
         when (ev) {
-            CaptureEvent.SpeechStarted -> { lastActivityMs = nowMs(); lastSpeechMs = lastActivityMs; _state.update { it.copy(speaking = true) } }
+            CaptureEvent.SpeechStarted -> { speechConsent = consent; lastActivityMs = nowMs(); lastSpeechMs = lastActivityMs; _state.update { it.copy(speaking = true) } }
             is CaptureEvent.SpeechEnded -> { lastActivityMs = nowMs(); lastSpeechMs = lastActivityMs; _state.update { it.copy(speaking = false) } }
             is CaptureEvent.Segment -> {
                 lastActivityMs = nowMs(); lastSpeechMs = lastActivityMs
@@ -306,7 +321,7 @@ class KitchenSession(
 
     private fun enqueue(clip: AudioClip, gateCandidate: Boolean) {
         val id = if (gateCandidate) null else store?.let { s -> runCatching { val i = nextId++; s.save(i, clip); i }.getOrNull() }
-        queue.addLast(Item(clip, gateCandidate, id, spokenAtMs = wallMs()))
+        queue.addLast(Item(clip, gateCandidate, id, chatConsent = speechConsent, spokenAtMs = wallMs()))
         _state.update { it.copy(queued = queue.size) }
         if (worker?.isActive != true) worker = scope.launch { drain() }
     }
@@ -322,7 +337,7 @@ class KitchenSession(
             try {
                 com.bioos.domain.diag.Timing.log("mowa", "kolejka_oczekiwanie", com.bioos.domain.diag.Timing.ms(item.arrivedNs))
                 curArrivedNs = item.arrivedNs
-                val done = if (item.forcedText != null) deliver(item.forcedText, forced = true) else handle(item.clip!!, item.gate, item.spokenAtMs)
+                val done = if (item.forcedText != null) deliver(item.forcedText, forced = true) else handle(item.clip!!, item.gate, item.spokenAtMs, item.chatConsent)
                 com.bioos.domain.diag.Timing.log("mowa", "segment_razem_od_wykrycia_konca", com.bioos.domain.diag.Timing.ms(item.arrivedNs))
                 if (done && item.id != null) runCatching { store?.delete(item.id) }
             } finally { _state.update { it.copy(processing = false, stage = ProcessStage.IDLE) } }
@@ -330,7 +345,7 @@ class KitchenSession(
     }
 
     /** @return true = segment załatwiony (można skasować z pamięci podręcznej); false = do ponowienia przy następnej sesji (błąd rozpoznawania albo asystenta). */
-    private suspend fun handle(clip: AudioClip, gateCandidate: Boolean, spokenAtMs: Long? = null): Boolean {
+    private suspend fun handle(clip: AudioClip, gateCandidate: Boolean, spokenAtMs: Long?, chatConsent: Any?): Boolean {
         val problem = ClipCheck.problem(clip)
         if (problem != null) {
             if (!gateCandidate) {
@@ -342,7 +357,6 @@ class KitchenSession(
         }
         val sec = clip.durationMs / 1000.0
         _state.update { it.copy(audioSentSec = it.audioSentSec + sec, segmentsSent = it.segmentsSent + 1, gate = if (gateCandidate) it.gate.copy(checked = it.gate.checked + 1, audioSec = it.gate.audioSec + sec) else it.gate) }
-        brain.prefetch()   // streszczenie rozmowy w tle równolegle ze STT (bezpieczne: osobna tabela, jedno naraz na rozmowę, zapis monotoniczny)
         // każdy etap ma limit czasu: zawieszone połączenie nie trzyma licznika w nieskończoność (segment zostaje w pamięci do następnej sesji, powód widoczny)
         var res = com.bioos.domain.diag.Timing.stage("mowa", "rozpoznawanie_stt") { sttWithTimeout(clip) }
         val nonRetryable = res is SttResult.Failed && (res.kind == SttFailure.CONFIG || res.kind == SttFailure.AUTH)
@@ -373,7 +387,7 @@ class KitchenSession(
             hear(n, text, if (vs.send) "polecenie: wyślij" else "polecenie: stop")
             // mikrofon zatrzymuje się OD RAZU po rozpoznaniu polecenia (przed przetwarzaniem reszty tekstu); wypowiedź w toku jest wysłana, nic nie jest odrzucane
             stop(send = true, reason = if (vs.send) "Zatrzymano poleceniem „wyślij”." else "Zatrzymano poleceniem „stop”.")
-            val ok = vs.remainder.isBlank() || deliver(vs.remainder, spokenAtMs = spokenAtMs)
+            val ok = vs.remainder.isBlank() || deliver(vs.remainder, spokenAtMs = spokenAtMs, chatConsent = chatConsent)
             com.bioos.domain.diag.Timing.log(if (vs.send) "stop_i_wyslij" else "stop", "od_wykrycia_konca_do_zatrzymania", com.bioos.domain.diag.Timing.ms(curArrivedNs))
             return ok
         }
@@ -384,12 +398,12 @@ class KitchenSession(
             resume(ResumeSource.GATE)
             val rest = WakeGateMatcher.remainder(text).orEmpty()
             if (rest.isBlank()) return true
-            return deliver(rest, spokenAtMs = spokenAtMs)
+            return deliver(rest, spokenAtMs = spokenAtMs, chatConsent = chatConsent)
         }
-        return deliver(text, spokenAtMs = spokenAtMs)
+        return deliver(text, spokenAtMs = spokenAtMs, chatConsent = chatConsent)
     }
 
-    private suspend fun deliver(text: String, forced: Boolean = false, spokenAtMs: Long? = null): Boolean {
+    private suspend fun deliver(text: String, forced: Boolean = false, spokenAtMs: Long? = null, chatConsent: Any? = null): Boolean {
         if (!forced && !isDictation(text)) {
             val verdict = SpeechGate.classify(text, knownProduct())
             if (verdict == SpeechGate.Verdict.UNSURE) {
@@ -401,7 +415,7 @@ class KitchenSession(
         }
         _state.update { it.copy(stage = ProcessStage.ASSISTANT) }
         val r = com.bioos.domain.diag.Timing.stage("mowa", "bramka_i_asystent_do_szkicu") {
-            withTimeoutOrNull(ASSISTANT_TIMEOUT_MS) { brain.handleSpoken(text, spokenAtMs) } ?: BrainReply("", "Asystent nie odpowiada (po ${ASSISTANT_TIMEOUT_MS / 1000} s). Wypowiedź zostaje w pamięci do następnej sesji.")
+            withTimeoutOrNull(ASSISTANT_TIMEOUT_MS) { brain.handleSession(text, spokenAtMs, chatConsent != null && chatConsent === consent) } ?: BrainReply("", "Asystent nie odpowiada (po ${ASSISTANT_TIMEOUT_MS / 1000} s). Wypowiedź zostaje w pamięci do następnej sesji.")
         }
         val n = ++heardSeq
         if (r.error != null) { note(r.error, true); hear(n, text, "błąd: ${r.error.take(60)}"); return false }

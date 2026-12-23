@@ -384,12 +384,7 @@ class BioOsApp : Application() {
             speech = com.bioos.data.voice.TtsSpeechOutput(voiceCue),
             haptics = com.bioos.data.voice.VibrationHaptics(voiceCue),
             router = sttRouter,
-            brain = object : com.bioos.domain.voice.VoiceBrainPort {
-                override suspend fun handle(transcript: String) = controller.sendForVoice(transcript)
-                override suspend fun handleSpoken(transcript: String, spokenAtMs: Long?) = controller.sendForVoice(transcript, spokenAtMs)
-                override fun prefetch() = controller.prefetchSummary()
-                override suspend fun undo(refs: List<com.bioos.domain.voice.AddedRef>) = controller.undoSpeechAdds(refs)
-            },
+            brain = controller.voicePort(),
             settings = { voiceSettings.state.value },
             nowMs = { android.os.SystemClock.elapsedRealtime() },
             clips = lastClip,
@@ -417,12 +412,7 @@ class BioOsApp : Application() {
             val prepared = if (voiceSettings.state.value.normalizeLevel) com.bioos.domain.voice.ClipNormalizer.normalize(clip).clip else clip
             sttRouter.transcribe(prepared).result
         },
-        brain = object : com.bioos.domain.voice.VoiceBrainPort {
-            override suspend fun handle(transcript: String) = controller.sendForVoice(transcript)
-            override suspend fun handleSpoken(transcript: String, spokenAtMs: Long?) = controller.sendForVoice(transcript, spokenAtMs)
-            override fun prefetch() = controller.prefetchSummary()
-            override suspend fun undo(refs: List<com.bioos.domain.voice.AddedRef>) = controller.undoSpeechAdds(refs)
-        },
+        brain = controller.voicePort(),
         haptics = com.bioos.data.voice.VibrationHaptics(voiceCue),
         vad = { val s = voiceSettings.state.value; com.bioos.domain.voice.VadParams.forSettings(s.silenceMs, s.sensitivity) to s.audioSource },
         config = { sessionPrefs.config() },

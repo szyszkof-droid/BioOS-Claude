@@ -47,12 +47,7 @@ class Stage8ChannelsTest {
             ui = KitchenChatController(id, brain, repo, { emptyList() }, { LookupResult.Failed("test") }, scope)
             ui.join()
             listener = ListeningSession(scope, cap, { sttCalls++; response },
-                object : VoiceBrainPort {
-                    override suspend fun handle(transcript: String) = ui.sendForVoice(transcript)
-                    override suspend fun handleSpoken(transcript: String, spokenAtMs: Long?) = ui.sendForVoice(transcript, spokenAtMs)
-                    override fun prefetch() = ui.prefetchSummary()
-                    override suspend fun undo(refs: List<AddedRef>) = ui.undoSpeechAdds(refs)
-                },
+                ui.voicePort(),
                 object : Haptics { override fun tick() = Unit }, { VadParams() to CaptureSource.MIC },
                 { SessionConfig() }, { now }, knownProduct = { ui.knownWordPredicate() }, wallMs = { spokenAt },
                 isDictation = { com.bioos.BuildConfig.BUILD_TYPE == "gpt" && brain.isDictation(it) })
@@ -143,23 +138,28 @@ class Stage8ChannelsTest {
         grams(listen(SttResult.Ok("100 g ryżu")), 100.0)
     }
     @Test fun continuousNoChatConsent() = chat {
+        listener.setChatEnabled(false)
         localHistory()
         val before = repo.draft(id)
         assertEquals(before, listen(SttResult.Ok("ile kalorii ma jabłko")))
     }
     @Test fun continuousExplicitChat() = chat(1) {
+        listener.setChatEnabled(true)
         llm.reply("""{"reply":"Propozycja","actions":[],"ignored":[]}""")
         listen(SttResult.Ok("ile kalorii ma jabłko"))
         assertEquals(1, listener.state.value.heard.size)
     }
     @Test fun continuousResumeLocal() = chat {
         localHistory()
+        listener.setChatEnabled(true)
+        listener.setChatEnabled(false)
         now = 20_000
         listener.tick()
         assertEquals(SessionPhase.PAUSED, listener.state.value.phase)
         listener.resume(ResumeSource.TAP)
         listen(SttResult.Empty)
         assertEquals(SessionPhase.LISTENING, listener.state.value.phase)
+        listen(SttResult.Ok("ile kalorii ma jabłko"))
     }
     @Test fun continuousUndoScale() = chat {
         turn("75 g ryżu i 25 g masła")

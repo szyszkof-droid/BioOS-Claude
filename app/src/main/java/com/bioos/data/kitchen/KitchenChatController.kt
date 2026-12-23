@@ -317,8 +317,16 @@ class KitchenChatController(
      * Wypowiedź z mikrofonu: ta sama tura co wpisana wiadomość (KitchenBrain: narzędzia, szkic, potwierdzenie zapisu bez zmian), ale z wynikiem
      * dla silnika głosowego — krótki tekst do przeczytania. Zapis do dziennika nadal wymaga „Potwierdź zapis” na ekranie.
      */
-    /** Streszczenie kroczące w tle (mowa: równolegle ze STT). */
-    fun prefetchSummary() { brain.summarizeLater(conversationId) }
+    fun voicePort() = object : com.bioos.domain.voice.VoiceBrainPort {
+        override suspend fun handle(transcript: String) = handleSession(transcript, null, false)
+        override suspend fun handleSpoken(transcript: String, spokenAtMs: Long?) =
+            handleSession(transcript, spokenAtMs, false)
+
+        override suspend fun handleSession(transcript: String, spokenAtMs: Long?, askAi: Boolean) =
+            sendForVoice(transcript, spokenAtMs, askAi)
+
+        override suspend fun undo(refs: List<AddedRef>) = undoSpeechAdds(refs)
+    }
 
     fun dictate(text: String) {
         if (text.isBlank() || _state.value.busy) return
@@ -327,7 +335,9 @@ class KitchenChatController(
         }
     }
 
-    suspend fun sendForVoice(text: String, spokenAtMs: Long? = null): com.bioos.domain.voice.BrainReply {
+    suspend fun sendForVoice(
+        text: String, spokenAtMs: Long? = null, askAi: Boolean = com.bioos.BuildConfig.BUILD_TYPE != "gpt"
+    ): com.bioos.domain.voice.BrainReply {
         if (_state.value.busy) return com.bioos.domain.voice.BrainReply("", "Asystent jeszcze odpowiada na poprzednią wiadomość — poczekaj chwilę.")
         tryAnswerOpenQuestion(text, spokenAtMs)?.let { return com.bioos.domain.voice.BrainReply(it) }
         val before = repo.snapshot(conversationId)
@@ -354,7 +364,7 @@ class KitchenChatController(
                 return com.bioos.domain.voice.BrainReply("Sprawdź transkrypt na ekranie.")
             }
         }
-        if (com.bioos.BuildConfig.BUILD_TYPE == "gpt" && brain.isDictation(modelText)) {
+        if (!askAi || (com.bioos.BuildConfig.BUILD_TYPE == "gpt" && brain.isDictation(modelText))) {
             val turn = runTurn("Dobieram produkty do szkicu…") { brain.dictate(conversationId, modelText) }
                 ?: return com.bioos.domain.voice.BrainReply("", _state.value.error?.message)
             return com.bioos.domain.voice.BrainReply(VoiceSummary.of(turn), turn.error,
@@ -512,7 +522,7 @@ class KitchenChatController(
     fun sendVoiceReview() {
         val cur = _state.value.voiceReview ?: return
         _state.update { it.copy(voiceReview = null) }
-        if (cur.text.isNotBlank()) send(cur.text.trim())
+        if (cur.text.isNotBlank()) send(cur.text.trim(), askAi = false)
     }
 
     fun dismissVoiceReview() = _state.update { it.copy(voiceReview = null) }
