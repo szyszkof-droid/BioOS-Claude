@@ -315,7 +315,10 @@ object DietaVoiceMatcher {
      */
     private fun queryFor(rawText: String, unit: PieceUnit?): String {
         val base = AiMenuIngredients.searchQueryFor(rawText)
-        if (unit == null || unit == PieceUnit.PIECE) return base
+        if (unit == null || unit == PieceUnit.PIECE) {
+            val parsed = com.bioos.domain.kitchen.ProductPhrase.split(base)
+            return if (parsed.eggSize != null) parsed.name else base
+        }
         val name = base.replaceFirst(leadingUnitWord, "").trim().ifEmpty { base }
         return if (unit == PieceUnit.CAN && !Regex("""(?i)pusz|konserw""").containsMatchIn(name)) "$name z puszki" else name
     }
@@ -381,7 +384,9 @@ object DietaVoiceMatcher {
         }
         parsed.pieces?.let { count ->
             if (count > 0.0) {
-                val perPiece = product.pieceWeightG?.takeIf { !AssumedCulinaryMeasures.isImplausibleStoredPieceWeight(product) }
+                val size = com.bioos.domain.kitchen.ProductPhrase.split(rawText).eggSize
+                val perPiece = size?.grams?.takeIf { product.name.contains("egg", true) || product.name.contains("jaj", true) }
+                    ?: product.pieceWeightG?.takeIf { !AssumedCulinaryMeasures.isImplausibleStoredPieceWeight(product) }
                     ?: AssumedCulinaryMeasures.pieceWeight(product)?.grams
                 if (perPiece != null && perPiece > 0.0) {
                     return AiMenuIngredients.formatGrams(count * perPiece)
@@ -410,10 +415,11 @@ object DietaVoiceMatcher {
         if (query.isEmpty()) return MatchOutcome.None
         if (ExclusionFilter.matchName(query, exclusions) != null) return MatchOutcome.None
 
-        fun allowed(p: ProductData) = p.source != ProductSource.AI_ESTIMATE && !p.portionBased &&
-            ExclusionFilter.matchProduct(p, exclusions) == null
-        val local = localProducts.filter(::allowed)
         val qualifiers = Qualifiers.parse(query)
+        val requestedFat = qualifiers.copy(state = null)
+        fun allowed(p: ProductData) = p.source != ProductSource.AI_ESTIMATE && !p.portionBased &&
+            Qualifiers.satisfies(requestedFat, p) && ExclusionFilter.matchProduct(p, exclusions) == null
+        val local = localProducts.filter(::allowed)
         fun variantSpecified(p: ProductData) = qualifiers.fatPercents.isNotEmpty() ||
             Qualifiers.parse(p.name).fatPercents.isEmpty()
         // Odfiltrowanie niepodanego procentu nie jest dowodem na inny, niewypowiedziany rodzaj.
@@ -487,8 +493,7 @@ object DietaVoiceMatcher {
             is SharedResolution.Choose -> {
                 val options = shared.options.filter(::allowed)
                 brandedOverride(options)?.let { return it }
-                if (room !is Resolution.Ambiguous && (shared.verifiedByIndex || options.any { isStrongLocalMatch(query, it) })) {
-                    if (options.isEmpty()) return MatchOutcome.None
+                if (options.isNotEmpty() && room !is Resolution.Ambiguous && (shared.verifiedByIndex || options.any { isStrongLocalMatch(query, it) })) {
                     return MatchOutcome.Candidates(dedupe(options))
                 }
                 suggestions += options

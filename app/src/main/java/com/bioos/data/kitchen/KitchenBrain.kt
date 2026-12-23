@@ -470,19 +470,23 @@ class KitchenBrain(
                     skipped += "Potwierdź jednostkę dla „${entry.name}” (${entry.amount.missingUnitFor}). Podaj ilość z jednostką."
                 }
                 val call = spoken.copy(product = IngredientDictation.lookupName(spoken.product), localOnly = true)
-                // wariant z polskiej bazy OFF tylko wtedy, gdy wspólny rozstrzygacz (słownik + baza użytkownika) NIE zna frazy na pewno:
-                // „3 ząbki czosnku” → „Czosnek, surowy” z bazy, bez dopisywania markowego „Czosnek (Biedronka)” (błąd z telefonu 22.12.2026).
-                // Rozstrzygacz pytany dopiero po „ostatnio używanym” (przy wyniku pewnym zapisuje produkt do bazy — tak samo zrobi wykonawca).
-                val chosen = DictationProductChoice.choose(call.product, recent, usage, exclusions())
-                    ?: if (session.catalog.previewShared(call.product) is com.bioos.domain.kitchen.SharedResolution.Sure ||
-                        session.catalog.resolveShared(call.product) is com.bioos.domain.kitchen.SharedResolution.Sure) null
-                    else DictationProductChoice.choose(call.product, session.catalog.searchCommunity(call.product).filter { p ->
+                // Nie rozstrzygaj świadomego wyboru z indeksu medianą wyników wyszukiwania OFF.
+                val chosen = DictationProductChoice.choose(call.product, recent, usage, exclusions()) ?: run {
+                    val preview = session.catalog.previewShared(call.product)
+                    val shared = if (preview is com.bioos.domain.kitchen.SharedResolution.Unknown)
+                        session.catalog.resolveShared(call.product) else preview
+                    if (shared is com.bioos.domain.kitchen.SharedResolution.Sure ||
+                        shared is com.bioos.domain.kitchen.SharedResolution.Excluded ||
+                        (shared is com.bioos.domain.kitchen.SharedResolution.Choose && shared.verifiedByIndex && shared.options.size > 1)
+                    ) return@run null
+                    DictationProductChoice.choose(call.product, session.catalog.searchCommunity(call.product).filter { p ->
                         when {
                             call.quantity.pieces != null -> p.pieceWeightG != null
                             call.quantity.measure != null -> com.bioos.domain.kitchen.MeasureResolver.resolve(call.quantity.measure, p, call.product) is com.bioos.domain.kitchen.MeasureOutcome.Grams
                             else -> true
                         }
                     }, usage, exclusions())
+                }
                 val candidate = chosen?.product
                 val selected = when {
                     candidate == null -> call
