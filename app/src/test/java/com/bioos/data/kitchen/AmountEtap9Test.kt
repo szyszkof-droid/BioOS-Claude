@@ -61,6 +61,13 @@ class AmountEtap9Test {
         }
     }
 
+    @Test fun controlSpokenDeka() = answer("piętnaście dekagramów", 150.0, checkReply = true)
+    @Test fun controlSpokenPieces() = answer("cztery sztuki", 220.0, "jajka", checkReply = true)
+    @Test fun controlNoMassForPiece() = answer("trzy sztuki", null)
+    @Test fun controlUnknownUnit() = answer("40 minut", null)
+    @Test fun controlSmallMass() = answer("0,075 g", 0.075, checkReply = true)
+    @Test fun controlUnambiguousHalf() = answer("pół grama", 0.5, checkReply = true)
+
     @Test fun explicitGramsResolve() = answer("40 g", 40.0)
     @Test fun bareNumberKeepsQuestionOpen() = answer("40", null)
     @Test fun spokenGramsResolve() = answer("czterdzieści gramów", 40.0)

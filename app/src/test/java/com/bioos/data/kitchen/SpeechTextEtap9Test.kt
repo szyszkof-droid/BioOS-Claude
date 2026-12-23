@@ -19,6 +19,14 @@ class SpeechTextEtap9Test {
             setOf("Mleko 3,2%"), choices.map { it.name }.toSet())
     }
 
+    @Test fun controlSpokenDecimalPercent() = milk("szklanka mleka trzy przecinek 2 procent")
+    @Test fun controlExclusionsThenFruit() {
+        val rows = DietaVoiceMatcher.parseVoiceItems("chleb bez glutenu i soli i pomidor")
+        assertEquals(2, rows.size)
+        assertTrue(rows.first().rawText.endsWith("i soli"))
+        assertEquals("pomidor", rows.last().rawText)
+    }
+
     @Test fun digitFat() = milk("200 ml mleka 3,2%")
     @Test fun partiallySpokenFat() = milk("200 ml mleka 3 przecinek 2 procent")
     @Test fun fullySpokenFat() = milk("dwieście mililitrów mleka trzy przecinek dwa procent")

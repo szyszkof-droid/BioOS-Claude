@@ -21,6 +21,11 @@ class FractionsEtap9Test {
         assertEquals(info, grams, checkNotNull(actual), 0.001)
     }
 
+    @Test fun controlMixedFractionOfFlour() = verify("2 1/4 kg mąki", 2250.0)
+    @Test fun controlThreePacks() = verify("3 × 125 g sera", 375.0)
+    @Test fun controlManualPackWeight() = verify("4 x 50 g masła", 90.0, "90")
+    @Test fun controlSmallMixedQuantity() = verify("1 1/2 g soli", 1.5)
+
     @Test fun halfWithSpace() = verify("1 1/2 kg ryżu", 1500.0)
     @Test fun quarterWithSpace() = verify("1 1/4 kg ryżu", 1250.0)
     @Test fun threeQuartersWithSpace() = verify("1 3/4 kg ryżu", 1750.0)

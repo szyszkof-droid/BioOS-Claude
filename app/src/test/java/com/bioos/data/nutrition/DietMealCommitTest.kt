@@ -47,6 +47,25 @@ class DietMealCommitTest {
 
     @After fun close() = db.close()
 
+    @Test fun savingDietMealDoesNotVerifyAnOffSource() = runBlocking {
+        val p = rice.copy(source = ProductSource.OFF, confirmed = false, barcode = "5901234123457")
+        val saved = store.get(store.insert(p, 1L))!!
+        db.commitDietMeal(catalog, listOf(row.copy(product = saved)), null, day, 42L, "", null, null)
+        val log = dao.getNutritionForDay(day).single()
+        assertFalse(log.estimateConfirmed)
+        assertFalse(store.get(saved.id)!!.confirmed)
+    }
+
+    @Test fun kitchenRejectsPortionProductEvenWhenCalledDirectly() = runBlocking {
+        val p = rice.copy(name = "Kapsułka", source = ProductSource.OWN, portionBased = true, portionLabel = "1 sztuka")
+        val id = store.insert(p, 1L)
+        val service = com.bioos.data.dishes.DishService(com.bioos.data.dishes.RoomDishStore(dao), store)
+        val ref = com.bioos.domain.dishes.IngredientRef(id, p.name, 15.0)
+        val r = service.logDraft(com.bioos.data.dishes.DishSpec("Próba", listOf(ref)), com.bioos.domain.dishes.MealType.LUNCH)
+        assertTrue(r is com.bioos.data.dishes.LogMealResult.Rejected)
+        assertEquals(p.copy(id = id), store.get(id))
+    }
+
     @Test fun portionProductCannotBeCommittedAsGrams() = runBlocking {
         val p = milk.copy(name = "Baton", source = ProductSource.OWN, portionBased = true,
             portionLabel = "1 sztuka", nutrients = Nutrients100(120.0, 3.6, 4.8, 15.6))

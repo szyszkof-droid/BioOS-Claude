@@ -158,6 +158,122 @@ class VoiceEtap9Test {
         override fun purgeStale(maxAgeMs: Long) = 0
     }
 
+    @Test fun controlDiscardAfterCaptureBeforeStt() = chat {
+        val original = seedRice()
+        val late = cap.emit
+        listener.discard()
+        listener.start()
+        response = SttResult.Ok("usuń ryż")
+        late(CaptureEvent.Segment(VoiceEngineTest.loud(1200)))
+        assertEquals(0, sttCalls)
+        assertEquals(original, repo.draft(id))
+    }
+
+    @Test fun controlDiscardCurrentAndQueuedBeforeRetry() = chat {
+        val release = CompletableDeferred<Unit>()
+        duringStt = { release.await() }
+        response = SttResult.Failed(SttFailure.NETWORK, "test")
+        repeat(3) { cap.segment() }
+        assertEquals(3, listener.pendingCount)
+        listener.discard()
+        release.complete(Unit)
+        assertEquals(0, listener.pendingCount)
+        assertEquals(1, sttCalls)
+        assertTrue(clipStore.loadAll().isEmpty())
+    }
+
+    @Test fun controlDiscardDuringModelResponse() = chat(Chat(words = VoiceTerms(myWords = listOf("pitaję")))) {
+        val original = seedRice()
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        listener.setChatEnabled(true)
+        llm.custom { _, _ ->
+            entered.complete(Unit)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { release.await() }
+            Result.success("""{"reply":"Usuwam.","actions":[{"tool":"usun_skladnik","args":{"skladnik":"ryż"}}],"ignored":[]}""")
+        }
+        response = SttResult.Ok("dodaj pitaję")
+        cap.segment()
+        withTimeout(5000) { entered.await() }
+        listener.discard()
+        release.complete(Unit)
+        withTimeout(5000) { ui.state.first { !it.busy } }
+        assertEquals(original, repo.draft(id))
+        assertTrue(clipStore.loadAll().isEmpty())
+        assertEquals(1, llm.calls.size)
+    }
+
+    @Test fun controlRecoveryOnlyInOriginalConversation() = chat {
+        val first = id
+        val rice = seedRice()
+        finishDuringStt(SttResult.Failed(SttFailure.NETWORK, "test"), discard = false)
+        val before = sttCalls
+        id = repo.newConversation()
+        repo.saveDraft(id, rice)
+        response = SttResult.Ok("usuń ryż")
+        start()
+        assertEquals(before, sttCalls)
+        assertEquals(rice, repo.draft(id))
+        listener.stop()
+        id = first
+        start()
+        withTimeout(5000) { listener.state.first { !it.busy } }
+        assertEquals(before + 1, sttCalls)
+        assertTrue(repo.draft(first).ingredients.isEmpty())
+        assertTrue(clipStore.loadAll().isEmpty())
+    }
+
+    @Test fun controlUnownedClipIsNeverExecutedByController() = chat {
+        val original = seedRice()
+        listener.stop()
+        clipStore.save(1L, VoiceEngineTest.loud(1200))
+        response = SttResult.Ok("usuń ryż")
+        start()
+        assertEquals(0, sttCalls)
+        assertEquals(original, repo.draft(id))
+    }
+
+    @Test fun controlNewConsentCannotAuthorizePreviousSearch() {
+        val cat = TestCatalog()
+        chat(Chat(cat, VoiceTerms(myWords = listOf("pitaję")))) {
+            cat.online = true
+            cat.onSearch = { listener.setChatEnabled(false); listener.setChatEnabled(true) }
+            listener.setChatEnabled(true)
+            llm.reply("""{"reply":"Dodaję.","actions":[{"tool":"dodaj_skladnik","args":{"produkt":"pitaja","gramy":100}}],"ignored":[]}""")
+            listen(SttResult.Ok("dodaj pitaję"))
+            assertTrue(listener.state.value.chatEnabled)
+            assertEquals(1, llm.calls.size)
+            assertEquals(listOf("pitaja"), cat.searched)
+            assertTrue(cat.estimator.calls.isEmpty())
+        }
+    }
+
+    @Test fun controlChatDoesNotForwardOtherConversationHistory() = chat(Chat(words = VoiceTerms(myWords = listOf("pitaję")))) {
+        repo.append(repo.newConversation(), com.bioos.domain.kitchen.ChatRole.USER, "marker-poprzedniej-rozmowy")
+        listener.setChatEnabled(true)
+        llm.reply("""{"reply":"Podaj ilość.","actions":[],"ignored":[]}""")
+        listen(SttResult.Ok("dodaj pitaję"))
+        assertTrue(llm.chatCalls.single().second.contains("pitaję"))
+        assertFalse(llm.calls.any { it.second.contains("marker-poprzedniej-rozmowy") })
+    }
+
+    @Test fun controlMultipleReviewCardsKeepOrderAndManualChange() = chat(Chat(words = VoiceTerms())) {
+        listen(SttResult.Ok("2 jajka"))
+        listen(SttResult.Ok("75 g ryżu"))
+        assertEquals("2 jajka", ui.state.value.voiceReview?.text)
+        ui.sendVoiceReview()
+        ui.join()
+        assertEquals("75 g ryżu", ui.state.value.voiceReview?.text)
+        ui.sendVoiceReview()
+        ui.join()
+        assertEquals(listOf(110.0, 75.0), repo.draft(id).ingredients.map { it.grams })
+        ui.setAmount(2, 85.0, null)
+        listener.undoLast()
+        withTimeout(5000) { listener.state.first { it.items.isEmpty() } }
+        assertEquals(listOf(110.0, 85.0), repo.draft(id).ingredients.map { it.grams })
+        assertTrue(llm.calls.isEmpty())
+    }
+
     @Test fun discardBlocksLateRemoval() = chat {
         val original = seedRice()
         finishDuringStt(SttResult.Ok("usuń ryż"), discard = true)
