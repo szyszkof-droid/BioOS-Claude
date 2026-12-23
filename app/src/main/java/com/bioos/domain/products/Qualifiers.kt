@@ -67,10 +67,21 @@ object Qualifiers {
         val q = PolishText.tokens(query)
         val name = PolishText.tokens(label)
         // Samo pominięcie „bez” przy tokenizacji odwraca znaczenie całego warunku.
-        fun attributes(words: List<String>, markers: Set<String>) = words.indices
-            .filter { words[it] in markers }.mapNotNull { words.getOrNull(it + 1) }
+        fun attributes(words: List<String>, markers: Set<String>) = buildList {
+            var inScope = false
+            for (word in words) {
+                when {
+                    word in negative || word in positive -> inScope = word in markers
+                    !inScope || word in setOf("i", "oraz", "and", "dodatku", "dodatkiem", "added") -> continue
+                    else -> add(word)
+                }
+            }
+        }
         val absent = attributes(name, negative)
-        if (attributes(q, negative).any { want -> absent.none { ProductSearch.sameWord(want, it) } }) return true
+        val present = attributes(name, positive)
+        val excluded = attributes(q, negative)
+        if (excluded.any { want -> absent.none { ProductSearch.sameWord(want, it) } ||
+                present.any { ProductSearch.sameWord(want, it) } }) return true
         if (attributes(q, positive).any { want -> absent.any { ProductSearch.sameWord(want, it) } }) return true
         if (name.size < 2) return false
         // „… z [surowca]” oraz przymiotniki utworzone od surowca/smaku

@@ -58,7 +58,6 @@ class DefaultKitchenToolExecutor(
         const val MAX_GRAMS = 10_000.0
         const val MAX_PORTIONS = 50
         private val PL: Locale = Locale.forLanguageTag("pl-PL")
-        private const val LINE_MATCH = 0.6
 
         fun fmt(v: Double): String = if (abs(v - Math.round(v)) < 0.05) Math.round(v).toString() else String.format(PL, "%.1f", v)
         fun signed(v: Double): String = (if (v >= 0) "+" else "−") + fmt(abs(v))
@@ -177,25 +176,28 @@ class DefaultKitchenToolExecutor(
     private fun findLine(target: String, lines: List<DraftLine>): LineMatch {
         val t = target.trim()
         if (t.isNotEmpty() && t.all { it.isDigit() }) {
-            val n = t.toInt()
+            val n = t.toIntOrNull() ?: return LineMatch.None
             return if (n in 1..lines.size) LineMatch.One(n - 1) else LineMatch.None
         }
-        val q = PolishText.tokens(t)
-        if (q.isEmpty()) return LineMatch.None
-        val scored = lines.mapIndexedNotNull { i, l ->
-            val lt = (PolishText.tokens(l.name) + l.product?.polishLabel?.let { PolishText.tokens(it) }.orEmpty() + l.product?.brand?.let { PolishText.tokens(it) }.orEmpty() + l.product?.aliases.orEmpty().flatMap { PolishText.tokens(it) }).distinct()   // także polska etykieta i aliasy produktu (pozycja „Onions, raw” ma alias „cebula”)
-            val per = q.map { qt -> lt.maxOfOrNull { ProductSearch.tokenScore(qt, it) } ?: 0.0 }
-            if (per.all { it >= LINE_MATCH }) i to per.average() else null
-        }.sortedByDescending { it.second }
-        return when {
-            scored.isEmpty() -> LineMatch.None
-            scored.size == 1 || scored[0].second - scored[1].second >= ProductResolver.CLEAR_WIN_MARGIN -> LineMatch.One(scored[0].first)
-            else -> LineMatch.Many(scored.map { "${lines[it.first].index}. ${lines[it.first].name} — ${if (lines[it.first].grams > 0.0) fmt(lines[it.first].grams) + " g" else "brak ilości"}" })   // numer i ilość odróżniają identyczne nazwy
+        // Ranking toleruje literówki przy szukaniu. Zmiana szkicu wymaga jednoznacznego celu.
+        val matches = lines.indices.filter { i ->
+            val line = lines[i]
+            line.product?.let { ProductSearch.identifies(t, it) }
+                ?: (t.isNotBlank() && t.equals(line.name.trim(), ignoreCase = true))
+        }
+        return when (matches.size) {
+            0 -> LineMatch.None
+            1 -> LineMatch.One(matches.single())
+            else -> LineMatch.Many(matches.map { index ->
+                val line = lines[index]
+                val amount = if (line.grams > 0) fmt(line.grams) + " g" else "brak ilości"
+                "${line.index}. ${line.name} — $amount"
+            })
         }
     }
 
     private fun lineProblem(m: LineMatch, target: String): ToolResult.Rejected? = when (m) {
-        is LineMatch.None -> ToolResult.Rejected("Nie ma w szkicu składnika „$target”.")
+        is LineMatch.None -> ToolResult.Rejected("Nie ma w szkicu składnika „$target”. Sprawdź nazwę i wariant lub podaj numer pozycji.")
         is LineMatch.Many -> ToolResult.Rejected("„$target” pasuje do kilku składników: ${m.names.joinToString("; ")}. Który z nich? Podaj numer pozycji (kolejność dodania).")
         is LineMatch.One -> null
     }

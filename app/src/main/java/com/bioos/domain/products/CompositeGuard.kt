@@ -58,10 +58,23 @@ object CompositeGuard {
                 requested.any { q -> detail.any { ProductSearch.sameWord(q, it) } }) return true
         }
         val tokens = PolishText.tokens(label)
-        val split = tokens.indexOfFirst { it in boundary }
-        if (split <= 0) return false
+        val queryTokens = PolishText.tokens(query)
+        val conjunctions = setOf("i", "oraz", "and")
+        val links = setOf("z", "ze", "with")
+        // W „pierś z indyka z makaronem” pierwszy przyimek określa mięso, drugi dodatek.
+        val first = tokens.indexOfFirst { it in boundary || it in conjunctions }
+        if (first <= 0) return false
+        val cut = tokens[first] in links && tokens.take(first).any { it in cuts }
+        val split = if (cut) tokens.indices.firstOrNull { i ->
+            i > first && (tokens[i] in boundary || tokens[i] in conjunctions)
+        } ?: return false else first
         val head = tokens.take(split)
-        if (tokens[split] in setOf("z", "ze") && head.any { it in cuts }) return false
+        val connector = tokens[split]
+        val tail = tokens.drop(split + 1)
+        if (connector in conjunctions && queryTokens.none { it in conjunctions }) return true
+        if (connector in links && tail.any { word ->
+                (isFood(word) || word.endsWith("ami")) && queryTokens.none { ProductSearch.sameWord(it, word) }
+            } && tail.firstOrNull() != "dodatkiem") return true
         return requested.any { q -> tokens.drop(split + 1).any { ProductSearch.sameWord(q, it) } } &&
             requested.none { q -> head.any { ProductSearch.sameWord(q, it) } }
     }

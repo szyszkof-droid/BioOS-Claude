@@ -100,7 +100,7 @@ object DietaVoiceMatcher {
             val left = normalized.substring(segmentStart, m.range.first).trim()
             val right = normalized.substring(m.range.last + 1).trim()
             if (left.isEmpty() || right.isEmpty()) continue
-            if (isInstrumentalPairAfterPreposition(left, right)) continue
+            if (IngredientDictation.continuesExclusion(left, right) || isInstrumentalPairAfterPreposition(left, right)) continue
             parts += left
             segmentStart = m.range.last + 1
         }

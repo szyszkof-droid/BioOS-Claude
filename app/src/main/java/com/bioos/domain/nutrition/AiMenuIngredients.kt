@@ -262,7 +262,7 @@ object AiMenuIngredients {
     fun searchQueryFor(rawText: String): String {
         val stripped = rawText.trim()
             .replace(leadingQtyStrip, "")
-            .replace(Regex("""\([^)]*\)"""), "")
+            .replace(Regex("""[()]"""), " ")
             .replace(gramUnitRegex, "")
             .replace(Regex("""\s+"""), " ")
             .trim(' ', '-', '–', ':', ',', '.')

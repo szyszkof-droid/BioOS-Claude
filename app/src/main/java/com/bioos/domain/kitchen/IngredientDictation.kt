@@ -369,6 +369,13 @@ object IngredientDictation {
         return first.last() !in "aeiouy" && !first.endsWith("ek")
     }
 
+    // Bez jawnej kolejnej ilości „bez X i Y” pozostaje jednym opisem produktu.
+    internal fun continuesExclusion(left: String, right: String): Boolean {
+        val scope = PolishText.tokens(left).lastOrNull { it in setOf("bez", "z", "ze", "with", "without") }
+        return (scope == "bez" || scope == "without") && !prefix.matches(right) &&
+            !trailingItem.matches(right.substringBefore(" i ").substringBefore(" oraz "))
+    }
+
     private fun splitConjunctions(fragment: String, bareNamesOk: Boolean = false): List<String> {
         val words = ArrayList<String>()
         var i = 0
@@ -396,7 +403,7 @@ object IngredientDictation {
                 val leftItem = left.replaceFirst(intro, "")
                 val leftComplete = (prefix.matchEntire(leftItem)?.groupValues?.get(2)?.any(Char::isLetter) == true) || trailingItem.matches(leftItem)
                 val split = when {
-                    isConnector -> leftComplete && !leadingUnit && (unitAmount.containsMatchIn(rest) ||
+                    isConnector -> leftComplete && !leadingUnit && !continuesExclusion(left, rest) && (unitAmount.containsMatchIn(rest) ||
                         separateProduct(leftItem, nextItem(words, next), bareNamesOk))
                     else -> trailingItem.matches(leftItem) && prefix.matchEntire(leftItem) == null && nextIsName && unitAmount.containsMatchIn(rest)
                 }
