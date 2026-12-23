@@ -65,7 +65,10 @@ object PortionCalc {
             sodiumMg = u.sodiumMg.value.roundToInt(), vitaminDIu = u.vitaminDIu.value.roundToInt(), omega3Mg = u.omega3Mg.value.roundToInt(),
             portions = c.draft.portions, microIncomplete = u.incomplete, weightApproximate = c.weightApproximate,
             estimateSource = EstimateSource.DATABASE, estimateConfirmed = c.allProductsConfirmed,
-            extra = u.extra.mapValues { it.value.value }, missing = u.missingKeys(), ai = u.aiKeys()
+            // Suma bez żadnego pomiaru wynosi technicznie zero. W dzienniku musi zostać brakiem.
+            extra = u.extra.filterKeys { m -> c.draft.ingredients.any { it.micro[m]?.value != null } }
+                .mapValues { it.value.value },
+            missing = u.missingKeys(), ai = u.aiKeys()
         )
     }
 
