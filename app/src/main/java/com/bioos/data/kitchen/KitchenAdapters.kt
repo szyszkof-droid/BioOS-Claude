@@ -79,7 +79,17 @@ class RoomProductCatalog(
 
     override suspend fun usageForDictation() = usage?.invoke().orEmpty()
 
-    override suspend fun resolveShared(phrase: String): com.bioos.domain.kitchen.SharedResolution = shared?.resolve(phrase) ?: com.bioos.domain.kitchen.SharedResolution.Unknown
+    override suspend fun resolveShared(phrase: String): com.bioos.domain.kitchen.SharedResolution {
+        val resolver = shared ?: return com.bioos.domain.kitchen.SharedResolution.Unknown
+        val preview = resolver.preview(phrase)
+        if (preview is com.bioos.domain.kitchen.SharedResolution.Sure) {
+            // Błąd zgodności musi dotrzeć do wykonawcy. Nie przechodź wtedy do kolejnego źródła.
+            val stored = adoptForGrams(preview.product) ?: return com.bioos.domain.kitchen.SharedResolution.Unknown
+            return preview.copy(product = stored)
+        }
+        if (preview is com.bioos.domain.kitchen.SharedResolution.Choose) return preview
+        return resolver.resolve(phrase)
+    }
 
     override suspend fun previewShared(phrase: String): com.bioos.domain.kitchen.SharedResolution =
         shared?.preview(phrase) ?: com.bioos.domain.kitchen.SharedResolution.Unknown

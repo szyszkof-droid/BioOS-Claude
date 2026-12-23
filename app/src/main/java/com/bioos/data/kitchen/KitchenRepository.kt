@@ -90,6 +90,7 @@ class KitchenRepository(private val store: KitchenStore, private val clock: () -
         com.bioos.domain.voice.checkVoiceTurn(conversationId)
         val conv = store.conversation(conversationId) ?: return null
         val now = clock()
+        com.bioos.domain.voice.checkVoiceTurn(conversationId)
         val id = store.insertMessage(ChatMessage(0, conversationId, role, text, now, detailsJson))
         val doRetitle = retitle && role == ChatRole.USER && conv.title == ConversationTitle.DEFAULT   // decyzja 109: tytuł NIE powstaje automatycznie z pierwszej wypowiedzi (ani z mowy, ani z pisania) — tylko jawnie (nazwa szkicu)
         store.updateConversation(conv.copy(updatedAtMs = now, title = if (doRetitle) ConversationTitle.from(text) else conv.title))

@@ -267,9 +267,9 @@ class KitchenSession(
 
     // ---------- zdarzenia z mikrofonu ----------
 
-    private fun onCapture(ev: CaptureEvent) {
+    private fun onCapture(ev: CaptureEvent, consentAtCapture: Any?) {
         when (ev) {
-            CaptureEvent.SpeechStarted -> { speechConsent = consent; lastActivityMs = nowMs(); lastSpeechMs = lastActivityMs; _state.update { it.copy(speaking = true) } }
+            CaptureEvent.SpeechStarted -> { speechConsent = consentAtCapture; lastActivityMs = nowMs(); lastSpeechMs = lastActivityMs; _state.update { it.copy(speaking = true) } }
             is CaptureEvent.SpeechEnded -> { lastActivityMs = nowMs(); lastSpeechMs = lastActivityMs; _state.update { it.copy(speaking = false) } }
             is CaptureEvent.Segment -> {
                 lastActivityMs = nowMs(); lastSpeechMs = lastActivityMs
@@ -291,7 +291,8 @@ class KitchenSession(
         val (v, src) = vad()
         val started = generation ?: return false
         val refused = capture.startSegments(v, src) { ev ->
-            scope.launch { if (started === generation && owner == brain.conversationId) onCapture(ev) }
+            val consentAtCapture = consent
+            scope.launch { if (started === generation && owner == brain.conversationId) onCapture(ev, consentAtCapture) }
         }
         if (refused != null) { note("Nie można włączyć mikrofonu (${refused}).", true); return false }
         micOn = true; micOpenedNs = com.bioos.domain.diag.Timing.now(); lastActivityMs = nowMs(); _state.update { it.copy(ready = false) }; return true
@@ -363,7 +364,8 @@ class KitchenSession(
             val item = queue.removeFirst()
             current = item
             val active = { generation === started && owner == brain.conversationId }
-            val turn = VoiceTurn(owner, active, { active() && item.chatConsent != null && item.chatConsent === consent }) { text, added ->
+            val granted = item.chatConsent
+            val turn = VoiceTurn(owner, active, { active() && granted != null && granted === consent }) { text, added ->
                 if (active() && added.isNotEmpty()) {
                     val reviewed = SpeechItem(++seq, text, added)
                     _state.update { it.copy(items = it.items + reviewed) }

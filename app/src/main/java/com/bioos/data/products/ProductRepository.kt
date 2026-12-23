@@ -135,14 +135,16 @@ class ProductRepository(
     /** Do przepisów i szkiców w gramach. Sama zgodność kodu nie oznacza zgodnej karty. */
     suspend fun adoptForGrams(found: ProductData): ProductData? {
         com.bioos.domain.voice.checkVoiceTurn()
-        existingForDiet(found)?.let { return it }
+        // W indeksie referencyjnym ID pochodzi z FDC, Matvare lub CIQUAL. Room nadaje własny klucz.
+        val candidate = if (ProductSource.isReference(found.source)) found.copy(id = 0L) else found
+        existingForDiet(candidate)?.let { return it }
         com.bioos.domain.voice.checkVoiceTurn()
-        val saved = when (val r = adoptOnline(found)) {
+        val saved = when (val r = adoptOnline(candidate)) {
             is AdoptResult.Added -> r.product
             is AdoptResult.Existing -> r.product
             is AdoptResult.Rejected -> return null
         }
-        return found.checkedDietRecord(saved)
+        return candidate.checkedDietRecord(saved)
     }
 
     /**

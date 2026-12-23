@@ -872,7 +872,7 @@ class KitchenChatController(
         // kandydaci tej samej kategorii z różnych źródeł (rozpoznawacz + baza PL), np. inne coli, mleka, jogurty — bez tego produktu i bez już pokazanych wariantów
         val category = com.bioos.domain.products.VariantCategory.genericFor(p)
         val categoryItems = if (category == null) emptyList() else {
-            val fromResolver = when (val r = session.catalog.resolveShared(category)) { is com.bioos.domain.kitchen.SharedResolution.Sure -> listOf(r.product); is com.bioos.domain.kitchen.SharedResolution.Choose -> r.options; else -> emptyList() }
+            val fromResolver = when (val r = session.catalog.previewShared(category)) { is com.bioos.domain.kitchen.SharedResolution.Sure -> listOf(r.product); is com.bioos.domain.kitchen.SharedResolution.Choose -> r.options; else -> emptyList() }
             val fromCommunity = session.catalog.searchCommunityAll(category, 8)
             fun key(x: ProductData) = com.bioos.domain.products.PolishText.fold(x.name) + "|" + com.bioos.domain.products.PolishText.fold(x.brand.orEmpty())
             val shown = (others + p).map { key(it) }.toSet()

@@ -474,7 +474,8 @@ class KitchenBrain(
                 // „3 ząbki czosnku” → „Czosnek, surowy” z bazy, bez dopisywania markowego „Czosnek (Biedronka)” (błąd z telefonu 22.12.2026).
                 // Rozstrzygacz pytany dopiero po „ostatnio używanym” (przy wyniku pewnym zapisuje produkt do bazy — tak samo zrobi wykonawca).
                 val chosen = DictationProductChoice.choose(call.product, recent, usage, exclusions())
-                    ?: if (runCatching { session.catalog.resolveShared(call.product) }.getOrNull() is com.bioos.domain.kitchen.SharedResolution.Sure) null
+                    ?: if (session.catalog.previewShared(call.product) is com.bioos.domain.kitchen.SharedResolution.Sure ||
+                        session.catalog.resolveShared(call.product) is com.bioos.domain.kitchen.SharedResolution.Sure) null
                     else DictationProductChoice.choose(call.product, session.catalog.searchCommunity(call.product).filter { p ->
                         when {
                             call.quantity.pieces != null -> p.pieceWeightG != null
