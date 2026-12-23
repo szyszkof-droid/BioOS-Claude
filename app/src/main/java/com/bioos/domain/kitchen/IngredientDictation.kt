@@ -182,9 +182,22 @@ object IngredientDictation {
     private val listMarker = Regex("""(?m)^[ \t]*[-•–]\s+""")
     private val optionalExample = Regex("""(?i)\s*\(np\.\s*[^()]*\)""")
 
+    // Przecinek pomiędzy cyframi jest separatorem dziesiętnym, pozostałe rozdzielają wpisy.
+    internal val listSeparator = Regex("""[;\n·]+|\s+\+\s+|(?<!\d),|,(?!\d)""")
+    private val unicodeFraction = Regex("""(?:(\d+)[ \t\u00a0]*)?([¼½¾])""")
+
+    internal fun normalizeFractions(text: String): String = unicodeFraction.replace(text) { match ->
+        val whole = match.groupValues[1].ifEmpty { "0" }
+        val decimal = when (match.groupValues[2]) {
+            "¼" -> "25"
+            "½" -> "5"
+            else -> "75"
+        }
+        "$whole.$decimal"
+    }
+
     fun canonicalCorrections(text: String): String {
-        val clean = text.trimEnd().trimEnd('.', '!').replace(listMarker, "").replace(optionalExample, "")
-            .replace("¾", "0.75").replace("¼", "0.25").replace("½", "0.5")
+        val clean = normalizeFractions(text).trimEnd().trimEnd('.', '!').replace(listMarker, "").replace(optionalExample, "")
         val clarified = correctedHalf.replace(clean) { m ->
             val after = clean.substring(m.range.last + 1).trimStart()
             val (correctionWord, number) = m.destructured

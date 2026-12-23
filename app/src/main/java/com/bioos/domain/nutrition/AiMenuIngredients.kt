@@ -191,7 +191,7 @@ data class SuggestedMealOption(
 )
 
 object AiMenuIngredients {
-    private val gramUnitRegex = Regex("""(?i)(\d+(?:[.,]\d+)?)\s*(g|gr|gram(?:ów|y)?|ml)\b""")
+    private val gramUnitRegex = Regex("""(?i)(\d+(?:[.,]\d+)?)\s*(g|gr|gram(?:ów|y)?|kg|dag|ml)\b""")
     private val pieceHintRegex = Regex("""(?i)\b(\d+(?:[.,]\d+)?)\s*(szt\.?|jajk[aouię]?|jaj(?:a|ek)?|kromk[aię]?|łyżk[aię]?|łyżeczk[aię]?|plasterk[iówa]?|szklank[aię]?)\b""")
     private val leadingQtyStrip = Regex(
         """(?i)^\s*(?:ok\.?\s*)?\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?\s*(?:g|gr|gram(?:ów|y)?|kg|ml|l|szt\.?|kromk[aię]?|łyżk[aię]?|łyżeczk[aię]?|szklank[aię]?|plasterk[iówa]?|opak\.?|opakowani[ae]?|garś[ćc]i?|porcj[aię]?)?\s*"""
@@ -223,8 +223,8 @@ object AiMenuIngredients {
     fun splitIngredients(raw: String): List<EditableMenuIngredient> {
         val cleaned = normalizeIngredientsString(extractCoreIngredientsText(raw))
         if (cleaned.isBlank()) return emptyList()
-        val parts = cleaned
-            .split(Regex("""[,;\n·]+|\s+\+\s+"""))
+        val parts = IngredientDictation.normalizeFractions(cleaned)
+            .split(IngredientDictation.listSeparator)
             .map { it.trim().trimStart('-', '*', '•', '"', '[').trimEnd('"', ']').trim() }
             .filter { it.isNotEmpty() }
         return parts.mapIndexed { idx, part ->
@@ -244,14 +244,14 @@ object AiMenuIngredients {
         val closeIdx = trimmed.lastIndexOf(')')
         if (openIdx >= 0 && closeIdx > openIdx) {
             val inside = normalizeIngredientsString(trimmed.substring(openIdx + 1, closeIdx))
-            if (inside.contains(',') || inside.contains('+') || inside.contains('·') || inside.contains('\n') || gramUnitRegex.containsMatchIn(inside)) {
+            if (IngredientDictation.listSeparator.containsMatchIn(inside) || gramUnitRegex.containsMatchIn(inside)) {
                 return inside
             }
         }
         val colonIdx = trimmed.indexOf(':')
         if (colonIdx in 1..32) {
             val after = normalizeIngredientsString(trimmed.substring(colonIdx + 1))
-            if (after.contains(',') || after.contains('+') || after.contains('·') || after.contains('\n')) {
+            if (IngredientDictation.listSeparator.containsMatchIn(after)) {
                 return after
             }
         }
@@ -274,7 +274,11 @@ object AiMenuIngredients {
         val direct = gramUnitRegex.find(rawText)
         if (direct != null) {
             val num = direct.groupValues[1].replace(',', '.').toDoubleOrNull()
-            if (num != null && num > 0.0) return formatGrams(num)
+            if (num != null && num > 0.0) return formatGrams(when (direct.groupValues[2].lowercase()) {
+                "kg" -> num * 1000
+                "dag" -> num * 10
+                else -> num
+            })
         }
         val piece = pieceHintRegex.find(rawText)
         if (piece != null) {
