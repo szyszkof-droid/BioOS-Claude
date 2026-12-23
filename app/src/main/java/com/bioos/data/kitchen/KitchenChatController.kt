@@ -9,6 +9,7 @@ import com.bioos.domain.kitchen.FoodExclusion
 import com.bioos.domain.kitchen.ExclusionFilter
 import com.bioos.domain.kitchen.SearchItem
 import com.bioos.domain.kitchen.KitchenDraft
+import com.bioos.domain.voice.AddedRef
 import com.bioos.domain.kitchen.PendingAction
 import com.bioos.domain.kitchen.Quantity
 import com.bioos.domain.kitchen.SavedMealState
@@ -329,7 +330,7 @@ class KitchenChatController(
     suspend fun sendForVoice(text: String, spokenAtMs: Long? = null): com.bioos.domain.voice.BrainReply {
         if (_state.value.busy) return com.bioos.domain.voice.BrainReply("", "Asystent jeszcze odpowiada na poprzednią wiadomość — poczekaj chwilę.")
         tryAnswerOpenQuestion(text, spokenAtMs)?.let { return com.bioos.domain.voice.BrainReply(it) }
-        val before = draftRefs()
+        val before = repo.snapshot(conversationId)
         // poprawki, zamiany i usunięcia z mowy rozwiązuje KOD (nazwa → pozycja szkicu), nie model: „zamień X na Y”, „usuń X”, „nie, to było X”
         val modelText = text
         com.bioos.domain.kitchen.SpeechEdits.parse(text)?.let { edit ->
@@ -339,7 +340,7 @@ class KitchenChatController(
                 is com.bioos.domain.kitchen.SpeechEditRunner.Outcome.Done -> {
                     refresh()
                     if (edit is com.bioos.domain.kitchen.SpeechEdit.Remove && o.result is ToolResult.Ok) com.bioos.domain.quality.CorrectionRecorder.correction(com.bioos.domain.quality.CorrectionContext.SPEECH, edit.target, com.bioos.domain.quality.OriginalStatus.SURE, null, null, com.bioos.domain.quality.ChosenKind.REMOVED)
-                    return speechEditReply(o.result, before)
+                    return com.bioos.domain.voice.BrainReply(o.result.message)
                 }
                 is com.bioos.domain.kitchen.SpeechEditRunner.Outcome.Empty -> return com.bioos.domain.voice.BrainReply(o.message)
             }
@@ -354,24 +355,16 @@ class KitchenChatController(
             }
         }
         if (com.bioos.BuildConfig.BUILD_TYPE == "gpt" && brain.isDictation(modelText)) {
-            val beforeDict = draftRefs().toMutableList()
             val turn = runTurn("Dobieram produkty do szkicu…") { brain.dictate(conversationId, modelText) }
                 ?: return com.bioos.domain.voice.BrainReply("", _state.value.error?.message)
             return com.bioos.domain.voice.BrainReply(VoiceSummary.of(turn), turn.error,
-                added = draftRefs().filter { !beforeDict.remove(it) }, ignored = turn.ignored)
+                added = rememberAdds(before, turn), ignored = turn.ignored)
         }
         val r = runTurn("AI przygotowuje odpowiedź…") { brain.send(conversationId, modelText, fromSpeech = true) }
             ?: return com.bioos.domain.voice.BrainReply("", _state.value.error?.message ?: "Nie udało się przetworzyć wypowiedzi (szczegóły w czacie).")
         if (r.error != null) return com.bioos.domain.voice.BrainReply("", r.error)
-        val added = draftRefs().let { after -> val pool = before.toMutableList(); after.filter { a -> !pool.remove(a) } }
+        val added = rememberAdds(before, r)
         return com.bioos.domain.voice.BrainReply(VoiceSummary.of(r), added = added, ignored = r.ignored)
-    }
-
-    private suspend fun applySpeechEdit(call: ToolCall): ToolResult { val res = session.executor.execute(call, localOnly = true); refresh(); return res }
-
-    private suspend fun speechEditReply(res: ToolResult, before: List<com.bioos.domain.voice.AddedRef>): com.bioos.domain.voice.BrainReply {
-        val added = draftRefs().let { after -> val pool = before.toMutableList(); after.filter { a -> !pool.remove(a) } }
-        return com.bioos.domain.voice.BrainReply(res.message, added = added)   // komunikat z wykonawcy (także odmowa: „Nie ma w szkicu składnika…”) — nigdy cisza
     }
 
     /** Predykat „słowo pasuje do znanego produktu” (nazwa, alias albo marka z bazy użytkownika) — dla bramki dodań z mowy. */
@@ -380,22 +373,40 @@ class KitchenChatController(
         return { w -> val t = com.bioos.domain.products.PolishText.tokens(w).firstOrNull().orEmpty(); t.length >= 3 && tokens.any { com.bioos.domain.products.ProductSearch.tokenScore(t, it) >= 0.8 } }
     }
 
-    /** Bieżące pozycje szkicu jako (nazwa, gramy) — do ustalenia, co dodała dana wypowiedź. */
-    private suspend fun draftRefs(): List<com.bioos.domain.voice.AddedRef> {
-        val ev = DraftEvaluator.evaluate(session.drafts.load(), session.catalog.all().associateBy { it.id }, exclusions())
-        return ev.lines.map { com.bioos.domain.voice.AddedRef(it.name, it.grams) }
+    private data class SpeechAddition(
+        val before: KitchenRepository.Snapshot, val after: KitchenRepository.Snapshot, val refs: List<AddedRef>
+    )
+    private val additions = ArrayDeque<SpeechAddition>()
+
+    private suspend fun rememberAdds(before: KitchenRepository.Snapshot, turn: TurnResult): List<AddedRef> {
+        val after = repo.snapshot(conversationId)
+        val old = before.draft
+        val new = after.draft
+        val extra = new.ingredients.drop(old.ingredients.size)
+        // Każde dodanie zapisuje szkic raz. Mieszana tura i zmiana istniejącej linii nie są dodaniem.
+        if (extra.isEmpty() || after.version - before.version != extra.size.toLong() ||
+            turn.actions.count { it.call is ToolCall.AddIngredient } < extra.size ||
+            new.ingredients.take(old.ingredients.size) != old.ingredients ||
+            new.copy(ingredients = old.ingredients, options = old.options, pendingQuantities = old.pendingQuantities) != old
+        ) return emptyList()
+        val refs = extra.map { AddedRef(it.name, it.grams, after.version) }
+        if (additions.lastOrNull()?.after != before) additions.clear()
+        additions.addLast(SpeechAddition(before, after, refs))
+        if (additions.size > 50) additions.removeFirst()
+        return refs
     }
 
-    /** „Cofnij ostatnie dodania z mowy”: usuwa ze szkicu wskazane pozycje (od końca; pozycja już usunięta albo zmieniona przez użytkownika jest pomijana). Zwraca liczbę usuniętych. */
-    suspend fun undoSpeechAdds(refs: List<com.bioos.domain.voice.AddedRef>): Int {
-        var removed = 0
-        for (ref in refs.asReversed()) {
-            val ev = DraftEvaluator.evaluate(session.drafts.load(), session.catalog.all().associateBy { it.id }, exclusions())
-            val line = ev.lines.lastOrNull { it.name == ref.name && Math.abs(it.grams - ref.grams) < 0.01 } ?: continue
-            runCall(ToolCall.RemoveIngredient(line.index.toString())); removed++
-        }
+    /** Przywracamy wyłącznie cały, nienaruszony ciąg ostatnich dodań. */
+    suspend fun undoSpeechAdds(refs: List<AddedRef>): Int {
+        if (refs.isEmpty() || _state.value.busy) return 0
+        val batches = additions.takeLastWhile { batch -> batch.refs.first().version in refs.map { it.version } }
+        if (batches.isEmpty() || batches.flatMap { it.refs } != refs.takeLast(batches.sumOf { it.refs.size })) return 0
+        val restored = repo.restoreIfUnchanged(conversationId, batches.last().after, batches.first().before.draft)
+            ?: return 0
+        repeat(batches.size) { additions.removeLast() }
+        if (additions.isNotEmpty()) additions.addLast(additions.removeLast().copy(after = restored))
         refresh()
-        return removed
+        return batches.sumOf { it.refs.size }
     }
 
     // ---------- kolejka „do uzupełnienia” ----------

@@ -130,12 +130,12 @@ interface VoiceBrainPort {
     suspend fun handleSpoken(transcript: String, spokenAtMs: Long?): BrainReply = handle(transcript)
     /** Wywoływane w chwili wykrycia końca wypowiedzi, RÓWNOLEGLE z rozpoznawaniem mowy: asystent może przygotować streszczenie rozmowy w tle (nie dotyka szkicu). */
     fun prefetch() {}
-    /** Cofa dodania z mowy (sesja kuchenna): usuwa ze szkicu pozycje o tych nazwach i gramaturach; zwraca liczbę usuniętych. Domyślnie nic (silniki bez szkicu). */
+    /** Cofa dodania z mowy (sesja kuchenna): przywraca stan sprzed wskazanych operacji; zwraca liczbę usuniętych. Domyślnie nic (silniki bez szkicu). */
     suspend fun undo(refs: List<AddedRef>): Int = 0
 }
 
-/** Pozycja szkicu dodana z mowy (do cofnięcia i oznaczenia „z mowy”): rozpoznawana po nazwie i gramaturze, bo numery pozycji przesuwają się po usunięciach. */
-data class AddedRef(val name: String, val grams: Double)
+/** Pozycja szkicu dodana z mowy (do cofnięcia i oznaczenia „z mowy”): wersja wiąże ją z konkretnym dodaniem. */
+data class AddedRef(val name: String, val grams: Double, val version: Long? = null)
 
 /** [added] = pozycje dodane do szkicu tą wypowiedzią; [ignored] = fragmenty uznane przez asystenta za nieadresowane do niego (UI pokazuje „Pominięte”). */
 data class BrainReply(val spoken: String, val error: String? = null, val added: List<AddedRef> = emptyList(), val ignored: List<String> = emptyList())
