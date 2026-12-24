@@ -79,7 +79,7 @@ class OffPlV3Test {
         for (invalid in listOf("-0,003", "100.01", "NaN", "brak")) {
             val (items, stats) = parse(meta, cols,
                 row("5900334000781", "Produkt kontrolny", "", "en:poland", "40", "0", "0", "10",
-                    invalid, "", "0", "ok", invalid, invalid, invalid))
+                    "", "", "0", "ok", invalid, invalid, invalid))
             assertEquals(invalid, 1, stats.kept)
             assertEquals(invalid, 1, stats.flagged)
             val item = items.single()
@@ -88,6 +88,19 @@ class OffPlV3Test {
             assertNull(item.saltG)
             assertNull(item.sodiumMg)
             assertEquals(DataQuality.NOTE_OFF_FLAGGED, item.toProductData().qualityNote)
+        }
+    }
+
+    @Test fun v3RejectsInvalidNutritionCardEvenIfOtherFieldsAreAlsoInvalid() {
+        for (invalid in listOf("-0,003", "100.01", "NaN", "brak")) {
+            for (extra in listOf("0", invalid)) {
+                val (items, stats) = parse(meta, "$header\tsugars_100g\tsalt_100g\tsodium_100g",
+                    row("5900334000781", "Produkt kontrolny", "", "en:poland", "40", "0", "0", "10",
+                        invalid, "", "0", "ok", extra, extra, extra))
+                assertTrue(invalid, items.isEmpty())
+                assertEquals(invalid, 0, stats.kept)
+                assertEquals(invalid, 1, stats.skippedIncomplete)
+            }
         }
     }
 

@@ -80,7 +80,15 @@ object OffPlParser {
             val code = col("code"); val name = col("product_name")
             val kcal = num("energy-kcal_100g"); val p = num("proteins_100g"); val fat = num("fat_100g"); val c = num("carbohydrates_100g")
             if (Ean.error(code) != null || name.length < 2 || kcal == null || p == null || fat == null || c == null) { incomplete++; continue }
-            // Optional fields are grams per 100 g. Preserve missingness and never
+            // Fiber is optional but, when supplied, belongs to the validated nutrition card.
+            // Dropping a bad value here would admit previously rejected starter products.
+            val fiber = num("fiber_100g")
+            val n = Nutrients100(kcal, p, fat, c, fiberG = fiber)
+            if ((fiber == null && col("fiber_100g").isNotEmpty()) || !ProductValidation.check(name, n).ok) {
+                incomplete++
+                continue
+            }
+            // Additional fields are grams per 100 g. Preserve missingness and never
             // propagate an impossible value (including into the conversion to mg).
             var invalidOptional = false
             fun optionalGrams(key: String): Double? {
@@ -91,13 +99,10 @@ object OffPlParser {
                 invalidOptional = true
                 return null
             }
-            val fiber = optionalGrams("fiber_100g")
             val sugars = optionalGrams("sugars_100g")
             val salt = optionalGrams("salt_100g")
             val sodium = optionalGrams("sodium_100g")
             if (invalidOptional && "quality" !in h) { incomplete++; continue }
-            val n = Nutrients100(kcal, p, fat, c, fiberG = fiber)
-            if (!ProductValidation.check(name, n).ok) { incomplete++; continue }
             // Plik v3 (kolumna `quality`): jakość rozstrzygnął skrypt budujący (kJ, zakresy kategorii, kontrola energii 20%) — rekordy dq/niespójne ZOSTAJĄ z ostrzeżeniem
             // i nigdy nie są „pewne”. Stary plik (bez kolumny): jak dotąd, energia niezgodna z makro (4·B + 4·W + 9·T, QualityParams) = odrzucenie.
             val quality = if ("quality" in h) {
