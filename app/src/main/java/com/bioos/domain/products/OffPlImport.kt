@@ -80,11 +80,31 @@ object OffPlParser {
             val code = col("code"); val name = col("product_name")
             val kcal = num("energy-kcal_100g"); val p = num("proteins_100g"); val fat = num("fat_100g"); val c = num("carbohydrates_100g")
             if (Ean.error(code) != null || name.length < 2 || kcal == null || p == null || fat == null || c == null) { incomplete++; continue }
-            val n = Nutrients100(kcal, p, fat, c, fiberG = num("fiber_100g"))
+            // Optional fields are grams per 100 g. Preserve missingness and never
+            // propagate an impossible value (including into the conversion to mg).
+            var invalidOptional = false
+            fun optionalGrams(key: String): Double? {
+                val raw = col(key)
+                if (raw.isEmpty()) return null
+                val grams = FastNumber.double(raw.replace(',', '.'))
+                if (grams != null && grams in 0.0..100.0) return grams
+                invalidOptional = true
+                return null
+            }
+            val fiber = optionalGrams("fiber_100g")
+            val sugars = optionalGrams("sugars_100g")
+            val salt = optionalGrams("salt_100g")
+            val sodium = optionalGrams("sodium_100g")
+            if (invalidOptional && "quality" !in h) { incomplete++; continue }
+            val n = Nutrients100(kcal, p, fat, c, fiberG = fiber)
             if (!ProductValidation.check(name, n).ok) { incomplete++; continue }
             // Plik v3 (kolumna `quality`): jakość rozstrzygnął skrypt budujący (kJ, zakresy kategorii, kontrola energii 20%) — rekordy dq/niespójne ZOSTAJĄ z ostrzeżeniem
             // i nigdy nie są „pewne”. Stary plik (bez kolumny): jak dotąd, energia niezgodna z makro (4·B + 4·W + 9·T, QualityParams) = odrzucenie.
-            val quality = if ("quality" in h) col("quality").ifEmpty { CommunityProduct.QUALITY_OK } else {
+            val quality = if ("quality" in h) {
+                val declared = col("quality").ifEmpty { CommunityProduct.QUALITY_OK }
+                if (invalidOptional && declared == CommunityProduct.QUALITY_OK) CommunityProduct.QUALITY_INCONSISTENT
+                else declared
+            } else {
                 if (!DataQuality.atwaterConsistent(n)) { inconsistent++; continue }
                 CommunityProduct.QUALITY_OK
             }
@@ -93,7 +113,7 @@ object OffPlParser {
             onProduct(
                 CommunityProduct(
                     Ean.clean(code), name, col("brands").split(',').firstOrNull()?.trim()?.takeIf { it.isNotEmpty() },
-                    kcal, p, fat, c, num("fiber_100g"), num("sugars_100g"), num("salt_100g"), num("sodium_100g")?.let { it * 1000 },
+                    kcal, p, fat, c, fiber, sugars, salt, sodium?.let { it * 1000 },
                     categories = col("categories_tags"), quality = quality, scans = col("unique_scans_n").toIntOrNull() ?: 0
                 )
             )
