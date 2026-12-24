@@ -287,6 +287,8 @@ object DietaVoiceMatcher {
             if (query.isBlank()) return@map row
             val outcome = if (unit == PieceUnit.CAN) matchCanned(query, localProducts, catalog, exclusions)
                 else matchOne(query, localProducts, catalog, exclusions)
+            val missing = "Sprawdź wykluczenia na etykiecie. Jeśli chodzi o osobny składnik, podaj jego ilość."
+            val hasExclusions = PolishText.tokens(query).any { it == "bez" || it == "without" }
             when (outcome) {
                 is MatchOutcome.Matched -> {
                     val existing = try {
@@ -296,15 +298,20 @@ object DietaVoiceMatcher {
                     }
                     // Zachowaj referencję słownikową, i odrębne ID rekordu użytego do obliczeń.
                     val product = existing?.copy(id = outcome.product.id) ?: outcome.product
-                    if (ExclusionFilter.matchProduct(product, exclusions) != null) row
+                    if (Qualifiers.exclusionEvidence(query, product) != Qualifiers.Evidence.CONFIRMED)
+                        row.copy(conflict = missing)
+                    else if (ExclusionFilter.matchProduct(product, exclusions) != null) row
                     else row.copy(product = product, gramsText = resolveGramsText(row, product, query),
                         localCandidates = emptyList(), conflict = null, previewCatalogId = existing?.id?.takeIf { product.id == 0L })
                 }
                 is MatchOutcome.Candidates -> row.copy(
                     product = null,
-                    localCandidates = outcome.options.take(MAX_CANDIDATES)
+                    localCandidates = outcome.options.take(MAX_CANDIDATES),
+                    conflict = if (hasExclusions && outcome.options.any {
+                            Qualifiers.exclusionEvidence(query, it) == Qualifiers.Evidence.UNVERIFIED
+                        }) missing else row.conflict
                 )
-                MatchOutcome.None -> row.copy(localCandidates = emptyList())
+                MatchOutcome.None -> row.copy(localCandidates = emptyList(), conflict = if (hasExclusions) missing else row.conflict)
             }
         }
     }
@@ -418,10 +425,12 @@ object DietaVoiceMatcher {
         val qualifiers = Qualifiers.parse(query)
         val requestedFat = qualifiers.copy(state = null)
         fun allowed(p: ProductData) = p.source != ProductSource.AI_ESTIMATE && !p.portionBased &&
-            Qualifiers.satisfies(requestedFat, p) && ExclusionFilter.matchProduct(p, exclusions) == null
+            Qualifiers.satisfies(requestedFat, p) && ExclusionFilter.matchProduct(p, exclusions) == null &&
+            Qualifiers.exclusionEvidence(query, p) != Qualifiers.Evidence.CONTRADICTED
         val local = localProducts.filter(::allowed)
-        fun variantSpecified(p: ProductData) = qualifiers.fatPercents.isNotEmpty() ||
-            Qualifiers.parse(p.name).fatPercents.isEmpty()
+        fun variantSpecified(p: ProductData) =
+            Qualifiers.exclusionEvidence(query, p) == Qualifiers.Evidence.CONFIRMED &&
+                (qualifiers.fatPercents.isNotEmpty() || Qualifiers.parse(p.name).fatPercents.isEmpty())
         // Odfiltrowanie niepodanego procentu nie jest dowodem na inny, niewypowiedziany rodzaj.
         val requested = PolishText.tokens(query)
         fun hasHiddenVariant(products: List<ProductData>) = products.any { p ->
@@ -478,7 +487,7 @@ object DietaVoiceMatcher {
             is SharedResolution.Sure -> {
                 val p = shared.product
                 if (allowed(p)) {
-                    val accepted = !shared.isDefault &&
+                    val accepted = !shared.isDefault && Qualifiers.exclusionEvidence(query, p) == Qualifiers.Evidence.CONFIRMED &&
                         ((shared.note == null && variantSpecified(p) && (!hiddenLocal || statedKind(p))) || shared.note == "twoje domyślne")
                     // Rozpoznawacz potwierdza też lematy i tłumaczenia ze słownika (np. stan jajka).
                     val dictionary = shared.verifiedByIndex && (ProductSource.isReference(p.source) || p.source == ProductSource.OFF_TYPICAL) &&

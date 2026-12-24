@@ -63,20 +63,45 @@ object Qualifiers {
     private val negative = setOf("bez", "without")
     private val positive = setOf("z", "ze", "with")
 
+    private fun attributes(words: List<String>, markers: Set<String>) = buildList {
+        var inScope = false
+        for (word in words) {
+            when {
+                word in negative || word in positive -> inScope = word in markers
+                !inScope || word in setOf("i", "oraz", "and", "dodatku", "dodatkiem", "added") -> continue
+                else -> add(word)
+            }
+        }
+    }
+
+    internal enum class Evidence { CONFIRMED, UNVERIFIED, CONTRADICTED }
+
+    /** A missing ingredient declaration is no evidence for or against its presence. */
+    internal fun exclusionEvidence(query: String, product: ProductData): Evidence {
+        val wanted = attributes(PolishText.tokens(query), negative)
+        if (wanted.isEmpty()) return Evidence.CONFIRMED
+        val labels = listOfNotNull(product.name, product.polishLabel).map(PolishText::tokens)
+        val absent = labels.flatMap { attributes(it, negative) }
+        val present = labels.flatMap { words ->
+            words.takeWhile { it !in negative } + attributes(words, positive)
+        }
+        fun sameFamily(want: String, word: String): Boolean {
+            if (ProductSearch.sameWord(want, word)) return true
+            val stem = want.removeSuffix("ow").removeSuffix("ek").trimEnd('a', 'u', 'y', 'i')
+            if (stem.length < 3 || !word.startsWith(stem)) return false
+            val suffix = word.removePrefix(stem)
+            return suffix in setOf("ko", "ka", "ek", "kiem") ||
+                listOf("eczn", "ow", "n", "an").any { suffix.startsWith(it) && suffix.drop(it.length) in setOf("a", "y", "e", "i") }
+        }
+        if (wanted.any { want -> present.any { sameFamily(want, it) } }) return Evidence.CONTRADICTED
+        return if (wanted.all { want -> absent.any { ProductSearch.sameWord(want, it) } }) Evidence.CONFIRMED
+        else Evidence.UNVERIFIED
+    }
+
     internal fun conflictingVariant(query: String, label: String): Boolean {
         val q = PolishText.tokens(query)
         val name = PolishText.tokens(label)
         // Samo pominięcie „bez” przy tokenizacji odwraca znaczenie całego warunku.
-        fun attributes(words: List<String>, markers: Set<String>) = buildList {
-            var inScope = false
-            for (word in words) {
-                when {
-                    word in negative || word in positive -> inScope = word in markers
-                    !inScope || word in setOf("i", "oraz", "and", "dodatku", "dodatkiem", "added") -> continue
-                    else -> add(word)
-                }
-            }
-        }
         val absent = attributes(name, negative)
         val present = attributes(name, positive)
         val excluded = attributes(q, negative)
