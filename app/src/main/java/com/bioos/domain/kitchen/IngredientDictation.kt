@@ -190,6 +190,17 @@ object IngredientDictation {
     private val compoundNumber = Regex("""(?i)(?<![\d.,/])(?:\d+\s+(?:i\s+)?\d+/[1-9]\d*|\d+(?:\s*[×x]\s*|\s+razy\s+(?:po\s+)?)\d+(?:/[1-9]\d*|[.,]\d+)?)(?=\s*$UNIT$B)""")
     private val percentage = Regex("""(?i)(?<![\p{L}\d.,])(\d+(?:[.,]\d+)?|$WORD_NUMBER|zero)(?:\s+przecinek\s+(\d+|$WORD_NUMBER|zero))?(?:\s+(?:procent(?:a|ów|ow)?|proc\.?)$B|\s*%)""")
 
+    // Two numbers linked before a percent sign do not identify a single variant.
+    // Keep the connector with them until the user resolves the whole expression.
+    private val percentChoice = Regex("""(?i)(?<![\p{L}\d.,])(?:\d+(?:[.,]\d+)?|$WORD_NUMBER|zero)%?\s+(?:i|oraz)\s+\d+(?:[.,]\d+)?%""")
+
+    internal fun hasPercentChoice(text: String) = '%' in text && percentChoice.containsMatchIn(text)
+
+    internal fun linksPercentages(left: String, right: String): Boolean {
+        val next = right.takeWhile { !it.isWhitespace() }
+        return next.endsWith('%') && hasPercentChoice("${left.takeLastWhile { !it.isWhitespace() }} i $next")
+    }
+
     private fun normalizePercentages(text: String): String = percentage.replace(text) { m ->
         fun digits(value: String) = if (value.equals("zero", true)) "0"
             else PolishNumberWords.normalize(PolishText.fold(value))
@@ -274,7 +285,7 @@ object IngredientDictation {
         }
         for (fragment in fragments) {
             val part = fragment.replaceFirst(intro, "")
-            if (incompleteCorrection.matches(part)) {
+            if (incompleteCorrection.matches(part) || hasPercentChoice(part)) {
                 unresolved += fragment
                 lastIndex = null
                 continue
@@ -333,6 +344,7 @@ object IngredientDictation {
         val result = mutableListOf<String>()
         var start = 0
         for (boundary in nextAmount.findAll(fragment)) {
+            if (percentChoice.matchesAt(fragment, boundary.range.last + 1)) continue
             val before = fragment.substring(start, boundary.range.first).replaceFirst(intro, "")
             val endsWithConnector = PolishText.fold(before.trim().substringAfterLast(' ')) in CONNECTORS   // „dwa i | pół jajka” to jedna ilość
             // poprzednia pozycja jest pełna: „200 ml mleka | 2 banany” albo z ilością na końcu „serek 5% 200 g | 2 banany”
@@ -435,7 +447,8 @@ object IngredientDictation {
                 val leftItem = left.replaceFirst(intro, "")
                 val leftComplete = (prefix.matchEntire(leftItem)?.groupValues?.get(2)?.any(Char::isLetter) == true) || trailingItem.matches(leftItem)
                 val split = when {
-                    isConnector -> leftComplete && !leadingUnit && !continuesExclusion(left, rest) && (unitAmount.containsMatchIn(rest) ||
+                    isConnector -> leftComplete && !leadingUnit && !linksPercentages(left, rest) &&
+                        !continuesExclusion(left, rest) && (unitAmount.containsMatchIn(rest) ||
                         separateProduct(leftItem, nextItem(words, next), bareNamesOk))
                     else -> trailingItem.matches(leftItem) && prefix.matchEntire(leftItem) == null && nextIsName && unitAmount.containsMatchIn(rest)
                 }

@@ -66,6 +66,7 @@ object DietaVoiceMatcher {
     /** Tekst przed miejscem podziału kończy się spójnikiem („dwa i | pół jajka”) — to nie jest pełna pozycja. */
     private val danglingConnector = Regex("""(?i)(?:^|\s)(?:i|oraz)$""")
     /** Separator pozycji: średnik, nowa linia, „·”, „+” i przecinek — ale NIE przecinek dziesiętny między cyframi („2,5 kg”, „mleko 3,2%”). */
+    private const val percentConflict = "Podaj jeden wariant procentowy. Część dziesiętną oddziel przecinkiem."
     private val itemSeparator = IngredientDictation.listSeparator
     /** „…, nie, jednak 150 g” / „a nie, jednak” — jedna zbitka korekty (przecinek w środku nie może jej rozerwać). */
     private val correctionWithComma = Regex("""(?i)(?:,\s*)?(?<![\p{L}\d])(?:a\s+)?nie\s*,\s*jednak(?![\p{L}\d])""")
@@ -102,6 +103,7 @@ object DietaVoiceMatcher {
             val left = normalized.substring(segmentStart, m.range.first).trim()
             val right = normalized.substring(m.range.last + 1).trim()
             if (left.isEmpty() || right.isEmpty()) continue
+            if (IngredientDictation.linksPercentages(left, right)) continue
             if (IngredientDictation.continuesExclusion(left, right) || isInstrumentalPairAfterPreposition(left, right)) continue
             parts += left
             segmentStart = m.range.last + 1
@@ -228,7 +230,10 @@ object DietaVoiceMatcher {
             .flatMap { splitConjunctions(it) }
             .map { it.replaceFirst(leadingVoiceVerb, "").trim() }
             .filter { it.isNotEmpty() }
-            .flatMap { if (IngredientDictation.isAmountCorrection(it)) listOf(it) else splitTrailingAmountChain(it) ?: splitInlineQuantities(it) }
+            .flatMap {
+                if (IngredientDictation.isAmountCorrection(it) || IngredientDictation.hasPercentChoice(it)) listOf(it)
+                else splitTrailingAmountChain(it) ?: splitInlineQuantities(it)
+            }
             .map { it.replaceFirst(leadingVoiceVerb, "").trim() }
             .filter { it.isNotEmpty() }
 
@@ -237,6 +242,11 @@ object DietaVoiceMatcher {
         var nextId = 1
 
         for (seg in rawSegments) {
+            if (IngredientDictation.hasPercentChoice(seg)) {
+                out += EditableMenuIngredient(nextId++, seg, conflict = percentConflict)
+                last = null
+                continue
+            }
             val dictated = IngredientDictation.parse(seg, allowBareNames = true)
             // „nie jednak 150 g” / „jednak 150 g” / „poprawka 150 g” jako osobny fragment: poprawia ilość POPRZEDNIEJ pozycji
             dictated.leadingFix?.let { fix ->
@@ -282,6 +292,7 @@ object DietaVoiceMatcher {
         val localProducts = runCatching { catalog.all() }.getOrDefault(emptyList())
         return items.map { row ->
             if (row.product != null || row.rawText.isBlank()) return@map row
+            if (IngredientDictation.hasPercentChoice(row.rawText)) return@map row.copy(conflict = percentConflict)
             val unit = QuantityParser.parse(row.rawText).pieceUnit
             val query = queryFor(row.rawText, unit)
             if (query.isBlank()) return@map row

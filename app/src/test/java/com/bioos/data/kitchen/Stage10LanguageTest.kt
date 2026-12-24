@@ -79,4 +79,29 @@ class Stage10LanguageTest {
             assertTrue(text, text.replace('.', ',').contains("1,5%"))
         }
     }
+
+    @Test fun ambiguousPercentagesDoNotBecomeAnotherProductOrAnInventedDecimal() = runBlocking {
+        for (text in listOf("200 ml mleka 3 i 2 procent", "150 g jogurtu jeden oraz pięć proc.",
+            "100 g kefiru 1% i 2%", "50 g sera 12 i 18 procent")) {
+            val parsed = rows(text)
+            assertEquals(text, 1, parsed.size)
+            assertNotNull(text, parsed.single().conflict)
+            val row = DietaVoiceMatcher.matchAll(parsed, Kit.FakeCatalog()).single()
+            assertFalse(text, row.isDbMatched)
+            assertNotNull(text, row.conflict)
+            val kitchen = IngredientDictation.parse(text, allowBareNames = true)
+            assertTrue(text, kitchen.entries.isEmpty())
+            assertEquals(text, 1, kitchen.unrecognized.size)
+        }
+    }
+
+    @Test fun preserveOtherIngredientsAndUnambiguousPercentages() {
+        val mixed = rows("200 g kefiru 2 i 3 procent i 50 g ryżu")
+        assertEquals(2, mixed.size)
+        assertNotNull(mixed.first().conflict)
+        assertTrue(mixed.last().rawText.contains("ryż"))
+        val two = rows("100 g sera 12% i 200 g kefiru 2%")
+        assertEquals(2, two.size)
+        assertTrue(two.none { it.conflict != null })
+    }
 }
