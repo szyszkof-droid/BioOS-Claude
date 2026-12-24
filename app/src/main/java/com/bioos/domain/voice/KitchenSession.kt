@@ -145,6 +145,14 @@ class KitchenSession(
     private var nextId = 1L
     private var worker: Job? = null
     private val owner = brain.conversationId
+    // Remains populated after drainLoop leaves a failed item for recovery.
+    private val pendingFiles = mutableSetOf<Long>()
+
+    fun belongsTo(conversationId: Long?) = owner == conversationId && owner == brain.conversationId
+
+    private fun forget(id: Long) {
+        if (runCatching { store?.delete(id, owner) }.isSuccess) pendingFiles.remove(id)
+    }
     @Volatile private var generation: Any? = null
     private var current: Item? = null
     private var seq = 0
@@ -164,7 +172,7 @@ class KitchenSession(
     fun start() {
         if (!_state.value.finished || owner != brain.conversationId) return
         generation = Any()
-        seq = 0; queue.clear()
+        seq = 0; queue.clear(); pendingFiles.clear()
         consent = null
         speechConsent = null
         _state.value = SessionState(notice = null, startedAtMs = nowMs())
@@ -212,15 +220,19 @@ class KitchenSession(
         setChatEnabled(false)
         generation = null
         val abandoned = queue + listOfNotNull(current)
-        val dropped = abandoned.size + (if (_state.value.speaking) 1 else 0)
+        val dropped = pendingFiles.size + abandoned.count { it.id == null } + (if (_state.value.speaking) 1 else 0)
         worker?.cancel()
         worker = null
         current = null
-        abandoned.forEach { it.id?.let { id -> runCatching { store?.delete(id, owner) } } }
+        pendingFiles.toList().forEach(::forget)
         queue.clear()
         if (micOn) { capture.stop(); micOn = false }
         closeGateWindow()
-        _state.update { it.copy(speaking = false, remainingMs = null, queued = 0, processing = false, stage = ProcessStage.IDLE, stoppedBy = "Odrzucono nieprzetworzone nagrania ($dropped).", notice = if (dropped > 0) "Odrzucono $dropped nieprzetworzonych nagrań." else null, noticeIsError = false) }
+        _state.update { it.copy(unsure = emptyList(), speaking = false, remainingMs = null, queued = 0, processing = false, stage = ProcessStage.IDLE, stoppedBy = "Odrzucono nieprzetworzone nagrania ($dropped).", notice = if (dropped > 0) "Odrzucono $dropped nieprzetworzonych nagrań." else null, noticeIsError = false) }
+        if (pendingFiles.isNotEmpty()) {
+            val warning = "Nie udało się usunąć nagrań (${pendingFiles.size}). Mogą wrócić przy wznowieniu."
+            _state.update { it.copy(stoppedBy = warning, notice = warning, noticeIsError = true) }
+        }
         if (phase() != SessionPhase.OFF) setPhase(SessionPhase.OFF)
     }
 
@@ -229,6 +241,7 @@ class KitchenSession(
 
     /** „Dodaj jednak” przy wypowiedzi z listy niepewnych: idzie do asystenta z pominięciem bramki (przez tę samą kolejkę). */
     fun addAnyway(seq: Int) {
+        if (generation == null || !belongsTo(owner)) return
         val u = _state.value.unsure.firstOrNull { it.seq == seq } ?: return
         CorrectionRecorder.correction(com.bioos.domain.quality.CorrectionContext.SPEECH, u.text.take(60), com.bioos.domain.quality.OriginalStatus.UNKNOWN, null, null, com.bioos.domain.quality.ChosenKind.ADDED_ANYWAY)
         _state.update { it.copy(unsure = it.unsure.filter { x -> x.seq != seq }) }
@@ -241,12 +254,17 @@ class KitchenSession(
     fun dismissUnsure(seq: Int) { _state.update { it.copy(unsure = it.unsure.filter { u -> u.seq != seq }) } }
 
     /** Cofa dodania z ostatnich [SessionConfig.undoSegments] wypowiedzi z mowy (jedno dotknięcie). */
-    fun undoLast() {
-        scope.launch {
+    fun undoLast(conversationId: Long? = owner) {
+        val started = generation
+        val valid = { generation === started && belongsTo(conversationId) }
+        if (!valid()) return
+        scope.launch(VoiceTurn(owner, valid, { false }) { _, _ -> }) {
+            if (!valid()) return@launch
             val n = config().undoSegments
             val last = _state.value.items.filter { it.added.isNotEmpty() }.takeLast(n)
             if (last.isEmpty()) { note("Nie ma dodań z mowy do cofnięcia.", false); return@launch }
             val removed = brain.undo(last.flatMap { it.added })
+            checkVoiceTurn()
             _state.update { s -> s.copy(items = s.items.filter { it !in last }, notice = "Cofnięto $removed z ${last.sumOf { it.added.size }} pozycji z mowy (pozycje zmienione ręcznie są pomijane).", noticeIsError = false) }
         }
     }
@@ -327,6 +345,7 @@ class KitchenSession(
         val stored = runCatching { st.loadAll() }.getOrDefault(emptyList())
         val left = stored.filter { it.conversationId == owner }
         nextId = (stored.maxOfOrNull { it.id } ?: 0L) + 1
+        left.mapTo(pendingFiles) { it.id }
         left.forEach { queue.addLast(Item(it.clip, false, it.id, spokenAtMs = it.savedAtMs)) }   // fragment z poprzedniej sesji: czas zapisu (0 = stary) — nie zamyka otwartego pytania
         val msg = buildList {
             if (purged > 0) add("Usunięto $purged niedokończonych wypowiedzi starszych niż ${maxAgeMs / 3_600_000L} h.")
@@ -337,7 +356,7 @@ class KitchenSession(
     }
 
     private fun enqueue(clip: AudioClip, gateCandidate: Boolean) {
-        val id = if (gateCandidate) null else store?.let { s -> runCatching { val i = nextId++; s.save(i, clip, owner); i }.getOrNull() }
+        val id = if (gateCandidate) null else store?.let { s -> runCatching { val i = nextId++; s.save(i, clip, owner); pendingFiles.add(i); i }.getOrNull() }
         queue.addLast(Item(clip, gateCandidate, id, chatConsent = speechConsent, spokenAtMs = wallMs()))
         _state.update { it.copy(queued = queue.size) }
         startWorker()
@@ -382,7 +401,7 @@ class KitchenSession(
                 }
                 turn.checkOwner()
                 com.bioos.domain.diag.Timing.log("mowa", "segment_razem_od_wykrycia_konca", com.bioos.domain.diag.Timing.ms(item.arrivedNs))
-                if (done && item.id != null) runCatching { store?.delete(item.id, owner) }
+                if (done && item.id != null) forget(item.id)
             } finally {
                 if (generation === started) {
                     current = null

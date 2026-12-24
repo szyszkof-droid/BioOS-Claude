@@ -39,8 +39,10 @@ class ClipQueueFiles(private val dir: File, private val nowMs: () -> Long = { Sy
 
     override fun delete(id: Long, conversationId: Long?) {
         val name = stem(id, conversationId)
-        File(dir, "$name.wav").delete()
-        File(dir, "$name.tmp").delete()
+        for (ext in listOf("wav", "tmp")) {
+            val file = File(dir, "$name.$ext")
+            check(file.delete() || !file.exists()) { "Nie udało się usunąć klipu z kolejki" }
+        }
     }
 
     override fun purgeStale(maxAgeMs: Long): Int {

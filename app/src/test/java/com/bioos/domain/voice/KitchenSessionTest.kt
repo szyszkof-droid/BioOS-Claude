@@ -392,4 +392,28 @@ class KitchenSessionTest {
         advanceTimeBy(KitchenSession.STT_TIMEOUT_MS + 1); advanceUntilIdle()
         assertEquals(listOf("dwa jajka"), r.brain.handled); assertFalse(r.st.busy)
     }
+
+    @Test fun discardForgetsTimedOutClipAfterWorkerIsIdle() = runTest {
+        val r = Rig(this)
+        r.sttHang = true
+        r.session.start()
+        r.cap.segment()
+        advanceUntilIdle()
+        assertFalse(r.st.busy)
+        assertEquals(1, r.store.clips.size)
+        r.session.discard()
+        assertTrue(r.store.clips.isEmpty())
+    }
+
+    @Test fun discardForgetsRecoveredAndNewAssistantFailures() = runTest {
+        val r = Rig(this)
+        r.store.clips[3] = VoiceEngineTest.loud(1200)
+        r.brain.reply = { BrainReply("", error = "offline") }
+        r.session.start()
+        r.cap.segment()
+        advanceUntilIdle()
+        assertEquals(2, r.store.clips.size)
+        r.session.discard()
+        assertTrue(r.store.clips.isEmpty())
+    }
 }
