@@ -34,7 +34,7 @@ object ScannerDiary {
     fun deviationBlocks(p: ProductData): Boolean = ScannerRules.deviationNote(p) != null
 
     /** Waga jednej porcji produktu porcjowego (znana → można przełączyć na gramy). */
-    fun portionWeightG(p: ProductData): Double? = p.pieceWeightG?.takeIf { it > 0.0 }
+    fun portionWeightG(p: ProductData): Double? = p.pieceWeightG?.takeIf { it.isFinite() && it > 0.0 }
 
     fun canSwitchToGrams(p: ProductData): Boolean = p.portionBased && portionWeightG(p) != null
 

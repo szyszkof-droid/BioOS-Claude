@@ -1,5 +1,6 @@
 package com.bioos.data.products
 
+import com.bioos.domain.products.matchesScanSelection
 import com.bioos.data.dishes.DishService
 import com.bioos.data.dishes.LogMealResult
 import com.bioos.domain.dishes.MealType
@@ -23,11 +24,15 @@ class ScannerLogger(
     private val todayKcal: suspend () -> Int?
 ) {
     suspend fun add(p: ProductData, ready: DiaryDecision.Ready, meal: MealType): ScanLogResult {
+        if ((ready.grams == null) == (ready.portions == null) || p.portionBased != (ready.portions != null))
+            return ScanLogResult.Rejected("Sprawdź jednostkę produktu i podaj ilość ponownie.")
         val persisted = if (p.id != 0L) p else adopt?.invoke(p)
             ?: return ScanLogResult.Rejected("Nie udało się zapisać produktu „${p.displayName}” — dane są niespójne.")
+        if (!p.matchesScanSelection(persisted))
+            return ScanLogResult.Rejected("Karta produktu różni się od podglądu. Sprawdź wariant i potwierdź ponownie.")
         val r = when {
-            ready.portions != null -> dishes.logProductPortions(persisted.id, ready.portions, meal)
-            ready.grams != null -> dishes.logProductGrams(persisted.id, ready.grams, meal)
+            ready.portions != null -> dishes.logProductPortions(persisted.id, ready.portions, meal, expected = persisted)
+            ready.grams != null -> dishes.logProductGrams(persisted.id, ready.grams, meal, expected = persisted)
             else -> return ScanLogResult.Rejected("Podaj ilość.")
         }
         return when (r) {

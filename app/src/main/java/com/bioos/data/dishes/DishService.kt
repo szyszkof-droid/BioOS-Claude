@@ -1,5 +1,7 @@
 package com.bioos.data.dishes
 
+import com.bioos.domain.products.matchesScanSelection
+import com.bioos.domain.products.ScannerDiary
 import com.bioos.domain.ingredients.TypicalDeviation
 import androidx.room.withTransaction
 import com.bioos.data.db.BioDatabase
@@ -144,14 +146,27 @@ class DishService(
      * „Zjadłem 1 saszetkę” — produkt liczony w porcjach (suplement): wpis do dziennika = liczba porcji × wartości na jedną porcję (kcal, makro, mikro, flagi braków jak przy daniach).
      * Wartości na porcję żyją w kolumnach produktu (bez wagi i bez przeliczania na 100 g); silnik dań liczy je jako „100 jednostek = 1 porcja” tylko wewnętrznie.
      */
-    suspend fun logProductPortions(productId: Long, count: Double, mealType: MealType?): LogMealResult {
-        val p = products.get(productId) ?: return LogMealResult.Rejected("Nie ma już takiego produktu (został usunięty).")
+    suspend fun logProductPortions(
+        productId: Long, count: Double, mealType: MealType?, expected: ProductData? = null
+    ): LogMealResult = dishes.logTransaction {
+        val current = products.get(productId) ?: return@logTransaction LogMealResult.Rejected("Nie ma już takiego produktu.")
+        if (expected != null && !expected.matchesScanSelection(current)) return@logTransaction previewChanged()
+        logPortions(current, count, mealType)
+    }
+
+    private fun previewChanged() = LogMealResult.Rejected("Dane produktu zmieniły się. Sprawdź wartości i potwierdź ponownie.")
+
+    private fun portionDraft(p: ProductData, count: Double): DishDraft {
+        val scaled = Ingredient(p.id, p.displayName, ScannerDiary.UNITS_PER_PORTION * count, p.nutrients, p.confirmed, p.micro, p.source)
+        return DishDraft(p.displayName, listOf(scaled), null)
+    }
+
+    private suspend fun logPortions(p: ProductData, count: Double, mealType: MealType?): LogMealResult {
         if (!p.portionBased) return LogMealResult.Rejected("„${p.displayName}” jest liczony w gramach — dodaj go przez dania albo Kuchnię.")
         if (!count.isFinite() || count <= 0.0) return LogMealResult.Rejected("Liczba porcji musi być większa od 0.")
-        if (count > MAX_PRODUCT_PORTIONS) return LogMealResult.Rejected("Za dużo porcji naraz (max ${MAX_PRODUCT_PORTIONS.toInt()}) — sprawdź liczbę.")
+        if (count > ScannerDiary.MAX_PORTIONS) return LogMealResult.Rejected("Za dużo porcji naraz (max ${ScannerDiary.MAX_PORTIONS.toInt()}) — sprawdź liczbę.")
         // Tylko ta ścieżka przyjmuje liczbę porcji. Nie przepuszczamy ich przez resolver gramów.
-        val scaled = Ingredient(p.id, p.displayName, UNITS_PER_PORTION * count, p.nutrients, p.confirmed, p.micro, p.source)
-        return when (val calc = DishCalc.compute(DishDraft(p.displayName, listOf(scaled), null))) {
+        return when (val calc = DishCalc.compute(portionDraft(p, count))) {
             is DishCalculation.Invalid -> LogMealResult.Rejected(calc.messages.joinToString(" "))
             is DishCalculation.Unknown -> LogMealResult.Rejected("Nie znam wartości produktu „${p.displayName}”.")
             is DishCalculation.Ok -> {
@@ -203,14 +218,17 @@ class DishService(
     /** Podgląd kcal/B/T/W dla [grams] produktu [productId] (dla produktu porcjowego: 100 jednostek = 1 porcja, jak [logProductPortions]); null = nie da się policzyć. */
     suspend fun previewProduct(productId: Long, grams: Double): ProductPreview? {
         if (!grams.isFinite() || grams <= 0.0) return null
-        val (_, spec) = singleProduct(productId, grams) ?: return null
-        val calc = DishCalc.compute(draftOf(spec)) as? DishCalculation.Ok ?: return null
-        return ProductPreview(calc.totals.macros, !calc.allProductsConfirmed, calc.totals.micros.incomplete)
+        return previewTransientProduct(products.get(productId) ?: return null, grams)
     }
 
-    /** Podgląd wartości produktu spoza bazy (id = 0, np. z bazy referencyjnej lub OFF PL) bez wcześniejszego zapisywania do „Twoich produktów”. */
+    /** Podgląd dokładnie tej karty, którą widzi użytkownik. Jednostki porcji wynikają z decyzji skanera. */
     fun previewTransientProduct(product: ProductData, grams: Double): ProductPreview? {
         if (!grams.isFinite() || grams <= 0.0) return null
+        if (product.portionBased) {
+            val count = grams / ScannerDiary.UNITS_PER_PORTION
+            if (count > ScannerDiary.MAX_PORTIONS) return null
+            return preview(portionDraft(product, count))
+        }
         val draft = DishDraft(
             name = product.name,
             ingredients = listOf(
@@ -227,6 +245,10 @@ class DishService(
             cookedWeightG = null,
             portions = null
         )
+        return preview(draft)
+    }
+
+    private fun preview(draft: DishDraft): ProductPreview? {
         val calc = DishCalc.compute(draft) as? DishCalculation.Ok ?: return null
         return ProductPreview(calc.totals.macros, !calc.allProductsConfirmed, calc.totals.micros.incomplete)
     }
@@ -235,13 +257,17 @@ class DishService(
      * Dodanie produktu ze skanera/wyszukiwania do dziennika (2f3): jednoskładnikowe danie BEZ zapisywania dania, ta sama droga co zapis z Kuchni ([logDraft]); czas wpisu = teraz (tylko dziś).
      * Produkt z OFF „do potwierdzenia” dozwolony (wpis ma znacznik „!”), ale produkt z ostrzeżeniem o odchyleniu od typowej wartości (decyzja 108) jest ODRZUCANY do potwierdzenia z opakowaniem.
      */
-    suspend fun logProductGrams(productId: Long, grams: Double, mealType: MealType): LogMealResult {
+    suspend fun logProductGrams(
+        productId: Long, grams: Double, mealType: MealType, expected: ProductData? = null
+    ): LogMealResult {
         val (p, spec) = singleProduct(productId, grams) ?: return LogMealResult.Rejected("Nie ma już takiego produktu (został usunięty).")
+        if (expected != null && !expected.matchesScanSelection(p)) return previewChanged()
         if (p.portionBased) return LogMealResult.Rejected("„${p.displayName}” jest liczony w porcjach — podaj liczbę porcji.")
         if (!grams.isFinite() || grams <= 0.0) return LogMealResult.Rejected("Podaj ilość większą od 0.")
         if (grams > MAX_SCAN_GRAMS) return LogMealResult.Rejected("Za duża ilość (max ${MAX_SCAN_GRAMS.toInt()} g) — sprawdź wartość.")
         TypicalDeviation.check(p)?.let { return LogMealResult.Rejected("„${p.displayName}” ${it.message}. Potwierdź liczby z opakowaniem, zanim dodasz do dziennika.") }
-        return logDraft(spec, mealType, description = com.bioos.domain.nutrition.ProductLogTitle.format(p.displayName, grams))
+        return logDraft(spec, mealType, description = com.bioos.domain.nutrition.ProductLogTitle.format(p.displayName, grams),
+            expectedProducts = mapOf(productId to p))
     }
 
     /**
@@ -274,10 +300,7 @@ class DishService(
     }
 }
 
-private const val MAX_PRODUCT_PORTIONS = 20.0
 private const val MAX_SCAN_GRAMS = 10_000.0
-/** Wewnętrzny mnożnik: produkt porcjowy ma wartości na porcję w kolumnach „na 100”, więc 1 porcja = 100 jednostek w silniku dań. */
-private const val UNITS_PER_PORTION = 100.0
 
 /** Domain ↔ Room dla dań i wpisów dziennika. */
 object DishMapper {

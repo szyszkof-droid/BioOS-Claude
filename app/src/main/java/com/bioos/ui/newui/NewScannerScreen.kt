@@ -887,14 +887,17 @@ fun ScanResultCard(
     val form = DiaryForm(p, amount, meal, portionMode, portionsText)
     val decision = ScannerDiary.decide(form)
     val previewGrams = ScannerDiary.previewGrams(form)
-    var preview by remember { mutableStateOf<com.bioos.data.dishes.DishService.ProductPreview?>(null) }
-    LaunchedEffect(p.id, p.name, p.confirmed, previewGrams) {
+    var preview by remember(p, previewGrams) { mutableStateOf<com.bioos.data.dishes.DishService.ProductPreview?>(null) }
+    LaunchedEffect(p, previewGrams, diary) {
         preview = null
         if (diary != null && previewGrams != null) {
             kotlinx.coroutines.delay(150)
             preview = runCatching {
-                if (p.id != 0L) diary.preview(p.id, previewGrams)
-                else diary.previewTransient?.invoke(p, previewGrams)
+                when {
+                    diary.previewTransient != null -> diary.previewTransient.invoke(p, previewGrams)
+                    p.id != 0L -> diary.preview(p.id, previewGrams)
+                    else -> null
+                }
             }.getOrNull()
         }
     }
