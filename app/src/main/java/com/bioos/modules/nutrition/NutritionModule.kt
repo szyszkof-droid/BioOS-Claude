@@ -1,5 +1,6 @@
 package com.bioos.modules.nutrition
 
+import com.bioos.ui.rememberLoadedState
 import com.bioos.domain.nutrition.HistoryView
 import com.bioos.domain.nutrition.ProductLogTitle
 import kotlinx.coroutines.flow.map
@@ -360,12 +361,12 @@ class NutritionModule : BioModule {
             val loadProductsById: suspend (Set<Long>) -> Map<Long, com.bioos.domain.products.ProductData> = remember(app) {
                 { ids -> ids.mapNotNull { id -> app.productRepository.get(id)?.let { id to it } }.toMap() }
             }
-            val deleteProductsById by produceState(emptyMap<Long, com.bioos.domain.products.ProductData>(), todayLogs, deleteId) {
+            val deleteProductsById by rememberLoadedState(emptyMap<Long, com.bioos.domain.products.ProductData>(), todayLogs, deleteId) {
                 if (deleteId == null || todayLogs.isEmpty()) {
-                    value = emptyMap()
+                    emptyMap()
                 } else {
                     val ids = com.bioos.domain.nutrition.ExactMacroSums.referencedProductIds(todayLogs)
-                    value = if (ids.isEmpty()) emptyMap() else runCatching { loadProductsById(ids) }.getOrDefault(emptyMap())
+                    if (ids.isEmpty()) emptyMap() else runCatching { loadProductsById(ids) }.getOrDefault(emptyMap())
                 }
             }
             val requestDelete: (NutritionLogEntity) -> Unit = { entry ->

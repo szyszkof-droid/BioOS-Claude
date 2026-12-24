@@ -1,5 +1,6 @@
 package com.bioos.ui.about
 
+import com.bioos.ui.rememberLoadedState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
@@ -91,8 +92,8 @@ fun offSnapshotDisplayText(meta: Map<String, String>, liveCount: Int? = null): S
 fun OffAttribution() {
     val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as? com.bioos.BioOsApp
     val liveCount = if (app != null) app.communityImport.count.collectAsState().value else null
-    val meta by androidx.compose.runtime.produceState(emptyMap<String, String>(), app) {
-        value = runCatching {
+    val meta by rememberLoadedState(emptyMap<String, String>(), app) {
+        runCatching {
             app?.let { a -> com.bioos.data.products.CommunityImportService.OFF_META_KEYS.associateWith { k -> a.communityImport.store0.meta("off.$k").orEmpty() }.filterValues { it.isNotEmpty() } }.orEmpty()
         }.getOrDefault(emptyMap())
     }

@@ -2,6 +2,8 @@
 
 package com.bioos.ui.kitchen
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.key
 import com.bioos.domain.voice.KitchenSession
@@ -176,8 +178,13 @@ fun KitchenSessionPanel(c: KitchenChatController, part: SessionPart = SessionPar
 
     if (part == SessionPart.STATUS) {
         var askWindow by remember { mutableStateOf(false) }
-        val elapsed by androidx.compose.runtime.produceState(0L, st.startedAtMs, st.phase) {
-            while (true) { value = if (st.phase != SessionPhase.OFF && st.startedAtMs > 0) android.os.SystemClock.elapsedRealtime() - st.startedAtMs else 0L; kotlinx.coroutines.delay(1000) }
+        var elapsed by remember(st.startedAtMs, st.phase) { mutableLongStateOf(0L) }
+        LaunchedEffect(st.startedAtMs, st.phase) {
+            if (st.phase == SessionPhase.OFF || st.startedAtMs <= 0) return@LaunchedEffect
+            while (true) {
+                elapsed = android.os.SystemClock.elapsedRealtime() - st.startedAtMs
+                kotlinx.coroutines.delay(1000)
+            }
         }
         if (askWindow) AlertDialog(
             onDismissRequest = { askWindow = false }, title = { Text("Okno słuchania: ${silenceLabel(cfg.silenceLimitSec)}") },
