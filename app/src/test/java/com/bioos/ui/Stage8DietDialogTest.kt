@@ -54,9 +54,10 @@ class Stage8DietDialogTest {
             check(app.productRepository.save(p, true) is SaveResult.Saved)
         }
         seed("Jogurt")
+        val profile = app.configRepository.config.value
         rule.setContent {
             AiMealIngredientsDialog(app, "2026-01-01", "Test", "200 g jogurtu", null,
-                configRepo = app.configRepository, config = app.configRepository.config.value, aiBridge = app.aiBridge,
+                configRepo = app.configRepository, config = profile, aiBridge = app.aiBridge,
                 onDismiss = {}, onSaved = { _, _ -> error("Nieoczekiwany zapis") }, autoMatchLocal = true)
         }
         awaitNode(hasSetTextAction() and hasText("200")).performTextReplacement("80")
@@ -67,5 +68,36 @@ class Stage8DietDialogTest {
         awaitNode(hasText("Zmień produkt"))
         rule.onNode(hasSetTextAction() and hasText("80")).assertExists()
         rule.onNodeWithText("Jogurt waniliowy", substring = true).assertExists()
+    }
+
+    @Test fun delayedSearchPreservesDeletionAndManualEdits() {
+        val app = rule.activity.application as BioOsApp
+        val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val resume = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val catalog = object : com.bioos.domain.kitchen.Kit.FakeCatalog() {
+            override suspend fun all(): List<ProductData> {
+                entered.complete(Unit)
+                resume.await()
+                return super.all()
+            }
+        }
+        val profile = app.configRepository.config.value
+        rule.setContent {
+            AiMealIngredientsDialog(app, "2026-01-01", "Test", "120 g ryżu, 45 g majonezu, 10 g masła", null,
+                configRepo = app.configRepository, config = profile, aiBridge = app.aiBridge,
+                onDismiss = {}, onSaved = { _, _ -> error("Nieoczekiwany zapis") },
+                autoMatchLocal = true, matchCatalog = catalog)
+        }
+        try {
+            rule.waitUntil(15000) { entered.isCompleted }
+            rule.onAllNodesWithContentDescription("Usuń składnik").onFirst().performClick()
+            awaitNode(hasSetTextAction() and hasText("majonezu", substring = true)).performTextReplacement("75 g pasty")
+            awaitNode(hasSetTextAction() and hasText("75 g pasty"))
+        } finally { resume.complete(Unit) }
+        awaitNode(hasText("Zmień produkt"))
+        rule.onNode(hasSetTextAction() and hasText("75 g pasty")).assertExists()
+        rule.onNode(hasSetTextAction() and hasText("120")).assertDoesNotExist()
+        rule.onAllNodesWithContentDescription("Usuń składnik").assertCountEquals(2)
+        rule.onNode(hasSetTextAction() and hasText("10")).assertExists()
     }
 }

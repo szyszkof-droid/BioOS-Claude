@@ -1,5 +1,7 @@
 package com.bioos.ui.nutrition
 
+import com.bioos.domain.kitchen.ProductCatalog
+import kotlinx.coroutines.ensureActive
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -91,7 +93,8 @@ fun AiMealIngredientsDialog(
     onDismiss: () -> Unit,
     onSaved: (statusMessage: String, updatedIngredientsSummary: String) -> Unit,
     newUi: Boolean = false,
-    autoMatchLocal: Boolean = false
+    autoMatchLocal: Boolean = false,
+    matchCatalog: ProductCatalog = app.productCatalog
 ) {
     val scope = rememberCoroutineScope()
     val picker = remember(app, scope) {
@@ -108,7 +111,7 @@ fun AiMealIngredientsDialog(
         )
     }
     var matchingLocal by remember(initialIngredientsText, autoMatchLocal) { mutableStateOf(autoMatchLocal) }
-    LaunchedEffect(initialIngredientsText, autoMatchLocal) {
+    LaunchedEffect(initialIngredientsText, autoMatchLocal, matchCatalog) {
         if (!autoMatchLocal) return@LaunchedEffect
         matchingLocal = true
         val initialSnapshot = items
@@ -117,10 +120,16 @@ fun AiMealIngredientsDialog(
         )
         val matched = runCatching {
             withContext(Dispatchers.Default) {
-                DietaVoiceMatcher.matchAll(initialSnapshot, app.productCatalog, exclusions)
+                DietaVoiceMatcher.matchAll(initialSnapshot, matchCatalog, exclusions)
             }
         }.getOrDefault(initialSnapshot)
-        items = matched
+        ensureActive()
+        val original = initialSnapshot.associateBy { it.id }
+        val byId = matched.associateBy { it.id }
+        // Merge into the live list. A changed, removed or newly inserted row belongs to the user.
+        items = items.map { row ->
+            if (row === original[row.id]) byId[row.id] ?: row else row
+        }
         matchingLocal = false
     }
     var nextId by remember(initialIngredientsText, autoMatchLocal) { mutableIntStateOf((items.maxOfOrNull { it.id } ?: 0) + 1) }
@@ -345,7 +354,7 @@ fun AiMealIngredientsDialog(
                                     OutlinedTextField(
                                         value = row.rawText,
                                         onValueChange = { v ->
-                                            items = items.map { if (it.id == row.id) it.copy(rawText = v, gramsText = "", manualGrams = false, localCandidates = emptyList(), previewCatalogId = null) else it }
+                                            items = items.map { if (it.id == row.id) it.copy(rawText = v, gramsText = "", manualGrams = false, localCandidates = emptyList(), previewCatalogId = null, conflict = null) else it }
                                             error = null
                                         },
                                         label = { Text("Składnik i ilość") },
