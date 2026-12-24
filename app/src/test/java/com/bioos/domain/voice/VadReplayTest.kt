@@ -1,5 +1,7 @@
 package com.bioos.domain.voice
 
+import com.bioos.writeNew
+import com.bioos.TestLab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -10,11 +12,12 @@ import java.security.MessageDigest
 /**
  * Odtworzenie 43 nagrań z telefonu (zestaw 1: VOICE_COMMUNICATION, 36 nagrań; zestaw 2: MIC, 7 nagrań) przez TEN SAM detektor co w aplikacji ([TrackedEndpointDetector]) i przez poprzedni ([LegacyTrackedDetector]).
  * Kryteria zamrożone w `tools/vad-replay/criteria.md` (hash w `criteria.sha256`) PRZED pomiarem w Kotlinie. Test pomija się bez nagrań (poza repozytorium; `BIOOS_VAD_DIR`).
- * Tabela per nagranie trafia do `C:\Gry\BioOS-eval\raport_vad_tabela.tsv`. Asercje to STRAŻE REGRESJI na zmierzonych wartościach, nie ocena kryteriów (kryteria niespełnione są w raporcie jawnie).
+ * Tabela per nagranie trafia do `raport_vad_tabela.tsv`. Asercje to STRAŻE REGRESJI na zmierzonych wartościach, nie ocena kryteriów (kryteria niespełnione są w raporcie jawnie).
  */
 class VadReplayTest {
     private val fs = 16_000
-    private val root = File(System.getenv("BIOOS_VAD_DIR") ?: "C:/Gry/BioOS-eval/live-spike")
+    private val root by lazy { TestLab.current.input("live-spike", "BIOOS_VAD_DIR") }
+    private val output by lazy { TestLab.current.reports("vad") }
     private val critDir = File("../tools/vad-replay")
 
     private class Seg(val start: Double, val end: Double)
@@ -109,10 +112,10 @@ class VadReplayTest {
             }
             rows.append("$set\t$name\t${"%.1f".format(x.size / fs.toDouble())}\t${manual[key]?.let { fmt(it) } ?: if (set == 1 && name[0] in "LWC") fmt(refFromZeros(x)) else "-"}\t${fmt(rn.segs)}\t${fmt(ro.segs)}\t$startN\t$startO\t$endErr\t$note\n")
         }
-        File("C:/Gry/BioOS-eval/raport_vad_tabela.tsv").takeIf { it.parentFile?.isDirectory == true }?.writeText(rows.toString(), Charsets.UTF_8)
+        File(output, "raport_vad_tabela.tsv").writeNew(rows.toString(), Charsets.UTF_8)
         val summary = "pliki=$files; fałszywe starty (N01,N02,N05): nowy=$falseNew stary=$falseOld; starty L/W/C trafione: nowy=$hitNew stary=$hitOld z $total; koniec ±500 ms: $endOk z $endTotal (poza: $endBad); N03 start=$n3 N04 start=$n4"
         println("VAD_REPLAY $summary")
-        File("C:/Gry/BioOS-eval/raport_vad_podsumowanie.txt").takeIf { it.parentFile?.isDirectory == true }?.writeText(summary + "\n", Charsets.UTF_8)
+        File(output, "raport_vad_podsumowanie.txt").writeNew(summary + "\n", Charsets.UTF_8)
         assertEquals(43, files)
         // STRAŻE REGRESJI na zmierzonych wartościach (kryteria K1–K5 oceniane w raporcie, nie tutaj)
         assertTrue("fałszywe starty w N01/N02/N05: $falseNew (zmierzone 1, poprzedni 7)", falseNew <= 1)

@@ -1,5 +1,6 @@
 package com.bioos.ui
 
+import com.bioos.TestLab
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
@@ -75,15 +76,15 @@ class WeeklyCheckInNavigationTest {
         rule.waitUntil(10_000) { app.checkInService.current.value?.report?.verdictKind == VerdictKind.DELOAD }
         val decide = if (accept) "weekly_accept_0" else "weekly_reject_0"
         list.performScrollToNode(hasTestTag(decide))
-        if (accept && System.getenv("BIOOS_CHECKIN_RENDER") == "1") {
+        if (accept && TestLab.current.option("BIOOS_CHECKIN_RENDER") == "1") {
             list.performScrollToIndex(0)
             rule.runOnIdle {
                 val view = rule.activity.findViewById<View>(android.R.id.content)
                 val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
                 view.draw(Canvas(image))
-                val file = File("build/reports/stitch-reference/postepy-checkin-compose.png")
+                val file = File(TestLab.current.reports("ui"), "postepy-checkin-compose.png")
                 file.parentFile?.mkdirs()
-                file.outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                file.toPath().let { java.nio.file.Files.newOutputStream(it, java.nio.file.StandardOpenOption.CREATE_NEW) }.use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
             }
             list.performScrollToNode(hasTestTag(decide))
         }

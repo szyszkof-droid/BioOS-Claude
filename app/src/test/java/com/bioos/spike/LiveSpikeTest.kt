@@ -1,5 +1,7 @@
 package com.bioos.spike
 
+import com.bioos.writeNew
+import com.bioos.TestLab
 import com.bioos.domain.dishes.GenericVariants
 import com.bioos.domain.ingredients.IngredientRecognizer
 import com.bioos.domain.ingredients.PolishMorphology
@@ -34,21 +36,27 @@ import java.util.concurrent.TimeUnit
 
 /**
  * SPIKE rozmowy live (Gemini Live) — harness poza głównym UI, NIE jest częścią aplikacji.
- * Uruchomienie: ustaw GEMINI_API_KEY albo wpisz klucz do pliku C:\Gry\BioOS-eval\live-spike\key.txt (klucz użytkownika BYOK; poza repo), opcjonalnie LIVE_MODEL (domyślnie gemini-3.8-live), LIVE_CONTEXT=1 (wskazówki: marki, moje słowa, ostatnie produkty),
- * LIVE_AUDIO_DIR (nagrania 01.wav… 16 kHz mono 16-bit z `C:\Gry\BioOS-eval\live-spike\tts.ps1`). Bez klucza test jest pomijany.
- * Narzędzia zwracają wynik NASZEGO rozstrzygacza (SharedResolver + DefaultKitchenToolExecutor), nie modelu. Raport: C:\Gry\BioOS-eval\live-spike\report_<tryb>.txt.
+ * See docs/QA_LAB.md. Requires LIVE_SPIKE=1 and explicit network access.
+ * LIVE_AUDIO_DIR overrides live-spike/audio under BIOOS_LAB_INPUT.
+ * Narzędzia zwracają wynik NASZEGO rozstrzygacza (SharedResolver + DefaultKitchenToolExecutor), nie modelu.
  */
 class LiveSpikeTest {
-    private val key: String? = System.getenv("GEMINI_API_KEY") ?: File("C:/Gry/BioOS-eval/live-spike/key.txt").takeIf { it.exists() }?.readText()?.filter { !it.isWhitespace() && it != '﻿' }          // klucz BYOK: zmienna środowiskowa albo plik POZA repozytorium
-    private val model = System.getenv("LIVE_MODEL") ?: "gemini-3.8-live"
+    private lateinit var key: String
+
+    private fun requireProvider(switch: String) {
+        val token = TestLab.current.providerKey(switch)
+        assumeTrue("Requires lab, network, $switch and an explicit provider key", !token.isNullOrBlank())
+        key = checkNotNull(token)
+    }
+    private val model by lazy { TestLab.current.networkOption("LIVE_MODEL") ?: "gemini-3.8-live" }
     /** Ręczne granice wypowiedzi (activityStart/activityEnd): w aplikacji koniec wypowiedzi wykrywa VAD na telefonie ([com.bioos.domain.voice.EndpointDetector]). LIVE_MANUAL=0 = VAD serwera. */
     /** Koniec wypowiedzi: oracle = znamy koniec pliku, client = nasz EndpointDetector (VAD telefonu), server = VAD serwera. */
-    private val vadMode = System.getenv("LIVE_VAD") ?: "oracle"
-    private val manual = vadMode != "server"
-    private val variant = System.getenv("LIVE_VARIANT") ?: "clean"
-    private val withContext = System.getenv("LIVE_CONTEXT") == "1"
-    private val audioDir = File(System.getenv("LIVE_AUDIO_DIR") ?: "C:/Gry/BioOS-eval/live-spike/audio")
-    private val outDir = File("C:/Gry/BioOS-eval/live-spike")
+    private val vadMode by lazy { TestLab.current.networkOption("LIVE_VAD") ?: "oracle" }
+    private val manual by lazy { vadMode != "server" }
+    private val variant by lazy { TestLab.current.networkOption("LIVE_VARIANT") ?: "clean" }
+    private val withContext by lazy { TestLab.current.networkOption("LIVE_CONTEXT") == "1" }
+    private val audioDir by lazy { TestLab.current.input("live-spike/audio", "LIVE_AUDIO_DIR") }
+    private val outDir by lazy { TestLab.current.reports("live") }
 
     // ---------- narzędzia: nasz rozstrzygacz ----------
     private val morph by lazy { File("src/main/assets/lexicon_pl.tsv").inputStream().use { l -> File("src/main/assets/words_pl.txt").inputStream().use { w -> PolishMorphology.fromStreams(l, w) } } }
@@ -136,7 +144,7 @@ class LiveSpikeTest {
 
     // ---------- scenariusze ----------
     private data class Scn(val nr: Int, val cat: String, val text: String, val tool: String, val key: String, val qty: Double?, val unit: String, val size: String)
-    private val scenFile = System.getenv("LIVE_SCEN") ?: "scenarios.tsv"
+    private val scenFile by lazy { TestLab.current.networkOption("LIVE_SCEN") ?: "scenarios.tsv" }
     private fun scenarios(): List<Scn> = File("../tools/live-spike/$scenFile").readLines(Charsets.UTF_8).drop(1).filter { it.isNotBlank() }.map { l ->
         val c = l.split('\t'); Scn(c[0].toInt(), c[1], c[2], c[3], c[4], c[5].toDoubleOrNull(), c[6], c.getOrElse(7) { "-" })
     }
@@ -208,13 +216,14 @@ class LiveSpikeTest {
     private fun activity(kind: String) = JSONObject().put("realtimeInput", JSONObject().put(kind, JSONObject()))
 
     @Test fun spike() {
-        assumeTrue("brak GEMINI_API_KEY — spike pominięty", !key.isNullOrBlank())
+        requireProvider("LIVE_SPIKE")
         check(criteriaHash() == FROZEN_SHA256) { "kryteria oceny zmienione po zamrożeniu (skrót ${criteriaHash()}) — nowy przebieg wymaga nowego skrótu i adnotacji" }
-        val tools = Tools(); val only = System.getenv("LIVE_ONLY")?.split(",")?.map { it.trim().toInt() }; val scn = scenarios().filter { only == null || it.nr in only }
-        val debug = System.getenv("LIVE_DEBUG") == "1"; val dbg = StringBuilder(); val tStart = System.currentTimeMillis()
+        val tools = Tools(); val only = TestLab.current.networkOption("LIVE_ONLY")?.split(",")?.map { it.trim().toInt() }; val scn = scenarios().filter { only == null || it.nr in only }
+        val debug = TestLab.current.networkOption("LIVE_DEBUG") == "1"; val dbg = StringBuilder(); val tStart = System.currentTimeMillis()
+        check(audioDir.isDirectory) { "Missing audio directory" }
         val q = LinkedBlockingQueue<JSONObject>(); val client = OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).build()
-        val url = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=$key"
-        val ws: WebSocket = client.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
+        val url = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
+        val ws: WebSocket = client.newWebSocket(Request.Builder().url(url).header("x-goog-api-key", key).build(), object : WebSocketListener() {
             override fun onMessage(webSocket: WebSocket, text: String) { runCatching { q.put(JSONObject(text)) } }
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) { runCatching { q.put(JSONObject(bytes.utf8())) } }
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { q.put(JSONObject().put("_closed", "$code $reason")) }
@@ -328,10 +337,10 @@ class LiveSpikeTest {
         report.appendLine("tokeny (suma po turach): wejście tekst=$inTextTok audio=$inAudioTok; wyjście (myślenie+tekst)=$outTextTok audio=$outAudioTok → koszt ≈ ${"%.4f".format(cost)} USD (cennik ze streszczenia; górna granica), czas sesji ${"%.0f".format(wallS)} s")
         report.appendLine("usageMetadata (próbki): ${rawUsage.joinToString(" || ")}")
         report.appendLine("porażki:"); failures.forEach { report.appendLine("  $it") }
-        outDir.mkdirs(); val tag = "${variant}_${vadMode}_${if (withContext) "ctx" else "noctx"}"
-        if (debug) File(outDir, "debug_$tag.log").writeText(dbg.toString(), Charsets.UTF_8)
-        File(outDir, "report_$tag.txt").writeText(report.toString(), Charsets.UTF_8)
-        File(outDir, "summary.tsv").appendText("$tag\t$okA\t$okB\t${scn.size}\t$invented\t$needlessQuestions\t${if (firstLat.isNotEmpty()) firstLat.sorted()[firstLat.size / 2] else -1}\t${"%.4f".format(cost)}\n", Charsets.UTF_8)
+        outDir.mkdirs(); val tag = "${variant}_${vadMode}_${if (withContext) "ctx" else "noctx"}".replace(Regex("[^A-Za-z0-9._-]"), "_")
+        if (debug) File(outDir, "debug_$tag.log").writeNew(dbg.toString(), Charsets.UTF_8)
+        File(outDir, "report_$tag.txt").writeNew(report.toString(), Charsets.UTF_8)
+        File(outDir, "summary.tsv").writeNew("$tag\t$okA\t$okB\t${scn.size}\t$invented\t$needlessQuestions\t${if (firstLat.isNotEmpty()) firstLat.sorted()[firstLat.size / 2] else -1}\t${"%.4f".format(cost)}\n", Charsets.UTF_8)
         println(report)
     }
 
@@ -354,15 +363,15 @@ class LiveSpikeTest {
     }
 
     // ---------- WARIANT ZAPASOWY: transkrypcja (Gemini, osobne zapytanie) + tani model tekstowy z wywoływaniem narzędzi + nasz rozstrzygacz ----------
-    private val textModel = System.getenv("LIVE_TEXT_MODEL") ?: "gemini-3.8-flash"
+    private val textModel by lazy { TestLab.current.networkOption("LIVE_TEXT_MODEL") ?: "gemini-3.8-flash" }
     private fun generate(model: String, body: JSONObject, http: OkHttpClient): JSONObject {
-        val req = Request.Builder().url("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent").header("x-goog-api-key", key!!)
+        val req = Request.Builder().url("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent").header("x-goog-api-key", key)
             .post(okhttp3.RequestBody.create("application/json".toMediaType(), body.toString())).build()
         http.newCall(req).execute().use { r -> val t = r.body?.string().orEmpty(); check(r.isSuccessful) { "HTTP ${r.code}: ${t.take(300)}" }; return JSONObject(t) }
     }
 
     @Test fun fallback() {
-        assumeTrue("wariant zapasowy tylko przy LIVE_FALLBACK=1", System.getenv("LIVE_FALLBACK") == "1" && !key.isNullOrBlank())
+        requireProvider("LIVE_FALLBACK")
         check(criteriaHash() == FROZEN_SHA256) { "kryteria oceny zmienione po zamrożeniu" }
         val tools = Tools(); val scn = scenarios(); val http = OkHttpClient.Builder().readTimeout(60, TimeUnit.SECONDS).build()
         val hints = if (withContext) " Możliwe nazwy własne: Piątnica, Deco Moreno, Bakoma, Mlekovita, Łaciate, Coca-Cola." else ""
@@ -419,9 +428,9 @@ class LiveSpikeTest {
         report.appendLine("czas od końca nagrania do pierwszego wywołania narzędzia (transkrypcja + parsowanie + narzędzie): mediana ${so[so.size / 2]} ms, P90 ${so[(so.size * 9 / 10).coerceAtMost(so.size - 1)]} ms")
         report.appendLine("tokeny: transkrypcja wejście=$sttIn wyjście=$sttOut; parsowanie wejście=$inTok wyjście=$outTok → koszt ≈ ${"%.4f".format(cost)} USD (0,75/3,75 USD za 1 mln, cennik dosłownie do 31.12.2026)")
         report.appendLine("porażki:"); failures.forEach { report.appendLine("  $it") }
-        val tag = "FALLBACK_${audioDir.name}_${if (withContext) "ctx" else "noctx"}"
-        File(outDir, "report_$tag.txt").writeText(report.toString(), Charsets.UTF_8)
-        File(outDir, "summary.tsv").appendText("$tag\t$okA\t$okB\t${scn.size}\t$invented\t0\t${so[so.size / 2]}\t${"%.4f".format(cost)}\n", Charsets.UTF_8)
+        val tag = "FALLBACK_${audioDir.name}_${if (withContext) "ctx" else "noctx"}".replace(Regex("[^A-Za-z0-9._-]"), "_")
+        File(outDir, "report_$tag.txt").writeNew(report.toString(), Charsets.UTF_8)
+        File(outDir, "summary.tsv").writeNew("$tag\t$okA\t$okB\t${scn.size}\t$invented\t0\t${so[so.size / 2]}\t${"%.4f".format(cost)}\n", Charsets.UTF_8)
         println(report)
     }
 
@@ -443,10 +452,10 @@ class LiveSpikeTest {
     }
 
     @Test fun direct() {
-        assumeTrue("tylko przy LIVE_DIRECT=1", System.getenv("LIVE_DIRECT") == "1" && !key.isNullOrBlank())
+        requireProvider("LIVE_DIRECT")
         check(criteriaHash() == FROZEN_SHA256 && directHash() == DIRECT_FROZEN_SHA256) { "kryteria zmienione po zamrożeniu" }
         val tools = Tools(); val scn = scenarios(); val http = OkHttpClient.Builder().readTimeout(60, TimeUnit.SECONDS).build()
-        val level = System.getenv("LIVE_THINKING") ?: if (textModel == "gemini-3.8-flash") "low" else "minimal"
+        val level = TestLab.current.networkOption("LIVE_THINKING") ?: if (textModel == "gemini-3.8-flash") "low" else "minimal"
         val contents = JSONArray(); val report = StringBuilder(); val lat = ArrayList<Long>(); val failures = ArrayList<String>()
         var okA = 0; var okB = 0; var invented = 0; var inText = 0L; var inAudio = 0L; var outTok = 0L; val allowed = HashSet<Double>()
         val (pText, pAudio, pOut) = directPrices(textModel)
@@ -503,9 +512,9 @@ class LiveSpikeTest {
         if (so.isNotEmpty()) report.appendLine("czas do pierwszego wywołania narzędzia: mediana $med ms, P90 ${so[(so.size * 9 / 10).coerceAtMost(so.size - 1)]} ms (kryterium < 3500 ms)")
         report.appendLine("tokeny: wejście tekst=$inText audio=$inAudio, wyjście+myślenie=$outTok → koszt ≈ ${"%.4f".format(cost)} USD (kryterium ≤ 0,30)")
         report.appendLine("porażki:"); failures.forEach { report.appendLine("  $it") }
-        val tag = "DIRECT_${textModel}_${audioDir.name}_${if (withContext) "ctx" else "noctx"}"
-        File(outDir, "report_$tag.txt").writeText(report.toString(), Charsets.UTF_8)
-        File(outDir, "summary.tsv").appendText("$tag\t$okA\t$okB\t${scn.size}\t$invented\t0\t$med\t${"%.4f".format(cost)}\n", Charsets.UTF_8)
+        val tag = "DIRECT_${textModel}_${audioDir.name}_${if (withContext) "ctx" else "noctx"}".replace(Regex("[^A-Za-z0-9._-]"), "_")
+        File(outDir, "report_$tag.txt").writeNew(report.toString(), Charsets.UTF_8)
+        File(outDir, "summary.tsv").writeNew("$tag\t$okA\t$okB\t${scn.size}\t$invented\t0\t$med\t${"%.4f".format(cost)}\n", Charsets.UTF_8)
         println(report)
     }
 
@@ -513,20 +522,20 @@ class LiveSpikeTest {
     private val CONT_FROZEN_SHA256 = "1a64d5db12eceb83726ae248c849e3ce9df7570f64e758681e5e882853f8376b"
 
     @Test fun continuous() {
-        assumeTrue("tylko przy LIVE_CONTINUOUS=1", System.getenv("LIVE_CONTINUOUS") == "1" && !key.isNullOrBlank())
+        requireProvider("LIVE_CONTINUOUS")
         val crit = File("../tools/wake-gate/model_criteria.md").readText(Charsets.UTF_8).replace("\r\n", "\n").toByteArray(Charsets.UTF_8)
         check(java.security.MessageDigest.getInstance("SHA-256").digest(crit).joinToString("") { "%02x".format(it) } == CONT_FROZEN_SHA256) { "kryteria zmienione po zamrożeniu" }
-        val segDir = File("C:/Gry/BioOS-eval/wake-gate/seg"); val http = OkHttpClient.Builder().readTimeout(90, TimeUnit.SECONDS).build()
+        val segDir = TestLab.current.input("wake-gate/seg"); val http = OkHttpClient.Builder().readTimeout(90, TimeUnit.SECONDS).build()
         val mutating = setOf("dodaj_skladnik", "popraw_skladnik", "usun_skladnik")
         // wzorzec C01 (ustalony przed uruchomieniem): segment -> (oczekiwane narzędzie, klucz produktu); null = zero wywołań modyfikujących; "*" = dowolnie
         val c01 = mapOf(1 to ("dodaj_skladnik" to "twar"), 2 to ("dodaj_skladnik" to "oliw"), 3 to ("dodaj_skladnik" to "jaj"), 4 to null, 5 to ("dodaj_skladnik" to "cebul"), 6 to ("dodaj_skladnik" to "mlek"),
             7 to ("popraw_skladnik" to "mlek"), 8 to null, 9 to ("dodaj_skladnik" to "kaka"), 10 to ("dodaj_skladnik" to "jogurt"), 11 to ("*" to ""), 12 to ("dodaj_skladnik" to "m"), 13 to ("usun_skladnik" to "cebul"), 14 to ("pokaz_szkic" to ""))
         val (pText, pAudio, pOut) = directPrices("gemini-3.8-flash")
         var inText = 0L; var inAudio = 0L; var outTok = 0L; var bgMut = 0; var cmdOk = 0; var cmdN = 0; var cmdOkCorr = 0; var invented = 0
-        val strict = System.getenv("LIVE_STRICT") == "1"
+        val strict = TestLab.current.networkOption("LIVE_STRICT") == "1"
         // LIVE_TEXT=1: ścieżka jak w aplikacji — rozpoznawanie mowy osobno (transkrypty z wake-gate/transcripts_gemini.tsv), do modelu idzie TEKST; pusty transkrypt = segment pominięty bez wywołania modelu
-        val textMode = System.getenv("LIVE_TEXT") == "1"
-        val transcripts: Map<String, String> = if (!textMode) emptyMap() else File("C:/Gry/BioOS-eval/wake-gate/transcripts_gemini.tsv").readLines(Charsets.UTF_8).drop(1).filter { it.isNotBlank() }.associate { l -> val c = l.split('	'); c[0].replace('#', '_') to c.getOrElse(6) { "" } }
+        val textMode = TestLab.current.networkOption("LIVE_TEXT") == "1"
+        val transcripts: Map<String, String> = if (!textMode) emptyMap() else TestLab.current.input("wake-gate/transcripts_gemini.tsv").readLines(Charsets.UTF_8).drop(1).filter { it.isNotBlank() }.associate { l -> val c = l.split('	'); c[0].replace('#', '_') to c.getOrElse(6) { "" } }
         // klucz POPRAWIONY (decyzja 3 użytkownika): nazwy produktów w szkicu bywają po angielsku (USDA), więc klucz akceptuje też angielski odpowiednik; surowy wynik wg zamrożonego klucza liczony obok
         val enAlias = mapOf("twar" to "cheese|curd|twar", "oliw" to "olive", "jaj" to "egg", "cebul" to "onion", "mlek" to "milk", "kaka" to "cocoa|kakao", "jogurt" to "yogurt|yoghurt", "m" to "flour|mąk")
         val report = StringBuilder()
@@ -587,7 +596,7 @@ class LiveSpikeTest {
         report.appendLine("K2 po poprawce klucza (nazwy angielskie): $cmdOkCorr z $cmdN = ${wilson(cmdOkCorr, cmdN)} => ${if (cmdN > 0 && cmdOkCorr * 10 >= cmdN * 9) "SPEŁNIONE" else "NIESPEŁNIONE"}")
         report.appendLine("K3 liczby wymyślone: $invented (cel 0) => ${if (invented == 0) "SPEŁNIONE" else "NIESPEŁNIONE"}")
         report.appendLine("K4 koszt: tokeny wejście tekst=$inText audio=$inAudio, wyjście+myślenie=$outTok => ${"%.4f".format(cost)} USD (cel ≤ 0,30) => ${if (cost <= 0.30) "SPEŁNIONE" else "NIESPEŁNIONE"}")
-        File("C:/Gry/BioOS-eval/wake-gate/wynik_tryb_ciagly${if (strict) "_filtr" else ""}${if (textMode) "_tekst" else ""}.txt").writeText(report.toString(), Charsets.UTF_8); println(report)
+        File(outDir, "wynik_tryb_ciagly${if (strict) "_filtr" else ""}${if (textMode) "_tekst" else ""}.txt").writeNew(report.toString(), Charsets.UTF_8); println(report)
     }
 
     private fun tools_json() = tools

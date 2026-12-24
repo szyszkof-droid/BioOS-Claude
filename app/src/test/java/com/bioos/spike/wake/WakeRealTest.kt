@@ -1,5 +1,6 @@
 package com.bioos.spike.wake
 
+import com.bioos.TestLab
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
@@ -10,7 +11,7 @@ import java.io.File
  * Wyniki tylko do raportu (brak asercji o jakości); wydruk z `--info`. Rozdzielczość fałszywych aktywacji: ok. 5 min tła = jedno trafienie to ok. 12/godz.
  */
 class WakeRealTest {
-    private val dir = File("C:/Gry/BioOS-eval/live-spike/nagrania_uzytkownika_3")
+    private val dir by lazy { TestLab.current.input("live-spike/nagrania_uzytkownika_3") }
     private val mfcc = Mfcc()
     private fun wav(f: File): DoubleArray { val b = f.readBytes(); var off = 12; var data = 44
         while (off + 8 <= b.size) { val id = String(b, off, 4); val sz = (b[off + 4].toInt() and 0xFF) or ((b[off + 5].toInt() and 0xFF) shl 8) or ((b[off + 6].toInt() and 0xFF) shl 16) or ((b[off + 7].toInt() and 0xFF) shl 24); if (id == "data") { data = off + 8; break }; off += 8 + sz }

@@ -1,5 +1,7 @@
 package com.bioos.domain.ingredients
 
+import com.bioos.writeNew
+import com.bioos.TestLab
 import com.bioos.domain.products.CommunityProduct
 import com.bioos.domain.products.OffPlParser
 import com.bioos.domain.products.PolishText
@@ -13,11 +15,12 @@ import java.util.zip.GZIPInputStream
 
 /**
  * Generator ARKUSZA ETYKIET do niezależnej oceny przez użytkownika (TSV, bez wyrażeń regularnych): wszystkie „błędne auto” obu zbiorów, 40 losowych „pewnych poprawnych” i 15 „nieznanych”
- * (sprawdzenie etykiet „brak produktu”). Plik trafia POZA repozytorium (C:\Gry\BioOS-eval\zbior-zloty\arkusz_etykiet.tsv); bez katalogu test jest pomijany.
+ * (sprawdzenie etykiet „brak produktu”). Zawsze tworzy nowy plik w katalogu raportów.
  * Wynik arkusza wyznacza skorygowany wskaźnik — do tego czasu NIE raportujemy żadnego skorygowanego wyniku jako ustalonego.
  */
 class LabelSheetTest {
-    companion object { const val SEED = 20261121L; val OUT = File("C:/Gry/BioOS-eval/zbior-zloty/arkusz_etykiet.tsv") }
+    companion object { const val SEED = 20261121L }
+    private val OUT by lazy { File(TestLab.current.reports("labels"), "arkusz_etykiet.tsv") }
 
     private val morph: PolishMorphology by lazy { File("src/main/assets/lexicon_pl.tsv").inputStream().use { l -> File("src/main/assets/words_pl.txt").inputStream().use { w -> PolishMorphology.fromStreams(l, w) } } }
     private val plBase: List<ProductData> by lazy {
@@ -89,7 +92,7 @@ class LabelSheetTest {
         val noProduct = unk.filter { it.r.must == null }
         val rest = unk.filter { it.r.must != null }.shuffled(Random(SEED + 1)).take(15 - noProduct.size.coerceAtMost(15))
         for (x in (noProduct.take(15) + rest).take(15)) line(x.r.set, x.r.nr, x.r.recipe, x.r.phrase, "(nieznane — brak przypisania)", x.r.expectedPlain(), if (x.r.must == null) "nieznane: etykieta „brak produktu”" else "nieznane: etykieta zakłada produkt")
-        OUT.writeText("zbiór\tnr wiersza\tkontekst (przepis)\tfraza\tprzypisany produkt (pełna nazwa, kcal)\tetykieta oczekiwana\tOCENA (OK/BŁĄD)\tuwagi / typ wiersza\n" + lines.joinToString("\n") + "\n", Charsets.UTF_8)
+        OUT.writeNew("zbiór\tnr wiersza\tkontekst (przepis)\tfraza\tprzypisany produkt (pełna nazwa, kcal)\tetykieta oczekiwana\tOCENA (OK/BŁĄD)\tuwagi / typ wiersza\n" + lines.joinToString("\n") + "\n", Charsets.UTF_8)
         println("ARKUSZ: ${lines.size} wierszy → $OUT (seed $SEED; pewnych poprawnych w puli: ${okPool.size}; nieznanych: ${unk.size}, z etykietą „brak produktu”: ${noProduct.size})")
     }
 }

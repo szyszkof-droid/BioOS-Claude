@@ -1,5 +1,7 @@
 package com.bioos.domain.kitchen
 
+import com.bioos.writeNew
+import com.bioos.TestLab
 import com.bioos.domain.products.Nutrients100
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
@@ -11,7 +13,7 @@ import java.io.File
  * (`SpeechEdits` + `SpeechEditRunner` na szkicu) oraz dwa segmenty z nagrania C01 (#7, #13; transkrypty z `wake-gate`). Cel ≥ 90%. Wynik do `build/reports/speech-edits/wynik.txt`.
  */
 class SpeechEditsEvalTest {
-    private val dir = File("C:/Gry/BioOS-eval/edits-eval")
+    private val dir by lazy { TestLab.current.input("edits-eval") }
 
     private fun env(): Kit.Env {
         val e = Kit.Env()
@@ -35,7 +37,7 @@ class SpeechEditsEvalTest {
     @Test fun `pomiar poprawek i usuniec z mowy`() = runBlocking {
         val tf = File(dir, "transcripts.tsv"); assumeTrue("brak transkryptów", tf.exists())
         val t = tf.readLines(Charsets.UTF_8).drop(1).filter { it.isNotBlank() }.associate { l -> l.substringBefore('\t') to l.substringAfter('\t') }
-        val c01 = File("C:/Gry/BioOS-eval/wake-gate/transcripts_gemini.tsv").readLines(Charsets.UTF_8).drop(1).associate { l -> val c = l.split('\t'); c[0] to c.getOrElse(6) { "" } }
+        val c01 = TestLab.current.input("wake-gate/transcripts_gemini.tsv").readLines(Charsets.UTF_8).drop(1).associate { l -> val c = l.split('\t'); c[0] to c.getOrElse(6) { "" } }
         fun names(e: Kit.Env) = e.drafts.draft.ingredients.map { it.name }
         data class Run(val id: String, val text: String, val setup: suspend (Kit.Env) -> Unit, val verdict: suspend (Kit.Env, SpeechEdit?, SpeechEditRunner.Outcome?) -> String?)
         val runs = listOf(
@@ -64,9 +66,9 @@ class SpeechEditsEvalTest {
             sb.append("${r.id}: ${if (pass) "OK" else "BŁĄD"} | rozpoznano: „${r.text}” | ${edit ?: "nie jest poprawką"}" + (problem?.let { " | $it" } ?: "") + "\n")
         }
         sb.append("WYNIK: $ok z ${runs.size} (frazy TTS $okTts z 10; C01: ${ok - okTts} z 2)\n")
-        val report = File("build/reports/speech-edits/wynik.txt")
+        val report = File(TestLab.current.reports("edits"), "wynik.txt")
         report.parentFile.mkdirs()
-        report.writeText(sb.toString(), Charsets.UTF_8)
+        report.writeNew(sb.toString(), Charsets.UTF_8)
         println(sb)
     }
 }
