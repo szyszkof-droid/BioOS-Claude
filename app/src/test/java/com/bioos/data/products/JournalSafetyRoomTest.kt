@@ -1,5 +1,8 @@
 package com.bioos.data.products
 
+import com.bioos.domain.dishes.IngredientRef
+import com.bioos.domain.nutrition.EstimateSource
+import com.bioos.domain.nutrition.ProductLogTitle
 import android.app.Application
 import androidx.room.Room
 import com.bioos.data.db.BioDatabase
@@ -178,5 +181,36 @@ class JournalSafetyRoomTest {
         val picked = resolver.selectCandidate(unresolved, product)
         assertTrue(picked.gramsText.isBlank())
         assertFalse(picked.isReadyToAdd)
+    }
+
+    @Test fun editedVoiceSummaryFollowsEveryChangeIncludingReplacementAtEqualWeight() = room {
+        val a = addCard(milk)
+        val c = addCard(bar)
+        val first = IngredientRef(a.id, a.name, 206.0)
+        val second = IngredientRef(c.id, c.name, 30.0)
+        val id = save(a, "206 g")
+        val initial = checkNotNull(logs.getLog(id)).copy(
+            mealDescription = "Drugie śniadanie (Mleko bez laktozy 206 g, Baton owsiany 30 g)",
+            ingredientsJson = IngredientsJson.encode(listOf(first, second))
+        )
+        logs.updateLog(initial)
+        val changed = editor.changeGrams(id, 1, 45.5) as LogEditResult.Ok
+        assertEquals("Drugie śniadanie (Mleko bez laktozy 206 g, Baton owsiany 45.5 g)", changed.entry.mealDescription)
+        val swapped = editor.save(id, listOf(first.copy(grams = 45.5), second.copy(grams = 206.0))) as LogEditResult.Ok
+        assertEquals("Drugie śniadanie (Mleko bez laktozy 45.5 g, Baton owsiany 206 g)", swapped.entry.mealDescription)
+        assertEquals(swapped.entry, logs.getLog(id))
+    }
+
+    @Test fun onlyExactGeneratedSummariesAreRebuilt() {
+        val oat = IngredientRef(91L, "Płatki (bio), suche", 85.0)
+        val updated = listOf(oat.copy(name = "Płatki gryczane", productId = 92L))
+        val log = NutritionLogEntity(dayKey = "2030-01-17", timestampMs = now,
+            mealDescription = "Płatki (bio), suche 85 g", calories = 260, proteinG = 12, fatG = 5, carbsG = 43,
+            estimateSource = EstimateSource.DATABASE, ingredientsJson = IngredientsJson.encode(listOf(oat)))
+        assertEquals("Płatki gryczane 85 g", ProductLogTitle.current(log, updated))
+        for (custom in listOf("Porcja (85 g)", "Mój przepis 85 g", "Miska (Płatki (bio), suche 90 g)")) {
+            assertEquals(custom, ProductLogTitle.current(log.copy(mealDescription = custom), updated))
+        }
+        assertEquals(log.mealDescription, ProductLogTitle.current(log.copy(estimateSource = "USER"), updated))
     }
 }
