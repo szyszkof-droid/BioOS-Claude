@@ -36,7 +36,7 @@ object DietaVoiceMatcher {
     const val MAX_CANDIDATES = 3
 
     private val leadingVoiceVerb = Regex(
-        """(?i)^\s*(?:dodaj[ęe]?|zjad[łl](?:em|am)|wypi[łl](?:em|am)|dorzu[ćc]|wlej|we[źz]|poprosz[ęe])\s+(?:(?:do\s+)?diety\s+)?"""
+        """(?i)^\s*(?:dodaj[ęe]?|zjad[łl](?:em|am)|wypi[łl](?:em|am)|dorzu[ćc]|wlej|we[źz]|poprosz[ęe])\s+(?:(?:do\s+)?diety\s+)?(?:jeszcze\s+)?"""
     )
 
     private val mixedHalfRegex = Regex(
@@ -66,6 +66,7 @@ object DietaVoiceMatcher {
     /** Tekst przed miejscem podziału kończy się spójnikiem („dwa i | pół jajka”) — to nie jest pełna pozycja. */
     private val danglingConnector = Regex("""(?i)(?:^|\s)(?:i|oraz)$""")
     /** Separator pozycji: średnik, nowa linia, „·”, „+” i przecinek — ale NIE przecinek dziesiętny między cyframi („2,5 kg”, „mleko 3,2%”). */
+    private const val amountConflict = "Sprawdź polecenie i podaj jedną dodatnią ilość dla składnika."
     private const val percentConflict = "Podaj jeden wariant procentowy. Część dziesiętną oddziel przecinkiem."
     private val itemSeparator = IngredientDictation.listSeparator
     /** „…, nie, jednak 150 g” / „a nie, jednak” — jedna zbitka korekty (przecinek w środku nie może jej rozerwać). */
@@ -217,6 +218,9 @@ object DietaVoiceMatcher {
         return EditableMenuIngredient(id, rawText, grams, correction = correction)
     }
 
+    fun parseSpeechResult(spoken: String): List<EditableMenuIngredient> =
+        parseVoiceItems(IngredientDictation.speechInput(spoken))
+
     fun parseVoiceItems(spoken: String): List<EditableMenuIngredient> {
         // poprawka bez przecinków („200 g ryżu nie jednak 150 g”, „… jednak 150 g”) → „…, a nie jednak 150 g”: ta sama reguła co w Kuchni
         val cleaned = normalizeMixedHalf(IngredientDictation.canonicalCorrections(spoken.trim().replaceFirst(leadingVoiceVerb, "").trim()))
@@ -227,11 +231,13 @@ object DietaVoiceMatcher {
             .split(itemSeparator)
             .map { it.trim() }
             .filter { it.isNotEmpty() }
-            .flatMap { splitConjunctions(it) }
+            .map { IngredientDictation.withoutCookingInstructions(it) }
+            .flatMap { if (IngredientDictation.invalidExpression(it)) listOf(it) else splitConjunctions(it) }
             .map { it.replaceFirst(leadingVoiceVerb, "").trim() }
             .filter { it.isNotEmpty() }
             .flatMap {
-                if (IngredientDictation.isAmountCorrection(it) || IngredientDictation.hasPercentChoice(it)) listOf(it)
+                if (IngredientDictation.isAmountCorrection(it) || IngredientDictation.hasPercentChoice(it) ||
+                    IngredientDictation.invalidExpression(it)) listOf(it)
                 else splitTrailingAmountChain(it) ?: splitInlineQuantities(it)
             }
             .map { it.replaceFirst(leadingVoiceVerb, "").trim() }
@@ -242,6 +248,11 @@ object DietaVoiceMatcher {
         var nextId = 1
 
         for (seg in rawSegments) {
+            if (IngredientDictation.invalidExpression(seg) || IngredientDictation.conflictingAmounts(seg)) {
+                out += EditableMenuIngredient(nextId++, seg, conflict = amountConflict)
+                last = null
+                continue
+            }
             if (IngredientDictation.hasPercentChoice(seg)) {
                 out += EditableMenuIngredient(nextId++, seg, conflict = percentConflict)
                 last = null
@@ -273,6 +284,7 @@ object DietaVoiceMatcher {
             }
         }
 
+        if (out.isEmpty() && rawSegments.isEmpty()) return emptyList()
         if (out.isEmpty()) {
             return AiMenuIngredients.splitIngredients(cleaned)
         }
@@ -292,6 +304,8 @@ object DietaVoiceMatcher {
         val localProducts = runCatching { catalog.all() }.getOrDefault(emptyList())
         return items.map { row ->
             if (row.product != null || row.rawText.isBlank()) return@map row
+            if (IngredientDictation.invalidExpression(row.rawText) || IngredientDictation.conflictingAmounts(row.rawText))
+                return@map row.copy(gramsText = "", conflict = amountConflict)
             if (IngredientDictation.hasPercentChoice(row.rawText)) return@map row.copy(conflict = percentConflict)
             val unit = QuantityParser.parse(row.rawText).pieceUnit
             val query = queryFor(row.rawText, unit)
@@ -385,6 +399,7 @@ object DietaVoiceMatcher {
         query: String = AiMenuIngredients.searchQueryFor(rawText),
         allowHint: Boolean = true
     ): String {
+        if (IngredientDictation.invalidExpression(rawText) || IngredientDictation.conflictingAmounts(rawText)) return ""
         val parsed = QuantityParser.parse(rawText)
         parsed.grams?.let { g ->
             if (g > 0.0) return AiMenuIngredients.formatGrams(g)
@@ -411,6 +426,8 @@ object DietaVoiceMatcher {
                 }
             }
         }
+        if (com.bioos.domain.kitchen.Seasonings.isSeasoning(query) ||
+            com.bioos.domain.kitchen.Seasonings.isSeasoning(product.name)) return ""
         return if (allowHint) currentGramsText.ifBlank { AiMenuIngredients.extractGramsHint(rawText) } else ""
     }
 

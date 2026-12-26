@@ -21,6 +21,10 @@ object RuleFallback {
         for (raw in IngredientDictation.normalizeFractions(text).split(IngredientDictation.listSeparator).flatMap { it.split(SPLIT) }) {
             val seg = raw.trim().trimEnd('.', '!')
             if (seg.isEmpty()) continue
+            if (IngredientDictation.invalidExpression(seg) || IngredientDictation.conflictingAmounts(seg)) {
+                ignored += seg
+                continue
+            }
             val m = ITEM.find(seg)
             if (m == null) { ignored += seg; continue }
             val num = m.groupValues[1].replace(',', '.').toDoubleOrNull()

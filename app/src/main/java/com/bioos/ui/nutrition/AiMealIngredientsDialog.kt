@@ -104,7 +104,7 @@ fun AiMealIngredientsDialog(
     }
     var items by remember(initialIngredientsText, autoMatchLocal) {
         mutableStateOf(
-            (if (autoMatchLocal) DietaVoiceMatcher.parseVoiceItems(initialIngredientsText)
+            (if (autoMatchLocal) DietaVoiceMatcher.parseSpeechResult(initialIngredientsText)
             else AiMenuIngredients.splitIngredients(initialIngredientsText)).ifEmpty {
                 listOf(EditableMenuIngredient(1, initialIngredientsText.trim(), "100"))
             }

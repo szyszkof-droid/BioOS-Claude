@@ -417,7 +417,12 @@ class KitchenBrain(
                 }
             }
         }
-        val request = LocalKitchenRequest.parse(transcript)
+        val percentQuestion = history.lastOrNull()?.takeIf { it.role == ChatRole.ASSISTANT }?.detailsJson
+            ?.let { runCatching { JSONObject(it).optString("percentQuestion") }.getOrNull() }
+        val completed = percentQuestion?.takeIf { it.isNotBlank() }?.let {
+            IngredientDictation.completePercentage(it, transcript)
+        }
+        val request = LocalKitchenRequest.parse(completed ?: transcript)
         val items = IngredientDictation.parse(request.ingredients, allowBareNames = true)
         return applyDictation(id, history, items, request)
     }
@@ -512,9 +517,14 @@ class KitchenBrain(
         val summary = if (list.entries.size >= 2) {
             "Usłyszano ${list.entries.size} składników. " + list.entries.joinToString { it.name }
         } else ""
-        val message = listOfNotNull(compose(summary, actions, skipped), request.hint)
+        val question = list.unrecognized.singleOrNull()?.takeIf {
+            list.entries.isEmpty() && actions.isEmpty() && request.command == null && IngredientDictation.hasPercentChoice(it)
+        }
+        val hint = question?.let { "Podaj jeden wariant procentowy dla „$it”." }
+        val message = listOfNotNull(hint ?: compose(summary, actions, skipped), request.hint)
             .filter { it.isNotBlank() }.joinToString("\n").ifBlank { "Podaj składnik i ilość." }
         val json = JSONObject(details(actions, skipped, false)).put("dictatedLine", target)
+        question?.let { json.put("percentQuestion", it) }
         repo.append(id, ChatRole.ASSISTANT, message, json.toString())
         TurnResult(message, actions, skipped, session.executor.pending(), null, null, false)
     }

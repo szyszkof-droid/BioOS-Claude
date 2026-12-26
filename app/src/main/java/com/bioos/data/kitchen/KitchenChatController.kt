@@ -359,7 +359,7 @@ class KitchenChatController(
         override suspend fun undo(refs: List<AddedRef>) = undoSpeechAdds(refs)
     }
 
-    fun dictate(text: String) = send(text, askAi = false)
+    fun dictate(text: String) = send(com.bioos.domain.kitchen.IngredientDictation.speechInput(text), askAi = false)
 
     suspend fun sendForVoice(
         text: String, spokenAtMs: Long? = null, askAi: Boolean = com.bioos.BuildConfig.BUILD_TYPE != "gpt"
@@ -372,7 +372,7 @@ class KitchenChatController(
         tryAnswerOpenQuestion(text, spokenAtMs)?.let { return com.bioos.domain.voice.BrainReply(it) }
         val before = repo.snapshot(conversationId)
         // poprawki, zamiany i usunięcia z mowy rozwiązuje KOD (nazwa → pozycja szkicu), nie model: „zamień X na Y”, „usuń X”, „nie, to było X”
-        val modelText = text
+        val modelText = com.bioos.domain.kitchen.IngredientDictation.speechInput(text)
         com.bioos.domain.kitchen.SpeechEdits.parse(text)?.let { edit ->
             val draftNow = session.drafts.load()
             val lines = DraftEvaluator.evaluate(draftNow, session.catalog.all().associateBy { it.id }, exclusions()).lines

@@ -381,7 +381,7 @@ class ProductPickerController(
      * Zwraca jednoznacznie dopasowane produkty (do szybkiego dodania do wybranych) oraz pozostałe frazy do ręcznego wyboru.
      */
     suspend fun matchDictatedProducts(spoken: String): DictatedPickerResult {
-        val items = com.bioos.domain.nutrition.DietaVoiceMatcher.parseVoiceItems(spoken)
+        val items = com.bioos.domain.nutrition.DietaVoiceMatcher.parseSpeechResult(spoken)
         if (items.isEmpty()) return DictatedPickerResult(emptyList(), emptyList())
         val resolved = com.bioos.domain.nutrition.DietaVoiceMatcher.matchAll(items, catalog, exclusions())
         val matched = mutableListOf<ProductData>()
