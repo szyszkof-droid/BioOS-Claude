@@ -144,6 +144,8 @@ data class ChatUiState(
     val confirm: ConfirmRequest? = null,
     val mealType: MealType = MealType.defaultFor(),
     val eatenGramsText: String = "",
+    // Puste pole po wyborze całości jest decyzją użytkownika. Domyślna porcja dotyczy pierwszego otwarcia.
+    val wholeMealSelected: Boolean = false,
     val dishNameText: String = "",
     val saved: SavedMealState? = null,
     val showRaw: Boolean = false,
@@ -533,7 +535,7 @@ class KitchenChatController(
             _state.update { s ->
                 val portions = s.draft.portions?.takeIf { it > 1 }
                 val totalG = s.evaluation?.calculation?.let { com.bioos.domain.dishes.PortionCalc.storedFrom(it, it.draft.name).weightG }
-                val defaultGrams = if (s.eatenGramsText.isBlank() && portions != null && totalG != null && totalG > 0) {
+                val defaultGrams = if (!s.wholeMealSelected && s.eatenGramsText.isBlank() && portions != null && totalG != null && totalG > 0) {
                     Math.round(totalG.toDouble() / portions).coerceAtLeast(1L).toString()
                 } else s.eatenGramsText
                 s.copy(showReview = true, eatenGramsText = defaultGrams)
@@ -1028,7 +1030,7 @@ class KitchenChatController(
     // ---------- szkic i zapis ----------
 
     fun setMealType(t: MealType) = _state.update { it.copy(mealType = t) }
-    fun setEatenGrams(t: String) = _state.update { it.copy(eatenGramsText = t) }
+    fun setEatenGrams(t: String) = _state.update { it.copy(eatenGramsText = t, wholeMealSelected = t.isBlank()) }
     fun setDishName(t: String) = _state.update { it.copy(dishNameText = t) }
 
     suspend fun removeIngredient(index: Int) {
@@ -1242,7 +1244,7 @@ class KitchenChatController(
     suspend fun newDraft() {
         val before = session.drafts.load()
         session.executor.newDraft()
-        _state.update { it.copy(questions = emptyList(), lastActions = emptyList(), lastIgnored = emptyList(), eatenGramsText = "", dishNameText = "", scanPrompt = null) }
+        _state.update { it.copy(questions = emptyList(), lastActions = emptyList(), lastIgnored = emptyList(), eatenGramsText = "", wholeMealSelected = false, dishNameText = "", scanPrompt = null) }
         if (before != KitchenDraft()) {
             undoJob?.cancel()
             draftBackup = before
