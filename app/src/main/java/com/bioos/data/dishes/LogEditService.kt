@@ -25,7 +25,10 @@ data class EditLine(val ref: IngredientRef, val productKnown: Boolean, val displ
 /** Podgląd sum wpisu po zmianach (bez zapisu): liczy ten sam silnik co zapis. */
 sealed class LogEditPreview {
     data class Ok(val kcal: Int, val proteinG: Int, val fatG: Int, val carbsG: Int, val kcalBefore: Int,
-                  val energyOptions: PortionEnergyOptions? = null) : LogEditPreview()
+                  val energyOptions: PortionEnergyOptions? = null,
+                  internal val originalRow: NutritionLogEntity? = null,
+                  internal val ingredients: List<IngredientRef> = emptyList(),
+                  internal val cards: Map<Long, ProductData?> = emptyMap()) : LogEditPreview()
     data class Rejected(val message: String) : LogEditPreview()
 }
 
@@ -71,7 +74,11 @@ class LogEditService(private val dishes: DishStore, private val dishService: Dis
     }
 
     /** Zapisuje nowy skład wpisu. [refs] = pełna lista (gramatura i produkty już poprawione). */
-    suspend fun save(logId: Long, refs: List<IngredientRef>): LogEditResult {
+    suspend fun save(logId: Long, refs: List<IngredientRef>): LogEditResult = dishes.transaction {
+        saveCurrent(logId, refs)
+    }
+
+    private suspend fun saveCurrent(logId: Long, refs: List<IngredientRef>): LogEditResult {
         val log = dishes.getLog(logId) ?: return LogEditResult.Rejected("Nie ma już tego wpisu (został usunięty).")
         val (updated, err) = build(log, refs)
         if (updated == null) return LogEditResult.Rejected(err ?: "Nie udało się przeliczyć wpisu.")
@@ -85,7 +92,14 @@ class LogEditService(private val dishes: DishStore, private val dishService: Dis
      * Błąd któregokolwiek elementu = nic nie jest zapisane.
      */
     suspend fun saveEdit(logId: Long, refs: List<IngredientRef>?, meta: com.bioos.domain.nutrition.LogMetaEdit?, nowMs: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
-                         energySource: PortionEnergySource? = null, expectedPreview: LogEditPreview.Ok? = null): LogEditResult {
+                         energySource: PortionEnergySource? = null, expectedPreview: LogEditPreview.Ok? = null): LogEditResult = dishes.transaction {
+        saveCurrentEdit(logId, refs, meta, nowMs, zone, energySource, expectedPreview)
+    }
+
+    private suspend fun saveCurrentEdit(
+        logId: Long, refs: List<IngredientRef>?, meta: com.bioos.domain.nutrition.LogMetaEdit?, nowMs: Long,
+        zone: java.time.ZoneId, energySource: PortionEnergySource?, expectedPreview: LogEditPreview.Ok?
+    ): LogEditResult {
         val log = dishes.getLog(logId) ?: return LogEditResult.Rejected("Nie ma już tego wpisu (został usunięty).")
         var updated = log
         if ((refs != null || energySource != null) && !com.bioos.domain.nutrition.LogMeta.isToday(log.dayKey, nowMs, zone))
@@ -98,7 +112,7 @@ class LogEditService(private val dishes: DishStore, private val dishService: Dis
             updated = built
         }
         if (energySource != null || expectedPreview != null) {
-            val current = previewOf(updated, log.calories)
+            val current = previewOf(updated, log)
             if (expectedPreview != null && current != expectedPreview)
                 return LogEditResult.Rejected("Dane zmieniły się. Otwórz wpis ponownie, aby sprawdzić aktualne wartości.")
             if (energySource != null) {
@@ -120,27 +134,32 @@ class LogEditService(private val dishes: DishStore, private val dishService: Dis
     }
 
     /** „Razem po zmianach”: sumy wpisu dla [refs] bez zapisu (ten sam silnik co [save], żadnych własnych obliczeń). */
-    suspend fun preview(logId: Long, refs: List<IngredientRef>?): LogEditPreview {
-        val log = dishes.getLog(logId) ?: return LogEditPreview.Rejected("Nie ma już tego wpisu (został usunięty).")
-        if (refs == null) return previewOf(log, log.calories)
-        val (updated, err) = build(log, refs)
-        return if (updated == null) LogEditPreview.Rejected(err ?: "Nie udało się przeliczyć wpisu.")
-        else previewOf(updated, log.calories)
+    suspend fun preview(logId: Long, refs: List<IngredientRef>?): LogEditPreview = dishes.transaction {
+        previewCurrent(logId, refs)
     }
 
-    private suspend fun previewOf(row: NutritionLogEntity, before: Int): LogEditPreview.Ok {
+    private suspend fun previewCurrent(logId: Long, refs: List<IngredientRef>?): LogEditPreview {
+        val log = dishes.getLog(logId) ?: return LogEditPreview.Rejected("Nie ma już tego wpisu (został usunięty).")
+        if (refs == null) return previewOf(log, log)
+        val (updated, err) = build(log, refs)
+        return if (updated == null) LogEditPreview.Rejected(err ?: "Nie udało się przeliczyć wpisu.")
+        else previewOf(updated, log)
+    }
+
+    private suspend fun previewOf(row: NutritionLogEntity, before: NutritionLogEntity): LogEditPreview.Ok {
+        val refs = IngredientsJson.decode(row.ingredientsJson).orEmpty()
+        val cards = dishService.cards(refs)
         val original = DiaryEnergy.original(row)
         val mismatch = DiaryEnergy.mismatch(row)
         val options = when {
             original != null -> PortionEnergyOptions(original, row.calories, PortionEnergySource.MACROS)
             mismatch != null && DiaryEnergy.productId(row) != null -> {
-                val refs = IngredientsJson.decode(row.ingredientsJson).orEmpty()
-                if (DiaryEnergy.isLabel(dishService.resolve(refs).singleOrNull()?.productSource))
+                if (DiaryEnergy.isLabel(refs.singleOrNull()?.productId?.let { cards[it]?.source }))
                     PortionEnergyOptions(row.calories, mismatch.roundToInt(), PortionEnergySource.LABEL) else null
             }
             else -> null
         }
-        return LogEditPreview.Ok(row.calories, row.proteinG, row.fatG, row.carbsG, before, options)
+        return LogEditPreview.Ok(row.calories, row.proteinG, row.fatG, row.carbsG, before.calories, options, before, refs, cards)
     }
 
     /** Zmiana gramatury jednego składnika. */

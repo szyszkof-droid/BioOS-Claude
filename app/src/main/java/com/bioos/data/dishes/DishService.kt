@@ -89,6 +89,9 @@ class DishService(
     private val clock: () -> Long = System::currentTimeMillis
 ) {
     /** Zamiana odwołań na składniki z wartościami z bazy produktów; produkt usunięty lub nieznany = składnik „nieznany”. */
+    internal suspend fun cards(refs: List<IngredientRef>): Map<Long, ProductData?> =
+        refs.mapNotNull { it.productId }.distinct().associateWith { products.get(it) }
+
     suspend fun resolve(refs: List<IngredientRef>): List<Ingredient> = refs.map { r ->
         val p = r.productId?.let { products.get(it) }?.takeUnless { it.portionBased }
         Ingredient(r.productId, p?.name ?: r.name, r.grams, p?.nutrients, p?.confirmed ?: true, p?.micro.orEmpty(), p?.source)
@@ -181,7 +184,7 @@ class DishService(
         }
     }
 
-    private fun fmtCount(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(java.util.Locale.US, v).replace('.', ',')
+    private fun fmtCount(v: Double) = v.toBigDecimal().stripTrailingZeros().toPlainString().replace('.', ',')
 
     /** Posiłek ze szkicu bez zapisywania dania („dodaj jako moje śniadanie”); [eatenGrams] null = zjedzone całe. */
     suspend fun logDraft(
