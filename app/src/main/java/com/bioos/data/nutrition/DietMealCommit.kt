@@ -1,5 +1,6 @@
 package com.bioos.data.nutrition
 
+import com.bioos.domain.nutrition.ProductLogTitle
 import androidx.room.withTransaction
 import com.bioos.data.db.BioDatabase
 import com.bioos.data.db.NutritionLogEntity
@@ -61,7 +62,7 @@ internal suspend fun BioDatabase.commitDietMeal(
         refs += IngredientRef(saved.id, saved.displayName, checkNotNull(row.parsedGrams))
         row.copy(product = saved)
     }
-    val description = refs.joinToString(", ") { "${it.name} ${AiMenuIngredients.formatGrams(it.grams)} g" }
+    val description = ProductLogTitle.ingredientSummary(refs)
     if (stored.isNotEmpty()) {
         val label = if (estimate == null && title.isNotBlank()) "$title ($description)" else description
         val meal = AiMenuIngredients.exactMeal(stored, label)
