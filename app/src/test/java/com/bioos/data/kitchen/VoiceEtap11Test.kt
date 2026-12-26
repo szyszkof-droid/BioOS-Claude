@@ -220,7 +220,7 @@ class VoiceEtap11Test {
     @Test fun discardedReviewCannotWriteEvenIfCallbackArrivesBeforeRecomposition() = chat(Chat(words = VoiceTerms())) {
         listen(SttResult.Ok("2 jajka"))
         assertEquals("2 jajka", ui.state.value.voiceReview?.text)
-        val lateSend = ui::sendVoiceReview
+        val lateSend = ui.reviewActions().send
         listener.discard()
         lateSend()
         settle()
@@ -243,7 +243,7 @@ class VoiceEtap11Test {
         listen(SttResult.Ok("75 g majonezu"))
         assertEquals("2 jajka", ui.state.value.voiceReview?.text)
         // Dokładnie to powiązanie stosuje VoiceReviewCard. Symulacja starego callbacku.
-        val lateSend = ui::sendVoiceReview
+        val lateSend = ui.reviewActions().send
         ui.dismissVoiceReview()
         assertEquals("75 g majonezu", ui.state.value.voiceReview?.text)
         lateSend()

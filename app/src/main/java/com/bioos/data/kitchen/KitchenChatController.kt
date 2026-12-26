@@ -38,7 +38,18 @@ fun interface BarcodeLookup {
 /** Czas na cofnięcie „Nowy szkic” (ms). */
 const val DRAFT_UNDO_MS = 10_000L
 
-data class VoiceReviewState(val text: String, val review: com.bioos.domain.voice.TranscriptReview)
+data class VoiceReviewState(
+    val text: String,
+    val review: com.bioos.domain.voice.TranscriptReview,
+    val cardId: Any = Any()
+)
+
+class VoiceReviewActions(
+    val send: () -> Unit,
+    val dismiss: () -> Unit,
+    val edit: suspend (String) -> Unit,
+    val suggest: suspend (com.bioos.domain.voice.PhoneticSuggestion) -> Unit
+)
 
 /** Pytanie asystenta wymagające odpowiedzi użytkownika (przyciski/pole liczbowe zamiast pisania). */
 sealed class Question {
@@ -319,8 +330,20 @@ class KitchenChatController(
      * Wypowiedź z mikrofonu: ta sama tura co wpisana wiadomość (KitchenBrain: narzędzia, szkic, potwierdzenie zapisu bez zmian), ale z wynikiem
      * dla silnika głosowego — krótki tekst do przeczytania. Zapis do dziennika nadal wymaga „Potwierdź zapis” na ekranie.
      */
+    // Nie zapisujemy zgody. Powtórzenie należy do konkretnej tury i jej nadal aktywnej sesji.
+    private var speechRetry: (Long) -> Boolean = { false }
+
     fun voicePort() = object : com.bioos.domain.voice.VoiceBrainPort {
         override val conversationId = this@KitchenChatController.conversationId
+        override fun sessionStarted(sessionId: Any) {
+            speechRetry = { false }
+            reviews.removeAll { it.turn != null && it.turn.sessionId !== sessionId }
+            showNextReview()
+        }
+        override fun sessionDiscarded(sessionId: Any) {
+            reviews.removeAll { it.turn?.sessionId === sessionId }
+            showNextReview()
+        }
         override suspend fun handle(transcript: String) = handleSession(transcript, null) { false }
         override suspend fun handleSpoken(transcript: String, spokenAtMs: Long?) =
             handleSession(transcript, spokenAtMs) { false }
@@ -380,7 +403,11 @@ class KitchenChatController(
             return com.bioos.domain.voice.BrainReply(VoiceSummary.of(turn), turn.error,
                 added = rememberAdds(before, turn), ignored = turn.ignored)
         }
-        val r = runTurn("AI przygotowuje odpowiedź…") { brain.send(conversationId, modelText, fromSpeech = true, chatAllowed = chatAllowed) }
+        val r = runTurn("AI przygotowuje odpowiedź…") {
+            brain.send(conversationId, modelText, fromSpeech = true, onSpeechStored = { messageId ->
+                speechRetry = { requested -> requested == messageId && chatAllowed() }
+            }, chatAllowed = chatAllowed)
+        }
             ?: return com.bioos.domain.voice.BrainReply("", _state.value.error?.message ?: "Nie udało się przetworzyć wypowiedzi (szczegóły w czacie).")
         if (r.error != null) return com.bioos.domain.voice.BrainReply("", r.error)
         val added = rememberAdds(before, r)
@@ -543,6 +570,19 @@ class KitchenChatController(
     /** Ręczna poprawka tekstu w polu (zanim trafi do asystenta). */
     suspend fun editVoiceReview(text: String) = updateReview(text)
 
+    /** Akcje są związane z kartą widoczną podczas renderowania, także przy identycznym tekście. */
+    fun reviewActions(state: VoiceReviewState? = _state.value.voiceReview): VoiceReviewActions {
+        val id = state?.cardId
+        return VoiceReviewActions(
+            send = { if (isCurrent(id)) sendVoiceReview() },
+            dismiss = { if (isCurrent(id)) dismissVoiceReview() },
+            edit = { if (isCurrent(id)) editVoiceReview(it) },
+            suggest = { if (isCurrent(id)) applyVoiceSuggestion(it) }
+        )
+    }
+
+    private fun isCurrent(id: Any?) = id != null && reviews.firstOrNull()?.state?.cardId === id
+
     private class ReviewCard(var state: VoiceReviewState, val turn: VoiceTurn?)
     private val reviews = ArrayDeque<ReviewCard>()
 
@@ -556,7 +596,7 @@ class KitchenChatController(
         val terms = voiceTerms?.let { runCatching { it() }.getOrNull() }
         val review = terms?.let { com.bioos.domain.voice.TranscriptChecker.analyze(text, it) } ?: com.bioos.domain.voice.TranscriptReview(text, emptyList())
         if (card !== reviews.firstOrNull()) return
-        card.state = VoiceReviewState(text, review)
+        card.state = card.state.copy(text = text, review = review)
         showNextReview()
     }
 
@@ -587,7 +627,7 @@ class KitchenChatController(
 
     fun retry() {
         if (_state.value.busy) return
-        turnJob = scope.launch { runTurn("AI przygotowuje odpowiedź…") { brain.retryLast(conversationId) } }
+        turnJob = scope.launch { runTurn("AI przygotowuje odpowiedź…") { brain.retryLast(conversationId, speechRetry) } }
     }
 
     fun cancel() { turnJob?.cancel() }

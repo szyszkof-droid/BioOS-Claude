@@ -171,7 +171,7 @@ class KitchenSession(
 
     fun start() {
         if (!_state.value.finished || owner != brain.conversationId) return
-        generation = Any()
+        generation = Any().also { brain.sessionStarted(it) }
         seq = 0; queue.clear(); pendingFiles.clear()
         consent = null
         speechConsent = null
@@ -210,6 +210,7 @@ class KitchenSession(
         closeGateWindow()
         _state.update { it.copy(speaking = false, remainingMs = null, stoppedBy = reason) }
         setPhase(SessionPhase.OFF)
+        if (!_state.value.busy) setChatEnabled(false)
     }
 
     /**
@@ -218,6 +219,7 @@ class KitchenSession(
      */
     fun discard() {
         setChatEnabled(false)
+        generation?.let { brain.sessionDiscarded(it) }
         generation = null
         val abandoned = queue + listOfNotNull(current)
         val dropped = pendingFiles.size + abandoned.count { it.id == null } + (if (_state.value.speaking) 1 else 0)
@@ -369,6 +371,7 @@ class KitchenSession(
             try {
                 drainLoop(started)
             } finally {
+                if (generation === started && phase() == SessionPhase.OFF) setChatEnabled(false)
                 if (generation === started) _state.update {
                     if (queue.isEmpty() && it.notice?.startsWith("Przywrócono") == true) it.copy(notice = null) else it
                 }
@@ -384,7 +387,7 @@ class KitchenSession(
             current = item
             val active = { generation === started && owner == brain.conversationId }
             val granted = item.chatConsent
-            val turn = VoiceTurn(owner, active, { active() && granted != null && granted === consent }) { text, added ->
+            val turn = VoiceTurn(owner, active, { active() && granted != null && granted === consent }, started) { text, added ->
                 if (active() && added.isNotEmpty()) {
                     val reviewed = SpeechItem(++seq, text, added)
                     _state.update { it.copy(items = it.items + reviewed) }

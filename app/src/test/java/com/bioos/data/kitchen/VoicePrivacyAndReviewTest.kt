@@ -90,7 +90,7 @@ class VoicePrivacyAndReviewTest {
                 scope, voiceTerms = { VoiceTerms() })
             ui.join()
             repeat(2) { ui.sendForVoice("75 g majonezu", askAi = false) }
-            val late = ui::sendVoiceReview
+            val late = ui.reviewActions().send
             ui.dismissVoiceReview()
             late()
             ui.join()

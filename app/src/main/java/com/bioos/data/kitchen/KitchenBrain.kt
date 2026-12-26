@@ -106,6 +106,7 @@ data class TurnResult(
  * ([KitchenToolExecutor]) → raport „co dodano / co zignorowano” generuje kod. Liczby odżywcze w tekście modelu są usuwane ([NumberGuard]);
  * model nigdy nie zapisuje do dziennika (zapis tylko przez potwierdzenie z UI). Cały stan jest w bazie, więc rozmowę da się wznowić po restarcie.
  */
+internal const val SPOKEN_INPUT = """{"input":"speech"}"""
 private const val INGREDIENT_INPUT = """{"input":"ingredients"}"""
 
 class KitchenBrain(
@@ -143,21 +144,30 @@ class KitchenBrain(
     fun session(conversationId: Long): KitchenSession = sessions.getOrPut(conversationId) { sessionFactory(conversationId) }
 
     /** Dopisuje wiadomość użytkownika i odpowiada. Wiadomość zostaje zapisana nawet wtedy, gdy tura się nie powiedzie lub zostanie anulowana. */
-    suspend fun send(conversationId: Long, userText: String, fromSpeech: Boolean = false, chatAllowed: () -> Boolean = { true }): TurnResult {
+    suspend fun send(
+        conversationId: Long, userText: String, fromSpeech: Boolean = false,
+        onSpeechStored: (Long) -> Unit = {}, chatAllowed: () -> Boolean = { true }
+    ): TurnResult {
         val text = userText.trim()
         if (text.isEmpty()) return TurnResult.failure("Napisz coś — wiadomość jest pusta.")
-        val newId = repo.append(conversationId, ChatRole.USER, text) ?: return TurnResult.failure("Ta rozmowa już nie istnieje.")
+        val newId = repo.append(conversationId, ChatRole.USER, text, if (fromSpeech) SPOKEN_INPUT else null)
+            ?: return TurnResult.failure("Ta rozmowa już nie istnieje.")
+        if (fromSpeech) onSpeechStored(newId)
         val history = repo.messages(conversationId).filter { it.id != newId }
         return turn(conversationId, history, text, fromSpeech, chatAllowed)
     }
 
     /** Ponawia ostatnią wiadomość użytkownika, na którą nie ma odpowiedzi (po błędzie sieci albo anulowaniu). */
-    suspend fun retryLast(conversationId: Long): TurnResult {
+    suspend fun retryLast(conversationId: Long, speechAllowed: (Long) -> Boolean = { false }): TurnResult {
         val all = repo.messages(conversationId)
         val last = all.lastOrNull()
         if (last == null || last.role != ChatRole.USER) return TurnResult.failure("Nie ma wiadomości do ponowienia.")
         if (last.detailsJson == INGREDIENT_INPUT) {
             return dictateTurn(conversationId, all.dropLast(1), last.text)
+        }
+        if (last.detailsJson == SPOKEN_INPUT) {
+            if (!speechAllowed(last.id)) return TurnResult.failure("Zgoda dla tej wypowiedzi wygasła. Podyktuj ją ponownie.")
+            return turn(conversationId, all.dropLast(1), last.text, fromSpeech = true) { speechAllowed(last.id) }
         }
         return turn(conversationId, all.dropLast(1), last.text)
     }

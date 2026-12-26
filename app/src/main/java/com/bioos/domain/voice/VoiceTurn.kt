@@ -10,6 +10,7 @@ internal class VoiceTurn(
     val owner: Long?,
     val active: () -> Boolean,
     val chatAllowed: () -> Boolean,
+    val sessionId: Any? = null,
     val reviewed: (String, List<AddedRef>) -> Unit
 ) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<VoiceTurn>
