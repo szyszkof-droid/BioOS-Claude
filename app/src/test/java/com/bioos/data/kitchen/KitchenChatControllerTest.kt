@@ -1,7 +1,9 @@
 package com.bioos.data.kitchen
 
 import com.bioos.data.products.LookupResult
+import com.bioos.domain.dishes.IngredientRef
 import com.bioos.domain.dishes.MealType
+import com.bioos.domain.kitchen.KitchenDraft
 import com.bioos.domain.kitchen.AiConfigException
 import com.bioos.domain.kitchen.ChatRole
 import com.bioos.domain.kitchen.DefaultKitchenToolExecutor
@@ -269,6 +271,48 @@ class KitchenChatControllerTest {
     }
 
     // ---------- zapis tylko z potwierdzenia, stan po zapisie, cofniecie ----------
+
+    private fun riceRecipe(portions: Int) = KitchenDraft(
+        name = "Danie", ingredients = listOf(IngredientRef(2, "Ryż", 300.0)), portions = portions
+    )
+
+    @Test fun wholeMealSurvivesReviewRoundTripAndSave() = runBlocking {
+        val f = Fixture()
+        val id = f.conversation()
+        f.repo().saveDraft(id, riceRecipe(2))
+        val c = f.controller(id)
+        c.openReview()
+        assertEquals("150", c.state.value.eatenGramsText)
+        c.setEatenGrams("")
+        c.closeReview()
+        c.openReview()
+        assertEquals("", c.state.value.eatenGramsText)
+        assertTrue(f.writer.meals.isEmpty())
+        c.setMealType(MealType.LUNCH)
+        assertTrue(c.saveMealOneTap())
+        assertEquals(300.0, f.writer.meals.single().eaten!!, 0.0)
+    }
+
+    @Test fun enteredGramsAndClearedAmountAreExplicitChoicesWithinOneDraft() = runBlocking {
+        val f = Fixture()
+        val id = f.conversation()
+        f.repo().saveDraft(id, riceRecipe(3))
+        val c = f.controller(id)
+        c.openReview()
+        assertEquals("100", c.state.value.eatenGramsText)
+        for (entry in listOf("72,5", "0", "301", "")) {
+            c.setEatenGrams(entry)
+            c.closeReview()
+            c.openReview()
+            assertEquals(entry, c.state.value.eatenGramsText)
+        }
+        c.closeReview()
+        c.newDraft()
+        f.repo().saveDraft(id, riceRecipe(4))
+        c.openReview()
+        assertEquals("75", c.state.value.eatenGramsText)
+        assertTrue(f.writer.meals.isEmpty())
+    }
 
     private suspend fun Fixture.draftWith(c: KitchenChatController) {
         llm.reply(json("OK", listOf(act("dodaj_skladnik", """{"produkt":"jajka","gramy":100}"""), act("dodaj_skladnik", """{"produkt":"ryż","gramy":100}"""))))
