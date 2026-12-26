@@ -54,6 +54,16 @@ class DictationBoundariesTest {
         assertEquals("2", DietaVoiceMatcher.resolveGramsText("2 g soli", "", salt))
     }
 
+    @Test fun translatedSeasoningNeedsAnAmountEvenWithAnIncompleteTranscript() {
+        for ((i, pair) in listOf("Salt, table" to "Sól kuchenna", "Spices, cinnamon, ground" to "Cynamon mielony").withIndex()) {
+            val card = Kit.product(81L + i, pair.first, n = Kit.rice)
+                .copy(source = com.bioos.domain.products.ProductSource.USDA, polishLabel = pair.second)
+            val fragment = listOf("na soli", "z cynamonem")[i]
+            assertEquals("", DietaVoiceMatcher.resolveGramsText(fragment, "100", card))
+            assertEquals("0.5", DietaVoiceMatcher.resolveGramsText("0,5 g " + pair.second, "", card))
+        }
+    }
+
     private fun unsafe(vararg texts: String) = runBlocking {
         for (text in texts) {
             val rows = DietaVoiceMatcher.matchAll(DietaVoiceMatcher.parseVoiceItems(text), Kit.FakeCatalog())
