@@ -286,6 +286,10 @@ fun AiMealIngredientsDialog(
                                             Icon(Icons.Outlined.Delete, contentDescription = "Usuń składnik", tint = BioTokens.TextSecondary)
                                         }
                                     }
+                                    if (remember(row.rawText, product) { DietaVoiceMatcher.needsLabelCheck(row.rawText, product) }) {
+                                        Text("Nazwa produktu nie potwierdza wszystkich wykluczeń. Sprawdź skład na etykiecie.",
+                                            style = MaterialTheme.typography.bodySmall, color = BioTokens.Warn)
+                                    }
                                     OutlinedTextField(
                                         value = row.gramsText,
                                         onValueChange = { v ->

@@ -291,6 +291,9 @@ object DietaVoiceMatcher {
         return out
     }
 
+    internal fun needsLabelCheck(description: String, product: ProductData): Boolean =
+        Qualifiers.exclusionEvidence(description, product) != Qualifiers.Evidence.CONFIRMED
+
     /**
      * Próbuje dopasować każdą pozycję wyłącznie z lokalnych baz (Room, słownik `strictMatcher`, polska baza OFF, baza referencyjna).
      * Jednoznaczne mocne dopasowanie od razu podpina produkt i przelicza gramaturę; przy remisie zostawia kandydatów do wyboru 1 kliknięciem.
@@ -323,7 +326,7 @@ object DietaVoiceMatcher {
                     }
                     // Zachowaj referencję słownikową, i odrębne ID rekordu użytego do obliczeń.
                     val product = existing?.copy(id = outcome.product.id) ?: outcome.product
-                    if (Qualifiers.exclusionEvidence(query, product) != Qualifiers.Evidence.CONFIRMED)
+                    if (needsLabelCheck(query, product))
                         row.copy(conflict = missing)
                     else if (ExclusionFilter.matchProduct(product, exclusions) != null) row
                     else row.copy(product = product, gramsText = resolveGramsText(row, product, query),

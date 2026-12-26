@@ -9,6 +9,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DictationBoundariesTest {
+    @Test fun manualChoiceCannotCertifyAnUnlistedExclusion() {
+        val card = Kit.product(60, "Kefir bez laktozy", n = Kit.rice)
+        assertTrue(DietaVoiceMatcher.needsLabelCheck("150 g kefiru bez laktozy i cukru", card))
+        assertTrue(DietaVoiceMatcher.needsLabelCheck("kefir bez cukru", card.copy(name = "Kefir z cukrem")))
+        assertFalse(DietaVoiceMatcher.needsLabelCheck("kefir bez laktozy", card))
+        assertFalse(DietaVoiceMatcher.needsLabelCheck("150 g kefiru", card))
+    }
+
     private fun mass(text: String, expected: Double) = runBlocking {
         val items = DietaVoiceMatcher.parseVoiceItems(text)
         val catalog = Kit.FakeCatalog(mutableListOf(
