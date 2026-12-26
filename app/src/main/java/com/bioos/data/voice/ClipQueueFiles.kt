@@ -37,9 +37,18 @@ class ClipQueueFiles(private val dir: File, private val nowMs: () -> Long = { Sy
             StoredClip(id, clip, f.lastModified(), owner)
         }
 
+    override fun markConsumed(id: Long, conversationId: Long?) {
+        val name = stem(id, conversationId)
+        val audio = File(dir, "$name.wav")
+        // Atomowa zmiana nazwy w tym samym katalogu. Po restarcie odczytujemy wyłącznie .wav.
+        if (audio.exists()) check(audio.renameTo(File(dir, "$name.done"))) {
+            "Nie udało się oznaczyć przetworzonego nagrania."
+        }
+    }
+
     override fun delete(id: Long, conversationId: Long?) {
         val name = stem(id, conversationId)
-        for (ext in listOf("wav", "tmp")) {
+        for (ext in listOf("done", "wav", "tmp")) {
             val file = File(dir, "$name.$ext")
             check(file.delete() || !file.exists()) { "Nie udało się usunąć klipu z kolejki" }
         }

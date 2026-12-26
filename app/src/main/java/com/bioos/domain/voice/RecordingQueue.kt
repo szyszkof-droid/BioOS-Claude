@@ -24,12 +24,19 @@ data class QueueParams(
 
 /** Plik nagrania w kolejce. Identyfikatory rosną (kolejność nagrań). */
 /** [savedAtMs] = czas zapisu nagrania (zegar ścienny; 0 = nieznany, traktowany jako STARY). */
-class StoredClip(val id: Long, val clip: AudioClip, val savedAtMs: Long = 0L, val conversationId: Long? = null)
+class StoredClip(val id: Long, val clip: AudioClip, val savedAtMs: Long = 0L, val conversationId: Long? = null) {
+    internal var consumed = false
+}
 
 interface ClipQueueStore {
     fun save(id: Long, clip: AudioClip, conversationId: Long? = null)
     /** Wszystkie zapisane nagrania, rosnąco po id. */
     fun loadAll(): List<StoredClip>
+    /** Osobna operacja od usuwania. Trwały magazyn musi utrwalić ten stan przed sprzątaniem. */
+    fun markConsumed(id: Long, conversationId: Long?) {
+        loadAll().firstOrNull { it.id == id && it.conversationId == conversationId }?.consumed = true
+    }
+
     fun delete(id: Long, conversationId: Long? = null)
     /** Usuwa nagrania starsze niż [maxAgeMs] oraz pliki uszkodzone/tymczasowe; zwraca liczbę usuniętych POPRAWNYCH nagrań (do komunikatu). */
     fun purgeStale(maxAgeMs: Long): Int

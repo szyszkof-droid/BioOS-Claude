@@ -151,7 +151,13 @@ class KitchenSession(
     fun belongsTo(conversationId: Long?) = owner == conversationId && owner == brain.conversationId
 
     private fun forget(id: Long) {
-        if (runCatching { store?.delete(id, owner) }.isSuccess) pendingFiles.remove(id)
+        val marked = runCatching { store?.markConsumed(id, owner) }.isSuccess
+        if (runCatching { store?.delete(id, owner) }.isSuccess) {
+            pendingFiles.remove(id)
+        } else {
+            note(if (marked) "Nie udało się usunąć nagrania. Pominięto je w kolejce."
+                else "Nie udało się zabezpieczyć nagrania. Przed wznowieniem sprawdź szkic.", true)
+        }
     }
     @Volatile private var generation: Any? = null
     private var current: Item? = null
@@ -345,7 +351,14 @@ class KitchenSession(
         val st = store ?: return
         val purged = runCatching { st.purgeStale(maxAgeMs) }.getOrDefault(0)
         val stored = runCatching { st.loadAll() }.getOrDefault(emptyList())
-        val left = stored.filter { it.conversationId == owner }
+        val now = wallMs()
+        val owned = stored.filter { it.conversationId == owner }
+        // Port bez rozmowy nie odtwarza szkicu. Klipy powiązane z rozmową muszą mieć ważny czas.
+        val (ignored, left) = owned.partition {
+            it.consumed || (owner != null && (it.savedAtMs <= 0L || it.savedAtMs < now - maxAgeMs))
+        }
+        ignored.mapTo(pendingFiles) { it.id }
+        ignored.forEach { forget(it.id) }
         nextId = (stored.maxOfOrNull { it.id } ?: 0L) + 1
         left.mapTo(pendingFiles) { it.id }
         left.forEach { queue.addLast(Item(it.clip, false, it.id, spokenAtMs = it.savedAtMs)) }   // fragment z poprzedniej sesji: czas zapisu (0 = stary) — nie zamyka otwartego pytania
@@ -353,7 +366,13 @@ class KitchenSession(
             if (purged > 0) add("Usunięto $purged niedokończonych wypowiedzi starszych niż ${maxAgeMs / 3_600_000L} h.")
             if (left.isNotEmpty()) add("Przywrócono ${left.size} niedokończonych wypowiedzi z poprzedniej sesji — przetwarzam.")
         }.joinToString(" ")
-        _state.update { it.copy(queued = queue.size, notice = msg.ifEmpty { null }) }
+        _state.update { state ->
+            state.copy(queued = queue.size, notice = when {
+                state.noticeIsError -> state.notice
+                ignored.isNotEmpty() -> "Pominięto stare lub przetworzone nagrania: " + ignored.size
+                else -> msg.ifEmpty { null }
+            })
+        }
         startWorker()
     }
 
