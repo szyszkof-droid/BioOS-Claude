@@ -69,7 +69,7 @@ class StrictIngredientMatcher(
     private sealed class Core {
         data class Remembered(val product: ProductData) : Core()
         /** [typicalNote] = proweniencja rekordu „typowy produkt z OFF” (N produktów, rozrzut) — do pokazania przy składniku; null dla zwykłych produktów. */
-        data class Sure(val product: ProductData, val isDefault: Boolean = false, val typicalNote: String? = null) : Core()
+        data class Sure(val product: ProductData, val isDefault: Boolean, val typicalNote: String?, val indexedReference: Boolean) : Core()
         data class Choose(val options: List<ProductData>, val note: String? = null) : Core()
         data class Excluded(val reason: String) : Core()
         data class Rejected(val name: String) : Core()
@@ -84,11 +84,14 @@ class StrictIngredientMatcher(
         return have == null || have == com.bioos.domain.products.CookState.RAW
     }
 
-    private suspend fun core(idx: IngredientRecognizer.Index, phrase: String, p: ParsedIngredient?, en: String?): Core {
+    private suspend fun core(
+        idx: IngredientRecognizer.Index, phrase: String, p: ParsedIngredient?, en: String?,
+        materialize: suspend (ProductData) -> ProductData? = adopt
+    ): Core {
         val ex = exclusions()
-        rememberedProduct(idx, phrase)?.let { prod ->
+        rememberedProduct(idx, phrase)?.takeIf { p != null || com.bioos.domain.products.ProductSearch.identifies(phrase, it) }?.let { prod ->
             ExclusionFilter.matchProduct(prod, ex)?.let { return Core.Excluded("wykluczenie: ${it.term}") }
-            adopt(prod)?.let { return Core.Remembered(it) }
+            materialize(prod)?.let { return Core.Remembered(it) }
         }
         return when (val d = decide(idx, p, phrase, en)) {
             is Decision.Sure -> {
@@ -97,7 +100,11 @@ class StrictIngredientMatcher(
                 if (cookedStateConflict(phrase, d.product)) return Core.Unknown
                 // złożone danie nie jest dopasowaniem automatycznym ani JEDYNĄ opcją: gdy to jedyny kandydat, wynik to „nieznane” (drabina: internet, szacunek AI z „!”, stan zachowany w nazwie)
                 if (com.bioos.domain.products.CompositeGuard.isComposite(phrase, d.product)) return Core.Unknown
-                adopt(d.product)?.let { Core.Sure(it, d.isDefault, d.product.qualityNote.takeIf { d.product.source == ProductSource.OFF_TYPICAL }) } ?: Core.Rejected(d.product.name)
+                val indexedReference = ProductSource.isReference(d.product.source) || d.product.source == ProductSource.OFF_TYPICAL
+                if (p == null && !indexedReference && !com.bioos.domain.products.ProductSearch.identifies(phrase, d.product)) return Core.Unknown
+                materialize(d.product)?.let {
+                    Core.Sure(it, d.isDefault, d.product.qualityNote.takeIf { d.product.source == ProductSource.OFF_TYPICAL }, indexedReference)
+                } ?: Core.Rejected(d.product.name)
             }
             is Decision.Choose -> {
                 // złożone danie z bazy społeczności nie jest opcją dla frazy z jednym składnikiem (CompositeGuard); gdy zostały same takie — „nieznane”
@@ -116,10 +123,17 @@ class StrictIngredientMatcher(
     }
 
     /** Ten sam rozstrzygacz dla czatu Kuchni ([SharedResolver]): fraza → produkt (zapisany w bazie), wybór z kandydatów, wykluczenie albo „nieznane”. */
-    override suspend fun resolve(phrase: String): SharedResolution = when (val c = core(index(), phrase, null, null)) {
+    override suspend fun resolve(phrase: String) = sharedResult(core(index(), phrase, null, null))
+
+    // Identyfikatory źródeł referencyjnych nie są kluczami Room. Nie adoptujemy nawet zapamiętanego
+    // wyboru, bo adopcja istniejącego rekordu potrafi zmienić jego nazwę lub miary.
+    override suspend fun preview(phrase: String) =
+        sharedResult(core(index(), phrase, null, null) { asCandidate(it) }, preview = true)
+
+    private fun sharedResult(c: Core, preview: Boolean = false): SharedResolution = when (c) {
         is Core.Remembered -> SharedResolution.Sure(c.product, note = "twoje domyślne")
-        is Core.Sure -> SharedResolution.Sure(c.product, c.isDefault, c.typicalNote)
-        is Core.Choose -> SharedResolution.Choose(c.options, c.note)
+        is Core.Sure -> SharedResolution.Sure(c.product, c.isDefault, c.typicalNote, verifiedByIndex = c.indexedReference)
+        is Core.Choose -> SharedResolution.Choose(c.options, c.note, verifiedByIndex = preview)
         is Core.Excluded -> SharedResolution.Excluded(c.reason)
         is Core.Rejected -> SharedResolution.Unknown
         Core.Unknown -> SharedResolution.Unknown

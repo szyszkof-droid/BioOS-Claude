@@ -127,7 +127,7 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
         val text = input.trim()
         if (text.isEmpty()) return
         justSent = true
-        c.send(text, askAi)
+        if (gpt) c.send(text, askAi) else c.send(text)
         input = ""
     }
     val toggleAi = {
@@ -650,7 +650,7 @@ private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx
             if (ev == null || ev.lines.isEmpty()) {
                 Text("Szkic jest pusty — napisz, co dodajesz.", style = MaterialTheme.typography.bodySmall)
             } else {
-                val fromSpeech = rememberSpeechLines(ev.lines)
+                val fromSpeech = rememberSpeechLines(ui.conversationId, ev.lines)
                 ev.lines.forEach { l ->
                     // „Zmień produkt”: edytowana linia ma ramkę i etykietę, pozostałe są przygaszone
                     val editing = editingLine == l.index

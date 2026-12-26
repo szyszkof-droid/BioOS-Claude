@@ -58,6 +58,82 @@ object Qualifiers {
         return true
     }
 
+    private val kindChanges = listOf("orzechow", "migdalow", "kokosow", "sojow", "owsian", "ryzow",
+        "roslinn", "wegansk", "skondensowan", "zageszczon", "proszk", "klarowan", "bezlaktoz", "bezgluten")
+    private val negative = setOf("bez", "without")
+    private val positive = setOf("z", "ze", "with")
+
+    // „Bez dodatku” opisuje sposób produkcji. Nie potwierdza braku składnika.
+    // Modyfikator dotyczy całej listy aż do kolejnego „z” lub „bez”.
+    private data class Attribute(val word: String, val addedOnly: Boolean) {
+        fun matches(other: Attribute): Boolean =
+            addedOnly == other.addedOnly && ProductSearch.sameWord(word, other.word)
+    }
+
+    private fun attributes(words: List<String>, markers: Set<String>) = buildList {
+        var inScope = false
+        var addedOnly = false
+        for (word in words) {
+            when {
+                word in negative || word in positive -> {
+                    inScope = word in markers
+                    addedOnly = false
+                }
+                !inScope || word in setOf("i", "oraz", "and") -> continue
+                word in setOf("dodatku", "dodatkiem", "added") -> addedOnly = true
+                else -> add(Attribute(word, addedOnly))
+            }
+        }
+    }
+
+    internal enum class Evidence { CONFIRMED, UNVERIFIED, CONTRADICTED }
+
+    /** A missing ingredient declaration is no evidence for or against its presence. */
+    internal fun exclusionEvidence(query: String, product: ProductData): Evidence {
+        val wanted = attributes(PolishText.tokens(query), negative)
+        if (wanted.isEmpty()) return Evidence.CONFIRMED
+        val labels = listOfNotNull(product.name, product.polishLabel).map(PolishText::tokens)
+        val absent = labels.flatMap { attributes(it, negative) }
+        val present = labels.flatMap { words ->
+            words.takeWhile { it !in negative } + attributes(words, positive).map { it.word }
+        }
+        fun sameFamily(want: String, word: String): Boolean {
+            if (ProductSearch.sameWord(want, word)) return true
+            val stem = want.removeSuffix("ow").removeSuffix("ek").trimEnd('a', 'u', 'y', 'i')
+            if (stem.length < 3 || !word.startsWith(stem)) return false
+            val suffix = word.removePrefix(stem)
+            return suffix in setOf("ko", "ka", "ek", "kiem") ||
+                listOf("eczn", "ow", "n", "an").any { suffix.startsWith(it) && suffix.drop(it.length) in setOf("a", "y", "e", "i") }
+        }
+        if (wanted.any { want -> present.any { sameFamily(want.word, it) } }) return Evidence.CONTRADICTED
+        return if (wanted.all { want -> absent.any(want::matches) }) Evidence.CONFIRMED
+        else Evidence.UNVERIFIED
+    }
+
+    internal fun conflictingVariant(query: String, label: String): Boolean {
+        val q = PolishText.tokens(query)
+        val name = PolishText.tokens(label)
+        // Samo pominięcie „bez” przy tokenizacji odwraca znaczenie całego warunku.
+        val absent = attributes(name, negative)
+        val present = attributes(name, positive)
+        val excluded = attributes(q, negative)
+        if (excluded.any { want -> absent.none(want::matches) ||
+                present.any { ProductSearch.sameWord(want.word, it.word) } }) return true
+        if (attributes(q, positive).any { want -> absent.any { ProductSearch.sameWord(want.word, it.word) } }) return true
+        if (name.size < 2) return false
+        // „… z [surowca]” oraz przymiotniki utworzone od surowca/smaku
+        // doprecyzowują rodzaj. Sama zgodność pierwszego rzeczownika nie wystarcza.
+        if (name[1] in positive && name.size >= 3 && q.none { it in positive } && q.any { ProductSearch.sameWord(it, name.first()) }) {
+            // Oddziel pochodzenie (dopełniacz) od cechy produktu wyrażonej narzędnikiem.
+            val modifier = PolishText.originalTokens(label).getOrNull(2).orEmpty()
+            if (!modifier.endsWith('ą') && !modifier.endsWith("ami")) return true
+        }
+        return name.any { word ->
+            val derived = word.length > 4 && word.endsWith("owe") && stateIn(word) == null
+            (derived || kindChanges.any(word::startsWith)) && q.none { ProductSearch.sameWord(it, word) }
+        }
+    }
+
     private val EGG_PARTS = setOf("bialko", "zoltko")
 
     /**

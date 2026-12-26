@@ -3,9 +3,12 @@ package com.bioos.domain.nutrition
 import com.bioos.domain.dishes.QuantityParser
 import com.bioos.domain.ingredients.PieceUnit
 import com.bioos.domain.kitchen.AssumedCulinaryMeasures
+import com.bioos.domain.kitchen.DictatedIngredient
 import com.bioos.domain.kitchen.ExclusionFilter
 import com.bioos.domain.kitchen.FoodExclusion
 import com.bioos.domain.kitchen.IngredientDictation
+import com.bioos.domain.products.DietProductConflict
+import com.bioos.domain.products.checkedDietRecord
 import com.bioos.domain.kitchen.MeasureOutcome
 import com.bioos.domain.kitchen.MeasureResolver
 import com.bioos.domain.kitchen.PolishNumberWords
@@ -20,6 +23,7 @@ import com.bioos.domain.products.PolishText
 import com.bioos.domain.products.ProductData
 import com.bioos.domain.products.ProductSearch
 import com.bioos.domain.products.ProductSource
+import com.bioos.domain.products.Qualifiers
 
 /**
  * Lokalne, wyłącznie offline dopasowanie składników podyktowanych głosem w module Dieta oraz w wyszukiwarce produktów:
@@ -32,7 +36,7 @@ object DietaVoiceMatcher {
     const val MAX_CANDIDATES = 3
 
     private val leadingVoiceVerb = Regex(
-        """(?i)^\s*(?:dodaj[ęe]?|zjad[łl](?:em|am)|wypi[łl](?:em|am)|dorzu[ćc]|wlej|we[źz]|poprosz[ęe])\s+(?:(?:do\s+)?diety\s+)?"""
+        """(?i)^\s*(?:dodaj[ęe]?|zjad[łl](?:em|am)|wypi[łl](?:em|am)|dorzu[ćc]|wlej|we[źz]|poprosz[ęe])\s+(?:(?:do\s+)?diety\s+)?(?:jeszcze\s+)?"""
     )
 
     private val mixedHalfRegex = Regex(
@@ -62,7 +66,9 @@ object DietaVoiceMatcher {
     /** Tekst przed miejscem podziału kończy się spójnikiem („dwa i | pół jajka”) — to nie jest pełna pozycja. */
     private val danglingConnector = Regex("""(?i)(?:^|\s)(?:i|oraz)$""")
     /** Separator pozycji: średnik, nowa linia, „·”, „+” i przecinek — ale NIE przecinek dziesiętny między cyframi („2,5 kg”, „mleko 3,2%”). */
-    private val itemSeparator = Regex("""[;\n·]+|\s+\+\s+|(?<!\d),|,(?!\d)""")
+    private const val amountConflict = "Sprawdź polecenie i podaj jedną dodatnią ilość dla składnika."
+    private const val percentConflict = "Podaj jeden wariant procentowy. Część dziesiętną oddziel przecinkiem."
+    private val itemSeparator = IngredientDictation.listSeparator
     /** „…, nie, jednak 150 g” / „a nie, jednak” — jedna zbitka korekty (przecinek w środku nie może jej rozerwać). */
     private val correctionWithComma = Regex("""(?i)(?:,\s*)?(?<![\p{L}\d])(?:a\s+)?nie\s*,\s*jednak(?![\p{L}\d])""")
     /** Ilość z jednostką („200 g”, „15 ml”, „dwieście gramów”) — element łańcucha z ilością na końcu pozycji. */
@@ -98,7 +104,8 @@ object DietaVoiceMatcher {
             val left = normalized.substring(segmentStart, m.range.first).trim()
             val right = normalized.substring(m.range.last + 1).trim()
             if (left.isEmpty() || right.isEmpty()) continue
-            if (isInstrumentalPairAfterPreposition(left, right)) continue
+            if (IngredientDictation.linksPercentages(left, right)) continue
+            if (IngredientDictation.continuesExclusion(left, right) || isInstrumentalPairAfterPreposition(left, right)) continue
             parts += left
             segmentStart = m.range.last + 1
         }
@@ -113,7 +120,7 @@ object DietaVoiceMatcher {
      * Nie rozrywa ilości na końcu („zupa babci krysi 300 g”) ani zawartości procentowej („mleko 3,2% łaciate”, „mleko 2 procent”).
      */
     internal fun splitInlineQuantities(segment: String): List<String> {
-        val trimmed = segment.trim()
+        val trimmed = IngredientDictation.normalizeFractions(segment).trim()
         if (trimmed.isEmpty()) return emptyList()
         val matches = inlineAmountSplit.findAll(trimmed).toList()
         if (matches.isEmpty()) return listOf(trimmed)
@@ -190,20 +197,33 @@ object DietaVoiceMatcher {
      * (np. „banan dwa jajka i 100 ml mleka”).
      */
     /** Wiersz edytora z nazwy i ilości z dyktowania (ilość w tekście, gramy wprost albo podpowiedź do edycji). */
-    private fun voiceRow(id: Int, name: String, q: com.bioos.domain.kitchen.Quantity): EditableMenuIngredient {
+    private fun voiceRow(id: Int, entry: DictatedIngredient): EditableMenuIngredient {
+        val name = entry.name
+        val amount = entry.amount
+        val q = amount.quantity
+        val correction = when {
+            amount.missingUnitFor != null -> AmountCorrection.NEEDS_UNIT
+            amount.corrected -> AmountCorrection.APPLIED
+            else -> AmountCorrection.NONE
+        }
         val rawText = when {
+            amount.missingUnitFor != null -> "${amount.missingUnitFor} $name"
             q.grams != null -> "${AiMenuIngredients.formatGrams(q.grams)} g $name"
             !q.measure.isNullOrBlank() -> "${q.measure.trim()} $name"
-            q.pieces != null -> "${AiMenuIngredients.formatGrams(q.pieces)} $name"
+            q.pieces != null -> "${q.pieces.toBigDecimal().stripTrailingZeros().toPlainString()} $name"
             else -> name
         }
-        val grams = q.grams?.let(AiMenuIngredients::formatGrams) ?: AiMenuIngredients.extractGramsHint(rawText)
-        return EditableMenuIngredient(id = id, rawText = rawText, gramsText = grams)
+        val grams = q.grams?.let(AiMenuIngredients::formatGrams)
+            ?: if (amount.corrected) "" else AiMenuIngredients.extractGramsHint(rawText)
+        return EditableMenuIngredient(id, rawText, grams, correction = correction)
     }
+
+    fun parseSpeechResult(spoken: String): List<EditableMenuIngredient> =
+        parseVoiceItems(IngredientDictation.speechInput(spoken))
 
     fun parseVoiceItems(spoken: String): List<EditableMenuIngredient> {
         // poprawka bez przecinków („200 g ryżu nie jednak 150 g”, „… jednak 150 g”) → „…, a nie jednak 150 g”: ta sama reguła co w Kuchni
-        val cleaned = IngredientDictation.canonicalCorrections(normalizeMixedHalf(spoken.trim()).replaceFirst(leadingVoiceVerb, "").trim())
+        val cleaned = normalizeMixedHalf(IngredientDictation.canonicalCorrections(spoken.trim().replaceFirst(leadingVoiceVerb, "").trim()))
             .replace(correctionWithComma, ", nie jednak").trim().trimStart(',').trim()
         if (cleaned.isEmpty()) return emptyList()
 
@@ -211,45 +231,68 @@ object DietaVoiceMatcher {
             .split(itemSeparator)
             .map { it.trim() }
             .filter { it.isNotEmpty() }
-            .flatMap { splitConjunctions(it) }
+            .map { IngredientDictation.withoutCookingInstructions(it) }
+            .flatMap { if (IngredientDictation.invalidExpression(it)) listOf(it) else splitConjunctions(it) }
             .map { it.replaceFirst(leadingVoiceVerb, "").trim() }
             .filter { it.isNotEmpty() }
-            .flatMap { splitTrailingAmountChain(it) ?: splitInlineQuantities(it) }
+            .flatMap {
+                if (IngredientDictation.isAmountCorrection(it) || IngredientDictation.hasPercentChoice(it) ||
+                    IngredientDictation.invalidExpression(it)) listOf(it)
+                else splitTrailingAmountChain(it) ?: splitInlineQuantities(it)
+            }
             .map { it.replaceFirst(leadingVoiceVerb, "").trim() }
             .filter { it.isNotEmpty() }
 
         val out = mutableListOf<EditableMenuIngredient>()
-        /** Nazwa z dyktowania dla każdego wiersza [out] (null = wiersz z zapasowego podziału tekstu) — do korekty „nie jednak 150 g”. */
-        val names = mutableListOf<String?>()
+        var last: DictatedIngredient? = null
         var nextId = 1
 
         for (seg in rawSegments) {
+            if (IngredientDictation.invalidExpression(seg) || IngredientDictation.conflictingAmounts(seg)) {
+                out += EditableMenuIngredient(nextId++, seg, conflict = amountConflict)
+                last = null
+                continue
+            }
+            if (IngredientDictation.hasPercentChoice(seg)) {
+                out += EditableMenuIngredient(nextId++, seg, conflict = percentConflict)
+                last = null
+                continue
+            }
             val dictated = IngredientDictation.parse(seg, allowBareNames = true)
             // „nie jednak 150 g” / „jednak 150 g” / „poprawka 150 g” jako osobny fragment: poprawia ilość POPRZEDNIEJ pozycji
-            dictated.previousCorrection?.let { fix ->
-                val lastName = names.lastOrNull()
-                if (lastName != null) out[out.lastIndex] = voiceRow(out.last().id, lastName, fix)
+            dictated.leadingFix?.let { fix ->
+                val old = last
+                if (old == null) {
+                    out += EditableMenuIngredient(nextId++, seg, correction = AmountCorrection.NEEDS_UNIT)
+                } else {
+                    val updated = old.copy(amount = IngredientDictation.correct(old.amount.spokenUnit, fix))
+                    out[out.lastIndex] = voiceRow(out.last().id, updated)
+                    last = updated
+                }
             }
-            for (add in dictated.ingredients) {
-                val name = add.product.trim()
-                if (name.isEmpty()) continue
-                out += voiceRow(nextId++, name, add.quantity)
-                names += name
+            for (entry in dictated.entries) {
+                if (entry.name.isBlank()) continue
+                out += voiceRow(nextId++, entry)
+                last = entry
             }
 
             for (frag in dictated.unrecognized) {
                 for (fallback in AiMenuIngredients.splitIngredients(frag)) {
                     out += fallback.copy(id = nextId++)
-                    names += null
+                    last = null
                 }
             }
         }
 
+        if (out.isEmpty() && rawSegments.isEmpty()) return emptyList()
         if (out.isEmpty()) {
             return AiMenuIngredients.splitIngredients(cleaned)
         }
         return out
     }
+
+    internal fun needsLabelCheck(description: String, product: ProductData): Boolean =
+        Qualifiers.exclusionEvidence(description, product) != Qualifiers.Evidence.CONFIRMED
 
     /**
      * Próbuje dopasować każdą pozycję wyłącznie z lokalnych baz (Room, słownik `strictMatcher`, polska baza OFF, baza referencyjna).
@@ -264,22 +307,39 @@ object DietaVoiceMatcher {
         val localProducts = runCatching { catalog.all() }.getOrDefault(emptyList())
         return items.map { row ->
             if (row.product != null || row.rawText.isBlank()) return@map row
+            if (IngredientDictation.invalidExpression(row.rawText) || IngredientDictation.conflictingAmounts(row.rawText))
+                return@map row.copy(gramsText = "", conflict = amountConflict)
+            if (IngredientDictation.hasPercentChoice(row.rawText)) return@map row.copy(conflict = percentConflict)
             val unit = QuantityParser.parse(row.rawText).pieceUnit
             val query = queryFor(row.rawText, unit)
             if (query.isBlank()) return@map row
             val outcome = if (unit == PieceUnit.CAN) matchCanned(query, localProducts, catalog, exclusions)
                 else matchOne(query, localProducts, catalog, exclusions)
+            val missing = "Sprawdź wykluczenia na etykiecie. Jeśli chodzi o osobny składnik, podaj jego ilość."
+            val hasExclusions = PolishText.tokens(query).any { it == "bez" || it == "without" }
             when (outcome) {
-                is MatchOutcome.Matched -> row.copy(
-                    product = outcome.product,
-                    gramsText = resolveGramsText(row.rawText, row.gramsText, outcome.product, query),
-                    localCandidates = emptyList()
-                )
+                is MatchOutcome.Matched -> {
+                    val existing = try {
+                        outcome.product.checkedDietRecord(catalog.existingForDiet(outcome.product))
+                    } catch (conflict: DietProductConflict) {
+                        return@map row.copy(product = null, localCandidates = emptyList(), conflict = conflict.message)
+                    }
+                    // Zachowaj referencję słownikową, i odrębne ID rekordu użytego do obliczeń.
+                    val product = existing?.copy(id = outcome.product.id) ?: outcome.product
+                    if (needsLabelCheck(query, product))
+                        row.copy(conflict = missing)
+                    else if (ExclusionFilter.matchProduct(product, exclusions) != null) row
+                    else row.copy(product = product, gramsText = resolveGramsText(row, product, query),
+                        localCandidates = emptyList(), conflict = null, previewCatalogId = existing?.id?.takeIf { product.id == 0L })
+                }
                 is MatchOutcome.Candidates -> row.copy(
                     product = null,
-                    localCandidates = outcome.options.take(MAX_CANDIDATES)
+                    localCandidates = outcome.options.take(MAX_CANDIDATES),
+                    conflict = if (hasExclusions && outcome.options.any {
+                            Qualifiers.exclusionEvidence(query, it) == Qualifiers.Evidence.UNVERIFIED
+                        }) missing else row.conflict
                 )
-                MatchOutcome.None -> row.copy(localCandidates = emptyList())
+                MatchOutcome.None -> row.copy(localCandidates = emptyList(), conflict = if (hasExclusions) missing else row.conflict)
             }
         }
     }
@@ -290,7 +350,10 @@ object DietaVoiceMatcher {
      */
     private fun queryFor(rawText: String, unit: PieceUnit?): String {
         val base = AiMenuIngredients.searchQueryFor(rawText)
-        if (unit == null || unit == PieceUnit.PIECE) return base
+        if (unit == null || unit == PieceUnit.PIECE) {
+            val parsed = com.bioos.domain.kitchen.ProductPhrase.split(base)
+            return if (parsed.eggSize != null) parsed.name else base
+        }
         val name = base.replaceFirst(leadingUnitWord, "").trim().ifEmpty { base }
         return if (unit == PieceUnit.CAN && !Regex("""(?i)pusz|konserw""").containsMatchIn(name)) "$name z puszki" else name
     }
@@ -321,11 +384,25 @@ object DietaVoiceMatcher {
      * nigdy waga sztuki w zastępstwie (ząbek ≠ główka czosnku, puszka ≠ świeży pomidor).
      */
     fun resolveGramsText(
+        row: EditableMenuIngredient, product: ProductData,
+        query: String = AiMenuIngredients.searchQueryFor(row.rawText)
+    ): String {
+        if (row.manualGrams) return row.gramsText
+        if (row.needsUnitConfirmation) return ""
+        // W starszych wierszach różnica względem jawnych gramów też wskazuje na edycję.
+        val explicit = QuantityParser.parse(row.rawText).grams
+        if (explicit != null && row.parsedGrams != null && row.parsedGrams != explicit) return row.gramsText
+        return resolveGramsText(row.rawText, row.gramsText, product, query, allowHint = row.correction == AmountCorrection.NONE)
+    }
+
+    fun resolveGramsText(
         rawText: String,
         currentGramsText: String,
         product: ProductData,
-        query: String = AiMenuIngredients.searchQueryFor(rawText)
+        query: String = AiMenuIngredients.searchQueryFor(rawText),
+        allowHint: Boolean = true
     ): String {
+        if (IngredientDictation.invalidExpression(rawText) || IngredientDictation.conflictingAmounts(rawText)) return ""
         val parsed = QuantityParser.parse(rawText)
         parsed.grams?.let { g ->
             if (g > 0.0) return AiMenuIngredients.formatGrams(g)
@@ -343,14 +420,19 @@ object DietaVoiceMatcher {
         }
         parsed.pieces?.let { count ->
             if (count > 0.0) {
-                val perPiece = product.pieceWeightG?.takeIf { !AssumedCulinaryMeasures.isImplausibleStoredPieceWeight(product) }
+                val size = com.bioos.domain.kitchen.ProductPhrase.split(rawText).eggSize
+                val perPiece = size?.grams?.takeIf { product.name.contains("egg", true) || product.name.contains("jaj", true) }
+                    ?: product.pieceWeightG?.takeIf { !AssumedCulinaryMeasures.isImplausibleStoredPieceWeight(product) }
                     ?: AssumedCulinaryMeasures.pieceWeight(product)?.grams
                 if (perPiece != null && perPiece > 0.0) {
                     return AiMenuIngredients.formatGrams(count * perPiece)
                 }
             }
         }
-        return currentGramsText.ifBlank { AiMenuIngredients.extractGramsHint(rawText) }
+        if (com.bioos.domain.kitchen.Seasonings.isSeasoning(query) ||
+            com.bioos.domain.kitchen.Seasonings.isSeasoning(product.name) ||
+            com.bioos.domain.kitchen.Seasonings.isSeasoning(product.displayName)) return ""
+        return if (allowHint) currentGramsText.ifBlank { AiMenuIngredients.extractGramsHint(rawText) } else ""
     }
 
     /** Zwięzła polska etykieta źródła produktu widoczna na karcie w edytorze Diety. */
@@ -358,11 +440,9 @@ object DietaVoiceMatcher {
         if (product.id == 0L && product.source == ProductSource.OFF) "polska baza OFF"
         else ProductSource.label(product.source)
 
-    /** Sprawdza, czy produkt dopasowuje WSZYSTKIE słowa kluczowe zapytania (bez tolerowania brakujących słów). */
-    internal fun isStrongLocalMatch(query: String, product: ProductData): Boolean {
-        if (product.source == ProductSource.AI_ESTIMATE) return false
-        return ProductSearch.search(query, listOf(product), limit = 1, strict = true).isNotEmpty()
-    }
+    /** Wynik wyszukiwania z literówką może być podpowiedzią, ale nie dowodem tożsamości. */
+    internal fun isStrongLocalMatch(query: String, product: ProductData): Boolean =
+        product.source != ProductSource.AI_ESTIMATE && ProductSearch.identifies(query, product)
 
     private suspend fun matchOne(
         rawQuery: String,
@@ -374,152 +454,111 @@ object DietaVoiceMatcher {
         if (query.isEmpty()) return MatchOutcome.None
         if (ExclusionFilter.matchName(query, exclusions) != null) return MatchOutcome.None
 
-        val localAllowed = localProducts.filter {
-            it.source != ProductSource.AI_ESTIMATE && ExclusionFilter.matchProduct(it, exclusions) == null
+        val qualifiers = Qualifiers.parse(query)
+        val requestedFat = qualifiers.copy(state = null)
+        fun allowed(p: ProductData) = p.source != ProductSource.AI_ESTIMATE && !p.portionBased &&
+            Qualifiers.satisfies(requestedFat, p) && ExclusionFilter.matchProduct(p, exclusions) == null &&
+            Qualifiers.exclusionEvidence(query, p) != Qualifiers.Evidence.CONTRADICTED
+        val local = localProducts.filter(::allowed)
+        fun variantSpecified(p: ProductData) =
+            Qualifiers.exclusionEvidence(query, p) == Qualifiers.Evidence.CONFIRMED &&
+                (qualifiers.fatPercents.isNotEmpty() || Qualifiers.parse(p.name).fatPercents.isEmpty())
+        // Odfiltrowanie niepodanego procentu nie jest dowodem na inny, niewypowiedziany rodzaj.
+        val requested = PolishText.tokens(query)
+        fun hasHiddenVariant(products: List<ProductData>) = products.any { p ->
+            !variantSpecified(p) && isStrongLocalMatch(query, p)
         }
-        val roomAmbiguous = mutableListOf<ProductData>()
-        val sharedOptions = mutableListOf<ProductData>()
-        val communityAmbiguous = mutableListOf<ProductData>()
-        val referenceAmbiguous = mutableListOf<ProductData>()
-        val fallbackCandidates = mutableListOf<ProductData>()
+        val hiddenLocal = hasHiddenVariant(local)
+        fun statedKind(p: ProductData): Boolean {
+            val brand = PolishText.tokens(p.brand.orEmpty())
+            return PolishText.tokens(p.name).all { word ->
+                word in brand || requested.any { ProductSearch.sameWord(it, word) }
+            }
+        }
+        val suggestions = mutableListOf<ProductData>()
         var communityCache: List<ProductData>? = null
-
-        suspend fun loadCommunity(): List<ProductData> {
+        suspend fun community(): List<ProductData> {
             communityCache?.let { return it }
-            val loaded = runCatching { catalog.searchCommunity(query) }
-                .getOrDefault(emptyList())
-                .filter { it.source != ProductSource.AI_ESTIMATE && ExclusionFilter.matchProduct(it, exclusions) == null }
-            communityCache = loaded
-            return loaded
+            val result = runCatching { catalog.searchCommunity(query) }.getOrDefault(emptyList()).filter(::allowed)
+            communityCache = result
+            return result
         }
 
-        suspend fun pickBrandedCommunityOverride(explainedBy: List<ProductData>): MatchOutcome? {
+        // Jedna ścieżka dla OFF, marki i bazy referencyjnej. Pick.None nie jest zgodą na wybór
+        // nawet wtedy, gdy lista wejściowa zawierała dokładnie jeden wynik.
+        suspend fun pick(products: List<ProductData>): MatchOutcome? {
+            val hidden = hiddenLocal || hasHiddenVariant(products)
+            val strong = products.filter { variantSpecified(it) && (!hidden || statedKind(it)) && isStrongLocalMatch(query, it) }
+            if (strong.isEmpty()) return null
+            val ordered = runCatching { catalog.orderByUsage(strong, query) }.getOrDefault(strong)
+            return when (val choice = AutoPick.best(query, ordered)) {
+                is Pick.One -> MatchOutcome.Matched(choice.product)
+                is Pick.Ambiguous -> MatchOutcome.Candidates(dedupe(choice.candidates))
+                Pick.None -> null
+            }
+        }
+
+        suspend fun brandedOverride(explainedBy: List<ProductData>): MatchOutcome? {
             if (explainedBy.isEmpty() || explainedBy.any { !it.brand.isNullOrBlank() }) return null
-            val community = loadCommunity()
-            val branded = community.filter { cand ->
-                isStrongLocalMatch(query, cand) && BrandMatch.matchesBeyond(query, cand, explainedBy)
-            }
-            if (branded.isEmpty()) return null
-            val ordered = runCatching { catalog.orderByUsage(branded, query) }.getOrDefault(branded)
-            return when (val pick = AutoPick.best(query, ordered)) {
-                is Pick.One -> MatchOutcome.Matched(pick.product)
-                is Pick.Ambiguous -> MatchOutcome.Candidates(dedupe(pick.candidates))
-                Pick.None -> if (ordered.size == 1) MatchOutcome.Matched(ordered.first()) else MatchOutcome.Candidates(dedupe(ordered))
-            }
+            return pick(community().filter { BrandMatch.matchesBeyond(query, it, explainedBy) })
         }
 
-        // 1. Lokalna baza użytkownika (Room: własne, etykiety, zapisane OFF, lokalne USDA)
-        when (val res = ProductResolver.resolve(query, localAllowed, exclusions)) {
-            is Resolution.Excluded -> return MatchOutcome.None
-            is Resolution.Resolved -> {
-                val p = res.product
-                if (isStrongLocalMatch(query, p)) {
-                    pickBrandedCommunityOverride(listOf(p))?.let { return it }
-                    return MatchOutcome.Matched(p)
-                } else {
-                    fallbackCandidates += p
-                }
-            }
-            is Resolution.Ambiguous -> {
-                val strong = res.candidates.filter { isStrongLocalMatch(query, it) }
-                when {
-                    strong.size == 1 -> {
-                        pickBrandedCommunityOverride(listOf(strong.first()))?.let { return it }
-                        return MatchOutcome.Matched(strong.first())
-                    }
-                    strong.size > 1 -> roomAmbiguous += strong
-                    else -> fallbackCandidates += res.candidates
-                }
-            }
-            Resolution.Unknown -> Unit
+        // Bufor typowych OFF nie jest preferencją użytkownika. Przy braku procentu
+        // nie przesądzamy wariantu na podstawie pojedynczego zapisanego stężenia.
+        val automatic = local.filter { it.source != ProductSource.OFF_TYPICAL && variantSpecified(it) && (!hiddenLocal || statedKind(it)) }
+        val room = ProductResolver.resolve(query, automatic, exclusions)
+        if (room is Resolution.Excluded) return MatchOutcome.None
+        if (room is Resolution.Resolved) {
+            brandedOverride(listOf(room.product))?.let { return it }
+            return MatchOutcome.Matched(room.product)
         }
 
-        // 2. Wspólny lokalny rozstrzygacz (słownik `ingredient_dict.tsv` + rozpoznawacz + „Moje domyślne”)
-        // Sprawdzany PRZED szumem z OFF PL dla niebrandowanych produktów świeżych („banan”, „jajka”, „mleka”);
-        // jeśli zapytanie podaje dodatkową markę (np. „serek wiejski piątnica”), `pickBrandedCommunityOverride` oddaje pierwszeństwo OFF PL.
-        when (val shared = runCatching { catalog.resolveShared(query) }.getOrDefault(SharedResolution.Unknown)) {
+        val shared = runCatching { catalog.previewShared(query) }.getOrDefault(SharedResolution.Unknown)
+        when (shared) {
             is SharedResolution.Excluded -> return MatchOutcome.None
             is SharedResolution.Sure -> {
                 val p = shared.product
-                val acceptedNote = shared.note == null || shared.note == "twoje domyślne"
-                if (!shared.isDefault && acceptedNote && p.source != ProductSource.AI_ESTIMATE &&
-                    ExclusionFilter.matchProduct(p, exclusions) == null
-                ) {
-                    pickBrandedCommunityOverride(listOf(p))?.let { return it }
-                    return MatchOutcome.Matched(p)
-                } else if (p.source != ProductSource.AI_ESTIMATE && ExclusionFilter.matchProduct(p, exclusions) == null) {
-                    fallbackCandidates += p
+                if (allowed(p)) {
+                    val accepted = !shared.isDefault && Qualifiers.exclusionEvidence(query, p) == Qualifiers.Evidence.CONFIRMED &&
+                        ((shared.note == null && variantSpecified(p) && (!hiddenLocal || statedKind(p))) || shared.note == "twoje domyślne")
+                    // Rozpoznawacz potwierdza też lematy i tłumaczenia ze słownika (np. stan jajka).
+                    val dictionary = shared.verifiedByIndex && (ProductSource.isReference(p.source) || p.source == ProductSource.OFF_TYPICAL) &&
+                        ProductSearch.compatible(query, p)
+                    if (accepted && (dictionary || isStrongLocalMatch(query, p))) {
+                        brandedOverride(listOf(p))?.let { return it }
+                        return MatchOutcome.Matched(p)
+                    }
+                    suggestions += p
                 }
             }
             is SharedResolution.Choose -> {
-                val allowed = shared.options.filter {
-                    it.source != ProductSource.AI_ESTIMATE && ExclusionFilter.matchProduct(it, exclusions) == null
+                val options = shared.options.filter(::allowed)
+                brandedOverride(options)?.let { return it }
+                if (options.isNotEmpty() && room !is Resolution.Ambiguous && (shared.verifiedByIndex || options.any { isStrongLocalMatch(query, it) })) {
+                    return MatchOutcome.Candidates(dedupe(options))
                 }
-                if (allowed.isNotEmpty()) {
-                    pickBrandedCommunityOverride(allowed)?.let { return it }
-                    sharedOptions += allowed
-                }
+                suggestions += options
             }
             SharedResolution.Unknown -> Unit
         }
+        if (room is Resolution.Ambiguous) return MatchOutcome.Candidates(dedupe(room.candidates))
 
-        // Jeśli Room ma konkretne rozbieżne produkty użytkownika (np. „Grzyby suszone Mun” vs „Shiitake”), nie nadpisujemy ich szumem z OFF
-        if (roomAmbiguous.isNotEmpty()) return MatchOutcome.Candidates(dedupe(roomAmbiguous))
-        // Jeśli słownik wskazał czyste warianty produktu (np. „mleka” → 3,2% / 2% / 0,5%), zwracamy je jako kandydatów bez mieszania z OFF
-        if (sharedOptions.isNotEmpty()) return MatchOutcome.Candidates(dedupe(sharedOptions))
-
-        // 3. Lokalna baza referencyjna (USDA / Matvaretabellen / CIQUAL) — dla niebrandowanych produktów świeżych spoza słownika;
-        // jeśli zapytanie podaje markę (np. „serek wiejski piątnica”), `pickBrandedCommunityOverride` oddaje pierwszeństwo OFF PL.
         val reference = runCatching { catalog.searchReference(query, limit = 8) }
-            .getOrDefault(emptyList())
-            .filter { it.source != ProductSource.AI_ESTIMATE && ExclusionFilter.matchProduct(it, exclusions) == null }
-        val strongReference = reference.filter { isStrongLocalMatch(query, it) }
-        if (strongReference.isNotEmpty()) {
-            val ordered = runCatching { catalog.orderByUsage(strongReference, query) }.getOrDefault(strongReference)
-            when (val pick = AutoPick.best(query, ordered)) {
-                is Pick.One -> {
-                    pickBrandedCommunityOverride(listOf(pick.product))?.let { return it }
-                    return MatchOutcome.Matched(pick.product)
-                }
-                is Pick.Ambiguous -> {
-                    pickBrandedCommunityOverride(pick.candidates)?.let { return it }
-                    referenceAmbiguous += pick.candidates
-                }
-                Pick.None -> {
-                    if (ordered.size == 1) {
-                        pickBrandedCommunityOverride(ordered)?.let { return it }
-                        return MatchOutcome.Matched(ordered.first())
-                    }
-                    pickBrandedCommunityOverride(ordered)?.let { return it }
-                    referenceAmbiguous += ordered
-                }
-            }
+            .getOrDefault(emptyList()).filter(::allowed)
+        when (val ref = pick(reference)) {
+            is MatchOutcome.Matched -> return brandedOverride(listOf(ref.product)) ?: ref
+            is MatchOutcome.Candidates -> return brandedOverride(ref.options) ?: ref
+            else -> Unit
         }
-        if (referenceAmbiguous.isNotEmpty()) return MatchOutcome.Candidates(dedupe(referenceAmbiguous))
+        val off = community()
+        pick(off)?.let { return it }
 
-        // 4. Lokalna polska baza społeczności OFF (SQLite offline) — dla produktów markowych i polskich produktów paczkowanych
-        val community = loadCommunity()
-        val strongCommunity = community.filter { isStrongLocalMatch(query, it) }
-        if (strongCommunity.isNotEmpty()) {
-            val ordered = runCatching { catalog.orderByUsage(strongCommunity, query) }.getOrDefault(strongCommunity)
-            when (val pick = AutoPick.best(query, ordered)) {
-                is Pick.One -> return MatchOutcome.Matched(pick.product)
-                is Pick.Ambiguous -> communityAmbiguous += pick.candidates
-                Pick.None -> {
-                    if (ordered.size == 1) return MatchOutcome.Matched(ordered.first())
-                    communityAmbiguous += ordered
-                }
-            }
-        }
-
-        // 5. Najlepsza lista kandydatów do wyboru 1 stuknięciem (bez zgadywania)
-        val bestCandidates = when {
-            referenceAmbiguous.isNotEmpty() -> referenceAmbiguous
-            communityAmbiguous.isNotEmpty() -> communityAmbiguous
-            else -> fallbackCandidates
-        }
-        val unique = dedupe(bestCandidates)
-        return if (unique.isNotEmpty()) MatchOutcome.Candidates(unique) else MatchOutcome.None
+        // Słabsze dopasowania dopiero po sprawdzeniu wszystkich źródeł, wyłącznie do wyboru.
+        val near = ProductSearch.search(query, local + reference + off, limit = MAX_CANDIDATES)
+        // Zachowaj zgodne produkty procentowe wśród propozycji, nawet gdy zablokowano ich automatyczny wybór.
+        val nearProducts = near.map { it.product }
+        val unique = dedupe((suggestions + nearProducts).sortedByDescending { isStrongLocalMatch(query, it) })
+        return if (unique.isEmpty()) MatchOutcome.None else MatchOutcome.Candidates(unique)
     }
 
     private fun dedupe(products: List<ProductData>): List<ProductData> {

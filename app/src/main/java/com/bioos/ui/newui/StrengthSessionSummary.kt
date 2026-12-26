@@ -32,12 +32,12 @@ private enum class SummaryExit { BACK, HISTORY, PLAN, ROUTE }
 @Composable
 internal fun StrengthSummaryRoute(dao: BioDao, sessionId: Long?, onHistory: () -> Unit, onPlan: (() -> Unit)? = null, definitions: List<CustomExerciseDefinition> = emptyList(), returnLabel: String = "Historia sesji", onSystemBack: () -> Unit = onHistory, onDeleted: () -> Unit = onHistory, onMissing: (() -> Unit)? = null) {
     key(sessionId) {
-        val snapshot by produceState<Pair<WorkoutSessionEntity?, List<StrengthSetEntity>>?>(null, dao, sessionId) {
-            if (sessionId == null) value = null to emptyList()
-            else kotlinx.coroutines.flow.combine(dao.observeFinishedStrengthSession(sessionId), dao.observeSetsForSession(sessionId)) {
-                session, sets -> session to sets.asReversed()
-            }.collect { value = it }
-        }
+        val snapshot by remember(dao, sessionId) {
+            if (sessionId == null) kotlinx.coroutines.flow.flowOf(null to emptyList<StrengthSetEntity>())
+            else kotlinx.coroutines.flow.combine(
+                dao.observeFinishedStrengthSession(sessionId), dao.observeSetsForSession(sessionId)
+            ) { session, sets -> session to sets.asReversed() }
+        }.collectAsState(initial = null)
         val loaded = snapshot
         val session = loaded?.first
         when {

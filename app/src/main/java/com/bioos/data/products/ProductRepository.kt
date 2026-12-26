@@ -1,6 +1,7 @@
 package com.bioos.data.products
 
 import com.bioos.domain.products.Ean
+import com.bioos.domain.products.checkedDietRecord
 import com.bioos.domain.products.OffParser
 import com.bioos.domain.products.OffResult
 import com.bioos.domain.products.ProductData
@@ -69,6 +70,22 @@ class ProductRepository(
 ) {
     fun observeAll(): Flow<List<ProductData>> = store.observeAll()
 
+    /** Odczyt odpowiednika dla Diety bez zmian nazwy i miar istniejącego produktu. */
+    suspend fun existingForDiet(found: ProductData): ProductData? {
+        val current = when {
+            found.id > 0 -> store.get(found.id)
+                ?: throw com.bioos.domain.products.DietProductConflict("Produkt jest niedostępny. Wybierz go ponownie.")
+            found.source == ProductSource.OFF_TYPICAL -> store.findByNameSource(found.name, found.source)
+            ProductSource.isReference(found.source) -> {
+                val name = com.bioos.domain.products.PolishProductDisplay.resolvePolishName(found) ?: found.name
+                store.findByNameSource(name, found.source)
+                    ?: if (name != found.name) store.findByNameSource(found.name, found.source) else null
+            }
+            else -> found.barcode?.takeIf { it.isNotBlank() }?.let { store.byBarcode(Ean.clean(it)) }
+        }
+        return found.checkedDietRecord(current)
+    }
+
     /**
      * Zapis nowego (id = 0) lub zmiana istniejącego produktu. [userConfirmed] = użytkownik zaznaczył, że liczby zgadzają się z opakowaniem;
      * bez tego nic nie jest zapisywane. Zmiana liczb produktu z OFF zmienia jego źródło na „własny” (dane już nie są z OFF).
@@ -113,6 +130,21 @@ class ProductRepository(
         val withMicro = com.bioos.domain.micro.MicroMerge.afterManualEdit(existing, clean, now)
         val id = if (withMicro.id == 0L) store.insert(withMicro, now) else { store.update(withMicro, now); withMicro.id }
         return SaveResult.Saved(id, check.warnings)
+    }
+
+    /** Do przepisów i szkiców w gramach. Sama zgodność kodu nie oznacza zgodnej karty. */
+    suspend fun adoptForGrams(found: ProductData): ProductData? {
+        com.bioos.domain.voice.checkVoiceTurn()
+        // W indeksie referencyjnym ID pochodzi z FDC, Matvare lub CIQUAL. Room nadaje własny klucz.
+        val candidate = if (ProductSource.isReference(found.source)) found.copy(id = 0L) else found
+        existingForDiet(candidate)?.let { return it }
+        com.bioos.domain.voice.checkVoiceTurn()
+        val saved = when (val r = adoptOnline(candidate)) {
+            is AdoptResult.Added -> r.product
+            is AdoptResult.Existing -> r.product
+            is AdoptResult.Rejected -> return null
+        }
+        return candidate.checkedDietRecord(saved)
     }
 
     /**

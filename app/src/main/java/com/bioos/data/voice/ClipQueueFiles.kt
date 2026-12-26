@@ -9,31 +9,50 @@ import java.io.File
 /**
  * Pliki kolejki nagrań: jeden WAV na nagranie w katalogu `voice_queue` w pamięci podręcznej aplikacji (cacheDir: poza galerią, poza bazą, poza kopią zapasową Androida —
  * `allowBackup=false` plus jawne reguły w `data_extraction_rules.xml`). Zapis atomowy (plik tymczasowy + zmiana nazwy), więc przerwany zapis nie zostawia uszkodzonego nagrania.
- * Nazwa = `<id 10 cyfr>.wav`, dzięki czemu kolejność plików = kolejność nagrań.
+ * Nazwa = `<id 10 cyfr>_<rozmowa>.wav` (starsze pliki nie mają właściciela), dzięki czemu kolejność plików = kolejność nagrań.
  */
 class ClipQueueFiles(private val dir: File, private val nowMs: () -> Long = { System.currentTimeMillis() }) : ClipQueueStore {
     constructor(context: Context) : this(File(context.applicationContext.cacheDir, "voice_queue"))
 
     init { dir.mkdirs() }
 
-    private fun file(id: Long) = File(dir, "%010d.wav".format(id))
+    private fun stem(id: Long, conversationId: Long?) =
+        "%010d".format(java.util.Locale.ROOT, id) + (conversationId?.let { "_$it" } ?: "")
 
-    override fun save(id: Long, clip: com.bioos.domain.voice.AudioClip) {
+    override fun save(id: Long, clip: com.bioos.domain.voice.AudioClip, conversationId: Long?) {
         dir.mkdirs()
-        val tmp = File(dir, "%010d.tmp".format(id))
+        val name = stem(id, conversationId)
+        val tmp = File(dir, "$name.tmp")
         tmp.writeBytes(Wav.encode(clip.pcm, clip.sampleRate))
-        val target = file(id)
+        val target = File(dir, "$name.wav")
         if (!tmp.renameTo(target)) { target.delete(); check(tmp.renameTo(target)) { "Nie udało się zapisać nagrania w kolejce" } }
     }
 
     override fun loadAll(): List<StoredClip> =
         (dir.listFiles { f -> f.isFile && f.name.endsWith(".wav") } ?: emptyArray()).sortedBy { it.name }.mapNotNull { f ->
-            val id = f.name.removeSuffix(".wav").toLongOrNull() ?: return@mapNotNull null
+            val parts = f.nameWithoutExtension.split('_', limit = 2)
+            val id = parts.first().toLongOrNull() ?: return@mapNotNull null
+            val owner = if (parts.size == 1) null else parts.last().toLongOrNull() ?: return@mapNotNull null
             val clip = runCatching { Wav.decode(f.readBytes()) }.getOrNull() ?: return@mapNotNull null
-            StoredClip(id, clip, f.lastModified())
+            StoredClip(id, clip, f.lastModified(), owner)
         }
 
-    override fun delete(id: Long) { runCatching { file(id).delete() }; runCatching { File(dir, "%010d.tmp".format(id)).delete() } }
+    override fun markConsumed(id: Long, conversationId: Long?) {
+        val name = stem(id, conversationId)
+        val audio = File(dir, "$name.wav")
+        // Atomowa zmiana nazwy w tym samym katalogu. Po restarcie odczytujemy wyłącznie .wav.
+        if (audio.exists()) check(audio.renameTo(File(dir, "$name.done"))) {
+            "Nie udało się oznaczyć przetworzonego nagrania."
+        }
+    }
+
+    override fun delete(id: Long, conversationId: Long?) {
+        val name = stem(id, conversationId)
+        for (ext in listOf("done", "wav", "tmp")) {
+            val file = File(dir, "$name.$ext")
+            check(file.delete() || !file.exists()) { "Nie udało się usunąć klipu z kolejki" }
+        }
+    }
 
     override fun purgeStale(maxAgeMs: Long): Int {
         var purged = 0

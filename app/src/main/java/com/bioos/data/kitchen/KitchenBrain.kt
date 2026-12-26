@@ -12,6 +12,9 @@ import com.bioos.domain.kitchen.DraftStore
 import com.bioos.domain.kitchen.DictatedList
 import com.bioos.domain.kitchen.DictationProductChoice
 import com.bioos.domain.kitchen.IngredientDictation
+import com.bioos.domain.kitchen.EggSize
+import com.bioos.domain.kitchen.ProductPhrase
+import com.bioos.domain.kitchen.LocalKitchenRequest
 import com.bioos.domain.kitchen.FoodExclusion
 import com.bioos.domain.kitchen.KitchenPrompts
 import com.bioos.domain.kitchen.CodeCalls
@@ -103,9 +106,8 @@ data class TurnResult(
  * ([KitchenToolExecutor]) → raport „co dodano / co zignorowano” generuje kod. Liczby odżywcze w tekście modelu są usuwane ([NumberGuard]);
  * model nigdy nie zapisuje do dziennika (zapis tylko przez potwierdzenie z UI). Cały stan jest w bazie, więc rozmowę da się wznowić po restarcie.
  */
+internal const val SPOKEN_INPUT = """{"input":"speech"}"""
 private const val INGREDIENT_INPUT = """{"input":"ingredients"}"""
-/** Prośba o przepis w trybie wpisywania produktów (bez AI): nie jest składnikiem; przepis proponuje tryb AI. */
-private const val RECIPE_IN_AI_MODE = "Przepis proponuje AI: włącz „Zapytaj AI” i wyślij prośbę jeszcze raz. W tym trybie dodawane są tylko składniki."
 
 class KitchenBrain(
     private val llm: KitchenLlm,
@@ -142,22 +144,30 @@ class KitchenBrain(
     fun session(conversationId: Long): KitchenSession = sessions.getOrPut(conversationId) { sessionFactory(conversationId) }
 
     /** Dopisuje wiadomość użytkownika i odpowiada. Wiadomość zostaje zapisana nawet wtedy, gdy tura się nie powiedzie lub zostanie anulowana. */
-    suspend fun send(conversationId: Long, userText: String, fromSpeech: Boolean = false): TurnResult {
+    suspend fun send(
+        conversationId: Long, userText: String, fromSpeech: Boolean = false,
+        onSpeechStored: (Long) -> Unit = {}, chatAllowed: () -> Boolean = { true }
+    ): TurnResult {
         val text = userText.trim()
         if (text.isEmpty()) return TurnResult.failure("Napisz coś — wiadomość jest pusta.")
-        val newId = repo.append(conversationId, ChatRole.USER, text) ?: return TurnResult.failure("Ta rozmowa już nie istnieje.")
+        val newId = repo.append(conversationId, ChatRole.USER, text, if (fromSpeech) SPOKEN_INPUT else null)
+            ?: return TurnResult.failure("Ta rozmowa już nie istnieje.")
+        if (fromSpeech) onSpeechStored(newId)
         val history = repo.messages(conversationId).filter { it.id != newId }
-        return turn(conversationId, history, text, fromSpeech)
+        return turn(conversationId, history, text, fromSpeech, chatAllowed)
     }
 
     /** Ponawia ostatnią wiadomość użytkownika, na którą nie ma odpowiedzi (po błędzie sieci albo anulowaniu). */
-    suspend fun retryLast(conversationId: Long): TurnResult {
+    suspend fun retryLast(conversationId: Long, speechAllowed: (Long) -> Boolean = { false }): TurnResult {
         val all = repo.messages(conversationId)
         val last = all.lastOrNull()
         if (last == null || last.role != ChatRole.USER) return TurnResult.failure("Nie ma wiadomości do ponowienia.")
         if (last.detailsJson == INGREDIENT_INPUT) {
-            val (ingredientsText, askedForRecipe) = IngredientDictation.withoutRecipeRequest(last.text)
-            return applyDictation(conversationId, all.dropLast(1), IngredientDictation.parse(ingredientsText, allowBareNames = true), if (askedForRecipe) RECIPE_IN_AI_MODE else null)
+            return dictateTurn(conversationId, all.dropLast(1), last.text)
+        }
+        if (last.detailsJson == SPOKEN_INPUT) {
+            if (!speechAllowed(last.id)) return TurnResult.failure("Zgoda dla tej wypowiedzi wygasła. Podyktuj ją ponownie.")
+            return turn(conversationId, all.dropLast(1), last.text, fromSpeech = true) { speechAllowed(last.id) }
         }
         return turn(conversationId, all.dropLast(1), last.text)
     }
@@ -170,16 +180,30 @@ class KitchenBrain(
      * miary na gramy liczy kod (te same przeliczniki co wklejony przepis), wartości odżywcze liczy [com.bioos.domain.dishes.DishCalc]; model nie podaje żadnych liczb odżywczych.
      * Wykluczenia z Profilu: propozycja z wykluczonym składnikiem jest ponawiana raz z zakazem, a gdy to nie pomoże — odrzucana.
      */
-    private suspend fun recipeTurn(conversationId: Long, history: List<ChatMessage>, userText: String): TurnResult {
+    private suspend fun chatDisabled(id: Long): TurnResult {
+        val message = "Wyłączono asystenta AI. Pominięto odpowiedź, szkic pozostał bez zmian."
+        repo.append(id, ChatRole.ASSISTANT, message)
+        return TurnResult(message, emptyList(), emptyList(), null, null, null, false)
+    }
+
+    private suspend fun recipeTurn(
+        conversationId: Long, history: List<ChatMessage>, userText: String, chatAllowed: () -> Boolean
+    ): TurnResult {
         val plan = ContextWindow.plan(history, repo.summary(conversationId))
         val system = RecipeProposalPrompts.system(exclusions())
+        val draft = session(conversationId).drafts.load()
+        val ingredients = draft.ingredients.joinToString { line ->
+            if (line.grams > 0) "${line.name} ${DefaultFmt.grams(line.grams)} g" else "${line.name} (bez ilości)"
+        }
         val raw = mutableListOf<String>()
         var extra: String? = null
         var proposal: RecipeProposal? = null
         var excludedLeft: List<String> = emptyList()
         for (attempt in 0 until 3) {
-            val prompt = RecipeProposalPrompts.user(plan, userText, extra)
+            val prompt = RecipeProposalPrompts.user(plan, userText, extra, ingredients)
+            if (!chatAllowed()) return chatDisabled(conversationId)
             val text = callLlmFor(LlmTask.RECIPE, system, prompt).getOrElse { return failureOf(it, raw) }
+            if (!chatAllowed()) return chatDisabled(conversationId)
             raw += text
             when (val parsed = RecipeProposalParser.parse(text)) {
                 is ProposalParse.Bad -> { extra = RecipeProposalPrompts.repair(text); continue }
@@ -221,12 +245,10 @@ class KitchenBrain(
         runCatching { JSONObject(d).optJSONObject("recipe") }.getOrNull()?.let { (RecipeProposalParser.parse(it.toString()) as? ProposalParse.Ok)?.proposal }
     }
 
-    private suspend fun turn(conversationId: Long, history: List<ChatMessage>, userText: String, fromSpeech: Boolean = false): TurnResult {
-        if (com.bioos.BuildConfig.BUILD_TYPE == "gpt" && isDictation(userText)) {
-            return applyDictation(conversationId, history, IngredientDictation.parse(userText))
-        }
+    private suspend fun turn(conversationId: Long, history: List<ChatMessage>, userText: String, fromSpeech: Boolean = false, chatAllowed: () -> Boolean = { true }): TurnResult {
+        // Do tej ścieżki trafia rozmowa z asystentem. Wejście lokalne i jego ponowienie obsługuje dictateTurn.
         // prośba o przepis (słowa kluczowe) → osobny tryb twórczy; lista składników z ilościami zostaje w trybie budowania szkicu
-        if (RecipeIntent.detect(userText) && !linkedToRecipe(conversationId)) return recipeTurn(conversationId, history, userText)
+        if (RecipeIntent.detect(userText) && !linkedToRecipe(conversationId)) return recipeTurn(conversationId, history, userText, chatAllowed)
         val session = session(conversationId)
         // streszczenie NIE blokuje odpowiedzi: starsze, jeszcze nieobjęte streszczeniem wiadomości idą do modelu wprost (do MAX_EXTRA), a nowe streszczenie powstaje w tle po odpowiedzi
         val plan = contextFor(history, repo.summary(conversationId))
@@ -241,22 +263,25 @@ class KitchenBrain(
         val raw = mutableListOf<String>()
         val flow = if (fromSpeech) "asystent-mowa" else "tekst"
         val turnStart = com.bioos.domain.diag.Timing.now()
+        if (!chatAllowed()) return chatDisabled(conversationId)
         val first = com.bioos.domain.diag.Timing.stage(flow, "faza1_parsowanie_llm") { callLlm(system, prompt) }.getOrElse { e ->
             // brak sieci: prosta lista składników z ilościami jest rozpoznawana regułami z kodu (bez AI); inaczej zwykły błąd z „Ponów”
             val plan = if (AiErrorClassifier.classify(e).kind == AiErrorKind.NETWORK && e !is com.bioos.core.ai.AiTimeoutException) RuleFallback.parse(userText) else null   // zawieszenie modelu = komunikat i „Ponów”, nie ciche reguły
             if (plan != null && plan.calls.isNotEmpty()) return runOffline(conversationId, session, plan, raw)
             return failureOf(e, raw)
         }
+        if (!chatAllowed()) return chatDisabled(conversationId)
         raw += first
         var parsed = KitchenReplyParser.parse(first)
         if (parsed is ReplyParse.Bad) {
             val second = callLlm(system, prompt + "\n\n" + KitchenPrompts.repair(first)).getOrElse { return failureOf(it, raw) }
+            if (!chatAllowed()) return chatDisabled(conversationId)
             raw += second
             parsed = KitchenReplyParser.parse(second)
         }
 
         // model sam rozpoznał prośbę o przepis (pole intent) — przełączamy na tryb propozycji
-        if (parsed is ReplyParse.Ok && parsed.reply.wantsRecipe && parsed.reply.calls.isEmpty() && !linkedToRecipe(conversationId)) return recipeTurn(conversationId, history, userText)
+        if (parsed is ReplyParse.Ok && parsed.reply.wantsRecipe && parsed.reply.calls.isEmpty() && !linkedToRecipe(conversationId)) return recipeTurn(conversationId, history, userText, chatAllowed)
 
         // model odpowiedział samym tekstem (pytanie o ilość / wybór) i nic nie wywołał: kod sam tworzy polecenia z tego, co użytkownik napisał
         // (lista składników z ilością; sam produkt bez ilości → „brak ilości” z kartą „Podaj ilość”)
@@ -290,7 +315,7 @@ class KitchenBrain(
                 val plan2 = RuleFallback.parse(userText)
                 ModelReply(
                     "Nie udało się odczytać odpowiedzi AI, więc użyto prostych reguł: rozpoznawana jest tylko lista składników z ilościami.",
-                    plan2.calls.map { ParsedCall.Ok(it as ToolCall) }, plan2.ignored
+                    plan2.calls.map { ParsedCall.Ok(it.copy(requireKnownPiece = true)) }, plan2.ignored
                 )
             }
         }
@@ -308,9 +333,9 @@ class KitchenBrain(
             val lines = executedCalls.map { call ->
                 when (call) {
                     is ParsedCall.Invalid -> ActionLine("pominięte", "Invalid", "Pominięto polecenie „${call.name}”: ${call.reason}.")
-                    is ParsedCall.Ok -> runCatching { session.executor.execute(call.call) }.fold(
+                    is ParsedCall.Ok -> runCatching { session.executor.execute(call.call, localOnly = usedFallback || !chatAllowed()) }.fold(
                         onSuccess = { ActionLine(call.call::class.simpleName.orEmpty(), it::class.simpleName.orEmpty(), it.message, call.call, it) },
-                        onFailure = { BioLog.e("Błąd wykonania narzędzia", it); ActionLine(call.call::class.simpleName.orEmpty(), "Error", "Nie udało się wykonać polecenia (${it.message}).", call.call) }
+                        onFailure = { if (it is kotlinx.coroutines.CancellationException) throw it; BioLog.e("Błąd wykonania narzędzia", it); ActionLine(call.call::class.simpleName.orEmpty(), "Error", "Nie udało się wykonać polecenia (${it.message}).", call.call) }
                     )
                 }
             }
@@ -332,7 +357,7 @@ class KitchenBrain(
             }
             val modelText: String = if (lines.isEmpty()) (if (usedFallback) "" else reply.reply) else if (codeText != null) { com.bioos.domain.diag.Timing.log(flow, "faza2_z_kodu", 0); codeText } else {
                 val queueNow = queueDescription(session)
-                val final = com.bioos.domain.diag.Timing.stage(flow, "faza2_odpowiedz_koncowa_llm") { callLlm(
+                val final = if (usedFallback || !chatAllowed()) null else com.bioos.domain.diag.Timing.stage(flow, "faza2_odpowiedz_koncowa_llm") { callLlm(
                     KitchenPrompts.finalSystem(askMode()),
                     KitchenPrompts.finalPrompt(userText, lines.map { it.tool to KitchenPrompts.statusOf(it.result) }, queueNow)
                 ) }.getOrNull()
@@ -354,7 +379,7 @@ class KitchenBrain(
             }
             repo.append(conversationId, ChatRole.ASSISTANT, text, details(lines, ignoredShown, usedFallback))
             com.bioos.domain.diag.Timing.log(flow, "tura_razem", com.bioos.domain.diag.Timing.ms(turnStart))
-            summarizeLater(conversationId)
+            if (!usedFallback && chatAllowed()) summarizeLater(conversationId, chatAllowed, kotlinx.coroutines.currentCoroutineContext()[com.bioos.domain.voice.VoiceTurn])
             TurnResult(text, lines, ignoredShown, session.executor.pending(), null, null, usedFallback, raw, guarded.removedClauses)
         }
     }
@@ -372,6 +397,10 @@ class KitchenBrain(
     suspend fun dictate(id: Long, transcript: String): TurnResult {
         val messageId = repo.append(id, ChatRole.USER, transcript, INGREDIENT_INPUT) ?: return TurnResult.failure("Nie znaleziono szkicu.")
         val history = repo.messages(id).filter { it.id != messageId }
+        return dictateTurn(id, history, transcript)
+    }
+
+    private suspend fun dictateTurn(id: Long, history: List<ChatMessage>, transcript: String): TurnResult {
         com.bioos.domain.kitchen.SpeechEdits.parse(transcript)?.let { edit ->
             val session = session(id)
             val draftNow = session.drafts.load()
@@ -386,30 +415,30 @@ class KitchenBrain(
                     repo.append(id, ChatRole.ASSISTANT, o.message)
                     return TurnResult(o.message, emptyList(), emptyList(), session.executor.pending(), null, null, false)
                 }
-                is com.bioos.domain.kitchen.SpeechEditRunner.Outcome.Forward ->
-                    return applyDictation(id, history, IngredientDictation.parse(o.text, allowBareNames = true))
             }
         }
-        // „…, daj przepis” doczepione do listy: składniki dodajemy, a prośba o przepis NIE staje się składnikiem — przepis daje tryb AI
-        val (ingredientsText, askedForRecipe) = IngredientDictation.withoutRecipeRequest(transcript)
-        val hint = if (askedForRecipe) RECIPE_IN_AI_MODE else null
-        if (askedForRecipe && ingredientsText.isBlank()) {
-            repo.append(id, ChatRole.ASSISTANT, RECIPE_IN_AI_MODE)
-            return TurnResult(RECIPE_IN_AI_MODE, emptyList(), emptyList(), session(id).executor.pending(), null, null, false)
+        val percentQuestion = history.lastOrNull()?.takeIf { it.role == ChatRole.ASSISTANT }?.detailsJson
+            ?.let { runCatching { JSONObject(it).optString("percentQuestion") }.getOrNull() }
+        val completed = percentQuestion?.takeIf { it.isNotBlank() }?.let {
+            IngredientDictation.completePercentage(it, transcript)
         }
-        return applyDictation(id, history, IngredientDictation.parse(ingredientsText, allowBareNames = true), hint)
+        val request = LocalKitchenRequest.parse(completed ?: transcript)
+        val items = IngredientDictation.parse(request.ingredients, allowBareNames = true)
+        return applyDictation(id, history, items, request)
     }
 
-    private suspend fun applyDictation(id: Long, history: List<ChatMessage>, list: DictatedList, hint: String? = null): TurnResult = withContext(kotlinx.coroutines.Dispatchers.Default + NonCancellable) {
+    private suspend fun applyDictation(
+        id: Long, history: List<ChatMessage>, list: DictatedList, request: LocalKitchenRequest
+    ): TurnResult = withContext(kotlinx.coroutines.Dispatchers.Default + NonCancellable) {
         val session = session(id)
         val actions = mutableListOf<ActionLine>()
         val skipped = list.unrecognized.toMutableList()
         val previous = history.lastOrNull()?.takeIf { it.role == ChatRole.ASSISTANT }?.detailsJson
             ?.let { runCatching { JSONObject(it).optJSONObject("dictatedLine") }.getOrNull() }
         var target: JSONObject? = null
-        suspend fun apply(call: ToolCall, expectedIndex: Int? = null, choice: String? = null) {
+        suspend fun apply(call: ToolCall, spokenUnit: String?, expectedIndex: Int? = null, choice: String? = null) {
             val before = session.drafts.load().ingredients
-            val result = session.executor.execute(call)
+            val result = session.executor.execute(call, localOnly = true)
             val note = if (choice != null && result is ToolResult.Ok) " $choice." else ""
             actions += ActionLine(call::class.simpleName.orEmpty(), result::class.simpleName.orEmpty(), result.message + note, call, result)
             val after = session.drafts.load().ingredients
@@ -419,41 +448,83 @@ class KitchenBrain(
                 after.size == before.size -> after.indices.filter { before[it] != after[it] }.singleOrNull()
                 else -> null
             }
+            val eggSize = when (call) {
+                is ToolCall.AddIngredient -> call.quantity.eggSize ?: ProductPhrase.split(call.product).eggSize
+                is ToolCall.ChangeAmount -> call.quantity.eggSize
+                else -> null
+            }
             target = index?.let { i -> after.getOrNull(i)?.let {
                 JSONObject().put("index", i).put("name", it.name).put("product", it.productId ?: 0L).put("grams", it.grams)
+                    .put("spokenUnit", spokenUnit).put("eggSize", eggSize?.name)
             } }
         }
-        list.previousCorrection?.let { quantity ->
+        list.leadingFix?.let { fix ->
             val i = previous?.optInt("index", -1) ?: -1
             val line = session.drafts.load().ingredients.getOrNull(i)
             if (line != null && previous != null && line.name == previous.optString("name") &&
                 (line.productId ?: 0L) == previous.optLong("product") && line.grams == previous.optDouble("grams")) {
-                apply(ToolCall.ChangeAmount((i + 1).toString(), quantity), i)
+                // Dawne wpisy bez jednostki nie pozwalają odróżnić np. 1 szklanki od 250 ml.
+                val corrected = IngredientDictation.correct(previous.optString("spokenUnit"), fix)
+                if (corrected.missingUnitFor != null) {
+                    skipped += "Potwierdź jednostkę dla „${line.name}” (${corrected.missingUnitFor}). Podaj ilość z jednostką."
+                    target = previous
+                } else {
+                    val q = corrected.quantity
+                    val size = if (q.pieces == null) null else q.eggSize ?:
+                        EggSize.entries.firstOrNull { it.name == previous.optString("eggSize") }
+                    apply(ToolCall.ChangeAmount((i + 1).toString(), q.copy(eggSize = size)), corrected.spokenUnit, i)
+                }
             } else skipped += "Poprawka ilości wymaga wskazania składnika w przeglądzie"
         }
         if (list.ingredients.isNotEmpty()) {
             val usage = session.catalog.usageForDictation()
             val recent = session.catalog.all().filter { it.id in usage }
-            for (spoken in list.ingredients) {
+            for (entry in list.entries) {
+                val spoken = entry.call
+                if (entry.amount.missingUnitFor != null) {
+                    skipped += "Potwierdź jednostkę dla „${entry.name}” (${entry.amount.missingUnitFor}). Podaj ilość z jednostką."
+                }
                 val call = spoken.copy(product = IngredientDictation.lookupName(spoken.product), localOnly = true)
-                // wariant z polskiej bazy OFF tylko wtedy, gdy wspólny rozstrzygacz (słownik + baza użytkownika) NIE zna frazy na pewno:
-                // „3 ząbki czosnku” → „Czosnek, surowy” z bazy, bez dopisywania markowego „Czosnek (Biedronka)” (błąd z telefonu 22.12.2026).
-                // Rozstrzygacz pytany dopiero po „ostatnio używanym” (przy wyniku pewnym zapisuje produkt do bazy — tak samo zrobi wykonawca).
-                val chosen = DictationProductChoice.choose(call.product, recent, usage, exclusions())
-                    ?: if (runCatching { session.catalog.resolveShared(call.product) }.getOrNull() is com.bioos.domain.kitchen.SharedResolution.Sure) null
-                    else DictationProductChoice.choose(call.product, session.catalog.searchCommunity(call.product).filter { p ->
+                // Nie rozstrzygaj świadomego wyboru z indeksu medianą wyników wyszukiwania OFF.
+                val chosen = DictationProductChoice.choose(call.product, recent, usage, exclusions()) ?: run {
+                    val preview = session.catalog.previewShared(call.product)
+                    val shared = if (preview is com.bioos.domain.kitchen.SharedResolution.Unknown)
+                        session.catalog.resolveShared(call.product) else preview
+                    if (shared is com.bioos.domain.kitchen.SharedResolution.Sure ||
+                        shared is com.bioos.domain.kitchen.SharedResolution.Excluded ||
+                        (shared is com.bioos.domain.kitchen.SharedResolution.Choose && shared.verifiedByIndex && shared.options.size > 1)
+                    ) return@run null
+                    DictationProductChoice.choose(call.product, session.catalog.searchCommunity(call.product).filter { p ->
                         when {
                             call.quantity.pieces != null -> p.pieceWeightG != null
                             call.quantity.measure != null -> com.bioos.domain.kitchen.MeasureResolver.resolve(call.quantity.measure, p, call.product) is com.bioos.domain.kitchen.MeasureOutcome.Grams
                             else -> true
                         }
                     }, usage, exclusions())
-                val product = chosen?.product?.let { if (it.id != 0L) it else session.catalog.adopt(it) }
-                apply(if (product == null) call else call.copy(productId = product.id), choice = chosen?.reason)
+                }
+                val candidate = chosen?.product
+                val selected = when {
+                    candidate == null -> call
+                    candidate.id != 0L -> call.copy(productId = candidate.id)
+                    else -> call.copy(candidate = candidate)
+                }
+                apply(selected, entry.amount.spokenUnit, choice = chosen?.reason)
             }
         }
-        val message = compose("", actions, skipped).let { m -> if (hint == null) m else if (m.isBlank()) hint else "$m\n$hint" }
+        if (request.command != null && skipped.isEmpty() && actions.all { it.result is ToolResult.Ok }) {
+            apply(request.command, null)
+        }
+        val summary = if (list.entries.size >= 2) {
+            "Usłyszano ${list.entries.size} składników. " + list.entries.joinToString { it.name }
+        } else ""
+        val question = list.unrecognized.singleOrNull()?.takeIf {
+            list.entries.isEmpty() && actions.isEmpty() && request.command == null && IngredientDictation.hasPercentChoice(it)
+        }
+        val hint = question?.let { "Podaj jeden wariant procentowy dla „$it”." }
+        val message = listOfNotNull(hint ?: compose(summary, actions, skipped), request.hint)
+            .filter { it.isNotBlank() }.joinToString("\n").ifBlank { "Podaj składnik i ilość." }
         val json = JSONObject(details(actions, skipped, false)).put("dictatedLine", target)
+        question?.let { json.put("percentQuestion", it) }
         repo.append(id, ChatRole.ASSISTANT, message, json.toString())
         TurnResult(message, actions, skipped, session.executor.pending(), null, null, false)
     }
@@ -462,9 +533,9 @@ class KitchenBrain(
         val lines = BrandMerge.merge(plan.calls.map { ParsedCall.Ok(it as ToolCall) }, session.catalog).map { call ->
             when (call) {
                 is ParsedCall.Invalid -> ActionLine("pominięte", "Invalid", "Pominięto polecenie „${call.name}”: ${call.reason}.")
-                is ParsedCall.Ok -> runCatching { session.executor.execute(call.call) }.fold(
+                is ParsedCall.Ok -> runCatching { session.executor.execute(call.call, localOnly = true) }.fold(
                     onSuccess = { ActionLine(call.call::class.simpleName.orEmpty(), it::class.simpleName.orEmpty(), it.message, call.call, it) },
-                    onFailure = { BioLog.e("Błąd wykonania narzędzia (tryb offline)", it); ActionLine(call.call::class.simpleName.orEmpty(), "Error", "Nie udało się wykonać polecenia (${it.message}).", call.call) }
+                    onFailure = { if (it is kotlinx.coroutines.CancellationException) throw it; BioLog.e("Błąd wykonania narzędzia (tryb offline)", it); ActionLine(call.call::class.simpleName.orEmpty(), "Error", "Nie udało się wykonać polecenia (${it.message}).", call.call) }
                 )
             }
         }
@@ -496,13 +567,14 @@ class KitchenBrain(
     }
 
     /** Streszczenie kroczące w tle: najwyżej jedno naraz na rozmowę, tylko gdy przybyło [SUMMARY_BATCH] wiadomości; zapis nie cofa pokrycia (monotonicznie). Nie dotyka szkicu. */
-    fun summarizeLater(conversationId: Long) {
+    internal fun summarizeLater(conversationId: Long, chatAllowed: () -> Boolean = { true }, voice: com.bioos.domain.voice.VoiceTurn? = null) {
         if (!summarizing.add(conversationId)) return
-        bgScope.launch {   // kotlinx.coroutines.launch
+        bgScope.launch(voice ?: kotlin.coroutines.EmptyCoroutineContext) {
             try {
                 val plan = ContextWindow.plan(repo.messages(conversationId), repo.summary(conversationId))
-                if (plan.toSummarize.size < SUMMARY_BATCH) return@launch
+                if (plan.toSummarize.size < SUMMARY_BATCH || !chatAllowed()) return@launch
                 val s = summarize(conversationId, plan.summaryText, plan.toSummarize) ?: return@launch
+                if (!chatAllowed()) return@launch
                 val latest = repo.summary(conversationId)
                 if (latest == null || s.coversUpToMessageId > latest.coversUpToMessageId) repo.saveSummary(conversationId, s)
             } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { BioLog.e("Streszczenie w tle nie powiodło się", e) }

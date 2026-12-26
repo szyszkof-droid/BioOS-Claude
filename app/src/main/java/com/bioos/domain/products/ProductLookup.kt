@@ -30,12 +30,16 @@ object ProductLadder {
     val localTiers = listOf(SearchTier.OWN, SearchTier.STARTER, SearchTier.CACHED, SearchTier.ESTIMATE)
 
     /** Trafienia z PIERWSZEGO poziomu lokalnego, który coś zwraca; null = nic lokalnie (dalej: internet, potem ręcznie). */
-    fun searchLocal(query: String, products: List<ProductData>, limit: Int = 8, qualified: Boolean = true): LadderHits? {
+    fun searchLocal(query: String, products: List<ProductData>, limit: Int = 8, qualified: Boolean = true, forAutoPick: Boolean = false): LadderHits? {
         val byTier = products.groupBy { SearchTier.of(it) }
         // kwalifikatory z zapytania (stan: ugotowane/smażone…, tłuszcz %): poziom bez pasującego wariantu NIE kończy szukania — drabina idzie do następnego poziomu
         val q = if (qualified) Qualifiers.parse(query) else Qualifiers.Query(null, emptySet())
         for (tier in localTiers) {
-            var hits = ProductSearch.search(query, byTier[tier].orEmpty(), limit).filter { q.isEmpty || Qualifiers.satisfies(q, it.product) }
+            val pool = byTier[tier].orEmpty()
+            val eligible = ProductSearch.search(query, pool, if (forAutoPick) pool.size else limit).filter {
+                (q.isEmpty || Qualifiers.satisfies(q, it.product)) && (!forAutoPick || ProductSearch.identifies(query, it.product))
+            }
+            var hits = eligible.take(limit)
             hits = Qualifiers.typical(query, hits) { it.product }
             if (hits.isNotEmpty()) return LadderHits(tier, hits)
         }

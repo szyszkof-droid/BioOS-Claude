@@ -1,5 +1,6 @@
 package com.bioos.ui
 
+import com.bioos.TestLab
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
@@ -153,15 +154,15 @@ class KitchenDraftNavigationTest {
     }
 
     private fun capture(name: String, heightDp: Int? = null) {
-        if (System.getenv("BIOOS_KITCHEN_RENDER") != "1") return
+        if (TestLab.current.option("BIOOS_KITCHEN_RENDER") != "1") return
         rule.runOnIdle {
             val view = rule.activity.findViewById<View>(android.R.id.content)
             val height = heightDp?.let { (it * view.resources.displayMetrics.density).toInt() } ?: view.height
             val image = Bitmap.createBitmap(view.width, height, Bitmap.Config.ARGB_8888)
             view.draw(Canvas(image))
-            val file = File("build/reports/stitch-reference/$name.png")
+            val file = File(TestLab.current.reports("ui"), "$name.png")
             file.parentFile?.mkdirs()
-            file.outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            file.toPath().let { java.nio.file.Files.newOutputStream(it, java.nio.file.StandardOpenOption.CREATE_NEW) }.use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
         }
     }
 }

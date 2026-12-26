@@ -1,7 +1,10 @@
 package com.bioos.data.dishes
 
+import com.bioos.domain.products.matchesScanSelection
+import com.bioos.domain.products.ScannerDiary
 import com.bioos.domain.ingredients.TypicalDeviation
-import com.bioos.data.db.BioDao
+import androidx.room.withTransaction
+import com.bioos.data.db.BioDatabase
 import com.bioos.data.db.NutritionLogEntity
 import com.bioos.data.db.SavedDishEntity
 import com.bioos.data.products.ProductStore
@@ -24,6 +27,8 @@ import kotlin.math.roundToInt
 
 /** Magazyn dań i dziennika (Room w aplikacji, atrapa w testach). */
 interface DishStore {
+    suspend fun <T> transaction(block: suspend () -> T): T = block()
+    suspend fun logTransaction(block: suspend () -> LogMealResult): LogMealResult = transaction(block)
     suspend fun getDish(id: Long): SavedDishEntity?
     suspend fun insertDish(dish: SavedDishEntity): Long
     suspend fun updateDish(dish: SavedDishEntity)
@@ -36,7 +41,9 @@ interface DishStore {
     suspend fun markUsed(id: Long, nowMs: Long) {}
 }
 
-class RoomDishStore(private val dao: BioDao) : DishStore {
+class RoomDishStore(private val db: BioDatabase) : DishStore {
+    private val dao = db.bioDao()
+    override suspend fun <T> transaction(block: suspend () -> T): T = db.withTransaction { block() }
     override suspend fun getDish(id: Long) = dao.getSavedDish(id)
     override suspend fun insertDish(dish: SavedDishEntity) = dao.insertSavedDish(dish)
     override suspend fun updateDish(dish: SavedDishEntity) = dao.updateSavedDish(dish)
@@ -68,7 +75,7 @@ sealed class SaveDishResult {
 }
 
 sealed class LogMealResult {
-    data class Logged(val logId: Long, val entry: MealEntry) : LogMealResult()
+    data class Logged(val logId: Long, val entry: MealEntry, internal val snapshot: NutritionLogEntity) : LogMealResult()
     data class Rejected(val message: String) : LogMealResult()
 }
 
@@ -82,8 +89,11 @@ class DishService(
     private val clock: () -> Long = System::currentTimeMillis
 ) {
     /** Zamiana odwołań na składniki z wartościami z bazy produktów; produkt usunięty lub nieznany = składnik „nieznany”. */
+    internal suspend fun cards(refs: List<IngredientRef>): Map<Long, ProductData?> =
+        refs.mapNotNull { it.productId }.distinct().associateWith { products.get(it) }
+
     suspend fun resolve(refs: List<IngredientRef>): List<Ingredient> = refs.map { r ->
-        val p = r.productId?.let { products.get(it) }
+        val p = r.productId?.let { products.get(it) }?.takeUnless { it.portionBased }
         Ingredient(r.productId, p?.name ?: r.name, r.grams, p?.nutrients, p?.confirmed ?: true, p?.micro.orEmpty(), p?.source)
     }
 
@@ -133,20 +143,34 @@ class DishService(
         val entity = dishes.getDish(dishId) ?: return LogMealResult.Rejected("Nie ma już takiego dania (zostało usunięte).")
         // składniki zjedzonej porcji zapisujemy przy wpisie (v35): edycja gramatury i ponowny wybór produktu bez wpisywania liczb
         val refsJson = (portionIngredients(dishId, portion) as? PortionDraft.Ok)?.ingredients?.let { IngredientsJson.encode(it) }
-        return log(DishMapper.toStored(entity), portion, mealType, dishId, refsJson)
+        return dishes.logTransaction { log(DishMapper.toStored(entity), portion, mealType, dishId, refsJson) }.also(::rememberWrite)
     }
 
     /**
      * „Zjadłem 1 saszetkę” — produkt liczony w porcjach (suplement): wpis do dziennika = liczba porcji × wartości na jedną porcję (kcal, makro, mikro, flagi braków jak przy daniach).
      * Wartości na porcję żyją w kolumnach produktu (bez wagi i bez przeliczania na 100 g); silnik dań liczy je jako „100 jednostek = 1 porcja” tylko wewnętrznie.
      */
-    suspend fun logProductPortions(productId: Long, count: Double, mealType: MealType?): LogMealResult {
-        val p = products.get(productId) ?: return LogMealResult.Rejected("Nie ma już takiego produktu (został usunięty).")
+    suspend fun logProductPortions(
+        productId: Long, count: Double, mealType: MealType?, expected: ProductData? = null
+    ): LogMealResult = dishes.logTransaction {
+        val current = products.get(productId) ?: return@logTransaction LogMealResult.Rejected("Nie ma już takiego produktu.")
+        if (expected != null && !expected.matchesScanSelection(current)) return@logTransaction previewChanged()
+        logPortions(current, count, mealType)
+    }.also(::rememberWrite)
+
+    private fun previewChanged() = LogMealResult.Rejected("Dane produktu zmieniły się. Sprawdź wartości i potwierdź ponownie.")
+
+    private fun portionDraft(p: ProductData, count: Double): DishDraft {
+        val scaled = Ingredient(p.id, p.displayName, ScannerDiary.UNITS_PER_PORTION * count, p.nutrients, p.confirmed, p.micro, p.source)
+        return DishDraft(p.displayName, listOf(scaled), null)
+    }
+
+    private suspend fun logPortions(p: ProductData, count: Double, mealType: MealType?): LogMealResult {
         if (!p.portionBased) return LogMealResult.Rejected("„${p.displayName}” jest liczony w gramach — dodaj go przez dania albo Kuchnię.")
         if (!count.isFinite() || count <= 0.0) return LogMealResult.Rejected("Liczba porcji musi być większa od 0.")
-        if (count > MAX_PRODUCT_PORTIONS) return LogMealResult.Rejected("Za dużo porcji naraz (max ${MAX_PRODUCT_PORTIONS.toInt()}) — sprawdź liczbę.")
-        val spec = DishSpec(p.displayName, listOf(IngredientRef(p.id, p.displayName, UNITS_PER_PORTION * count)))
-        return when (val calc = DishCalc.compute(draftOf(spec))) {
+        if (count > ScannerDiary.MAX_PORTIONS) return LogMealResult.Rejected("Za dużo porcji naraz (max ${ScannerDiary.MAX_PORTIONS.toInt()}) — sprawdź liczbę.")
+        // Tylko ta ścieżka przyjmuje liczbę porcji. Nie przepuszczamy ich przez resolver gramów.
+        return when (val calc = DishCalc.compute(portionDraft(p, count))) {
             is DishCalculation.Invalid -> LogMealResult.Rejected(calc.messages.joinToString(" "))
             is DishCalculation.Unknown -> LogMealResult.Rejected("Nie znam wartości produktu „${p.displayName}”.")
             is DishCalculation.Ok -> {
@@ -155,16 +179,24 @@ class DishService(
                 val label = p.portionLabel?.takeIf { it.isNotBlank() } ?: "porcja"
                 val entry = ok.entry.copy(description = "${p.displayName}: ${fmtCount(count)} × $label")
                 val now = clock()
-                val id = dishes.insertLog(DishMapper.toLog(entry, DayKeys.of(now), now))
-                LogMealResult.Logged(id, entry)
+                insert(entry, now)
             }
         }
     }
 
-    private fun fmtCount(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(java.util.Locale.US, v).replace('.', ',')
+    private fun fmtCount(v: Double) = v.toBigDecimal().stripTrailingZeros().toPlainString().replace('.', ',')
 
     /** Posiłek ze szkicu bez zapisywania dania („dodaj jako moje śniadanie”); [eatenGrams] null = zjedzone całe. */
-    suspend fun logDraft(spec: DishSpec, mealType: MealType, eatenGrams: Double? = null, description: String? = null): LogMealResult =
+    suspend fun logDraft(
+        spec: DishSpec, mealType: MealType, eatenGrams: Double? = null, description: String? = null,
+        expectedProducts: Map<Long, ProductData>? = null
+    ): LogMealResult = dishes.logTransaction {
+        if (expectedProducts != null && spec.ingredients.any { ref ->
+                val id = ref.productId
+                id == null || id !in expectedProducts || products.get(id) != expectedProducts[id]
+            }) {
+            return@logTransaction LogMealResult.Rejected("Dane produktu zmieniły się. Sprawdź wartości i potwierdź ponownie.")
+        }
         when (val calc = DishCalc.compute(draftOf(spec))) {
             is DishCalculation.Invalid -> LogMealResult.Rejected(calc.messages.joinToString(" "))
             is DishCalculation.Unknown -> LogMealResult.Rejected("Nie znam produktów: ${calc.ingredients.joinToString()} — dodaj je do bazy produktów.")
@@ -176,6 +208,7 @@ class DishService(
                 log(stored, PortionSpec.Grams(eaten), mealType, null, refsJson, description)
             }
         }
+    }.also(::rememberWrite)
 
     /** Podgląd wpisu z JEDNEGO produktu ze skanera: te same sumy co zapis (ten sam [DishCalc]); [unconfirmed] = produkt z OFF „do potwierdzenia” (znacznik „!” w wpisie). */
     data class ProductPreview(val macros: Macros, val unconfirmed: Boolean, val microIncomplete: Boolean)
@@ -188,14 +221,17 @@ class DishService(
     /** Podgląd kcal/B/T/W dla [grams] produktu [productId] (dla produktu porcjowego: 100 jednostek = 1 porcja, jak [logProductPortions]); null = nie da się policzyć. */
     suspend fun previewProduct(productId: Long, grams: Double): ProductPreview? {
         if (!grams.isFinite() || grams <= 0.0) return null
-        val (_, spec) = singleProduct(productId, grams) ?: return null
-        val calc = DishCalc.compute(draftOf(spec)) as? DishCalculation.Ok ?: return null
-        return ProductPreview(calc.totals.macros, !calc.allProductsConfirmed, calc.totals.micros.incomplete)
+        return previewTransientProduct(products.get(productId) ?: return null, grams)
     }
 
-    /** Podgląd wartości produktu spoza bazy (id = 0, np. z bazy referencyjnej lub OFF PL) bez wcześniejszego zapisywania do „Twoich produktów”. */
+    /** Podgląd dokładnie tej karty, którą widzi użytkownik. Jednostki porcji wynikają z decyzji skanera. */
     fun previewTransientProduct(product: ProductData, grams: Double): ProductPreview? {
         if (!grams.isFinite() || grams <= 0.0) return null
+        if (product.portionBased) {
+            val count = grams / ScannerDiary.UNITS_PER_PORTION
+            if (count > ScannerDiary.MAX_PORTIONS) return null
+            return preview(portionDraft(product, count))
+        }
         val draft = DishDraft(
             name = product.name,
             ingredients = listOf(
@@ -212,6 +248,10 @@ class DishService(
             cookedWeightG = null,
             portions = null
         )
+        return preview(draft)
+    }
+
+    private fun preview(draft: DishDraft): ProductPreview? {
         val calc = DishCalc.compute(draft) as? DishCalculation.Ok ?: return null
         return ProductPreview(calc.totals.macros, !calc.allProductsConfirmed, calc.totals.micros.incomplete)
     }
@@ -220,24 +260,45 @@ class DishService(
      * Dodanie produktu ze skanera/wyszukiwania do dziennika (2f3): jednoskładnikowe danie BEZ zapisywania dania, ta sama droga co zapis z Kuchni ([logDraft]); czas wpisu = teraz (tylko dziś).
      * Produkt z OFF „do potwierdzenia” dozwolony (wpis ma znacznik „!”), ale produkt z ostrzeżeniem o odchyleniu od typowej wartości (decyzja 108) jest ODRZUCANY do potwierdzenia z opakowaniem.
      */
-    suspend fun logProductGrams(productId: Long, grams: Double, mealType: MealType): LogMealResult {
+    suspend fun logProductGrams(
+        productId: Long, grams: Double, mealType: MealType, expected: ProductData? = null
+    ): LogMealResult {
         val (p, spec) = singleProduct(productId, grams) ?: return LogMealResult.Rejected("Nie ma już takiego produktu (został usunięty).")
+        if (expected != null && !expected.matchesScanSelection(p)) return previewChanged()
         if (p.portionBased) return LogMealResult.Rejected("„${p.displayName}” jest liczony w porcjach — podaj liczbę porcji.")
         if (!grams.isFinite() || grams <= 0.0) return LogMealResult.Rejected("Podaj ilość większą od 0.")
         if (grams > MAX_SCAN_GRAMS) return LogMealResult.Rejected("Za duża ilość (max ${MAX_SCAN_GRAMS.toInt()} g) — sprawdź wartość.")
         TypicalDeviation.check(p)?.let { return LogMealResult.Rejected("„${p.displayName}” ${it.message}. Potwierdź liczby z opakowaniem, zanim dodasz do dziennika.") }
-        return logDraft(spec, mealType, description = com.bioos.domain.nutrition.ProductLogTitle.format(p.displayName, grams))
+        return logDraft(spec, mealType, description = com.bioos.domain.nutrition.ProductLogTitle.format(p.displayName, grams),
+            expectedProducts = mapOf(productId to p))
     }
 
-    /**
-     * Cofnięcie zapisu: usuwa wpis dziennika [logId], ale TYLKO taki, który powstał z silnika dań (źródło `DATABASE`) — nie rusza wpisów
-     * wpisanych ręcznie ani szacunków AI. Zwraca false, gdy wpisu nie ma albo nie wolno go cofnąć.
-     */
+    private suspend fun insert(entry: MealEntry, now: Long, ingredients: String? = null): LogMealResult.Logged {
+        val row = DishMapper.toLog(entry, DayKeys.of(now), now).copy(ingredientsJson = ingredients)
+        val id = dishes.insertLog(row)
+        return LogMealResult.Logged(id, entry, row.copy(id = id))
+    }
+
+    // Potwierdzenia tylko z bieżącego procesu. Wygaśnięcie potwierdzenia zawsze blokuje usunięcie.
+    private val receipts = object : LinkedHashMap<Long, NutritionLogEntity>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, NutritionLogEntity>?) = size > 64
+    }
+
+    private fun rememberWrite(result: LogMealResult) {
+        if (result is LogMealResult.Logged) synchronized(receipts) { receipts[result.logId] = result.snapshot }
+    }
+
+    /** Porównanie całego zapisanego wiersza i usunięcie odbywają się w jednej transakcji Room. */
     suspend fun undoLog(logId: Long): Boolean {
-        val log = dishes.getLog(logId) ?: return false
-        if (log.estimateSource != EstimateSource.DATABASE) return false
-        dishes.deleteLog(logId)
-        return true
+        val expected = synchronized(receipts) { receipts[logId] } ?: return false
+        if (expected.estimateSource != EstimateSource.DATABASE) return false
+        val removed = dishes.transaction {
+            if (dishes.getLog(logId) != expected) return@transaction false
+            dishes.deleteLog(logId)
+            true
+        }
+        synchronized(receipts) { receipts.remove(logId, expected) }
+        return removed
     }
 
     private suspend fun log(stored: StoredDish, portion: PortionSpec, mealType: MealType?, dishId: Long? = null, ingredientsJson: String? = null, description: String? = null): LogMealResult {
@@ -251,18 +312,15 @@ class DishService(
                 val now = clock()
                 // opis wpisu: domyślnie z silnika dań; ścieżka ze skanera podaje własny, krótki (tylko ona)
                 val entry = if (description != null) result.entry.copy(description = description) else result.entry
-                val id = dishes.insertLog(DishMapper.toLog(entry, DayKeys.of(now), now).copy(ingredientsJson = ingredientsJson))
+                val logged = insert(entry, now, ingredientsJson)
                 dishId?.let { dishes.markUsed(it, now) }
-                LogMealResult.Logged(id, entry)
+                logged
             }
         }
     }
 }
 
-private const val MAX_PRODUCT_PORTIONS = 20.0
 private const val MAX_SCAN_GRAMS = 10_000.0
-/** Wewnętrzny mnożnik: produkt porcjowy ma wartości na porcję w kolumnach „na 100”, więc 1 porcja = 100 jednostek w silniku dań. */
-private const val UNITS_PER_PORTION = 100.0
 
 /** Domain ↔ Room dla dań i wpisów dziennika. */
 object DishMapper {

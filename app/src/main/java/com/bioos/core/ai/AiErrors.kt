@@ -116,7 +116,7 @@ object VoiceModels {
 /** Czyszczenie klucza i wykrywanie, że klucz wygląda na innego dostawcę (tylko ostrzeżenie, nigdy blokada zapisu). */
 object ApiKeyCheck {
     /** Usuwa spacje, tabulatory, znaki nowej linii i znaki zerowej szerokości (często wklejane razem z kluczem). */
-    fun clean(raw: String): String = raw.filterNot { it.isWhitespace() || it == '​' || it == '﻿' || it == ' ' }
+    fun clean(raw: String): String = raw.filterNot { it.isWhitespace() || it == '\u200B' || it == '\uFEFF' || it == '\u00A0' }
 
     fun guessProvider(key: String): AiProvider? {
         val k = clean(key)

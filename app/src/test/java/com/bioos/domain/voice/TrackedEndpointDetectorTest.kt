@@ -1,5 +1,6 @@
 package com.bioos.domain.voice
 
+import com.bioos.TestLab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -139,7 +140,7 @@ class TrackedEndpointDetectorTest {
     }
 
     // ---------- zgodność z laboratorium (Python): te same nagrania TTS, warianty szumu; test pomijany, gdy pliki laboratorium nie są dostępne ----------
-    private val labRoot = File("C:/Gry/BioOS-eval/live-spike")
+    private val labRoot by lazy { TestLab.current.input("live-spike") }
     private fun wav(f: File): ShortArray { val b = f.readBytes(); val off = 44; return ShortArray((b.size - off) / 2) { ((b[off + 2 * it].toInt() and 0xFF) or (b[off + 2 * it + 1].toInt() shl 8)).toShort() } }
     private fun truth(nr: Int): Pair<Double, Double> {
         val x = wav(File(labRoot, "audio/%02d.wav".format(nr))); val fr = 320; var first = -1; var last = -1

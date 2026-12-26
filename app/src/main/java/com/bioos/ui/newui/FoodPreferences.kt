@@ -1,5 +1,6 @@
 package com.bioos.ui.newui
 
+import com.bioos.ui.rememberLoadedState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -49,11 +50,10 @@ internal fun FoodPreferences(app: BioOsApp, productSearch: ProductSearchService?
     }
     val offCount by app.communityImport.count.collectAsState()
     SettingsDisclosure("Wbudowane bazy referencyjne", "USDA SR Legacy, Matvaretabellen, CIQUAL i OFF PL") {
-        val refCounts by produceState<Map<String, Int>?>(null, app) {
-            val loaded = runCatching {
+        val refCounts by rememberLoadedState<Map<String, Int>?>(null, app) {
+            runCatching {
                 app.loadReferenceCatalog().groupingBy { it.source }.eachCount()
             }.getOrNull()
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { value = loaded }
         }
         Text(
             "USDA SR Legacy, Matvaretabellen 2026 i CIQUAL 2020 są wbudowane w aplikację (tylko do odczytu) i działają offline przy rozpoznawaniu składników oraz wyszukiwaniu produktów.",

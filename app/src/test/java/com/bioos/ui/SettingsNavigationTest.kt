@@ -1,5 +1,6 @@
 package com.bioos.ui
 
+import com.bioos.TestLab
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
@@ -444,14 +445,14 @@ class SettingsNavigationTest {
     }
 
     private fun capture(name: String = "ustawienia-compose") {
-        if (System.getenv("BIOOS_SETTINGS_RENDER") != "1") return
+        if (TestLab.current.option("BIOOS_SETTINGS_RENDER") != "1") return
         rule.runOnIdle {
             val view = rule.activity.findViewById<View>(android.R.id.content)
             val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
             view.draw(Canvas(bitmap))
-            val file = File("build/reports/stitch-reference/$name.png")
+            val file = File(TestLab.current.reports("ui"), "$name.png")
             file.parentFile?.mkdirs()
-            file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            file.toPath().let { java.nio.file.Files.newOutputStream(it, java.nio.file.StandardOpenOption.CREATE_NEW) }.use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
         }
     }
 }

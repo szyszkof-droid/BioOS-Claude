@@ -73,4 +73,62 @@ class OffPlV3Test {
         val partial = offSnapshotText(mapOf("snapshot_date" to "2026-11-22", "products_ok" to "5", "products_dq" to "0"))
         assertTrue(partial, partial.contains("5 produktów OK, — z ostrzeżeniem") && partial.contains("commit zrzutu —"))
     }
+
+    @Test fun invalidOptionalValuesAreUnknownAndFlaggedInsteadOfNegativeOrInventedZero() {
+        val cols = "$header\tsugars_100g\tsalt_100g\tsodium_100g"
+        for (invalid in listOf("-0,003", "100.01", "NaN", "brak")) {
+            val (items, stats) = parse(meta, cols,
+                row("5900334000781", "Produkt kontrolny", "", "en:poland", "40", "0", "0", "10",
+                    "", "", "0", "ok", invalid, invalid, invalid))
+            assertEquals(invalid, 1, stats.kept)
+            assertEquals(invalid, 1, stats.flagged)
+            val item = items.single()
+            assertNull(item.fiberG)
+            assertNull(item.sugarsG)
+            assertNull(item.saltG)
+            assertNull(item.sodiumMg)
+            assertEquals(DataQuality.NOTE_OFF_FLAGGED, item.toProductData().qualityNote)
+        }
+    }
+
+    @Test fun v3RejectsInvalidNutritionCardEvenIfOtherFieldsAreAlsoInvalid() {
+        for (invalid in listOf("-0,003", "100.01", "NaN", "brak")) {
+            for (extra in listOf("0", invalid)) {
+                val (items, stats) = parse(meta, "$header\tsugars_100g\tsalt_100g\tsodium_100g",
+                    row("5900334000781", "Produkt kontrolny", "", "en:poland", "40", "0", "0", "10",
+                        invalid, "", "0", "ok", extra, extra, extra))
+                assertTrue(invalid, items.isEmpty())
+                assertEquals(invalid, 0, stats.kept)
+                assertEquals(invalid, 1, stats.skippedIncomplete)
+            }
+        }
+    }
+
+    @Test fun keepGoodValuesPriorFlagsAndMandatoryValidation() {
+        val (items, stats) = parse(meta, "$header\tsugars_100g\tsalt_100g\tsodium_100g",
+            row("5900334000781", "Z ostrzeżeniem", "", "en:poland", "40", "0", "0", "10",
+                "0", "", "0", "dq", "8,5", "-1", "0,25"),
+            row("5900334025708", "Brak pola", "", "en:poland", "40", "0", "0", "10",
+                "", "", "0", "ok", "", "", ""),
+            row("5900353700082", "Błędne makro", "", "en:poland", "40", "-1", "0", "10",
+                "0", "", "0", "ok", "0", "0", "0"))
+        assertEquals(2, stats.kept)
+        assertEquals(1, stats.skippedIncomplete)
+        assertEquals(1, stats.flagged)
+        assertEquals("dq", items.first().quality)
+        assertEquals(0.0, items.first().fiberG!!, 0.0)
+        assertEquals(8.5, items.first().sugarsG!!, 0.0)
+        assertNull(items.first().saltG)
+        assertEquals(250.0, items.first().sodiumMg!!, 0.0)
+        assertNull(items.last().fiberG)
+        assertFalse(items.last().flagged)
+    }
+
+    @Test fun legacyFileStillRejectsInvalidFiberAndDoesNotSynthesizeQuality() {
+        val (items, stats) = parse(header.substringBeforeLast('\t'),
+            row("5900334000781", "Zły błonnik", "", "en:poland", "40", "0", "0", "10",
+                "-0.003", "", "0"))
+        assertTrue(items.isEmpty())
+        assertEquals(1, stats.skippedIncomplete)
+    }
 }

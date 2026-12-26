@@ -24,13 +24,20 @@ data class QueueParams(
 
 /** Plik nagrania w kolejce. Identyfikatory rosną (kolejność nagrań). */
 /** [savedAtMs] = czas zapisu nagrania (zegar ścienny; 0 = nieznany, traktowany jako STARY). */
-class StoredClip(val id: Long, val clip: AudioClip, val savedAtMs: Long = 0L)
+class StoredClip(val id: Long, val clip: AudioClip, val savedAtMs: Long = 0L, val conversationId: Long? = null) {
+    internal var consumed = false
+}
 
 interface ClipQueueStore {
-    fun save(id: Long, clip: AudioClip)
+    fun save(id: Long, clip: AudioClip, conversationId: Long? = null)
     /** Wszystkie zapisane nagrania, rosnąco po id. */
     fun loadAll(): List<StoredClip>
-    fun delete(id: Long)
+    /** Osobna operacja od usuwania. Trwały magazyn musi utrwalić ten stan przed sprzątaniem. */
+    fun markConsumed(id: Long, conversationId: Long?) {
+        loadAll().firstOrNull { it.id == id && it.conversationId == conversationId }?.consumed = true
+    }
+
+    fun delete(id: Long, conversationId: Long? = null)
     /** Usuwa nagrania starsze niż [maxAgeMs] oraz pliki uszkodzone/tymczasowe; zwraca liczbę usuniętych POPRAWNYCH nagrań (do komunikatu). */
     fun purgeStale(maxAgeMs: Long): Int
 }
@@ -56,7 +63,8 @@ class RecordingQueue(
     private val transcribe: suspend (AudioClip) -> SttResult,
     private val deliver: suspend (String) -> Unit,
     private val onChange: (QueueSnapshot) -> Unit,
-    private val onNote: (message: String, isError: Boolean) -> Unit
+    private val onNote: (message: String, isError: Boolean) -> Unit,
+    private val conversationId: Long? = null
 ) {
     enum class State { LIVE, WAITING, NEEDS_DECISION }
 
@@ -87,7 +95,7 @@ class RecordingQueue(
 
     /** Przy otwarciu ekranu: nagrania z poprzedniej rozmowy czekają na DECYZJĘ (nic nie wysyłamy do dostawcy bez wiedzy użytkownika). @return liczba odzyskanych nagrań. */
     fun restore(): Int {
-        val stored = runCatching { store?.loadAll() }.getOrNull().orEmpty()
+        val stored = runCatching { store?.loadAll() }.getOrNull().orEmpty().filter { it.conversationId == conversationId }
         for (s in stored) {
             items += Item(s.id, s.clip, State.NEEDS_DECISION).also { it.error = "Nagranie z poprzedniej rozmowy nie zostało przetworzone." }
             nextId = maxOf(nextId, s.id + 1)
@@ -105,13 +113,13 @@ class RecordingQueue(
     /** Nagranie zapisane „na później” bez przetwarzania (zamknięcie ekranu w trakcie nagrywania); po odzyskaniu czeka na decyzję. */
     fun persistOnly(clip: AudioClip): Long {
         val id = nextId++
-        runCatching { store?.save(id, clip) }
+        runCatching { store?.save(id, clip, conversationId) }
         return id
     }
 
     private fun add(clip: AudioClip, state: State): Long {
         val id = nextId++
-        runCatching { store?.save(id, clip) }
+        runCatching { store?.save(id, clip, conversationId) }
         items += Item(id, clip, state).also { it.nextAttemptAt = nowMs() }
         publish()
         return id
@@ -165,7 +173,7 @@ class RecordingQueue(
 
     private fun remove(id: Long) {
         items.removeAll { it.id == id }
-        runCatching { store?.delete(id) }
+        runCatching { store?.delete(id, conversationId) }
         publish()
     }
 

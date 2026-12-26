@@ -72,9 +72,9 @@ object IngredientNameRules {
             val lastUnit = PolishText.fold(last).trim('.', ':', ',') in units
             val glued = GLUED.matchEntire(last)?.let { PolishText.fold(it.groupValues[2]) in units } == true
             when {
-                lastUnit && NUMBERISH.matches(prev) -> { tokens.removeLast(); tokens.removeLast() }
-                glued -> tokens.removeLast()
-                lastUnit && PolishText.fold(prev) in SIZE_WORDS -> { tokens.removeLast(); tokens.removeLast() }
+                lastUnit && NUMBERISH.matches(prev) -> { tokens.removeAt(tokens.lastIndex); tokens.removeAt(tokens.lastIndex) }
+                glued -> tokens.removeAt(tokens.lastIndex)
+                lastUnit && PolishText.fold(prev) in SIZE_WORDS -> { tokens.removeAt(tokens.lastIndex); tokens.removeAt(tokens.lastIndex) }
                 else -> return
             }
         }

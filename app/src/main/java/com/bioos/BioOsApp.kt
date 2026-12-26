@@ -164,7 +164,7 @@ class BioOsApp : Application() {
         com.bioos.data.dishes.StrictIngredientMatcher(
             index = { ingredientIndex.await() },
             memory = choiceMemory,
-            adopt = { p -> when (val r = productRepository.adoptOnline(p)) { is com.bioos.data.products.AdoptResult.Added -> r.product; is com.bioos.data.products.AdoptResult.Existing -> r.product; is com.bioos.data.products.AdoptResult.Rejected -> null } },
+            adopt = { p -> try { productRepository.adoptForGrams(p) } catch (_: com.bioos.domain.products.DietProductConflict) { null } },
             savedLookup = { src, name -> store.findByNameSource(name, src) },
             exclusions = { com.bioos.domain.kitchen.ProfileExclusions.of((profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile) }
         )
@@ -384,12 +384,7 @@ class BioOsApp : Application() {
             speech = com.bioos.data.voice.TtsSpeechOutput(voiceCue),
             haptics = com.bioos.data.voice.VibrationHaptics(voiceCue),
             router = sttRouter,
-            brain = object : com.bioos.domain.voice.VoiceBrainPort {
-                override suspend fun handle(transcript: String) = controller.sendForVoice(transcript)
-                override suspend fun handleSpoken(transcript: String, spokenAtMs: Long?) = controller.sendForVoice(transcript, spokenAtMs)
-                override fun prefetch() = controller.prefetchSummary()
-                override suspend fun undo(refs: List<com.bioos.domain.voice.AddedRef>) = controller.undoSpeechAdds(refs)
-            },
+            brain = controller.voicePort(),
             settings = { voiceSettings.state.value },
             nowMs = { android.os.SystemClock.elapsedRealtime() },
             clips = lastClip,
@@ -417,12 +412,7 @@ class BioOsApp : Application() {
             val prepared = if (voiceSettings.state.value.normalizeLevel) com.bioos.domain.voice.ClipNormalizer.normalize(clip).clip else clip
             sttRouter.transcribe(prepared).result
         },
-        brain = object : com.bioos.domain.voice.VoiceBrainPort {
-            override suspend fun handle(transcript: String) = controller.sendForVoice(transcript)
-            override suspend fun handleSpoken(transcript: String, spokenAtMs: Long?) = controller.sendForVoice(transcript, spokenAtMs)
-            override fun prefetch() = controller.prefetchSummary()
-            override suspend fun undo(refs: List<com.bioos.domain.voice.AddedRef>) = controller.undoSpeechAdds(refs)
-        },
+        brain = controller.voicePort(),
         haptics = com.bioos.data.voice.VibrationHaptics(voiceCue),
         vad = { val s = voiceSettings.state.value; com.bioos.domain.voice.VadParams.forSettings(s.silenceMs, s.sensitivity) to s.audioSource },
         config = { sessionPrefs.config() },
@@ -446,7 +436,7 @@ class BioOsApp : Application() {
     private var historyRecorder: com.bioos.data.history.HistoryRecorder? = null
     private var dayStatusRecorder: com.bioos.data.history.DayStatusRecorder? = null
     /** Edycja składników wpisów dziennika (v35): gramatura i ponowny wybór produktu; sumy liczy silnik dań. */
-    val logEditService: com.bioos.data.dishes.LogEditService by lazy { com.bioos.data.dishes.LogEditService(com.bioos.data.dishes.RoomDishStore(database.bioDao()), dishService) }
+    val logEditService: com.bioos.data.dishes.LogEditService by lazy { com.bioos.data.dishes.LogEditService(com.bioos.data.dishes.RoomDishStore(database), dishService) }
 
     /** Puste rozmowy w Kuchni (bez wiadomości i bez treści szkicu) znikają przy wyjściu z zakładki; rozmowy z treścią zostają. */
     fun purgeEmptyKitchenConversations(exceptId: Long? = null) { appScope.launch { runCatching { kitchenRepository.purgeEmpty(0L, exceptId) } } }
@@ -580,7 +570,7 @@ class BioOsApp : Application() {
                 }
             }.onFailure { com.bioos.core.log.BioLog.e("USDA katalog: import nieudany (ponowienie przy następnym starcie)", it) }
         }
-        dishService = com.bioos.data.dishes.DishService(com.bioos.data.dishes.RoomDishStore(database.bioDao()), com.bioos.data.products.RoomProductStore(database.bioDao()))
+        dishService = com.bioos.data.dishes.DishService(com.bioos.data.dishes.RoomDishStore(database), com.bioos.data.products.RoomProductStore(database.bioDao()))
         heartRateSource = PolarH9Manager(this, appScope)
         heartRateHub = HeartRateHub(heartRateSource, eventBus, appScope)
         readinessRepository = ReadinessRepository(RoomReadinessDataSource(database.bioDao()), appScope)

@@ -1,5 +1,6 @@
 package com.bioos.ui.newui
 
+import com.bioos.ui.rememberLoadedState
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -50,8 +51,8 @@ internal fun rememberExercisePhoto(exerciseKey: String?, phase: MovementPhase): 
     }
     if (exerciseKey == null) return null
     val image = key(exerciseKey) {
-        produceState<Bitmap?>(null, exerciseKey, revision) {
-            value = withContext(Dispatchers.IO) { store.read(exerciseKey) }
+        rememberLoadedState<Bitmap?>(null, exerciseKey, revision) {
+            withContext(Dispatchers.IO) { store.read(exerciseKey) }
         }.value
     }
     return ExercisePhotoUi(image, destination != null, errorKey == exerciseKey,

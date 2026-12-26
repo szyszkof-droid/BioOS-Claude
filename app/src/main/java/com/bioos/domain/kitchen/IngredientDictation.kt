@@ -4,12 +4,27 @@ import com.bioos.domain.ingredients.PieceUnit
 import com.bioos.domain.ingredients.QuantityGrammar
 import com.bioos.domain.products.PolishText
 
-/** Transkrypt jednego dyktowania. Poprawka na początku dotyczy poprzedniej wypowiedzi. */
-data class DictatedList(
-    val ingredients: List<ToolCall.AddIngredient>,
-    val previousCorrection: Quantity?,
-    val unrecognized: List<String>
+/** Zachowujemy jednostkę sprzed normalizacji, bo np. 0,5 kg i 500 g wymagają innych poprawek. */
+data class DictatedAmount(
+    val quantity: Quantity = Quantity(),
+    val spokenUnit: String? = null,
+    val corrected: Boolean = false,
+    val missingUnitFor: String? = null
 )
+
+data class DictatedIngredient(val name: String, val amount: DictatedAmount = DictatedAmount()) {
+    val call get() = ToolCall.AddIngredient(name, amount.quantity)
+}
+
+/** Poprawka na początku wypowiedzi wymaga kontekstu poprzedniego wiersza lub poprzedniej tury. */
+data class DictatedList(
+    val entries: List<DictatedIngredient>,
+    val leadingFix: DictatedAmount?,
+    val unrecognized: List<String>
+) {
+    val ingredients = entries.map { it.call }
+    val previousCorrection get() = leadingFix?.quantity
+}
 
 /**
  * Polskie liczebniki słowne do ilości w dyktowaniu: 1–19, 20–90, 100–1000, „pół”, „półtora/półtorej”, liczebniki złożone
@@ -34,7 +49,7 @@ object PolishNumberWords {
         "sto" to 100, "dwiescie" to 200, "trzysta" to 300, "czterysta" to 400, "piecset" to 500, "szescset" to 600,
         "siedemset" to 700, "osiemset" to 800, "dziewiecset" to 900, "tysiac" to 1000
     )
-    val HALVES = mapOf("pol" to 0.5, "poltora" to 1.5, "poltorej" to 1.5)
+    val HALVES = mapOf("cwierc" to 0.25, "pol" to 0.5, "poltora" to 1.5, "poltorej" to 1.5)
 
     /** Wszystkie słowa liczebników (po złożeniu znaków). */
     val ALL: Set<String> = ONES.keys + TEENS.keys + TENS.keys + HUNDREDS.keys + HALVES.keys
@@ -95,7 +110,7 @@ object IngredientDictation {
     internal const val TEENS = """dziesięć|dziesiec|jedenaście|jedenascie|dwanaście|dwanascie|trzynaście|trzynascie|czternaście|czternascie|piętnaście|pietnascie|szesnaście|szesnascie|siedemnaście|siedemnascie|osiemnaście|osiemnascie|dziewiętnaście|dziewietnascie"""
     internal const val TENS = """dwadzieścia|dwadziescia|trzydzieści|trzydziesci|czterdzieści|czterdziesci|pięćdziesiąt|piecdziesiat|sześćdziesiąt|szescdziesiat|siedemdziesiąt|siedemdziesiat|osiemdziesiąt|osiemdziesiat|dziewięćdziesiąt|dziewiecdziesiat"""
     internal const val HUNDREDS = """tysiąc|tysiac|dziewięćset|dziewiecset|osiemset|siedemset|sześćset|szescset|pięćset|piecset|czterysta|trzysta|dwieście|dwiescie|sto"""
-    internal const val HALF = """półtorej|poltorej|półtora|poltora|pół|pol"""
+    internal const val HALF = """półtorej|poltorej|półtora|poltora|pół|pol|ćwierć|cwierc"""
     /** Liczebnik słowny, także złożony („dwieście pięćdziesiąt”, „dwadzieścia pięć”) i z „i pół”; dłuższe formy przed krótszymi. */
     internal const val WORD_NUMBER =
         """(?:(?:(?:$HUNDREDS)$B(?:\s+(?:$TENS)$B)?(?:\s+(?:$TEENS|$ONES)$B)?|(?:$TENS)$B(?:\s+(?:$ONES)$B)?|(?:$TEENS)$B|(?:$ONES)$B)(?:\s+i\s+(?:pół|pol)$B)?|(?:$HALF)$B)"""
@@ -114,14 +129,16 @@ object IngredientDictation {
     private val prefix = Regex("""(?i)^($AMOUNT)\s+(.+)$""")
     private val suffix = Regex("""(?i)^(.+?)\s+($AMOUNT)$""")
     private val onlyAmount = Regex("""(?i)^$AMOUNT$""")
-    private val correction = Regex("""(?i)^(?:(?:a\s+)?nie\s+jednak|jednak|poprawka)\s+($AMOUNT)$""")
+    private val incompleteCorrection = Regex("""(?i)^(?:poprawka|korekta|jednak|nie\s+(?:to\s+)?(?:było|bylo|chodziło o|chodzilo o|miało być|mialo byc))[\s:!?…]*$""")
+    private val correction = Regex("""(?i)^(?:(?:a\s+)?nie\s+jednak|jednak|poprawka|korekta)[:,]?\s+($AMOUNT)$""")
+    private val explicitUnit = Regex("""(?i)^(?:$NUMBER\s*)?($UNIT)$""")
     /**
      * Poprawka ilości powiedziana BEZ przecinków (systemowe rozpoznawanie mowy ich nie wstawia): „200 g ryżu nie jednak 150 g”, „… a nie jednak 150 g”,
      * „… jednak 150 g”, „… poprawka 150 g”, a także „…, nie, jednak 150 g” → jedna postać „…, a nie jednak 150 g”. Tylko gdy dalej stoi SAMA ilość
      * kończąca pozycję (koniec, przecinek, średnik, kropka albo „i / oraz”) — „jednak” w innym zdaniu niczego nie rozcina. Lookbehind ma stałą długość.
      */
     private val spokenCorrection = Regex(
-        """(?i)\s*,?\s*(?<![\p{L}\d])(?:(?:a\s*,?\s+)?nie\s*,?\s*jednak|jednak|poprawka)(?![\p{L}\d])\s*,?\s*(?=$AMOUNT\s*(?:$|[,;.\n]|(?:i|oraz)\s))"""
+        """(?i)\s*,?\s*(?<![\p{L}\d])(?:(?:a\s*,?\s+)?nie\s*,?\s*jednak|jednak|poprawka|korekta)(?![\p{L}\d])\s*[:,]?\s*(?=$AMOUNT\s*(?:$|[,;.\n]|(?:i|oraz|jednak|poprawka|korekta)\s))"""
     )
     // „i” przed ilością dzieli pozycje („200 g ryżu i pół banana”); „dwa i pół” jest wcześniej zamieniane na „2.5” ([mixedHalf]), więc się nie rozpada
     private val split = Regex("""(?i)[;\n]+|(?<!\d)[.,]|[.,](?!\d)|\s+(?:i|oraz)\s+(?=$AMOUNT\s)|\s+(?=(?:a\s+nie\s+jednak|poprawka)\b)""")
@@ -130,7 +147,7 @@ object IngredientDictation {
     /** Własna etykieta zawartości („5% tłuszczu”, „3,2 procent”) po spójniku = osobny produkt, nie dalszy ciąg nazwy poprzedniego. */
     private val percentLabel = Regex("""(?i)(?<![\p{L}\d])\d+(?:[.,]\d+)?\s*(?:%|procent)""")
     private val preposition = Regex("""(?i)(?:^|\s)(?:z|ze|o\s+smaku)\s""")
-    private val intro = Regex("""(?i)^(?:dodaj[ęe]?|zjad[łl](?:em|am)|dorzu[ćc]|wlej)\s+""")
+    private val intro = Regex("""(?i)^(?:dodaj[ęe]?|zjad[łl](?:em|am)|dorzu[ćc]|wlej)\s+(?:jeszcze\s+)?""")
     private val nextAmount = Regex("""(?i)\s+(?=$AMOUNT\s+(?!procent\b)\p{L})""")
     private val singularOnly = Regex(SINGULAR, RegexOption.IGNORE_CASE)
     /** Pozycja „nazwa + ilość z jednostką” na końcu („kurczak 200 g”, „czosnek 2 ząbki”). */
@@ -161,37 +178,206 @@ object IngredientDictation {
         .replace(Regex("""(?i)\bdeko\s?morr?eno\b"""), "DecoMorreno")
 
     /** Ujednolica poprawkę ilości z mowy ([spokenCorrection]) — wspólne dla Kuchni ([parse]) i dyktowania w Diecie. */
-    fun canonicalCorrections(text: String): String = text.replace(spokenCorrection, ", a nie jednak ")
+    private val correctedHalf = Regex("""(?i)(?<![\p{L}\d])(jednak|poprawka|korekta)[:,]?\s+(\d+|$WORD_NUMBER)\s+i\s+(?:pół|pol)$B""")
+    private val listMarker = Regex("""(?m)^[ \t]*[-•–]\s+""")
+    private val optionalExample = Regex("""(?i)\s*\(np\.\s*[^()]*\)""")
+
+    // Przecinek pomiędzy cyframi jest separatorem dziesiętnym, pozostałe rozdzielają wpisy.
+    internal val listSeparator = Regex("""[;\n·]+|\s+\+\s+|(?<!\d),|,(?!\d)""")
+    private val unicodeFraction = Regex("""(?:(\d+)[ \t\u00a0]*)?([¼½¾])""")
+
+    // Złóż jedną ilość przed podziałem na składniki. Jednostka zostaje, również dla późniejszej korekty.
+    private val compoundNumber = Regex("""(?i)(?<![\d.,/])\d+\s+(?:i\s+)?\d+/[1-9]\d*(?=\s*$UNIT$B)""")
+    private val percentage = Regex("""(?i)(?<![\p{L}\d.,])(\d+(?:[.,]\d+)?|$WORD_NUMBER|zero)(?:\s+przecinek\s+(\d+|$WORD_NUMBER|zero))?(?:\s+(?:procent(?:a|ów|ow)?|proc\.?)$B|\s*%)""")
+
+    // Two numbers linked before a percent sign do not identify a single variant.
+    // Keep the connector with them until the user resolves the whole expression.
+    private val percentChoice = Regex("""(?i)(?<![\p{L}\d.,])(?:\d+(?:[.,]\d+)?|$WORD_NUMBER|zero)%?\s+(?:i|oraz|lub|albo|czy)\s+\d+(?:[.,]\d+)?%""")
+
+    internal fun hasPercentChoice(text: String) = '%' in text && percentChoice.containsMatchIn(text)
+
+    /** Odpowiedź jest dozwolona tylko dla jednego, nadal nierozstrzygniętego wariantu. */
+    internal fun completePercentage(fragment: String, reply: String): String? {
+        val percent = canonicalCorrections(reply).takeIf { percentage.matches(it) } ?: return null
+        val choice = percentChoice.findAll(fragment).singleOrNull() ?: return null
+        return fragment.replaceRange(choice.range, percent)
+    }
+
+    internal fun linksPercentages(left: String, right: String): Boolean {
+        val next = right.takeWhile { !it.isWhitespace() }
+        return next.endsWith('%') && hasPercentChoice("${left.takeLastWhile { !it.isWhitespace() }} i $next")
+    }
+
+    private fun normalizePercentages(text: String): String = percentage.replace(text) { m ->
+        fun digits(value: String) = if (value.equals("zero", true)) "0"
+            else PolishNumberWords.normalize(PolishText.fold(value))
+        val whole = m.groupValues[1].let { if (it.first().isDigit()) it else digits(it) }
+        val fraction = digits(m.groupValues[2])
+        when {
+            fraction.isEmpty() -> "$whole%"
+            whole.all(Char::isDigit) && fraction.all(Char::isDigit) -> "$whole,$fraction%"
+            else -> m.value
+        }
+    }
+
+    private const val PACK = """(?:paczk(?:a|i|ę|e)|paczek|opakowa(?:nie|nia|ń|n)|torebk(?:a|i|ę|e)|torebek|saszetk(?:a|i|ę|e)|saszetek|pusz(?:ka|ki|ek)|butelek|butelk(?:a|i|ę|e))"""
+    private const val TIMES = """(?:\s*[×x]\s*|\s+razy\s+(?:po\s+)?|\s+$PACK\s+po\s+)"""
+    private val productOfNumbers = Regex("""(?i)(?<![\p{L}\d.,/])($NUMBER)$TIMES($NUMBER)(?=\s*$UNIT$B|\s+\p{L})""")
+
+    private fun factor(raw: String): Double? {
+        val n = PolishNumberWords.normalize(PolishText.fold(raw)).replace(',', '.')
+        val numerator = n.substringBefore('/').toDoubleOrNull() ?: return null
+        val divisor = n.substringAfter('/', "1").toDoubleOrNull() ?: return null
+        return (numerator / divisor).takeIf { it.isFinite() && it > 0.0 && divisor > 0 }
+    }
+
+    private fun normalizeCompoundNumbers(text: String): String {
+        val expanded = productOfNumbers.replace(text) { match ->
+            val count = factor(match.groupValues[1]) ?: return@replace match.value
+            val amount = factor(match.groupValues[2]) ?: return@replace match.value
+            val total = java.math.BigDecimal.valueOf(count).multiply(java.math.BigDecimal.valueOf(amount)).toDouble()
+            if (total.isFinite() && total > 0.0) (if ('/' in match.value) (count * amount) else total).toBigDecimal().stripTrailingZeros().toPlainString()
+            else match.value
+        }
+        return compoundNumber.replace(expanded) { m ->
+            val value = QuantityGrammar.parse(m.value + " g").grams
+            if (value != null && value.isFinite() && value > 0) value.toBigDecimal().stripTrailingZeros().toPlainString()
+            else m.value
+        }
+    }
+
+    private val invalidNumber = Regex("""(?i)(?<![\p{L}\d])(?:[-−]\d|minus\s+(?=\d|\p{L})|(?:\d+|zero)\s*/\s*0+(?!\d))""")
+    private val incompleteProduct = Regex("""(?i)(?<![\p{L}\d])(?:$NUMBER|zero)(?:\s+razy\b|\s+$PACK\s+po\b|\s*[×x](?=\s|\d))""")
+    private val negatedAction = Regex("""(?i)\bnie\s+(?:dodawa[jć]|doda[jć]|dorzuca[jć]|dorzu[ćc]|wlewaj|wlej|uwzgl[ęe]dniaj|licz|wpisuj|wpisz)\b""")
+    private val cookingAction = Regex("""(?i)(?:^|\s)(?:piecz|gotuj|ugotuj|sma[żz]|podsma[żz]|grzej|podgrzej|du[śs])\s+.*$""")
+    private val spokenSign = Regex("""^[-−]\s+(?=\d)""")
+
+    /** Rozpoznawanie głosowe rozdziela minus i liczbę. Wklejone listy nadal używają punktorów. */
+    fun speechInput(text: String): String =
+        if ('\n' in text) text else text.trim().replaceFirst(spokenSign, "−")
+
+    internal fun invalidExpression(text: String) = invalidNumber.containsMatchIn(text) ||
+        incompleteProduct.containsMatchIn(text) || negatedAction.containsMatchIn(text)
+
+    private val massOrVolume = Regex("""(?i)(?<![\p{L}\d])$NUMBER\s*(?:[kdm]?g|dag|kg|ml|l|mililitr\p{L}*|litr\p{L}*|(?:kilo|deka)?gram\p{L}*)$B""")
+    internal fun conflictingAmounts(part: String): Boolean {
+        val measures = massOrVolume.findAll(part).take(2).toList()
+        if (measures.size < 2) return false
+        val gap = part.substring(measures[0].range.last + 1, measures[1].range.first)
+        return gap.any(Char::isLetter) && !isAmountCorrection(part.substring(measures[0].range.last + 1).trim()) &&
+            part.substring(measures[1].range.last + 1).isBlank()
+    }
+
+    internal fun withoutCookingInstructions(text: String): String {
+        if (!timeOrTemperature.containsMatchIn(text)) return text
+        return text.replace(cookingAction, "").trim()
+    }
+
+    private fun protectExclusions(text: String): String {
+        if (',' !in text) return text
+        var start = 0
+        return listSeparator.replace(text) { sep ->
+            val left = text.substring(start, sep.range.first)
+            val end = sep.range.last + 1
+            val right = text.substring(end).substringBefore(';').substringBefore('\n').substringBefore(", ").trim()
+            if (sep.value == "," && continuesExclusion(left, right) && !isAmountCorrection(right)) " i "
+            else {
+                start = end
+                sep.value
+            }
+        }
+    }
+
+    internal fun normalizeFractions(text: String): String = normalizeCompoundNumbers(unicodeFraction.replace(text) { match ->
+        val whole = match.groupValues[1].ifEmpty { "0" }
+        val decimal = when (match.groupValues[2]) {
+            "¼" -> "25"
+            "½" -> "5"
+            else -> "75"
+        }
+        "$whole.$decimal"
+    })
+
+    fun canonicalCorrections(text: String): String {
+        val clean = normalizePercentages(normalizeFractions(text)).trimEnd().trimEnd('.', '!').replace(listMarker, "").replace(optionalExample, "")
+        val clarified = correctedHalf.replace(clean) { m ->
+            val after = clean.substring(m.range.last + 1).trimStart()
+            val (correctionWord, number) = m.destructured
+            val next = after.takeWhile(Char::isLetter)
+            if (next.isNotEmpty() && !unitWord.matches(next) && next !in CONNECTORS) {
+                "$correctionWord $number; pół"
+            } else "$correctionWord " + PolishNumberWords.normalize(PolishText.fold("$number i pół"))
+        }
+        return protectExclusions(clarified.replace(spokenCorrection, ", a nie jednak "))
+    }
+
+    fun isAmountCorrection(text: String) = correction.matches(text.trim())
+
+    private fun amount(raw: String, correction: Boolean = false): DictatedAmount? {
+        val q = quantity(raw) ?: return null
+        val unit = explicitUnit.matchEntire(raw)?.groupValues?.get(1)
+        // Zwykła liczba przed nazwą oznacza sztuki. Sama liczba po „jednak” czeka na jednostkę.
+        val spoken = unit ?: if (!correction && q.pieces != null) "szt" else null
+        return DictatedAmount(q, spoken, corrected = correction)
+    }
+
+    /** Najpierw przywracamy jednostkę, dopiero potem przeliczamy, np. 0,25 × 1000. */
+    fun correct(previousUnit: String?, fix: DictatedAmount): DictatedAmount {
+        fun plausible(amount: DictatedAmount): Boolean {
+            val q = amount.quantity
+            val ml = q.measure?.removeSuffix(" ml")?.toDoubleOrNull()
+            return (q.grams ?: 0.0) <= 5000 && (ml ?: 0.0) <= 5000 && (q.pieces ?: 0.0) <= 100
+        }
+        if (fix.spokenUnit != null) return if (plausible(fix)) fix
+            else DictatedAmount(corrected = true, missingUnitFor = fix.quantity.grams?.let(::fmt) ?: fix.quantity.measure ?: fix.quantity.pieces?.let(::fmt).orEmpty())
+        val value = fix.quantity.pieces?.let(::fmt) ?: fix.missingUnitFor.orEmpty()
+        if (!previousUnit.isNullOrBlank() && unitWord.matches(previousUnit)) {
+            amount("$value $previousUnit", correction = true)?.takeIf(::plausible)?.let { return it }
+        }
+        return DictatedAmount(corrected = true, missingUnitFor = value)
+    }
 
     fun parse(transcript: String, allowBareNames: Boolean = false): DictatedList {
-        val additions = mutableListOf<ToolCall.AddIngredient>()
+        val additions = mutableListOf<DictatedIngredient>()
         val unresolved = mutableListOf<String>()
-        var previous: Quantity? = null
+        var previous: DictatedAmount? = null
         var lastIndex: Int? = null
         val text = normalizeMixedHalf(canonicalCorrections(transcript).replace(Regex("""(?i)\bnie,\s*jednak\b"""), "nie jednak"))
-        val pieces = text.split(split).map { it.trim() }.filter { it.isNotEmpty() }.flatMap(::separateQuantities).map { it.trim() }.filter { it.isNotEmpty() }
+        val pieces = text.split(split).map { it.trim() }.filter { it.isNotEmpty() }.flatMap { item ->
+            if (invalidExpression(item)) listOf(item) else separateQuantities(item)
+        }.map { it.trim() }.filter { it.isNotEmpty() }
         // osobny produkt bez ilości po „i” wydzielamy jako nazwę, gdy nazwy są dozwolone albo dalej stoi kolejna pozycja z ilością
         val fragments = pieces.flatMapIndexed { idx, piece ->
             val followedByAmount = pieces.getOrNull(idx + 1)?.let { prefix.matchEntire(it.replaceFirst(intro, "")) != null } == true
-            splitConjunctions(piece, bareNamesOk = allowBareNames || followedByAmount)
+            if (invalidExpression(piece)) listOf(piece) else splitConjunctions(piece, bareNamesOk = allowBareNames || followedByAmount)
         }
         for (fragment in fragments) {
             val part = fragment.replaceFirst(intro, "")
+            if (incompleteCorrection.matches(part) || hasPercentChoice(part) ||
+                invalidExpression(part) || conflictingAmounts(part)) {
+                unresolved += fragment
+                lastIndex = null
+                continue
+            }
             val fix = correction.matchEntire(part)
             if (fix != null) {
-                val qty = quantity(fix.groupValues[1])
+                val qty = amount(fix.groupValues[1], correction = true)
                 val index = lastIndex
                 when {
                     qty == null -> unresolved += fragment
-                    index != null -> additions[index] = additions[index].copy(quantity = qty)
-                    additions.isEmpty() && unresolved.isEmpty() -> previous = qty
+                    index != null -> {
+                        val old = additions[index]
+                        additions[index] = old.copy(amount = correct(old.amount.spokenUnit, qty))
+                    }
+                    additions.isEmpty() && unresolved.isEmpty() ->
+                        previous = previous?.spokenUnit?.let { correct(it, qty) } ?: qty
                     else -> unresolved += fragment
                 }
                 continue
             }
             if (PolishText.fold(part) in setOf("sol pieprz", "sol i pieprz", "sol", "pieprz")) {
-                if (PolishText.fold(part).contains("sol")) additions += ToolCall.AddIngredient("sól", Quantity())
-                if (PolishText.fold(part).contains("pieprz")) additions += ToolCall.AddIngredient("pieprz", Quantity())
+                if (PolishText.fold(part).contains("sol")) additions += DictatedIngredient("sól")
+                if (PolishText.fold(part).contains("pieprz")) additions += DictatedIngredient("pieprz")
                 lastIndex = additions.lastIndex
                 continue
             }
@@ -203,19 +389,19 @@ object IngredientDictation {
             val leading = prefix.matchEntire(part)
             val trailing = if (leading == null) suffix.matchEntire(part) else null
             val name = leading?.groupValues?.get(2) ?: trailing?.groupValues?.get(1)
-            val qty = (leading?.groupValues?.get(1) ?: trailing?.groupValues?.get(2))?.let(::quantity)
+            val qty = (leading?.groupValues?.get(1) ?: trailing?.groupValues?.get(2))?.let(::amount)
             if (name == null && timeOrTemperature.containsMatchIn(part)) {
                 // „20 minut w 180 stopniach”: czas/temperatura, nie składnik — nie tworzymy pozycji z „minut” ani „stopniach”
                 unresolved += fragment
                 lastIndex = null
             } else if (allowBareNames && name == null && part.any(Char::isLetter) && '?' !in part) {
-                additions += ToolCall.AddIngredient(part, Quantity())
+                additions += DictatedIngredient(part)
                 lastIndex = additions.lastIndex
             } else if (name == null || qty == null || name.none(Char::isLetter) || name.contains('?')) {
                 unresolved += fragment
                 lastIndex = null
             } else {
-                additions += ToolCall.AddIngredient(name.trim(), qty)
+                additions += DictatedIngredient(name.trim(), qty)
                 lastIndex = additions.lastIndex
             }
         }
@@ -227,6 +413,7 @@ object IngredientDictation {
         val result = mutableListOf<String>()
         var start = 0
         for (boundary in nextAmount.findAll(fragment)) {
+            if (percentChoice.matchesAt(fragment, boundary.range.last + 1)) continue
             val before = fragment.substring(start, boundary.range.first).replaceFirst(intro, "")
             val endsWithConnector = PolishText.fold(before.trim().substringAfterLast(' ')) in CONNECTORS   // „dwa i | pół jajka” to jedna ilość
             // poprzednia pozycja jest pełna: „200 ml mleka | 2 banany” albo z ilością na końcu „serek 5% 200 g | 2 banany”
@@ -265,8 +452,8 @@ object IngredientDictation {
         val first = words.firstOrNull()?.lowercase()?.trim(',', '.', ';', ':') ?: return false
         if (first.isEmpty() || !first.first().isLetter() || isInstrumental(first)) return false
         if (percentLabel.containsMatchIn(right)) return true
-        if (!bareNamesOk || preposition.containsMatchIn(" $left ")) return false
-        return looksNominative(PolishText.fold(first), words.getOrNull(1)?.lowercase()?.let(PolishText::fold))
+        if (!bareNamesOk || (preposition.containsMatchIn(" $left ") && "bez" !in PolishText.tokens(left))) return false
+        return ("bez" in PolishText.tokens(left) && PolishText.fold(first) in inflectedNouns) || looksNominative(PolishText.fold(first), words.getOrNull(1)?.lowercase()?.let(PolishText::fold))
     }
 
     private fun isInstrumental(w: String): Boolean =
@@ -286,6 +473,20 @@ object IngredientDictation {
         if (firstGenitiveLike) return false
         if (first.last() in "oe") return true
         return first.last() !in "aeiouy" && !first.endsWith("ek")
+    }
+
+    // Bez jawnej kolejnej ilości „bez X i Y” pozostaje jednym opisem produktu.
+    internal fun continuesExclusion(left: String, right: String): Boolean {
+        val scope = PolishText.tokens(left).lastOrNull { it in setOf("bez", "z", "ze", "with", "without") }
+        if (scope != "bez" && scope != "without") return false
+        val next = right.substringBefore(" i ").substringBefore(" oraz ").trim()
+        if (prefix.matches(next) || trailingItem.matches(next)) return false
+        val words = PolishText.tokens(next)
+        val noun = words.firstOrNull() ?: return false
+        // Polski przyimek „bez” wymaga dopełniacza. Samodzielny mianownik zaczyna nową pozycję.
+        // Zero-ending genitive plurals also end in consonants. An unknown or
+        // indeclinable noun is insufficient evidence for another portion.
+        return scope == "without" || noun !in inflectedNouns
     }
 
     private fun splitConjunctions(fragment: String, bareNamesOk: Boolean = false): List<String> {
@@ -315,7 +516,8 @@ object IngredientDictation {
                 val leftItem = left.replaceFirst(intro, "")
                 val leftComplete = (prefix.matchEntire(leftItem)?.groupValues?.get(2)?.any(Char::isLetter) == true) || trailingItem.matches(leftItem)
                 val split = when {
-                    isConnector -> leftComplete && !leadingUnit && (unitAmount.containsMatchIn(rest) ||
+                    isConnector -> leftComplete && !leadingUnit && !linksPercentages(left, rest) &&
+                        !continuesExclusion(left, rest) && (unitAmount.containsMatchIn(rest) ||
                         separateProduct(leftItem, nextItem(words, next), bareNamesOk))
                     else -> trailingItem.matches(leftItem) && prefix.matchEntire(leftItem) == null && nextIsName && unitAmount.containsMatchIn(rest)
                 }

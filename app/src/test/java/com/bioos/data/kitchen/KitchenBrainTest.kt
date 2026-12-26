@@ -39,6 +39,73 @@ class FakeLlm : KitchenLlm {
 
 class KitchenBrainTest {
 
+    @Test fun dictationLeadingAmountCorrectionCanPrecedeNextIngredient() = runBlocking {
+        val w = World()
+        val id = w.newConversation()
+        w.newBrain().dictate(id, "0,5 kg ryżu")
+        w.newBrain().dictate(id, "poprawka: 0,25, 20 g masła")
+        assertEquals(listOf(250.0, 20.0), w.draft(id).ingredients.map { it.grams })
+        assertTrue(w.writer.meals.isEmpty())
+    }
+
+    @Test fun dictationInheritsSliceAcrossReopenAndRejectsStaleTarget() = runBlocking {
+        val w = World(mutableListOf(Kit.product(31, "Chleb żytni", n = Kit.rice)))
+        val id = w.newConversation()
+        w.newBrain().dictate(id, "2 kromki chleba")
+        w.newBrain().dictate(id, "poprawka: 3")
+        assertEquals(listOf(105.0), w.draft(id).ingredients.map { it.grams })
+        val draft = w.draft(id)
+        w.store.saveDraft(id, draft.copy(ingredients = listOf(draft.ingredients.single().copy(grams = 88.0))), 25L)
+        val turn = w.newBrain().dictate(id, "jednak 4")
+        assertTrue(turn.ignored.isNotEmpty())
+        assertEquals(listOf(88.0), w.draft(id).ingredients.map { it.grams })
+        assertTrue(w.writer.meals.isEmpty())
+    }
+
+    @Test fun dictationNoUnitAsksThenAcceptsExplicitCorrection() = runBlocking {
+        val w = World()
+        val id = w.newConversation()
+        w.newBrain().dictate(id, "ryż")
+        val question = w.newBrain().dictate(id, "jednak 150")
+        assertTrue(question.assistantText, question.ignored.any { "jednostk" in it })
+        assertEquals(listOf(0.0), w.draft(id).ingredients.map { it.grams })
+        w.newBrain().dictate(id, "jednak 150 g")
+        assertEquals(listOf(150.0), w.draft(id).ingredients.map { it.grams })
+    }
+
+    @Test fun dictationInheritsOriginalKilogramsAcrossReopen() = runBlocking {
+        val w = World()
+        val id = w.newConversation()
+        w.newBrain().dictate(id, "0,5 kg ryżu")
+        val turn = w.newBrain().dictate(id, "jednak 0,25")
+        assertTrue(turn.assistantText, turn.ignored.isEmpty())
+        assertEquals(listOf(250.0), w.draft(id).ingredients.map { it.grams })
+        w.newBrain().dictate(id, "poprawka 0,125")
+        assertEquals(listOf(125.0), w.draft(id).ingredients.map { it.grams })
+        assertTrue(w.writer.meals.isEmpty())
+    }
+
+    @Test fun dictationUsesMostRecentExplicitUnitAcrossReopen() = runBlocking {
+        val w = World()
+        val id = w.newConversation()
+        w.newBrain().dictate(id, "20 g masła")
+        w.newBrain().dictate(id, "jednak 15")
+        assertEquals(listOf(15.0), w.draft(id).ingredients.map { it.grams })
+        w.newBrain().dictate(id, "jednak 3 deko")
+        w.newBrain().dictate(id, "jednak 4")
+        assertEquals(listOf(40.0), w.draft(id).ingredients.map { it.grams })
+        assertTrue(w.llm.calls.isEmpty())
+    }
+
+    @Test fun dictationWithoutPreviousTargetAsksAndDoesNotMutate() = runBlocking {
+        val w = World()
+        val id = w.newConversation()
+        val correction = w.newBrain().dictate(id, "jednak 120")
+        assertTrue(correction.assistantText, correction.ignored.isNotEmpty())
+        assertTrue(w.draft(id).ingredients.isEmpty())
+        assertTrue(w.writer.meals.isEmpty())
+    }
+
     @Test fun dictationCorrectsPreviousTurnAcrossReopenWithoutLoggingMeal() = runBlocking {
         val w = World()
         val id = w.newConversation()

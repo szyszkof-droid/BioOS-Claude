@@ -1,5 +1,6 @@
 package com.bioos.spike.wake
 
+import com.bioos.TestLab
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -13,7 +14,7 @@ import kotlin.math.sqrt
  * Kryteria wstępne (do rewizji): ≤ 2 fałszywe aktywacje/godz. przy okapie/TV, ≤ 20% pominięć z 1–2 m, RAM ≤ 100 MB, narzut baterii ≤ 3%/godz. Fałszywa aktywacja kosztuje tylko jedno wywołanie modelu, nie zapis.
  */
 class WakeSpikeTest {
-    private val dir = File("C:/Gry/BioOS-eval/wake-spike/wav")
+    private val dir by lazy { TestLab.current.input("wake-spike/wav") }
     private val mfcc = Mfcc()
 
     private fun wav(f: File): DoubleArray { val b = f.readBytes(); var off = 12; var data = 44

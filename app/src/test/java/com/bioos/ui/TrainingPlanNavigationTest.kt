@@ -1,5 +1,6 @@
 package com.bioos.ui
 
+import com.bioos.TestLab
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
@@ -30,6 +31,12 @@ import org.robolectric.annotation.GraphicsMode
 class TrainingPlanNavigationTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
+    // Compose can be idle before the next screen receives its first Room emission.
+    // Wait for that destination without retrying the navigation action.
+    private fun awaitDestination(matcher: SemanticsMatcher) {
+        rule.waitUntil(10_000) { rule.onAllNodes(matcher).fetchSemanticsNodes().size == 1 }
+    }
+
     @org.junit.Before fun resetSessionFixtures() {
         val app = rule.activity.application as BioOsApp
         runBlocking(Dispatchers.IO) {
@@ -45,6 +52,7 @@ class TrainingPlanNavigationTest {
         rule.onNodeWithTag("tab_TRAINING").performClick()
         rule.waitUntil(10_000) { rule.onAllNodesWithText("Brak planu siłowego.").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("training_start").performClick()
+        awaitDestination(hasTestTag("strength_details"))
         val generate = "Wygeneruj plan tygodnia"
         rule.onNodeWithTag("strength_details").performScrollToNode(hasText(generate))
         rule.onNodeWithText(generate).performClick()
@@ -139,6 +147,7 @@ class TrainingPlanNavigationTest {
         rule.onNodeWithText("Zapisz").performScrollTo().performClick()
         rule.waitUntil(10_000) { rule.onAllNodesWithTag("summary_note").fetchSemanticsNodes().isEmpty() }
         rule.onNodeWithText("Historia sesji").performClick()
+        awaitDestination(hasTestTag("strength_details"))
         val sessionTag = "history_session_${saved.sessionId}"
         rule.onNodeWithTag("strength_details").performScrollToNode(hasTestTag(sessionTag))
         rule.onNodeWithTag(sessionTag).performClick()
@@ -161,7 +170,9 @@ class TrainingPlanNavigationTest {
         }
         rule.setContent { BioThemeSwitch(app.newUi) { BioOsMainApp(app) } }
         rule.onNodeWithTag("tab_TRAINING").performClick()
+        awaitDestination(hasText("Plan tygodnia i historia"))
         rule.onNodeWithText("Plan tygodnia i historia").performScrollTo().performClick()
+        awaitDestination(hasTestTag("strength_details"))
         val historyTab = hasText("Historia sesji (", substring = true)
         rule.onNodeWithTag("strength_details").performScrollToNode(historyTab)
         rule.waitUntil(10_000) { rule.onAllNodesWithText("Historia sesji (1)").fetchSemanticsNodes().isNotEmpty() }
@@ -238,6 +249,7 @@ class TrainingPlanNavigationTest {
         if ("row_bb" !in app.configRepository.favoriteExercises.value) app.configRepository.toggleFavoriteExercise("row_bb")
         rule.setContent { BioThemeSwitch(app.newUi) { BioOsMainApp(app) } }
         rule.onNodeWithTag("tab_TRAINING").performClick()
+        awaitDestination(hasText("Dodaj ćwiczenie spoza planu"))
         rule.onNodeWithText("Dodaj ćwiczenie spoza planu").performScrollTo().performClick()
         val field = rule.onNodeWithTag("extra_exercise_search")
         field.performTextInput("wioslo")
@@ -267,6 +279,7 @@ class TrainingPlanNavigationTest {
         val exercise = "Wyciskanie hantli na skosie 30°"
         rule.setContent { BioThemeSwitch(app.newUi) { BioOsMainApp(app) } }
         rule.onNodeWithTag("tab_TRAINING").performClick()
+        awaitDestination(hasText("Dodaj ćwiczenie spoza planu"))
         rule.onNodeWithText("Dodaj ćwiczenie spoza planu").performScrollTo().performClick()
         rule.onNodeWithText("Własne ćwiczenie").performClick()
         rule.onNodeWithText("Zapisz i dodaj do treningu").assertIsNotEnabled()
@@ -319,6 +332,7 @@ class TrainingPlanNavigationTest {
         rule.waitUntil(10000) { rule.onAllNodesWithTag("summary_content").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("summary_content").performScrollToNode(hasText("Wróć do planu dnia"))
         rule.onNodeWithText("Wróć do planu dnia").performClick()
+        awaitDestination(hasText("Dodaj ćwiczenie spoza planu"))
         rule.onNodeWithText("Dodaj ćwiczenie spoza planu").performScrollTo().performClick()
         rule.onNodeWithTag("extra_exercise_search").performTextInput("ławce")
         rule.onNodeWithText(renamed).performClick()
@@ -343,14 +357,14 @@ class TrainingPlanNavigationTest {
     }
 
     private fun capture(name: String = "trening-plan-compose") {
-        if (System.getenv("BIOOS_TRAINING_RENDER") != "1") return
+        if (TestLab.current.option("BIOOS_TRAINING_RENDER") != "1") return
         rule.runOnIdle {
             val view = rule.activity.findViewById<View>(android.R.id.content)
             val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
             view.draw(Canvas(image))
-            val target = File("build/reports/stitch-reference/$name.png")
+            val target = File(TestLab.current.reports("ui"), "$name.png")
             target.parentFile?.mkdirs()
-            target.outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            target.toPath().let { java.nio.file.Files.newOutputStream(it, java.nio.file.StandardOpenOption.CREATE_NEW) }.use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
         }
     }
 }

@@ -124,7 +124,7 @@ fun DiagSessionScreen(onClose: () -> Unit) {
                     }
                     Text(flow.summary() + ". " + DiagPlan.DISTANCE_HINT, style = MaterialTheme.typography.bodyLarge)
                     Button(onClick = { started = true; flow.resume() }, enabled = problems.isEmpty(), modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
-                        Text(if (flow.ui.value.index == 0) "Zacznij sesję" else if (flow.finished()) "Zobacz podsumowanie" else "Wznów od pozycji ${flow.ui.value.index + 1}", fontSize = 20.sp)
+                        Text(if (ui.index == 0) "Zacznij sesję" else if (flow.finished()) "Zobacz podsumowanie" else "Wznów od pozycji ${ui.index + 1}", fontSize = 20.sp)
                     }
                     OutlinedButton(onClick = onClose, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Zamknij") }
                     return@Column

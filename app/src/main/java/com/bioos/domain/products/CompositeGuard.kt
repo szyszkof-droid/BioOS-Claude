@@ -32,7 +32,7 @@ object CompositeGuard {
     private val EN_CONNECTOR = Regex("(?i)\\s(with|and)\\s")
 
     /** Produkty POCHODNE: „z X” wskazuje źródło, nie dodatkowy składnik (olej z awokado, szynka z indyka). Dla nich próg to dwa dodatkowe składniki. */
-    private val DERIVED = listOf("olej", "ocet", "syrop", "maka", "napoj", "mleko", "woda", "skrobia", "szynk", "kielbas", "wedlin", "parowk", "pasztet", "maslo", "smietan", "jogurt", "kefir", "twarog", "ser", "margaryn", "cukier", "sol", "miod")
+    private val DERIVED = listOf("olej", "oliwa", "ocet", "syrop", "maka", "napoj", "mleko", "woda", "skrobia", "szynk", "kielbas", "wedlin", "parowk", "pasztet", "maslo", "smietan", "jogurt", "kefir", "twarog", "ser", "margaryn", "cukier", "sol", "miod")
 
     /** Kwalifikatory, które nie dodają składnika nawet gdyby wyglądały jak żywność (forma, proces). */
     private val QUALIFIERS = setOf("liscie", "liscia", "lisciach", "plastry", "plasterki", "kawalki", "kostki", "kostka", "tloczenia", "dodatkiem", "dodatek", "smaku", "smakiem", "aromacie", "naturalny", "naturalne")
@@ -42,6 +42,47 @@ object CompositeGuard {
     private fun isDerivedHead(query: List<String>) = query.any { q -> DERIVED.any { PolishText.fold(q).startsWith(it) } }
 
     fun isComposite(query: String, product: ProductData): Boolean = explain(query, product) != null
+
+    // Nazwa surowca w opisie pochodzenia, smaku lub wykluczenia nie oznacza, że to ten surowiec.
+    private val boundary = setOf("bez", "z", "ze", "o", "w", "we", "na", "do", "dla", "od",
+        "zawiera", "zawierajacy", "sklad", "skladniki", "with", "without", "from", "of", "flavoured")
+    private val cuts = setOf("filet", "filety", "piers", "piersi", "mieso", "udko", "udziec", "poledwica", "plaster", "kawalek")
+
+    internal fun descriptionOnly(query: String, label: String): Boolean {
+        val requested = PolishText.tokens(query).takeWhile { it !in boundary }
+        val title = label.substringBefore('(').substringBefore(';').substringBefore(':')
+        if (title != label) {
+            val main = PolishText.tokens(title)
+            val detail = PolishText.tokens(label.substring(title.length))
+            if (requested.none { q -> main.any { ProductSearch.sameWord(q, it) } } &&
+                requested.any { q -> detail.any { ProductSearch.sameWord(q, it) } }) return true
+        }
+        val tokens = PolishText.tokens(label)
+        val queryTokens = PolishText.tokens(query)
+        val conjunctions = setOf("i", "oraz", "and")
+        val links = setOf("z", "ze", "with")
+        // W „pierś z indyka z makaronem” pierwszy przyimek określa mięso, drugi dodatek.
+        val first = tokens.indexOfFirst { it in boundary || it in conjunctions }
+        if (first <= 0) return false
+        val cut = tokens[first] in links && tokens.take(first).any { it in cuts }
+        val split = if (cut) tokens.indices.firstOrNull { i ->
+            i > first && (tokens[i] in boundary || tokens[i] in conjunctions)
+        } ?: return false else first
+        val head = tokens.take(split)
+        val connector = tokens[split]
+        val tail = tokens.drop(split + 1)
+        // „Flesh and skin” lub „dehydrated and reconstituted” opisują ten sam produkt.
+        if (connector in conjunctions && queryTokens.none { it in conjunctions } &&
+            (connector != "and" || tail.any(::isFood))) return true
+        val askedForAddition = queryTokens.any { it in links } && tail.firstOrNull()?.let { added ->
+            queryTokens.any { ProductSearch.sameWord(it, added) }
+        } == true
+        if (connector in links && !askedForAddition && (cut || !isDerivedHead(head)) && tail.any { word ->
+                (isFood(word) || word.endsWith("ami")) && queryTokens.none { ProductSearch.sameWord(it, word) }
+            } && tail.firstOrNull() != "dodatkiem") return true
+        return requested.any { q -> tokens.drop(split + 1).any { ProductSearch.sameWord(q, it) } } &&
+            requested.none { q -> head.any { ProductSearch.sameWord(q, it) } }
+    }
 
     /** Słowa nazwy będące SKŁADNIKAMI żywnościowymi (po pominięciu ośrodka po „w”, słów po „bez/dodatkiem”, reszty części po „smaku” i kwalifikatorów). */
     private fun foodTokens(name: String): List<String> {

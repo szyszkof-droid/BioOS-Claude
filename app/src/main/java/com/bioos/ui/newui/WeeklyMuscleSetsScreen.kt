@@ -1,5 +1,6 @@
 package com.bioos.ui.newui
 
+import com.bioos.ui.rememberLoadedState
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -76,8 +77,8 @@ internal fun WeeklyMuscleSetsScreen(dao: BioDao, definitions: Map<String, Custom
         week.values.any { it.ref.isCustom && it.ref.key !in definitions }
     }
     val database = if (needsDatabase) {
-        produceState<List<FreeDbExerciseEntry>?>(null, context) {
-            value = ExerciseAtlasRepository.get(context).loadDatabase()
+        rememberLoadedState<List<FreeDbExerciseEntry>?>(null, context) {
+            ExerciseAtlasRepository.get(context).loadDatabase()
         }.value
     } else emptyList()
     val summary = remember(counts, definitions, database) {

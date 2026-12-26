@@ -10,6 +10,9 @@ object ProductLogTitle {
     private val dishGramsSuffix = Regex("""\s*\((\d+(?:[.,]\d+)?)\s*g\s+z\s+(\d+(?:[.,]\d+)?)\s*g([^)]*)\)$""")
     private val dishPortionsSuffix = Regex("""\s*\(\d+(?:[.,]\d+)?\s+z\s+\d+\s+porcji([^)]*)\)$""")
 
+    internal fun ingredientSummary(refs: List<IngredientRef>): String =
+        refs.joinToString(", ") { "${it.name} ${AiMenuIngredients.formatGrams(it.grams)} g" }
+
     fun format(name: String, grams: Double): String =
         "$name: ${PolishNumbers.trimmed(Math.round(grams * 10.0) / 10.0)} g"
 
@@ -19,6 +22,14 @@ object ProductLogTitle {
         if (log.estimateSource != EstimateSource.DATABASE) return title
         if (edited != null && edited.isNotEmpty() && edited.all { it.grams.isFinite() && it.grams > 0.0 }) {
             val origList = IngredientsJson.decode(log.ingredientsJson)
+            // Odtwarzaj jedynie dokładny podpis zapisany z listą składników.
+            // Masa całego dania może pozostać taka sama po zmianie produktu.
+            if (!origList.isNullOrEmpty() && origList.all { it.grams.isFinite() && it.grams > 0.0 }) {
+                val summary = ingredientSummary(origList)
+                if (title == summary) return ingredientSummary(edited)
+                val suffix = " ($summary)"
+                if (title.endsWith(suffix)) return title.removeSuffix(suffix) + " (${ingredientSummary(edited)})"
+            }
             val oldSum = origList?.sumOf { it.grams }
             val newSum = edited.sumOf { it.grams }
             if (oldSum != null && kotlin.math.abs(newSum - oldSum) >= 0.5) {

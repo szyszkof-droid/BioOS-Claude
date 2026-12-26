@@ -89,6 +89,21 @@ class RecipeProposalTest {
         )
     }
 
+    @Test fun creativeRequestIncludesCurrentDraftEvenAfterRestart() = runBlocking {
+        val w = World(all)
+        val id = w.conversation()
+        w.brain().dictate(id, "125 g banana")
+        val draft = w.repo().draft(id)
+        assertEquals(204L, draft.ingredients.single().productId)
+        w.store.saveDraft(id, draft.copy(ingredients = listOf(draft.ingredients.single().copy(grams = 172.0))), 5L)
+        w.llm.reply(oatmeal)
+        val result = w.brain().send(id, "zaproponuj szybki obiad")
+        assertNotNull(result.proposal)
+        val prompt = w.llm.calls.single().second
+        assertTrue(prompt, prompt.contains("Banan") && prompt.contains("172 g"))
+        assertEquals(172.0, w.repo().draft(id).ingredients.single().grams, 0.0)
+    }
+
     private val oatmeal = """{"name":"Owsianka bananowa","servings":2,"time_min":15,
         "ingredients":[{"name":"płatki owsiane","amount":80,"unit":"g"},{"name":"mleko","amount":250,"unit":"ml"},{"name":"miód","amount":2,"unit":"łyżka"},
                        {"name":"banan","amount":1,"unit":"szt"},{"name":"sól","amount":null,"unit":null}],
@@ -193,7 +208,7 @@ class RecipeProposalTest {
     // ---------- przyciski: dodaj do szkicu, zapisz jako przepis, dopasuj do celu ----------
     private suspend fun controllerWithProposal(w: World): Pair<KitchenChatController, Long> {
         val id = w.conversation(); val c = w.controller(id)
-        w.llm.reply(oatmeal); c.send("Daj przepis na owsiankę bardzo dobra"); c.join()
+        w.llm.reply(oatmeal); c.send("Daj przepis na owsiankę bardzo dobra", askAi = true); c.join()
         assertNotNull(c.state.value.proposal)
         return c to id
     }
@@ -217,7 +232,7 @@ class RecipeProposalTest {
         assertEquals("Owsianka bananowa", spec.name); assertEquals(2, spec.portions); assertEquals(3, spec.meta.steps.size); assertEquals(15, spec.meta.prepMinutes); assertEquals(DishOrigin.CHAT, spec.meta.origin)
         assertEquals(5, spec.ingredients.size); assertTrue(spec.meta.notes.contains("Banan może być zamrożony"))
         val w2 = World(all); val id2 = w2.conversation(); val c2 = w2.controller(id2)
-        w2.llm.reply(oatmeal.replace("""{"name":"sól","amount":null,"unit":null}""", """{"name":"kardamon","amount":1,"unit":"szczypta"}""")); c2.send("Daj przepis na owsiankę"); c2.join()
+        w2.llm.reply(oatmeal.replace("""{"name":"sól","amount":null,"unit":null}""", """{"name":"kardamon","amount":1,"unit":"szczypta"}""")); c2.send("Daj przepis na owsiankę", askAi = true); c2.join()
         val err = c2.saveProposalAsRecipe()
         assertNotNull(err); assertTrue(err!!, err.contains("kardamon")); assertTrue(w2.saved.isEmpty())
     }
@@ -311,7 +326,7 @@ class RecipeProposalTest {
 
     @Test fun `wznowienie rozmowy - propozycja wraca z przyciskami`() = runBlocking {
         val w = World(all); val id = w.conversation(); val c = w.controller(id)
-        w.llm.reply(oatmeal); c.send("Daj przepis na owsiankę"); c.join()
+        w.llm.reply(oatmeal); c.send("Daj przepis na owsiankę", askAi = true); c.join()
         val again = w.controller(id, w.brain()); again.start(); kotlinx.coroutines.delay(50)
         assertEquals("Owsianka bananowa", again.state.value.proposal?.proposal?.name); assertTrue(again.state.value.proposal!!.allReady)
     }

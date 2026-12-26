@@ -1,5 +1,7 @@
 package com.bioos.ui.nutrition
 
+import com.bioos.domain.kitchen.ProductCatalog
+import kotlinx.coroutines.ensureActive
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,17 +50,17 @@ import com.bioos.core.ai.AiBridge
 import com.bioos.core.config.AiProvider
 import com.bioos.core.config.ConfigRepository
 import com.bioos.core.config.UserProfileConfig
-import com.bioos.data.db.BioDao
 import com.bioos.data.db.NutritionLogEntity
+import com.bioos.data.nutrition.commitDietMeal
 import com.bioos.data.products.ProductPickerController
-import com.bioos.domain.dishes.IngredientRef
-import com.bioos.domain.dishes.IngredientsJson
+import com.bioos.domain.products.checkedDietRecord
+import com.bioos.domain.products.DietProductConflict
 import com.bioos.domain.dishes.MealType
 import com.bioos.domain.kitchen.ProfileExclusions
 import com.bioos.domain.nutrition.AiMenuIngredients
+import com.bioos.domain.nutrition.AmountCorrection
 import com.bioos.domain.nutrition.DietaVoiceMatcher
 import com.bioos.domain.nutrition.EditableMenuIngredient
-import com.bioos.domain.nutrition.EstimateSource
 import com.bioos.ui.newui.BioBottomActionBar
 import com.bioos.ui.newui.BioButton
 import com.bioos.ui.newui.BioButtonKind
@@ -84,28 +86,32 @@ fun AiMealIngredientsDialog(
     mealTitle: String,
     initialIngredientsText: String,
     initialMealTypeId: String?,
-    replacingLogId: Long? = null,
+    replacingLog: NutritionLogEntity? = null,
     configRepo: ConfigRepository,
     config: UserProfileConfig,
     aiBridge: AiBridge,
-    dao: BioDao,
     onDismiss: () -> Unit,
     onSaved: (statusMessage: String, updatedIngredientsSummary: String) -> Unit,
     newUi: Boolean = false,
-    autoMatchLocal: Boolean = false
+    autoMatchLocal: Boolean = false,
+    matchCatalog: ProductCatalog = app.productCatalog
 ) {
     val scope = rememberCoroutineScope()
-    val picker = remember { ProductPickerController(app.productCatalog, scope) }
+    val picker = remember(app, scope) {
+        ProductPickerController(app.productCatalog, scope) {
+            ProfileExclusions.of((app.profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile)
+        }
+    }
     var items by remember(initialIngredientsText, autoMatchLocal) {
         mutableStateOf(
-            (if (autoMatchLocal) DietaVoiceMatcher.parseVoiceItems(initialIngredientsText)
+            (if (autoMatchLocal) DietaVoiceMatcher.parseSpeechResult(initialIngredientsText)
             else AiMenuIngredients.splitIngredients(initialIngredientsText)).ifEmpty {
                 listOf(EditableMenuIngredient(1, initialIngredientsText.trim(), "100"))
             }
         )
     }
     var matchingLocal by remember(initialIngredientsText, autoMatchLocal) { mutableStateOf(autoMatchLocal) }
-    LaunchedEffect(initialIngredientsText, autoMatchLocal) {
+    LaunchedEffect(initialIngredientsText, autoMatchLocal, matchCatalog) {
         if (!autoMatchLocal) return@LaunchedEffect
         matchingLocal = true
         val initialSnapshot = items
@@ -114,10 +120,16 @@ fun AiMealIngredientsDialog(
         )
         val matched = runCatching {
             withContext(Dispatchers.Default) {
-                DietaVoiceMatcher.matchAll(initialSnapshot, app.productCatalog, exclusions)
+                DietaVoiceMatcher.matchAll(initialSnapshot, matchCatalog, exclusions)
             }
         }.getOrDefault(initialSnapshot)
-        items = matched
+        ensureActive()
+        val original = initialSnapshot.associateBy { it.id }
+        val byId = matched.associateBy { it.id }
+        // Merge into the live list. A changed, removed or newly inserted row belongs to the user.
+        items = items.map { row ->
+            if (row === original[row.id]) byId[row.id] ?: row else row
+        }
         matchingLocal = false
     }
     var nextId by remember(initialIngredientsText, autoMatchLocal) { mutableIntStateOf((items.maxOfOrNull { it.id } ?: 0) + 1) }
@@ -135,6 +147,39 @@ fun AiMealIngredientsDialog(
         pickerQuery = ""
     }
 
+    fun chooseProduct(target: Int?, candidate: com.bioos.domain.products.ProductData) {
+        if (matchingLocal || saving) return
+        matchingLocal = true
+        scope.launch {
+            try {
+                val stored = candidate.checkedDietRecord(app.productCatalog.existingForDiet(candidate))
+                val product = stored ?: candidate.takeIf { it.id == 0L }
+                    ?: throw com.bioos.data.nutrition.DietPreviewChanged()
+                val exclusions = ProfileExclusions.of(
+                    (app.profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile
+                )
+                check(com.bioos.domain.kitchen.ExclusionFilter.matchProduct(product, exclusions) == null) {
+                    "Produkt jest wykluczony w profilu."
+                }
+                items = if (target == null) {
+                    items + EditableMenuIngredient(nextId++, product.displayName, "100", product)
+                } else items.map { row ->
+                    if (row.id != target) row else row.copy(product = product, previewCatalogId = null, conflict = null,
+                        gramsText = DietaVoiceMatcher.resolveGramsText(row, product), localCandidates = emptyList())
+                }
+                error = null
+            } catch (conflict: DietProductConflict) {
+                items = items.map { if (it.id == target && it.product == null) it.copy(conflict = conflict.message) else it }
+                error = conflict.message
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                error = e.message ?: "Nie udało się odczytać produktu."
+            } finally {
+                matchingLocal = false
+            }
+        }
+    }
+
     val content: @Composable () -> Unit = {
         Surface(Modifier.fillMaxSize(), color = BioTokens.Background) {
             if (pickingForId != null || addingNewFromDb) {
@@ -146,26 +191,13 @@ fun AiMealIngredientsDialog(
                 Box(Modifier.fillMaxSize().imePadding()) {
                     ProductPickerBar(
                         controller = picker,
-                        repo = app.productRepository,
+                        repo = null,
+                        previewOnly = true,
+                        adoptOnPick = false,
                         query = pickerQuery,
                         onQueryChange = { pickerQuery = it },
                         onPicked = { product ->
-                            val targetId = pickingForId
-                            if (targetId != null) {
-                                items = items.map { row ->
-                                    if (row.id == targetId) {
-                                        val hintG = DietaVoiceMatcher.resolveGramsText(row.rawText, row.gramsText, product)
-                                        row.copy(product = product, gramsText = hintG, localCandidates = emptyList())
-                                    } else row
-                                }
-                            } else if (addingNewFromDb) {
-                                items = items + EditableMenuIngredient(
-                                    id = nextId++,
-                                    rawText = product.displayName,
-                                    gramsText = "100",
-                                    product = product
-                                )
-                            }
+                            chooseProduct(pickingForId, product)
                             closePicker()
                         },
                         onClose = ::closePicker,
@@ -177,7 +209,8 @@ fun AiMealIngredientsDialog(
                 val invalidDbItems = dbItems.filter { it.parsedGrams == null }
                 val textItems = items.filter { it.product == null && it.rawText.isNotBlank() }
                 val dbTotals = remember(items) { AiMenuIngredients.sumExactDbItems(items) }
-                val canSave = !saving && !matchingLocal && (dbItems.isNotEmpty() || textItems.isNotEmpty()) && invalidDbItems.isEmpty()
+                val needsUnit = items.any { it.conflict != null } || textItems.any { it.needsUnitConfirmation || it.previewCatalogId != null }
+                val canSave = !saving && !matchingLocal && !needsUnit && (dbItems.isNotEmpty() || textItems.isNotEmpty()) && invalidDbItems.isEmpty()
 
                 Column(Modifier.fillMaxSize().imePadding().testTag("ai_meal_ingredients_dialog")) {
                     Row(
@@ -253,10 +286,14 @@ fun AiMealIngredientsDialog(
                                             Icon(Icons.Outlined.Delete, contentDescription = "Usuń składnik", tint = BioTokens.TextSecondary)
                                         }
                                     }
+                                    if (remember(row.rawText, product) { DietaVoiceMatcher.needsLabelCheck(row.rawText, product) }) {
+                                        Text("Nazwa produktu nie potwierdza wszystkich wykluczeń. Sprawdź skład na etykiecie.",
+                                            style = MaterialTheme.typography.bodySmall, color = BioTokens.Warn)
+                                    }
                                     OutlinedTextField(
                                         value = row.gramsText,
                                         onValueChange = { v ->
-                                            items = items.map { if (it.id == row.id) it.copy(gramsText = v) else it }
+                                            items = items.map { if (it.id == row.id) it.editGrams(v) else it }
                                             error = null
                                         },
                                         label = { Text("Ilość (g)") },
@@ -275,7 +312,10 @@ fun AiMealIngredientsDialog(
                                             color = BioTokens.Accent
                                         )
                                     } else {
-                                        Text("! Podaj dodatnią gramaturę (1–5000 g).", style = MaterialTheme.typography.bodySmall, color = BioTokens.Warn)
+                                        val message = if (row.correction == AmountCorrection.NEEDS_UNIT)
+                                            "Brakuje jednostki po poprawce. Potwierdź ilość w gramach."
+                                        else "Podaj dodatnią gramaturę (1–5000 g)."
+                                        Text(message, style = MaterialTheme.typography.bodySmall, color = BioTokens.Warn)
                                     }
                                     Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         BioButton(
@@ -292,7 +332,7 @@ fun AiMealIngredientsDialog(
                                         BioButton(
                                             "Cofnij do opisu",
                                             {
-                                                items = items.map { if (it.id == row.id) it.copy(product = null) else it }
+                                                items = items.map { if (it.id == row.id) it.copy(product = null, previewCatalogId = null) else it }
                                             },
                                             Modifier.weight(1f),
                                             kind = BioButtonKind.GHOST,
@@ -318,7 +358,7 @@ fun AiMealIngredientsDialog(
                                     OutlinedTextField(
                                         value = row.rawText,
                                         onValueChange = { v ->
-                                            items = items.map { if (it.id == row.id) it.copy(rawText = v, localCandidates = emptyList()) else it }
+                                            items = items.map { if (it.id == row.id) it.copy(rawText = v, gramsText = "", manualGrams = false, localCandidates = emptyList(), previewCatalogId = null, conflict = null) else it }
                                             error = null
                                         },
                                         label = { Text("Składnik i ilość") },
@@ -326,6 +366,11 @@ fun AiMealIngredientsDialog(
                                         maxLines = 3,
                                         modifier = Modifier.fillMaxWidth()
                                     )
+                                    row.conflict?.let { Text(it, color = BioTokens.Warn) }
+                                    if (row.needsUnitConfirmation) {
+                                        Text("Potwierdź składnik i ilość w gramach lub wybierz produkt i wpisz gramy.",
+                                            style = MaterialTheme.typography.bodySmall, color = BioTokens.Warn)
+                                    }
                                     if (row.localCandidates.isNotEmpty()) {
                                         Spacer(Modifier.height(8.dp))
                                         Text(
@@ -339,15 +384,7 @@ fun AiMealIngredientsDialog(
                                                 BioChip(
                                                     text = cand.displayName,
                                                     onClick = {
-                                                        val resolvedG = DietaVoiceMatcher.resolveGramsText(row.rawText, row.gramsText, cand)
-                                                        items = items.map {
-                                                            if (it.id == row.id) it.copy(
-                                                                product = cand,
-                                                                gramsText = resolvedG,
-                                                                localCandidates = emptyList()
-                                                            ) else it
-                                                        }
-                                                        error = null
+                                                        chooseProduct(row.id, cand)
                                                     },
                                                     tone = BioTone.NEUTRAL,
                                                     enabled = !saving && !matchingLocal
@@ -399,6 +436,9 @@ fun AiMealIngredientsDialog(
                         item {
                             BioCard(tone = if (textItems.isEmpty() && dbItems.isNotEmpty()) BioTone.OK else BioTone.NEUTRAL) {
                                 BioSectionLabel("Podsumowanie przed dodaniem")
+                                if (dbItems.any { it.product?.confirmed == false }) {
+                                    Text("Wartości niektórych produktów są niepotwierdzone. Po zapisie wpis pozostanie oznaczony do sprawdzenia.", color = BioTokens.Warn)
+                                }
                                 if (dbItems.isNotEmpty() && invalidDbItems.isEmpty()) {
                                     Text(
                                         "Z bazy produktów (${dbItems.size}): ${dbTotals.kcal} kcal · B ${dbTotals.proteinG} g · W ${dbTotals.carbsG} g · T ${dbTotals.fatG} g",
@@ -406,7 +446,9 @@ fun AiMealIngredientsDialog(
                                         color = BioTokens.Accent
                                     )
                                 }
-                                if (textItems.isNotEmpty()) {
+                                if (needsUnit || invalidDbItems.isNotEmpty()) {
+                                    Text("Uzupełnij ilości przed dodaniem posiłku.", color = BioTokens.Warn)
+                                } else if (textItems.isNotEmpty()) {
                                     Text(
                                         "Pozostałe składniki do przeliczenia przez AI: ${textItems.size} (${textItems.joinToString(", ") { it.rawText }})",
                                         style = MaterialTheme.typography.bodySmall,
@@ -428,7 +470,7 @@ fun AiMealIngredientsDialog(
                         val buttonText = when {
                             saving -> "Zapisywanie…"
                             matchingLocal -> "Sprawdzam lokalną bazę…"
-                            replacingLogId != null -> "Zapisz zmiany w dzienniku"
+                            replacingLog != null -> "Zapisz zmiany w dzienniku"
                             textItems.isEmpty() -> "Dodaj z bazy do dziennika (${dbTotals.kcal} kcal)"
                             else -> "Przelicz i Zjedzone"
                         }
@@ -440,104 +482,35 @@ fun AiMealIngredientsDialog(
                                 error = null
                                 scope.launch {
                                     try {
-                                        val now = System.currentTimeMillis()
-                                        val toInsert = mutableListOf<NutritionLogEntity>()
-                                        val summaryParts = mutableListOf<String>()
-
-                                        // 1. Składniki podmienione na realne produkty z bazy — dokładne sumy + ingredientsJson (pełna edytowalność później!)
                                         val matched = items.filter { it.isDbMatched }
-                                        if (matched.isNotEmpty()) {
-                                            val refs = mutableListOf<IngredientRef>()
-                                            for (row in matched) {
-                                                val p = row.product!!
-                                                val g = row.parsedGrams!!
-                                                val persisted = if (p.id != 0L) p else (app.productCatalog.adopt(p) ?: p)
-                                                refs += IngredientRef(persisted.id, persisted.displayName, g)
-                                                summaryParts += "${persisted.displayName} ${AiMenuIngredients.formatGrams(g)} g"
-                                            }
-                                            val exact = AiMenuIngredients.sumExactDbItems(matched)
-                                            val desc = if (textItems.isEmpty() && mealTitle.isNotBlank()) {
-                                                "$mealTitle (${summaryParts.joinToString(", ")})"
-                                            } else {
-                                                summaryParts.joinToString(", ")
-                                            }
-                                            toInsert += NutritionLogEntity(
-                                                dayKey = todayKey,
-                                                timestampMs = now,
-                                                mealDescription = desc,
-                                                calories = exact.kcal,
-                                                proteinG = exact.proteinG,
-                                                fatG = exact.fatG,
-                                                carbsG = exact.carbsG,
-                                                fiberG = exact.fiberG,
-                                                potassiumMg = exact.potassiumMg,
-                                                magnesiumMg = exact.magnesiumMg,
-                                                sodiumMg = exact.sodiumMg,
-                                                zincMg = exact.zincMg,
-                                                seleniumMcg = exact.seleniumMcg,
-                                                vitaminDIu = exact.vitaminDIu,
-                                                omega3Mg = exact.omega3Mg,
-                                                needsAiSync = false,
-                                                estimateSource = EstimateSource.DATABASE,
-                                                estimateConfirmed = true,
-                                                ingredientsJson = IngredientsJson.encode(refs),
-                                                mealType = selectedMealType
-                                            )
-                                        }
-
-                                        // 2. Pozostałe niepodmienione składniki tekstowe — przeliczenie przez AI
-                                        if (textItems.isNotEmpty()) {
-                                            val textDesc = textItems.joinToString(", ") { it.rawText.trim() }
-                                            summaryParts += textDesc
-                                            val apiKey = configRepo.getApiKey(config.aiProvider)
-                                            val groqBackup = configRepo.getApiKey(AiProvider.GROQ)
-                                            val promptText = if (matched.isEmpty() && mealTitle.isNotBlank()) "$mealTitle — $textDesc" else textDesc
-                                            val recalc = aiBridge.analyzeMealTextWithAiOrFallback(
-                                                todayKey, promptText, config.aiProvider, config.activeModelName(), apiKey, groqBackup
-                                            )
-                                            if (recalc == null) {
+                                        val textDesc = textItems.joinToString(", ") { it.rawText.trim() }
+                                        val estimate = if (textItems.isEmpty()) null else {
+                                            val prompt = if (matched.isEmpty() && mealTitle.isNotBlank()) "$mealTitle — $textDesc" else textDesc
+                                            aiBridge.analyzeMealTextWithAiOrFallback(
+                                                todayKey, prompt, config.aiProvider, config.activeModelName(),
+                                                configRepo.getApiKey(config.aiProvider), configRepo.getApiKey(AiProvider.GROQ)
+                                            ) ?: run {
                                                 error = com.bioos.core.ai.AiMessages.INCOMPLETE
-                                                saving = false
                                                 return@launch
                                             }
-                                            toInsert += recalc.copy(
-                                                timestampMs = now + 1,
-                                                mealType = selectedMealType
-                                            )
                                         }
-
-                                        if (replacingLogId != null) {
-                                            val orig = dao.getNutritionLog(replacingLogId)
-                                            val origDay = orig?.dayKey ?: todayKey
-                                            val origTs = orig?.timestampMs ?: now
-                                            if (toInsert.isNotEmpty()) {
-                                                // Aktualizujemy oryginalny rekord w miejscu (zachowuje id, dzień i godzinę — brak ryzyka utraty wpisu).
-                                                dao.updateNutritionLog(
-                                                    toInsert.first().copy(
-                                                        id = replacingLogId,
-                                                        dayKey = origDay,
-                                                        timestampMs = origTs
-                                                    )
-                                                )
-                                                toInsert.drop(1).forEachIndexed { extraIdx, extra ->
-                                                    dao.insertNutritionLog(
-                                                        extra.copy(
-                                                            dayKey = origDay,
-                                                            timestampMs = origTs + extraIdx + 1
-                                                        )
-                                                    )
-                                                }
-                                            }
-                                        } else {
-                                            toInsert.forEach { dao.insertNutritionLog(it) }
+                                        val saved = app.database.commitDietMeal(
+                                            app.productCatalog, matched, estimate, todayKey, System.currentTimeMillis(),
+                                            mealTitle, selectedMealType, replacingLog
+                                        )
+                                        val action = if (replacingLog != null) "Zaktualizowano wpis" else "Dodano do dziennika"
+                                        val msg = "$action (${saved.calories} kcal, z bazy ${matched.size})."
+                                        onSaved(msg, listOf(saved.description, textDesc).filter { it.isNotBlank() }.joinToString(", "))
+                                    } catch (changed: com.bioos.data.nutrition.DietPreviewChanged) {
+                                        // Nie ponawiaj zapisu bez kolejnego kliknięcia. Usuń nieaktualne powiązanie.
+                                        items = items.map { row ->
+                                            val previous = row.product ?: return@map row
+                                            val fresh = runCatching { app.productCatalog.existingForDiet(previous) }.getOrNull()
+                                            if (fresh != null && fresh == previous.copy(id = row.previewCatalogId ?: previous.id)) row
+                                            else row.copy(product = null, previewCatalogId = row.previewCatalogId ?: previous.id, gramsText = "", manualGrams = false, localCandidates = listOfNotNull(fresh),
+                                                correction = com.bioos.domain.nutrition.AmountCorrection.NEEDS_UNIT)
                                         }
-                                        val totalKcal = toInsert.sumOf { it.calories }
-                                        val msg = if (replacingLogId != null) {
-                                            "Zaktualizowano wpis (${totalKcal} kcal; z bazy: ${matched.size})."
-                                        } else {
-                                            "Dodano do dziennika (${totalKcal} kcal; z bazy: ${matched.size})."
-                                        }
-                                        onSaved(msg, summaryParts.joinToString(", "))
+                                        error = changed.message
                                     } catch (e: Exception) {
                                         com.bioos.core.log.BioLog.e("Dieta: błąd zapisu składników posiłku AI", e)
                                         error = "Nie udało się zapisać posiłku: ${e.message ?: "błąd"}"

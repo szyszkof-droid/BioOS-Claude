@@ -40,7 +40,7 @@ class VariantSwapTest {
 
     @Test fun `wybor typowego wariantu bez pytania, w szkicu pelna nazwa z marka`() = runBlocking {
         val f = Fixture(); val c = f.controller(f.conversation())
-        f.llm.reply(json(add("serek wiejski", 200))); c.send("x"); c.join()
+        f.llm.reply(json(add("serek wiejski", 200))); c.send("x", askAi = true); c.join()
         val s = c.state.value
         assertTrue(s.questions.isEmpty())
         assertEquals(4L, s.draft.ingredients.single().productId)                 // „Serek wiejski naturalny”, nie „light”
@@ -49,13 +49,13 @@ class VariantSwapTest {
 
     @Test fun `wpisany dopisek light wygrywa`() = runBlocking {
         val f = Fixture(); val c = f.controller(f.conversation())
-        f.llm.reply(json(add("serek wiejski light", 200))); c.send("x"); c.join()
+        f.llm.reply(json(add("serek wiejski light", 200))); c.send("x", askAi = true); c.join()
         assertEquals(5L, c.state.value.draft.ingredients.single().productId)
     }
 
     @Test fun `lista innych wariantow z kcal i wymiana jednym stukniem zachowuje gramature`() = runBlocking {
         val f = Fixture(); val c = f.controller(f.conversation())
-        f.llm.reply(json(add("serek wiejski", 200))); c.send("x"); c.join()
+        f.llm.reply(json(add("serek wiejski", 200))); c.send("x", askAi = true); c.join()
         c.openVariants(1)
         val panel = c.state.value.variants!!
         assertEquals(listOf("Serek wiejski light"), panel.items.map { it.name })
@@ -72,7 +72,7 @@ class VariantSwapTest {
 
     @Test fun `wariant z bazy PL jest zapisywany jako do potwierdzenia przy wymianie`() = runBlocking {
         val f = Fixture(); val c = f.controller(f.conversation())
-        f.llm.reply(json(add("serek wiejski", 100))); c.send("x"); c.join()
+        f.llm.reply(json(add("serek wiejski", 100))); c.send("x", askAi = true); c.join()
         f.catalog.communityResults["serek wiejski piatnica"] = listOf(Kit.product(0, "Serek wiejski ze szczypiorkiem", "Piątnica", Nutrients100(97.0, 11.0, 4.0, 3.0), confirmed = false))
         c.openVariants(1)
         val v = c.state.value.variants!!.items.first { it.name.contains("szczypiorkiem") }
@@ -85,7 +85,7 @@ class VariantSwapTest {
 
     @Test fun `brak innych wariantow - pusta lista, nic nie jest zmieniane`() = runBlocking {
         val f = Fixture(); val c = f.controller(f.conversation())
-        f.llm.reply(json(add("ryż", 100))); c.send("x"); c.join()
+        f.llm.reply(json(add("ryż", 100))); c.send("x", askAi = true); c.join()
         c.openVariants(1)
         assertTrue(c.state.value.variants!!.items.isEmpty())
         c.closeVariants(); assertNull(c.state.value.variants)

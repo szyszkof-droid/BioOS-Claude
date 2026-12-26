@@ -228,7 +228,9 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
     var preview by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var undoApprove by remember { mutableStateOf<List<Int>>(emptyList()) }
-    val products by deps.products.observeAll().map { l -> l.filter { !it.portionBased } }.collectAsState(initial = emptyList())
+    val products by remember(deps.products) {
+        deps.products.observeAll().map { list -> list.filterNot { it.portionBased } }
+    }.collectAsState(initial = emptyList())
 
     LaunchedEffect(initial.editId) {
         if (initial.recipe && initial.editId != null) {

@@ -125,17 +125,23 @@ data class LiveMeter(val levelDb: Double, val thresholdDb: Double, val noiseDb: 
 
 /** Przekazuje transkrypt do KitchenBrain (te same narzędzia i to samo potwierdzenie zapisu) i zwraca krótki tekst do przeczytania. */
 interface VoiceBrainPort {
+    /** Stały identyfikator szkicu. Porty bez rozmowy służą wyłącznie do obsługi bezstanowej. */
+    val conversationId: Long? get() = null
+    fun sessionStarted(sessionId: Any) {}
+    fun sessionDiscarded(sessionId: Any) {}
     suspend fun handle(transcript: String): BrainReply
     /** Wypowiedź z mowy z czasem jej wypowiedzenia ([spokenAtMs], zegar ścienny; null = teraz): odpowiedź na OTWARTE pytanie może pochodzić tylko z wypowiedzi po zadaniu pytania — stary zapisany fragment nie zamyka go sam. Domyślnie jak [handle]. */
     suspend fun handleSpoken(transcript: String, spokenAtMs: Long?): BrainReply = handle(transcript)
-    /** Wywoływane w chwili wykrycia końca wypowiedzi, RÓWNOLEGLE z rozpoznawaniem mowy: asystent może przygotować streszczenie rozmowy w tle (nie dotyka szkicu). */
-    fun prefetch() {}
-    /** Cofa dodania z mowy (sesja kuchenna): usuwa ze szkicu pozycje o tych nazwach i gramaturach; zwraca liczbę usuniętych. Domyślnie nic (silniki bez szkicu). */
+    /** Krótkie odpowiedzi mają sens w kontekście otwartego pytania, także przed bramką mowy. */
+    suspend fun answerIfPending(transcript: String, spokenAtMs: Long?): BrainReply? = null
+    suspend fun handleSession(transcript: String, spokenAtMs: Long?, chatAllowed: () -> Boolean): BrainReply =
+        handleSpoken(transcript, spokenAtMs)
+    /** Cofa dodania z mowy (sesja kuchenna): przywraca stan sprzed wskazanych operacji; zwraca liczbę usuniętych. Domyślnie nic (silniki bez szkicu). */
     suspend fun undo(refs: List<AddedRef>): Int = 0
 }
 
-/** Pozycja szkicu dodana z mowy (do cofnięcia i oznaczenia „z mowy”): rozpoznawana po nazwie i gramaturze, bo numery pozycji przesuwają się po usunięciach. */
-data class AddedRef(val name: String, val grams: Double)
+/** Pozycja szkicu dodana z mowy (do cofnięcia i oznaczenia „z mowy”): wersja wiąże ją z konkretnym dodaniem. */
+data class AddedRef(val name: String, val grams: Double, val version: Long? = null)
 
 /** [added] = pozycje dodane do szkicu tą wypowiedzią; [ignored] = fragmenty uznane przez asystenta za nieadresowane do niego (UI pokazuje „Pominięte”). */
 data class BrainReply(val spoken: String, val error: String? = null, val added: List<AddedRef> = emptyList(), val ignored: List<String> = emptyList())
@@ -194,7 +200,7 @@ class PushToTalkEngine(
     private val brainLock = Mutex()
 
     private val recordings = RecordingQueue(
-        scope = scope, store = queueStore, params = queueParams, nowMs = nowMs,
+        scope = scope, store = queueStore, params = queueParams, nowMs = nowMs, conversationId = brain.conversationId,
         transcribe = { clip -> router.transcribe(clip).result },
         deliver = { text ->
             val r = brainLock.withLock { brain.handle(text) }

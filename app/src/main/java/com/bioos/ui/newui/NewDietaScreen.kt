@@ -1,5 +1,6 @@
 package com.bioos.ui.newui
 
+import com.bioos.ui.rememberLoadedState
 import com.bioos.domain.nutrition.ProductLogTitle
 import com.bioos.domain.nutrition.DiaryEnergy
 import kotlinx.coroutines.flow.map
@@ -118,14 +119,14 @@ fun NewDietaScreen(
     val logs = if (isToday) todayLogs else key(dayKey) {
         remember(dao, dayKey) { dao.observeNutritionForDay(dayKey).map { rows -> rows.map(ProductLogTitle::forDisplay) } }.collectAsState(initial = null).value
     }
-    val productsById by produceState(emptyMap<Long, com.bioos.domain.products.ProductData>(), logs, loadProductsById) {
+    val productsById by rememberLoadedState(emptyMap<Long, com.bioos.domain.products.ProductData>(), logs, loadProductsById) {
         val rows = logs.orEmpty()
         val loader = loadProductsById
         if (loader == null || rows.isEmpty()) {
-            value = emptyMap()
+            emptyMap()
         } else {
             val ids = com.bioos.domain.nutrition.ExactMacroSums.referencedProductIds(rows)
-            value = if (ids.isEmpty()) emptyMap() else runCatching { loader(ids) }.getOrDefault(emptyMap())
+            if (ids.isEmpty()) emptyMap() else runCatching { loader(ids) }.getOrDefault(emptyMap())
         }
     }
     val eaten = logs?.takeIf { it.isNotEmpty() }?.let { rows ->

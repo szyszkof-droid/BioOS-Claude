@@ -20,6 +20,10 @@ object ProductSearch {
         val c = PolishText.canon(candidateToken)
         if (q.isEmpty() || c.isEmpty()) return 0.0
         if (q == c) return 1.0
+        if (q.take(2) == c.take(2) && sameWord(queryToken, candidateToken)) return 1.0
+        // stem() pozostawia czteroliterowe formy krótkich rzeczowników („ryżu”, „soku”, „sera”).
+        if (candidateToken.length == 3 && queryToken.length == 4 && queryToken.last() in "ua" &&
+            queryToken.dropLast(1) == candidateToken) return 1.0
         // użytkownik jeszcze pisze ("pia" → "piatnica"); krótkie przedrostki nie liczą się
         if (q.length >= 3 && c.startsWith(q)) return 0.85
         val maxLen = maxOf(q.length, c.length)
@@ -29,11 +33,77 @@ object ProductSearch {
         return if (d <= allowed) 0.8 - 0.1 * d else 0.0
     }
 
+    private fun keywords(all: List<String>) = all.filter { it !in STOP_WORDS }.let { tokens ->
+        tokens.filter { it !in SOFT_WORDS }.ifEmpty { tokens }
+    }
+
+    // Przy wyborze nie skracamy słowa o „ka” ani nie sklejamy powtórzonych liter jak przy wyszukiwaniu.
+    // Uznajemy zgodność form fleksyjnych, np. „serka”/„serek”, „ryżu”/„ryż”, „wiejskiego”/„wiejski”.
+    private val inflections = listOf("iego", "ego", "emu", "ami", "ach", "owi", "iej", "ich", "ych", "ymi", "imi", "ow", "ej", "em", "om", "ym", "im")
+
+    private fun forms(word: String): Set<String> = buildSet {
+        add(word)
+        if (word.length > 3 && word.last() in "aeiouy") add(word.dropLast(1))
+        // Ruchome e (ogórek/ogórka, marchew/marchwi) i zmiękczenia (łosoś/łososia).
+        if (word.length > 4 && word[word.lastIndex - 1] == 'e' && word.last() !in "aeiouy") {
+            add(word.dropLast(2) + word.last())
+            if (word.endsWith("ier")) add(word.dropLast(3) + "r")
+        }
+        if (word.length > 5 && word.endsWith("ia")) add(word.dropLast(2))
+        for (suffix in inflections) {
+            if (word.endsWith(suffix) && word.length - suffix.length >= 3) add(word.dropLast(suffix.length))
+        }
+    }
+
+    internal fun sameWord(a: String, b: String): Boolean {
+        val first = PolishText.fold(a)
+        val second = PolishText.fold(b)
+        if (first == second) return true
+        // Dla trzyznakowej nazwy nie łączymy usunięcia końcówki z utratą znaków
+        // diakrytycznych. Bez tego np. „mąka” traciłaby zarówno „ą”, jak i „a”.
+        if (minOf(a.length, b.length) == 3 && a.take(3) != b.take(3)) return false
+        return forms(first).any(forms(second)::contains)
+    }
+
+    /**
+     * Dowód tożsamości niezależny od rankingu. Całe zapytanie musi pasować do jednej nazwy,
+     * etykiety lub aliasu i ewentualnie marki. Sama marka, prefiks i odległość edycyjna nie wystarczą.
+     */
+    internal fun compatible(query: String, product: ProductData): Boolean {
+        if (CompositeGuard.isComposite(query, product)) return false
+        return compatibleWithIndex(query, product)
+    }
+
+    // Indeks odrzuca złożone dania przed adopcją. Po adopcji źródło może wskazywać pamięć OFF.
+    internal fun compatibleWithIndex(query: String, product: ProductData): Boolean {
+        if (!Qualifiers.satisfies(Qualifiers.parse(query), product)) return false
+        return listOfNotNull(product.name, product.polishLabel).none {
+            CompositeGuard.descriptionOnly(query, it) || Qualifiers.conflictingVariant(query, it)
+        }
+    }
+
+    fun identifies(query: String, product: ProductData): Boolean {
+        if (!compatible(query, product)) return false
+        val all = PolishText.originalTokens(query)
+        val words = all.filter { it !in STOP_WORDS }
+        val required = words.filter { PolishText.fold(it) !in SOFT_WORDS }.ifEmpty { words }
+        if (required.isEmpty()) return false
+        val brand = PolishText.originalTokens(product.brand.orEmpty())
+        val cutW = all.none { it == "w" || it == "we" }
+        val cutDo = "do" !in all
+        return (listOfNotNull(product.name, product.polishLabel) + product.aliases).any { label ->
+            if (CompositeGuard.descriptionOnly(query, label)) return@any false
+            val name = headNoun(PolishText.originalTokens(label), cutW, cutDo)
+            val missing = required.filterNot { token -> name.any { sameWord(token, it) } }
+            missing.size < required.size && missing.all { token -> brand.any { sameWord(token, it) } }
+        }
+    }
+
     /** Wyniki od najlepszego; pusty tekst zwraca pustą listę. Przy ≥ 3 słowach wolno jednego nie trafić. */
     fun search(query: String, products: List<ProductData>, limit: Int = 30, strict: Boolean = false): List<ProductHit> {
         // spójniki i przyimki („do”, „z”, „na”…) nie wybierają produktu: „proszek do pieczenia” nie może pasować do „mieszanka nasion do pieczywa” przez samo „do”
         val all = PolishText.tokens(query)
-        val qTokens = all.filter { it !in STOP_WORDS }.let { t -> t.filter { PolishText.fold(it) !in SOFT_WORDS }.ifEmpty { t } }.ifEmpty { all }
+        val qTokens = keywords(all).ifEmpty { all }
         if (qTokens.isEmpty()) return emptyList()
         // zapytanie, w którym sam użytkownik użył „w” („sardynki w oleju”), dopasowuje całą nazwę; inaczej słowa po „w” w nazwie produktu to dopowiedzenie (nie rzeczownik główny)
         val queryHasW = all.any { it == "w" || it == "we" }

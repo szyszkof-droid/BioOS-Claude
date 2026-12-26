@@ -77,7 +77,7 @@ class AmountQuestionTest {
     @Test fun `pytanie modelu bez akcji zostaje widoczne i nie jest zastapione ogolnym tekstem`() = runBlocking {
         val f = Fixture(); val c = f.controller()
         f.llm.reply(json("Ile gramów kakao Deco Moreno dodać?"))
-        c.send("dodaj kakao Deco Moreno"); c.join()
+        c.send("dodaj kakao Deco Moreno", askAi = true); c.join()
         assertEquals("Ile gramów kakao Deco Moreno dodać?", c.state.value.messages.last().text)
         assertTrue(c.state.value.evaluation == null || c.state.value.evaluation!!.lines.isEmpty())
     }

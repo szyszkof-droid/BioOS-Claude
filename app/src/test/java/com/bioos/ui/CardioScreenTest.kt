@@ -1,5 +1,6 @@
 package com.bioos.ui
 
+import com.bioos.TestLab
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
@@ -74,13 +75,13 @@ class CardioScreenTest {
         rule.onNodeWithText("00:34:18").assertExists()
         rule.onNodeWithText("4,82 km").assertExists()
         rule.onNodeWithText("W strefie 2").assertExists()
-        if (System.getenv("BIOOS_SETTINGS_RENDER") == "1") rule.runOnIdle {
+        if (TestLab.current.option("BIOOS_SETTINGS_RENDER") == "1") rule.runOnIdle {
             val view = rule.activity.findViewById<View>(android.R.id.content)
             val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
             view.draw(Canvas(bitmap))
-            val file = File("build/reports/stitch-reference/cardio-gps-compose.png")
+            val file = File(TestLab.current.reports("ui"), "cardio-gps-compose.png")
             file.parentFile?.mkdirs()
-            file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            file.toPath().let { java.nio.file.Files.newOutputStream(it, java.nio.file.StandardOpenOption.CREATE_NEW) }.use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
         }
         click("Śledzenie pozycji: włączone")
         rule.onNodeWithText("Śledzenie pozycji: wyłączone").assertExists()

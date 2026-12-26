@@ -2,6 +2,12 @@
 
 package com.bioos.ui.kitchen
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
+import com.bioos.domain.voice.KitchenSession
+import kotlinx.coroutines.flow.StateFlow
 import android.Manifest
 import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
@@ -49,7 +55,6 @@ import com.bioos.domain.voice.SttChoice
 import com.bioos.domain.voice.SttSelection
 import com.bioos.ui.permissions.Perms
 import com.bioos.ui.permissions.rememberPermissionGate
-import kotlinx.coroutines.flow.MutableStateFlow
 
 const val SESSION_CONTINUOUS_WARNING = "Tryb ciągły: mikrofon jest włączony bez limitu ciszy, a CAŁA słyszana mowa (rozmowy domowników, telewizor, radio) idzie do dostawcy rozpoznawania mowy. " +
     "Telewizor, rozmowa albo garnki mogą też dodać do szkicu składniki, których nie dyktowano — wszystko z mowy jest oznaczone „z mowy” i można je cofnąć jednym przyciskiem."
@@ -62,13 +67,36 @@ fun silenceFromIndex(i: Int): Int? = SessionConfig.STOPS.getOrNull(i)
 fun indexOfSilence(sec: Int?): Int = if (sec == null) SessionConfig.STOPS.size else SessionConfig.STOPS.indexOf(sec).takeIf { it >= 0 } ?: SessionConfig.STOPS.indexOf(SessionConfig.DEFAULT_SILENCE_SEC)
 
 /** Indeksy pozycji szkicu dodanych z mowy (nazwa i gramatura zgodne z dodaniami sesji) — do oznaczenia „z mowy” przy pozycjach szkicu. */
+/** Bind a rendered action to the original session and conversation, including after Stop. */
+internal class SpeechControls(
+    private val source: StateFlow<KitchenSession?>,
+    private val captured: KitchenSession?,
+    private val conversationId: Long
+) {
+    var attached = true
+    val session get() = captured?.takeIf { attached && source.value === it && it.belongsTo(conversationId) }
+    fun undo() { session?.undoLast(conversationId) }
+}
+
 @Composable
-fun rememberSpeechLines(lines: List<com.bioos.domain.kitchen.DraftLine>): Set<Int> {
+internal fun speechControls(source: StateFlow<KitchenSession?>, conversationId: Long): SpeechControls {
+    val current by source.collectAsState()
+    val controls = remember(source, current, conversationId) { SpeechControls(source, current, conversationId) }
+    DisposableEffect(controls) { onDispose { controls.attached = false } }
+    return controls
+}
+
+@Composable
+internal fun SpeechControls.sessionState(): SessionState {
+    val owned = session ?: return SessionState()
+    return key(owned) { owned.state.collectAsState().value }
+}
+
+@Composable
+fun rememberSpeechLines(conversationId: Long, lines: List<com.bioos.domain.kitchen.DraftLine>): Set<Int> {
     val context = LocalContext.current
     val host = remember(context) { (context.applicationContext as BioOsApp).kitchenSessionHost }
-    val session by host.session.collectAsState()
-    val idle = remember { MutableStateFlow(SessionState()) }
-    val st by (session?.state ?: idle).collectAsState()
+    val st = speechControls(host.session, conversationId).sessionState()
     val pool = st.items.flatMap { it.added }.toMutableList()
     return lines.filter { l -> pool.indexOfFirst { it.name == l.name && Math.abs(it.grams - l.grams) < 0.01 }.also { if (it >= 0) pool.removeAt(it) } >= 0 }.map { it.index }.toSet()
 }
@@ -83,22 +111,26 @@ fun KitchenSessionPanel(c: KitchenChatController, part: SessionPart = SessionPar
     val app = remember(context) { context.applicationContext as BioOsApp }
     val host = app.kitchenSessionHost
     val scope = rememberCoroutineScope()
-    val session by host.session.collectAsState()
-    val idle = remember { MutableStateFlow(SessionState()) }
-    val st by (session?.state ?: idle).collectAsState()
+    val ui by c.state.collectAsState()
+    val controls = speechControls(host.session, ui.conversationId)
+    val session = controls.session
+    val st = controls.sessionState()
+    val running by host.session.collectAsState()
+    val otherActive = running?.takeIf { session == null }?.let { !it.state.collectAsState().value.finished } == true
     val cfg by app.sessionPrefs.state.collectAsState()
     val settings by app.voiceSettings.state.collectAsState()
     var expanded by rememberSaveable { mutableStateOf(false) }
     var askConsent by remember { mutableStateOf(false) }
     var askContinuous by remember { mutableStateOf(false) }
     var askGate by remember { mutableStateOf(false) }
-    var askDiscard by remember { mutableStateOf(false) }
+    var askDiscard by remember(controls) { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val perms = buildList { add(Manifest.permission.RECORD_AUDIO); if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS) }
     val gate = rememberPermissionGate(perms, "Bez zgody na mikrofon nie uruchomię trybu kuchennego.", required = Perms.microphone()) { message = it; c.notify(it, NoticeLevel.ERROR) }
 
     fun start() {
         message = null
+        if (otherActive) { message = "Najpierw zakończ sesję w innej rozmowie."; return }
         val choice = SttSelection.choose(settings.sttSource, app.voiceSettings.availability(app.configRepository))
         if (choice is SttChoice.Unavailable) { com.bioos.core.log.BioLog.e("STT/konfiguracja: ${choice.message}"); message = choice.message; return }
         if (!settings.consentGiven) { askConsent = true; return }
@@ -120,7 +152,7 @@ fun KitchenSessionPanel(c: KitchenChatController, part: SessionPart = SessionPar
     if (askDiscard) AlertDialog(
         onDismissRequest = { askDiscard = false }, title = { Text("Odrzucić nagrania?") },
         text = { Text("Nagrane, jeszcze nieprzetworzone wypowiedzi zostaną usunięte i nie trafią do szkicu. Tej operacji nie można cofnąć. Żeby tylko zakończyć nagrywanie, dotknij „Wyślij”.") },
-        confirmButton = { TextButton(onClick = { askDiscard = false; host.discard() }) { Text("Odrzuć") } },
+        confirmButton = { TextButton(onClick = { askDiscard = false; controls.session?.discard() }) { Text("Odrzuć") } },
         dismissButton = { TextButton(onClick = { askDiscard = false }) { Text("Zostaw") } }
     )
     if (askGate) AlertDialog(
@@ -130,10 +162,29 @@ fun KitchenSessionPanel(c: KitchenChatController, part: SessionPart = SessionPar
     )
 
     // ---------- nowy interfejs: karta stanu (góra ekranu) i pasek akcji (dół) ----------
+    var confirmChat by remember(session) { mutableStateOf(false) }
+    if (confirmChat && st.phase != SessionPhase.OFF) AlertDialog(
+        onDismissRequest = { confirmChat = false },
+        title = { Text("Włączyć asystenta AI w tej sesji?") },
+        text = { Text("Dostawca modelu rozmowy może otrzymać transkrypcję, szkic i wcześniejsze wiadomości z tej rozmowy, także do streszczenia. Rozpoznawanie mowy działa osobno.") },
+        confirmButton = { TextButton(onClick = { confirmChat = false; controls.session?.setChatEnabled(true) }) { Text("Włącz w tej sesji") } },
+        dismissButton = { TextButton(onClick = { confirmChat = false }) { Text("Zostaw bez AI") } }
+    )
+    @Composable fun chatChoice() {
+        if (st.phase != SessionPhase.OFF && host.controller === c) TextButton(onClick = {
+            if (st.chatEnabled) controls.session?.setChatEnabled(false) else confirmChat = true
+        }) { Text(if (st.chatEnabled) "Wyłącz asystenta AI" else "Włącz asystenta AI…") }
+    }
+
     if (part == SessionPart.STATUS) {
         var askWindow by remember { mutableStateOf(false) }
-        val elapsed by androidx.compose.runtime.produceState(0L, st.startedAtMs, st.phase) {
-            while (true) { value = if (st.phase != SessionPhase.OFF && st.startedAtMs > 0) android.os.SystemClock.elapsedRealtime() - st.startedAtMs else 0L; kotlinx.coroutines.delay(1000) }
+        var elapsed by remember(st.startedAtMs, st.phase) { mutableLongStateOf(0L) }
+        LaunchedEffect(st.startedAtMs, st.phase) {
+            if (st.phase == SessionPhase.OFF || st.startedAtMs <= 0) return@LaunchedEffect
+            while (true) {
+                elapsed = android.os.SystemClock.elapsedRealtime() - st.startedAtMs
+                kotlinx.coroutines.delay(1000)
+            }
         }
         if (askWindow) AlertDialog(
             onDismissRequest = { askWindow = false }, title = { Text("Okno słuchania: ${silenceLabel(cfg.silenceLimitSec)}") },
@@ -150,15 +201,16 @@ fun KitchenSessionPanel(c: KitchenChatController, part: SessionPart = SessionPar
             confirmButton = { TextButton(onClick = { askWindow = false }) { Text("Gotowe") } }
         )
         Column(Modifier.fillMaxWidth()) {
-            com.bioos.ui.newui.SessionStatusCard(st, cfg.silenceLimitSec, elapsed, onStart = ::start, onResume = { host.resume(ResumeSource.TAP) }, onWindow = { askWindow = true }, reviewPending = c.state.collectAsState().value.voiceReview != null, counters = counters)
+            chatChoice()
+            com.bioos.ui.newui.SessionStatusCard(st, cfg.silenceLimitSec, elapsed, onStart = ::start, onResume = { controls.session?.resume(ResumeSource.TAP) }, onWindow = { askWindow = true }, reviewPending = ui.voiceReview != null, counters = counters)
             st.notice?.let { Text(it, color = if (st.noticeIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
             message?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-            if (st.phase != SessionPhase.OFF && host.controller != null && host.controller !== c) Text("Sesja dodaje składniki do INNEJ rozmowy (tej, w której ją uruchomiono).", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            if (otherActive) Text("Sesja dodaje składniki do INNEJ rozmowy (tej, w której ją uruchomiono).", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
         return
     }
     if (part == SessionPart.ACTIONS) {
-        com.bioos.ui.newui.SessionActionsBar(onStop = { host.stop(send = true) }, onDiscard = { askDiscard = true }, recording = st.phase != SessionPhase.OFF)
+        com.bioos.ui.newui.SessionActionsBar(onStop = { controls.session?.stop(send = true) }, onDiscard = { askDiscard = true }, recording = st.phase != SessionPhase.OFF)
         return
     }
 
@@ -166,6 +218,7 @@ fun KitchenSessionPanel(c: KitchenChatController, part: SessionPart = SessionPar
     val detailsMaxHeight = (LocalConfiguration.current.screenHeightDp * 0.4f).dp   // szczegóły: własne przewijanie, najwyżej ok. 40% ekranu
     Card(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            chatChoice()
             // PRZYCISKI NA DOLE PANELU: panel rośnie w górę (szczegóły, komunikaty), przyciski zostają w tym samym miejscu ekranu
             // ---------- szczegóły: rozwijany blok z własnym przewijaniem (max. ok. 40% ekranu) ----------
             if (expanded) Column(Modifier.fillMaxWidth().heightIn(max = detailsMaxHeight).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -187,7 +240,7 @@ fun KitchenSessionPanel(c: KitchenChatController, part: SessionPart = SessionPar
                     st.unsure.takeLast(6).forEach { u ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text("„${u.text.take(70)}”", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                            TextButton(onClick = { session?.addAnyway(u.seq) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Potwierdź i dodaj") }
+                            TextButton(onClick = { controls.session?.addAnyway(u.seq) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Potwierdź i dodaj") }
                         }
                     }
                 }
@@ -219,7 +272,7 @@ fun KitchenSessionPanel(c: KitchenChatController, part: SessionPart = SessionPar
             }
             st.notice?.let { Text(it, color = if (st.noticeIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
             message?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-            if (active && host.controller != null && host.controller !== c) Text("Sesja dodaje składniki do INNEJ rozmowy (tej, w której ją uruchomiono).", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            if (otherActive) Text("Sesja dodaje składniki do INNEJ rozmowy (tej, w której ją uruchomiono).", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
 
             // ---------- JEDNA LINIA statusu i przycisków (zawsze widoczna) ----------
             val pendingN = st.queued + if (st.processing) 1 else 0
@@ -233,15 +286,15 @@ fun KitchenSessionPanel(c: KitchenChatController, part: SessionPart = SessionPar
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(phaseText, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 2)
                 if (!active) Button(onClick = ::start, modifier = Modifier.heightIn(min = 48.dp)) { Text("Start") }
-                if (st.items.any { it.added.isNotEmpty() }) OutlinedButton(onClick = { session?.undoLast() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cofnij z mowy") }
+                if (st.items.any { it.added.isNotEmpty() }) OutlinedButton(onClick = { controls.undo() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cofnij dodanie") }
                 TextButton(onClick = { expanded = !expanded }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(if (expanded) "Ukryj" else "Szczegóły" + (st.unsure.size.takeIf { it > 0 }?.let { " ($it)" } ?: ""))
                 }
             }
             if (active) FlowRow(Modifier.fillMaxWidth().heightIn(min = 56.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {   // zawijanie zamiast ściśnięcia („Odr zuć”)
-                if (st.phase == SessionPhase.PAUSED) Button(onClick = { host.resume(ResumeSource.TAP) }, modifier = Modifier.heightIn(min = 56.dp)) { Text("WZNÓW", fontWeight = FontWeight.Bold) }
-                Button(onClick = { host.stop(send = true) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Wyślij") }
-                OutlinedButton(onClick = { host.stop(send = true) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Stop") }
+                if (st.phase == SessionPhase.PAUSED) Button(onClick = { controls.session?.resume(ResumeSource.TAP) }, modifier = Modifier.heightIn(min = 56.dp)) { Text("WZNÓW", fontWeight = FontWeight.Bold) }
+                Button(onClick = { controls.session?.stop(send = true) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Wyślij") }
+                OutlinedButton(onClick = { controls.session?.stop(send = true) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Stop") }
                 TextButton(onClick = { askDiscard = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Odrzuć") }
             }
             // po „Wyślij”/„Stop” mikrofon jest wyłączony, ale kolejka nadal się przetwarza — można ją odrzucić tylko świadomie

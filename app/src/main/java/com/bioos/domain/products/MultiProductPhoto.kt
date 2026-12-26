@@ -99,8 +99,22 @@ data class MultiPhotoDraftItem(
             DiaryDecision.Ready(grams = null, portions = portions)
         } else {
             val grams = parsedGrams() ?: return null
-            DiaryDecision.Ready(grams = grams, portions = null)
+            DiaryDecision.Ready(grams, null, com.bioos.domain.kitchen.AmountInput.conversionInput(gramsText))
         }
+    }
+
+    internal fun quantityFor(next: ProductData?): String {
+        if (next == null || next.portionBased != (selectedProduct?.portionBased ?: false)) return ""
+        if (next.portionBased && (selectedProduct == null || selectedProduct.id != next.id || selectedProduct.portionLabel != next.portionLabel ||
+                selectedProduct.pieceWeightG != next.pieceWeightG)) return ""
+        return gramsText
+    }
+
+    fun editPhrase(text: String): MultiPhotoDraftItem {
+        if (editedPhrase.trim() == text.trim()) return copy(editedPhrase = text)
+        return copy(editedPhrase = text, status = MultiPhotoMatchStatus.UNKNOWN, selectedProduct = null,
+            candidates = emptyList(), gramsText = if (selectedProduct?.portionBased == true) "" else gramsText,
+            note = "Nazwa zmieniona. Dopasuj produkt ponownie.")
     }
 
     /** Czy pozycja jest gotowa do zbiorczego zapisu w dzienniku (zaznaczona, ma wybrany produkt i jawnie wpisaną ilość). */

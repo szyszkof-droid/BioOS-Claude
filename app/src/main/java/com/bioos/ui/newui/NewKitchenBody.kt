@@ -1,5 +1,7 @@
 package com.bioos.ui.newui
 
+import com.bioos.ui.kitchen.speechControls
+import com.bioos.ui.kitchen.sessionState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,7 +72,6 @@ import com.bioos.domain.kitchen.DraftLine
 import com.bioos.domain.kitchen.PendingStatus
 import com.bioos.domain.kitchen.ToolCall
 import com.bioos.domain.voice.SessionPhase
-import com.bioos.domain.voice.SessionState
 import com.bioos.ui.kitchen.KitchenSessionPanel
 import com.bioos.ui.kitchen.MessageBubble
 import com.bioos.ui.kitchen.ProposalCard
@@ -87,7 +88,6 @@ import com.bioos.ui.kitchen.VoiceMicButton
 import com.bioos.ui.kitchen.VoiceUi
 import com.bioos.ui.kitchen.rememberSpeechLines
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -105,9 +105,8 @@ fun NewKitchenBody(
 ) {
     val context = LocalContext.current
     val app = remember(context) { context.applicationContext as BioOsApp }
-    val session by app.kitchenSessionHost.session.collectAsState()
-    val idle = remember { MutableStateFlow(SessionState()) }
-    val st by (session?.state ?: idle).collectAsState()
+    val controls = speechControls(app.kitchenSessionHost.session, ui.conversationId)
+    val st = controls.sessionState()
     var showChat by rememberSaveable { mutableStateOf(false) }
 
     // model tylko podpowiada: jego prośba o zapis posiłku nie pokazuje baneru, tylko przenosi do przeglądu (zapis wyłącznie przyciskiem „Zapisz”)
@@ -195,14 +194,14 @@ fun NewKitchenBody(
                     if (lines.isEmpty()) Text("Szkic jest pusty. Składniki można podać głosem lub wpisać.", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary, modifier = Modifier.padding(top = 8.dp))
                     else {
                         ev?.let { NewTotals(it) }
-                        val fromSpeech = rememberSpeechLines(lines)
+                        val fromSpeech = rememberSpeechLines(ui.conversationId, lines)
                         lines.forEach { l ->
                             HorizontalDivider(color = BioTokens.Outline)
                             DraftLineRow(l, l.index in fromSpeech, ui, c, scope, navigate, pickLine == l.index, onChangeProduct)
                         }
                     }
                     Row {
-                        if (st.items.any { it.added.isNotEmpty() }) BioButton("Cofnij z mowy", { session?.undoLast() }, kind = BioButtonKind.GHOST)
+                        if (st.items.any { it.added.isNotEmpty() }) BioButton("Cofnij dodanie", { controls.undo() }, kind = BioButtonKind.GHOST)
                         BioButton("Nowy szkic", {
                             if (emptyDraft) {
                                 if (askAi) onToggleAi()
@@ -282,7 +281,7 @@ fun LastAssistantLine(ui: ChatUiState, c: KitchenChatController, showChat: Boole
 /** Karty „Do potwierdzenia”: każda z powodem i jedną akcją główną; wybór produktu z polem „Wpisz inny…”. */
 @Composable
 fun ConfirmCards(cards: List<ConfirmCard>, ui: ChatUiState, c: KitchenChatController, scope: CoroutineScope, navigate: (String) -> Unit, onScan: () -> Unit, app: BioOsApp, onChangeProduct: (DraftLine) -> Unit, onCheckOff: (DraftLine) -> Unit, onScanLine: (DraftLine) -> Unit) {
-    val session by app.kitchenSessionHost.session.collectAsState()
+    val controls = speechControls(app.kitchenSessionHost.session, ui.conversationId)
     cards.forEach { card ->
         when (card) {
             is ConfirmCard.Line -> {
@@ -301,7 +300,7 @@ fun ConfirmCards(cards: List<ConfirmCard>, ui: ChatUiState, c: KitchenChatContro
                     onPickOther = { line?.let(onChangeProduct) }
                 )
             }
-            is ConfirmCard.SkippedUtterance -> SkippedUtteranceCard(card.item, onAdd = { session?.addAnyway(card.item.seq) }, onDismiss = { session?.dismissUnsure(card.item.seq) })
+            is ConfirmCard.SkippedUtterance -> SkippedUtteranceCard(card.item, onAdd = { controls.session?.addAnyway(card.item.seq) }, onDismiss = { controls.session?.dismissUnsure(card.item.seq) })
             is ConfirmCard.PieceWeight -> PieceWeightCard(card.question, onWeight = { t -> scope.launch { c.answerPieceWeight(card.question, t) } })
             is ConfirmCard.Other -> BioCard(tone = BioTone.WARN) { QuestionCard(card.question, c, scope, navigate, onScan) }
         }
@@ -413,7 +412,7 @@ fun NewReviewScreen(ui: ChatUiState, c: KitchenChatController, scope: CoroutineS
     val unresolved = ui.pending.count { it.open || it.status == PendingStatus.SKIPPED }
     val skipped = ui.pending.count { it.status == PendingStatus.SKIPPED }
     val resolved = lines.filter { it.known && !it.needsAmount }
-    val speech = rememberSpeechLines(lines)
+    val speech = rememberSpeechLines(ui.conversationId, lines)
     val stored = remember(ev) { ev?.calculation?.let { PortionCalc.storedFrom(it, it.draft.name) } }
     val portion = remember(stored, ui.eatenGramsText, ui.mealType) {
         stored?.let { dish ->

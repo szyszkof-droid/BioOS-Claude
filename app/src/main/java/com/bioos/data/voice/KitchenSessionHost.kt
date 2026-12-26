@@ -37,7 +37,11 @@ class KitchenSessionHost(private val app: BioOsApp) {
     fun begin(controller: com.bioos.data.kitchen.KitchenChatController): Boolean {
         val scope = appScope
         val cur = _session.value
-        if (cur != null && !cur.state.value.finished) { cur.resume(ResumeSource.TAP); return true }
+        if (cur != null && !cur.state.value.finished) {
+            if (!cur.belongsTo(controller.state.value.conversationId)) return false
+            cur.resume(ResumeSource.TAP)
+            return true
+        }
         if (!MicForegroundService.start(app)) return false
         val s = app.createKitchenSession(scope, controller)
         this.controller = controller

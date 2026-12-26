@@ -1,5 +1,6 @@
 package com.bioos.modules.nutrition
 
+import com.bioos.ui.rememberLoadedState
 import com.bioos.domain.nutrition.HistoryView
 import com.bioos.domain.nutrition.ProductLogTitle
 import kotlinx.coroutines.flow.map
@@ -204,17 +205,18 @@ class NutritionModule : BioModule {
         }
         val mealSuggestionState = remember(todayKey) { mutableStateOf(initialAiSnapshot.mealSuggestion) }
         var mealSuggestion by mealSuggestionState
+        val dictationGuard = remember { DictationTapGuard(android.view.ViewConfiguration.getDoubleTapTimeout()) }
         var aiSwapTitle by remember { mutableStateOf<String?>(null) }
         var aiSwapIngredients by remember { mutableStateOf("") }
         var aiSwapMealType by remember { mutableStateOf<String?>(null) }
-        var aiSwapReplacingLogId by remember { mutableStateOf<Long?>(null) }
+        var aiSwapReplacingLog by remember { mutableStateOf<NutritionLogEntity?>(null) }
         var aiSwapMenuIdx by remember { mutableStateOf<Int?>(null) }
         var aiSwapAutoMatchLocal by remember { mutableStateOf(false) }
-        fun openAiIngredientEditor(title: String, ingredients: String, mealTypeId: String?, replacingLogId: Long? = null, menuIdx: Int? = null, autoMatchLocal: Boolean = false) {
+        fun openAiIngredientEditor(title: String, ingredients: String, mealTypeId: String?, replacingLog: NutritionLogEntity? = null, menuIdx: Int? = null, autoMatchLocal: Boolean = false) {
             aiSwapTitle = title
             aiSwapIngredients = ingredients
             aiSwapMealType = mealTypeId
-            aiSwapReplacingLogId = replacingLogId
+            aiSwapReplacingLog = replacingLog
             aiSwapMenuIdx = menuIdx
             aiSwapAutoMatchLocal = autoMatchLocal
         }
@@ -227,12 +229,14 @@ class NutritionModule : BioModule {
                     mealTitle = dialogTitle,
                     initialIngredientsText = aiSwapIngredients,
                     initialMealTypeId = aiSwapMealType,
-                    replacingLogId = aiSwapReplacingLogId,
+                    replacingLog = aiSwapReplacingLog,
                     configRepo = configRepo,
                     config = config,
                     aiBridge = aiBridge,
-                    dao = dao,
-                    onDismiss = { aiSwapTitle = null },
+                    onDismiss = {
+                        dictationGuard.editorClosed()
+                        aiSwapTitle = null
+                    },
                     onSaved = { msg, summary ->
                         val mIdx = aiSwapMenuIdx
                         val curMenu = generatedMenu
@@ -244,6 +248,7 @@ class NutritionModule : BioModule {
                             aiMenuStore.saveMenu(todayKey, nextMenu)
                         }
                         statusMessage = msg
+                        dictationGuard.editorClosed()
                         aiSwapTitle = null
                     },
                     newUi = isNewUi,
@@ -266,6 +271,7 @@ class NutritionModule : BioModule {
             }
         }
         fun launchDietDictation() {
+            if (!dictationGuard.canStart()) return
             try {
                 dietaVoiceLauncher.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -361,12 +367,12 @@ class NutritionModule : BioModule {
             val loadProductsById: suspend (Set<Long>) -> Map<Long, com.bioos.domain.products.ProductData> = remember(app) {
                 { ids -> ids.mapNotNull { id -> app.productRepository.get(id)?.let { id to it } }.toMap() }
             }
-            val deleteProductsById by produceState(emptyMap<Long, com.bioos.domain.products.ProductData>(), todayLogs, deleteId) {
+            val deleteProductsById by rememberLoadedState(emptyMap<Long, com.bioos.domain.products.ProductData>(), todayLogs, deleteId) {
                 if (deleteId == null || todayLogs.isEmpty()) {
-                    value = emptyMap()
+                    emptyMap()
                 } else {
                     val ids = com.bioos.domain.nutrition.ExactMacroSums.referencedProductIds(todayLogs)
-                    value = if (ids.isEmpty()) emptyMap() else runCatching { loadProductsById(ids) }.getOrDefault(emptyMap())
+                    if (ids.isEmpty()) emptyMap() else runCatching { loadProductsById(ids) }.getOrDefault(emptyMap())
                 }
             }
             val requestDelete: (NutritionLogEntity) -> Unit = { entry ->
@@ -458,7 +464,7 @@ class NutritionModule : BioModule {
                                 title = log.mealDescription.substringBefore("(").trim().ifBlank { "Składniki wpisu" },
                                 ingredients = log.mealDescription,
                                 mealTypeId = log.mealType,
-                                replacingLogId = log.id
+                                replacingLog = log
                             )
                         }
                     )
@@ -686,7 +692,7 @@ class NutritionModule : BioModule {
                                     title = entry.mealDescription,
                                     ingredients = entry.mealDescription,
                                     mealTypeId = entry.mealType,
-                                    replacingLogId = entry.id
+                                    replacingLog = entry
                                 )
                             }
                         )
@@ -695,4 +701,16 @@ class NutritionModule : BioModule {
             }
         }
     }
+}
+
+/** Drugie stuknięcie w „Dodaj” może trafić w mikrofon odsłonięty po zamknięciu edytora. */
+internal class DictationTapGuard(
+    private val timeoutMs: Int,
+    private val now: () -> Long = android.os.SystemClock::uptimeMillis
+) {
+    private var closedAt: Long? = null
+
+    fun editorClosed() { closedAt = now() }
+
+    fun canStart(): Boolean = closedAt?.let { now() - it > timeoutMs } ?: true
 }

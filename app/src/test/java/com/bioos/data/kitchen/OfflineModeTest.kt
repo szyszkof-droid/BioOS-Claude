@@ -36,7 +36,7 @@ class OfflineModeTest {
         val f = Fixture(); val c = f.controller()
         f.catalog.products[0] = f.catalog.products[0].copy(pieceWeightG = 55.0)   // waga sztuki jajka znana z bazy (sztuki przelicza kod)
         f.llm.fail("brak sieci")
-        c.send("200 g serka wiejskiego Piątnica, 2 jajka"); c.join()
+        c.send("200 g serka wiejskiego Piątnica, 2 jajka", askAi = true); c.join()
         val s = c.state.value
         assertTrue("baner offline", s.offline); assertNull(s.error)
         assertEquals(2, s.evaluation!!.lines.size); assertTrue(s.evaluation!!.lines.all { it.known })
@@ -48,7 +48,7 @@ class OfflineModeTest {
     @Test fun `tryb offline nie wymysla produktow - nieznany skladnik zostaje nieznany, bez wartosci`() = runBlocking {
         val f = Fixture(); val c = f.controller()
         f.llm.fail("brak sieci")
-        c.send("150 g twarożku Tajemniczego"); c.join()
+        c.send("150 g twarożku Tajemniczego", askAi = true); c.join()
         val line = c.state.value.evaluation!!.lines.single()
         assertFalse(line.known); assertEquals(150.0, line.grams, 0.0); assertNull(c.state.value.evaluation!!.calculation)
         assertTrue(c.state.value.offline)
@@ -57,14 +57,14 @@ class OfflineModeTest {
     @Test fun `brak sieci przy wiadomosci spoza prostej listy - zwykly blad z mozliwoscia ponowienia, bez banera`() = runBlocking {
         val f = Fixture(); val c = f.controller()
         f.llm.fail("brak sieci")
-        c.send("co zrobić na kolację?"); c.join()
+        c.send("co zrobić na kolację?", askAi = true); c.join()
         assertNotNull(c.state.value.error); assertEquals(ErrorKind.NETWORK, c.state.value.error!!.kind); assertFalse(c.state.value.offline)
     }
 
     @Test fun `blad konfiguracji nie uruchamia trybu offline`() = runBlocking {
         val f = Fixture(); val c = f.controller()
         f.llm.custom { _, _ -> Result.failure(AiConfigException("Brak klucza API")) }
-        c.send("100 g ryżu"); c.join()
+        c.send("100 g ryżu", askAi = true); c.join()
         assertEquals(ErrorKind.CONFIG, c.state.value.error!!.kind); assertFalse(c.state.value.offline)
         assertTrue(c.state.value.evaluation?.lines.isNullOrEmpty())
     }
@@ -72,9 +72,9 @@ class OfflineModeTest {
     @Test fun `po powrocie sieci baner znika przy zwyklej turze`() = runBlocking {
         val f = Fixture(); val c = f.controller()
         f.llm.fail("brak sieci")
-        c.send("100 g ryżu"); c.join(); assertTrue(c.state.value.offline)
+        c.send("100 g ryżu", askAi = true); c.join(); assertTrue(c.state.value.offline)
         f.llm.reply("""{"reply":"Dobrze.","actions":[],"ignored":[]}""")
-        c.send("dziękuję"); c.join()
+        c.send("dziękuję", askAi = true); c.join()
         assertFalse(c.state.value.offline)
     }
 }

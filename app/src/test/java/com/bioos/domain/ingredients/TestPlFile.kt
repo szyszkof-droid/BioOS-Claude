@@ -1,5 +1,6 @@
 package com.bioos.domain.ingredients
 
+import com.bioos.TestLab
 import java.io.File
 
 /**
@@ -7,5 +8,5 @@ import java.io.File
  * (ścieżka względem `app/`) przełącza na inny plik (np. `../tools/out/off_pl_v3.tsv.gz`) do pomiaru „przed/po” zmiany danych.
  */
 object TestPlFile {
-    fun file(): File = File(System.getenv("BIOOS_PL_FILE")?.takeIf { it.isNotBlank() } ?: "../tools/out/off_pl_v2.tsv.gz")
+    fun file(): File = File(TestLab.current.option("BIOOS_PL_FILE")?.takeIf { it.isNotBlank() } ?: "../tools/out/off_pl_v2.tsv.gz")
 }

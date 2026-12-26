@@ -65,9 +65,17 @@ object PortionCalc {
             sodiumMg = u.sodiumMg.value.roundToInt(), vitaminDIu = u.vitaminDIu.value.roundToInt(), omega3Mg = u.omega3Mg.value.roundToInt(),
             portions = c.draft.portions, microIncomplete = u.incomplete, weightApproximate = c.weightApproximate,
             estimateSource = EstimateSource.DATABASE, estimateConfirmed = c.allProductsConfirmed,
-            extra = u.extra.mapValues { it.value.value }, missing = u.missingKeys(), ai = u.aiKeys()
+            // Suma bez żadnego pomiaru wynosi technicznie zero. W dzienniku musi zostać brakiem.
+            extra = u.extra.filterKeys { m -> c.draft.ingredients.any { it.micro[m]?.value != null } }
+                .mapValues { it.value.value },
+            missing = u.missingKeys(), ai = u.aiKeys()
         )
     }
+
+    /** Całość obliczonego dania, bez ponownego dzielenia zaokrąglonej masy. */
+    fun whole(c: DishCalculation.Ok, description: String): MealEntry =
+        scale(storedFrom(c, description), 1.0, c.weightG, null, description)
+            .copy(zincMg = c.totals.micros.zincMg.value.toFloat())
 
     fun byGrams(dish: StoredDish, grams: Double, mealType: MealType?): PortionResult {
         if (!grams.isFinite() || grams <= 0.0) return PortionResult.Error("Podaj porcję większą od 0 g.")

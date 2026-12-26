@@ -73,13 +73,14 @@ object PendingQueue {
 sealed class PendingAnswer {
     data class Pick(val index: Int) : PendingAnswer()
     data class Grams(val grams: Double) : PendingAnswer()
+    data class Pieces(val count: Double) : PendingAnswer()
     object Skip : PendingAnswer()
 }
 
 object AnswerMatcher {
     private val SKIP = setOf("potem", "pomin", "pomijam", "zostaw", "zostaw to", "pozniej", "nie teraz", "nie to", "na koniec", "dalej", "skip")
     private val ORD = mapOf("pierwszy" to 1, "pierwsza" to 1, "pierwsze" to 1, "jeden" to 1, "drugi" to 2, "druga" to 2, "drugie" to 2, "dwa" to 2, "trzeci" to 3, "trzecia" to 3, "trzecie" to 3, "trzy" to 3)
-    private val NUM = Regex("""^(\d+(?:[.,]\d+)?)\s*(g|gr|gram|gramow|gramy|gramów|dag|dkg|kg)?$""")
+    private val NUM = Regex("""^(\d+(?:[.,]\d+)?(?:/\d+)?)\s*(g|gr|(?:kilo|deka)?gram(?:a|y|ow)?|dag|dkg|kg|szt|sztuk(?:a|i|e)?)$""")
     private val YES = setOf("tak", "ten", "ok", "okej", "dobrze", "zgoda", "ten pierwszy")
 
     fun match(text: String, item: PendingItem): PendingAnswer? {
@@ -98,11 +99,14 @@ object AnswerMatcher {
                 return null
             }
             PendingStatus.NEEDS_AMOUNT, PendingStatus.UNKNOWN -> {
-                val m = NUM.matchEntire(t) ?: return null
-                val v = m.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return null
-                val unit = m.groupValues[2]
-                if (unit.isEmpty()) return null                      // sama liczba bez jednostki (np. „2”) to nie jest jednoznaczna odpowiedź (gramy? sztuki? numer opcji?)
-                val g = when (unit) { "dag", "dkg" -> v * 10; "kg" -> v * 1000; else -> v }
+                val answer = PolishNumberWords.normalize(IngredientDictation.normalizeFractions(t))
+                val m = NUM.matchEntire(answer) ?: return null
+                val q = com.bioos.domain.ingredients.QuantityGrammar.parse(answer)
+                if (m.groupValues[2].startsWith("szt")) {
+                    val count = q.pieces ?: q.numbers.singleOrNull() ?: return null
+                    return if (count > 0 && count <= 5000) PendingAnswer.Pieces(count) else null
+                }
+                val g = q.grams ?: return null
                 return if (g > 0 && g <= 5000) PendingAnswer.Grams(g) else null
             }
             else -> return null

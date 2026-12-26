@@ -1,5 +1,6 @@
 package com.bioos.modules.today
 
+import com.bioos.ui.rememberLoadedState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
@@ -339,9 +340,9 @@ class TodayModule : BioModule {
         if (newUiOn) {
             val logs by dao.observeNutritionForDay(todayKey).collectAsState(initial = emptyList())
             val bioApp = context.applicationContext as com.bioos.BioOsApp
-            val productsById by produceState(emptyMap<Long, com.bioos.domain.products.ProductData>(), logs) {
+            val productsById by rememberLoadedState(emptyMap<Long, com.bioos.domain.products.ProductData>(), logs) {
                 val ids = com.bioos.domain.nutrition.ExactMacroSums.referencedProductIds(logs)
-                value = if (ids.isEmpty()) emptyMap() else runCatching {
+                if (ids.isEmpty()) emptyMap() else runCatching {
                     ids.mapNotNull { id -> bioApp.productRepository.get(id)?.let { id to it } }.toMap()
                 }.getOrDefault(emptyMap())
             }

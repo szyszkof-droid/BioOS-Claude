@@ -50,7 +50,7 @@ class RecipeCoverageTest {
         val f = Fixture(); val c = f.controller()
         f.llm.reply("""{"reply":"","actions":[{"tool":"dodaj_skladnik","args":{"produkt":"mąka pszenna","miara":"1 szklanka"}}],"ignored":[]}""")
         f.llm.reply("Zapisane.")
-        c.send(recipe); c.join()
+        c.send(recipe, askAi = true); c.join()
         val ev = c.state.value.evaluation!!
         val names = ev.lines.map { it.name.lowercase() }
         assertTrue(names.toString(), names.any { it.contains("mąk") } && names.any { it.contains("wod") } && names.any { it.contains("sól") || it.contains("sol") })
@@ -77,7 +77,7 @@ class RecipeCoverageTest {
         val f = Fixture(); val c = f.controller()
         f.llm.reply("""{"reply":"","actions":[{"tool":"ustaw_szkic","args":{"nazwa":"Placki"}}],"ignored":[]}""")
         f.llm.reply("Zapisane.")
-        c.send("nazwij szkic Placki"); c.join()
+        c.send("nazwij szkic Placki", askAi = true); c.join()
         assertEquals("Placki", c.state.value.draft.name)
     }
 
