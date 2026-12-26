@@ -427,7 +427,8 @@ object DietaVoiceMatcher {
             }
         }
         if (com.bioos.domain.kitchen.Seasonings.isSeasoning(query) ||
-            com.bioos.domain.kitchen.Seasonings.isSeasoning(product.name)) return ""
+            com.bioos.domain.kitchen.Seasonings.isSeasoning(product.name) ||
+            com.bioos.domain.kitchen.Seasonings.isSeasoning(product.displayName)) return ""
         return if (allowHint) currentGramsText.ifBlank { AiMenuIngredients.extractGramsHint(rawText) } else ""
     }
 
