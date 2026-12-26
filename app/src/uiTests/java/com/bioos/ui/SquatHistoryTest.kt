@@ -127,6 +127,11 @@ class SquatHistoryTest {
             rule.onNodeWithText("Wyczyść filtr ćwiczenia").performClick()
             rule.onNodeWithText("Własne ćwiczenia").performClick()
             rule.onNodeWithText("Własne").assertIsSelected()
+            // Otwarcie selektora rozpoczyna nową obserwację Room z pustą listą początkową.
+            rule.waitUntil(10_000) {
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                rule.onAllNodes(hasText("Wyciskanie hantli na skosie 45°")).fetchSemanticsNodes().isNotEmpty()
+            }
             rule.onNodeWithText("Wyciskanie hantli na skosie 45°").assertExists()
             rule.onNodeWithText("Wyciskanie hantli na skosie 30°").performClick()
             rule.onNodeWithText("Historia własnego ćwiczenia").assertExists()
