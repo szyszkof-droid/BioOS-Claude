@@ -1,0 +1,73 @@
+package com.bioos.data.kitchen
+
+import com.bioos.domain.kitchen.IngredientDictation
+import com.bioos.domain.kitchen.Kit
+import com.bioos.domain.kitchen.RuleFallback
+import com.bioos.domain.nutrition.DietaVoiceMatcher
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+
+class DictationBoundariesTest {
+    private fun mass(text: String, expected: Double) = runBlocking {
+        val items = DietaVoiceMatcher.parseVoiceItems(text)
+        val catalog = Kit.FakeCatalog(mutableListOf(
+            Kit.product(40, "Masło", n = Kit.butter),
+            Kit.product(41, "Kurczak", n = Kit.rice),
+            Kit.product(42, "Ryż", n = Kit.rice)
+        ))
+        val rows = DietaVoiceMatcher.matchAll(items, catalog)
+        assertEquals(text, 1, rows.size)
+        assertTrue(text, rows.single().isDbMatched)
+        assertEquals(text, expected, rows.single().parsedGrams!!, 0.001)
+        val kitchen = IngredientDictation.parse(text, allowBareNames = true)
+        assertEquals(text, 1, kitchen.entries.size)
+        assertEquals(text, expected, kitchen.ingredients.single().quantity.grams!!, 0.001)
+    }
+
+    @Test fun packsOfButter() = mass("cztery opakowania po pięćdziesiąt gramów masła", 200.0)
+    @Test fun mixedNumberOfMeat() = mass("trzy razy po 0,15 kg kurczaka", 450.0)
+    @Test fun bagsOfRice() = mass("pięć torebek po osiemdziesiąt gramów ryżu", 400.0)
+    @Test fun compoundSpokenMass() = mass("dwa razy po sto dwadzieścia pięć gramów ryżu", 250.0)
+    @Test fun bulletIsNotMinus() = mass("- 40 g ryżu", 40.0)
+    @Test fun quarterTimesFour() = mass("cztery razy po ćwierć kilograma ryżu", 1000.0)
+
+    @Test fun countedProductsHaveNoUnitToken() {
+        val result = IngredientDictation.parse("trzy razy po dwa jajka")
+        assertEquals(6.0, result.ingredients.single().quantity.pieces!!, 0.001)
+    }
+
+    @Test fun competingMassAndVolumeRequireCorrection() = unsafe("100 g oliwa 15 ml", "80 g mleka 200 ml")
+
+    @Test fun negativeAmountsDoNotBecomePositive() = unsafe("-20 g masła", "minus trzydzieści gramów ryżu", "−10 g kurczaka")
+    @Test fun divisionByZeroRemainsUnresolved() = unsafe("3/0 kg masła", "2 / 0 kg ryżu")
+    @Test fun failedMultiplicationDoesNotKeepOneFactor() = unsafe("zero razy po 70 g ryżu", "0 × 15 g masła", "3 razy po 0 g ryżu")
+    @Test fun negatedActionsCannotAddFood() = unsafe("nie dodawaj 150 g masła", "nie dorzucaj 100 gramów ryżu")
+    @Test fun unmeasuredSeasoningIsNotAHundredGrams() = unsafe("sól do smaku", "sól i pieprz do smaku")
+
+    private fun unsafe(vararg texts: String) = runBlocking {
+        for (text in texts) {
+            val rows = DietaVoiceMatcher.matchAll(DietaVoiceMatcher.parseVoiceItems(text), Kit.FakeCatalog())
+            assertTrue(text, rows.none { it.isDbMatched })
+            assertTrue(text, IngredientDictation.parse(text, allowBareNames = true).entries.none { it.amount.quantity.grams != null })
+            assertTrue(text, RuleFallback.parse(text).calls.isEmpty())
+        }
+    }
+
+    @Test fun exclusionListEndsWithNewMeasuredIngredient() {
+        val text = "80 g sosu bez soi, orzechów, mleka i sera, 40 g ryżu"
+        val rows = DietaVoiceMatcher.parseVoiceItems(text)
+        assertEquals(2, rows.size)
+        assertTrue(rows.first().rawText.contains("sera"))
+        assertTrue(rows.last().rawText.contains("ryżu"))
+        assertEquals(2, IngredientDictation.parse(text, allowBareNames = true).entries.size)
+    }
+
+    @Test fun percentagesRequireOneDecisionButKeepIndependentQuantity() = runBlocking {
+        val rows = DietaVoiceMatcher.matchAll(DietaVoiceMatcher.parseVoiceItems("100 ml mleka 1 albo 2 procent i 80 g ryżu"), Kit.FakeCatalog())
+        assertEquals(2, rows.size)
+        assertNotNull(rows.first().conflict)
+        assertFalse(rows.first().isDbMatched)
+        assertEquals(80.0, rows.last().parsedGrams!!, 0.001)
+    }
+}
