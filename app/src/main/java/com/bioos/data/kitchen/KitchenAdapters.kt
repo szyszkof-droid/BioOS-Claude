@@ -226,7 +226,7 @@ class ServiceDishWriter(private val service: DishService) : DishWriter {
 
     override suspend fun undoMeal(logId: Long): WriteOutcome =
         if (service.undoLog(logId)) WriteOutcome(true, "Cofnięto zapis — wpis usunięty z dziennika.", logId)
-        else WriteOutcome(false, "Nie mogę cofnąć tego wpisu (nie ma go już w dzienniku albo nie pochodzi z Kuchni Live).")
+        else WriteOutcome(false, "Nie mogę cofnąć zapisu. Wpis zmienił się, został usunięty lub wygasło potwierdzenie. Sprawdź dziennik.")
 }
 
 class DaoDiaryReader(private val dao: BioDao, private val clock: () -> Long = System::currentTimeMillis) : DiaryReader {

@@ -27,7 +27,8 @@ import kotlin.math.roundToInt
 
 /** Magazyn dań i dziennika (Room w aplikacji, atrapa w testach). */
 interface DishStore {
-    suspend fun logTransaction(block: suspend () -> LogMealResult): LogMealResult = block()
+    suspend fun <T> transaction(block: suspend () -> T): T = block()
+    suspend fun logTransaction(block: suspend () -> LogMealResult): LogMealResult = transaction(block)
     suspend fun getDish(id: Long): SavedDishEntity?
     suspend fun insertDish(dish: SavedDishEntity): Long
     suspend fun updateDish(dish: SavedDishEntity)
@@ -42,7 +43,7 @@ interface DishStore {
 
 class RoomDishStore(private val db: BioDatabase) : DishStore {
     private val dao = db.bioDao()
-    override suspend fun logTransaction(block: suspend () -> LogMealResult) = db.withTransaction { block() }
+    override suspend fun <T> transaction(block: suspend () -> T): T = db.withTransaction { block() }
     override suspend fun getDish(id: Long) = dao.getSavedDish(id)
     override suspend fun insertDish(dish: SavedDishEntity) = dao.insertSavedDish(dish)
     override suspend fun updateDish(dish: SavedDishEntity) = dao.updateSavedDish(dish)
@@ -74,7 +75,7 @@ sealed class SaveDishResult {
 }
 
 sealed class LogMealResult {
-    data class Logged(val logId: Long, val entry: MealEntry) : LogMealResult()
+    data class Logged(val logId: Long, val entry: MealEntry, internal val snapshot: NutritionLogEntity) : LogMealResult()
     data class Rejected(val message: String) : LogMealResult()
 }
 
@@ -139,7 +140,7 @@ class DishService(
         val entity = dishes.getDish(dishId) ?: return LogMealResult.Rejected("Nie ma już takiego dania (zostało usunięte).")
         // składniki zjedzonej porcji zapisujemy przy wpisie (v35): edycja gramatury i ponowny wybór produktu bez wpisywania liczb
         val refsJson = (portionIngredients(dishId, portion) as? PortionDraft.Ok)?.ingredients?.let { IngredientsJson.encode(it) }
-        return log(DishMapper.toStored(entity), portion, mealType, dishId, refsJson)
+        return dishes.logTransaction { log(DishMapper.toStored(entity), portion, mealType, dishId, refsJson) }.also(::rememberWrite)
     }
 
     /**
@@ -152,7 +153,7 @@ class DishService(
         val current = products.get(productId) ?: return@logTransaction LogMealResult.Rejected("Nie ma już takiego produktu.")
         if (expected != null && !expected.matchesScanSelection(current)) return@logTransaction previewChanged()
         logPortions(current, count, mealType)
-    }
+    }.also(::rememberWrite)
 
     private fun previewChanged() = LogMealResult.Rejected("Dane produktu zmieniły się. Sprawdź wartości i potwierdź ponownie.")
 
@@ -175,8 +176,7 @@ class DishService(
                 val label = p.portionLabel?.takeIf { it.isNotBlank() } ?: "porcja"
                 val entry = ok.entry.copy(description = "${p.displayName}: ${fmtCount(count)} × $label")
                 val now = clock()
-                val id = dishes.insertLog(DishMapper.toLog(entry, DayKeys.of(now), now))
-                LogMealResult.Logged(id, entry)
+                insert(entry, now)
             }
         }
     }
@@ -205,7 +205,7 @@ class DishService(
                 log(stored, PortionSpec.Grams(eaten), mealType, null, refsJson, description)
             }
         }
-    }
+    }.also(::rememberWrite)
 
     /** Podgląd wpisu z JEDNEGO produktu ze skanera: te same sumy co zapis (ten sam [DishCalc]); [unconfirmed] = produkt z OFF „do potwierdzenia” (znacznik „!” w wpisie). */
     data class ProductPreview(val macros: Macros, val unconfirmed: Boolean, val microIncomplete: Boolean)
@@ -270,15 +270,32 @@ class DishService(
             expectedProducts = mapOf(productId to p))
     }
 
-    /**
-     * Cofnięcie zapisu: usuwa wpis dziennika [logId], ale TYLKO taki, który powstał z silnika dań (źródło `DATABASE`) — nie rusza wpisów
-     * wpisanych ręcznie ani szacunków AI. Zwraca false, gdy wpisu nie ma albo nie wolno go cofnąć.
-     */
+    private suspend fun insert(entry: MealEntry, now: Long, ingredients: String? = null): LogMealResult.Logged {
+        val row = DishMapper.toLog(entry, DayKeys.of(now), now).copy(ingredientsJson = ingredients)
+        val id = dishes.insertLog(row)
+        return LogMealResult.Logged(id, entry, row.copy(id = id))
+    }
+
+    // Potwierdzenia tylko z bieżącego procesu. Wygaśnięcie potwierdzenia zawsze blokuje usunięcie.
+    private val receipts = object : LinkedHashMap<Long, NutritionLogEntity>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, NutritionLogEntity>?) = size > 64
+    }
+
+    private fun rememberWrite(result: LogMealResult) {
+        if (result is LogMealResult.Logged) synchronized(receipts) { receipts[result.logId] = result.snapshot }
+    }
+
+    /** Porównanie całego zapisanego wiersza i usunięcie odbywają się w jednej transakcji Room. */
     suspend fun undoLog(logId: Long): Boolean {
-        val log = dishes.getLog(logId) ?: return false
-        if (log.estimateSource != EstimateSource.DATABASE) return false
-        dishes.deleteLog(logId)
-        return true
+        val expected = synchronized(receipts) { receipts[logId] } ?: return false
+        if (expected.estimateSource != EstimateSource.DATABASE) return false
+        val removed = dishes.transaction {
+            if (dishes.getLog(logId) != expected) return@transaction false
+            dishes.deleteLog(logId)
+            true
+        }
+        synchronized(receipts) { receipts.remove(logId, expected) }
+        return removed
     }
 
     private suspend fun log(stored: StoredDish, portion: PortionSpec, mealType: MealType?, dishId: Long? = null, ingredientsJson: String? = null, description: String? = null): LogMealResult {
@@ -292,9 +309,9 @@ class DishService(
                 val now = clock()
                 // opis wpisu: domyślnie z silnika dań; ścieżka ze skanera podaje własny, krótki (tylko ona)
                 val entry = if (description != null) result.entry.copy(description = description) else result.entry
-                val id = dishes.insertLog(DishMapper.toLog(entry, DayKeys.of(now), now).copy(ingredientsJson = ingredientsJson))
+                val logged = insert(entry, now, ingredientsJson)
                 dishId?.let { dishes.markUsed(it, now) }
-                LogMealResult.Logged(id, entry)
+                logged
             }
         }
     }
