@@ -205,6 +205,7 @@ class NutritionModule : BioModule {
         }
         val mealSuggestionState = remember(todayKey) { mutableStateOf(initialAiSnapshot.mealSuggestion) }
         var mealSuggestion by mealSuggestionState
+        val dictationGuard = remember { DictationTapGuard(android.view.ViewConfiguration.getDoubleTapTimeout()) }
         var aiSwapTitle by remember { mutableStateOf<String?>(null) }
         var aiSwapIngredients by remember { mutableStateOf("") }
         var aiSwapMealType by remember { mutableStateOf<String?>(null) }
@@ -232,7 +233,10 @@ class NutritionModule : BioModule {
                     configRepo = configRepo,
                     config = config,
                     aiBridge = aiBridge,
-                    onDismiss = { aiSwapTitle = null },
+                    onDismiss = {
+                        dictationGuard.editorClosed()
+                        aiSwapTitle = null
+                    },
                     onSaved = { msg, summary ->
                         val mIdx = aiSwapMenuIdx
                         val curMenu = generatedMenu
@@ -244,6 +248,7 @@ class NutritionModule : BioModule {
                             aiMenuStore.saveMenu(todayKey, nextMenu)
                         }
                         statusMessage = msg
+                        dictationGuard.editorClosed()
                         aiSwapTitle = null
                     },
                     newUi = isNewUi,
@@ -266,6 +271,7 @@ class NutritionModule : BioModule {
             }
         }
         fun launchDietDictation() {
+            if (!dictationGuard.canStart()) return
             try {
                 dietaVoiceLauncher.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -695,4 +701,16 @@ class NutritionModule : BioModule {
             }
         }
     }
+}
+
+/** Drugie stuknięcie w „Dodaj” może trafić w mikrofon odsłonięty po zamknięciu edytora. */
+internal class DictationTapGuard(
+    private val timeoutMs: Int,
+    private val now: () -> Long = android.os.SystemClock::uptimeMillis
+) {
+    private var closedAt: Long? = null
+
+    fun editorClosed() { closedAt = now() }
+
+    fun canStart(): Boolean = closedAt?.let { now() - it > timeoutMs } ?: true
 }
