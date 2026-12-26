@@ -17,6 +17,40 @@ class VoicePrivacyAndReviewTest {
         KitchenSession(id, DefaultKitchenToolExecutor(catalog, drafts, Kit.FakeWriter(), Kit.FakeDiary()) { emptyList() }, drafts, catalog)
     }, { emptyList() })
 
+    @Test fun percentageReplyKeepsTheOriginalQuantity() = runBlocking {
+        val id = repo.newConversation()
+        val b = brain()
+        val q = b.dictate(id, "125 g mleka 3 lub 2 procent")
+        assertTrue(repo.draft(id).ingredients.isEmpty())
+        assertTrue(q.assistantText.contains("procent"))
+        b.dictate(id, "dwa procent")
+        val milk = repo.draft(id).ingredients.single()
+        assertEquals(8L, milk.productId)
+        assertEquals(125.0, milk.grams, 0.001)
+        assertTrue(llm.calls.isEmpty())
+    }
+
+    @Test fun aPercentageAnswerExpiresAfterOtherInput() = runBlocking {
+        val id = repo.newConversation()
+        val b = brain()
+        b.dictate(id, "90 g mleka 1 albo 2%")
+        b.dictate(id, "40 g ryżu")
+        b.dictate(id, "2%")
+        assertEquals(listOf(2L), repo.draft(id).ingredients.map { it.productId })
+        assertTrue(llm.calls.isEmpty())
+    }
+
+    @Test fun anotherMeasuredPortionDoesNotChangeTheName() = runBlocking {
+        val id = repo.newConversation()
+        val b = brain()
+        b.dictate(id, "80 g ryżu")
+        b.dictate(id, "dorzuć jeszcze trzydzieści gramów ryżu")
+        val lines = repo.draft(id).ingredients
+        assertTrue(lines.all { it.productId == 2L })
+        assertEquals(110.0, lines.sumOf { it.grams }, 0.001)
+        assertTrue(llm.calls.isEmpty())
+    }
+
     @Test fun revokedSpeechCannotRetryThroughBrain() = runBlocking {
         val id = repo.newConversation()
         val b = brain()

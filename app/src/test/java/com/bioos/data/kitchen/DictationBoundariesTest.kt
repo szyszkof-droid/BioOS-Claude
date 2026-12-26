@@ -45,6 +45,15 @@ class DictationBoundariesTest {
     @Test fun negatedActionsCannotAddFood() = unsafe("nie dodawaj 150 g masła", "nie dorzucaj 100 gramów ryżu")
     @Test fun unmeasuredSeasoningIsNotAHundredGrams() = unsafe("sól do smaku", "sól i pieprz do smaku")
 
+    @Test fun incompleteMultiplicationDoesNotKeepNextMass() =
+        unsafe("3 razy pod 5 kg ryżu", "2 razy razy 100 g masła")
+
+    @Test fun incompleteSpicePhraseDoesNotDefaultToOneHundredGrams() {
+        val salt = Kit.product(80, "Sól kuchenna", n = Kit.rice)
+        assertEquals("", DietaVoiceMatcher.resolveGramsText("na soli", "", salt))
+        assertEquals("2", DietaVoiceMatcher.resolveGramsText("2 g soli", "", salt))
+    }
+
     private fun unsafe(vararg texts: String) = runBlocking {
         for (text in texts) {
             val rows = DietaVoiceMatcher.matchAll(DietaVoiceMatcher.parseVoiceItems(text), Kit.FakeCatalog())
