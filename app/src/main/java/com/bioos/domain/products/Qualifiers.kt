@@ -63,13 +63,25 @@ object Qualifiers {
     private val negative = setOf("bez", "without")
     private val positive = setOf("z", "ze", "with")
 
+    // „Bez dodatku” opisuje sposób produkcji. Nie potwierdza braku składnika.
+    // Modyfikator dotyczy całej listy aż do kolejnego „z” lub „bez”.
+    private data class Attribute(val word: String, val addedOnly: Boolean) {
+        fun matches(other: Attribute): Boolean =
+            addedOnly == other.addedOnly && ProductSearch.sameWord(word, other.word)
+    }
+
     private fun attributes(words: List<String>, markers: Set<String>) = buildList {
         var inScope = false
+        var addedOnly = false
         for (word in words) {
             when {
-                word in negative || word in positive -> inScope = word in markers
-                !inScope || word in setOf("i", "oraz", "and", "dodatku", "dodatkiem", "added") -> continue
-                else -> add(word)
+                word in negative || word in positive -> {
+                    inScope = word in markers
+                    addedOnly = false
+                }
+                !inScope || word in setOf("i", "oraz", "and") -> continue
+                word in setOf("dodatku", "dodatkiem", "added") -> addedOnly = true
+                else -> add(Attribute(word, addedOnly))
             }
         }
     }
@@ -83,7 +95,7 @@ object Qualifiers {
         val labels = listOfNotNull(product.name, product.polishLabel).map(PolishText::tokens)
         val absent = labels.flatMap { attributes(it, negative) }
         val present = labels.flatMap { words ->
-            words.takeWhile { it !in negative } + attributes(words, positive)
+            words.takeWhile { it !in negative } + attributes(words, positive).map { it.word }
         }
         fun sameFamily(want: String, word: String): Boolean {
             if (ProductSearch.sameWord(want, word)) return true
@@ -93,8 +105,8 @@ object Qualifiers {
             return suffix in setOf("ko", "ka", "ek", "kiem") ||
                 listOf("eczn", "ow", "n", "an").any { suffix.startsWith(it) && suffix.drop(it.length) in setOf("a", "y", "e", "i") }
         }
-        if (wanted.any { want -> present.any { sameFamily(want, it) } }) return Evidence.CONTRADICTED
-        return if (wanted.all { want -> absent.any { ProductSearch.sameWord(want, it) } }) Evidence.CONFIRMED
+        if (wanted.any { want -> present.any { sameFamily(want.word, it) } }) return Evidence.CONTRADICTED
+        return if (wanted.all { want -> absent.any(want::matches) }) Evidence.CONFIRMED
         else Evidence.UNVERIFIED
     }
 
@@ -105,9 +117,9 @@ object Qualifiers {
         val absent = attributes(name, negative)
         val present = attributes(name, positive)
         val excluded = attributes(q, negative)
-        if (excluded.any { want -> absent.none { ProductSearch.sameWord(want, it) } ||
-                present.any { ProductSearch.sameWord(want, it) } }) return true
-        if (attributes(q, positive).any { want -> absent.any { ProductSearch.sameWord(want, it) } }) return true
+        if (excluded.any { want -> absent.none(want::matches) ||
+                present.any { ProductSearch.sameWord(want.word, it.word) } }) return true
+        if (attributes(q, positive).any { want -> absent.any { ProductSearch.sameWord(want.word, it.word) } }) return true
         if (name.size < 2) return false
         // „… z [surowca]” oraz przymiotniki utworzone od surowca/smaku
         // doprecyzowują rodzaj. Sama zgodność pierwszego rzeczownika nie wystarcza.
