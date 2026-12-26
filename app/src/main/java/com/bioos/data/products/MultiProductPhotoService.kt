@@ -55,6 +55,7 @@ class MultiProductPhotoService(
         if (clean.isEmpty()) {
             return item.copy(
                 editedPhrase = "",
+                gramsText = "",
                 status = MultiPhotoMatchStatus.UNKNOWN,
                 selectedProduct = null,
                 candidates = emptyList(),
@@ -64,7 +65,7 @@ class MultiProductPhotoService(
         val res = resolvePhraseWithFallbacks(clean, brand = null)
         // D3: po ręcznej edycji frazy nie pokazujemy już komunikatu o częściowym odczycie z opakowania
         val updatedDetected = if (clean != item.detected.queryPhrase) item.detected.copy(partialRead = false) else item.detected
-        return toDraftItem(
+        val updated = toDraftItem(
             id = item.id,
             detected = updatedDetected,
             editedPhrase = clean,
@@ -72,6 +73,7 @@ class MultiProductPhotoService(
             resolution = res.resolution,
             extraNote = res.droppedBrandNote
         )
+        return updated.copy(gramsText = item.quantityFor(updated.selectedProduct))
     }
 
     private suspend fun validated(candidate: ProductData): ProductData? {
@@ -81,6 +83,7 @@ class MultiProductPhotoService(
 
     private fun MultiPhotoDraftItem.conflict() = copy(
         status = MultiPhotoMatchStatus.AMBIGUOUS,
+        gramsText = "",
         selectedProduct = null,
         note = "Nie można potwierdzić wariantu lub wartości produktu. Sprawdź kod i wybierz produkt ponownie."
     )
@@ -88,9 +91,8 @@ class MultiProductPhotoService(
     /** Wybór jednego z kandydatów (lub produktu z wyszukiwarki); jeśli kandydat ma `id == 0L`, adoptuje go do bazy produktów. */
     suspend fun selectCandidate(item: MultiPhotoDraftItem, candidate: ProductData): MultiPhotoDraftItem {
         val resolved = validated(candidate) ?: return item.conflict()
-        val sameUnit = (item.selectedProduct?.portionBased ?: false) == resolved.portionBased
         return item.copy(
-            gramsText = if (sameUnit) item.gramsText else "",
+            gramsText = item.quantityFor(resolved),
             status = MultiPhotoMatchStatus.MATCHED,
             selectedProduct = resolved,
             note = "Wybrano: ${resolved.displayName}",

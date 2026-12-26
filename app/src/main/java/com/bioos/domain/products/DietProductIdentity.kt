@@ -30,11 +30,16 @@ private fun ProductData.checkedIdentity(stored: ProductData?): ProductData? {
 
 /** Check what the user selected, including the reference basis and the values used by the preview.
  * A new catalog record may receive a local id and localized name. */
-internal fun ProductData.matchesScanSelection(stored: ProductData): Boolean {
+internal fun ProductData.matchesScanSelection(stored: ProductData, decision: DiaryDecision.Ready? = null): Boolean {
     try {
         checkedIdentity(stored)
     } catch (_: DietProductConflict) {
         return false
+    }
+    // Także ID 0 może zostać powiązane z istniejącą kartą o innej masie sztuki lub gęstości.
+    decision?.conversionInput?.let { input ->
+        val converted = ScannerRules.amount(stored, input) as? com.bioos.domain.kitchen.AmountResult.Ok ?: return false
+        if (converted.grams != decision.grams) return false
     }
     return portionBased == stored.portionBased && nutrients == stored.nutrients &&
         micro == stored.micro && brand.orEmpty().trim().equals(stored.brand.orEmpty().trim(), ignoreCase = true) &&

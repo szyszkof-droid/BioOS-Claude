@@ -173,7 +173,7 @@ fun MultiProductPhotoView(
             if (target != null) {
                 scope.launch {
                     val updated = service.selectCandidate(target, picked)
-                    items = items.map { if (it.id == target.id) updated else it }
+                    items = items.map { if (it === target) updated else it }
                 }
             }
         }
@@ -407,7 +407,7 @@ fun MultiProductPhotoView(
                         items = items.map { if (it.id == item.id) it.copy(included = checked) else it }
                     },
                     onPhraseChange = { newText ->
-                        items = items.map { if (it.id == item.id) it.copy(editedPhrase = newText) else it }
+                        items = items.map { if (it.id == item.id) it.editPhrase(newText) else it }
                     },
                     onGramsChange = { newGrams ->
                         items = items.map { if (it.id == item.id) it.copy(gramsText = newGrams) else it }
@@ -415,13 +415,13 @@ fun MultiProductPhotoView(
                     onRematch = {
                         scope.launch {
                             val updated = service.rematchItem(item, item.editedPhrase)
-                            items = items.map { if (it.id == item.id) updated else it }
+                            items = items.map { if (it === item) updated else it }
                         }
                     },
                     onPickCandidate = { cand ->
                         scope.launch {
                             val updated = service.selectCandidate(item, cand)
-                            items = items.map { if (it.id == item.id) updated else it }
+                            items = items.map { if (it === item) updated else it }
                         }
                     },
                     onOpenSearch = { pickingForItemId = item.id },

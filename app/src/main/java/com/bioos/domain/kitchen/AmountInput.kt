@@ -21,6 +21,10 @@ object AmountInput {
     private val PLAIN = Regex("""^\d+(?:[.,]\d+)?$""")
     private val GRAMS = Regex("""^(\d+(?:[.,]\d+)?)\s*(?:g|gr|gram|gramy|gramów|gramow)\.?$""", RegexOption.IGNORE_CASE)
 
+    /** Zachowaj wejście, jeśli przelicznik może zależeć od karty wybranego produktu. */
+    fun conversionInput(text: String): String? =
+        text.trim().takeUnless { PLAIN.matches(it) || GRAMS.matches(it) }
+
     private val PIECES = Regex("""^(\d+(?:[.,]\d+)?)\s*(?:szt|sztuk|sztuki|sztuka|sz)\.?$""", RegexOption.IGNORE_CASE)
     private val SLICES = Regex("""^(\d+(?:[.,]\d+)?)\s*(kromk[aięe]|kromek|plaster(?:ek|ki|ków|kow)?|plastry|plastrów|plastrow)\.?$""", RegexOption.IGNORE_CASE)
 
