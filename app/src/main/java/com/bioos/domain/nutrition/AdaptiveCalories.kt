@@ -79,7 +79,9 @@ object AdaptiveCalories {
         val userOverrideKcal: Int?,
         val params: AdaptiveParams = AdaptiveParams(),
         /** Reguła bezpieczeństwa (np. „Przerwa” z dziennika cyklu) przy deficycie: cel nie jest dalej obniżany. Powód nie jest zapisywany w wyjaśnieniu. */
-        val holdLowering: Boolean = false
+        val holdLowering: Boolean = false,
+        /** Akceptacja w Check-in może uzupełnić ostatni krok adaptacji w tym samym oknie. */
+        val amendLastStep: Boolean = false
     )
 
     /**
@@ -210,7 +212,7 @@ object AdaptiveCalories {
         val goalSame = state?.goal == profile.goal
         val locked = state != null && goalSame && sinceChange != null && sinceChange in 0 until p.minChangeIntervalDays
 
-        if (locked) {
+        if (locked && !i.amendLastStep) {
             val left = p.minChangeIntervalDays - sinceChange!!.toInt()
             lines += "Cel kcal ${state!!.targetKcal} kcal zmieniony ${if (sinceChange == 0L) "dziś" else "$sinceChange ${dni(sinceChange.toInt())} temu"} " +
                 "(z ${state.previousKcal} kcal, ${signed0((state.targetKcal - state.previousKcal).toDouble())} kcal). " +
@@ -227,7 +229,12 @@ object AdaptiveCalories {
             return CalorieDecision(CalorieMode.ADAPTIVE, state.targetKcal, maintenance, null, lines)
         }
 
-        val rawStep = (proposal - previousTarget).coerceIn(-p.maxStepKcal, p.maxStepKcal)
+        // Odświeżenie i świadoma korekta w tym samym kierunku dzielą jeden limit.
+        // Cofnięcie zmiany pozostaje możliwe. Granice bezpieczeństwa stosujemy na końcu.
+        val used = if (locked) previousTarget - state!!.previousKcal else 0
+        val continuing = (used > 0 && proposal > previousTarget) || (used < 0 && proposal < previousTarget)
+        val limit = if (continuing) (p.maxStepKcal - abs(used)).coerceAtLeast(0) else p.maxStepKcal
+        val rawStep = (proposal - previousTarget).coerceIn(-limit, limit)
         val holdApplied = i.holdLowering && offset < 0 && rawStep < 0
         val step = if (holdApplied) 0 else rawStep
         val newTarget = (previousTarget + step).coerceIn(floor, p.ceilingKcal)
@@ -235,11 +242,18 @@ object AdaptiveCalories {
 
         val newState = when {
             changed -> CalorieTargetState(newTarget, i.todayKey, profile.goal, previousTarget)
+            // Przy pełnym wykorzystaniu limitu zachowaj poprzednią wartość i odmierzaj
+            // następny odstęp od akceptacji, także na przełomie tygodni.
+            locked && state != null && state.changedOnDayKey != i.todayKey ->
+                state.copy(changedOnDayKey = i.todayKey)
             state != null && !goalSame -> state.copy(goal = profile.goal)
             else -> null
         }
 
         lines += when {
+            !changed && continuing && limit == 0 ->
+                "Cel kcal bez zmian: $previousTarget kcal. Wykorzystano limit zmiany o ${p.maxStepKcal} kcal."
+            !changed && holdApplied -> "Cel kcal bez zmian: $previousTarget kcal."
             !changed -> "Cel kcal bez zmian: $previousTarget kcal (zgodny z propozycją $proposal kcal)."
             newTarget == proposal -> "Zmieniam cel kcal: $previousTarget → $newTarget (${signed0((newTarget - previousTarget).toDouble())} kcal)."
             newTarget == floor -> "Zmieniam cel kcal: $previousTarget → $newTarget (dolna granica $floor kcal)."

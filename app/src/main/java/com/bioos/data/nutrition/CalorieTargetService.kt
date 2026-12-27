@@ -112,15 +112,11 @@ class CalorieTargetService(
     }
 
     private suspend fun evaluate(
-        rawState: CalorieTargetState?, offset: Int?, ignoreLockForDays: Set<String> = emptySet()
+        state: CalorieTargetState?, offset: Int?, amendOnDays: Set<String> = emptySet()
     ): CalorieDecision? {
         val profile = (profileRepo.state.value as? ProfileState.Ready)?.profile ?: return null
         val today = DayKeys.of(clock())
         val from = DayKeys.plusDays(today, -params.intakeWindowDays.toLong())
-        // Tylko do oceny: data zmiany cofnięta o okres blokady, gdy zmiana była w dozwolonym dniu. Zapisany stan zostaje bez zmian, dopóki ocena nie da nowego.
-        val state = if (rawState != null && rawState.goal == profile.goal && rawState.changedOnDayKey in ignoreLockForDays)
-            rawState.copy(changedOnDayKey = DayKeys.plusDays(rawState.changedOnDayKey, -params.minChangeIntervalDays.toLong()))
-        else rawState
         return AdaptiveCalories.evaluate(
             AdaptiveCalories.Input(
                 profile = profile,
@@ -130,7 +126,8 @@ class CalorieTargetService(
                 state = state,
                 userOverrideKcal = offset,
                 params = params,
-                holdLowering = holdLowering()
+                holdLowering = holdLowering(),
+                amendLastStep = state != null && state.changedOnDayKey in amendOnDays
             )
         )
     }
