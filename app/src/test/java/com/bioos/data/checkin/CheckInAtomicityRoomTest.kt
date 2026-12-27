@@ -6,6 +6,9 @@ import com.bioos.data.body.BodyRepository
 import com.bioos.data.body.PhotoStorage
 import com.bioos.data.body.RoomBodyDataSource
 import com.bioos.data.db.BioDatabase
+import com.bioos.data.db.NutritionLogEntity
+import com.bioos.data.db.WeightEntryEntity
+import com.bioos.domain.nutrition.CalorieTargetState
 import com.bioos.data.nutrition.CalorieTargetService
 import com.bioos.data.nutrition.RoomCalorieDataSource
 import com.bioos.data.profile.*
@@ -39,6 +42,7 @@ class CheckInAtomicityRoomTest {
     private var offset: Int? = null
     private var writes = 0
     private var rejectConfiguration = false
+    private var interruptAfterOffset = false
 
     private inner class Fixture(name: String) {
         val db = Room.databaseBuilder(app, BioDatabase::class.java, name).build()
@@ -48,6 +52,7 @@ class CheckInAtomicityRoomTest {
         private val job = SupervisorJob()
         private val scope = CoroutineScope(job + Dispatchers.IO)
         lateinit var training: TrainingService
+        lateinit var calories: CalorieTargetService
         lateinit var service: CheckInService
         suspend fun start() {
             val profiles = ProfileRepository(profile, scope, clock = { now })
@@ -55,10 +60,15 @@ class CheckInAtomicityRoomTest {
             training = TrainingService(volume, profiles, scope, clock = { now })
             withTimeout(10000) { training.plan.first { it !is PlanState.Loading } }
             val body = BodyRepository(RoomBodyDataSource(db.bioDao()), profiles, PhotoStorage(app.filesDir), scope, clock = { now })
-            val calories = CalorieTargetService(RoomCalorieDataSource(db.bioDao()), profiles, { offset }, clock = { now })
+            calories = CalorieTargetService(RoomCalorieDataSource(db.bioDao()), profiles, { offset }, clock = { now })
             val readiness = ReadinessRepository(RoomReadinessDataSource(db.bioDao()), scope, clock = { now })
             service = CheckInService(room, profiles, body, training, calories, readiness, { offset },
-                { check(!rejectConfiguration) { "configuration unavailable" }; writes++; offset = it }, scope, clock = { now })
+                {
+                    check(!rejectConfiguration) { "configuration unavailable" }
+                    writes++
+                    offset = it
+                    check(!interruptAfterOffset) { "interrupted before calorie refresh" }
+                }, scope, clock = { now })
         }
 
         suspend fun seed(changes: List<Change>) {
@@ -248,4 +258,56 @@ class CheckInAtomicityRoomTest {
             assertEquals(1, writes)
         } finally { f.close() }
     }
+
+    private fun resumeTarget(interrupt: Boolean, days: Long, newer: Boolean = false) = runBlocking {
+        val name = "target-" + UUID.randomUUID() + ".db"
+        var f = Fixture(name)
+        try {
+            f.seed(listOf(Change.KcalOffset(2, 320, 120, "QA")))
+            val dao = f.db.bioDao()
+            for (i in 0..28) {
+                val key = LocalDate.parse(day).minusDays(i.toLong()).toString()
+                val at = now - i * 86_400_000L
+                dao.upsertWeight(WeightEntryEntity(key, 80f - 0.3f * (i / 7), at))
+                if (i > 0) dao.insertNutritionLog(NutritionLogEntity(
+                    dayKey = key, timestampMs = at, mealDescription = "QA", calories = 2800,
+                    proteinG = 200, fatG = 80, carbsG = 320
+                ))
+            }
+            f.start()
+            assertEquals(2738, f.calories.refresh()!!.targetKcal)
+            interruptAfterOffset = interrupt
+            val result = f.service.decide(week, 0, true)
+            assertEquals(interrupt, result is CheckInService.DecideOutcome.Failed)
+            assertEquals(320, offset)
+            assertEquals(1, writes)
+            assertEquals(if (interrupt) DecisionStatus.PENDING else DecisionStatus.ACCEPTED, f.status())
+            val state = RoomCalorieDataSource(dao)
+            if (newer) state.saveState(CalorieTargetState(2811, "2026-12-28", Goal.MASS, 2738))
+            f.close()
+
+            interruptAfterOffset = false
+            now += days * 86_400_000L
+            f = Fixture(name)
+            f.start()
+            f.service.resetTrainerState()
+            val expected = if (newer) CalorieTargetState(2811, "2026-12-28", Goal.MASS, 2738)
+                else CalorieTargetState(2783, day, Goal.MASS, 2738)
+            assertEquals(expected, RoomCalorieDataSource(f.db.bioDao()).getState())
+            assertEquals(expected.targetKcal, f.calories.refresh()!!.targetKcal)
+            assertEquals(1, writes)
+            if (!newer) {
+                assertEquals(DecisionStatus.ACCEPTED, f.status())
+                assertEquals(day, f.room.getReport(week)!!.decisions.single().decidedOnDayKey)
+                assertFalse(f.calories.kcalChangeAllowed())
+                f.service.resetTrainerState()
+                assertEquals(expected, RoomCalorieDataSource(f.db.bioDao()).getState())
+            }
+        } finally { f.close() }
+    }
+
+    @Test fun offsetBeforeRefreshSurvivesWeekChange() = resumeTarget(true, 1)
+    @Test fun offsetBeforeRefreshSurvivesLateRestart() = resumeTarget(true, 6)
+    @Test fun directCommitAndRestartHaveSameTarget() = resumeTarget(false, 1)
+    @Test fun doNotOverwriteNewerTargetOnRecovery() = resumeTarget(true, 1, newer = true)
 }
