@@ -135,6 +135,15 @@ class KitchenDraftNavigationTest {
         rule.onNodeWithTag("save_button").assertIsNotEnabled()
         capture("kuchnia-przeglad-decyzja")
         rule.onNodeWithText("Usuń").performScrollTo().performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Zmienić szkic?").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Anuluj").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Zmienić szkic?").fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithTag("review_status").assertTextEquals("! Do rozstrzygnięcia: 1")
+        rule.onNodeWithTag("review_portion_kcal").assertTextEquals("93 kcal")
+        rule.onNodeWithTag("save_button").assertIsNotEnabled()
+        rule.onNodeWithText("Usuń").performScrollTo().performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Zmienić szkic?").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Zastosuj zmianę").performClick()
         rule.waitUntil(10_000) { rule.onAllNodesWithText("✓ Wszystkie pozycje rozstrzygnięte").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("save_button").assertIsEnabled()
     }
