@@ -375,6 +375,6 @@ class CheckInAtomicityRoomTest {
     @Test fun morningUsesFullStepBeforeSundayCheckIn() = jointStep(2500, 2750, 350, 2750, 0)
     @Test fun mondayAcceptanceCannotRepeatSundayStep() = jointStep(2500, 2750, 350, 2750, 1)
     @Test fun loweringCannotRepeatFullMorningStep() = jointStep(3400, 3150, 200, 3150, 0)
-    @Test fun offsetCanUseRemainderOfMorningStep() = jointStep(2750, 2928, 350, 3000, 0)
-    @Test fun checkInMayReverseMorningDirection() = jointStep(2750, 2928, 200, 2853, 0)
+    @Test fun offsetCanUseRemainderOfMorningStep() = jointStep(2750, 2945, 350, 3000, 0)
+    @Test fun checkInMayReverseMorningDirection() = jointStep(2750, 2945, 200, 2870, 0)
 }
