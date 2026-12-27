@@ -130,6 +130,25 @@ class DictationBoundariesTest {
     @Test fun unstatedPackWeightDoesNotImplyTheWholePack() =
         unsafe("pół opakowania ryżu o masie dwustu pięćdziesięciu gramów", "pół paczki masła o wadze nieznanej")
 
+    private fun requireName(fragment: String) = runBlocking {
+        val catalog = Kit.FakeCatalog(mutableListOf(
+            Kit.product(28, "Multi 0.62 g, Nycoplus", n = Kit.rice),
+            Kit.product(29, "Sok 250 ml", n = Kit.rice)
+        ))
+        val parsed = DietaVoiceMatcher.parseSpeechResult(fragment)
+        val rows = DietaVoiceMatcher.matchAll(parsed, catalog)
+        val item = rows.single()
+        assertNull(item.product)
+        assertTrue(item.localCandidates.isEmpty())
+        assertTrue(item.gramsText.isBlank())
+        assertFalse(item.conflict.isNullOrBlank())
+    }
+
+    @Test fun noProductNameAfterTruncation() = requireName("50 g")
+    @Test fun noBeverageWithoutAName() = requireName("250 ml")
+    @Test fun spokenGramsAreNotASearchPhrase() = requireName("czterdzieści gramów")
+    @Test fun namedWeightStillIndicatesAProduct() = mass("50 g ryżu", 50.0)
+
     private fun unsafe(vararg texts: String) = runBlocking {
         for (text in texts) {
             val rows = DietaVoiceMatcher.matchAll(DietaVoiceMatcher.parseVoiceItems(text), Kit.FakeCatalog())
