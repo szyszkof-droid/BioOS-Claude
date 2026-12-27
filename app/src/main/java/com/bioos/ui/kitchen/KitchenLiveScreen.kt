@@ -126,7 +126,11 @@ fun KitchenLiveScreen(app: BioOsApp, navigate: (String) -> Unit) {
                 if (p != null && p.conversationId == id) { app.kitchenPendingAdd.value = null; vm.controller.addScannedProduct(p.productName, p.productId, p.grams) }
             }
         }
-        KitchenChatScreen(vm.controller, list, onBack = { closeConversation() }, navigate = navigate)
+        // Bezpośrednie przejście omija listę. Nowa rozmowa wczytuje własny szkic
+        // oraz zaczyna z pustym polem i własnym ustawieniem trybu AI.
+        androidx.compose.runtime.key(id) {
+            KitchenChatScreen(vm.controller, list, onBack = { closeConversation() }, navigate = navigate)
+        }
     }
 }
 
