@@ -52,6 +52,7 @@ import com.bioos.domain.dishes.DishCalculation
 import com.bioos.domain.dishes.DishCard
 import com.bioos.domain.dishes.DishDraft
 import com.bioos.domain.dishes.DishOrigin
+import com.bioos.domain.dishes.Ingredient
 import com.bioos.domain.dishes.IngredientRef
 import com.bioos.domain.dishes.RecipeMeta
 import com.bioos.domain.dishes.RecipeMetaCodec
@@ -225,7 +226,6 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
     }
     // po obrocie ekranu kontroler jest nowy, a zapisany cel i tekst zostają: otwieramy pasek ponownie
     LaunchedEffect(Unit) { if (pickTarget != PICK_NONE && !picker.state.value.open) picker.open(if (pickTarget >= 0) st.lines.getOrNull(pickTarget)?.label ?: "składnik" else "nowy składnik", query) }
-    var preview by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var undoApprove by remember { mutableStateOf<List<Int>>(emptyList()) }
     val products by remember(deps.products) {
@@ -294,9 +294,15 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
     }
 
     fun refs(): List<IngredientRef> = st.lines.filter { it.included }.mapNotNull { l -> val g = l.positiveGrams(); if (l.productId != null && g != null) IngredientRef(l.productId, l.label, g) else null }
-    LaunchedEffect(st.lines) {
-        val r = refs()
-        preview = if (r.isEmpty()) null else when (val c = DishCalc.compute(DishDraft(st.name, deps.dishService.resolve(r), st.cookedWeightG, portions = st.portions.trim().toIntOrNull()?.takeIf { it > 0 }))) {
+    // Zmiana liczby porcji dzieli te same składniki, bez kolejnego odczytu produktów z bazy.
+    val previewRefs = remember(st.lines) { refs() }
+    var ingredients by remember(previewRefs, deps.dishService) { mutableStateOf(emptyList<Ingredient>()) }
+    LaunchedEffect(previewRefs, deps.dishService) {
+        if (previewRefs.isNotEmpty()) ingredients = deps.dishService.resolve(previewRefs)
+    }
+    val portions = st.portions.trim().toIntOrNull()?.takeIf { it in 1..50 }
+    val preview = remember(ingredients, st.cookedWeightG, portions, st.name) {
+        if (ingredients.isEmpty()) null else when (val c = DishCalc.compute(DishDraft(st.name, ingredients, st.cookedWeightG, portions = portions))) {
             is DishCalculation.Ok -> {
                 val m = c.totals.macros
                 "Razem: ${"%.0f".format(m.kcal)} kcal • B ${"%.0f".format(m.proteinG)} g • T ${"%.0f".format(m.fatG)} g • W ${"%.0f".format(m.carbsG)} g" +
@@ -312,7 +318,7 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
         error = null
         val name = st.name.trim()
         if (name.length < 2) { error = "Podaj nazwę (min. 2 znaki)."; return }
-        val portions = st.portions.trim().takeIf { it.isNotEmpty() }?.let { it.toIntOrNull()?.takeIf { p -> p in 1..50 } ?: run { error = "Porcje: liczba od 1 do 50."; return } }
+        if (st.portions.isNotBlank() && portions == null) { error = "Porcje: liczba od 1 do 50."; return }
         val minutes = st.minutes.trim().takeIf { it.isNotEmpty() }?.let { it.toIntOrNull()?.takeIf { m -> m in 1..1440 } ?: run { error = "Czas: minuty od 1 do 1440."; return } }
         val invalidAmount = st.lines.firstOrNull { it.included && !it.skipped && it.grams.isNotBlank() && it.positiveGrams() == null }
         if (invalidAmount != null) { error = "${invalidAmount.label} — wpisz ilość w gramach większą od zera."; return }
