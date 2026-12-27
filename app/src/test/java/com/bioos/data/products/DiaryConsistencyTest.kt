@@ -112,6 +112,17 @@ class DiaryConsistencyTest {
     }
     @Test fun multipleEditsWhole() = title(172.0, null)
     @Test fun multipleEditsPartial() = title(250.0, 125.0)
+    @Test fun legacyEditPreservesDescriptionButDisplaysNewWeight() = runBlocking {
+        val id = draft(124.0)
+        val before = checkNotNull(st.getLog(id))
+        val after = (edit.changeGrams(id, 0, 174.0) as LogEditResult.Ok).entry
+        assertEquals(before.mealDescription, after.mealDescription)
+        assertTrue(ProductLogTitle.forDisplay(after).mealDescription.contains("174 g"))
+    }
+    @Test fun cookedWeightIsNotReplacedByRawWeightOnOpen() = runBlocking {
+        val cooked = checkNotNull(st.getLog(draft(125.0))).copy(mealDescription = "Potrawa (310 g z 310 g)")
+        assertEquals(cooked, ProductLogTitle.forDisplay(cooked))
+    }
     @Test fun customNameIsKept() = runBlocking {
         val original = checkNotNull(st.getLog(draft())).copy(mealDescription = "Domowe 100 g")
         assertEquals(original.mealDescription, ProductLogTitle.current(original, refs(175.0)))

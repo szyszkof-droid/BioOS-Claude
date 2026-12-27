@@ -50,7 +50,7 @@ class LogEditService(private val dishes: DishStore, private val dishService: Dis
     }
 
     /** Wspólne liczenie dla zapisu i podglądu: walidacja + silnik dań. Zwraca nowy wpis (jeszcze niezapisany) albo komunikat. */
-    private suspend fun build(log: NutritionLogEntity, refs: List<IngredientRef>): Pair<NutritionLogEntity?, String?> {
+    private suspend fun build(log: NutritionLogEntity, refs: List<IngredientRef>, refreshWhole: Boolean = true): Pair<NutritionLogEntity?, String?> {
         if (log.ingredientsJson.isNullOrBlank()) return null to "Ten wpis nie ma zapisanych składników — popraw liczby ręcznie (przycisk „Popraw liczby”)."
         if (refs.isEmpty()) return null to "Wpis musi mieć co najmniej jeden składnik (cały wpis możesz usunąć)."
         if (refs.any { !it.grams.isFinite() || it.grams <= 0.0 }) return null to "Gramatura każdego składnika musi być większa od 0."
@@ -67,7 +67,7 @@ class LogEditService(private val dishes: DishStore, private val dishService: Dis
             is PortionResult.Error -> return null to r.message
         }
         val fresh = DishMapper.toLog(entry, log.dayKey, log.timestampMs)
-        val title = com.bioos.domain.nutrition.ProductLogTitle.current(log, refs)
+        val title = com.bioos.domain.nutrition.ProductLogTitle.current(log, refs, refreshWhole)
         val updated = fresh.copy(id = log.id, mealDescription = title, mealType = log.mealType, needsAiSync = false, ingredientsJson = IngredientsJson.encode(refs))
         val keepMacroEnergy = DiaryEnergy.original(log) != null && DiaryEnergy.productId(log) == DiaryEnergy.productId(updated)
         return (if (keepMacroEnergy) DiaryEnergy.fromMacros(updated) else updated) to null
@@ -80,7 +80,7 @@ class LogEditService(private val dishes: DishStore, private val dishService: Dis
 
     private suspend fun saveCurrent(logId: Long, refs: List<IngredientRef>): LogEditResult {
         val log = dishes.getLog(logId) ?: return LogEditResult.Rejected("Nie ma już tego wpisu (został usunięty).")
-        val (updated, err) = build(log, refs)
+        val (updated, err) = build(log, refs, refreshWhole = false)
         if (updated == null) return LogEditResult.Rejected(err ?: "Nie udało się przeliczyć wpisu.")
         dishes.updateLog(updated)
         return LogEditResult.Ok(updated, log.calories, updated.calories)
