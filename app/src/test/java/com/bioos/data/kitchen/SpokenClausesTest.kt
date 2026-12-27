@@ -21,7 +21,7 @@ class SpokenClausesTest {
         val parsed = IngredientDictation.parse(text, allowBareNames = true)
         assertEquals(text, 1, parsed.ingredients.size)
         assertEquals(grams, parsed.ingredients.single().quantity.grams!!, 0.001)
-        assertTrue(parsed.ingredients.single().name.startsWith("ryż", ignoreCase = true))
+        assertTrue(parsed.entries.single().name.startsWith("ryż", ignoreCase = true))
     }
 
     @Test fun affirmativeThenVeto() = keep("125 g ryżu nie dodawaj 18 g masła", 125.0)
@@ -29,6 +29,12 @@ class SpokenClausesTest {
     @Test fun vetoThenPositive() = keep("nie dorzucaj kurczaka dodaj 75 g ryżu", 75.0)
     @Test fun rejectFirstAmountOnly() = keep("nie chcę dodawać 20 g masła dorzuć 125 g ryżu", 125.0)
     @Test fun keepPunctuationSupport() = keep("nie dodawaj masła, dodaj 175 g ryżu", 175.0)
+    @Test fun trailingVetoStillAppliesToTheFirstAmount() = runBlocking {
+        val text = "110 g ryżu nie dodawaj"
+        assertTrue(IngredientDictation.parse(text, allowBareNames = true).ingredients.isEmpty())
+        assertFalse(DietaVoiceMatcher.matchAll(DietaVoiceMatcher.parseSpeechResult(text), Kit.FakeCatalog()).any { it.isDbMatched })
+    }
+
     @Test fun neitherIsRequested() = runBlocking {
         val text = "nie dodawaj 35 g masła nie dodawaj 110 g ryżu"
         assertTrue(IngredientDictation.parse(text, allowBareNames = true).ingredients.isEmpty())
