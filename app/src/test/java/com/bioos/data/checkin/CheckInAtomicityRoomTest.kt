@@ -331,4 +331,50 @@ class CheckInAtomicityRoomTest {
     @Test fun offsetBeforeRefreshSurvivesLateRestart() = resumeTarget(true, 6)
     @Test fun directCommitAndRestartHaveSameTarget() = resumeTarget(false, 1)
     @Test fun doNotOverwriteNewerTargetOnRecovery() = resumeTarget(true, 1, newer = true)
+
+    private fun jointStep(initial: Int, morning: Int, requested: Int, accepted: Int, delayDays: Long) = runBlocking {
+        val f = Fixture("joint-" + UUID.randomUUID() + ".db")
+        try {
+            f.seed(listOf(Change.KcalOffset(3, requested, requested - 275, "QA")))
+            val dao = f.db.bioDao()
+            val state = RoomCalorieDataSource(dao)
+            val date = LocalDate.parse(day)
+            state.saveState(CalorieTargetState(initial, date.minusDays(10).toString(), Goal.MASS, initial - 100))
+            for (i in 0..20) {
+                val key = date.minusDays(i.toLong()).toString()
+                val at = now - i * 86_400_000L
+                dao.upsertWeight(WeightEntryEntity(key, 80f, at))
+                if (i in 1..14) dao.insertNutritionLog(NutritionLogEntity(
+                    dayKey = key, timestampMs = at, mealDescription = "QA", calories = 2700,
+                    proteinG = 180, fatG = 80, carbsG = 320
+                ))
+            }
+            f.start()
+            assertEquals(morning, f.calories.refresh()!!.targetKcal)
+            assertEquals(initial, state.getState()!!.previousKcal)
+            now += delayDays * 86_400_000L
+            val outcome = f.service.decide(week, 0, true)
+            assertTrue(outcome.toString(), outcome is CheckInService.DecideOutcome.Applied)
+            assertEquals(requested, offset)
+            assertEquals(1, writes)
+            assertEquals(DecisionStatus.ACCEPTED, f.status())
+            assertEquals(accepted, state.getState()!!.targetKcal)
+            assertEquals(date.plusDays(delayDays).toString(), state.getState()!!.changedOnDayKey)
+            repeat(2) { assertEquals(accepted, f.calories.refresh()!!.targetKcal) }
+            val saved = state.getState()
+            val decisionTime = now
+            for (days in listOf(1, 6, 7)) {
+                now = decisionTime + days * 86_400_000L
+                assertEquals("day $days", days == 7, f.calories.kcalChangeAllowed())
+                f.calories.preview()
+                assertEquals(saved, state.getState())
+            }
+        } finally { f.close() }
+    }
+
+    @Test fun morningUsesFullStepBeforeSundayCheckIn() = jointStep(2500, 2750, 350, 2750, 0)
+    @Test fun mondayAcceptanceCannotRepeatSundayStep() = jointStep(2500, 2750, 350, 2750, 1)
+    @Test fun loweringCannotRepeatFullMorningStep() = jointStep(3400, 3150, 200, 3150, 0)
+    @Test fun offsetCanUseRemainderOfMorningStep() = jointStep(2750, 2928, 350, 3000, 0)
+    @Test fun checkInMayReverseMorningDirection() = jointStep(2750, 2928, 200, 2853, 0)
 }
