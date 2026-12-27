@@ -75,7 +75,7 @@ internal object MetricEquivalence {
     enum class Dim { TEMP, LENGTH, VOLUME, MASS, TIME }
 
     /** [dim] null = liczba bez jednostki; [tag] = jednostka po normalizacji (np. „F”, „C”, „min”, „g”, „oz”, „tbsp”); [canon] = wartości w jednostce bazowej. */
-    data class Measured(val value: Double, val dim: Dim?, val tag: String, val canon: List<Double>, val text: String)
+    data class Measured(val value: Double, val dim: Dim?, val tag: String, val canon: List<Double>, val text: String, val ingredients: Set<String> = emptySet())
 
     private data class UnitInfo(val dim: Dim, val tag: String, val canon: (Double) -> List<Double>, val bareF: Boolean = false)
 
@@ -88,7 +88,7 @@ internal object MetricEquivalence {
             """|tablespoons?|tbsps?|tbs|łyżecz\p{L}*|lyzecz\p{L}*|teaspoons?|tsps?|łyż(?:k\p{L}*|ek)|lyz(?:k\p{L}*|ek)""" +
             """|inch(?:es)?|cal[eia]?(?![\p{L}])|cm|mm|″|F(?![\p{L}\d])"""
     /** Liczba (albo zakres „55 to 60”, „350–375”) z jednostką; obie wartości zakresu dostają jednostkę po drugiej. */
-    private val WITH_UNIT = Regex("""(?<![\d.,/])($N)(?:\s*(?:-|–|—|to|do)\s*($N))?\s*($UNIT)""", RegexOption.IGNORE_CASE)
+    private val WITH_UNIT = Regex("""(?<![\d.,/])($N)(?:\s*(?:-|–|—|to|do)\s*($N))?\s*(?:[-‑](?=inch(?:es)?(?!\p{L})))?($UNIT)""", RegexOption.IGNORE_CASE)
 
     /** Kubek bywa 236,6 (USA), 240, 242 (stała aplikacji) albo 250 ml (metryczny). */
     private val CUPS_ML = listOf(UnitConv.CUP_USDA_ML, 240.0, UnitConv.CUP_ML, 250.0)
@@ -139,7 +139,9 @@ internal object MetricEquivalence {
             if (values.isEmpty()) continue
             if (info.bareF && values.any { it !in 100.0..600.0 }) continue   // samo „F” bez znaku stopnia: tylko temperatury piekarnika
             val unitText = m.groupValues[3].trim()
-            for (v in values) out += Measured(v, info.dim, info.tag, info.canon(v), fmt(v) + (if (unitText.first() in "°º˚") "" else " ") + unitText)
+            val ingredients = if (info.dim == Dim.MASS || info.dim == Dim.VOLUME)
+                IngredientAnchors.after(text, m.range.last + 1) else emptySet()
+            for (v in values) out += Measured(v, info.dim, info.tag, info.canon(v), fmt(v) + (if (unitText.first() in "°º˚") "" else " ") + unitText, ingredients)
             for (k in m.range) masked.setCharAt(k, ' ')
         }
         StepNumbers.extract(masked.toString()).forEach { out += Measured(it, null, "", listOf(it), fmt(it)) }
@@ -215,8 +217,16 @@ object TranslationGuard {
             val extra = t.indices.filter { b ->
                 !used[b] && t[b].dim != null && o.none { it.dim != null && it.tag != t[b].tag && MetricEquivalence.compatible(it, t[b]) }
             }.map { t[it].text }
-            if (missing.isEmpty() && extra.isEmpty()) continue
+            // Compare equivalent amounts, independent of the order used by the translator.
+            val displaced = o.filter { it.ingredients.isNotEmpty() }.filter { src ->
+                val equivalents = t.filter { MetricEquivalence.same(src, it) || MetricEquivalence.compatible(src, it) }
+                equivalents.isNotEmpty() && equivalents.all { dst ->
+                    dst.ingredients.isNotEmpty() && dst.ingredients.none { it in src.ingredients }
+                }
+            }
+            if (missing.isEmpty() && extra.isEmpty() && displaced.isEmpty()) continue
             val parts = buildList {
+                if (displaced.isNotEmpty()) add("sprawdź składniki przypisane do ilości (" + displaced.joinToString { it.text } + ")")
                 if (missing.isNotEmpty()) add("po tłumaczeniu brakuje wartości z oryginału (${missing.joinToString()})")
                 if (extra.isNotEmpty()) add("tłumaczenie ma wartości, których nie ma w oryginale (${extra.joinToString()})")
             }
