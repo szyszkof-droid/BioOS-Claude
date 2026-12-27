@@ -8,9 +8,9 @@ import com.bioos.domain.products.ProductSearch
 internal object DictationReview {
     data class Split(val text: String, val product: String, val fused: String)
 
-    private val protected = Regex("""(?iu)%|(?<!\p{L})(?:bez|nie|zamiast|procent\p{L}*|minus)(?!\p{L})""")
-    private val fraction = Regex("""(?iu)^(p[oóu][łl])(\p{L}{4,})(?=$|\s+(?:i|oraz)\s)""")
-    private val joined = Regex("""(?iu)^(?:(?:\d+|${IngredientDictation.ONES})\s+)?(\p{L}{4,})(i)(?=\s+(?:\d+|${IngredientDictation.ONES})\s+(?:(?:g|kg|ml|l)\s+)?(?!(?:kg|ml)(?!\p{L}))\p{L}{2,})""")
+    private val protected = Regex("""(?i)%|(?<!\p{L})(?:bez|nie|zamiast|procent\p{L}*|minus)(?!\p{L})""")
+    private val fraction = Regex("""(?i)^(p[oóu][łl])(\p{L}{4,})(?=$|\s+(?:i|oraz)\s)""")
+    private val joined = Regex("""(?i)^(?:(?:\d+|${IngredientDictation.ONES})\s+)?(\p{L}{4,})(i)(?=\s+(?:\d+|${IngredientDictation.ONES})\s+(?:(?:g|kg|ml|l)\s+)?(?!(?:kg|ml)(?!\p{L}))\p{L}{2,})""")
 
     fun propose(utterance: String): Split? {
         val text = utterance.trim()
