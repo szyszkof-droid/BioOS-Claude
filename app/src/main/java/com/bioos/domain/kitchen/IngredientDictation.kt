@@ -232,6 +232,11 @@ object IngredientDictation {
     }
 
     private val fractionBar = Regex("""(?<=\d)\s*/\s*(?=\d)""")
+    private const val WEIGHT_CUE = """o\s+(?:masie|wadze|pojemno[śs]ci)"""
+    private val namedPack = Regex(
+        """(?i)(?<![\p{L}\d.,/])($NUMBER)\s+($PACK)\s+([\p{L}-]+(?:\s+[\p{L}-]+){0,4})\s+$WEIGHT_CUE\s+($NUMBER)\s*([kdm]?g|dag|ml|l|mililitr\p{L}*|litr\p{L}*|(?:kilo|deka)?gram\p{L}*)$B"""
+    )
+    private val unclearPack = Regex("""(?i)(?<!\p{L})$PACK\s+[^;\n]*?$WEIGHT_CUE$B""")
     private val implicitPackSize = Regex(
         """(?i)(?<![\p{L}\d.,/])($NUMBER)\s+($PACK)\s+(?=$NUMBER\s*(?:[kdm]?g|dag|ml|l|mililitr\p{L}*|litr\p{L}*|(?:kilo|deka)?gram\p{L}*)$B)"""
     )
@@ -245,7 +250,13 @@ object IngredientDictation {
             if (value != null && value.isFinite() && value > 0) value.toBigDecimal().stripTrailingZeros().toPlainString()
             else m.value
         }
-        val sized = implicitPackSize.replace(numbers) { it.value + "po " }
+        // First put a stated package weight next to the count. Leave unclear scopes for review.
+        val reordered = namedPack.replace(numbers) { m ->
+            val (count, pack, name, size, unit) = m.destructured
+            if (PolishText.tokens(name).any { it in setOf("i", "oraz", "bez", "nie", "lub") }) m.value
+            else "$count $pack po $size $unit $name"
+        }
+        val sized = implicitPackSize.replace(reordered) { it.value + "po " }
         return productOfNumbers.replace(sized) { match ->
             val count = factor(match.groupValues[1]) ?: return@replace match.value
             val amount = factor(match.groupValues[2]) ?: return@replace match.value
@@ -274,7 +285,8 @@ object IngredientDictation {
         if ('\n' in text) text else text.trim().replaceFirst(spokenSign, "−")
 
     internal fun invalidExpression(text: String) = invalidNumber.containsMatchIn(text) ||
-        interval.containsMatchIn(text) || incompleteProduct.containsMatchIn(text) || negatedAction.containsMatchIn(text) || excludedClause.containsMatchIn(text)
+        interval.containsMatchIn(text) || incompleteProduct.containsMatchIn(text) || unclearPack.containsMatchIn(text) ||
+            negatedAction.containsMatchIn(text) || excludedClause.containsMatchIn(text)
 
     private val massOrVolume = Regex("""(?i)(?<![\p{L}\d])$NUMBER\s*(?:[kdm]?g|dag|kg|ml|l|mililitr\p{L}*|litr\p{L}*|(?:kilo|deka)?gram\p{L}*)$B""")
     internal fun conflictingAmounts(part: String): Boolean {
