@@ -319,6 +319,24 @@ object IngredientDictation {
         }
     }
 
+    private val seasoningPair = Regex(
+        """(?i)(?<!\S)(\p{L}+)\s+(?:i|oraz)\s+(\p{L}+)\s+do\s+smaku$B"""
+    )
+
+    private fun separateSeasonings(text: String): String {
+        if (!text.contains("smaku", ignoreCase = true)) return text
+        return seasoningPair.replace(text) { pair ->
+            val left = text.substring(0, pair.range.first).substringAfterLast(';').substringAfterLast(',').trim()
+            val main = left.replaceFirst(intro, "")
+            val first = pair.groupValues[1]
+            val second = pair.groupValues[2]
+            if (prefix.matches(main) && Seasonings.isSeasoning(first) && Seasonings.isSeasoning(second) &&
+                !invalidExpression(left) && PolishText.tokens(left).none { it in setOf("bez", "z", "ze", "without", "with") }) {
+                "; $first; $second do smaku"
+            } else pair.value
+        }
+    }
+
     private fun protectExclusions(text: String): String {
         if (',' !in text) return text
         var start = 0
@@ -354,7 +372,8 @@ object IngredientDictation {
                 "$correctionWord $number; pół"
             } else "$correctionWord " + PolishNumberWords.normalize(PolishText.fold("$number i pół"))
         }
-        return protectExclusions(separateVetoes(clarified.replace(spokenCorrection, ", a nie jednak ")))
+        val clauses = separateVetoes(clarified.replace(spokenCorrection, ", a nie jednak "))
+        return protectExclusions(separateSeasonings(clauses))
     }
 
     fun isAmountCorrection(text: String) = correction.matches(text.trim())

@@ -314,6 +314,15 @@ object DietaVoiceMatcher {
             val unit = QuantityParser.parse(row.rawText).pieceUnit
             val query = queryFor(row.rawText, unit)
             if (query.isBlank()) return@map row
+            val extras = conjunctionRegex.findAll(query).any { link ->
+                val base = query.substring(0, link.range.first)
+                PolishText.tokens(base).any { it == "z" || it == "ze" } &&
+                    isInstrumentalPairAfterPreposition(base, query.substring(link.range.last + 1))
+            }
+            if (extras && unit != null) {
+                return@map row.copy(product = null, localCandidates = emptyList(),
+                    conflict = "Podaj ilość każdego dodatku osobno albo wybierz gotowy produkt z bazy.")
+            }
             val outcome = if (unit == PieceUnit.CAN) matchCanned(query, localProducts, catalog, exclusions)
                 else matchOne(query, localProducts, catalog, exclusions)
             val missing = "Sprawdź wykluczenia na etykiecie. Jeśli chodzi o osobny składnik, podaj jego ilość."
