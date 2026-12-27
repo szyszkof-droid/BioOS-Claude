@@ -92,6 +92,38 @@ class DictationBoundariesTest {
         assertTrue(row.rawText.contains("półsuchej"))
     }
 
+    private fun askAboutToppings(text: String) = runBlocking {
+        val catalog = Kit.FakeCatalog(mutableListOf(Kit.product(9, "Chleb", n = Kit.rice)))
+        val rows = DietaVoiceMatcher.matchAll(DietaVoiceMatcher.parseSpeechResult(text), catalog)
+        val bread = rows.single()
+        assertFalse(bread.isDbMatched)
+        assertTrue(bread.conflict.orEmpty().contains("iloś"))
+        assertTrue(bread.rawText.contains("chleba"))
+    }
+
+    @Test fun spreadsWithoutAmounts() = askAboutToppings("2 kromki chleba z twarogiem i rzodkiewką")
+    @Test fun sandwichNeedsSeparateQuantities() = askAboutToppings("3 kromki chleba z serem i ogórkiem")
+    @Test fun measuredSeasoningAfterConjunctionIsUnchanged() {
+        val rows = DietaVoiceMatcher.parseSpeechResult("80 g szpinaku i 2 g soli")
+        assertEquals(2, rows.size)
+        assertEquals("2", rows.last().gramsText)
+    }
+
+    private fun seasoningList(text: String, first: String) {
+        val rows = DietaVoiceMatcher.parseSpeechResult(text)
+        assertEquals(text, 3, rows.size)
+        assertTrue(rows.first().rawText.endsWith(first))
+        assertTrue(rows.drop(1).all { it.gramsText.isBlank() })
+    }
+
+    @Test fun listAfterMeasuredVegetables() = seasoningList("80 g brokułów sól i pieprz do smaku", "brokułów")
+    @Test fun listAfterMeasuredProtein() = seasoningList("150 g tofu bazylia oraz oregano do smaku", "tofu")
+    @Test fun excludeSeasoningsWithoutMakingANewIngredient() {
+        val rows = DietaVoiceMatcher.parseSpeechResult("120 g tuńczyka bez soli i pieprzu")
+        assertEquals(1, rows.size)
+        assertTrue(rows.single().rawText.contains("bez soli"))
+    }
+
     private fun unsafe(vararg texts: String) = runBlocking {
         for (text in texts) {
             val rows = DietaVoiceMatcher.matchAll(DietaVoiceMatcher.parseVoiceItems(text), Kit.FakeCatalog())
