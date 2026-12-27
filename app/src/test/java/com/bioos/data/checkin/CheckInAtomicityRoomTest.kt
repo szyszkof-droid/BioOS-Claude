@@ -137,4 +137,62 @@ class CheckInAtomicityRoomTest {
             assertEquals(2, f.volume.getVolumeAdjustments().size)
         } finally { f.close() }
     }
+
+    private fun includingNonVolume(change: Change, fail: Boolean) = runBlocking {
+        val name = "other-" + UUID.randomUUID() + ".db"
+        var f = Fixture(name)
+        try {
+            f.seed(listOf(change))
+            f.start()
+            val oldBlock = f.volume.getBlock()
+            if (fail) f.failAt(decisions)
+            val one = f.service.decide(week, 0, true)
+            if (fail) {
+                f.db.openHelper.writableDatabase.execSQL("DROP TRIGGER stop_cf")
+                assertTrue(one is CheckInService.DecideOutcome.Failed)
+                assertEquals(DecisionStatus.PENDING, f.status())
+                assertEquals(oldBlock, f.volume.getBlock())
+                assertEquals(0, writes)
+            } else assertTrue(one is CheckInService.DecideOutcome.Applied)
+
+            f.close()
+            f = Fixture(name)
+            f.start()
+            val second = f.service.decide(week, 0, true)
+            assertEquals(fail, second is CheckInService.DecideOutcome.Applied)
+            assertEquals(DecisionStatus.ACCEPTED, f.status())
+            if (change is Change.KcalOffset) {
+                assertEquals(1, writes)
+                assertEquals(change.newOffsetKcal, offset)
+            } else assertNotNull(f.volume.getBlock())
+        } finally { f.close() }
+    }
+
+    @Test fun deloadDecisionAbort() = includingNonVolume(Change.Deload(text = "QA"), true)
+    @Test fun deloadNoFault() = includingNonVolume(Change.Deload(text = "QA"), false)
+    @Test fun kcalDecisionAbort() = includingNonVolume(Change.KcalOffset(2, 275, 75, "QA"), true)
+    @Test fun kcalNoFault() = includingNonVolume(Change.KcalOffset(2, 275, 75, "QA"), false)
+
+    @Test fun interruptedAfterConfigurationWrite() = runBlocking {
+        val name = "cross-" + UUID.randomUUID() + ".db"
+        var f = Fixture(name)
+        try {
+            f.seed(listOf(Change.KcalOffset(2, 320, 120, "QA")))
+            f.start()
+            f.failAt("$decisions WHEN NEW.decisionsJson LIKE '%ACCEPTED%'")
+            val first = f.service.decide(week, 0, true)
+            assertTrue(first is CheckInService.DecideOutcome.Failed)
+            f.db.openHelper.writableDatabase.execSQL("DROP TRIGGER stop_cf")
+            assertEquals(1, writes)
+            assertEquals(320, offset)
+            f.close()
+            now += 86_400_000L
+            f = Fixture(name)
+            f.start()
+            f.service.decide(week, 0, true)
+            assertEquals(DecisionStatus.ACCEPTED, f.status())
+            assertEquals(day, f.room.getReport(week)?.decisions?.single()?.decidedOnDayKey)
+            assertEquals(1, writes)
+        } finally { f.close() }
+    }
 }

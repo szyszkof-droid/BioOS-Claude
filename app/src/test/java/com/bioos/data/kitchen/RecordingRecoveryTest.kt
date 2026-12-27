@@ -20,6 +20,8 @@ import java.io.IOException
 import com.bioos.domain.voice.*
 import com.bioos.domain.voice.KitchenSession as ListeningSession
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
+
 class RecordingRecoveryTest {
     @get:Rule val folder = TemporaryFolder()
 

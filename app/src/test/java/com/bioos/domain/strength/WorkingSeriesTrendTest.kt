@@ -2,6 +2,8 @@ package com.bioos.domain.strength
 
 import com.bioos.domain.profile.Experience
 import org.junit.Assert.*
+import org.junit.Test
+
 class WorkingSeriesTrendTest {
     private val now = 1_798_000_000_000L
     private val day = 86_400_000L
