@@ -256,7 +256,7 @@ object IngredientDictation {
 
     private val invalidNumber = Regex("""(?i)(?<![\p{L}\d])(?:[-−]\d|minus\s+(?=\d|\p{L})|(?:\d+|zero)\s*/\s*0+(?!\d))""")
     private val incompleteProduct = Regex("""(?i)(?<![\p{L}\d])(?:$NUMBER|zero)(?:\s+razy\b|\s+$PACK\s+po\b|\s*[×x](?=\s|\d))""")
-    private val negatedAction = Regex("""(?i)\bnie\s+(?:(?:chc[ęe]|chcemy|nale[żz]y|trzeba|wolno)\s+)?(?:dodawa[jćc]|doda[jćc]|dorzuca[jć]|dorzu[ćc]|wlewaj|wlej|uwzgl[ęe]dniaj|licz|wpisuj|wpisz)\b""")
+    private val negatedAction = Regex("""(?i)(?<![\p{L}\d])nie\s+(?:(?:chc[ęe]|chcemy|nale[żz]y|trzeba|wolno)\s+)?(?:dodawa[jćc]|doda[jćc]|dorzuca[jć]|dorzu[ćc]|wlewaj|wlej|uwzgl[ęe]dniaj|licz|wpisuj|wpisz)$B""")
     private val excludedClause = Regex("""(?i)^\s*(?:bez|without)\s+""")
     private val cookingAction = Regex("""(?i)(?:^|\s)(?:piecz|gotuj|ugotuj|sma[żz]|podsma[żz]|grzej|podgrzej|du[śs])\s+.*$""")
     private val spokenSign = Regex("""^[-−]\s+(?=\d)""")
@@ -492,6 +492,7 @@ object IngredientDictation {
         val scope = PolishText.tokens(left).lastOrNull { it in setOf("bez", "z", "ze", "with", "without") }
         if (scope != "bez" && scope != "without") return false
         val next = right.substringBefore(" i ").substringBefore(" oraz ").trim()
+        if (intro.containsMatchIn(next)) return false
         if (excludedClause.containsMatchIn(next)) return true
         if (prefix.matches(next)) return false
         if (trailingItem.matches(next)) {
