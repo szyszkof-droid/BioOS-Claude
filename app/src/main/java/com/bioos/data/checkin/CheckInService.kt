@@ -261,16 +261,23 @@ class CheckInService(
     ): String {
         val previous = stored.decisions[index]
         val target = change.newOffsetKcal
-        val prepared = if (previous.operationId == null) {
+        val current = kcalOverride()
+        check(previous.operationId == null || current == target || current == previous.previousOffset) {
+            "Ustawienie celu zmieniło się od czasu rozpoczęcia korekty."
+        }
+        // Keep the original day when the write succeeded before a crash. When it failed,
+        // recheck the interval and persist the actual retry day before touching preferences.
+        val retryOnNewDay = current != target && previous.decidedOnDayKey != today
+        val prepared = if (previous.operationId == null || retryOnNewDay) {
             check(isKcalChangeAllowedForCheckIn(today, stored.dayKey)) {
                 "Cel kcal zmieniano niedawno (maks. raz na 7 dni) — spróbuj później."
             }
-            writeDecision(stored, index, receipt.copy(status = DecisionStatus.PENDING, previousOffset = kcalOverride()))
+            writeDecision(stored, index, receipt.copy(
+                status = DecisionStatus.PENDING, previousOffset = current, decidedOnDayKey = today
+            ))
         } else stored
         val pending = prepared.decisions[index]
-        check(kcalOverride() == target || kcalOverride() == pending.previousOffset) {
-            "Ustawienie celu zmieniło się od czasu rozpoczęcia korekty."
-        }
+        check(kcalOverride() == current) { "Ustawienie celu zmieniło się w trakcie korekty." }
         val decision = if (kcalOverride() != target) {
             withContext(Dispatchers.IO) { setKcalOverride(target) }
             check(kcalOverride() == target) { "Nie udało się potwierdzić wartości celu." }
@@ -279,7 +286,7 @@ class CheckInService(
         val kcal = profileOrNull()?.let { DailyTargets.forToday(it, decision, 0, target).kcal }
         val note = "Naddatek/deficyt ustawiony na ${String.format("%+d", target)} kcal względem TDEE." +
             (kcal?.let { " Cel dnia bez kroków to ok. $it kcal." } ?: "")
-        writeDecision(prepared, index, receipt.copy(note = note))
+        writeDecision(prepared, index, pending.copy(status = DecisionStatus.ACCEPTED, note = note))
         return note
     }
 
