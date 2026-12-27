@@ -216,3 +216,40 @@ class KitchenLocalSafetyTest {
         assertEquals(100.0, draft.ingredients.single().grams, 0.0)
     }
 }
+
+class UncertainKitchenEditTest {
+    private fun rejected(text: String, typed: Boolean = false) = conversation {
+        send("2 jajka i 100 g ryżu")
+        val initial = draft
+        assertEquals(2, initial.ingredients.size)
+        if (typed) send(text) else {
+            controller.submitDictation(text)
+            controller.join()
+        }
+        assertEquals(text, initial, draft)
+        val state = controller.state.value
+        assertNull(state.pendingLocalEdit)
+        assertNull(state.confirm)
+        assertTrue(state.messages.last().text.contains("szkic", ignoreCase = true))
+    }
+
+    @Test fun missingTargetInRecognizerResult() = rejected("zamienisz na makaron")
+    @Test fun indirectSubstitution() = rejected("podmienisz jajka na 50 g cebuli")
+    @Test fun questionWithoutPunctuation() = rejected("usuniesz ryż", typed = true)
+    @Test fun portionQuestion() = rejected("zwiększysz porcje dwukrotnie")
+    @Test fun embeddedQuestion() = rejected("czy możesz zmienić ryż na makaron?")
+    @Test fun incompleteImperative() = rejected("zamień na makaron")
+    @Test fun unsupportedEditCannotBecomeSave() = rejected("zmienisz ilość i zapisz obiad")
+    @Test fun aProductWithASimilarPrefixIsStillAnIngredient() = conversation {
+        send("100 g zamiennika cukru")
+        assertTrue(draft.ingredients.single().name.contains("zamiennika"))
+    }
+    @Test fun explicitChangeStillOffersReview() = conversation {
+        send("100 g ryżu")
+        val initial = draft
+        controller.submitDictation("zamień ryż na makaron")
+        controller.join()
+        assertNotNull(controller.state.value.pendingLocalEdit)
+        assertEquals(initial, draft)
+    }
+}
