@@ -127,8 +127,21 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
         val text = input.trim()
         if (text.isEmpty()) return
         justSent = true
-        if (gpt) c.send(text, askAi) else c.send(text)
+        when {
+            !gpt -> c.send(text)
+            askAi -> c.send(text, askAi = true)
+            else -> c.submitLocalInput(text)
+        }
         input = ""
+    }
+    ui.pendingLocalEdit?.let { plan ->
+        AlertDialog(
+            onDismissRequest = { c.cancelEdit(plan) },
+            title = { Text("Zmienić szkic?") },
+            text = { Text(plan.summary + "\n\nPolecenie „" + plan.text + "”\nDziennik pozostanie bez zmian.") },
+            confirmButton = { TextButton(onClick = { c.confirmEdit(plan) }) { Text("Zastosuj zmianę") } },
+            dismissButton = { TextButton(onClick = { c.cancelEdit(plan) }) { Text("Anuluj") } }
+        )
     }
     val toggleAi = {
         if (!askAi && list.needsAiWarning()) showWarning = true else askAi = !askAi
@@ -242,7 +255,7 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
             Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
                 Column(Modifier.fillMaxWidth().heightIn(min = chatMin).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (ui.messages.isEmpty() && !ui.busy) Text("Napisz, co dodajesz, np. „200 g serka wiejskiego Piątnica, 2 jajka”. Pominięte zostają tylko rozmowy i komentarze (z widocznym powodem).", style = MaterialTheme.typography.bodyMedium)
-                    ui.messages.forEach { m -> key(m.id) { MessageBubble(m, if (gpt && !ui.busy) c::dictate else null) } }
+                    ui.messages.forEach { m -> key(m.id) { MessageBubble(m, if (gpt && !ui.busy) c::submitDictation else null) } }
                     ui.proposal?.let { ProposalCard(ui, c, scope) }
                     if (ui.busy) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -365,7 +378,7 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
         // wybór produktu: okno z szkicem nie może zapaść się do zera przy klawiaturze — panel trybu kuchennego i główne pole są wtedy ukryte (pasek wyboru ma własne pole)
         if (pickLine < 0) KitchenSessionPanel(c)
         VoiceIndicator(voice)
-        if (pickLine < 0 && gpt) KitchenInputActions(!ui.busy, askAi, toggleAi, c::dictate)
+        if (pickLine < 0 && gpt) KitchenInputActions(!ui.busy, askAi, toggleAi, c::submitDictation)
         if (pickLine < 0) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f), enabled = !ui.busy, maxLines = 4,

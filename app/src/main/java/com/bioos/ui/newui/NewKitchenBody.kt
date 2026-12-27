@@ -160,7 +160,7 @@ fun NewKitchenBody(
                     ui.messages.forEach { m -> androidx.compose.runtime.key(m.id) {
                         MessageBubble(m, if (com.bioos.BuildConfig.BUILD_TYPE == "gpt" && !ui.busy) { name ->
                             showChat = false
-                            c.dictate(name)
+                            c.submitDictation(name)
                         } else null)
                     } }
                     ui.notices.forEach { n -> Text(n.text, fontSize = 12.sp, color = when (n.level) { com.bioos.data.kitchen.NoticeLevel.ERROR -> BioTokens.Danger; com.bioos.data.kitchen.NoticeLevel.WARN -> BioTokens.Warn; com.bioos.data.kitchen.NoticeLevel.OK -> BioTokens.Accent; com.bioos.data.kitchen.NoticeLevel.INFO -> BioTokens.TextSecondary }) }
@@ -228,7 +228,7 @@ fun NewKitchenBody(
                 KitchenReviewAction(counters, lines.isNotEmpty(), c::openReview)
             } else {
                 if (com.bioos.BuildConfig.BUILD_TYPE == "gpt")
-                    com.bioos.ui.kitchen.KitchenInputActions(!ui.busy, askAi, onToggleAi, c::dictate)
+                    com.bioos.ui.kitchen.KitchenInputActions(!ui.busy, askAi, onToggleAi, c::submitDictation)
                 VoiceIndicator(voice)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(

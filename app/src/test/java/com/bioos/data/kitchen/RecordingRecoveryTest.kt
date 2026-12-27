@@ -221,4 +221,44 @@ class RecordingRecoveryTest {
         assertEquals(0, sttCalls)
         next.close()
     }
+
+    private fun review(command: String, spoken: Boolean, commit: Boolean, stale: Boolean = false) = chat {
+        ui.send("2 jajka i 100 g ryżu", askAi = false)
+        ui.join()
+        val before = repo.draft(id)
+        assertEquals(2, before.ingredients.size)
+        if (spoken) ui.submitDictation(command) else ui.submitLocalInput(command)
+        ui.join()
+        val plan = checkNotNull(ui.state.value.pendingLocalEdit)
+        assertTrue(plan.summary.isNotBlank())
+        assertEquals(before, repo.draft(id))
+        val expected = if (stale) before.copy(portions = 5).also { repo.saveDraft(id, it) } else before
+        if (!commit) ui.cancelEdit(plan)
+        ui.confirmEdit(plan)
+        ui.join()
+        val after = repo.draft(id)
+        if (commit && !stale) {
+            assertNotEquals(before, after)
+            assertEquals(if (command.startsWith("Usuń")) 1 else 2, after.ingredients.size)
+        } else assertEquals(expected, after)
+        ui.confirmEdit(plan)
+        ui.join()
+        assertNull(ui.state.value.pendingLocalEdit)
+        assertEquals(after, repo.draft(id))
+        assertTrue(llm.chatCalls.isEmpty())
+    }
+
+    @Test fun cancelSpokenDeletion() = review("Usuń ryż", true, false)
+    @Test fun confirmTypedDeletionOnce() = review("Usuń jajka", false, true)
+    @Test fun cancelReplacement() = review("Zamień ryż na makaron", false, false)
+    @Test fun cancelLastIngredientCorrection() = review("Poprawka 50 g mleka", true, false)
+    @Test fun applyPortionsOnce() = review("Podwój porcje", true, true)
+    @Test fun laterEditsInvalidatePlan() = review("Podwój porcje", false, true, true)
+    @Test fun localIngredientDoesNotPrompt() = chat {
+        ui.submitDictation("100 g ryżu")
+        ui.join()
+        assertNull(ui.state.value.pendingLocalEdit)
+        assertEquals(100.0, repo.draft(id).ingredients.single().grams, 0.001)
+        assertTrue(llm.chatCalls.isEmpty())
+    }
 }

@@ -13,6 +13,8 @@ import com.bioos.domain.voice.AddedRef
 import com.bioos.domain.kitchen.PendingAction
 import com.bioos.domain.kitchen.Quantity
 import com.bioos.domain.kitchen.SavedMealState
+import com.bioos.domain.kitchen.SpeechEdit
+import com.bioos.domain.kitchen.SpeechEdits
 import com.bioos.domain.kitchen.ToolCall
 import com.bioos.domain.kitchen.ToolResult
 import com.bioos.domain.products.ProductData
@@ -119,6 +121,12 @@ data class SummaryBar(val ingredients: Int, val kcal: Int?, val partial: Boolean
 /** Lista „Inny wariant”: [items] = warianty tej samej rodziny (nazwa + marka), [categoryItems] = kandydaci tej samej KATEGORII (napoje, nabiał) z innych źródeł — tylko na prośbę użytkownika. */
 data class VariantsPanel(val lineIndex: Int, val lineName: String, val items: List<ProductData>, val checked: List<String> = emptyList(), val category: String? = null, val categoryItems: List<ProductData> = emptyList())
 
+class LocalEditPlan internal constructor(
+    val text: String,
+    val summary: String,
+    internal val before: KitchenRepository.Snapshot
+)
+
 data class ChatUiState(
     val conversationId: Long,
     val title: String = "",
@@ -171,6 +179,7 @@ data class ChatUiState(
     val offline: Boolean = false,
     /** Transkrypt z mikrofonu do sprawdzenia PRZED wysłaniem do asystenta (niepewne słowa, pytania „Czy chodziło o: …?”); null = nic do sprawdzenia. */
     val voiceReview: VoiceReviewState? = null,
+    val pendingLocalEdit: LocalEditPlan? = null,
     /** Kolejka „do uzupełnienia” (stan liczy kod): wszystkie pozycje szkicu ze statusem; [showReview] = lista przeglądu na końcu rozmowy. */
     val pending: List<com.bioos.domain.kitchen.PendingItem> = emptyList(),
     val showReview: Boolean = false,
@@ -362,6 +371,60 @@ class KitchenChatController(
             voiceTurn(transcript, spokenAtMs, chatAllowed)
 
         override suspend fun undo(refs: List<AddedRef>) = undoSpeechAdds(refs)
+    }
+
+    fun submitDictation(text: String) = submitLocalInput(com.bioos.domain.kitchen.IngredientDictation.speechInput(text))
+
+    /** Plan a potentially destructive local command before consuming it as a chat turn. */
+    fun submitLocalInput(text: String) {
+        if (text.isBlank() || _state.value.pendingLocalEdit != null || _state.value.busy || turnJob?.isActive == true) return
+        val edit = SpeechEdits.parse(text) ?: return send(text, askAi = false)
+        turnJob = scope.launch {
+            val before = repo.snapshot(conversationId)
+            val draft = before.draft
+            val summary = when (edit) {
+                is SpeechEdit.Remove -> "Usuń ze szkicu „${edit.target}”."
+                is SpeechEdit.Replace -> "Zamień „${edit.target}” na „${edit.replacement}”."
+                is SpeechEdit.ReplaceLast -> {
+                    val last = draft.ingredients.lastOrNull()?.name ?: "ostatni składnik"
+                    "Zastąp „$last” przez „${edit.phrase}”."
+                }
+                is SpeechEdit.ScalePortions -> {
+                    val current = draft.portions
+                    val factor = edit.factor
+                    when {
+                        current == null -> "Brakuje liczby porcji. Najpierw uzupełnij ją w szkicu."
+                        factor == null -> "Zmień liczbę porcji z $current na ${edit.portions} i przelicz składniki."
+                        else -> "Pomnóż liczbę porcji ($current) i ilości wszystkich składników przez " +
+                            factor.toBigDecimal().stripTrailingZeros().toPlainString().replace('.', ',') + "."
+                    }
+                }
+            }
+            if (edit is SpeechEdit.ScalePortions && draft.portions == null) {
+                notice(summary, NoticeLevel.WARN)
+                return@launch
+            }
+            val plan = LocalEditPlan(text, summary, before)
+            _state.update { it.copy(pendingLocalEdit = plan) }
+        }
+    }
+
+    fun cancelEdit(plan: LocalEditPlan) {
+        _state.update { if (it.pendingLocalEdit === plan) it.copy(pendingLocalEdit = null) else it }
+    }
+
+    fun confirmEdit(plan: LocalEditPlan) {
+        val current = _state.value
+        if (current.pendingLocalEdit !== plan || current.busy || turnJob?.isActive == true) return
+        if (!_state.compareAndSet(current, current.copy(pendingLocalEdit = null))) return
+        turnJob = scope.launch {
+            if (repo.snapshot(conversationId) != plan.before) {
+                notice("Szkic zmienił się. Sprawdź składniki i ponów polecenie.", NoticeLevel.WARN)
+                refresh()
+                return@launch
+            }
+            runTurn("Zmieniam szkic…") { brain.dictate(conversationId, plan.text) }
+        }
     }
 
     fun dictate(text: String) = send(com.bioos.domain.kitchen.IngredientDictation.speechInput(text), askAi = false)
