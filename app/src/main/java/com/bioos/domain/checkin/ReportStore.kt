@@ -1,5 +1,7 @@
 package com.bioos.domain.checkin
 
+import com.bioos.domain.nutrition.CalorieTargetState
+import com.bioos.domain.nutrition.CalorieTargetUpdate
 import com.bioos.domain.nutrition.DayKeys
 import com.bioos.domain.profile.Goal
 import com.bioos.domain.strength.MuscleGroup
@@ -18,7 +20,8 @@ data class ChangeDecision(
     val decidedOnDayKey: String? = null,
     // Pending cross-store operation. Old reports have no receipt.
     val operationId: String? = null,
-    val previousOffset: Int? = null
+    val previousOffset: Int? = null,
+    val pendingTarget: CalorieTargetUpdate? = null
 )
 
 /** Raport zapisany w bazie: jeden na tydzień (klucz = poniedziałek tygodnia). */
@@ -94,11 +97,23 @@ object ReportCodec {
         }
     }
 
+    private fun encodeTarget(state: CalorieTargetState) = JSONObject()
+        .put("kcal", state.targetKcal).put("day", state.changedOnDayKey)
+        .put("goal", state.goal.name).put("previous", state.previousKcal)
+
+    private fun decodeTarget(obj: JSONObject) = CalorieTargetState(
+        obj.getInt("kcal"), obj.getString("day"), Goal.valueOf(obj.getString("goal")), obj.getInt("previous")
+    )
+
     fun encodeDecisions(list: List<ChangeDecision>): String = JSONArray().also { arr ->
         list.forEach { d ->
             arr.put(JSONObject().put("status", d.status.name).put("note", d.note ?: JSONObject.NULL).also { o ->
                 d.operationId?.let { o.put("operationId", it) }
                 d.previousOffset?.let { o.put("previousOffset", it) }
+                d.pendingTarget?.let { plan ->
+                    plan.before?.let { o.put("previousTarget", encodeTarget(it)) }
+                    o.put("pendingTarget", encodeTarget(plan.after))
+                }
                 d.decidedOnDayKey?.let { o.put("decidedOnDayKey", it) } // pole opcjonalne: brak = decyzja sprzed jego wprowadzenia
             })
         }
@@ -112,7 +127,10 @@ object ReportCodec {
                 if (o.isNull("note")) null else o.getString("note"),
                 if (!o.has("decidedOnDayKey") || o.isNull("decidedOnDayKey")) null else o.getString("decidedOnDayKey"),
                 if (o.isNull("operationId")) null else o.getString("operationId"),
-                if (o.isNull("previousOffset")) null else o.getInt("previousOffset")
+                if (o.isNull("previousOffset")) null else o.getInt("previousOffset"),
+                o.optJSONObject("pendingTarget")?.let { next ->
+                    CalorieTargetUpdate(o.optJSONObject("previousTarget")?.let(::decodeTarget), decodeTarget(next))
+                }
             )
         }
     }

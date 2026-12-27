@@ -43,6 +43,9 @@ data class AdaptiveParams(
 /** Ostatnio zastosowany cel kcal w trybie adaptacyjnym (zapisywany w bazie). */
 data class CalorieTargetState(val targetKcal: Int, val changedOnDayKey: String, val goal: Goal, val previousKcal: Int)
 
+/** Wyliczony krok adaptacji można dokończyć po przerwie, nawet gdy zmienił się dzień. */
+data class CalorieTargetUpdate(val before: CalorieTargetState?, val after: CalorieTargetState)
+
 enum class CalorieMode { FORMULA, ADAPTIVE }
 
 /**

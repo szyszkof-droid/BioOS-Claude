@@ -30,6 +30,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -96,9 +97,13 @@ class CheckInService(
                 val change = report.report.changes.getOrNull(i) as? Change.KcalOffset ?: continue
                 if (kcalOverride() != change.newOffsetKcal || d.operationId != operationKey(report, i)) continue
                 try {
-                    stored = writeDecision(stored, i, d.copy(status = DecisionStatus.ACCEPTED,
-                        note = "Potwierdzono zapisaną korektę celu kcal."))
+                    if (d.pendingTarget != null) {
+                        profileRepo.state.first { it !is ProfileState.Loading }
+                        calories.applyPreparedOverride(change.newOffsetKcal, d.pendingTarget)
+                    }
                     calories.refresh()
+                    stored = writeDecision(stored, i, d.copy(status = DecisionStatus.ACCEPTED,
+                        pendingTarget = null, note = "Potwierdzono zapisaną korektę celu kcal."))
                 } catch (e: Exception) {
                     BioLog.e("Nie udało się potwierdzić zapisanej korekty", e)
                 }
@@ -272,21 +277,24 @@ class CheckInService(
             check(isKcalChangeAllowedForCheckIn(today, stored.dayKey)) {
                 "Cel kcal zmieniano niedawno (maks. raz na 7 dni) — spróbuj później."
             }
+            val plan = if (current == target) null else calories.prepareOverride(target, setOf(today, stored.dayKey))
             writeDecision(stored, index, receipt.copy(
-                status = DecisionStatus.PENDING, previousOffset = current, decidedOnDayKey = today
+                status = DecisionStatus.PENDING, previousOffset = current, decidedOnDayKey = today,
+                pendingTarget = plan
             ))
         } else stored
         val pending = prepared.decisions[index]
         check(kcalOverride() == current) { "Ustawienie celu zmieniło się w trakcie korekty." }
-        val decision = if (kcalOverride() != target) {
+        if (current != target) {
             withContext(Dispatchers.IO) { setKcalOverride(target) }
             check(kcalOverride() == target) { "Nie udało się potwierdzić wartości celu." }
-            calories.applyOverrideRefresh(setOf(today, stored.dayKey))
-        } else calories.refresh()
+        }
+        pending.pendingTarget?.let { calories.applyPreparedOverride(target, it) }
+        val decision = calories.refresh()
         val kcal = profileOrNull()?.let { DailyTargets.forToday(it, decision, 0, target).kcal }
         val note = "Naddatek/deficyt ustawiony na ${String.format("%+d", target)} kcal względem TDEE." +
             (kcal?.let { " Cel dnia bez kroków to ok. $it kcal." } ?: "")
-        writeDecision(prepared, index, pending.copy(status = DecisionStatus.ACCEPTED, note = note))
+        writeDecision(prepared, index, pending.copy(status = DecisionStatus.ACCEPTED, note = note, pendingTarget = null))
         return note
     }
 
