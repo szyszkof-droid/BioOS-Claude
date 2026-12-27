@@ -107,7 +107,9 @@ class LogEditService(private val dishes: DishStore, private val dishService: Dis
         if (refs != null) {
             // składniki (zmiana gramatury, ponowny wybór produktu, dodanie nowego składnika — 2e3) tylko we wpisach z dzisiaj (decyzja 113)
             if (refs.size > com.bioos.domain.nutrition.LogAdd.MAX_INGREDIENTS) return LogEditResult.Rejected("Wpis może mieć najwyżej ${com.bioos.domain.nutrition.LogAdd.MAX_INGREDIENTS} składników.")
-            val (built, err) = build(log, refs)
+            // Without a reviewed preview the legacy API preserves the original
+            // whole-dish description. The diary still projects its current weight.
+            val (built, err) = build(log, refs, refreshWhole = expectedPreview != null)
             if (built == null) return LogEditResult.Rejected(err ?: "Nie udało się przeliczyć wpisu.")
             updated = built
         }
