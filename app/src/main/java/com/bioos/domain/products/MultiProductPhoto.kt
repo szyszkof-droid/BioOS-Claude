@@ -52,7 +52,9 @@ data class MultiPhotoDraftItem(
     val selectedProduct: ProductData? = null,
     val candidates: List<ProductData> = emptyList(),
     val note: String? = null,
-    val included: Boolean = true
+    val included: Boolean = true,
+    // Snapshot while the candidate picker is open. It is never a selected product.
+    internal val previousQuantity: Pair<ProductData, String>? = null
 ) {
     /**
      * Dla produktu liczonego w porcjach ([ProductData.portionBased], D2 / decyzje 46 i 51):
@@ -103,17 +105,23 @@ data class MultiPhotoDraftItem(
         }
     }
 
+    internal fun rememberQuantity(): Pair<ProductData, String>? =
+        selectedProduct?.let { it to gramsText } ?: previousQuantity
+
     internal fun quantityFor(next: ProductData?): String {
-        if (next == null || next.portionBased != (selectedProduct?.portionBased ?: false)) return ""
-        if (next.portionBased && (selectedProduct == null || selectedProduct.id != next.id || selectedProduct.portionLabel != next.portionLabel ||
-                selectedProduct.pieceWeightG != next.pieceWeightG)) return ""
-        return gramsText
+        if (next == null) return ""
+        val (previous, amount) = rememberQuantity() ?: return if (next.portionBased) "" else gramsText
+        if (previous.id == 0L || previous.id != next.id || previous.portionBased != next.portionBased ||
+            previous.portionLabel != next.portionLabel || previous.pieceWeightG != next.pieceWeightG ||
+            previous.densityGPerMl != next.densityGPerMl) return ""
+        return amount
     }
 
     fun editPhrase(text: String): MultiPhotoDraftItem {
         if (editedPhrase.trim() == text.trim()) return copy(editedPhrase = text)
         return copy(editedPhrase = text, status = MultiPhotoMatchStatus.UNKNOWN, selectedProduct = null,
-            candidates = emptyList(), gramsText = if (selectedProduct?.portionBased == true) "" else gramsText,
+            candidates = emptyList(), previousQuantity = if (text.isBlank()) null else rememberQuantity(),
+            gramsText = if (text.isBlank() || selectedProduct != null || previousQuantity != null) "" else gramsText,
             note = "Nazwa zmieniona. Dopasuj produkt ponownie.")
     }
 

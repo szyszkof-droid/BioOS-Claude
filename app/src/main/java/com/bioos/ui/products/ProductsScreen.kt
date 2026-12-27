@@ -265,6 +265,8 @@ fun ProductsScreen(
 
     logTarget?.let { p ->
         var count by remember(p.id) { mutableStateOf("1") }
+        var submitted by remember(p) { mutableStateOf(false) }
+        val missingWeight = p.pieceWeightG == null || p.pieceWeightG <= 0.0
         var meal by remember(p.id) { mutableStateOf(com.bioos.domain.dishes.MealType.SNACK) }
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { logTarget = null },
@@ -272,6 +274,10 @@ fun ProductsScreen(
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("${p.displayName}: 1 porcja = ${p.portionLabel ?: "porcja"}", style = MaterialTheme.typography.bodyMedium)
+                    if (missingWeight) Text(
+                        "Brak masy porcji. Podaj liczbę porcji albo uzupełnij wagę w karcie produktu, aby użyć gramów.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary
+                    )
                     OutlinedTextField(count, { count = it }, label = { Text("Liczba porcji") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         com.bioos.domain.dishes.MealType.entries.forEach { m -> androidx.compose.material3.FilterChip(selected = meal == m, onClick = { meal = m }, label = { Text(m.label) }) }
@@ -280,11 +286,13 @@ fun ProductsScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
+                    if (submitted) return@TextButton
                     val n = count.trim().replace(',', '.').toDoubleOrNull()
                     val ds = dishService
                     if (n == null || ds == null) { vm.showMessage("Podaj liczbę porcji (np. 1)."); return@TextButton }
+                    submitted = true
                     scope.launch {
-                        vm.showMessage(when (val r = ds.logProductPortions(p.id, n, meal)) {
+                        vm.showMessage(when (val r = ds.logProductPortions(p.id, n, meal, expected = p)) {
                             is com.bioos.data.dishes.LogMealResult.Logged -> "Dodano do dziennika: ${r.entry.description} (${r.entry.kcal} kcal)."
                             is com.bioos.data.dishes.LogMealResult.Rejected -> r.message
                         })

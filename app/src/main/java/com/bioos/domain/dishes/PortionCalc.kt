@@ -1,7 +1,6 @@
 package com.bioos.domain.dishes
 
 import com.bioos.domain.nutrition.EstimateSource
-import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -52,7 +51,6 @@ sealed class PortionResult {
 
 /** „Zjadłem 150 g dania” i „zjadłem 2 z 4 porcji” — proporcjonalnie do zapisanych sum. */
 object PortionCalc {
-    private val PL = Locale.forLanguageTag("pl-PL")
 
     /** Zamiana wyniku silnika na postać zapisywaną (zaokrąglone sumy; źródło = baza produktów). */
     fun storedFrom(c: DishCalculation.Ok, name: String): StoredDish {
@@ -109,5 +107,5 @@ object PortionCalc {
         extra = d.extra.mapValues { it.value * r }, missing = d.missing, ai = d.ai
     )
 
-    private fun fmt(v: Double): String = if (v == Math.floor(v)) v.toLong().toString() else String.format(PL, "%.1f", v)
+    private fun fmt(v: Double): String = v.toBigDecimal().stripTrailingZeros().toPlainString().replace('.', ',')
 }

@@ -924,6 +924,10 @@ fun ScanResultCard(
                 )
                 BioChip("+", { portionsText = ScannerDiary.stepPortions(portionsText, up = true) }, tone = BioTone.NEUTRAL, modifier = Modifier.testTag("scan_portions_plus"))
             }
+            if (!ScannerDiary.canSwitchToGrams(p)) {
+                Text("Brak masy porcji. Wpisz liczbę porcji albo uzupełnij wagę porcji na karcie produktu.",
+                    fontSize = 12.sp, color = BioTokens.Warn, modifier = Modifier.testTag("scan_missing_weight"))
+            }
             if (ScannerDiary.canSwitchToGrams(p)) BioChipRow(Modifier.padding(top = 4.dp)) { BioChip("Podaj w gramach", { portionMode = false }, tone = BioTone.NEUTRAL, modifier = Modifier.testTag("scan_to_grams")) }
         } else {
             OutlinedTextField(

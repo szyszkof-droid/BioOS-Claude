@@ -54,7 +54,7 @@ class MultiProductPhotoService(
         val clean = newPhrase.trim()
         if (clean.isEmpty()) {
             return item.copy(
-                editedPhrase = "",
+                editedPhrase = "", previousQuantity = null,
                 gramsText = "",
                 status = MultiPhotoMatchStatus.UNKNOWN,
                 selectedProduct = null,
@@ -73,7 +73,10 @@ class MultiProductPhotoService(
             resolution = res.resolution,
             extraNote = res.droppedBrandNote
         )
-        return updated.copy(gramsText = item.quantityFor(updated.selectedProduct))
+        return updated.copy(
+            gramsText = item.quantityFor(updated.selectedProduct),
+            previousQuantity = if (updated.selectedProduct == null) item.rememberQuantity() else null
+        )
     }
 
     private suspend fun validated(candidate: ProductData): ProductData? {
@@ -83,7 +86,7 @@ class MultiProductPhotoService(
 
     private fun MultiPhotoDraftItem.conflict() = copy(
         status = MultiPhotoMatchStatus.AMBIGUOUS,
-        gramsText = "",
+        gramsText = "", previousQuantity = null,
         selectedProduct = null,
         note = "Nie można potwierdzić wariantu lub wartości produktu. Sprawdź kod i wybierz produkt ponownie."
     )
@@ -92,7 +95,7 @@ class MultiProductPhotoService(
     suspend fun selectCandidate(item: MultiPhotoDraftItem, candidate: ProductData): MultiPhotoDraftItem {
         val resolved = validated(candidate) ?: return item.conflict()
         return item.copy(
-            gramsText = item.quantityFor(resolved),
+            gramsText = item.quantityFor(resolved), previousQuantity = null,
             status = MultiPhotoMatchStatus.MATCHED,
             selectedProduct = resolved,
             note = "Wybrano: ${resolved.displayName}",

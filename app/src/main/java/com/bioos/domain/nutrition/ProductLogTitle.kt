@@ -7,7 +7,7 @@ import com.bioos.domain.format.PolishNumbers
 
 object ProductLogTitle {
     private val amountSuffix = Regex(""": \d+(?:[.,]\d+)? g$""")
-    private val dishGramsSuffix = Regex("""\s*\((\d+(?:[.,]\d+)?)\s*g\s+z\s+(\d+(?:[.,]\d+)?)\s*g([^)]*)\)$""")
+    private val dishGramsSuffix = Regex("""\s*\((\d+(?:[.,]\d+)?)\s*g(?:\s+z\s+\d+(?:[.,]\d+)?\s*g)?( ~)?\)$""")
     private val dishPortionsSuffix = Regex("""\s*\(\d+(?:[.,]\d+)?\s+z\s+\d+\s+porcji([^)]*)\)$""")
 
     internal fun ingredientSummary(refs: List<IngredientRef>): String =
@@ -32,22 +32,18 @@ object ProductLogTitle {
             }
             val oldSum = origList?.sumOf { it.grams }
             val newSum = edited.sumOf { it.grams }
-            if (oldSum != null && kotlin.math.abs(newSum - oldSum) >= 0.5) {
+            if (oldSum != null && kotlin.math.abs(newSum - oldSum) > 1e-6) {
                 val dm = dishGramsSuffix.find(title)
                 if (dm != null) {
-                    val a = dm.groupValues[1].replace(',', '.').toDoubleOrNull()
-                    val b = dm.groupValues[2].replace(',', '.').toDoubleOrNull()
-                    if (a != null && b != null && kotlin.math.abs(a - b) >= 0.5) {
-                        val base = title.substring(0, dm.range.first)
-                        val extra = dm.groupValues[3]
-                        return "$base (${PolishNumbers.trimmed(Math.round(newSum * 10.0) / 10.0)} g$extra)"
-                    }
+                    val base = title.substring(0, dm.range.first)
+                    val extra = dm.groupValues[2]
+                    return "$base (${AiMenuIngredients.formatGrams(newSum)} g$extra)"
                 }
                 val pm = dishPortionsSuffix.find(title)
                 if (pm != null) {
                     val base = title.substring(0, pm.range.first)
                     val extra = pm.groupValues[1]
-                    return "$base (${PolishNumbers.trimmed(Math.round(newSum * 10.0) / 10.0)} g$extra)"
+                    return "$base (${AiMenuIngredients.formatGrams(newSum)} g$extra)"
                 }
             }
         }

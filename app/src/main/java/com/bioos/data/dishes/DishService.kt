@@ -119,10 +119,14 @@ class DishService(
      * „Zjadłem …” → SZKIC w Kuchni: składniki dania w proporcji do zjedzonej części (gramy względem wagi gotowego dania albo sumy surowych; porcje względem liczby porcji).
      * Szkic nie zmienia dziennika — zapis dopiero po potwierdzeniu w Kuchni.
      */
-    private fun fmt(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else String.format(java.util.Locale.US, "%.1f", v)
+    private fun fmt(v: Double) = v.toBigDecimal().stripTrailingZeros().toPlainString()
 
     suspend fun portionIngredients(dishId: Long, portion: PortionSpec): PortionDraft {
         val e = dishes.getDish(dishId) ?: return PortionDraft.Failed("Nie ma już takiego dania (zostało usunięte).")
+        return portionIngredients(e, portion)
+    }
+
+    private fun portionIngredients(e: SavedDishEntity, portion: PortionSpec): PortionDraft {
         val refs = IngredientsJson.decode(e.ingredientsJson)?.takeIf { it.isNotEmpty() } ?: return PortionDraft.Failed("To danie nie ma składników z bazy produktów — dodaj je do dziennika przyciskiem „Do dziennika”.")
         val whole = (e.cookedWeightGrams?.toDouble() ?: refs.sumOf { it.grams }).takeIf { it > 0.0 } ?: return PortionDraft.Failed("Danie nie ma wagi.")
         val (fraction, label) = when (portion) {
@@ -139,12 +143,13 @@ class DishService(
     }
 
     /** „Zjadłem 150 g dania X” albo „2 z 4 porcji” — proporcjonalnie do zapisanych sum, do dziennika z typem posiłku. */
-    suspend fun logPortion(dishId: Long, portion: PortionSpec, mealType: MealType?): LogMealResult {
-        val entity = dishes.getDish(dishId) ?: return LogMealResult.Rejected("Nie ma już takiego dania (zostało usunięte).")
-        // składniki zjedzonej porcji zapisujemy przy wpisie (v35): edycja gramatury i ponowny wybór produktu bez wpisywania liczb
-        val refsJson = (portionIngredients(dishId, portion) as? PortionDraft.Ok)?.ingredients?.let { IngredientsJson.encode(it) }
-        return dishes.logTransaction { log(DishMapper.toStored(entity), portion, mealType, dishId, refsJson) }.also(::rememberWrite)
-    }
+    suspend fun logPortion(dishId: Long, portion: PortionSpec, mealType: MealType?): LogMealResult =
+        dishes.logTransaction {
+            val entity = dishes.getDish(dishId)
+                ?: return@logTransaction LogMealResult.Rejected("Nie ma już takiego dania (zostało usunięte).")
+            val refs = (portionIngredients(entity, portion) as? PortionDraft.Ok)?.ingredients
+            log(DishMapper.toStored(entity), portion, mealType, dishId, refs?.let(IngredientsJson::encode))
+        }.also(::rememberWrite)
 
     /**
      * „Zjadłem 1 saszetkę” — produkt liczony w porcjach (suplement): wpis do dziennika = liczba porcji × wartości na jedną porcję (kcal, makro, mikro, flagi braków jak przy daniach).
