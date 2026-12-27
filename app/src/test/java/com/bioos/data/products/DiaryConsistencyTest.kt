@@ -85,6 +85,8 @@ class DiaryConsistencyTest {
         assertEquals(row, st.getLog(id))
         assertEquals(g, checkNotNull(edit.load(id)).single().ref.grams, 0.0001)
         return row
+    }
+
     private suspend fun checkPortions(n: Double, kcal: Int) {
         val id = (ds.saveDish(spec()) as SaveDishResult.Saved).id
         val result = ds.logPortion(id, PortionSpec.Portions(n), meal) as LogMealResult.Logged
