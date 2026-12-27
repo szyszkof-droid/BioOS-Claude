@@ -476,7 +476,11 @@ class DefaultKitchenToolExecutor(
         val found = LinkedHashMap<String, Pair<String, ProductData>>()          // klucz = nazwa produktu; wartość = (słowo z frazy, produkt)
         for (term in NoisePhrase.candidates(call.product)) {
             val cands = when (val r = catalog.resolveShared(term)) { is SharedResolution.Sure -> listOf(r.product); is SharedResolution.Choose -> r.options.take(2); else -> emptyList() }
-            for (c in cands) if (ExclusionFilter.matchProduct(c, exclusions()) == null) found.putIfAbsent(c.name.lowercase(), term to c)
+            for (c in cands) {
+                if (ExclusionFilter.matchProduct(c, exclusions()) != null) continue
+                if (Qualifiers.exclusionEvidence(call.product, c) == Qualifiers.Evidence.CONTRADICTED) continue
+                found.putIfAbsent(c.name.lowercase(), term to c)
+            }
         }
         if (found.isEmpty()) return null
         val saved = found.values.mapNotNull { (_, p) -> if (p.id != 0L) p else catalog.adoptForGrams(p) }.take(6)

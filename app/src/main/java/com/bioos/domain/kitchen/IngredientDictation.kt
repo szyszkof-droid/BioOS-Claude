@@ -282,6 +282,35 @@ object IngredientDictation {
         return text.replace(cookingAction, "").trim()
     }
 
+    private val action = Regex("""(?i)(?:$negatedAction)|(?<!\S)(?:dodaj|dorzu[ćc]|wlej)$B""")
+    private val actionJoin = Regex("""(?i)\s+(?:ale|lecz|i|oraz|a)$""")
+
+    // Dictation often omits the comma at an imperative. Only cut out a veto when
+    // the other clause also has a clear boundary. Keep a trailing veto unresolved.
+    private fun separateVetoes(text: String): String {
+        if (!negatedAction.containsMatchIn(text)) return text
+        val verbs = action.findAll(text).toList()
+        var start = 0
+        var negative = false
+        return buildString {
+            for ((i, verb) in verbs.withIndex()) {
+                val veto = negatedAction.matches(verb.value)
+                val left = text.substring(start, verb.range.first).trim()
+                val subject = left.replace(actionJoin, "")
+                val end = verbs.getOrNull(i + 1)?.range?.first ?: text.length
+                val objectText = text.substring(verb.range.last + 1, end).trim()
+                if (left.isNotEmpty() && !left.endsWith(',') && !left.endsWith(';') &&
+                    objectText.any(Char::isLetter) && !objectText.startsWith(',') &&
+                    ((!veto && negative) || (veto && !negative && prefix.matches(subject.replaceFirst(intro, ""))))) {
+                    append(subject).append("; ")
+                    start = verb.range.first
+                }
+                negative = veto
+            }
+            append(text.substring(start))
+        }
+    }
+
     private fun protectExclusions(text: String): String {
         if (',' !in text) return text
         var start = 0
@@ -317,7 +346,7 @@ object IngredientDictation {
                 "$correctionWord $number; pół"
             } else "$correctionWord " + PolishNumberWords.normalize(PolishText.fold("$number i pół"))
         }
-        return protectExclusions(clarified.replace(spokenCorrection, ", a nie jednak "))
+        return protectExclusions(separateVetoes(clarified.replace(spokenCorrection, ", a nie jednak ")))
     }
 
     fun isAmountCorrection(text: String) = correction.matches(text.trim())
