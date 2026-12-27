@@ -426,7 +426,7 @@ object WeeklyCorrection {
         }
         val wrongDirection = (wantedDelta < 0 && delta >= 0) || (wantedDelta > 0 && delta <= 0)
         if (wrongDirection || delta == 0) {
-            if (!quiet) acc.deferred += Deferred("Zmiana naddatku/deficytu o ${s0(wantedDelta)} kcal", "granica korekty lub cel poza zakresem ${c.kcalFloor}–${DailyTargets.CEILING_KCAL} kcal")
+            if (!quiet) acc.deferred += Deferred("Zmiana naddatku/deficytu o ${s0(wantedDelta)} kcal", "granica bezpieczeństwa dla korekty lub cel poza zakresem ${c.kcalFloor}–${DailyTargets.CEILING_KCAL} kcal")
             return null
         }
         return Change.KcalOffset(rule, newOffset, delta, text(cur, newOffset, delta))
