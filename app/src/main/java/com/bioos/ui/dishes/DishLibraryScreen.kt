@@ -80,6 +80,25 @@ class DishUiDeps(
 /** Jedna lista „Moje dania” (danie z krokami = przepis; filtr „z krokami”). Import z tekstu i z linku zapisuje się jako danie z krokami. */
 enum class LibraryMode(val title: String) { DISHES("Moje dania") }
 
+// Jedno danie może być otwierane wielokrotnie, także bez ponownego odczytu z bazy.
+internal class PortionDialogState {
+    class Request(val card: DishCard)
+
+    var current by mutableStateOf<Request?>(null)
+        private set
+
+    fun open(card: DishCard) {
+        current = Request(card)
+    }
+
+    /** Zamknij tylko to otwarcie, które wywołało akcję, przed rozpoczęciem zapisu. */
+    fun finish(request: Request): Boolean {
+        if (current !== request) return false
+        current = null
+        return true
+    }
+}
+
 private sealed class Nav {
     object List : Nav()
     data class Form(val state: RecipeFormState) : Nav()
@@ -101,7 +120,7 @@ fun DishLibraryScreen(mode: LibraryMode, deps: DishUiDeps, newUi: Boolean = com.
     var minProtein by remember { mutableStateOf<Int?>(null) }
     var sort by remember { mutableStateOf(DishSort.RECENT) }
     var toDelete by remember { mutableStateOf<DishCard?>(null) }
-    var toLog by remember { mutableStateOf<DishCard?>(null) }
+    val portions = remember { PortionDialogState() }
     BackHandler(enabled = nav !is Nav.List) { nav = Nav.List }
 
     when (val n = nav) {
@@ -117,16 +136,17 @@ fun DishLibraryScreen(mode: LibraryMode, deps: DishUiDeps, newUi: Boolean = com.
             dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Anuluj") } }
         )
     }
-    toLog?.let { c ->
-        AddPortionDialog(c, onDismiss = { toLog = null }) { spec, meal, toDraft ->
-            // Consume this dialog on the UI thread, before an asynchronous write starts.
-            if (toLog !== c) return@AddPortionDialog
-            toLog = null
-            scope.launch {
-                message = if (!toDraft) describe(deps.dishService.logPortion(c.id, spec, meal))
-                else when (val r = deps.dishService.portionIngredients(c.id, spec)) {
-                    is com.bioos.data.dishes.PortionDraft.Ok -> deps.recipeKitchen.openPortionDraft("Zjedzone: ${c.name}", r.ingredients).also { deps.openKitchen(it) }.let { "Otwarto szkic w Kuchni: ${r.description}." }
-                    is com.bioos.data.dishes.PortionDraft.Failed -> r.message
+    portions.current?.let { request ->
+        androidx.compose.runtime.key(request) {
+            val c = request.card
+            AddPortionDialog(c, onDismiss = { portions.finish(request) }) { spec, meal, toDraft ->
+                if (!portions.finish(request)) return@AddPortionDialog
+                scope.launch {
+                    message = if (!toDraft) describe(deps.dishService.logPortion(c.id, spec, meal))
+                    else when (val r = deps.dishService.portionIngredients(c.id, spec)) {
+                        is com.bioos.data.dishes.PortionDraft.Ok -> deps.recipeKitchen.openPortionDraft("Zjedzone: ${c.name}", r.ingredients).also { deps.openKitchen(it) }.let { "Otwarto szkic w Kuchni: ${r.description}." }
+                        is com.bioos.data.dishes.PortionDraft.Failed -> r.message
+                    }
                 }
             }
         }
@@ -147,7 +167,7 @@ fun DishLibraryScreen(mode: LibraryMode, deps: DishUiDeps, newUi: Boolean = com.
             sections = sec, shownCount = shown.size, onNew = { nav = Nav.Form(RecipeFormState.empty(false)) },
             card = { c ->
                 com.bioos.ui.newui.NewDishCardView(
-                    c, onFavorite = { scope.launch { deps.library.toggleFavorite(c.id) } }, onLog = { toLog = c }, onEdit = { nav = Nav.Form(RecipeFormState.from(c)) },
+                    c, onFavorite = { scope.launch { deps.library.toggleFavorite(c.id) } }, onLog = { portions.open(c) }, onEdit = { nav = Nav.Form(RecipeFormState.from(c)) },
                     onDuplicate = { scope.launch { message = (deps.library.duplicate(c.id, cards.map { it.name }) as? LibraryResult.Ok)?.message ?: "Nie udało się zduplikować." } },
                     onDelete = { toDelete = c }
                 )
@@ -189,11 +209,11 @@ fun DishLibraryScreen(mode: LibraryMode, deps: DishUiDeps, newUi: Boolean = com.
         }
         if (sec.opened.isNotEmpty()) {
             item { Text("Ostatnio otwierane", style = MaterialTheme.typography.titleSmall) }
-            items(sec.opened, key = { "o-${it.id}" }) { c -> DishCardView(c, deps, onLog = { toLog = c }, onEdit = { nav = Nav.Form(RecipeFormState.from(c)) }, onDelete = { toDelete = c }, onMessage = { message = it }, names = cards.map { it.name }) }
+            items(sec.opened, key = { "o-${it.id}" }) { c -> DishCardView(c, deps, onLog = { portions.open(c) }, onEdit = { nav = Nav.Form(RecipeFormState.from(c)) }, onDelete = { toDelete = c }, onMessage = { message = it }, names = cards.map { it.name }) }
         }
         if (sec.recent.isNotEmpty()) {
             item { Text("Ostatnio użyte", style = MaterialTheme.typography.titleSmall) }
-            items(sec.recent, key = { "r-${it.id}" }) { c -> DishCardView(c, deps, onLog = { toLog = c }, onEdit = { nav = Nav.Form(RecipeFormState.from(c)) }, onDelete = { toDelete = c }, onMessage = { message = it }, names = cards.map { it.name }) }
+            items(sec.recent, key = { "r-${it.id}" }) { c -> DishCardView(c, deps, onLog = { portions.open(c) }, onEdit = { nav = Nav.Form(RecipeFormState.from(c)) }, onDelete = { toDelete = c }, onMessage = { message = it }, names = cards.map { it.name }) }
         }
         if (sec.hasPreview && sec.rest.isNotEmpty()) item { Text("Pozostałe (${sec.rest.size})", style = MaterialTheme.typography.titleSmall) }
         if (shown.isEmpty()) {
@@ -205,7 +225,7 @@ fun DishLibraryScreen(mode: LibraryMode, deps: DishUiDeps, newUi: Boolean = com.
                 )
             }
         }
-        items(sec.rest, key = { it.id }) { c -> DishCardView(c, deps, onLog = { toLog = c }, onEdit = { nav = Nav.Form(RecipeFormState.from(c)) }, onDelete = { toDelete = c }, onMessage = { message = it }, names = cards.map { it.name }) }
+        items(sec.rest, key = { it.id }) { c -> DishCardView(c, deps, onLog = { portions.open(c) }, onEdit = { nav = Nav.Form(RecipeFormState.from(c)) }, onDelete = { toDelete = c }, onMessage = { message = it }, names = cards.map { it.name }) }
         item { Spacer8() }
     }
 }
