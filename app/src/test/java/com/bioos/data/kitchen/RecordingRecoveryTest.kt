@@ -1,0 +1,220 @@
+package com.bioos.data.kitchen
+
+import com.bioos.data.products.LookupResult
+import com.bioos.domain.kitchen.DefaultKitchenToolExecutor
+import com.bioos.domain.kitchen.KitchenDraft
+import com.bioos.domain.kitchen.Kit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
+import com.bioos.data.voice.ClipQueueFiles
+import com.bioos.domain.kitchen.ChatRole
+import java.io.IOException
+
+import com.bioos.domain.voice.*
+import com.bioos.domain.voice.KitchenSession as ListeningSession
+import kotlinx.coroutines.flow.first
+class RecordingRecoveryTest {
+    @get:Rule val folder = TemporaryFolder()
+
+    private class Chat(
+        val catalog: Kit.FakeCatalog = Kit.FakeCatalog(),
+        val words: VoiceTerms = VoiceTerms(names = catalog.products.map { it.name }, myWords = listOf("pitaję")),
+        var clipStore: ClipQueueStore
+    ) {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val llm = FakeLlm()
+        val writer = Kit.FakeWriter()
+        val repo = KitchenRepository(FakeKitchenStore())
+        var id = 0L
+        lateinit var ui: KitchenChatController
+        lateinit var brain: KitchenBrain
+        var now = 0L
+        var spokenAt = System.currentTimeMillis() + 5000
+        var response: SttResult = SttResult.Empty
+        var sttCalls = 0
+        val cap = Capture()
+        lateinit var listener: ListeningSession
+
+        suspend fun start() {
+            if (id == 0L) {
+                id = repo.newConversation()
+                repo.saveDraft(id, KitchenDraft(portions = 2))
+            }
+            brain = KitchenBrain(llm, repo, { n ->
+                val drafts = RepoDraftStore(repo, n)
+                val tools = DefaultKitchenToolExecutor(catalog, drafts, writer, Kit.FakeDiary()) { emptyList() }
+                KitchenSession(n, tools, drafts, catalog)
+            }, { emptyList() }, bgScope = scope)
+            ui = KitchenChatController(id, brain, repo, { emptyList() }, { LookupResult.Failed("test") }, scope,
+                voiceTerms = { words })
+            ui.join()
+            newListener()
+        }
+
+        // Host po Stop tworzy nowy obiekt, może przy tym zachować kontroler rozmowy.
+        fun newListener() {
+            listener = ListeningSession(scope, cap, { sttCalls++; response },
+                ui.voicePort(),
+                object : Haptics { override fun tick() = Unit }, { VadParams() to CaptureSource.MIC },
+                { SessionConfig() }, { now }, knownProduct = { ui.knownWordPredicate() }, wallMs = { spokenAt },
+                store = clipStore, isDictation = { com.bioos.BuildConfig.BUILD_TYPE == "gpt" && brain.isDictation(it) })
+            listener.start()
+        }
+
+        suspend fun listen(result: SttResult): KitchenDraft {
+            val before = sttCalls
+            response = result
+            cap.segment()
+            withTimeout(5000) { listener.state.first { !it.busy } }
+            assertTrue(sttCalls > before)
+            return repo.draft(id)
+        }
+
+
+    }
+
+    private fun chat(block: suspend Chat.() -> Unit) {
+        runBlocking {
+            val chat = Chat(clipStore = ClipQueueFiles(folder.newFolder()))
+            try {
+                chat.start()
+                chat.block()
+                assertTrue(chat.writer.meals.isEmpty() && chat.writer.dishes.isEmpty())
+            } finally {
+                chat.scope.cancel()
+            }
+        }
+    }
+
+    private class Capture : MicCapture {
+        lateinit var emit: (CaptureEvent) -> Unit
+        override fun start(vad: VadParams, source: CaptureSource, continuous: Boolean, onEvent: (CaptureEvent) -> Unit) =
+            startSegments(vad, source, onEvent)
+        override fun startSegments(vad: VadParams, source: CaptureSource, onEvent: (CaptureEvent) -> Unit): AudioLossReason? {
+            emit = onEvent
+            return null
+        }
+        override fun stop() = Unit
+        override fun takeClip(): AudioClip? = null
+        override fun stopAndTake(): AudioClip? = null
+        fun segment() {
+            emit(CaptureEvent.SpeechStarted)
+            emit(CaptureEvent.Segment(VoiceEngineTest.loud(1200)))
+            emit(CaptureEvent.SpeechEnded(EndReason.SILENCE))
+        }
+    }
+
+    private suspend fun Chat.settle() {
+        withTimeout(5000) { listener.state.first { !it.busy } }
+        ui.join()
+    }
+
+    private fun FakeLlm.ok() = reply("""{"reply":"Która odmiana?","actions":[],"ignored":[]}""")
+
+    private fun Chat.ptt(store: ClipQueueStore) = RecordingQueue(
+        scope, store, QueueParams(), { now },
+        { sttCalls++; SttResult.Ok("87 g ryżu") }, {}, {}, { _, _ -> }, id
+    )
+
+    private fun legacy(origin: String?) = chat {
+        repo.append(id, ChatRole.USER, "Skąd pochodzi to danie?", origin)
+        llm.ok()
+        brain.retryLast(id)
+        assertTrue(llm.calls.isEmpty())
+        assertEquals(ChatRole.USER, repo.messages(id).last().role)
+    }
+    @Test fun noSource() = legacy(null)
+    @Test fun unsupportedSource() = legacy("""{"input":"older"}""")
+    @Test fun explicitRequest() = chat {
+        llm.fail()
+        ui.send("Jak użyć pietruszki?", askAi = true)
+        ui.join()
+        llm.ok()
+        ui.retry()
+        ui.join()
+        assertEquals(2, llm.chatCalls.size)
+    }
+
+    private fun retryVoice(request: String) = chat {
+        listener.setChatEnabled(true)
+        llm.fail()
+        listen(SttResult.Ok(request))
+        assertEquals(1, llm.chatCalls.size)
+        llm.ok()
+        ui.retry()
+        settle()
+        assertEquals(2, llm.chatCalls.size)
+        listener.stop()
+        assertTrue(clipStore.loadAll().isEmpty())
+    }
+    @Test fun retrySpokenRequest() = retryVoice("dodaj pietruszkę")
+    @Test fun retrySpokenIngredient() = retryVoice("dodaj kalarepę")
+
+    private fun brokenFs(text: String) = chat {
+        listener.stop()
+        val backing = clipStore
+        clipStore = object : ClipQueueStore by backing {
+            override fun markConsumed(id: Long, conversationId: Long?) { throw IOException() }
+            override fun delete(id: Long, conversationId: Long?) { throw IOException() }
+        }
+        newListener()
+        val expected = listen(SttResult.Ok(text))
+        assertEquals(1, expected.ingredients.size)
+        listener.stop()
+        clipStore = backing
+        start()
+        settle()
+        assertEquals(expected.ingredients, repo.draft(id).ingredients)
+        assertEquals(1, sttCalls)
+    }
+    @Test fun cleanupFaultSmall() = brokenFs("57 g ryżu")
+    @Test fun cleanupFaultLarge() = brokenFs("153 g ryżu")
+
+    private fun saveFails(cause: SttFailure) = chat {
+        listener.stop()
+        clipStore = object : ClipQueueStore by clipStore {
+            override fun save(id: Long, clip: AudioClip, conversationId: Long?) { throw IOException() }
+        }
+        newListener()
+        listen(SttResult.Failed(cause, "test"))
+        assertTrue(listener.state.value.noticeIsError)
+        assertFalse(listener.state.value.notice.orEmpty().contains("zostaje w pamięci"))
+        assertTrue(clipStore.loadAll().isEmpty())
+    }
+    @Test fun saveAndConnectionFault() = saveFails(SttFailure.NETWORK)
+    @Test fun saveAndConfigurationFault() = saveFails(SttFailure.CONFIG)
+
+    private fun pending(discard: Boolean, duration: Int) = chat {
+        val real = clipStore
+        val queue = ptt(object : ClipQueueStore by real {
+            override fun delete(id: Long, conversationId: Long?) { throw IOException() }
+        })
+        val key = queue.addLive(VoiceEngineTest.loud(duration))
+        if (discard) queue.liveDiscarded(key) else queue.liveSucceeded(key)
+        queue.close()
+        val restored = ptt(real)
+        assertEquals(0, restored.restore())
+        assertEquals(0, sttCalls)
+        restored.close()
+    }
+    @Test fun discardedShort() = pending(true, 980)
+    @Test fun discardedLong() = pending(true, 2100)
+    @Test fun recognizedShort() = pending(false, 940)
+    @Test fun recognizedLong() = pending(false, 2200)
+    @Test fun trulyPending() = chat {
+        val queue = ptt(clipStore)
+        queue.persistOnly(VoiceEngineTest.loud(1500))
+        queue.close()
+        val next = ptt(clipStore)
+        assertEquals(1, next.restore())
+        assertEquals(0, sttCalls)
+        next.close()
+    }
+}
