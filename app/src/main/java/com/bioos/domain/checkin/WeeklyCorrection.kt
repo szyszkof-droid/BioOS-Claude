@@ -1,6 +1,7 @@
 package com.bioos.domain.checkin
 
 import com.bioos.domain.checkin.Thresholds as T
+import com.bioos.domain.nutrition.DailyTargets
 import com.bioos.domain.profile.Goal
 import com.bioos.domain.strength.MuscleGroup
 import java.util.Locale
@@ -63,7 +64,8 @@ object WeeklyCorrection {
         // ---- 1) bezpieczeństwo: deload z HRV + sen ----
         val hrv = c.hrvWeekly
         val hrvFalling = hrv.size >= 3 && hrv[0] != null && hrv[1] != null && hrv[2] != null &&
-            hrv[0]!! < hrv[1]!! * (1 - T.HRV_DROP) && hrv[1]!! < hrv[2]!! * (1 - T.HRV_DROP)
+            hrv.take(3).all { it != null && it.isFinite() && it > 0.0 } &&
+            hrv[0]!! <= hrv[1]!! * (1 - T.HRV_DROP) && hrv[1]!! <= hrv[2]!! * (1 - T.HRV_DROP)
         val sleep = c.sleepHours
         if (hrvFalling && sleep != null && sleep < T.SLEEP_MIN_HOURS) {
             val text = "HRV spada od 2 tygodni (${n1(hrv[2]!!)} → ${n1(hrv[1]!!)} → ${n1(hrv[0]!!)} ms), a średni sen to ${n1(sleep)} h (< ${n1(T.SLEEP_MIN_HOURS)} h). " +
@@ -413,6 +415,10 @@ object WeeklyCorrection {
         minOffset?.let { newOffset = max(newOffset, it) }
         maxOffset?.let { newOffset = min(newOffset, it) }
         var delta = newOffset - cur
+        if (delta > 0 && c.targetKcal != null) {
+            delta = min(delta, (DailyTargets.CEILING_KCAL - c.targetKcal).coerceAtLeast(0))
+            newOffset = cur + delta
+        }
         if (delta < 0 && c.targetKcal != null) {
             val room = c.targetKcal - c.kcalFloor // ile kcal można jeszcze zabrać do dolnej granicy
             delta = if (room <= 0) 0 else max(delta, -room)
@@ -420,7 +426,7 @@ object WeeklyCorrection {
         }
         val wrongDirection = (wantedDelta < 0 && delta >= 0) || (wantedDelta > 0 && delta <= 0)
         if (wrongDirection || delta == 0) {
-            if (!quiet) acc.deferred += Deferred("Zmiana naddatku/deficytu o ${s0(wantedDelta)} kcal", "granica bezpieczeństwa (naddatek/deficyt albo dolna granica ${c.kcalFloor} kcal)")
+            if (!quiet) acc.deferred += Deferred("Zmiana naddatku/deficytu o ${s0(wantedDelta)} kcal", "granica korekty lub cel poza zakresem ${c.kcalFloor}–${DailyTargets.CEILING_KCAL} kcal")
             return null
         }
         return Change.KcalOffset(rule, newOffset, delta, text(cur, newOffset, delta))

@@ -3,6 +3,8 @@ package com.bioos.domain.checkin
 import com.bioos.domain.body.BodyMeasurement
 import com.bioos.domain.body.MeasurementSeries
 import com.bioos.domain.body.Site
+import com.bioos.domain.nutrition.AdaptiveCalories
+import com.bioos.domain.nutrition.AdaptiveParams
 import com.bioos.domain.nutrition.DayKeys
 import com.bioos.domain.nutrition.WeightEntry
 import kotlin.math.roundToLong
@@ -31,17 +33,26 @@ object SignalsBuilder {
     }
 
     fun build(todayKey: String, weights: List<WeightEntry>, measurements: List<BodyMeasurement>, heightCm: Int? = null): Signals {
-        val m0 = weeklyMean(weights, todayKey, 0)
-        val m1 = weeklyMean(weights, todayKey, 1)
-        val m2 = weeklyMean(weights, todayKey, 2)
+        val recentWeights = weights.filter { DayKeys.daysBetween(it.dayKey, todayKey) in 0..27 }
+            .associateBy { it.dayKey }.values.toList()
+        val clean = AdaptiveCalories.removeWaterSpikes(recentWeights, AdaptiveParams().spikeKg)
+        // Allow a 35-day comparison, but anchor each site's latest reading near this check-in.
+        val past = measurements.filter { DayKeys.daysBetween(it.dayKey, todayKey) in 0..49 }
+        fun fresh(site: Site): List<BodyMeasurement> {
+            val latest = MeasurementSeries.series(site, past).lastOrNull()?.first ?: return emptyList()
+            return if (DayKeys.daysBetween(latest, todayKey) <= 14) past else emptyList()
+        }
+        val m0 = weeklyMean(clean, todayKey, 0)
+        val m1 = weeklyMean(clean, todayKey, 1)
+        val m2 = weeklyMean(clean, todayKey, 2)
         val rate = if (m0 != null && m1 != null) round(m0 - m1, 2) else null
         val prevRate = if (m1 != null && m2 != null) round(m1 - m2, 2) else null
-        val latestWeight = m0?.let { round(it, 2) } ?: weights.maxByOrNull { it.dayKey }?.weightKg?.toDouble()?.let { round(it, 2) }
-        val latestWaist = MeasurementSeries.series(Site.WAIST, measurements).lastOrNull()?.second?.let { round(it, 1) }
+        val latestWeight = m0?.let { round(it, 2) } ?: clean.maxByOrNull { it.dayKey }?.weightKg?.toDouble()?.let { round(it, 2) }
+        val latestWaist = MeasurementSeries.series(Site.WAIST, fresh(Site.WAIST)).lastOrNull()?.second?.let { round(it, 1) }
 
-        fun delta(site: Site, min: Int, max: Int) = MeasurementSeries.delta(site, measurements, min, max)?.let { round(it.change, 1) }
+        fun delta(site: Site, min: Int, max: Int) = MeasurementSeries.delta(site, fresh(site), min, max)?.let { round(it.change, 1) }
         // talia: najpierw okno 12–21 dni; bez pomiaru w tym oknie zapasowo 10–28 dni, a zmiana z okresu dłuższego niż 21 dni jest przeliczana na 14 dni
-        val waist = MeasurementSeries.delta(Site.WAIST, measurements, 12, 21) ?: MeasurementSeries.delta(Site.WAIST, measurements, 10, 28)
+        val waist = MeasurementSeries.delta(Site.WAIST, fresh(Site.WAIST), 12, 21) ?: MeasurementSeries.delta(Site.WAIST, fresh(Site.WAIST), 10, 28)
         val waist2w = waist?.let { d -> if (d.days > 21) round(d.change * 14.0 / d.days, 1) else round(d.change, 1) }
         return Signals(
             weightRate = rate,
