@@ -207,7 +207,7 @@ data class ChatUiState(
     /** Przycisk „Zapisz do dziennika”: szkic kompletny i jeszcze niezapisany; nic nie czeka na potwierdzenie. */
     val canSaveMeal: Boolean get() = !busy && confirm == null && evaluation?.savable == true && saved?.matchesDraft != true
     val canSaveDish: Boolean get() = !busy && confirm == null && evaluation?.savable == true
-    val canUndo: Boolean get() = saved != null && !busy
+    val canUndo: Boolean get() = saved?.info?.logId != null && !busy
 }
 
 /**

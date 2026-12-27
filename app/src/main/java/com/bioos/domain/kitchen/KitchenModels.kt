@@ -41,6 +41,7 @@ data class OptionRef(val id: Long, val label: String)
  */
 object DraftOptionsJson {
     private const val PENDING = "__pending_qty"
+    internal const val RECEIPT = "__meal_receipt"
 
     fun encode(m: Map<String, List<OptionRef>>, pending: Map<String, Quantity> = emptyMap()): String {
         if (m.isEmpty() && pending.isEmpty()) return ""
@@ -60,7 +61,7 @@ object DraftOptionsJson {
         return runCatching {
             val o = org.json.JSONObject(s); val out = LinkedHashMap<String, List<OptionRef>>()
             for (k in o.keys()) {
-                if (k == PENDING) continue
+                if (k == PENDING || k == RECEIPT) continue
                 val a = o.getJSONArray(k)
                 out[k] = (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { OptionRef(it.getLong("id"), it.optString("l")) } }
             }

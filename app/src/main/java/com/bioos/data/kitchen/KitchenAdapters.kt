@@ -203,7 +203,10 @@ class RoomProductCatalog(
 }
 
 /** Zapis do dań i dziennika przez [DishService] (jedyna droga do `nutrition_logs`). */
-class ServiceDishWriter(private val service: DishService) : DishWriter {
+class ServiceDishWriter(
+    private val service: DishService,
+    private val receipts: DraftReceipts? = null
+) : DishWriter {
     companion object {
         /** Jeden tekst po zapisie dania z Kuchni (przycisk „Zapisz jako danie”, zapis szkicu jako przepisu, zapis propozycji AI): wskazuje, gdzie danie leży. */
         fun savedMessage(name: String): String = "Zapisano danie „${name.trim()}” (Produkty → Moje dania)."
@@ -216,10 +219,26 @@ class ServiceDishWriter(private val service: DishService) : DishWriter {
             is SaveDishResult.Rejected -> WriteOutcome(false, r.messages.joinToString(" "))
         }
 
+    override suspend fun savedMeal(draft: KitchenDraft) = receipts?.read(draft)
+
+    override suspend fun logReviewedMeal(
+        draft: KitchenDraft, mealType: MealType, eatenGrams: Double?, expectedProducts: Map<Long, ProductData>
+    ): WriteOutcome = writeMeal(
+        DishSpec(draft.name.ifBlank { "Posiłek" }, draft.ingredients, draft.cookedWeightG, draft.portions),
+        mealType, eatenGrams, expectedProducts, receipts?.confirmation(draft, mealType)
+    )
+
     override suspend fun logMeal(
         name: String, ingredients: List<IngredientRef>, cookedWeightG: Double?, portions: Int?, mealType: MealType, eatenGrams: Double?,
         expectedProducts: Map<Long, ProductData>
-    ): WriteOutcome = when (val r = service.logDraft(DishSpec(name, ingredients, cookedWeightG, portions), mealType, eatenGrams, expectedProducts = expectedProducts)) {
+    ): WriteOutcome = writeMeal(DishSpec(name, ingredients, cookedWeightG, portions), mealType, eatenGrams, expectedProducts, null)
+
+    private suspend fun writeMeal(
+        spec: DishSpec, mealType: MealType, eatenGrams: Double?, products: Map<Long, ProductData>,
+        confirmation: com.bioos.data.dishes.MealConfirmation?
+    ): WriteOutcome = when (val r = service.logDraft(
+        spec, mealType, eatenGrams, expectedProducts = products, confirmation = confirmation
+    )) {
         is LogMealResult.Logged -> WriteOutcome(true, "Zapisano do dziennika (${mealType.label}): ${r.entry.description} — ${r.entry.kcal} kcal.", r.logId)
         is LogMealResult.Rejected -> WriteOutcome(false, r.message)
     }
@@ -329,10 +348,10 @@ object KitchenWiring {
         defaultRef: ((String) -> String?)? = null
     ): KitchenBrain {
         val catalog = RoomProductCatalog(productStore, productRepo, online, community, estimator = llm, microFill = microFill, microScope = microScope, shared = shared, usage = { UsageReader.read(dao) }, defaultRef = defaultRef)
-        val writer = ServiceDishWriter(dishService)
         val diary = DaoDiaryReader(dao)
         return KitchenBrain(llm, repo, { id ->
             val drafts = RepoDraftStore(repo, id)
+            val writer = ServiceDishWriter(dishService, DraftReceipts(dao, id))
             KitchenSession(id, DefaultKitchenToolExecutor(catalog, drafts, writer, diary, exclusions = exclusions), drafts, catalog)
         }, exclusions, proposalTools, askMode)
     }

@@ -1013,7 +1013,7 @@ class DefaultKitchenToolExecutor(
         val draft = drafts.load()
         val ev = evalNow(draft, products())
         savingProblem(ev)?.let { return ToolResult.Rejected(it) }
-        lastCommitted?.let {
+        (lastCommitted ?: writer.savedMeal(draft))?.let {
             // blokada podwójnego zapisu dotyczy TEGO SAMEGO typu posiłku; ten sam szkic jako inny posiłek (np. kolacja po obiedzie) to świadoma, druga pozycja
             if (it.fingerprint == draft.hashCode() && it.mealType == call.mealType) return ToolResult.Rejected("Ten posiłek jest już zapisany jako ${it.mealType.label} ✓ — zmień szkic albo cofnij zapis.")
         }
@@ -1054,7 +1054,7 @@ class DefaultKitchenToolExecutor(
         }
         val outcome = when (current) {
             is PendingAction.SaveDish -> writer.saveDish(current.name, draft.ingredients, draft.cookedWeightG, draft.portions, draft.steps)
-            is PendingAction.SaveMeal -> writer.logMeal(draft.name.ifBlank { "Posiłek" }, draft.ingredients, draft.cookedWeightG, draft.portions, current.mealType, current.eatenGrams, current.expectedProducts)
+            is PendingAction.SaveMeal -> writer.logReviewedMeal(draft, current.mealType, current.eatenGrams, current.expectedProducts)
         }
         if (!outcome.ok) return ToolResult.Rejected(outcome.message) // prośba zostaje — można spróbować jeszcze raz
         this.pending = null
@@ -1064,8 +1064,9 @@ class DefaultKitchenToolExecutor(
     }
 
     override suspend fun savedMealState(): SavedMealState? {
-        val info = lastCommitted ?: return null
-        return SavedMealState(info, info.fingerprint == drafts.load().hashCode())
+        val draft = drafts.load()
+        val info = lastCommitted ?: writer.savedMeal(draft) ?: return null
+        return SavedMealState(info, info.fingerprint == draft.hashCode())
     }
 
     override suspend fun undoLastMeal(): ToolResult {

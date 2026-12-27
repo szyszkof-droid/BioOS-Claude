@@ -104,6 +104,13 @@ data class WriteOutcome(val ok: Boolean, val message: String, val id: Long? = nu
 
 /** Zapis do dań i dziennika — wołany WYŁĄCZNIE z [KitchenToolExecutor.confirm] (potwierdzenie z UI albo, później, głosowe). */
 interface DishWriter {
+    suspend fun savedMeal(draft: KitchenDraft): SavedMealInfo? = null
+
+    suspend fun logReviewedMeal(
+        draft: KitchenDraft, mealType: MealType, eatenGrams: Double?, expectedProducts: Map<Long, ProductData>
+    ): WriteOutcome = logMeal(draft.name.ifBlank { "Posiłek" }, draft.ingredients, draft.cookedWeightG,
+        draft.portions, mealType, eatenGrams, expectedProducts)
+
     /** [steps] = kroki szkicu (np. po „Dodaj do szkicu” z propozycji przepisu); danie z krokami to to samo danie, tylko z przepisem. */
     suspend fun saveDish(name: String, ingredients: List<IngredientRef>, cookedWeightG: Double?, portions: Int?, steps: List<String> = emptyList()): WriteOutcome
     suspend fun logMeal(

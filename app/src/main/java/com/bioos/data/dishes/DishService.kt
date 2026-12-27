@@ -74,6 +74,12 @@ sealed class SaveDishResult {
     data class Rejected(val messages: List<String>) : SaveDishResult()
 }
 
+/** Both operations run inside the same Room transaction as the meal insert. */
+interface MealConfirmation {
+    suspend fun rejection(): String?
+    suspend fun record(row: NutritionLogEntity)
+}
+
 sealed class LogMealResult {
     data class Logged(val logId: Long, val entry: MealEntry, internal val snapshot: NutritionLogEntity) : LogMealResult()
     data class Rejected(val message: String) : LogMealResult()
@@ -194,8 +200,10 @@ class DishService(
     /** Posiłek ze szkicu bez zapisywania dania („dodaj jako moje śniadanie”); [eatenGrams] null = zjedzone całe. */
     suspend fun logDraft(
         spec: DishSpec, mealType: MealType, eatenGrams: Double? = null, description: String? = null,
-        expectedProducts: Map<Long, ProductData>? = null
+        expectedProducts: Map<Long, ProductData>? = null,
+        confirmation: MealConfirmation? = null
     ): LogMealResult = dishes.logTransaction {
+        confirmation?.rejection()?.let { return@logTransaction LogMealResult.Rejected(it) }
         if (expectedProducts != null && spec.ingredients.any { ref ->
                 val id = ref.productId
                 id == null || id !in expectedProducts || products.get(id) != expectedProducts[id]
@@ -210,7 +218,9 @@ class DishService(
                 val eaten = eatenGrams ?: stored.weightG.toDouble()
                 val fraction = if (stored.weightG > 0) (eaten / stored.weightG).coerceIn(0.0, 1.0) else 1.0
                 val refsJson = IngredientsJson.encode(spec.ingredients.map { it.copy(grams = Math.round(it.grams * fraction * 10.0) / 10.0) }.filter { it.grams > 0.0 })
-                log(stored, PortionSpec.Grams(eaten), mealType, null, refsJson, description)
+                log(stored, PortionSpec.Grams(eaten), mealType, null, refsJson, description).also { result ->
+                    if (result is LogMealResult.Logged) confirmation?.record(result.snapshot)
+                }
             }
         }
     }.also(::rememberWrite)
