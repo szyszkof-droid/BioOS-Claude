@@ -24,6 +24,31 @@ class SpokenClausesTest {
         assertTrue(parsed.entries.single().name.startsWith("ryż", ignoreCase = true))
     }
 
+    @Test fun omittedCommaBeforeMeasuredExclusion() = keep("125 g ryżu bez 20 g masła", 125.0)
+    @Test fun spokenParentAndExcludedProduct() = keep("sto gramów ryżu bez 40 gramów kurczaka", 100.0)
+    @Test fun separatedByConjunctionAndExclusion() = keep("dodaj 65 g ryżu ale bez 110 g kurczaka", 65.0)
+    @Test fun amountAtEndBeforeExclusion() = keep("ryż 35 g bez 10 g masła", 35.0)
+    @Test fun measuredExclusionBeforeNewCommand() = keep("bez 10 g masła dodaj 175 g ryżu", 175.0)
+    @Test fun measuredExclusionWithPunctuation() = keep("90 g ryżu, bez 15 g masła", 90.0)
+
+    @Test fun countedItemDoesNotAcquireExcludedButter() = runBlocking {
+        val catalog = Kit.FakeCatalog(mutableListOf(
+            Kit.product(40, "Masło", n = Kit.butter), Kit.product(41, "Banan", n = Kit.rice, piece = 118.0)
+        ))
+        val text = "dwa banany bez 20 g masła"
+        val rows = DietaVoiceMatcher.matchAll(DietaVoiceMatcher.parseSpeechResult(text), catalog)
+        assertEquals(listOf("Banan"), rows.filter { it.isDbMatched }.map { it.product?.name })
+        assertEquals(236.0, rows.single { it.isDbMatched }.gramsText.toDouble(), 0.001)
+        assertEquals(1, IngredientDictation.parse(text, allowBareNames = true).ingredients.size)
+    }
+
+    @Test fun unmeasuredExclusionStaysWithTheFood() {
+        val text = "150 g jogurtu bez cukru i bez laktozy"
+        val row = DietaVoiceMatcher.parseSpeechResult(text).single()
+        assertTrue(row.rawText.endsWith("bez cukru i bez laktozy"))
+        assertTrue(IngredientDictation.parse(text, allowBareNames = true).entries.single().name.endsWith("bez cukru i bez laktozy"))
+    }
+
     @Test fun affirmativeThenVeto() = keep("125 g ryżu nie dodawaj 18 g masła", 125.0)
     @Test fun positiveThenVetoWithConjunction() = keep("dodaj 65 g ryżu ale nie dorzucaj 100 g kurczaka", 65.0)
     @Test fun vetoThenPositive() = keep("nie dorzucaj kurczaka dodaj 75 g ryżu", 75.0)
