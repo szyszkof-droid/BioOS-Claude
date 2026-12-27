@@ -77,6 +77,21 @@ class DictationBoundariesTest {
     @Test fun bothEndsWithUnitsAreStillARange() = unsafe("70 g do 100 g ryżu", "0,1 kg do 0,2 kg masła")
     @Test fun ordinaryMeasuredPortionStillResolves() = mass("75 g masła", 75.0)
 
+    private fun sameHalf(expanded: String, compact: String) {
+        val expected = IngredientDictation.parse(compact, allowBareNames = true)
+        assertTrue(expected.entries.isNotEmpty())
+        assertEquals(expected, IngredientDictation.parse(expanded, allowBareNames = true))
+        assertEquals(DietaVoiceMatcher.parseSpeechResult(compact), DietaVoiceMatcher.parseSpeechResult(expanded))
+    }
+
+    @Test fun halfAFruit() = sameHalf("połowa banana i dwie gruszki", "pół banana i dwie gruszki")
+    @Test fun halfAJar() = sameHalf("dodaj połowę słoika miodu", "dodaj pół słoika miodu")
+    @Test fun halfAtTheEndOfAList() = sameHalf("10 g masła i połowa jabłka", "10 g masła i pół jabłka")
+    @Test fun halfDoesNotChangeTheInsideOfAWord() {
+        val row = DietaVoiceMatcher.parseSpeechResult("80 g kiełbasy półsuchej").single()
+        assertTrue(row.rawText.contains("półsuchej"))
+    }
+
     private fun unsafe(vararg texts: String) = runBlocking {
         for (text in texts) {
             val rows = DietaVoiceMatcher.matchAll(DietaVoiceMatcher.parseVoiceItems(text), Kit.FakeCatalog())
