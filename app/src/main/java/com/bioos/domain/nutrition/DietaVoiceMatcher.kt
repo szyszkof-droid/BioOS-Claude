@@ -66,6 +66,7 @@ object DietaVoiceMatcher {
     /** Tekst przed miejscem podziału kończy się spójnikiem („dwa i | pół jajka”) — to nie jest pełna pozycja. */
     private val danglingConnector = Regex("""(?i)(?:^|\s)(?:i|oraz)$""")
     /** Separator pozycji: średnik, nowa linia, „·”, „+” i przecinek — ale NIE przecinek dziesiętny między cyframi („2,5 kg”, „mleko 3,2%”). */
+    private const val nameConflict = "Rozpoznano tylko ilość. Podaj nazwę produktu albo wybierz go z bazy."
     private const val amountConflict = "Sprawdź polecenie i podaj jedną dodatnią ilość dla składnika."
     private const val percentConflict = "Podaj jeden wariant procentowy. Część dziesiętną oddziel przecinkiem."
     private val itemSeparator = IngredientDictation.listSeparator
@@ -254,6 +255,11 @@ object DietaVoiceMatcher {
         var nextId = 1
 
         for (seg in rawSegments) {
+            if (IngredientDictation.isAmountOnly(seg)) {
+                out += EditableMenuIngredient(nextId++, seg, conflict = nameConflict)
+                last = null
+                continue
+            }
             if (IngredientDictation.invalidExpression(seg) || IngredientDictation.conflictingAmounts(seg)) {
                 out += EditableMenuIngredient(nextId++, seg, conflict = amountConflict)
                 last = null
@@ -313,6 +319,8 @@ object DietaVoiceMatcher {
         val localProducts = runCatching { catalog.all() }.getOrDefault(emptyList())
         return items.map { row ->
             if (row.product != null || row.rawText.isBlank()) return@map row
+            if (IngredientDictation.isAmountOnly(row.rawText))
+                return@map row.copy(gramsText = "", localCandidates = emptyList(), conflict = nameConflict)
             if (IngredientDictation.invalidExpression(row.rawText) || IngredientDictation.conflictingAmounts(row.rawText))
                 return@map row.copy(gramsText = "", conflict = amountConflict)
             if (IngredientDictation.hasPercentChoice(row.rawText)) return@map row.copy(conflict = percentConflict)

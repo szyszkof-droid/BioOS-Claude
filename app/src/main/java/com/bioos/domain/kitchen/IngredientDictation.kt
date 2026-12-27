@@ -388,6 +388,9 @@ object IngredientDictation {
         return protectExclusions(separateSeasonings(clauses))
     }
 
+    internal fun isAmountOnly(text: String): Boolean =
+        onlyAmount.matches(normalizeFractions(text.trim().trimEnd('.', '!')).replaceFirst(intro, ""))
+
     fun isAmountCorrection(text: String) = correction.matches(text.trim())
 
     private fun amount(raw: String, correction: Boolean = false): DictatedAmount? {
