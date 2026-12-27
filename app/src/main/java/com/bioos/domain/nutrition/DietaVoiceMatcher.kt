@@ -122,6 +122,7 @@ object DietaVoiceMatcher {
     internal fun splitInlineQuantities(segment: String): List<String> {
         val trimmed = IngredientDictation.normalizeFractions(segment).trim()
         if (trimmed.isEmpty()) return emptyList()
+        if (IngredientDictation.singleTrailingMeasure(trimmed)) return listOf(trimmed)
         val matches = inlineAmountSplit.findAll(trimmed).toList()
         if (matches.isEmpty()) return listOf(trimmed)
 

@@ -231,24 +231,33 @@ object IngredientDictation {
         return (numerator / divisor).takeIf { it.isFinite() && it > 0.0 && divisor > 0 }
     }
 
+    private val fractionBar = Regex("""(?<=\d)\s*/\s*(?=\d)""")
+    private val implicitPackSize = Regex(
+        """(?i)(?<![\p{L}\d.,/])($NUMBER)\s+($PACK)\s+(?=$NUMBER\s*(?:[kdm]?g|dag|ml|l|mililitr\p{L}*|litr\p{L}*|(?:kilo|deka)?gram\p{L}*)$B)"""
+    )
+
     private fun normalizeCompoundNumbers(text: String): String {
-        val expanded = productOfNumbers.replace(text) { match ->
+        // Form a complete operand before expanding multiplication or finding ingredient boundaries.
+        val joined = fractionBar.replace(text, "/")
+        val numbers = compoundNumber.replace(joined) { m ->
+            val value = QuantityGrammar.parse(m.value + " g").grams
+            if (value != null && value.isFinite() && value > 0) value.toBigDecimal().stripTrailingZeros().toPlainString()
+            else m.value
+        }
+        val sized = implicitPackSize.replace(numbers) { it.value + "po " }
+        return productOfNumbers.replace(sized) { match ->
             val count = factor(match.groupValues[1]) ?: return@replace match.value
             val amount = factor(match.groupValues[2]) ?: return@replace match.value
             val total = java.math.BigDecimal.valueOf(count).multiply(java.math.BigDecimal.valueOf(amount)).toDouble()
             if (total.isFinite() && total > 0.0) (if ('/' in match.value) (count * amount) else total).toBigDecimal().stripTrailingZeros().toPlainString()
             else match.value
         }
-        return compoundNumber.replace(expanded) { m ->
-            val value = QuantityGrammar.parse(m.value + " g").grams
-            if (value != null && value.isFinite() && value > 0) value.toBigDecimal().stripTrailingZeros().toPlainString()
-            else m.value
-        }
     }
 
     private val invalidNumber = Regex("""(?i)(?<![\p{L}\d])(?:[-−]\d|minus\s+(?=\d|\p{L})|(?:\d+|zero)\s*/\s*0+(?!\d))""")
     private val incompleteProduct = Regex("""(?i)(?<![\p{L}\d])(?:$NUMBER|zero)(?:\s+razy\b|\s+$PACK\s+po\b|\s*[×x](?=\s|\d))""")
-    private val negatedAction = Regex("""(?i)\bnie\s+(?:dodawa[jć]|doda[jć]|dorzuca[jć]|dorzu[ćc]|wlewaj|wlej|uwzgl[ęe]dniaj|licz|wpisuj|wpisz)\b""")
+    private val negatedAction = Regex("""(?i)\bnie\s+(?:(?:chc[ęe]|chcemy|nale[żz]y|trzeba|wolno)\s+)?(?:dodawa[jćc]|doda[jćc]|dorzuca[jć]|dorzu[ćc]|wlewaj|wlej|uwzgl[ęe]dniaj|licz|wpisuj|wpisz)\b""")
+    private val excludedClause = Regex("""(?i)^\s*(?:bez|without)\s+""")
     private val cookingAction = Regex("""(?i)(?:^|\s)(?:piecz|gotuj|ugotuj|sma[żz]|podsma[żz]|grzej|podgrzej|du[śs])\s+.*$""")
     private val spokenSign = Regex("""^[-−]\s+(?=\d)""")
 
@@ -257,7 +266,7 @@ object IngredientDictation {
         if ('\n' in text) text else text.trim().replaceFirst(spokenSign, "−")
 
     internal fun invalidExpression(text: String) = invalidNumber.containsMatchIn(text) ||
-        incompleteProduct.containsMatchIn(text) || negatedAction.containsMatchIn(text)
+        incompleteProduct.containsMatchIn(text) || negatedAction.containsMatchIn(text) || excludedClause.containsMatchIn(text)
 
     private val massOrVolume = Regex("""(?i)(?<![\p{L}\d])$NUMBER\s*(?:[kdm]?g|dag|kg|ml|l|mililitr\p{L}*|litr\p{L}*|(?:kilo|deka)?gram\p{L}*)$B""")
     internal fun conflictingAmounts(part: String): Boolean {
@@ -447,6 +456,9 @@ object IngredientDictation {
      *  - gdy [bareNamesOk] i nazwa stoi w mianowniku („… i serek wiejski”, „… i chleb”), a nie w dopełniaczu wspólnej ilości („200 g sera i szynki”).
      * Dodatki w narzędniku po „z / ze” („owsianka z bananem i miodem”) zostają w nazwie.
      */
+    internal fun singleTrailingMeasure(text: String): Boolean =
+        trailingItem.matches(text) && !prefix.matches(text) && unitAmount.findAll(text).take(2).count() == 1
+
     private fun separateProduct(left: String, right: String, bareNamesOk: Boolean): Boolean {
         val words = right.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         val first = words.firstOrNull()?.lowercase()?.trim(',', '.', ';', ':') ?: return false
@@ -480,7 +492,13 @@ object IngredientDictation {
         val scope = PolishText.tokens(left).lastOrNull { it in setOf("bez", "z", "ze", "with", "without") }
         if (scope != "bez" && scope != "without") return false
         val next = right.substringBefore(" i ").substringBefore(" oraz ").trim()
-        if (prefix.matches(next) || trailingItem.matches(next)) return false
+        if (excludedClause.containsMatchIn(next)) return true
+        if (prefix.matches(next)) return false
+        if (trailingItem.matches(next)) {
+            // With a single trailing quantity, the excluded list still describes the leading food.
+            // A quantity already attached on the left allows the next weighed item to stand alone.
+            return !prefix.matches(left) && !trailingItem.matches(left)
+        }
         val words = PolishText.tokens(next)
         val noun = words.firstOrNull() ?: return false
         // Polski przyimek „bez” wymaga dopełniacza. Samodzielny mianownik zaczyna nową pozycję.
