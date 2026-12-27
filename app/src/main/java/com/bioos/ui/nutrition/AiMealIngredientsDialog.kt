@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -31,6 +34,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.bioos.domain.nutrition.DictationReview
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -110,6 +115,11 @@ fun AiMealIngredientsDialog(
             }
         )
     }
+    val originalRows = remember(initialIngredientsText, autoMatchLocal) { items.associateBy { it.id } }
+    var suggested by remember(initialIngredientsText) { mutableStateOf<Pair<String, List<EditableMenuIngredient>>?>(null) }
+    var initialMatches by remember(initialIngredientsText) { mutableStateOf<List<EditableMenuIngredient>?>(null) }
+    var showTranscript by remember(initialIngredientsText) { mutableStateOf(false) }
+    val listState = rememberLazyListState()
     var matchingLocal by remember(initialIngredientsText, autoMatchLocal) { mutableStateOf(autoMatchLocal) }
     LaunchedEffect(initialIngredientsText, autoMatchLocal, matchCatalog) {
         if (!autoMatchLocal) return@LaunchedEffect
@@ -124,11 +134,28 @@ fun AiMealIngredientsDialog(
             }
         }.getOrDefault(initialSnapshot)
         ensureActive()
+        val alternative = runCatching {
+            withContext(Dispatchers.Default) {
+                val split = DictationReview.propose(initialIngredientsText) ?: return@withContext null
+                val first = matched.firstOrNull() ?: return@withContext null
+                val cards = listOfNotNull(first.product) + first.localCandidates
+                if (cards.any { card -> listOfNotNull(card.name, card.brand, card.polishLabel).any {
+                    it.equals(split.fused, ignoreCase = true)
+                } }) return@withContext null
+                val proposed = DietaVoiceMatcher.matchAll(DietaVoiceMatcher.parseSpeechResult(split.text), matchCatalog, exclusions)
+                if (DictationReview.supports(split, proposed)) split.text to proposed else null
+            }
+        }.getOrNull()
+        ensureActive()
         val original = initialSnapshot.associateBy { it.id }
         val byId = matched.associateBy { it.id }
         // Merge into the live list. A changed, removed or newly inserted row belongs to the user.
         items = items.map { row ->
             if (row === original[row.id]) byId[row.id] ?: row else row
+        }
+        if (items == matched) {
+            initialMatches = items
+            suggested = alternative
         }
         matchingLocal = false
     }
@@ -139,6 +166,33 @@ fun AiMealIngredientsDialog(
     var pickerQuery by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+
+    fun recheck(row: EditableMenuIngredient, text: String) {
+        if (saving || matchingLocal) return
+        val parsed = DietaVoiceMatcher.parseVoiceItems(text).singleOrNull()
+        if (parsed == null) {
+            error = "Wpisz jeden składnik i jego ilość. Następną pozycję dodaj osobno."
+            return
+        }
+        matchingLocal = true
+        error = null
+        scope.launch {
+            try {
+                val exclusions = ProfileExclusions.of(
+                    (app.profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile
+                )
+                val updated = withContext(Dispatchers.Default) {
+                    DietaVoiceMatcher.matchAll(listOf(parsed), matchCatalog, exclusions).single()
+                }
+                items = DictationReview.replaceIfCurrent(items, row, updated)
+            } catch (e: Exception) {
+                ensureActive()
+                error = "Nie udało się sprawdzić produktu. Opis pozostał bez zmian."
+            } finally {
+                matchingLocal = false
+            }
+        }
+    }
 
     fun closePicker() {
         picker.close()
@@ -210,7 +264,9 @@ fun AiMealIngredientsDialog(
                 val textItems = items.filter { it.product == null && it.rawText.isNotBlank() }
                 val dbTotals = remember(items) { AiMenuIngredients.sumExactDbItems(items) }
                 val needsUnit = items.any { it.conflict != null } || textItems.any { it.needsUnitConfirmation || it.previewCatalogId != null }
-                val canSave = !saving && !matchingLocal && !needsUnit && (dbItems.isNotEmpty() || textItems.isNotEmpty()) && invalidDbItems.isEmpty()
+                val problems = remember(items) { DictationReview.problems(items) }
+                val suggestion = suggested?.takeIf { items === initialMatches }
+                val canSave = suggestion == null && !saving && !matchingLocal && !needsUnit && (dbItems.isNotEmpty() || textItems.isNotEmpty()) && invalidDbItems.isEmpty()
 
                 Column(Modifier.fillMaxSize().imePadding().testTag("ai_meal_ingredients_dialog")) {
                     Row(
@@ -229,8 +285,40 @@ fun AiMealIngredientsDialog(
                         TextButton(onClick = onDismiss, enabled = !saving) { Text("Zamknij") }
                     }
 
+                    if (autoMatchLocal && !matchingLocal) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (problems.isNotEmpty()) {
+                                TextButton(onClick = {
+                                    scope.launch { listState.animateScrollToItem(1 + problems.first()) }
+                                }, modifier = Modifier.weight(1f)) {
+                                    Text("Sprawdź (" + problems.size + ") · suma częściowa " + dbTotals.kcal + " kcal")
+                                }
+                            }
+                            TextButton(onClick = { showTranscript = !showTranscript }) {
+                                Text(if (showTranscript) "Ukryj tekst" else "Oryginał")
+                            }
+                        }
+                        if (showTranscript) {
+                            Text(initialIngredientsText, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                                .heightIn(max = 100.dp).verticalScroll(rememberScrollState()), color = BioTokens.Text)
+                        }
+                        if (suggestion != null) {
+                            Text("Rozpoznano „" + initialIngredientsText + "”. Czy chodziło o „" + suggestion.first + "”?",
+                                modifier = Modifier.padding(horizontal = 16.dp), color = BioTokens.Warn)
+                            Row {
+                                TextButton(enabled = !saving, onClick = {
+                                    if (items === initialMatches) {
+                                        items = suggestion.second.map { it.copy(id = nextId++) }
+                                        suggested = null
+                                    }
+                                }) { Text("Sprawdź poprawioną wersję") }
+                                TextButton(onClick = { suggested = null }) { Text("Zachowaj tekst") }
+                            }
+                        }
+                    }
                     LazyColumn(
                         Modifier.weight(1f).fillMaxWidth(),
+                        state = listState,
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -347,7 +435,7 @@ fun AiMealIngredientsDialog(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        BioSectionLabel("Szacunek AI (opis)")
+                                        BioSectionLabel(if (autoMatchLocal) "Sprawdź składnik" else "Szacunek AI (opis)")
                                         IconButton(
                                             onClick = { items = items.filterNot { it.id == row.id } },
                                             enabled = !saving
@@ -366,6 +454,18 @@ fun AiMealIngredientsDialog(
                                         maxLines = 3,
                                         modifier = Modifier.fillMaxWidth()
                                     )
+                                    if (autoMatchLocal) {
+                                        Row {
+                                            TextButton(enabled = !matchingLocal && !saving && row.rawText.isNotBlank(),
+                                                onClick = { recheck(row, row.rawText) }) { Text("Dopasuj ponownie") }
+                                            val original = originalRows[row.id]
+                                            if (original != null && original.rawText != row.rawText) {
+                                                TextButton(enabled = !matchingLocal && !saving, onClick = {
+                                                    items = DictationReview.replaceIfCurrent(items, row, original)
+                                                }) { Text("Przywróć opis") }
+                                            }
+                                        }
+                                    }
                                     row.conflict?.let { Text(it, color = BioTokens.Warn) }
                                     if (row.needsUnitConfirmation) {
                                         Text("Potwierdź składnik i ilość w gramach lub wybierz produkt i wpisz gramy.",
@@ -470,6 +570,8 @@ fun AiMealIngredientsDialog(
                         val buttonText = when {
                             saving -> "Zapisywanie…"
                             matchingLocal -> "Sprawdzam lokalną bazę…"
+                            suggestion != null -> "Sprawdź rozpoznany tekst"
+                            autoMatchLocal && textItems.isNotEmpty() -> "Oszacuj opisy przez AI i zapisz"
                             replacingLog != null -> "Zapisz zmiany w dzienniku"
                             textItems.isEmpty() -> "Dodaj z bazy do dziennika (${dbTotals.kcal} kcal)"
                             else -> "Przelicz i Zjedzone"
