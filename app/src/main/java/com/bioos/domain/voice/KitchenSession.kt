@@ -151,7 +151,8 @@ class KitchenSession(
     fun belongsTo(conversationId: Long?) = owner == conversationId && owner == brain.conversationId
 
     private fun forget(id: Long) {
-        val marked = runCatching { store?.markConsumed(id, owner) }.isSuccess
+        val marked = runCatching { store?.markConsumed(id, owner) }
+            .recoverCatching { store?.claim(id, owner) }.isSuccess
         if (runCatching { store?.delete(id, owner) }.isSuccess) {
             pendingFiles.remove(id)
         } else {
@@ -359,7 +360,7 @@ class KitchenSession(
         }
         ignored.mapTo(pendingFiles) { it.id }
         ignored.forEach { forget(it.id) }
-        nextId = (stored.maxOfOrNull { it.id } ?: 0L) + 1
+        nextId = maxOf(nextId, wallMs(), (stored.maxOfOrNull { it.id } ?: 0L) + 1)
         left.mapTo(pendingFiles) { it.id }
         left.forEach { queue.addLast(Item(it.clip, false, it.id, spokenAtMs = it.savedAtMs)) }   // fragment z poprzedniej sesji: czas zapisu (0 = stary) — nie zamyka otwartego pytania
         val msg = buildList {
@@ -406,7 +407,9 @@ class KitchenSession(
             current = item
             val active = { generation === started && owner == brain.conversationId }
             val granted = item.chatConsent
-            val turn = VoiceTurn(owner, active, { active() && granted != null && granted === consent }, started) { text, added ->
+            val turn = VoiceTurn(owner, active, { active() && granted != null && granted === consent }, started,
+                finishRecording = { if (active() && item.id != null && item.id in pendingFiles) forget(item.id) }
+            ) { text, added ->
                 if (active() && added.isNotEmpty()) {
                     val reviewed = SpeechItem(++seq, text, added)
                     _state.update { it.copy(items = it.items + reviewed) }
@@ -419,7 +422,7 @@ class KitchenSession(
                 val done = withContext(turn) {
                     turn.checkOwner()
                     if (item.forcedText != null) deliver(item.forcedText, forced = true, spokenAtMs = item.spokenAtMs)
-                    else handle(item.clip!!, item.gate, item.spokenAtMs, item.chatConsent)
+                    else handle(item.clip!!, item.gate, item.spokenAtMs, item.chatConsent, item.id)
                 }
                 turn.checkOwner()
                 com.bioos.domain.diag.Timing.log("mowa", "segment_razem_od_wykrycia_konca", com.bioos.domain.diag.Timing.ms(item.arrivedNs))
@@ -434,7 +437,7 @@ class KitchenSession(
     }
 
     /** @return true = segment załatwiony (można skasować z pamięci podręcznej); false = do ponowienia przy następnej sesji (błąd rozpoznawania albo asystenta). */
-    private suspend fun handle(clip: AudioClip, gateCandidate: Boolean, spokenAtMs: Long?, chatConsent: Any?): Boolean {
+    private suspend fun handle(clip: AudioClip, gateCandidate: Boolean, spokenAtMs: Long?, chatConsent: Any?, fileId: Long?): Boolean {
         val problem = ClipCheck.problem(clip)
         if (problem != null) {
             if (!gateCandidate) {
@@ -457,6 +460,12 @@ class KitchenSession(
                 return true
             }
             is SttResult.Failed -> {
+                if (fileId == null && !gateCandidate && store != null) {
+                    val message = "Nie udało się zapisać ani rozpoznać nagrania. Nagraj wypowiedź ponownie."
+                    skip(message)
+                    note(message, true)
+                    return true
+                }
                 if (res === STT_TIMED_OUT) {
                     val m = "Rozpoznawanie mowy nie odpowiada (po ${STT_TIMEOUT_MS / 1000} s) — segment zostaje w pamięci do następnej sesji."
                     skip(m.replaceFirstChar { it.lowercase() })
@@ -469,6 +478,12 @@ class KitchenSession(
                 note(res.message, true)
                 return permanent
             }
+        }
+        // Preserve retryable STT failures as WAVs. Once text can change the draft, retry only
+        // via its persisted message and the original, still-valid session consent.
+        if (fileId != null && runCatching { store?.claim(fileId, owner) }.isFailure) {
+            note("Nie można zabezpieczyć nagrania. Wstrzymano dodawanie. Sprawdź szkic.", true)
+            return false
         }
         if (!gateCandidate) VoiceStop.parse(text)?.let { vs ->
             // polecenie głosowe „stop” / „stop i wyślij” (na końcu wypowiedzi albo samo): reszta tekstu jest przetworzona, potem sesja się kończy; kolejka zostaje dokończona
@@ -508,7 +523,7 @@ class KitchenSession(
         val turn = currentCoroutineContext()[VoiceTurn]
         _state.update { it.copy(stage = ProcessStage.ASSISTANT) }
         val r = answer ?: com.bioos.domain.diag.Timing.stage("mowa", "bramka_i_asystent_do_szkicu") {
-            withTimeoutOrNull(ASSISTANT_TIMEOUT_MS) { brain.handleSession(text, spokenAtMs) { chatConsent != null && turn?.chatAllowed?.invoke() == true } } ?: BrainReply("", "Asystent nie odpowiada (po ${ASSISTANT_TIMEOUT_MS / 1000} s). Wypowiedź zostaje w pamięci do następnej sesji.")
+            withTimeoutOrNull(ASSISTANT_TIMEOUT_MS) { brain.handleSession(text, spokenAtMs) { chatConsent != null && turn?.chatAllowed?.invoke() == true } } ?: BrainReply("", "Asystent nie odpowiada (po ${ASSISTANT_TIMEOUT_MS / 1000} s). Przed ponowieniem sprawdź szkic.")
         }
         checkVoiceTurn()
         val n = ++heardSeq

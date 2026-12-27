@@ -37,6 +37,8 @@ interface ClipQueueStore {
         loadAll().firstOrNull { it.id == id && it.conversationId == conversationId }?.consumed = true
     }
 
+    /** Claim before applying a transcript. A crash after this point must never replay it automatically. */
+    fun claim(id: Long, conversationId: Long?) = markConsumed(id, conversationId)
     fun delete(id: Long, conversationId: Long? = null)
     /** Usuwa nagrania starsze niż [maxAgeMs] oraz pliki uszkodzone/tymczasowe; zwraca liczbę usuniętych POPRAWNYCH nagrań (do komunikatu). */
     fun purgeStale(maxAgeMs: Long): Int
@@ -95,7 +97,7 @@ class RecordingQueue(
 
     /** Przy otwarciu ekranu: nagrania z poprzedniej rozmowy czekają na DECYZJĘ (nic nie wysyłamy do dostawcy bez wiedzy użytkownika). @return liczba odzyskanych nagrań. */
     fun restore(): Int {
-        val stored = runCatching { store?.loadAll() }.getOrNull().orEmpty().filter { it.conversationId == conversationId }
+        val stored = runCatching { store?.loadAll() }.getOrNull().orEmpty().filter { it.conversationId == conversationId && !it.consumed }
         for (s in stored) {
             items += Item(s.id, s.clip, State.NEEDS_DECISION).also { it.error = "Nagranie z poprzedniej rozmowy nie zostało przetworzone." }
             nextId = maxOf(nextId, s.id + 1)
@@ -173,7 +175,10 @@ class RecordingQueue(
 
     private fun remove(id: Long) {
         items.removeAll { it.id == id }
-        runCatching { store?.delete(id, conversationId) }
+        val retired = runCatching { store?.claim(id, conversationId) }.isSuccess
+        if (runCatching { store?.delete(id, conversationId) }.isFailure && !retired) {
+            onNote("Nie udało się zabezpieczyć pliku. Przed ponowieniem sprawdź szkic.", true)
+        }
         publish()
     }
 

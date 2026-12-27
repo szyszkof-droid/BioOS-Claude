@@ -11,6 +11,7 @@ internal class VoiceTurn(
     val active: () -> Boolean,
     val chatAllowed: () -> Boolean,
     val sessionId: Any? = null,
+    val finishRecording: () -> Unit = {},
     val reviewed: (String, List<AddedRef>) -> Unit
 ) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<VoiceTurn>

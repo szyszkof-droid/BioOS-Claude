@@ -107,6 +107,7 @@ data class TurnResult(
  * model nigdy nie zapisuje do dziennika (zapis tylko przez potwierdzenie z UI). Cały stan jest w bazie, więc rozmowę da się wznowić po restarcie.
  */
 internal const val SPOKEN_INPUT = """{"input":"speech"}"""
+private const val TYPED_INPUT = """{"input":"typed"}"""
 private const val INGREDIENT_INPUT = """{"input":"ingredients"}"""
 
 class KitchenBrain(
@@ -150,7 +151,7 @@ class KitchenBrain(
     ): TurnResult {
         val text = userText.trim()
         if (text.isEmpty()) return TurnResult.failure("Napisz coś — wiadomość jest pusta.")
-        val newId = repo.append(conversationId, ChatRole.USER, text, if (fromSpeech) SPOKEN_INPUT else null)
+        val newId = repo.append(conversationId, ChatRole.USER, text, if (fromSpeech) SPOKEN_INPUT else TYPED_INPUT)
             ?: return TurnResult.failure("Ta rozmowa już nie istnieje.")
         if (fromSpeech) onSpeechStored(newId)
         val history = repo.messages(conversationId).filter { it.id != newId }
@@ -168,6 +169,9 @@ class KitchenBrain(
         if (last.detailsJson == SPOKEN_INPUT) {
             if (!speechAllowed(last.id)) return TurnResult.failure("Zgoda dla tej wypowiedzi wygasła. Podyktuj ją ponownie.")
             return turn(conversationId, all.dropLast(1), last.text, fromSpeech = true) { speechAllowed(last.id) }
+        }
+        if (last.detailsJson != TYPED_INPUT) {
+            return TurnResult.failure("Nie znam źródła tej wiadomości. Wpisz pytanie ponownie, jeśli chcesz wysłać je do AI.")
         }
         return turn(conversationId, all.dropLast(1), last.text)
     }

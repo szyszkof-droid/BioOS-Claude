@@ -334,15 +334,18 @@ class KitchenChatController(
      */
     // Nie zapisujemy zgody. Powtórzenie należy do konkretnej tury i jej nadal aktywnej sesji.
     private var speechRetry: (Long) -> Boolean = { false }
+    private var afterSpeechRetry: (() -> Unit)? = null
 
     fun voicePort() = object : com.bioos.domain.voice.VoiceBrainPort {
         override val conversationId = this@KitchenChatController.conversationId
         override fun sessionStarted(sessionId: Any) {
             speechRetry = { false }
+            afterSpeechRetry = null
             reviews.removeAll { it.turn != null && it.turn.sessionId !== sessionId }
             showNextReview()
         }
         override fun sessionDiscarded(sessionId: Any) {
+            afterSpeechRetry = null
             reviews.removeAll { it.turn?.sessionId === sessionId }
             showNextReview()
         }
@@ -406,7 +409,9 @@ class KitchenChatController(
                 added = rememberAdds(before, turn), ignored = turn.ignored)
         }
         val r = runTurn("AI przygotowuje odpowiedź…") {
+            val voice = currentCoroutineContext()[VoiceTurn]
             brain.send(conversationId, modelText, fromSpeech = true, onSpeechStored = { messageId ->
+                afterSpeechRetry = voice?.finishRecording
                 speechRetry = { requested -> requested == messageId && chatAllowed() }
             }, chatAllowed = chatAllowed)
         }
@@ -629,7 +634,20 @@ class KitchenChatController(
 
     fun retry() {
         if (_state.value.busy) return
-        turnJob = scope.launch { runTurn("AI przygotowuje odpowiedź…") { brain.retryLast(conversationId, speechRetry) } }
+        if (turnJob?.isActive == true) return
+        val allowed = speechRetry
+        val complete = afterSpeechRetry
+        turnJob = scope.launch {
+            var spoken = false
+            val result = runTurn("AI przygotowuje odpowiedź…") {
+                brain.retryLast(conversationId) { id -> allowed(id).also { if (it) spoken = true } }
+            }
+            if (spoken && result != null && result.error == null && allowed === speechRetry) {
+                complete?.invoke()
+                afterSpeechRetry = null
+                speechRetry = { false }
+            }
+        }
     }
 
     fun cancel() { turnJob?.cancel() }

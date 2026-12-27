@@ -37,6 +37,13 @@ class ClipQueueFiles(private val dir: File, private val nowMs: () -> Long = { Sy
             StoredClip(id, clip, f.lastModified(), owner)
         }
 
+    // The atomic rename is the durable claim. Only unclaimed WAVs participate in restore.
+    override fun claim(id: Long, conversationId: Long?) {
+        val name = stem(id, conversationId)
+        val file = File(dir, "$name.wav")
+        check(file.renameTo(File(dir, "$name.claimed"))) { "Nagranie niedostępne lub już obsłużone." }
+    }
+
     override fun markConsumed(id: Long, conversationId: Long?) {
         val name = stem(id, conversationId)
         val audio = File(dir, "$name.wav")
@@ -48,7 +55,7 @@ class ClipQueueFiles(private val dir: File, private val nowMs: () -> Long = { Sy
 
     override fun delete(id: Long, conversationId: Long?) {
         val name = stem(id, conversationId)
-        for (ext in listOf("done", "wav", "tmp")) {
+        for (ext in listOf("done", "claimed", "wav", "tmp")) {
             val file = File(dir, "$name.$ext")
             check(file.delete() || !file.exists()) { "Nie udało się usunąć klipu z kolejki" }
         }
@@ -59,6 +66,7 @@ class ClipQueueFiles(private val dir: File, private val nowMs: () -> Long = { Sy
         val files = dir.listFiles() ?: return 0
         for (f in files) {
             val stale = nowMs() - f.lastModified() > maxAgeMs
+            if (f.name.endsWith(".claimed") && !stale) continue
             val valid = f.name.endsWith(".wav") && runCatching { Wav.decode(f.readBytes()) }.getOrNull() != null
             when {
                 !valid -> f.delete()                         // uszkodzony/tymczasowy/obcy plik: sprzątamy cicho (to nie jest nagranie)
