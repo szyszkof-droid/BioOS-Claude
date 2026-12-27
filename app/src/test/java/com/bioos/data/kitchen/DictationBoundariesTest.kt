@@ -124,6 +124,12 @@ class DictationBoundariesTest {
         assertTrue(rows.single().rawText.contains("bez soli"))
     }
 
+    @Test fun halfByMassAfterTheName() = mass("pół opakowania ryżu o masie 250 g", 125.0)
+    @Test fun multiplePacksWithTrailingWeight() = mass("3 torebki ryżu o wadze 0,08 kg", 240.0)
+    @Test fun singlePackByWeight() = mass("1 paczka masła o masie 180 g", 180.0)
+    @Test fun unstatedPackWeightDoesNotImplyTheWholePack() =
+        unsafe("pół opakowania ryżu o masie dwustu pięćdziesięciu gramów", "pół paczki masła o wadze nieznanej")
+
     private fun unsafe(vararg texts: String) = runBlocking {
         for (text in texts) {
             val rows = DietaVoiceMatcher.matchAll(DietaVoiceMatcher.parseVoiceItems(text), Kit.FakeCatalog())
