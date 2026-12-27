@@ -215,7 +215,12 @@ object DietaVoiceMatcher {
             else -> name
         }
         val grams = q.grams?.let(AiMenuIngredients::formatGrams)
-            ?: if (amount.corrected) "" else AiMenuIngredients.extractGramsHint(rawText)
+            ?: when {
+                amount.corrected -> ""
+                q.pieces == null && q.measure.isNullOrBlank() &&
+                    com.bioos.domain.kitchen.Seasonings.isSeasoning(name) -> ""
+                else -> AiMenuIngredients.extractGramsHint(rawText)
+            }
         return EditableMenuIngredient(id, rawText, grams, correction = correction)
     }
 
