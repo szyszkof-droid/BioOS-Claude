@@ -72,6 +72,11 @@ class DictationBoundariesTest {
         }
     }
 
+    @Test fun openRangeRequiresOneAmount() = unsafe("120 do 185 g ryżu", "60 do 80 ml mleka")
+    @Test fun rangeWrittenWithDashCannotSelectTheUpperEnd() = unsafe("80–140 g ryżu", "50-75 g masła")
+    @Test fun bothEndsWithUnitsAreStillARange() = unsafe("70 g do 100 g ryżu", "0,1 kg do 0,2 kg masła")
+    @Test fun ordinaryMeasuredPortionStillResolves() = mass("75 g masła", 75.0)
+
     private fun unsafe(vararg texts: String) = runBlocking {
         for (text in texts) {
             val rows = DietaVoiceMatcher.matchAll(DietaVoiceMatcher.parseVoiceItems(text), Kit.FakeCatalog())
