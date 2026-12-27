@@ -38,6 +38,7 @@ class CheckInAtomicityRoomTest {
     private var now = LocalDate.parse(day).atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     private var offset: Int? = null
     private var writes = 0
+    private var rejectConfiguration = false
 
     private inner class Fixture(name: String) {
         val db = Room.databaseBuilder(app, BioDatabase::class.java, name).build()
@@ -57,7 +58,7 @@ class CheckInAtomicityRoomTest {
             val calories = CalorieTargetService(RoomCalorieDataSource(db.bioDao()), profiles, { offset }, clock = { now })
             val readiness = ReadinessRepository(RoomReadinessDataSource(db.bioDao()), scope, clock = { now })
             service = CheckInService(room, profiles, body, training, calories, readiness, { offset },
-                { writes++; offset = it }, scope, clock = { now })
+                { check(!rejectConfiguration) { "configuration unavailable" }; writes++; offset = it }, scope, clock = { now })
         }
 
         suspend fun seed(changes: List<Change>) {
@@ -172,6 +173,58 @@ class CheckInAtomicityRoomTest {
     @Test fun deloadNoFault() = includingNonVolume(Change.Deload(text = "QA"), false)
     @Test fun kcalDecisionAbort() = includingNonVolume(Change.KcalOffset(2, 275, 75, "QA"), true)
     @Test fun kcalNoFault() = includingNonVolume(Change.KcalOffset(2, 275, 75, "QA"), false)
+
+    private fun failedConfiguration(retryDays: Long, manualOverride: Int? = null, reject: Boolean = false) = runBlocking {
+        val name = "pending-" + UUID.randomUUID() + ".db"
+        var f = Fixture(name)
+        try {
+            f.seed(listOf(Change.KcalOffset(2, 285, 85, "QA")))
+            f.start()
+            rejectConfiguration = true
+            assertTrue(f.service.decide(week, 0, true) is CheckInService.DecideOutcome.Failed)
+            assertEquals(0, writes)
+            assertNull(offset)
+            val operation = f.room.getReport(week)!!.decisions.single().operationId
+            assertNotNull(operation)
+            f.close()
+
+            now += retryDays * 86_400_000L
+            rejectConfiguration = false
+            offset = manualOverride
+            f = Fixture(name)
+            f.start()
+            val outcome = f.service.decide(week, 0, !reject)
+            val result = f.room.getReport(week)!!.decisions.single()
+            when {
+                reject -> {
+                    assertTrue(outcome is CheckInService.DecideOutcome.Rejected)
+                    assertEquals(DecisionStatus.REJECTED, result.status)
+                    assertNull(offset)
+                    assertEquals(0, writes)
+                }
+                manualOverride != null -> {
+                    assertTrue(outcome is CheckInService.DecideOutcome.Failed)
+                    assertEquals(DecisionStatus.PENDING, result.status)
+                    assertEquals(manualOverride, offset)
+                    assertEquals(0, writes)
+                }
+                else -> {
+                    assertTrue(outcome is CheckInService.DecideOutcome.Applied)
+                    assertEquals(DecisionStatus.ACCEPTED, result.status)
+                    assertEquals(285, offset)
+                    assertEquals(1, writes)
+                    assertEquals(operation, result.operationId)
+                    assertEquals(LocalDate.parse(day).plusDays(retryDays).toString(), result.decidedOnDayKey)
+                }
+            }
+        } finally { f.close() }
+    }
+
+    @Test fun retryNextWeekUsesActualChangeDate() = failedConfiguration(1)
+    @Test fun delayedRetryStartsItsOwnInterval() = failedConfiguration(6)
+    @Test fun sameDayRetry() = failedConfiguration(0)
+    @Test fun manualChangeDuringInterruptionWins() = failedConfiguration(1, manualOverride = 300)
+    @Test fun mayDeclineWhenNoChangeWasMade() = failedConfiguration(2, reject = true)
 
     @Test fun interruptedAfterConfigurationWrite() = runBlocking {
         val name = "cross-" + UUID.randomUUID() + ".db"
