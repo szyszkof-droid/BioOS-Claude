@@ -19,6 +19,17 @@ internal data class LocalKitchenRequest(
                 """zwieksz|zmniejsz|skaluj|przelicz|podwoj|zamien|podmien|usun|wyczysc|cofnij|ustaw|zmien|""" +
                 """daj|podaj|zaproponuj|wymysl|chce|mam ochote|ile|jak|czy|co|ktory|dlaczego|kiedy|gdzie)\b"""
         )
+        // Jednoznaczne polecenia obsługuje wcześniej SpeechEdits. Pytanie o zmianę
+        // może przyjść z rozpoznawania mowy bez znaku zapytania.
+        private val unclearEdit = Regex(
+            """(?:^|[,;\n]\s*|\s+(?:i|oraz)\s+)(?:prosze\s+)?(?:czy\s+)?""" +
+                """(?:(?:mozesz|moglbys|moglabys)\s+)?""" +
+                """(?:(?:za|pod|z)mien(?:isz|ic)?|zastap(?:isz|ic)?|usun(?:iesz|ac)?|""" +
+                """(?:zwiek|zmniej)sz(?:ysz|yc)?|przelicz(?:ysz|yc)?|podwo(?:j|isz|ic)|""" +
+                """(?:skas|skal)uj(?:esz)?|(?:skas|skal)owac)\b"""
+        )
+        private const val EDIT_HINT = "Nie zmieniono szkicu. Powtórz polecenie, wskazując składnik lub liczbę porcji."
+
         private const val AI_HINT = "Aby poprosić o przepis lub zadać pytanie, włącz „Zapytaj AI” i wyślij prośbę ponownie."
         private const val SAVE_HINT = "Podaj rodzaj posiłku, np. „zapisz obiad”. Zapis wymaga potwierdzenia na ekranie."
 
@@ -33,6 +44,7 @@ internal data class LocalKitchenRequest(
 
         fun parse(text: String): LocalKitchenRequest {
             val t = text.trim().trimEnd('.', '!').trim()
+            if (unclearEdit.containsMatchIn(PolishText.fold(t))) return LocalKitchenRequest(hint = EDIT_HINT)
             // Pytanie po kropce może być komentarzem do poprawnej listy. Parser zachowa
             // składniki z poprzedniego zdania i zaraportuje pominięty fragment.
             if (t.endsWith('?')) {
