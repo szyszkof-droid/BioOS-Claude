@@ -27,7 +27,7 @@ class RecordingRecoveryTest {
 
     private class Chat(
         val catalog: Kit.FakeCatalog = Kit.FakeCatalog(),
-        val words: VoiceTerms = VoiceTerms(names = catalog.products.map { it.name }, myWords = listOf("pitaję")),
+        val words: VoiceTerms = VoiceTerms(names = catalog.products.map { it.name }, myWords = listOf("pitaję", "pietruszkę", "kalarepę")),
         var clipStore: ClipQueueStore
     ) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -187,7 +187,9 @@ class RecordingRecoveryTest {
         newListener()
         listen(SttResult.Failed(cause, "test"))
         assertTrue(listener.state.value.noticeIsError)
-        assertFalse(listener.state.value.notice.orEmpty().contains("zostaje w pamięci"))
+        val message = (listener.state.value.skipped + listOfNotNull(listener.state.value.notice)).joinToString(" ")
+        assertFalse(message, message.contains("zostaje w pamięci"))
+        assertTrue(message, "zapis" in message || "utrac" in message || "nagraj" in message)
         assertTrue(clipStore.loadAll().isEmpty())
     }
     @Test fun saveAndConnectionFault() = saveFails(SttFailure.NETWORK)

@@ -140,7 +140,7 @@ class DiaryConsistencyTest {
         val other = rice.copy(id = 9)
         var first = true
         val service = MultiProductPhotoService(SharedResolver {
-            if (first) SharedResolution.Sure(rice) else SharedResolution.Choose(listOf(rice, other), "Wybierz")
+            if (first) SharedResolution.Sure(rice) else SharedResolution.Choose(listOf(rice, other, rice.copy(id = 10, nutrients = Nutrients100(130.0, 3.0, 0.1, 28.0))), "Wybierz")
         })
         val original = service.resolveDetectedItems(listOf(DetectedPhotoItem("Ryż"))).single().copy(gramsText = text)
         first = false
