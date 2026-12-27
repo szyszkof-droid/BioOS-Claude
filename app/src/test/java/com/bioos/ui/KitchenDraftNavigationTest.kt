@@ -82,6 +82,66 @@ class KitchenDraftNavigationTest {
         rule.waitUntil(15_000) { rule.onAllNodesWithTag("open_review").fetchSemanticsNodes().isNotEmpty() }
     }
 
+    private fun nextConversation(): Long {
+        val app = rule.activity.application as BioOsApp
+        return runBlocking(Dispatchers.IO) {
+            val product = ProductData(name = "Kefir testowy", nutrients = Nutrients100(50.0, 3.0, 2.0, 5.0), source = ProductSource.OWN)
+            val item = app.productRepository.save(product, true) as SaveResult.Saved
+            val id = app.kitchenRepository.newConversation()
+            app.kitchenRepository.saveDraft(id, KitchenDraft(name = "Drugi szkic", ingredients = listOf(IngredientRef(item.id, product.name, 250.0))))
+            id
+        }
+    }
+
+    private fun switchTo(id: Long) {
+        val app = rule.activity.application as BioOsApp
+        rule.runOnIdle { app.kitchenOpenRequest.value = id }
+        rule.waitUntil(10_000) { app.kitchenOpenRequest.value == null }
+        rule.waitForIdle()
+    }
+
+    @Test fun przejscieBezListyWczytujeSkladDrugiejRozmowy() {
+        openDraft()
+        switchTo(nextConversation())
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("open_review").fetchSemanticsNodes().isNotEmpty() }
+        openReview()
+        rule.onNodeWithTag("review_portion_kcal").assertTextEquals("125 kcal")
+    }
+
+    @Test fun niewyslanyTekstNiePrzechodziDoInnegoSzkicu() {
+        openDraft()
+        val field = rule.onNodeWithTag("kitchen_input")
+        field.performTextInput("pierwszy składnik")
+        field.assertTextContains("pierwszy składnik")
+        switchTo(nextConversation())
+        field.assert(hasSetTextAction() and !hasText("pierwszy składnik", substring = true))
+        field.performTextInput("gruszka")
+        field.assertTextContains("gruszka")
+    }
+
+    @Test fun ponowneOtwarcieTejSamejRozmowyNieKasujePola() {
+        openDraft()
+        val id = nextConversation()
+        switchTo(id)
+        val field = rule.onNodeWithTag("kitchen_input")
+        field.performTextInput("sok z cytryny")
+        switchTo(id)
+        field.assertTextContains("sok z cytryny")
+    }
+
+    @Test fun nowaRozmowaMaWlasnyTrybWprowadzania() {
+        openDraft()
+        val gpt = com.bioos.BuildConfig.BUILD_TYPE == "gpt"
+        if (gpt) {
+            rule.onNodeWithText("Zapytaj AI").performClick()
+            rule.waitForIdle()
+            if (rule.onAllNodesWithText("Rozumiem").fetchSemanticsNodes().isNotEmpty()) rule.onNodeWithText("Rozumiem").performClick()
+            rule.onNodeWithText("Pytanie do asystenta AI").assertExists()
+        }
+        switchTo(nextConversation())
+        rule.onNodeWithText(if (gpt) "Produkt, np. serek wiejski" else "Napisz lub powiedz, co dodajesz…").assertExists()
+    }
+
     private fun openReview() {
         rule.onNodeWithTag("open_review").performScrollTo().performClick()
         rule.waitUntil(10_000) { rule.onAllNodesWithTag("new_review").fetchSemanticsNodes().isNotEmpty() }
