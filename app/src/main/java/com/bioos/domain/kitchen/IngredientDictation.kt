@@ -276,6 +276,9 @@ object IngredientDictation {
     private val invalidNumber = Regex("""(?i)(?<![\p{L}\d])(?:[-−]\d|minus\s+(?=\d|\p{L})|(?:\d+|zero)\s*/\s*0+(?!\d))""")
     private val incompleteProduct = Regex("""(?i)(?<![\p{L}\d])(?:$NUMBER|zero)(?:\s+razy\b|\s+$PACK\s+po\b|\s*[×x](?=\s|\d))""")
     private val negatedAction = Regex("""(?i)(?<![\p{L}\d])nie\s+(?:(?:chc[ęe]|chcemy|nale[żz]y|trzeba|wolno)\s+)?(?:dodawa[jćc]|doda[jćc]|dorzuca[jć]|dorzu[ćc]|wlewaj|wlej|uwzgl[ęe]dniaj|licz|wpisuj|wpisz)$B""")
+    // A quantified exclusion can follow a complete item without spoken punctuation.
+    // Keep an ordinary product qualifier attached ("bez cukru", "bez laktozy").
+    private val measuredExclusion = Regex("""(?i)(?<!\S)(?:bez|without)(?=\s+$AMOUNT(?:\s|$))""")
     private val excludedClause = Regex("""(?i)^\s*(?:bez|without)\s+""")
     private val cookingAction = Regex("""(?i)(?:^|\s)(?:piecz|gotuj|ugotuj|sma[żz]|podsma[żz]|grzej|podgrzej|du[śs])\s+.*$""")
     private val spokenSign = Regex("""^[-−]\s+(?=\d)""")
@@ -286,7 +289,7 @@ object IngredientDictation {
 
     internal fun invalidExpression(text: String) = invalidNumber.containsMatchIn(text) ||
         interval.containsMatchIn(text) || incompleteProduct.containsMatchIn(text) || unclearPack.containsMatchIn(text) ||
-            negatedAction.containsMatchIn(text) || excludedClause.containsMatchIn(text)
+            negatedAction.containsMatchIn(text) || excludedClause.containsMatchIn(text) || measuredExclusion.containsMatchIn(text)
 
     private val massOrVolume = Regex("""(?i)(?<![\p{L}\d])$NUMBER\s*(?:[kdm]?g|dag|kg|ml|l|mililitr\p{L}*|litr\p{L}*|(?:kilo|deka)?gram\p{L}*)$B""")
     internal fun conflictingAmounts(part: String): Boolean {
@@ -302,26 +305,28 @@ object IngredientDictation {
         return text.replace(cookingAction, "").trim()
     }
 
-    private val action = Regex("""(?i)(?:$negatedAction)|(?<!\S)(?:dodaj|dorzu[ćc]|wlej)$B""")
+    private val action = Regex("""(?i)($negatedAction|$measuredExclusion)|(?<!\S)(?:dodaj|dorzu[ćc]|wlej)$B""")
     private val actionJoin = Regex("""(?i)\s+(?:ale|lecz|i|oraz|a)$""")
 
     // Dictation often omits the comma at an imperative. Only cut out a veto when
     // the other clause also has a clear boundary. Keep a trailing veto unresolved.
     private fun separateVetoes(text: String): String {
-        if (!negatedAction.containsMatchIn(text)) return text
+        if (!negatedAction.containsMatchIn(text) && !measuredExclusion.containsMatchIn(text)) return text
         val verbs = action.findAll(text).toList()
         var start = 0
         var negative = false
         return buildString {
             for ((i, verb) in verbs.withIndex()) {
-                val veto = negatedAction.matches(verb.value)
+                val veto = verb.groups[1] != null
                 val left = text.substring(start, verb.range.first).trim()
                 val subject = left.replace(actionJoin, "")
+                val food = subject.replaceFirst(intro, "")
+                val complete = prefix.matches(food) || trailingItem.matches(food)
                 val end = verbs.getOrNull(i + 1)?.range?.first ?: text.length
                 val objectText = text.substring(verb.range.last + 1, end).trim()
                 if (left.isNotEmpty() && !left.endsWith(',') && !left.endsWith(';') &&
                     objectText.any(Char::isLetter) && !objectText.startsWith(',') &&
-                    ((!veto && negative) || (veto && !negative && prefix.matches(subject.replaceFirst(intro, ""))))) {
+                    ((!veto && negative) || (veto && !negative && complete))) {
                     append(subject).append("; ")
                     start = verb.range.first
                 }
