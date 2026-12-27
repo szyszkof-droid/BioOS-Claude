@@ -243,12 +243,15 @@ class TrainingService(
         val history = day.items.map { it.exerciseId }.distinct().associateWith { id ->
             SessionGrouper.group(source.setRecordsFor(ExerciseRef.fromKey(id)).filter { it.sessionId != excludeSessionId })
         }
+        val now = clock()
         return WorkoutBuilder.build(
             plan = stored.plan, dayIndex = dayIndex, experience = profile.experience,
             strengthPriority = profile.priorities.strength, week = week, bodyWeightKg = profile.weightKg,
             adjustments = _adjustments.value, smallSteps = com.bioos.domain.profile.SexParams.smallStepsEnabled(profile),
             history = { id -> history[id].orEmpty() }
-        )
+        ).map { item ->
+            item.copy(decision = item.decision.withHistoryAge(history[item.ref.id].orEmpty(), now))
+        }
     }
 
     /** Rekomendacja dla pojedynczego ćwiczenia spoza planu (ręcznie wybrane / własne). */
@@ -260,11 +263,12 @@ class TrainingService(
         val deload = week?.isDeload == true
         val small = profile?.let { com.bioos.domain.profile.SexParams.smallStepsEnabled(it) } ?: false
         val experience = profile?.experience ?: com.bioos.domain.profile.Experience.INTERMEDIATE
-        return if (exercise != null) {
+        val decision = if (exercise != null) {
             com.bioos.domain.strength.DoubleProgression.next(exercise, history, profile?.weightKg ?: 80f, deload, small, experience)
         } else {
             com.bioos.domain.strength.DoubleProgression.next(com.bioos.domain.strength.ProgressionSpec.CUSTOM, history, deload, experience)
         }
+        return decision.withHistoryAge(history, clock())
     }
 
     /** Trend progresji i stagnacji ćwiczeń z ostatnich [windowDays] dni ([com.bioos.domain.strength.StrengthTrend.analyzeExercises], Etap 2). */

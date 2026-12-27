@@ -1,6 +1,7 @@
 package com.bioos.domain.strength
 
 import com.bioos.domain.profile.Experience
+import com.bioos.domain.nutrition.DayKeys
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -41,7 +42,16 @@ data class ProgressionDecision(
     val reason: String,
     /** Ile ostatnich sesji z rzędu nie przyniosło poprawy najlepszej serii (sygnał stagnacji). */
     val stalledSessions: Int
-)
+) {
+    /** Explain how old the underlying session is without changing the progression rule. */
+    fun withHistoryAge(history: List<SessionSets>, nowMs: Long): ProgressionDecision {
+        val latest = history.asSequence().filter { it.sets.isNotEmpty() && it.timestampMs <= nowMs }
+            .maxOfOrNull { it.timestampMs } ?: return this
+        val days = DayKeys.daysBetween(DayKeys.of(latest), DayKeys.of(nowMs))
+        if (days < 21) return this
+        return copy(reason = "Od ostatniej serii tego ćwiczenia minęło $days dni. Propozycja opiera się na wyniku sprzed przerwy. $reason")
+    }
+}
 
 /** Parametry progresji ćwiczenia (z katalogu albo domyślne dla ćwiczenia własnego). */
 data class ProgressionSpec(val repRange: RepRange, val loadStepKg: Float, val startWeightKg: Float) {

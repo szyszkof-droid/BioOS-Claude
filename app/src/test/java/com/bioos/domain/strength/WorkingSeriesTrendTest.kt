@@ -32,4 +32,17 @@ class WorkingSeriesTrendTest {
         trend(bench.id, set(70f, 12), set(72.5f, 10), set(72.5f, 9), set(72.5f, 3, 0)).kind)
     @Test fun allSetsCompleted() = assertEquals(ExerciseTrendKind.PROGRESSING,
         trend(bench.id, set(70f, 12), set(72.5f, 10), set(72.5f, 9)).kind)
+
+    private fun historyAge(ago: Int, recent: Boolean) {
+        val history = listOf(session(ago, set(60f, 12))) + if (recent) listOf(session(1, set(62.5f, 8))) else emptyList()
+        val proposed = DoubleProgression.next(bench, history.sortedByDescending { it.timestampMs }, 80f)
+        val explained = proposed.withHistoryAge(history, now)
+        assertEquals(proposed, explained.copy(reason = proposed.reason))
+        if (ago >= 21 && !recent) assertTrue(explained.reason.contains("$ago dni"))
+        else assertEquals(proposed.reason, explained.reason)
+    }
+    @Test fun threeWeeks() = historyAge(21, false)
+    @Test fun longPause() = historyAge(45, false)
+    @Test fun shorterBreak() = historyAge(19, false)
+    @Test fun returnedToExercise() = historyAge(40, true)
 }
