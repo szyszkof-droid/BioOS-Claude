@@ -238,7 +238,8 @@ object IngredientDictation {
 
     private fun normalizeCompoundNumbers(text: String): String {
         // Form a complete operand before expanding multiplication or finding ingredient boundaries.
-        val joined = fractionBar.replace(text, "/")
+        val halves = halfNoun.replace(text) { it.groupValues[1] + "pół" }
+        val joined = fractionBar.replace(halves, "/")
         val numbers = compoundNumber.replace(joined) { m ->
             val value = QuantityGrammar.parse(m.value + " g").grams
             if (value != null && value.isFinite() && value > 0) value.toBigDecimal().stripTrailingZeros().toPlainString()
@@ -254,6 +255,13 @@ object IngredientDictation {
         }
     }
 
+    private val interval = Regex(
+        """(?i)(?<![\p{L}\d.,/])$NUMBER(?:\s*$UNIT)?(?:\s+do\s+|\s*[-–—]\s*)(?:$NUMBER|stu|dwustu|trzystu)(?=\s|$|$UNIT$B)"""
+    )
+    private val halfNoun = Regex(
+        """(^|[,;\n]\s*|(?<!\S)(?:i|oraz|dodaj|dorzu[ćc]|wlej|jeszcze|po)\s+)po[łl]ow[aęey](?=\s+\p{L})""",
+        RegexOption.IGNORE_CASE
+    )
     private val invalidNumber = Regex("""(?i)(?<![\p{L}\d])(?:[-−]\d|minus\s+(?=\d|\p{L})|(?:\d+|zero)\s*/\s*0+(?!\d))""")
     private val incompleteProduct = Regex("""(?i)(?<![\p{L}\d])(?:$NUMBER|zero)(?:\s+razy\b|\s+$PACK\s+po\b|\s*[×x](?=\s|\d))""")
     private val negatedAction = Regex("""(?i)(?<![\p{L}\d])nie\s+(?:(?:chc[ęe]|chcemy|nale[żz]y|trzeba|wolno)\s+)?(?:dodawa[jćc]|doda[jćc]|dorzuca[jć]|dorzu[ćc]|wlewaj|wlej|uwzgl[ęe]dniaj|licz|wpisuj|wpisz)$B""")
@@ -266,7 +274,7 @@ object IngredientDictation {
         if ('\n' in text) text else text.trim().replaceFirst(spokenSign, "−")
 
     internal fun invalidExpression(text: String) = invalidNumber.containsMatchIn(text) ||
-        incompleteProduct.containsMatchIn(text) || negatedAction.containsMatchIn(text) || excludedClause.containsMatchIn(text)
+        interval.containsMatchIn(text) || incompleteProduct.containsMatchIn(text) || negatedAction.containsMatchIn(text) || excludedClause.containsMatchIn(text)
 
     private val massOrVolume = Regex("""(?i)(?<![\p{L}\d])$NUMBER\s*(?:[kdm]?g|dag|kg|ml|l|mililitr\p{L}*|litr\p{L}*|(?:kilo|deka)?gram\p{L}*)$B""")
     internal fun conflictingAmounts(part: String): Boolean {
