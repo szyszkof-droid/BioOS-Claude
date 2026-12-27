@@ -8,6 +8,7 @@ import com.bioos.data.body.RoomBodyDataSource
 import com.bioos.data.db.BioDatabase
 import com.bioos.data.db.NutritionLogEntity
 import com.bioos.data.db.WeightEntryEntity
+import com.bioos.domain.nutrition.CalorieMode
 import com.bioos.domain.nutrition.CalorieTargetState
 import com.bioos.data.nutrition.CalorieTargetService
 import com.bioos.data.nutrition.RoomCalorieDataSource
@@ -294,6 +295,26 @@ class CheckInAtomicityRoomTest {
             val expected = if (newer) CalorieTargetState(2811, "2026-12-28", Goal.MASS, 2738)
                 else CalorieTargetState(2783, day, Goal.MASS, 2738)
             assertEquals(expected, RoomCalorieDataSource(f.db.bioDao()).getState())
+            if (days >= 6) {
+                // Przerwa bez pomiarów przełącza prezentację na wzór. Nie może skasować utrwalonego celu.
+                assertEquals(CalorieMode.FORMULA, f.calories.refresh()!!.mode)
+                assertEquals(expected, RoomCalorieDataSource(f.db.bioDao()).getState())
+                val resumed = f.db.bioDao()
+                for (i in 0 until days) {
+                    val key = LocalDate.parse(day).plusDays(i).toString()
+                    val at = now - (days - i) * 86_400_000L
+                    if (i > 0) resumed.upsertWeight(WeightEntryEntity(key, 80f, at))
+                    resumed.insertNutritionLog(NutritionLogEntity(
+                        dayKey = key, timestampMs = at, mealDescription = "QA", calories = 2800,
+                        proteinG = 200, fatG = 80, carbsG = 320
+                    ))
+                }
+                f.close()
+                f = Fixture(name)
+                f.start()
+                f.service.resetTrainerState()
+                assertEquals(CalorieMode.ADAPTIVE, f.calories.preview()!!.mode)
+            }
             assertEquals(expected.targetKcal, f.calories.refresh()!!.targetKcal)
             assertEquals(1, writes)
             if (!newer) {
