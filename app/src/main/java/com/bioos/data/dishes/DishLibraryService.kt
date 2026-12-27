@@ -267,6 +267,13 @@ class RecipeImportService(private val llm: KitchenLlm?, private val matcher: Ing
 
     suspend fun draftFrom(recipe: ParsedRecipe, via: String): RecipeDraft = RecipeDraft(recipe, recipe.ingredients.map { matcher.match(it) }, via)
 
+    suspend fun structureLocally(text: String): RecipeImportResult {
+        val recipe = com.bioos.domain.dishes.LocalRecipe.parse(text) ?: return RecipeImportResult.Failed(
+            "Wklej polski przepis z nagłówkami „Składniki” i „Przygotowanie”. Każdy składnik wpisz w osobnej linii."
+        )
+        return RecipeImportResult.Draft(RecipeDraft(recipe, recipe.ingredients.map { matcher.match(it) }, "Import lokalny"))
+    }
+
     suspend fun structure(text: String, sourceUrl: String? = null, via: String = ""): RecipeImportResult {
         if (text.trim().length < 20) return RecipeImportResult.Failed("Wklej cały tekst przepisu (składniki i kroki).")
         val model = llm ?: return RecipeImportResult.Failed("Brak skonfigurowanego AI — ustaw dostawcę i model w Ustawieniach.")

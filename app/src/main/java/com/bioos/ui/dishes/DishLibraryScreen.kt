@@ -324,12 +324,12 @@ internal fun PasteRecipeScreen(deps: DishUiDeps, onDraft: (RecipeFormState) -> U
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Importuj przepis z tekstu", style = MaterialTheme.typography.titleLarge)
         if (text.isEmpty()) Text(
-            "AI uporządkuje tekst w składniki z gramaturami, kroki i czas (do AI idzie wklejony tekst bez linków). Ilości (gramy, ml, łyżki, szklanki) przelicza aplikacja z danych produktów; składniki z szacunków AI albo z internetu będą oznaczone „!”. " +
+            "Opcja lokalna rozdzieli składniki i kroki według nagłówków. Opcjonalnie AI uporządkuje tekst w składniki z gramaturami, kroki i czas (do AI idzie wklejony tekst bez linków). Ilości (gramy, ml, łyżki, szklanki) przelicza aplikacja z danych produktów; składniki z szacunków AI albo z internetu będą oznaczone „!”. " +
                 "Powstanie szkic roboczy na liście przepisów — zapis gotowego przepisu wymaga potwierdzenia.",
             style = MaterialTheme.typography.bodySmall
         )
         OutlinedTextField(
-            value = text, onValueChange = { text = it; error = null }, label = { Text("Tekst przepisu") },
+            value = text, enabled = !busy, onValueChange = { text = it; error = null }, label = { Text("Tekst przepisu") },
             modifier = Modifier.fillMaxWidth().weight(1f).heightIn(min = 120.dp)
         )
         Text(
@@ -339,7 +339,7 @@ internal fun PasteRecipeScreen(deps: DishUiDeps, onDraft: (RecipeFormState) -> U
         if (lang != RecipeLang.PL) Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    "Tekst nie jest po polsku (${if (lang == RecipeLang.EN) "angielski" else "inny język"}). Po kliknięciu „Uporządkuj” tytuł, kroki i nazwy składników zostaną przetłumaczone przez AI — tekst idzie do dostawcy AI. " +
+                    "Tekst nie jest po polsku (${if (lang == RecipeLang.EN) "angielski" else "inny język"}). Po kliknięciu „Uporządkuj przez AI” tytuł, kroki i nazwy składników zostaną przetłumaczone przez AI — tekst idzie do dostawcy AI. " +
                         "Ilości i jednostki (oz, lb, cups, łyżki, °F, cale) przeliczy aplikacja, nie AI. Oryginał zobaczysz w szkicu („Pokaż oryginał”).",
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -347,20 +347,36 @@ internal fun PasteRecipeScreen(deps: DishUiDeps, onDraft: (RecipeFormState) -> U
         }
         IndexBuildingNote(deps, busy)
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, maxLines = 4) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Button(
-                enabled = !busy, modifier = Modifier.heightIn(min = 48.dp).weight(1f),
-                onClick = {
-                    busy = true; error = null
-                    scope.launch {
-                        when (val r = deps.importService.structure(text)) {
-                            is RecipeImportResult.Draft -> onDraft(RecipeFormState.fromImport(r.draft))
-                            is RecipeImportResult.Failed -> error = r.message
-                        }
-                        busy = false
+        fun importText(local: Boolean) {
+            if (busy) return
+            val snapshot = text
+            busy = true
+            error = null
+            scope.launch {
+                try {
+                    val result = if (local) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        deps.importService.structureLocally(snapshot)
+                    } else deps.importService.structure(snapshot)
+                    when (val r = result) {
+                        is RecipeImportResult.Draft -> onDraft(RecipeFormState.fromImport(r.draft))
+                        is RecipeImportResult.Failed -> error = r.message
                     }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    error = "Nie udało się odczytać przepisu. Sprawdź tekst i spróbuj ponownie."
+                } finally {
+                    busy = false
                 }
-            ) { Text(if (busy) "Porządkuję…" else "Uporządkuj") }
+            }
+        }
+        Button(onClick = { importText(true) }, enabled = !busy && text.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+            Text("Uporządkuj lokalnie bez AI")
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { importText(false) }, enabled = !busy && text.isNotBlank(), modifier = Modifier.weight(1f)) {
+                Text("Uporządkuj przez AI")
+            }
             OutlinedButton(onClick = onBack, modifier = Modifier.heightIn(min = 48.dp)) { Text("Wstecz") }
         }
     }
