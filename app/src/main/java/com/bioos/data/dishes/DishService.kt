@@ -44,6 +44,13 @@ interface DishStore {
 class RoomDishStore(private val db: BioDatabase) : DishStore {
     private val dao = db.bioDao()
     override suspend fun <T> transaction(block: suspend () -> T): T = db.withTransaction { block() }
+    // Catch only after Room has rolled back every write, including the usage counter.
+    override suspend fun logTransaction(block: suspend () -> LogMealResult): LogMealResult =
+        try {
+            transaction(block)
+        } catch (_: android.database.sqlite.SQLiteException) {
+            LogMealResult.Rejected("Nie udało się potwierdzić zapisu. Sprawdź dziennik i spróbuj ponownie.")
+        }
     override suspend fun getDish(id: Long) = dao.getSavedDish(id)
     override suspend fun insertDish(dish: SavedDishEntity) = dao.insertSavedDish(dish)
     override suspend fun updateDish(dish: SavedDishEntity) = dao.updateSavedDish(dish)

@@ -119,6 +119,9 @@ fun DishLibraryScreen(mode: LibraryMode, deps: DishUiDeps, newUi: Boolean = com.
     }
     toLog?.let { c ->
         AddPortionDialog(c, onDismiss = { toLog = null }) { spec, meal, toDraft ->
+            // Consume this dialog on the UI thread, before an asynchronous write starts.
+            if (toLog !== c) return@AddPortionDialog
+            toLog = null
             scope.launch {
                 message = if (!toDraft) describe(deps.dishService.logPortion(c.id, spec, meal))
                 else when (val r = deps.dishService.portionIngredients(c.id, spec)) {
@@ -126,7 +129,6 @@ fun DishLibraryScreen(mode: LibraryMode, deps: DishUiDeps, newUi: Boolean = com.
                     is com.bioos.data.dishes.PortionDraft.Failed -> r.message
                 }
             }
-            toLog = null
         }
     }
 

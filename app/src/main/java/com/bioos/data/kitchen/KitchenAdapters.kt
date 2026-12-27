@@ -243,9 +243,12 @@ class ServiceDishWriter(
         is LogMealResult.Rejected -> WriteOutcome(false, r.message)
     }
 
-    override suspend fun undoMeal(logId: Long): WriteOutcome =
+    override suspend fun undoMeal(logId: Long): WriteOutcome = try {
         if (service.undoLog(logId)) WriteOutcome(true, "Cofnięto zapis — wpis usunięty z dziennika.", logId)
         else WriteOutcome(false, "Nie mogę cofnąć zapisu. Wpis zmienił się, został usunięty lub wygasło potwierdzenie. Sprawdź dziennik.")
+    } catch (_: android.database.sqlite.SQLiteException) {
+        WriteOutcome(false, "Nie udało się cofnąć wpisu. Sprawdź dziennik i spróbuj ponownie.")
+    }
 }
 
 class DaoDiaryReader(private val dao: BioDao, private val clock: () -> Long = System::currentTimeMillis) : DiaryReader {

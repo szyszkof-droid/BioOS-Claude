@@ -1302,7 +1302,15 @@ class KitchenChatController(
     }
 
     suspend fun undoLastMeal() {
-        val r = session.executor.undoLastMeal()
+        val r = try {
+            session.executor.undoLastMeal()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The executor retains the receipt when the transaction fails.
+            notice("Nie udało się cofnąć wpisu. Sprawdź dziennik i spróbuj ponownie.", NoticeLevel.ERROR)
+            return
+        }
         notice(r.message, if (r is ToolResult.Ok) NoticeLevel.OK else NoticeLevel.ERROR)
         refresh()
     }
