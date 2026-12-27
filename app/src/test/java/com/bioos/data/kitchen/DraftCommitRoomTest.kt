@@ -67,6 +67,52 @@ class DraftCommitRoomTest {
         } finally { db.close() }
     }
 
+    private fun staleUndo(change: String) = runBlocking {
+        val db = open()
+        try {
+            val dao = db.bioDao()
+            val store = RoomProductStore(dao)
+            val products = ProductRepository(store, OffSource { error("offline") })
+            val repository = KitchenRepository(RoomKitchenStore(dao))
+            val id = repository.newConversation()
+            val card = store.insert(Kit.product(0, "Serek", n = Kit.rice), 1)
+            repository.saveDraft(id, KitchenDraft("Serek", listOf(IngredientRef(card, "Serek", 120.0))))
+            val tools = KitchenWiring.create(KitchenLlm { _, _ -> error("offline") }, repository, store, products,
+                DishService(RoomDishStore(db), store), dao, { emptyList() }).session(id).executor
+            val ask = tools.execute(ToolCall.SaveMeal(MealType.LUNCH, null, null)) as ToolResult.NeedsConfirmation
+            val logId = checkNotNull((tools.confirm(ask.pending) as ToolResult.Committed).id)
+            val current = checkNotNull(dao.getNutritionLog(logId))
+            val sql = db.openHelper.writableDatabase
+            when (change) {
+                "meal" -> dao.updateNutritionLog(current.copy(mealType = MealType.SNACK.name))
+                "title" -> dao.updateNutritionLog(current.copy(mealDescription = "Drugie śniadanie"))
+                "delete" -> dao.deleteNutritionLog(logId)
+                "retry" -> sql.execSQL("CREATE TRIGGER refused AFTER DELETE ON nutrition_logs BEGIN SELECT RAISE(ABORT, 'qa fault'); END")
+                else -> error("test")
+            }
+            val edited = dao.getNutritionLog(logId)
+            val first = tools.undoLastMeal()
+            assertTrue(first is ToolResult.Rejected && first.message.isNotBlank())
+            assertEquals(edited, dao.getNutritionLog(logId))
+            if (change == "retry") {
+                assertEquals(logId, tools.savedMealState()?.info?.logId)
+                sql.execSQL("DROP TRIGGER refused")
+                assertTrue(tools.undoLastMeal() is ToolResult.Ok)
+                assertNull(dao.getNutritionLog(logId))
+            } else {
+                assertNull(tools.savedMealState()?.info?.logId)
+                assertEquals(change != "delete", tools.savedMealState()?.matchesDraft == true)
+                assertTrue(tools.undoLastMeal() is ToolResult.Rejected)
+                assertEquals(edited, dao.getNutritionLog(logId))
+            }
+        } finally { db.close() }
+    }
+
+    @Test fun noDeadUndoAfterMealChange() = staleUndo("meal")
+    @Test fun noDeadUndoAfterRename() = staleUndo("title")
+    @Test fun noDeadUndoAfterDeletion() = staleUndo("delete")
+    @Test fun stillCanUndoAfterRollback() = staleUndo("retry")
+
     @Test fun restartAfterCommit() = restart(79.0, "same")
     @Test fun fractionalPortionAfterRestart() = restart(128.75, "same")
     @Test fun delayedConfirmationAfterCommit() = restart(167.0, "late")
