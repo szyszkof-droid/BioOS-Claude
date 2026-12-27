@@ -295,7 +295,7 @@ fun ConfirmCards(cards: List<ConfirmCard>, ui: ChatUiState, c: KitchenChatContro
                     onAmount = { g -> scope.launch { c.setAmount(item.id, g, null) } },
                     onSkip = { scope.launch { c.skipPending(item.id) } },
                     onRestore = { scope.launch { c.restorePending(item.id) } },
-                    onRemove = { scope.launch { c.removeIngredient(item.id) } },
+                    onRemove = { scope.launch { c.requestRemoval(item.id) } },
                     // „Wpisz inny…” otwiera wspólny pasek wyboru dla TEJ pozycji (podpowiedzi na żywo, wynik rozstrzyga tę linię — bez nowego wpisu w szkicu)
                     onPickOther = { line?.let(onChangeProduct) }
                 )
@@ -390,11 +390,11 @@ fun DraftLineRow(l: DraftLine, fromSpeech: Boolean, ui: ChatUiState, c: KitchenC
                 if (p != null) BioChip(if (ui.variants?.lineIndex == l.index) "Zamknij warianty" else "Inny wariant", { scope.launch { if (ui.variants?.lineIndex == l.index) c.closeVariants() else c.openVariants(l.index) } }, tone = BioTone.NEUTRAL, enabled = !ui.busy)
                 if (p != null && (estimate || !p.confirmed)) BioChip(if (estimate) "Potwierdź" else "Potwierdzone z opakowaniem", { scope.launch { c.confirmProduct(p.id) } }, tone = BioTone.WARN, enabled = !ui.busy)
                 if (estimate && p != null) BioChip("Popraw", { navigate("products:edit:${p.id}") }, tone = BioTone.NEUTRAL)
-                BioChip("Usuń", { scope.launch { c.removeIngredient(l.index) } }, tone = BioTone.DANGER, enabled = !ui.busy)
+                BioChip("Usuń", { scope.launch { c.requestRemoval(l.index, l.name) } }, tone = BioTone.DANGER, enabled = !ui.busy)
             }
             ui.variants?.takeIf { it.lineIndex == l.index }?.let { v ->
                 if (v.items.isEmpty() && v.categoryItems.isEmpty()) Text("Brak wariantów w grupie tego produktu.", fontSize = 12.sp, color = BioTokens.TextSecondary)
-                BioChipRow { (v.items + v.categoryItems).forEach { it2 -> BioChip(com.bioos.ui.kitchen.candidateLabel(it2), { scope.launch { c.swapVariant(it2) } }, tone = BioTone.NEUTRAL) } }
+                BioChipRow { (v.items + v.categoryItems).forEach { it2 -> BioChip(com.bioos.ui.kitchen.candidateLabel(it2), { scope.launch { c.requestVariant(it2) } }, tone = BioTone.NEUTRAL) } }
             }
         }
         androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().heightIn(min = 1.dp).padding(top = 0.dp)) { androidx.compose.material3.HorizontalDivider(color = BioTokens.Outline) }
@@ -486,7 +486,7 @@ fun NewReviewScreen(ui: ChatUiState, c: KitchenChatController, scope: CoroutineS
             if (cards.isNotEmpty()) {
                 BioSectionLabel("! Do potwierdzenia (${cards.size})", tone = BioTone.WARN)
                 ConfirmCards(cards, ui, c, scope, navigate, onScan, app, onChangeProduct, onCheckOff, onScanLine)
-                if (skipped > 0) BioButton("Usuń pominięte ($skipped) ze szkicu", { scope.launch { c.removeSkipped() } }, Modifier.fillMaxWidth(), kind = BioButtonKind.OUTLINED)
+                if (skipped > 0) BioButton("Usuń pominięte ($skipped) ze szkicu", { scope.launch { c.requestRemoveSkipped() } }, Modifier.fillMaxWidth(), kind = BioButtonKind.OUTLINED)
             }
             if (resolved.isNotEmpty()) BioSectionLabel("Składniki w szkicu (${resolved.size})")
             var openLine by rememberSaveable { mutableIntStateOf(-1) }

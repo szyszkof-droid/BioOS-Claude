@@ -222,6 +222,87 @@ class RecordingRecoveryTest {
         next.close()
     }
 
+    private fun editor(replace: Boolean, commit: Boolean = true, stale: Boolean = false) = chat {
+        ui.submitLocalInput("100 g ryżu i 2 jajka")
+        ui.join()
+        val before = repo.draft(id)
+        val line = ui.state.value.evaluation!!.lines.first { it.product?.id == 2L }
+        val count = catalog.products.size
+        val pick = catalog.products.single { it.id == 1L }.copy(id = 0L, name = "Płatki jaglane")
+        if (replace) ui.requestProductChange(line.index, line.name, pick)
+        else ui.requestRemoval(line.index)
+        val plan = checkNotNull(ui.state.value.pendingLocalEdit)
+        assertTrue(plan.summary.contains(line.name))
+        if (replace) assertTrue(plan.summary.contains(pick.name))
+        assertEquals(before, repo.draft(id))
+        assertEquals(count, catalog.products.size)
+        if (!commit) ui.cancelEdit(plan)
+        if (stale) {
+            repo.saveDraft(id, before.copy(portions = 5))
+            repo.saveDraft(id, before)
+        }
+        ui.confirmEdit(plan)
+        ui.join()
+        val after = repo.draft(id)
+        val size = count + if (commit && !stale && replace) 1 else 0
+        assertEquals(size, catalog.products.size)
+        when {
+            !commit || stale -> assertEquals(before, after)
+            replace -> {
+                val newId = catalog.products.single { it.name == pick.name }.id
+                assertEquals(newId, after.ingredients.first().productId)
+                assertEquals(100.0, after.ingredients.first().grams, 0.001)
+                assertEquals(before.ingredients.drop(1), after.ingredients.drop(1))
+            }
+            else -> assertEquals(before.ingredients.drop(1), after.ingredients)
+        }
+        ui.confirmEdit(plan)
+        ui.join()
+        assertEquals(after, repo.draft(id))
+        assertEquals(size, catalog.products.size)
+        assertNull(ui.state.value.pendingLocalEdit)
+        assertTrue(llm.chatCalls.isEmpty())
+    }
+
+    @Test fun declineRemovalInEditor() = editor(false, false)
+    @Test fun declinePickerBeforeAdoption() = editor(true, false)
+    @Test fun approveRemovalOnlyOnce() = editor(false)
+    @Test fun approvePickerOnlyOnce() = editor(true)
+    @Test fun removalCannotFollowRecreatedDraft() = editor(false, stale = true)
+    @Test fun pickerCannotFollowRecreatedDraft() = editor(true, stale = true)
+
+    @Test fun oldRowNumberAfterAnEditCannotTargetAnotherIngredient() = chat {
+        ui.submitLocalInput("100 g ryżu i 2 jajka")
+        ui.join()
+        val lines = ui.state.value.evaluation!!.lines
+        ui.removeIngredient(1)
+        val after = repo.draft(id)
+        ui.requestProductChange(1, lines.first().name, catalog.products.last())
+        assertNull(ui.state.value.pendingLocalEdit)
+        assertEquals(after, repo.draft(id))
+        assertEquals(1L, after.ingredients.single().productId)
+    }
+
+    @Test fun delayedRemovalDoesNotConfirmReplacementAtSameIndex() = chat {
+        ui.submitLocalInput("120 g ryżu")
+        ui.join()
+        val line = ui.state.value.evaluation!!.lines.single()
+        ui.requestRemoval(line.index)
+        val previous = checkNotNull(ui.state.value.pendingLocalEdit)
+        ui.cancelEdit(previous)
+        ui.requestProductChange(line.index, line.name, catalog.products.first())
+        val active = checkNotNull(ui.state.value.pendingLocalEdit)
+        ui.cancelEdit(previous)
+        ui.confirmEdit(previous)
+        ui.join()
+        assertSame(active, ui.state.value.pendingLocalEdit)
+        assertEquals(2L, repo.draft(id).ingredients.single().productId)
+        ui.confirmEdit(active)
+        ui.join()
+        assertEquals(1L, repo.draft(id).ingredients.single().productId)
+        assertTrue(llm.chatCalls.isEmpty())
+    }
+
     private fun review(command: String, spoken: Boolean, commit: Boolean, stale: Boolean = false) = chat {
         ui.send("2 jajka i 100 g ryżu", askAi = false)
         ui.join()

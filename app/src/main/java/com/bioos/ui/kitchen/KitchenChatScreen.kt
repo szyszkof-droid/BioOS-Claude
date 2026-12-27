@@ -138,7 +138,10 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
         AlertDialog(
             onDismissRequest = { c.cancelEdit(plan) },
             title = { Text("Zmienić szkic?") },
-            text = { Text(plan.summary + "\n\nPolecenie „" + plan.text + "”\nDziennik pozostanie bez zmian.") },
+            text = {
+                val command = if (plan.text.isBlank()) "" else "\n\nPolecenie „${plan.text}”"
+                Text(plan.summary + command + "\nDziennik pozostanie bez zmian.")
+            },
             confirmButton = { TextButton(onClick = { c.confirmEdit(plan) }) { Text("Zastosuj zmianę") } },
             dismissButton = { TextButton(onClick = { c.cancelEdit(plan) }) { Text("Anuluj") } }
         )
@@ -203,10 +206,9 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
             com.bioos.ui.products.ProductPickerBar(
                 controller = picker, repo = null, query = pickQuery, onQueryChange = { pickQuery = it },
                 onPicked = { p ->
-                    val line = ui.evaluation?.lines?.firstOrNull { it.index == pickLine }
                     val idx = pickLine; val nm = pickName
                     pickLine = -1; pickQuery = ""
-                    scope.launch { c.replaceProduct(idx, nm, line?.product != null, p) }
+                    scope.launch { c.requestProductChange(idx, nm, p) }
                 },
                 onClose = { picker.close(); pickLine = -1; pickQuery = "" },
                 onScan = { cameraGate { c.scanForLine(pickLine, pickName); scanning = true } },
@@ -346,10 +348,9 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
             com.bioos.ui.products.ProductPickerBar(
                 controller = picker, repo = null, query = pickQuery, onQueryChange = { pickQuery = it },
                 onPicked = { p ->
-                    val line = ui.evaluation?.lines?.firstOrNull { it.index == pickLine }
                     val idx = pickLine; val nm = pickName
                     pickLine = -1; pickQuery = ""
-                    scope.launch { c.replaceProduct(idx, nm, line?.product != null, p) }
+                    scope.launch { c.requestProductChange(idx, nm, p) }
                 },
                 onClose = { picker.close(); pickLine = -1; pickQuery = "" },
                 onScan = { cameraGate { c.scanForLine(pickLine, pickName); scanning = true } },
@@ -543,7 +544,7 @@ internal fun MissingCard(
                         TextButton(onClick = { onScanLine(l) }, enabled = !ui.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("Skanuj") }
                         TextButton(onClick = { navigate("products:photos:${l.name}") }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Ze zdjęć") }
                         TextButton(onClick = { navigate("products:newname:${l.name}") }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Dodaj ręcznie") }
-                        TextButton(onClick = { scope.launch { c.removeIngredient(l.index) } }, enabled = !ui.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("Pomiń") }
+                        TextButton(onClick = { scope.launch { c.requestRemoval(l.index, l.name) } }, enabled = !ui.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("Pomiń") }
                     }
                 }
             }
@@ -654,8 +655,8 @@ private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx
                 onAmount = { item, g -> scope.launch { c.setAmount(item.id, g, null) } },
                 onSkip = { item -> scope.launch { c.skipPending(item.id) } },
                 onRestore = { item -> scope.launch { c.restorePending(item.id) } },
-                onRemove = { item -> scope.launch { c.removeIngredient(item.id) } },
-                onRemoveSkipped = { scope.launch { c.removeSkipped() } },
+                onRemove = { item -> scope.launch { c.requestRemoval(item.id) } },
+                onRemoveSkipped = { scope.launch { c.requestRemoveSkipped() } },
                 onClose = { c.closeReview() },
                 productOf = { item -> ui.evaluation?.lines?.firstOrNull { it.index == item.id }?.product }
             )
@@ -704,12 +705,12 @@ private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx
                                 // pusta lista = jedno krótkie zdanie (bez wyliczania źródeł); „Zmień produkt” zostaje jedyną akcją
                                 if (v.items.isEmpty() && v.categoryItems.isEmpty()) Text("Brak wariantów w grupie tego produktu.", style = MaterialTheme.typography.labelSmall)
                                 v.items.forEach { it2 ->
-                                    OutlinedButton(onClick = { scope.launch { c.swapVariant(it2) } }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(candidateLabel(it2)) }
+                                    OutlinedButton(onClick = { scope.launch { c.requestVariant(it2) } }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(candidateLabel(it2)) }
                                 }
                                 if (v.categoryItems.isNotEmpty()) {
                                     Text("Inne produkty z kategorii „${v.category}”:", style = MaterialTheme.typography.labelSmall)
                                     v.categoryItems.forEach { it2 ->
-                                        OutlinedButton(onClick = { scope.launch { c.swapVariant(it2) } }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(candidateLabel(it2)) }
+                                        OutlinedButton(onClick = { scope.launch { c.requestVariant(it2) } }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(candidateLabel(it2)) }
                                     }
                                 }
                             }
@@ -730,7 +731,7 @@ private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx
                             }
                             l.excludedBy?.let { Text("wykluczony (${it.kind}: ${it.term})", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error) }
                         }
-                        IconButton(onClick = { scope.launch { c.removeIngredient(l.index) } }, enabled = !ui.busy, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.Close, contentDescription = "Usuń składnik ${l.name}") }
+                        IconButton(onClick = { scope.launch { c.requestRemoval(l.index, l.name) } }, enabled = !ui.busy, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.Close, contentDescription = "Usuń składnik ${l.name}") }
                     }
                 }
                 Totals(ev)

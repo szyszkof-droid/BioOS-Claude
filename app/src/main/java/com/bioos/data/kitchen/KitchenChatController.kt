@@ -121,10 +121,17 @@ data class SummaryBar(val ingredients: Int, val kcal: Int?, val partial: Boolean
 /** Lista „Inny wariant”: [items] = warianty tej samej rodziny (nazwa + marka), [categoryItems] = kandydaci tej samej KATEGORII (napoje, nabiał) z innych źródeł — tylko na prośbę użytkownika. */
 data class VariantsPanel(val lineIndex: Int, val lineName: String, val items: List<ProductData>, val checked: List<String> = emptyList(), val category: String? = null, val categoryItems: List<ProductData> = emptyList())
 
+internal sealed interface EditorChange {
+    data class Remove(val index: Int) : EditorChange
+    data class RemoveSkipped(val indices: List<Int>) : EditorChange
+    data class Replace(val index: Int, val name: String, val product: ProductData) : EditorChange
+}
+
 class LocalEditPlan internal constructor(
     val text: String,
     val summary: String,
-    internal val before: KitchenRepository.Snapshot
+    internal val before: KitchenRepository.Snapshot,
+    internal val editor: EditorChange? = null
 )
 
 data class ChatUiState(
@@ -409,6 +416,55 @@ class KitchenChatController(
         }
     }
 
+    // A row number alone is not a stable identity. Capture what was displayed and
+    // require the same repository version when the confirmation returns.
+    private suspend fun proposeChange(state: ChatUiState, summary: String, edit: EditorChange) {
+        if (state.busy || state.pendingLocalEdit != null || turnJob?.isActive == true) return
+        val before = repo.snapshot(conversationId)
+        if (before.draft != state.draft) {
+            notice("Składniki zmieniły się. Sprawdź szkic.", NoticeLevel.WARN)
+            refresh()
+            return
+        }
+        val plan = LocalEditPlan("", summary, before, edit)
+        _state.compareAndSet(state, state.copy(pendingLocalEdit = plan))
+    }
+
+    suspend fun requestRemoval(index: Int, name: String? = null) {
+        val state = _state.value
+        val line = state.evaluation?.lines?.singleOrNull { it.index == index } ?: return
+        if (name != null && name != line.name) return
+        proposeChange(state, "Usuń ze szkicu „${line.name}” (pozycja $index).", EditorChange.Remove(index))
+    }
+
+    private fun skippedIndices() = _state.value.pending
+        .filter { it.status == com.bioos.domain.kitchen.PendingStatus.SKIPPED }
+        .map { it.id }.sortedDescending()
+
+    suspend fun requestRemoveSkipped() {
+        val state = _state.value
+        val ids = skippedIndices()
+        if (ids.isNotEmpty()) proposeChange(state, "Usuń pominięte pozycje (${ids.size}) ze szkicu.", EditorChange.RemoveSkipped(ids))
+    }
+
+    suspend fun requestProductChange(index: Int, name: String, product: ProductData) {
+        val state = _state.value
+        if (state.busy || state.pendingLocalEdit != null || turnJob?.isActive == true) return
+        val line = state.evaluation?.lines?.singleOrNull { it.index == index && it.name == name } ?: return
+        // Choosing a missing product resolves an open question, not a replacement.
+        if (line.product == null) {
+            replaceProduct(index, name, false, product)
+            return
+        }
+        val description = "Zamień „${line.product.displayName}” na „${product.displayName}” (pozycja $index)."
+        proposeChange(state, description, EditorChange.Replace(index, name, product))
+    }
+
+    suspend fun requestVariant(product: ProductData) {
+        val panel = _state.value.variants ?: return
+        requestProductChange(panel.lineIndex, panel.lineName, product)
+    }
+
     fun cancelEdit(plan: LocalEditPlan) {
         _state.update { if (it.pendingLocalEdit === plan) it.copy(pendingLocalEdit = null) else it }
     }
@@ -423,7 +479,18 @@ class KitchenChatController(
                 refresh()
                 return@launch
             }
-            runTurn("Zmieniam szkic…") { brain.dictate(conversationId, plan.text) }
+            when (val edit = plan.editor) {
+                null -> runTurn("Zmieniam szkic…") { brain.dictate(conversationId, plan.text) }
+                is EditorChange.Remove -> removeIngredient(edit.index)
+                is EditorChange.RemoveSkipped -> {
+                    if (skippedIndices() == edit.indices) removeSkipped()
+                    else notice("Lista pominiętych pozycji zmieniła się. Sprawdź szkic.", NoticeLevel.WARN)
+                }
+                is EditorChange.Replace -> {
+                    replaceProduct(edit.index, edit.name, true, edit.product)
+                    closeVariants()
+                }
+            }
         }
     }
 
@@ -614,7 +681,7 @@ class KitchenChatController(
 
     /** Usuwa pominięte pozycje ze szkicu (jawnie, na polecenie użytkownika) — dopiero wtedy szkic może zostać zapisany. */
     suspend fun removeSkipped() {
-        val skipped = _state.value.pending.filter { it.status == com.bioos.domain.kitchen.PendingStatus.SKIPPED }.map { it.id }.sortedDescending()
+        val skipped = skippedIndices()
         skipped.forEach { runCall(ToolCall.RemoveIngredient(it.toString())) }
         if (skipped.isNotEmpty()) notice("Usunięto pominięte pozycje (${skipped.size}).", NoticeLevel.OK)
         refresh()
@@ -1068,7 +1135,7 @@ class KitchenChatController(
             _state.update { it.copy(busy = false, busyLabel = null) }
             if (found != null) {
                 val line = _state.value.evaluation?.lines?.firstOrNull { it.index == target.first }
-                if (line?.product != null) runCall(ToolCall.SwapVariant(target.first, found.id, target.second))
+                if (line?.product != null) requestProductChange(target.first, target.second, found)
                 else runCall(ToolCall.AssignProduct(target.first, found.id, target.second))
             }
             refresh()
