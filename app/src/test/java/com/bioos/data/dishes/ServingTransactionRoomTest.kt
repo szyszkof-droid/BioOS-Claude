@@ -71,4 +71,41 @@ class ServingTransactionRoomTest {
     @Test fun smallerRecipe() = portion(70.0, false)
     @Test fun noConcurrentWriter() = portion(null, false)
     @Test fun markFailureThenRetry() = portion(null, true)
+
+    private fun storageFailure(onUndo: Boolean, grams: Double) = runBlocking {
+        val db = open()
+        try {
+            val dao = db.bioDao()
+            val products = RoomProductStore(dao)
+            val rice = products.insert(Kit.product(0, "Ryż", n = Kit.rice), 1)
+            val service = DishService(RoomDishStore(db), products)
+            val writer = com.bioos.data.kitchen.ServiceDishWriter(service)
+            val spec = DishSpec("Próba", listOf(IngredientRef(rice, "Ryż", grams)))
+            val op = if (onUndo) "DELETE" else "INSERT"
+            suspend fun save() = service.logDraft(spec, MealType.LUNCH)
+            val n = if (onUndo) (save() as LogMealResult.Logged).logId else null
+            val sql = db.openHelper.writableDatabase
+            sql.execSQL("CREATE TRIGGER refused AFTER $op ON nutrition_logs BEGIN SELECT RAISE(ABORT, 'qa fault'); END")
+            if (n != null) {
+                val failure = writer.undoMeal(n)
+                assertFalse(failure.ok)
+                assertTrue(failure.message.isNotBlank())
+                assertEquals(n, dao.logsWithIngredients().single().id)
+                sql.execSQL("DROP TRIGGER refused")
+                assertTrue(writer.undoMeal(n).ok)
+                assertTrue(dao.logsWithIngredients().isEmpty())
+            } else {
+                val failure = save() as LogMealResult.Rejected
+                assertTrue(failure.message.isNotBlank())
+                assertTrue(dao.logsWithIngredients().isEmpty())
+                sql.execSQL("DROP TRIGGER refused")
+                val receipt = (save() as LogMealResult.Logged).logId
+                assertEquals(receipt, dao.logsWithIngredients().single().id)
+            }
+        } finally { db.close() }
+    }
+    @Test fun failedInsertCanBeRetried() = storageFailure(false, 130.0)
+    @Test fun failedFractionalInsertCanBeRetried() = storageFailure(false, 205.5)
+    @Test fun failedUndoCanBeRetried() = storageFailure(true, 90.0)
+    @Test fun failedFractionalUndoCanBeRetried() = storageFailure(true, 76.5)
 }
