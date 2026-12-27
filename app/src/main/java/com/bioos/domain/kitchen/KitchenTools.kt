@@ -100,7 +100,12 @@ interface DraftStore {
     suspend fun save(draft: KitchenDraft)
 }
 
-data class WriteOutcome(val ok: Boolean, val message: String, val id: Long? = null)
+data class WriteOutcome(
+    val ok: Boolean,
+    val message: String,
+    val id: Long? = null,
+    val undoExpired: Boolean = false
+)
 
 /** Zapis do dań i dziennika — wołany WYŁĄCZNIE z [KitchenToolExecutor.confirm] (potwierdzenie z UI albo, później, głosowe). */
 interface DishWriter {

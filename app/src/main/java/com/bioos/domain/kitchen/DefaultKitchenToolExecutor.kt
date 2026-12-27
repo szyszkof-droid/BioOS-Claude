@@ -1073,8 +1073,9 @@ class DefaultKitchenToolExecutor(
         val info = lastCommitted ?: return ToolResult.Rejected("Nie ma zapisu do cofnięcia.")
         val id = info.logId ?: return ToolResult.Rejected("Nie znam wpisu w dzienniku — nie cofam.")
         val outcome = writer.undoMeal(id)
+        // An expired receipt cannot authorize another deletion. A failed transaction can be retried.
+        if ((outcome.ok || outcome.undoExpired) && lastCommitted === info) lastCommitted = null
         if (!outcome.ok) return ToolResult.Rejected(outcome.message)
-        lastCommitted = null
         return ToolResult.Ok(outcome.message)
     }
 
