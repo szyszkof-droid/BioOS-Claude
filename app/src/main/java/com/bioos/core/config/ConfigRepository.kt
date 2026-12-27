@@ -143,6 +143,7 @@ class ConfigRepository internal constructor(private val prefs: SharedPreferences
     }
 
     /** Po zapisaniu profilu stare klucze są zbędne (źródłem prawdy jest Room); usuwamy też stare nadpisanie kalorii. */
+    @Synchronized
     fun clearLegacyProfileKeys() {
         prefs.edit()
             .remove("height_cm").remove("age_years")
@@ -154,6 +155,14 @@ class ConfigRepository internal constructor(private val prefs: SharedPreferences
 
     private fun formatKg(v: Float): String = if (v == v.toInt().toFloat()) v.toInt().toString() else v.toString()
 
+    /** Check-in persists only its own preference before acknowledging the operation in Room. */
+    @Synchronized
+    fun commitCheckInOffset(kcal: Int) {
+        check(prefs.edit().putInt(KEY_CALORIE_ADJ, kcal).commit()) { "Nie udało się utrwalić korekty." }
+        _config.value = _config.value.copy(calorieAdjustmentKcal = kcal)
+    }
+
+    @Synchronized
     fun updateConfig(newConfig: UserProfileConfig) {
         val editor = prefs.edit()
         newConfig.calorieAdjustmentKcal

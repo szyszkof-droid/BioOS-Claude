@@ -87,6 +87,23 @@ class CheckInService(
 
     /** Wywoływać tylko pod [mutex]. */
     private suspend fun reload() {
+        // A crash can separate a durable preference write from the final Room receipt.
+        // Reconcile only an already applied target. Never replay a stale preference over a newer one.
+        for (report in source.recentReports(12)) {
+            var stored = report
+            for ((i, d) in report.decisions.withIndex()) {
+                if (d.status != DecisionStatus.PENDING || d.operationId == null) continue
+                val change = report.report.changes.getOrNull(i) as? Change.KcalOffset ?: continue
+                if (kcalOverride() != change.newOffsetKcal || d.operationId != operationKey(report, i)) continue
+                try {
+                    stored = writeDecision(stored, i, d.copy(status = DecisionStatus.ACCEPTED,
+                        note = "Potwierdzono zapisaną korektę celu kcal."))
+                    calories.refresh()
+                } catch (e: Exception) {
+                    BioLog.e("Nie udało się potwierdzić zapisanej korekty", e)
+                }
+            }
+        }
         val list = source.recentReports(12)
         _history.value = list
         val week = WeekKeys.of(DayKeys.of(clock()))
@@ -178,37 +195,93 @@ class CheckInService(
             val current = stored.decisions.getOrNull(index) ?: return@withLock DecideOutcome.Failed("Brak decyzji dla tej zmiany (uszkodzony raport).")
             if (current.status != DecisionStatus.PENDING) return@withLock DecideOutcome.Failed("Ta zmiana została już rozpatrzona.")
 
-            val newDecision: ChangeDecision = if (!accept) {
-                ChangeDecision(DecisionStatus.REJECTED)
-            } else {
-                // Raport liczony dla innego celu żywieniowego jest nieaktualny: jego korekty (np. naddatek dla masy) nie mogą zmienić planu po zmianie celu.
-                val profile = profileOrNull()
-                    ?: return@withLock DecideOutcome.Failed("Brak profilu — nie można wykonać zmiany z raportu.")
+            val today = DayKeys.of(clock())
+            val key = operationKey(stored, index)
+            if (current.operationId != null && current.operationId != key) {
+                return@withLock DecideOutcome.Failed("Raport został zmieniony. Otwórz go ponownie.")
+            }
+            if (accept) {
+                val profile = profileOrNull() ?: return@withLock DecideOutcome.Failed("Brak profilu.")
                 if (stored.report.goal != profile.goal) return@withLock DecideOutcome.Failed(
                     "Cel żywieniowy zmienił się (${stored.report.goal.label} → ${profile.goal.label}), więc ten raport jest nieaktualny. " +
                         "Nic nie zmieniono — wygeneruj nowy raport dla obecnego celu."
                 )
-                val note = try {
-                    apply(change, stored.dayKey)
-                } catch (e: Exception) {
-                    BioLog.e("Wykonanie zmiany z raportu nie powiodło się", e)
-                    return@withLock DecideOutcome.Failed("Nie udało się wykonać zmiany: ${e.message ?: e::class.java.simpleName}")
-                } ?: return@withLock DecideOutcome.Failed(lastFailure ?: "Nie udało się wykonać zmiany.")
-                ChangeDecision(DecisionStatus.ACCEPTED, note, decidedOnDayKey = DayKeys.of(clock()))
             }
-            val updated = stored.decisions.toMutableList().also { it[index] = newDecision }
-            try {
-                source.updateDecisions(stored.id, updated)
+            val outcome = try {
+                if (!accept) {
+                    check(current.operationId == null || kcalOverride() == current.previousOffset) {
+                        "Korekta jest już zapisana. Odśwież raport."
+                    }
+                    writeDecision(stored, index, ChangeDecision(DecisionStatus.REJECTED))
+                    DecideOutcome.Rejected
+                } else {
+                    val receipt = current.copy(status = DecisionStatus.ACCEPTED, operationId = key,
+                        decidedOnDayKey = current.decidedOnDayKey ?: today)
+                    var note = ""
+                    suspend fun record(message: String) {
+                        writeDecision(stored, index, receipt.copy(note = message))
+                        note = message
+                    }
+                    when (change) {
+                        is Change.Volume -> {
+                            val result = training.addVolume(change.group, change.extraSets, change.moveFirst) { adjustment ->
+                                record("Dodano ${change.extraSets} serie tygodniowo dla „${change.group.label}” (razem +${adjustment.extraSets})" +
+                                    (if (adjustment.moveFirst) ", grupa na początku sesji." else "."))
+                            }
+                            if (result is TrainingService.VolumeOutcome.Failed) return@withLock DecideOutcome.Failed(result.message)
+                        }
+                        is Change.Deload -> training.forceDeload { record("Rozpoczęto tydzień deload (ok. 45% objętości).") }
+                            ?: return@withLock DecideOutcome.Failed("Brak profilu — nie można rozpocząć deloadu.")
+                        is Change.StepsAdvice -> record("Zapisano zalecenie. Dodaj ok. ${change.extraSteps} kroków dziennie.")
+                        is Change.KcalOffset -> note = commitCalories(stored, index, change, receipt, today)
+                    }
+                    DecideOutcome.Applied(note)
+                }
             } catch (e: Exception) {
                 BioLog.e("Zapis decyzji nie powiódł się", e)
-                return@withLock DecideOutcome.Failed("Zmiana została wykonana, ale nie udało się zapisać decyzji: ${e.message ?: e::class.java.simpleName}")
+                return@withLock DecideOutcome.Failed("Nie udało się potwierdzić zmiany. ${e.message.orEmpty()}")
             }
-            reload()
-            if (accept) DecideOutcome.Applied(newDecision.note.orEmpty()) else DecideOutcome.Rejected
+            runCatching { reload() }.onFailure { BioLog.e("Nie udało się odświeżyć raportu", it) }
+            outcome
         }
     }
 
-    @Volatile private var lastFailure: String? = null
+    private fun operationKey(r: StoredReport, index: Int) = "${r.id}:${r.createdAtMs}:$index"
+
+    private suspend fun writeDecision(stored: StoredReport, index: Int, decision: ChangeDecision): StoredReport {
+        val fresh = source.getReport(stored.weekKey)
+        check(fresh == stored) { "Raport został zmieniony. Otwórz go ponownie." }
+        val updated = stored.decisions.toMutableList().also { it[index] = decision }
+        source.updateDecisions(stored.id, updated)
+        return stored.copy(decisions = updated)
+    }
+
+    private suspend fun commitCalories(
+        stored: StoredReport, index: Int, change: Change.KcalOffset, receipt: ChangeDecision, today: String
+    ): String {
+        val previous = stored.decisions[index]
+        val target = change.newOffsetKcal
+        val prepared = if (previous.operationId == null) {
+            check(isKcalChangeAllowedForCheckIn(today, stored.dayKey)) {
+                "Cel kcal zmieniano niedawno (maks. raz na 7 dni) — spróbuj później."
+            }
+            writeDecision(stored, index, receipt.copy(status = DecisionStatus.PENDING, previousOffset = kcalOverride()))
+        } else stored
+        val pending = prepared.decisions[index]
+        check(kcalOverride() == target || kcalOverride() == pending.previousOffset) {
+            "Ustawienie celu zmieniło się od czasu rozpoczęcia korekty."
+        }
+        val decision = if (kcalOverride() != target) {
+            withContext(Dispatchers.IO) { setKcalOverride(target) }
+            check(kcalOverride() == target) { "Nie udało się potwierdzić wartości celu." }
+            calories.applyOverrideRefresh(setOf(today, stored.dayKey))
+        } else calories.refresh()
+        val kcal = profileOrNull()?.let { DailyTargets.forToday(it, decision, 0, target).kcal }
+        val note = "Naddatek/deficyt ustawiony na ${String.format("%+d", target)} kcal względem TDEE." +
+            (kcal?.let { " Cel dnia bez kroków to ok. $it kcal." } ?: "")
+        writeDecision(prepared, index, receipt.copy(note = note))
+        return note
+    }
 
     /**
      * Czy Tygodniowa Korekta może teraz zmienić kalorie.
@@ -221,7 +294,9 @@ class CheckInService(
         val recentAcceptedKcal = source.recentReports(12).any { r ->
             r.report.changes.withIndex().any { (i, ch) ->
                 val decision = r.decisions.getOrNull(i)
-                ch is Change.KcalOffset && decision?.status == DecisionStatus.ACCEPTED &&
+                ch is Change.KcalOffset && decision != null &&
+                    (decision.status == DecisionStatus.ACCEPTED ||
+                        (decision.operationId != null && kcalOverride() == ch.newOffsetKcal)) &&
                     DayKeys.daysBetween(decision.decidedOnDayKey ?: r.dayKey, todayKey) in 0L until CHECKIN_KCAL_INTERVAL_DAYS
             }
         }
@@ -235,33 +310,6 @@ class CheckInService(
         Goal.MASS -> 0.80
         Goal.MAINTAIN -> 0.85
         Goal.CUT -> 0.85
-    }
-
-    /** Wykonuje zmianę z raportu z dnia [reportDayKey]; zwraca opis wyniku albo null (powód w [lastFailure]). */
-    private suspend fun apply(change: Change, reportDayKey: String): String? {
-        lastFailure = null
-        return when (change) {
-            is Change.KcalOffset -> {
-                val today = DayKeys.of(clock())
-                if (!isKcalChangeAllowedForCheckIn(today, reportDayKey)) { lastFailure = "Cel kcal zmieniano niedawno (maks. raz na 7 dni) — spróbuj później."; return null }
-                setKcalOverride(change.newOffsetKcal)
-                val d = calories.applyOverrideRefresh(setOf(today, reportDayKey))
-                val profile = profileOrNull()
-                val kcal = profile?.let { DailyTargets.forToday(it, d, 0, change.newOffsetKcal).kcal }
-                "Naddatek/deficyt ustawiony na ${String.format("%+d", change.newOffsetKcal)} kcal względem TDEE" + (kcal?.let { "; cel dnia (bez kroków): ok. $it kcal." } ?: ".")
-            }
-            is Change.Volume -> when (val r = training.addVolume(change.group, change.extraSets, change.moveFirst)) {
-                is TrainingService.VolumeOutcome.Applied ->
-                    "Dodano ${change.extraSets} serie tygodniowo dla „${change.group.label}” (razem +${r.adjustment.extraSets})" +
-                        (if (r.adjustment.moveFirst) ", grupa na początku sesji." else ".")
-                is TrainingService.VolumeOutcome.Failed -> { lastFailure = r.message; null }
-            }
-            is Change.Deload -> {
-                val w = training.forceDeload()
-                if (w == null) { lastFailure = "Brak profilu — nie można rozpocząć deloadu."; null } else "Rozpoczęto tydzień deload (ok. 45% objętości)."
-            }
-            is Change.StepsAdvice -> "Zapisano zalecenie: dodaj ok. ${change.extraSteps} kroków dziennie (aplikacja nie ma jeszcze docelowej liczby kroków — to zalecenie do wykonania ręcznie)."
-        }
     }
 
     suspend fun resetTrainerState() = withContext(NonCancellable) {

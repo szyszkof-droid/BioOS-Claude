@@ -93,21 +93,31 @@ class TrainingService(
      * Dodaje [extra] serii tygodniowo dla grupy (limit 4 na grupę łącznie; ewentualnie grupa na początek sesji).
      * Działa przez istniejący planer objętości (PlanSets/WorkoutBuilder) — nie jest drugim mechanizmem.
      */
-    suspend fun addVolume(group: MuscleGroup, extra: Int, moveFirst: Boolean): VolumeOutcome = withContext(NonCancellable) {
+    suspend fun addVolume(
+        group: MuscleGroup, extra: Int, moveFirst: Boolean,
+        recordDecision: suspend (VolumeAdjustment) -> Unit = {}
+    ): VolumeOutcome = withContext(NonCancellable) {
         mutex.withLock {
-            val merged = VolumeAdjustments.merge(_adjustments.value, group, extra, moveFirst).first { it.group == group }
-            val before = _adjustments.value.firstOrNull { it.group == group }
-            if (before != null && before.extraSets == merged.extraSets && before.moveFirst == merged.moveFirst) {
-                return@withLock VolumeOutcome.Failed("Grupa „${group.label}” ma już maksymalną liczbę dodatkowych serii (${VolumeAdjustments.MAX_EXTRA_PER_GROUP}).")
-            }
-            try {
-                source.saveVolumeAdjustment(merged, DayKeys.of(clock()))
+            // The check-in receipt and the adjustment share the same Room database.
+            // Publish the new state only after both writes have committed.
+            val committed = try {
+                source.inTransaction {
+                    val current = getVolumeAdjustments()
+                    val next = VolumeAdjustments.merge(current, group, extra, moveFirst)
+                    val merged = next.first { it.group == group }
+                    if (current.firstOrNull { it.group == group } == merged) return@inTransaction null
+                    saveVolumeAdjustment(merged, DayKeys.of(clock()))
+                    recordDecision(merged)
+                    merged to next
+                }
             } catch (e: Exception) {
                 BioLog.e("Zapis dodatkowych serii nie powiódł się", e)
                 return@withLock VolumeOutcome.Failed("Błąd zapisu: ${e.message ?: e::class.java.simpleName}")
-            }
-            reloadPlan()
-            VolumeOutcome.Applied(merged)
+            } ?: return@withLock VolumeOutcome.Failed(
+                "Grupa „${group.label}” ma już maksymalną liczbę dodatkowych serii (${VolumeAdjustments.MAX_EXTRA_PER_GROUP})."
+            )
+            _adjustments.value = committed.second
+            VolumeOutcome.Applied(committed.first)
         }
     }
 
@@ -119,13 +129,17 @@ class TrainingService(
     }
 
     /** Wymuszony tydzień deload (np. z Tygodniowej Korekty). Zwraca nowy tydzień bloku albo null, gdy brak profilu. */
-    suspend fun forceDeload(): WeekInfo? = withContext(NonCancellable) {
+    suspend fun forceDeload(recordDecision: suspend () -> Unit = {}): WeekInfo? = withContext(NonCancellable) {
         mutex.withLock {
             val profile = profileOrNull() ?: return@withLock null
-            val ev = Mesocycle.forceDeload(DayKeys.of(clock()), source.getBlock(), profile.experience)
-            if (ev.changed) source.saveBlock(ev.block)
-            _week.value = ev.week
-            ev.week
+            val week = source.inTransaction {
+                val ev = Mesocycle.forceDeload(DayKeys.of(clock()), getBlock(), profile.experience)
+                if (ev.changed) saveBlock(ev.block)
+                recordDecision()
+                ev.week
+            }
+            _week.value = week
+            week
         }
     }
 

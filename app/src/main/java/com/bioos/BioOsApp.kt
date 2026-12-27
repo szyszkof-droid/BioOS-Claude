@@ -601,7 +601,7 @@ class BioOsApp : Application() {
             profileRepo = profileRepository, body = bodyRepository, training = trainingService, calories = calorieTargets, readiness = readinessRepository,
             kcalOverride = { configRepository.config.value.calorieAdjustmentKcal },
             // jedno źródło: to samo nadpisanie naddatku/deficytu czyta silnik kalorii (CalorieTargetService) i ekran Ustawienia
-            setKcalOverride = { configRepository.updateConfig(configRepository.config.value.copy(calorieAdjustmentKcal = it)) },
+            setKcalOverride = configRepository::commitCheckInOffset,
             scope = appScope,
             cycle = cycleRepository
         )

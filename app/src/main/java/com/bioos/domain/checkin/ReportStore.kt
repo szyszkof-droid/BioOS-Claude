@@ -15,7 +15,10 @@ enum class DecisionStatus { PENDING, ACCEPTED, REJECTED }
 data class ChangeDecision(
     val status: DecisionStatus = DecisionStatus.PENDING,
     val note: String? = null,
-    val decidedOnDayKey: String? = null
+    val decidedOnDayKey: String? = null,
+    // Pending cross-store operation. Old reports have no receipt.
+    val operationId: String? = null,
+    val previousOffset: Int? = null
 )
 
 /** Raport zapisany w bazie: jeden na tydzień (klucz = poniedziałek tygodnia). */
@@ -28,7 +31,7 @@ data class StoredReport(
     val report: CorrectionReport,
     val decisions: List<ChangeDecision>
 ) {
-    val anyDecided: Boolean get() = decisions.any { it.status != DecisionStatus.PENDING }
+    val anyDecided: Boolean get() = decisions.any { it.status != DecisionStatus.PENDING || it.operationId != null }
 }
 
 object WeekKeys {
@@ -94,6 +97,8 @@ object ReportCodec {
     fun encodeDecisions(list: List<ChangeDecision>): String = JSONArray().also { arr ->
         list.forEach { d ->
             arr.put(JSONObject().put("status", d.status.name).put("note", d.note ?: JSONObject.NULL).also { o ->
+                d.operationId?.let { o.put("operationId", it) }
+                d.previousOffset?.let { o.put("previousOffset", it) }
                 d.decidedOnDayKey?.let { o.put("decidedOnDayKey", it) } // pole opcjonalne: brak = decyzja sprzed jego wprowadzenia
             })
         }
@@ -105,7 +110,9 @@ object ReportCodec {
             ChangeDecision(
                 DecisionStatus.valueOf(o.getString("status")),
                 if (o.isNull("note")) null else o.getString("note"),
-                if (!o.has("decidedOnDayKey") || o.isNull("decidedOnDayKey")) null else o.getString("decidedOnDayKey")
+                if (!o.has("decidedOnDayKey") || o.isNull("decidedOnDayKey")) null else o.getString("decidedOnDayKey"),
+                if (o.isNull("operationId")) null else o.getString("operationId"),
+                if (o.isNull("previousOffset")) null else o.getInt("previousOffset")
             )
         }
     }
