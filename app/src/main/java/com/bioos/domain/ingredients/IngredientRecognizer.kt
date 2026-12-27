@@ -322,20 +322,31 @@ class IngredientRecognizer(private val morph: PolishMorphology, val params: Matc
      * przez co „2 jajka na twardo” dawało SUROWE jajko (błąd z użycia, 2026-11-25). Reguła przepisuje je na angielskie słowa stanu z opisów produktów.
      */
     object Doneness {
-        private val EGG = Regex("(?i)(?<![\\p{L}])jaj\\p{L}*")
-        private val HARD = Regex("(?i)(?<![\\p{L}])na\\s+tward\\p{L}*")
-        private val SOFT = Regex("(?i)(?<![\\p{L}])na\\s+mi[eęĘ]kk\\p{L}*")
-        private val POACHED = Regex("(?i)(?<![\\p{L}])w\\s+koszulce")
-        private val RAW_WORD = Regex("(?i)(?<![\\p{L}])surow\\p{L}*")
-        private val EGG_PART = Regex("(?i)(?<![\\p{L}])(bia[łŁl]|[żŻz][óÓo][łŁl]tk|yolk|white)")      // białko/żółtko to inny produkt niż całe jajko: bez przepisywania
-        /** Tylko dla jajek (stopień ugotowania ma sens i opis w bazach tylko dla nich): cała fraza → angielski opis, bo słowa stanu są angielskie w nazwach produktów. */
-        fun rewrite(phrase: String): String = when {
-            !EGG.containsMatchIn(phrase) || EGG_PART.containsMatchIn(phrase) -> phrase
-            HARD.containsMatchIn(phrase) -> "hard boiled egg"
-            SOFT.containsMatchIn(phrase) -> "soft boiled egg"
-            POACHED.containsMatchIn(phrase) -> "poached egg"
-            RAW_WORD.containsMatchIn(phrase) -> "jajka"                       // „surowe jajka” = zwykłe jajko (surowe jest domyślne; samo „surowe” nie jest rozpoznawane jako opis)
-            else -> phrase
+        private val egg = Regex("jaj(?:o|a|u|em|om|ami|ach|ek|k(?:o|a|u|iem|om|ami|ach))?")
+        private const val ENDING = "(?:e|ego|emu|ym|ych|ymi)"
+        private val descriptor = Regex("(?:kurz|mal|duz|swiez|cal)$ENDING|sredni(?:e|ego|emu|m|ch|mi)|s|m|l|xl")
+        private val boiled = Regex("u?gotowan$ENDING")
+        private val preparation = Regex("""\b(?:na (?:twardo|miekko)|w koszulce|surow$ENDING)\b""")
+        private val whitespace = Regex("\\s+")
+        private val count = Regex("""^\d+(?:[,.]\d+)? +""")
+
+        fun rewrite(phrase: String): String {
+            if (!phrase.contains("jaj", ignoreCase = true)) return phrase
+            val folded = PolishText.fold(phrase).trim().replace(whitespace, " ").replaceFirst(count, "")
+            val state = preparation.find(folded) ?: return phrase
+            // Tłumaczymy cały opis tylko wtedy, gdy wszystkie słowa dotyczą tego samego jajka.
+            // Druga nazwa, marka, negacja lub kolejny stan muszą trafić do zwykłego dopasowania.
+            val remaining = folded.replaceRange(state.range, " ")
+                .split(' ', ',').filter { it.isNotEmpty() }
+            val raw = state.value.startsWith("surow")
+            val identity = remaining.filterNot { descriptor.matches(it) || (!raw && boiled.matches(it)) }
+            if (identity.size != 1 || !egg.matches(identity.single())) return phrase
+            return when (state.value) {
+                "na twardo" -> "hard boiled egg"
+                "na miekko" -> "soft boiled egg"
+                "w koszulce" -> "poached egg"
+                else -> "jajka" // surowe
+            }
         }
     }
 
