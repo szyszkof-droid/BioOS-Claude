@@ -43,7 +43,7 @@ object ProductPhrase {
     private val SIZE_PREFIX = setOf("rozmiar", "rozmiaru", "size", "klasa", "klasy")
 
     fun split(raw: String): PhraseSplit {
-        val toks = raw.trim().split(Regex("""[\s,;]+""")).filter { it.isNotEmpty() }
+        val toks = SpokenAmounts.numeric(raw.trim()).split(Regex("""[\s;]+|(?<!\d),|,(?!\d)""")).filter { it.isNotEmpty() }
         if (toks.isEmpty()) return PhraseSplit(raw.trim(), null, null, null)
         val folded = toks.map { PolishText.fold(it).trimEnd('.') }
         val isEggPhrase = folded.any { it.startsWith("jaj") || it.startsWith("egg") }
@@ -59,7 +59,9 @@ object ProductPhrase {
                 isEggPhrase && size == null && bare == "extra" && i + 1 < toks.size && folded[i + 1] == "large" -> { size = EggSize.US_XL; keep[i] = false; keep[i + 1] = false; i += 2; continue }
                 isEggPhrase && size == null && bare in setOf("s", "m", "l", "xl") -> { size = EggSize.ofEu(bare); keep[i] = false }
                 isEggPhrase && size == null && EggSize.ofWord(bare) != null -> { size = EggSize.ofWord(bare); keep[i] = false }
-                numberLike -> { measure += toks[i]; keep[i] = false }
+                numberLike && (i == 0 || size != null && i == toks.lastIndex || folded.getOrNull(i + 1)?.let(UNIT::matches) == true) -> {
+                    measure += toks[i]; keep[i] = false
+                }
                 UNIT.matches(bare) && !(i > 0 && folded[i - 1] in STATE_CONNECT) -> {          // „z puszki”, „w puszce” to stan/opakowanie, nie ilość: zostaje w nazwie
                     measure += toks[i]; keep[i] = false
                     if (i + 1 < toks.size && folded[i + 1] in CONNECT) { keep[i + 1] = false; i++ }

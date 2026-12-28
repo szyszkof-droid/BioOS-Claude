@@ -529,6 +529,7 @@ class KitchenBrain(
             .filter { it.isNotBlank() }.joinToString("\n").ifBlank { "Podaj składnik i ilość." }
         val json = JSONObject(details(actions, skipped, false)).put("dictatedLine", target)
         question?.let { json.put("percentQuestion", it) }
+        request.hint?.let { json.put("unhandledRequest", it) }
         repo.append(id, ChatRole.ASSISTANT, message, json.toString())
         TurnResult(message, actions, skipped, session.executor.pending(), null, null, false)
     }

@@ -43,7 +43,7 @@ internal data class LocalKitchenRequest(
         }
 
         fun parse(text: String): LocalKitchenRequest {
-            val t = text.trim().trimEnd('.', '!').trim()
+            val t = SpokenAmounts.meal(text.trim().trimEnd('.', '!').trim())
             if (unclearEdit.containsMatchIn(PolishText.fold(t))) return LocalKitchenRequest(hint = EDIT_HINT)
             // Pytanie po kropce może być komentarzem do poprawnej listy. Parser zachowa
             // składniki z poprzedniego zdania i zaraportuje pominięty fragment.

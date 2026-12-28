@@ -204,7 +204,7 @@ object AiMenuIngredients {
     private val gramUnitRegex = Regex("""(?i)(\d+(?:[.,]\d+)?)\s*(g|gr|gram(?:ów|y)?|kg|dag|ml)\b""")
     private val pieceHintRegex = Regex("""(?i)\b(\d+(?:[.,]\d+)?)\s*(szt\.?|jajk[aouię]?|jaj(?:a|ek)?|kromk[aię]?|łyżk[aię]?|łyżeczk[aię]?|plasterk[iówa]?|szklank[aię]?)\b""")
     private val leadingQtyStrip = Regex(
-        """(?i)^\s*(?:ok\.?\s*)?\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?\s*(?:g|gr|gram(?:ów|y)?|kg|ml|l|szt\.?|kromk[aię]?|łyżk[aię]?|łyżeczk[aię]?|szklank[aię]?|plasterk[iówa]?|opak\.?|opakowani[ae]?|garś[ćc]i?|porcj[aię]?)?\s*"""
+        """(?i)^\s*(?:ok\.?\s*)?\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?\s*(?:(?:g|gr|gram(?:ów|y)?|kg|ml|l|szt\.?|kromk[aię]?|łyżk[aię]?|łyżeczk[aię]?|szklank[aię]?|plasterk[iówa]?|opak\.?|opakowani[ae]?|garś[ćc]i?|porcj[aię]?)(?!\p{L}))?\s*"""
     )
 
     /**
@@ -295,11 +295,11 @@ object AiMenuIngredients {
                 unit.startsWith("łyżk") -> 15.0
                 unit.startsWith("szklank") -> 250.0
                 unit.startsWith("plaster") -> 20.0
-                else -> 100.0
+                else -> return ""
             }
             return formatGrams(count * gramsPerUnit)
         }
-        return "100"
+        return ""
     }
 
     fun formatGrams(grams: Double): String =

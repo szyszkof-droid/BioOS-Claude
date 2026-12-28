@@ -40,7 +40,7 @@ object InputCoverage {
     private val UNITS = listOf("g", "gr", "gram", "dag", "dkg", "deko", "dekagram", "kg", "ml", "l", "litr", "szt", "sztuk", "szklan", "lyzk", "lyzecz", "kubek", "kubk",
         "opakowan", "opak", "puszk", "puszek", "zabek", "zabk", "plaster", "plast", "kromk", "kromek", "kostk", "kostek", "garsc", "kropl", "peczek", "peczk", "sloik", "listk", "porcj", "szczypt")
     private val NOT_QTY_AFTER = listOf("minut", "min", "godz", "sekund", "sek", "stopni", "stopn", "dni", "dzien", "razy", "raz", "tygodn", "cm", "mm", "krok", "proc")
-    private val NOT_QTY_BEFORE = setOf("typ", "nr", "x", "numer", "rozmiar", "temperaturze", "temp")
+    private val NOT_QTY_BEFORE = setOf("typ", "nr", "x", "numer", "rozmiar", "temperaturze", "temp", "to", "wazy", "waza", "wynosi")
     private val CONNECTORS = setOf("i", "oraz", "plus", "a", "potem", "jeszcze", "dodatkowo")
 
     private fun fold(t: String) = PolishText.fold(t.trim('.', ',', ';', ':', '!', '?', '(', ')'))

@@ -59,7 +59,9 @@ object Qualifiers {
     }
 
     private val kindChanges = listOf("orzechow", "migdalow", "kokosow", "sojow", "owsian", "ryzow",
-        "roslinn", "wegansk", "skondensowan", "zageszczon", "proszk", "klarowan", "bezlaktoz", "bezgluten")
+        "roslinn", "wegansk", "skondensowan", "zageszczon", "proszk", "klarowan", "bezlaktoz", "bezgluten",
+        "wanilin", "wanili", "aromatyzowan", "panierowan", "granulowan")
+    private val grated = setOf("tarty", "tarta", "tarte", "tartej", "tartego", "crumbs", "grated")
     private val negative = setOf("bez", "without")
     private val positive = setOf("z", "ze", "with")
 
@@ -130,6 +132,7 @@ object Qualifiers {
         }
         return name.any { word ->
             val derived = word.length > 4 && word.endsWith("owe") && stateIn(word) == null
+            if (word in grated && q.none { it in grated }) return true
             (derived || kindChanges.any(word::startsWith)) && q.none { ProductSearch.sameWord(it, word) }
         }
     }

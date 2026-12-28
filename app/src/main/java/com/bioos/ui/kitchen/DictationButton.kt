@@ -22,6 +22,11 @@ import com.bioos.ui.newui.BioTone
 
 @Composable
 fun KitchenInputActions(enabled: Boolean, askAi: Boolean, onToggleAi: () -> Unit, onTranscript: (String) -> Unit) {
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth()) {
+    androidx.compose.material3.Text(
+        "Dyktowanie dopasowuje składniki na telefonie. Mowę rozpoznaje usługa systemowa, która może użyć internetu. „Zapytaj AI” dotyczy wysyłanego tekstu.",
+        style = androidx.compose.material3.MaterialTheme.typography.bodySmall
+    )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         DictationButton(enabled, onTranscript, Modifier.weight(1f))
         BioChip(
@@ -30,6 +35,7 @@ fun KitchenInputActions(enabled: Boolean, askAi: Boolean, onToggleAi: () -> Unit
             tone = if (askAi) BioTone.OK else BioTone.NEUTRAL,
             enabled = enabled
         )
+    }
     }
 }
 

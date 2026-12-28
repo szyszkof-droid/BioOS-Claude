@@ -256,7 +256,13 @@ internal fun KitchenReviewAction(counters: KitchenCounters, hasLines: Boolean, o
 /** Jedna linia ostatniej odpowiedzi asystenta nad szkicem; błąd (np. „Model nie odpowiada. Spróbuj ponownie.”) z przyciskiem „Ponów”; w trakcie pracy — stan i „Anuluj”. */
 @Composable
 fun LastAssistantLine(ui: ChatUiState, c: KitchenChatController, showChat: Boolean, onToggleChat: () -> Unit, navigate: (String) -> Unit) {
-    val last = ui.messages.lastOrNull { it.role == ChatRole.ASSISTANT }?.text?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() && it != "Z aplikacji:" }
+    val reply = ui.messages.lastOrNull { it.role == ChatRole.ASSISTANT }
+    val hint = remember(reply) {
+        reply?.detailsJson?.let { json ->
+            runCatching { org.json.JSONObject(json).optString("unhandledRequest") }.getOrNull()?.takeIf { it.isNotBlank() }
+        }
+    }
+    val last = reply?.text?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() && it != "Z aplikacji:" }
     Column(Modifier.fillMaxWidth().testTag("last_line"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             when {
@@ -273,6 +279,9 @@ fun LastAssistantLine(ui: ChatUiState, c: KitchenChatController, showChat: Boole
                 }
                 else -> Text(last ?: "Powiedz albo napisz, co dodajesz.", Modifier.weight(1f), fontSize = 13.sp, color = BioTokens.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+        }
+        if (!showChat && !ui.busy && ui.error == null && hint != null && last != hint) {
+            Text(hint, fontSize = 13.sp, color = BioTokens.Warn)
         }
         BioButton(if (showChat) "Ukryj rozmowę" else "Pokaż rozmowę", onToggleChat, kind = BioButtonKind.GHOST)
     }

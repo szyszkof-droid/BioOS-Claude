@@ -130,6 +130,7 @@ object DietaVoiceMatcher {
         val out = mutableListOf<String>()
         var start = 0
         for (m in matches) {
+            if (com.bioos.domain.kitchen.SpokenAmounts.inBlend(trimmed.substring(m.range.last + 1))) continue
             val before = trimmed.substring(start, m.range.first).trim()
             // trailingNumWord: nigdy nie rozcinamy liczebnika złożonego („dwieście pięćdziesiąt gramów kurczaka”);
             // numberBeforeMeasure: liczebnik słowny tuż przed miarą należy do niej („jedna | puszka pomidorów”, „jeden | ząbek czosnku”) — nigdy osobna pozycja
@@ -217,7 +218,7 @@ object DietaVoiceMatcher {
         }
         val grams = q.grams?.let(AiMenuIngredients::formatGrams)
             ?: when {
-                amount.corrected -> ""
+                amount.corrected || amount.missingUnitFor != null -> ""
                 q.pieces == null && q.measure.isNullOrBlank() &&
                     com.bioos.domain.kitchen.Seasonings.isSeasoning(name) -> ""
                 else -> AiMenuIngredients.extractGramsHint(rawText)
@@ -419,7 +420,8 @@ object DietaVoiceMatcher {
         // W starszych wierszach różnica względem jawnych gramów też wskazuje na edycję.
         val explicit = QuantityParser.parse(row.rawText).grams
         if (explicit != null && row.parsedGrams != null && row.parsedGrams != explicit) return row.gramsText
-        return resolveGramsText(row.rawText, row.gramsText, product, query, allowHint = row.correction == AmountCorrection.NONE)
+        return resolveGramsText(row.rawText, row.gramsText, product, query,
+            allowHint = row.correction == AmountCorrection.NONE, allowPieceEstimate = false)
     }
 
     fun resolveGramsText(
@@ -427,7 +429,9 @@ object DietaVoiceMatcher {
         currentGramsText: String,
         product: ProductData,
         query: String = AiMenuIngredients.searchQueryFor(rawText),
-        allowHint: Boolean = true
+        allowHint: Boolean = true,
+        // Pomocnicza podpowiedź nie jest potwierdzeniem wagi w wierszu wybranym do zapisu.
+        allowPieceEstimate: Boolean = true
     ): String {
         if (IngredientDictation.invalidExpression(rawText) || IngredientDictation.conflictingAmounts(rawText)) return ""
         val parsed = QuantityParser.parse(rawText)
@@ -450,7 +454,7 @@ object DietaVoiceMatcher {
                 val size = com.bioos.domain.kitchen.ProductPhrase.split(rawText).eggSize
                 val perPiece = size?.grams?.takeIf { product.name.contains("egg", true) || product.name.contains("jaj", true) }
                     ?: product.pieceWeightG?.takeIf { !AssumedCulinaryMeasures.isImplausibleStoredPieceWeight(product) }
-                    ?: AssumedCulinaryMeasures.pieceWeight(product)?.grams
+                    ?: AssumedCulinaryMeasures.pieceWeight(product)?.takeIf { allowPieceEstimate || it.standardSize }?.grams
                 if (perPiece != null && perPiece > 0.0) {
                     return AiMenuIngredients.formatGrams(count * perPiece)
                 }
@@ -459,7 +463,11 @@ object DietaVoiceMatcher {
         if (com.bioos.domain.kitchen.Seasonings.isSeasoning(query) ||
             com.bioos.domain.kitchen.Seasonings.isSeasoning(product.name) ||
             com.bioos.domain.kitchen.Seasonings.isSeasoning(product.displayName)) return ""
-        return if (allowHint) currentGramsText.ifBlank { AiMenuIngredients.extractGramsHint(rawText) } else ""
+        // Zmiana produktu nie przenosi poprzedniej masy. Wartość ręczną
+        // zachowuje przeciążenie przyjmujące cały wiersz.
+        return if (allowHint && parsed.pieces == null && parsed.ml == null && parsed.house == null &&
+            currentGramsText.isNotBlank() && currentGramsText == AiMenuIngredients.extractGramsHint(rawText))
+            currentGramsText else ""
     }
 
     /** Zwięzła polska etykieta źródła produktu widoczna na karcie w edytorze Diety. */

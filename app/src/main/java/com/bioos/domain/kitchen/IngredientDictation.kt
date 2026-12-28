@@ -138,7 +138,7 @@ object IngredientDictation {
      * kończąca pozycję (koniec, przecinek, średnik, kropka albo „i / oraz”) — „jednak” w innym zdaniu niczego nie rozcina. Lookbehind ma stałą długość.
      */
     private val spokenCorrection = Regex(
-        """(?i)\s*,?\s*(?<![\p{L}\d])(?:(?:a\s*,?\s+)?nie\s*,?\s*jednak|jednak|poprawka|korekta)(?![\p{L}\d])\s*[:,]?\s*(?=$AMOUNT\s*(?:$|[,;.\n]|(?:i|oraz|jednak|poprawka|korekta)\s))"""
+        """(?i)\s*,?\s*(?<![\p{L}\d])(?:(?:a\s*,?\s+)?nie\s*,?\s*jednak|nie\s*,|(?:a\s+)?w[łl]a[śs]ciwie|jednak|poprawka|korekta)(?![\p{L}\d])\s*[:,]?\s*(?=$AMOUNT\s*(?:$|[,;.\n]|(?:i|oraz|jednak|poprawka|korekta)\s))"""
     )
     // „i” przed ilością dzieli pozycje („200 g ryżu i pół banana”); „dwa i pół” jest wcześniej zamieniane na „2.5” ([mixedHalf]), więc się nie rozpada
     private val split = Regex("""(?i)[;\n]+|(?<!\d)[.,]|[.,](?!\d)|\s+(?:i|oraz)\s+(?=$AMOUNT\s)|\s+(?=(?:a\s+nie\s+jednak|poprawka)\b)""")
@@ -147,7 +147,7 @@ object IngredientDictation {
     /** Własna etykieta zawartości („5% tłuszczu”, „3,2 procent”) po spójniku = osobny produkt, nie dalszy ciąg nazwy poprzedniego. */
     private val percentLabel = Regex("""(?i)(?<![\p{L}\d])\d+(?:[.,]\d+)?\s*(?:%|procent)""")
     private val preposition = Regex("""(?i)(?:^|\s)(?:z|ze|o\s+smaku)\s""")
-    private val intro = Regex("""(?i)^(?:dodaj[ęe]?|zjad[łl](?:em|am)|dorzu[ćc]|wlej)\s+(?:jeszcze\s+)?""")
+    private val intro = Regex("""(?i)^(?:dodaj[ęe]?|(?:zjad[łl]|wypi[łl]|jad[łl]|spo[żz]y[łl])(?:em|am)|dorzu[ćc]|wlej)\s+(?:jeszcze\s+)?""")
     private val nextAmount = Regex("""(?i)\s+(?=$AMOUNT\s+(?!procent\b)\p{L})""")
     private val singularOnly = Regex(SINGULAR, RegexOption.IGNORE_CASE)
     /** Pozycja „nazwa + ilość z jednostką” na końcu („kurczak 200 g”, „czosnek 2 ząbki”). */
@@ -275,7 +275,7 @@ object IngredientDictation {
     )
     private val invalidNumber = Regex("""(?i)(?<![\p{L}\d])(?:[-−]\d|minus\s+(?=\d|\p{L})|(?:\d+|zero)\s*/\s*0+(?!\d))""")
     private val incompleteProduct = Regex("""(?i)(?<![\p{L}\d])(?:$NUMBER|zero)(?:\s+razy\b|\s+$PACK\s+po\b|\s*[×x](?=\s|\d))""")
-    private val negatedAction = Regex("""(?i)(?<![\p{L}\d])nie\s+(?:(?:chc[ęe]|chcemy|nale[żz]y|trzeba|wolno)\s+)?(?:dodawa[jćc]|doda[jćc]|dorzuca[jć]|dorzu[ćc]|wlewaj|wlej|uwzgl[ęe]dniaj|licz|wpisuj|wpisz)$B""")
+    private val negatedAction = Regex("""(?i)(?<![\p{L}\d])nie\s+(?:(?:chc[ęe]|chcemy|nale[żz]y|trzeba|wolno)\s+)?(?:dodawa[jćc]|doda[jćc]|dorzuca[jć]|dorzu[ćc]|wlewaj|wlej|uwzgl[ęe]dniaj|(?:do)?licz(?:aj)?|wpisuj|wpisz)$B""")
     // A quantified exclusion can follow a complete item without spoken punctuation.
     // Keep an ordinary product qualifier attached ("bez cukru", "bez laktozy").
     private val measuredExclusion = Regex("""(?i)(?<!\S)(?:bez|without)(?=\s+$AMOUNT(?:\s|$))""")
@@ -380,7 +380,7 @@ object IngredientDictation {
     })
 
     fun canonicalCorrections(text: String): String {
-        val clean = normalizePercentages(normalizeFractions(text)).trimEnd().trimEnd('.', '!').replace(listMarker, "").replace(optionalExample, "")
+        val clean = normalizePercentages(normalizeFractions(SpokenAmounts.meal(text))).trimEnd().trimEnd('.', '!').replace(listMarker, "").replace(optionalExample, "")
         val clarified = correctedHalf.replace(clean) { m ->
             val after = clean.substring(m.range.last + 1).trimStart()
             val (correctionWord, number) = m.destructured
@@ -486,7 +486,11 @@ object IngredientDictation {
                 unresolved += fragment
                 lastIndex = null
             } else {
-                additions += DictatedIngredient(name.trim(), qty)
+                val bareSuffix = trailing != null && qty.quantity.pieces != null &&
+                    !explicitUnit.matches(trailing.groupValues[2]) &&
+                    PolishText.fold(trailing.groupValues[2]) !in setOf("jeden", "jedna", "jedno")
+                val amount = if (bareSuffix) DictatedAmount(missingUnitFor = trailing.groupValues[2]) else qty
+                additions += DictatedIngredient(name.trim(), amount)
                 lastIndex = additions.lastIndex
             }
         }
@@ -498,7 +502,8 @@ object IngredientDictation {
         val result = mutableListOf<String>()
         var start = 0
         for (boundary in nextAmount.findAll(fragment)) {
-            if (percentChoice.matchesAt(fragment, boundary.range.last + 1)) continue
+            if (percentChoice.matchesAt(fragment, boundary.range.last + 1) ||
+                SpokenAmounts.inBlend(fragment.substring(boundary.range.last + 1))) continue
             val before = fragment.substring(start, boundary.range.first).replaceFirst(intro, "")
             val endsWithConnector = PolishText.fold(before.trim().substringAfterLast(' ')) in CONNECTORS   // „dwa i | pół jajka” to jedna ilość
             // poprzednia pozycja jest pełna: „200 ml mleka | 2 banany” albo z ilością na końcu „serek 5% 200 g | 2 banany”
