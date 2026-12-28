@@ -74,6 +74,17 @@ class LogEditService(private val dishes: DishStore, private val dishService: Dis
     }
 
     /** Zapisuje nowy skład wpisu. [refs] = pełna lista (gramatura i produkty już poprawione). */
+    internal data class CopyPreview(val row: NutritionLogEntity, val refs: List<IngredientRef>, val cards: Map<Long, ProductData?>)
+
+    /** Ten sam przelicznik co przy edycji, bez zapisu ani zmiany wczorajszego wpisu. */
+    internal suspend fun previewCopy(row: NutritionLogEntity, refs: List<IngredientRef>): CopyPreview? {
+        if (refs.size !in 1..com.bioos.domain.nutrition.LogAdd.MAX_INGREDIENTS) return null
+        val cards = dishService.cards(refs)
+        if (refs.any { cards[it.productId]?.name != it.name }) return null
+        val updated = build(row, refs).first ?: return null
+        return CopyPreview(updated, refs.toList(), cards)
+    }
+
     suspend fun save(logId: Long, refs: List<IngredientRef>): LogEditResult = dishes.transaction {
         saveCurrent(logId, refs)
     }

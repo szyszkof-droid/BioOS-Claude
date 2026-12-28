@@ -152,7 +152,7 @@ fun NewDietaScreen(
         }
     }
     preview?.let { (meal, rows) ->
-        MealCopyDialog(meal, rows, { preview = null }) { plan ->
+        MealCopyDialog(meal, rows, mealCopies, { preview = null }) { plan ->
             if (preview != null) {
                 preview = null
                 pasteRows(meal, plan)
