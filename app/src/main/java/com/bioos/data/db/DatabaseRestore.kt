@@ -19,14 +19,15 @@ internal object DatabaseRestore {
         "Wpisy żywieniowe" to "nutrition_logs", "Pomiary HRV" to "hrv_session", "Pomiary masy" to "weight_log")
     private fun directory(context: Context) = File(context.getDatabasePath(BIO_DB_NAME).parentFile, "bioos_restore")
     private fun prefs(context: Context) = context.getSharedPreferences("bioos_restore", Context.MODE_PRIVATE)
-    private fun id() = UUID.randomUUID().toString()
+    // Zostaw miejsce na przyrostki SQLite („-journal”, „-wal”) także pod długim katalogiem aplikacji.
+    private fun id() = UUID.randomUUID().toString().replace("-", "")
     private fun count(db: SQLiteDatabase, query: String) = DatabaseUtils.longForQuery(db, query, null)
     private fun scalar(db: SQLiteDatabase, query: String) = DatabaseUtils.stringForQuery(db, query, null)
 
     fun prepare(context: Context, room: BioDatabase, uri: Uri): RestorePreview {
         val dir = directory(context).apply { mkdirs() }
         val raw = File.createTempFile("input-", ".tmp", dir)
-        val candidate = File(dir, "candidate-" + id())
+        val candidate = File(dir, "c-" + id())
         try {
             val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
                 if (it.moveToFirst()) it.getString(0) else null
@@ -45,22 +46,27 @@ internal object DatabaseRestore {
                 db.execSQL("PRAGMA trusted_schema=OFF")
                 db.execSQL("ATTACH DATABASE ? AS incoming", arrayOf(raw.path))
                 sourceVersion = count(db, "PRAGMA incoming.user_version").toInt()
-                val from36 = sourceVersion == 36 && BIO_DB_VERSION == 37
-                require(sourceVersion == BIO_DB_VERSION || from36)
+                val from36 = sourceVersion == 36
+                require(sourceVersion in 36..BIO_DB_VERSION && BIO_DB_VERSION == 38)
                 fun tableNames(schema: String) = db.rawQuery(
                     "SELECT name FROM $schema.sqlite_master WHERE type='table' AND name NOT GLOB 'sqlite_*' AND name!='android_metadata'", null
                 ).use { cursor -> buildSet { while (cursor.moveToNext()) add(cursor.getString(0)) } }
                 val tables = tableNames("main")
-                require(tableNames("incoming") == tables)
+                val incomingTables = if (sourceVersion < 38) tables - "incomplete_intake" else tables
+                require(tableNames("incoming") == incomingTables)
                 // Only local Room DDL is installed. No index, trigger or view from the selected file is executed.
                 val roomId = "SELECT identity_hash FROM %s.room_master_table WHERE id=42"
-                // The exported v36 Room schema differs only in the missing draft options.
+                // v36 lacks draft options, and neither v36 nor v37 includes manual intake flags.
                 // Project the known columns into local tables. Never run DDL from the selected file.
-                val expectedId = if (from36) "ef662f725e42bbb200e8e3121311b683" else scalar(db, roomId.format("main"))
+                val expectedId = when (sourceVersion) {
+                    36 -> "ef662f725e42bbb200e8e3121311b683"
+                    37 -> "6ee567debd3a337d0b2b53fb504a802c"
+                    else -> scalar(db, roomId.format("main"))
+                }
                 require(scalar(db, roomId.format("incoming")) == expectedId)
                 db.beginTransaction()
                 try {
-                    for (table in tables - "room_master_table") {
+                    for (table in incomingTables - "room_master_table") {
                         val quoted = "\"" + table.replace("\"", "\"\"") + "\""
                         val ddl = DatabaseUtils.stringForQuery(db, "SELECT sql FROM incoming.sqlite_master WHERE name=?", arrayOf(table))
                         require(ddl.trimStart().startsWith("CREATE TABLE", ignoreCase = true))
@@ -102,7 +108,7 @@ internal object DatabaseRestore {
         if (prefs.contains("source")) return false
         val previous = prefs.getString("undo", null)
         val dir = directory(context)
-        val file = File(dir, "before-reset-" + id())
+        val file = File(dir, "r-" + id())
         var published = false
         try {
             val path = room.openHelper.readableDatabase.path
@@ -134,7 +140,7 @@ internal object DatabaseRestore {
         check(!prefs.contains("source"))
         val source = candidate ?: File(directory(context), requireNotNull(prefs.getString("undo", null)))
         require(source.parentFile == directory(context) && source.isFile)
-        val point = "before-" + id()
+        val point = "b-" + id()
         var saved = false
         try {
             saved = prefs.edit().putString("source", source.name).putBoolean("reverting", candidate == null)
@@ -162,7 +168,9 @@ internal object DatabaseRestore {
                     SQLiteDatabase.openDatabase(live.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
                         db.disableWriteAheadLogging()
                         check(scalar(db, "PRAGMA journal_mode=DELETE").equals("delete", true))
-                        require(db.version == BIO_DB_VERSION)
+                        // A pending operation may have been queued just before an app update.
+                        // Both files are local snapshots. Room migrates the chosen file on its first open.
+                        require(db.version in 36..BIO_DB_VERSION)
                     }
                     check(listOf("-wal", "-journal").none { File(live.path + it).length() > 0L })
                     if (!safety.exists()) {

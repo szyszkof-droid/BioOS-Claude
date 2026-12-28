@@ -309,7 +309,39 @@ interface BioDao {
     @Query("DELETE FROM weight_log WHERE dayKey = :dayKey")
     suspend fun deleteWeightForDay(dayKey: String)
 
-    // Kalorie: suma na dzień (do adaptacyjnego TDEE)
+    @Transaction
+    suspend fun changeIntakeStatus(day: String, previous: IncompleteIntakeEntity?, today: String, now: Long): Boolean {
+        require(com.bioos.domain.nutrition.DayKeys.parse(day).toString() == day && day <= today)
+        val changed = if (previous == null) markIntakeIncomplete(IncompleteIntakeEntity(day, now)) != -1L
+            else previous.dayKey == day && unmarkIncompleteIntake(day, previous.markedAtMs) == 1
+        if (changed && day < today) refreshFoodGoals(day, now)
+        return changed
+    }
+
+    suspend fun refreshFoodGoals(day: String, now: Long) {
+        val history = com.bioos.data.history.RoomHistoryStore(this)
+        com.bioos.data.history.GoalResultsService(history, lookbackDays = 1).recompute(
+            com.bioos.domain.nutrition.DayKeys.plusDays(day, 1L), now
+        )
+    }
+
+    @Query("SELECT * FROM incomplete_intake ORDER BY dayKey")
+    fun observeIncompleteIntakes(): Flow<List<IncompleteIntakeEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun markIntakeIncomplete(mark: IncompleteIntakeEntity): Long
+
+    @Query("DELETE FROM incomplete_intake WHERE dayKey = :day AND markedAtMs = :markedAtMs")
+    suspend fun unmarkIncompleteIntake(day: String, markedAtMs: Long): Int
+
+    @Query("SELECT * FROM nutrition_logs WHERE dayKey = :day AND dayKey NOT IN (SELECT dayKey FROM incomplete_intake) ORDER BY timestampMs")
+    suspend fun intakeForGoals(day: String): List<NutritionLogEntity>
+
+    // Pomijamy dni świadomie niepełne wyłącznie w ocenie, bez zerowania sum w dzienniku.
+    @Query("SELECT dayKey, SUM(calories) AS kcal FROM nutrition_logs WHERE dayKey >= :fromDayKey AND dayKey NOT IN (SELECT dayKey FROM incomplete_intake) GROUP BY dayKey")
+    suspend fun intakeForAdaptation(fromDayKey: String): List<DayKcalRow>
+
+    // Suma bez filtrowania do wyliczenia automatycznego statusu.
     @Query("SELECT dayKey, SUM(calories) AS kcal FROM nutrition_logs WHERE dayKey >= :fromDayKey GROUP BY dayKey")
     suspend fun getDailyKcalSince(fromDayKey: String): List<DayKcalRow>
 
@@ -370,7 +402,7 @@ interface BioDao {
     @Query("DELETE FROM volume_adjustment WHERE groupName = :groupName")
     suspend fun deleteVolumeAdjustment(groupName: String)
 
-    @Query("SELECT dayKey, SUM(proteinG) AS proteinG FROM nutrition_logs WHERE dayKey >= :fromDayKey GROUP BY dayKey")
+    @Query("SELECT dayKey, SUM(proteinG) AS proteinG FROM nutrition_logs WHERE dayKey >= :fromDayKey AND dayKey NOT IN (SELECT dayKey FROM incomplete_intake) GROUP BY dayKey")
     suspend fun getDailyProteinSince(fromDayKey: String): List<DayProteinRow>
 
     // Poranne HRV, sen i gotowość

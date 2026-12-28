@@ -632,6 +632,10 @@ fun mergeStepDay(old: StepDayEntity?, dayKey: String, steps: Int, goal: Int?, ap
 fun exactStepDay(old: StepDayEntity?, dayKey: String, steps: Int, nowMs: Long): StepDayEntity =
     StepDayEntity(dayKey, steps, old?.goal, approximate = false, updatedAtMs = nowMs)
 
+/** Jawna decyzja o pominięciu spożycia w ocenie dnia. Niezależna od wyliczonego day_status. */
+@Entity(tableName = "incomplete_intake")
+data class IncompleteIntakeEntity(@PrimaryKey val dayKey: String, val markedAtMs: Long)
+
 /**
  * Dzienny status zapisów (Room v35; zbieranie danych pod serie/odznaki, bez UI): [weightLogged] = jest wpis wagi z tego dnia, [entriesComplete] = zalogowane >= 1000 kcal
  * (ta sama reguła co `AdaptiveCalories`/`GoalEvaluator`), [loggedKcal] = suma zalogowanych kcal w chwili zapisu. Brak wiersza = brak jakichkolwiek wpisów tego dnia (NIE „0”).

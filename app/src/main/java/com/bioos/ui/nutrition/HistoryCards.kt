@@ -24,18 +24,32 @@ import com.bioos.domain.nutrition.HistoryView
 
 /** Podsumowanie ostatnich 7 dni (średnie kcal i makro vs cel; dni niepełne wyłączone — [HistoryView]). */
 @Composable
-fun WeeklySummaryCard(last7Days: List<Pair<String, List<NutritionLogEntity>>>, targetKcal: Int, targetProt: Int, targetCarbs: Int, targetFat: Int) {
+fun WeeklySummaryCard(last7Days: List<Pair<String, List<NutritionLogEntity>>>, targetKcal: Int, targetProt: Int, targetCarbs: Int, targetFat: Int,
+                      omitted: Set<String> = emptySet()) {
     com.bioos.ui.newui.BioCard {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            val weekly = HistoryView.weekly(last7Days.map { (k, logs) -> HistoryView.DayTotals(k, logs.sumOf { it.calories }, logs.sumOf { it.proteinG }, logs.sumOf { it.carbsG }, logs.sumOf { it.fatG }, logs.size) })
+            val eligible = last7Days.filterNot { it.first in omitted }
+            val weekly = HistoryView.weekly(eligible.map { (k, logs) -> HistoryView.DayTotals(k, logs.sumOf { it.calories }, logs.sumOf { it.proteinG }, logs.sumOf { it.carbsG }, logs.sumOf { it.fatG }, logs.size) })
             val kcalDiff = weekly.avgKcal - targetKcal
-            val included = last7Days.filter { (_, entries) -> HistoryView.isComplete(entries.sumOf { it.calories }) }
-                .flatMap { it.second }
+            val complete = eligible.filter { (_, entries) -> HistoryView.isComplete(entries.sumOf { it.calories }) }
+            val included = complete.flatMap { it.second }
+            val goals = com.bioos.domain.history.DayTargets(targetKcal, targetProt, targetFat, targetCarbs)
+            val hits = complete.count { (_, entries) ->
+                val totals = com.bioos.domain.history.DayNutrition(entries.sumOf { it.calories }, entries.sumOf { it.proteinG },
+                    entries.sumOf { it.fatG }, entries.sumOf { it.carbsG }, entries.size, entries.any { !it.estimateConfirmed })
+                com.bioos.domain.history.GoalEvaluator.evaluateNutrition(goals, totals).any { value ->
+                    value.type == com.bioos.domain.history.GoalType.KCAL && value.status in setOf(
+                        com.bioos.domain.history.GoalStatus.MET, com.bioos.domain.history.GoalStatus.MET_WITH_NOTE)
+                }
+            }
             val estimated = included.count { it.estimateSource == com.bioos.domain.nutrition.EstimateSource.AI ||
                 it.estimateSource == com.bioos.domain.nutrition.EstimateSource.OFFLINE }
             val pending = included.count { com.bioos.domain.nutrition.Estimates.needsConfirmation(it.estimateSource, it.estimateConfirmed) }
 
             Text(weekly.title, style = MaterialTheme.typography.titleSmall, color = com.bioos.ui.newui.BioTokens.Text)
+            Text("Do wczoraj · pełne dni ${complete.size}/7 · bez wpisów ${(7 - last7Days.size).coerceAtLeast(0)}")
+            if (complete.isNotEmpty()) Text("W granicach obecnego celu kcal (±15%) · $hits z ${complete.size} pełnych dni")
+            if (last7Days.size > eligible.size) Text("Dni pominięte ręcznie · ${last7Days.size - eligible.size}")
             if (weekly.enough) {
                 Text("Śr. kalorie: ${weekly.avgKcal} / $targetKcal kcal (bilans: ${DietaSums.diffLabel(kcalDiff)} kcal/dzień)", color = if (kcalDiff in -250..250) com.bioos.ui.newui.BioTokens.Accent else com.bioos.ui.newui.BioTokens.Warn)
                 Text("Śr. makro: białko ${weekly.avgProteinG}/${targetProt} g | węglowodany ${weekly.avgCarbsG}/${targetCarbs} g | tłuszcze ${weekly.avgFatG}/${targetFat} g", color = com.bioos.ui.newui.BioTokens.Text)

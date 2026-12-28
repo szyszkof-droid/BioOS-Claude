@@ -30,6 +30,7 @@ class DiaryDeletions(private val db: BioDatabase, private val scope: CoroutineSc
                 val dao = db.bioDao()
                 if (dao.getNutritionLog(expected.id) != expected) return@withTransaction false
                 dao.deleteNutritionLog(expected.id)
+                refreshHistory(dao, expected.dayKey)
                 true
             }
             if (deleted) {
@@ -44,6 +45,20 @@ class DiaryDeletions(private val db: BioDatabase, private val scope: CoroutineSc
         }
     }
 
+    private suspend fun refreshHistory(dao: com.bioos.data.db.BioDao, day: String) {
+        val time = System.currentTimeMillis()
+        if (day >= com.bioos.domain.nutrition.DayKeys.of(time)) return
+        dao.refreshFoodGoals(day, time)
+        val rows = dao.getNutritionForDay(day)
+        val previous = dao.dayStatus(day)
+        val weight = previous?.weightLogged == true || dao.getWeights().any { it.dayKey == day }
+        if (rows.isEmpty() && !weight) dao.deleteDayStatus(day)
+        else {
+            val result = com.bioos.domain.history.DayStatus.compute(if (weight) 1 else 0, rows.sumOf { it.calories })
+            dao.putDayStatus(com.bioos.data.db.DayStatusEntity(day, weight, result.entriesComplete, result.loggedKcal, time))
+        }
+    }
+
     suspend fun restore(token: Removed): Boolean = withContext(NonCancellable) {
         mutex.withLock {
             if (token !in removed.value || now() >= token.expiresAt) return@withLock false
@@ -51,6 +66,7 @@ class DiaryDeletions(private val db: BioDatabase, private val scope: CoroutineSc
                 val dao = db.bioDao()
                 if (dao.getNutritionLog(token.entry.id) != null) return@withTransaction false
                 dao.insertNutritionLog(token.entry)
+                refreshHistory(dao, token.entry.dayKey)
                 true
             }
             removed.update { it - token }

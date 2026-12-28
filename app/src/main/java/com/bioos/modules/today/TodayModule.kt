@@ -373,10 +373,12 @@ class TodayModule : BioModule {
             val appCtx = androidx.compose.ui.platform.LocalContext.current
             val activation = remember { com.bioos.data.history.SeriesActivation.ensure(appCtx, todayKey) }
             val statuses by dao.observeDayStatusSince(activation.minusDays(1).toString()).collectAsState(initial = emptyList())
+            val excluded by remember(dao) { dao.observeIncompleteIntakes() }.collectAsState(initial = emptyList())
+            val incomplete = remember(excluded) { excluded.map { it.dayKey }.toSet() }
             val seriesRows = com.bioos.domain.history.SeriesCard.build(
                 activation, java.time.LocalDate.parse(todayKey),
                 statuses.associate { java.time.LocalDate.parse(it.dayKey) to it.weightLogged },
-                statuses.associate { java.time.LocalDate.parse(it.dayKey) to it.entriesComplete }
+                statuses.filterNot { it.dayKey in incomplete }.associate { java.time.LocalDate.parse(it.dayKey) to it.entriesComplete }
             )
             com.bioos.ui.newui.NewTodayScreen(
                 header = { header(dateText) },

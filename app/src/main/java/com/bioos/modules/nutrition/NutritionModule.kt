@@ -354,7 +354,12 @@ class NutritionModule : BioModule {
         val groupedByDay = remember(allHistoryLogs) {
             allHistoryLogs.groupBy { it.dayKey }.toList().sortedByDescending { it.first }
         }
-        val last7Days = remember(groupedByDay) { groupedByDay.take(7) }
+        val markedDays by remember(dao) { dao.observeIncompleteIntakes() }.collectAsState(initial = emptyList())
+        val omitted = remember(markedDays) { markedDays.map { it.dayKey }.toSet() }
+        val last7Days = remember(groupedByDay, todayKey) {
+            val start = com.bioos.domain.nutrition.DayKeys.plusDays(todayKey, -7L)
+            groupedByDay.filter { (day, _) -> day >= start && day < todayKey }
+        }
 
         // NOWY INTERFEJS (flaga w Ustawieniach, domyślnie wyłączona): plansza „Dieta: dziennik” — te same dane, stan i karty; stary układ poniżej bez zmian.
         if (newUiOn) {
@@ -531,7 +536,7 @@ class NutritionModule : BioModule {
                         }
                     )
                     // Historia (tylko podgląd)
-                    WeeklySummaryCard(last7Days, targetKcal, targetProt, targetCarbs, targetFat)
+                    WeeklySummaryCard(last7Days, targetKcal, targetProt, targetCarbs, targetFat, omitted)
                     groupedByDay.forEach { (dayStr, dayMeals) ->
                         DayHistoryCard(dayStr, dayMeals, expandedDayKey == dayStr, { expandedDayKey = if (expandedDayKey == dayStr) null else dayStr }, targetKcal)
                     }
@@ -593,7 +598,7 @@ class NutritionModule : BioModule {
                     )
                 }
             } else if (subTab == 2) {
-                item { WeeklySummaryCard(last7Days, targetKcal, targetProt, targetCarbs, targetFat) }
+                item { WeeklySummaryCard(last7Days, targetKcal, targetProt, targetCarbs, targetFat, omitted) }
 
                 items(groupedByDay) { (dayStr, dayMeals) ->
                     DayHistoryCard(dayStr, dayMeals, expandedDayKey == dayStr, { expandedDayKey = if (expandedDayKey == dayStr) null else dayStr }, targetKcal)

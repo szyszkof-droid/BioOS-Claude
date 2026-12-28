@@ -31,7 +31,7 @@ interface CalorieDataSource {
 
 class RoomCalorieDataSource(private val dao: BioDao) : CalorieDataSource {
     override suspend fun dailyKcalSince(fromDayKey: String) =
-        dao.getDailyKcalSince(fromDayKey).map { DayIntake(it.dayKey, it.kcal) }
+        dao.intakeForAdaptation(fromDayKey).map { DayIntake(it.dayKey, it.kcal) }
 
     override suspend fun getState(): CalorieTargetState? {
         val e = dao.getCalorieTargetState() ?: return null

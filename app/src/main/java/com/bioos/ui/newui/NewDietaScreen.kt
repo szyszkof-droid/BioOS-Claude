@@ -159,6 +159,9 @@ fun NewDietaScreen(
             }
         }
     }
+    val flags by remember(dao) { dao.observeIncompleteIntakes() }.collectAsState(initial = emptyList())
+    val marked = flags.firstOrNull { it.dayKey == dayKey }
+    var changing by remember(dayKey) { mutableStateOf(false) }
     val pendingCopies = mealCopies?.pending?.collectAsState()?.value.orEmpty().filter { it.day == dayKey }
     val groups = MealGroups.group(logs.orEmpty(), { it.mealType }, { it.calories }, { it.timestampMs }, includeEmptySnack = MealType.SNACK in yesterdayMeals)
         .sortedBy { diaryMealOrder.indexOf(it.type) }
@@ -195,6 +198,26 @@ fun NewDietaScreen(
                 if (logs == null) item { Text("Wczytywanie dziennika…", color = BioTokens.TextSecondary) }
                 else {
                     item {
+                        if (logs.isNotEmpty() || marked != null) {
+                            androidx.compose.material3.TextButton(
+                                enabled = !changing, modifier = Modifier.testTag("intake_status"),
+                                onClick = {
+                                    if (!changing) {
+                                        changing = true
+                                        scope.launch {
+                                            try {
+                                                val changed = dao.changeIntakeStatus(dayKey, marked, todayKey, System.currentTimeMillis())
+                                                pasteMessage = if (changed) null else "Oznaczenie dnia już się zmieniło."
+                                            } catch (_: android.database.SQLException) {
+                                                pasteMessage = "Nie udało się zmienić oznaczenia dnia."
+                                            } finally { changing = false }
+                                        }
+                                    }
+                                }
+                            ) { Text(if (marked == null) "Oznacz dzień jako niepełny" else "Dzień niepełny · usuń oznaczenie") }
+                            if (marked != null) Text("Wpisy zostają w dzienniku. Spożycie pomijamy w ocenie celów, serii wpisów i nowych wyliczeniach. Wcześniejsze decyzje pozostają w historii.",
+                                style = MaterialTheme.typography.bodySmall)
+                        }
                         val candidates = remember(logs) {
                             logs.asSequence().filter { DiaryEnergy.mismatch(it) != null }
                                 .mapNotNull(DiaryEnergy::productId).distinct().toList()

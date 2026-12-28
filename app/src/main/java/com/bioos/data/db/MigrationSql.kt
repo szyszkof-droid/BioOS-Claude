@@ -353,6 +353,10 @@ object MigrationSql {
      * 36→37: `kitchen_draft.optionsJson` — opcje pozycji „do wyboru” (id produktów i etykiety) zapisane razem ze szkicem, żeby przeżyły restart aplikacji.
      * ALTER ADD COLUMN z wartością domyślną, istniejące dane nietknięte; kopia JSON bazy przed migracją: automatycznie ([DbBackup.exportIfNeeded]). Definicja identyczna z `37.json`.
      */
+    val V37_TO_V38: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `incomplete_intake` (`dayKey` TEXT NOT NULL, `markedAtMs` INTEGER NOT NULL, PRIMARY KEY(`dayKey`))"
+    )
+
     val V36_TO_V37: List<String> = listOf(
         "ALTER TABLE `kitchen_draft` ADD COLUMN `optionsJson` TEXT NOT NULL DEFAULT ''"
     )
