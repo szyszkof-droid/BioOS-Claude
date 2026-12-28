@@ -44,39 +44,7 @@ object TimerFormat {
 
 /** Minuty zapisane w tekście kroku („gotuj 15 minut”, „smaż 2–3 min”, „godzinę”, „30 sekund”) → podpowiedź minutnika. Bierze GÓRNĄ wartość przedziału. */
 object TimerHints {
-    private val range = Regex("(\\d+(?:[.,]\\d+)?)(?:\\s*[-–]\\s*(\\d+(?:[.,]\\d+)?))?\\s*(godz\\w*|h|min\\w*|sek\\w*|s)\\b", RegexOption.IGNORE_CASE)
-
-    /**
-     * Czas słowami, bez cyfry: „półtorej godziny”, „pół godziny”, „pół minuty”, „kwadrans”, „godzinę / godziny”.
-     * Kolejność od najdłuższych fraz: „półtorej godziny” i „dwie godziny” nie mogą zostać przechwycone przez krótsze „godziny”.
-     */
-    private val WORD_TIMES: List<Pair<Regex, Double>> = listOf(
-        // bez \b: w JDK 19+ \b jest ASCII-owe, a na Androidzie (ICU) Unicode — granicę słowa wyznaczamy jawnie przez \p{L}
-        Regex("(?i)(?<!\\p{L})półtorej godziny(?!\\p{L})") to 90.0,
-        Regex("(?i)(?<!\\p{L})półtora godziny(?!\\p{L})") to 90.0,
-        Regex("(?i)(?<!\\p{L})dwie godziny(?!\\p{L})") to 120.0,
-        Regex("(?i)(?<!\\p{L})trzy godziny(?!\\p{L})") to 180.0,
-        Regex("(?i)(?<!\\p{L})cztery godziny(?!\\p{L})") to 240.0,
-        Regex("(?i)(?<!\\p{L})pół godziny(?!\\p{L})") to 30.0,
-        Regex("(?i)(?<!\\p{L})pół minuty(?!\\p{L})") to 0.5,
-        Regex("(?i)(?<!\\p{L})kwadrans(?!\\p{L})") to 15.0,
-        Regex("(?i)(?<!\\p{L})godzin[ęay](?!\\p{L})") to 60.0
-    )
-
-    private fun words(step: String): Double? = WORD_TIMES.firstOrNull { it.first.containsMatchIn(step) }?.second
-
-    /** Minuty do ustawienia na minutniku albo null, gdy krok nie podaje czasu. */
-    fun minutesIn(step: String): Double? {
-        val m = range.find(step) ?: return words(step)
-        val v = (m.groupValues[2].ifEmpty { m.groupValues[1] }).replace(',', '.').toDoubleOrNull() ?: return null
-        val unit = m.groupValues[3].lowercase()
-        val minutes = when {
-            unit.startsWith("godz") || unit == "h" -> v * 60.0
-            unit.startsWith("sek") || unit == "s" -> v / 60.0
-            else -> v
-        }
-        return minutes.takeIf { it > 0.0 && it <= 24 * 60 }
-    }
+    fun minutesIn(step: String) = CookingDuration.minutes(step, command = false)
 }
 
 /**
@@ -90,6 +58,17 @@ class CookingController(private val recipe: RecipeSnapshot, private val clock: (
         private set
     private val timersList = ArrayList<CookingTimer>()
     private var nextTimerId = 1
+
+    internal fun restore(step: Int, servings: Int, clocks: List<CookingTimer>) {
+        stepIndex = step.takeIf { it in recipe.steps.indices } ?: 0
+        if (recipe.portions != null && servings in 1..RecipeScaling.MAX_PORTIONS) portions = servings
+        timersList.clear()
+        timersList.addAll(clocks.distinctBy { it.id }.filter {
+            it.id in 1 until Int.MAX_VALUE && it.durationMs in 1L..86_400_000L &&
+                (it.stepNumber == null || it.stepNumber in 1..stepCount)
+        })
+        nextTimerId = (timersList.maxOfOrNull { it.id } ?: 0) + 1
+    }
 
     val steps: List<String> get() = recipe.steps
     val stepCount: Int get() = recipe.steps.size

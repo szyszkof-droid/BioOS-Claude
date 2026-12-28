@@ -29,24 +29,19 @@ sealed interface CookingVoiceAction {
  *  - „zakończ gotowanie”, „zamknij przepis” → [CookingVoiceAction.Close]
  */
 object CookingVoiceCommands {
-    private const val L = """(?<![\p{L}])"""
-    private const val R = """(?![\p{L}])"""
-
-    private const val TIMER_WORD = """minutnik\w*|timer\w*|czasomierz\w*|stoper\w*"""
-    private val CANCEL_TIMER = Regex("""(?i)$L(wyłącz|wylacz|anuluj|zatrzymaj|usuń|usun|stop)\s+($TIMER_WORD)$R|(?i)$L(minutnik\w*|timer\w*|stoper\w*)\s+(stop|wyłącz|wylacz|anuluj)$R""")
-    private val TIMER_HINT = Regex("""(?i)$L($TIMER_WORD|odlicz\w*|ustaw\s+czas)$R""")
-    private val GO_TO_DIGIT = Regex("""(?i)$L(?:przejdź\s+do\s+kroku|przejdz\s+do\s+kroku|krok(?:u)?|punkt(?:u)?)\s+(\d{1,2})$R""")
-    private val GO_TO_WORD = Regex("""(?i)$L(?:przejdź\s+do\s+kroku|przejdz\s+do\s+kroku|krok(?:u)?)\s+([\p{L}]+)$R""")
-    private val CLOSE = Regex("""(?i)$L(zakończ|zakoncz|zamknij|koniec)\s+(gotowani\w*|przepis\w*|tryb\w*)$R""")
-    /** „Ukryj składniki” = powrót do kroku; sprawdzane PRZED pokazaniem składników (to samo słowo „składniki”). */
-    // \p{L}* zamiast \w*: na JVM \w jest ASCII („składników” urywało się na „ó”), na Androidzie (ICU) — Unicode; \p{L} działa tak samo w obu
-    private val HIDE_INGREDIENTS = Regex("""(?i)$L(ukryj|schowaj)\s+(?:list\p{L}*\s+)?(składnik\p{L}*|skladnik\p{L}*)$R""")
-    private val SHOW_INGREDIENTS = Regex("""(?i)$L(składnik\p{L}*|skladnik\p{L}*|lista\s+składnik\p{L}*|lista\s+skladnik\p{L}*)$R""")
-    private val BACK_TO_STEP = Regex("""(?i)$L(wróć|wroc|powrót|powrot|kontynuuj|wracaj|do\s+kroku)$R""")
-    private val NEXT = Regex("""(?i)$L(dalej|następn\w*|nastepn\w*|kolejn\w*|zacznij\w*|start|rozpocznij\w*)$R""")
-    private val PREV = Regex("""(?i)$L(wstecz|poprzedn\w*|cofnij|wcześniejsz\w*|wczesniejsz\w*)$R""")
-    private val REPEAT = Regex("""(?i)$L(powtórz|powtorz|jeszcze\s+raz|przeczytaj|czytaj|od\s+nowa)$R""")
-    private val TIMER_BARE_NUM = Regex("""(?i)$L($TIMER_WORD|odlicz\w*)\s+(?:na\s+)?(\d{1,3})$R""")
+    private const val TIMER = """(?:minutnik|timer|czasomierz|stoper)(?:a|ow|y)?"""
+    private val cancel = Regex("""(?:(?:wylacz|anuluj|zatrzymaj|usun|skasuj|kasuj|stop)\s+$TIMER|$TIMER\s+(?:stop|wylacz|anuluj))""")
+    private val timer = Regex("""(?:(?:(?:ustaw|uruchom|wlacz|zacznij|start)\s+)?$TIMER|odlicz(?:aj)?|ustaw czas)\s+(?:(?:na|przez)\s+)?(.+)""")
+    private val navigate = Regex("""(?:(?:przejdz|wroc|wracaj|idz|skocz|powrot|przeczytaj|czytaj|pokaz|cofnij|cofnij sie)\s+)?(?:do\s+)?(?:krok(?:u)?|punkt(?:u)?)\s+([\p{L}\d]+)""")
+    private val ordinal = Regex("""(?:(?:przejdz|wroc|wracaj|idz|skocz|powrot|przeczytaj|czytaj|pokaz|cofnij|cofnij sie)\s+)?(?:do\s+)?([\p{L}\d]+)\s+(?:krok(?:u)?|punkt(?:u)?)""")
+    private val correction = Regex("""^(?:nie\s*[,–—-]|(?:poprawka|korekta)\s*[:,–—-]?)\s*""")
+    private val polite = Regex("""^(?:prosze|teraz)\s*,?\s+|,?\s+prosze$""")
+    private val ingredients = Regex("""(?:(?:pokaz|wyswietl|przeczytaj|wroc do|przejdz do)\s+)?(?:list[ae]\s+)?skladnik(?:i|ow)""")
+    private val back = Regex("""(?:ukryj|schowaj)\s+(?:liste\s+)?skladnik(?:i|ow)|(?:wroc|wracaj|powrot|kontynuuj)(?: do kroku)?|do kroku""")
+    private val close = Regex("""(?:zakoncz|zamknij|koniec)\s+(?:gotowani[ae]|przepis(?:u)?|tryb(?:u)?(?: gotowania)?)""")
+    private val next = Regex("""nastepn(?:y|ego)|kolejn(?:y|ego)""")
+    private val previous = Regex("""poprzedni(?:ego)?|wczesniejsz(?:y|ego)""")
+    private val repeat = Regex("""(?:(?:powtorz|przeczytaj|czytaj)(?:\s+(?:jeszcze raz|ten krok|krok|od nowa|temperature(?: w piekarnik\p{L}*)?))?|jeszcze raz|od nowa)""")
 
     private val STEP_WORDS: Map<String, Int> = mapOf(
         "jeden" to 1, "pierwszy" to 1, "pierwszego" to 1,
@@ -72,69 +67,33 @@ object CookingVoiceCommands {
     )
 
     /** Składnik czasu po zamianie liczebników na cyfry: „25 minut”, „1 godzinę”, „30 sekund”, „1.5 godziny”. */
-    private val TIME_PART = Regex("""(?i)(?<![\p{L}\d.,])(\d+(?:[.,]\d+)?)\s*(godz\p{L}*|h|minut\p{L}*|min|sekund\p{L}*|sek|s)$R""")
-    /** Jednostka czasu bez liczby („godzinę”, „minutę”, „sekundę”, „kwadrans”) = jedna jednostka. */
-    private val BARE_TIME: List<Pair<Regex, Double>> = listOf(
-        Regex("""(?i)${L}godzin[ęea]$R""") to 60.0,
-        Regex("""(?i)${L}minut[ęea]$R""") to 1.0,
-        Regex("""(?i)${L}sekund[ęea]$R""") to 1.0 / 60.0,
-        Regex("""(?i)${L}kwadrans$R""") to 15.0
-    )
-
-    /** Liczebniki słowne (także złożone: „dwadzieścia pięć”, „półtorej”) na cyfry, pozostałe słowa bez zmian. */
-    private fun normalizeNumbers(t: String): String =
-        com.bioos.domain.kitchen.PolishNumberWords.normalizeKeepingWords(t.replace(Regex("""[!?;:]"""), " ").trimEnd('.', ' '))
-
-    /**
-     * Łączny czas z wypowiedzi w minutach: godziny × 60 + minuty + sekundy / 60 („1 godzinę i 30 minut” = 90, „2 minuty 30 sekund” = 2,5,
-     * „dwadzieścia pięć minut” = 25, „półtorej godziny” = 90). Null, gdy wypowiedź nie podaje jednostki czasu. Bez limitu — limit sprawdza kontroler.
-     */
-    internal fun spokenMinutes(normalized: String): Double? {
-        var total = 0.0
-        var found = false
-        val masked = StringBuilder(normalized)
-        for (m in TIME_PART.findAll(normalized)) {
-            val v = m.groupValues[1].replace(',', '.').toDoubleOrNull() ?: continue
-            val u = com.bioos.domain.products.PolishText.fold(m.groupValues[2])
-            total += when {
-                u.startsWith("godz") || u == "h" -> v * 60.0
-                u.startsWith("sek") || u == "s" -> v / 60.0
-                else -> v
-            }
-            found = true
-            for (k in m.range) masked.setCharAt(k, ' ')
-        }
-        for ((re, minutes) in BARE_TIME) re.findAll(masked).forEach { total += minutes; found = true }
-        return if (found) total else null
-    }
+    internal fun spokenMinutes(normalized: String) = CookingDuration.minutes(normalized, command = true)
 
     fun parse(transcript: String): CookingVoiceAction? {
-        val t = transcript.trim()
-        if (t.isEmpty()) return null
-        if (CANCEL_TIMER.containsMatchIn(t)) return CookingVoiceAction.CancelTimer
-        if (TIMER_HINT.containsMatchIn(t)) {
-            val normalized = normalizeNumbers(t)
-            // jawna jednostka czasu: zawsze ten czas — także ponad limit 24 godzin (kontroler odrzuci go z komunikatem o limicie),
-            // nigdy krótszy zamiennik z gołej liczby („25 godzin” to nie 25 minut)
-            spokenMinutes(normalized)?.let { return CookingVoiceAction.StartTimer(it) }
-            TIMER_BARE_NUM.find(normalized)?.groupValues?.get(2)?.toDoubleOrNull()?.takeIf { it > 0 && it <= 24 * 60 }
-                ?.let { return CookingVoiceAction.StartTimer(it) }
+        val t = com.bioos.domain.products.PolishText.fold(transcript).trim().trimEnd('!', '.', ' ')
+            .replace(Regex("""\s+"""), " ").replace("'", "").replace("’", "")
+            .replace(correction, "").replace(polite, "")
+        if (t.isBlank() || Regex("""\bnie\b""").containsMatchIn(t)) return null
+        if (cancel.matches(t)) return CookingVoiceAction.CancelTimer
+        timer.matchEntire(t)?.let { match ->
+            return spokenMinutes(match.groupValues[1])?.let(CookingVoiceAction::StartTimer)
         }
-        GO_TO_DIGIT.find(t)?.groupValues?.get(1)?.toIntOrNull()?.let { n ->
-            if (n > 0) return CookingVoiceAction.GoToStep(n)
+        if (close.matches(t)) return CookingVoiceAction.Close
+        if (ingredients.matches(t)) return CookingVoiceAction.ShowIngredients
+        if (back.matches(t)) return CookingVoiceAction.BackToStep
+
+        val step = (navigate.matchEntire(t) ?: ordinal.matchEntire(t))?.groupValues?.get(1)
+        if (step != null) {
+            (step.toIntOrNull() ?: STEP_WORDS[step])?.takeIf { it in 1..99 }?.let {
+                return CookingVoiceAction.GoToStep(it)
+            }
         }
-        GO_TO_WORD.find(t)?.groupValues?.get(1)?.lowercase()?.let { w ->
-            STEP_WORDS[w]?.let { return CookingVoiceAction.GoToStep(it) }
+        val direction = step ?: t
+        return when {
+            previous.matches(direction) || t in setOf("wstecz", "cofnij", "cofnij sie") -> CookingVoiceAction.Previous
+            next.matches(direction) || t in setOf("dalej", "idz dalej", "przejdz dalej", "zacznij", "start", "rozpocznij") -> CookingVoiceAction.Next
+            repeat.matches(t) -> CookingVoiceAction.Repeat
+            else -> null
         }
-        if (CLOSE.containsMatchIn(t)) return CookingVoiceAction.Close
-        // „ukryj składniki” przed „składniki”, a „wróć do składników” to pokazanie składników (dopiero potem samo „wróć”)
-        if (HIDE_INGREDIENTS.containsMatchIn(t)) return CookingVoiceAction.BackToStep
-        if (SHOW_INGREDIENTS.containsMatchIn(t)) return CookingVoiceAction.ShowIngredients
-        if (BACK_TO_STEP.containsMatchIn(t)) return CookingVoiceAction.BackToStep
-        // „przeczytaj następny krok” to przejście dalej, a nie powtórzenie bieżącego
-        if (PREV.containsMatchIn(t)) return CookingVoiceAction.Previous
-        if (NEXT.containsMatchIn(t)) return CookingVoiceAction.Next
-        if (REPEAT.containsMatchIn(t)) return CookingVoiceAction.Repeat
-        return null
     }
 }
