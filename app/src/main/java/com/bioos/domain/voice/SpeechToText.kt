@@ -3,7 +3,8 @@ package com.bioos.domain.voice
 /** Źródło rozpoznawania mowy. Nazwy modeli NIE są wpisane w kodzie — podaje je użytkownik w Ustawieniach (decyzja 24). */
 enum class SttSource(val label: String) {
     GEMINI("Gemini (model tekstowy z dźwiękiem na wejściu)"),
-    GROQ_WHISPER("Whisper w Groq")
+    GROQ_WHISPER("Whisper w Groq"),
+    LOCAL_ONLY("Tylko lokalnie · blokuj wysyłkę")
 }
 
 /** Nagranie gotowe do wysłania: PCM 16-bit mono, [sampleRate] Hz. */
@@ -68,6 +69,7 @@ data class SttAvailability(
     fun usable(s: SttSource): Boolean = when (s) {
         SttSource.GEMINI -> geminiKey && geminiModel && !geminiModelIsVoice
         SttSource.GROQ_WHISPER -> groqKey && groqModel
+        SttSource.LOCAL_ONLY -> false
     }
 }
 
@@ -88,6 +90,11 @@ object SttSelection {
     }
 
     fun choose(preferred: SttSource, a: SttAvailability): SttChoice {
+        // Samo żądanie offline w usłudze systemowej nie gwarantuje lokalności klipu.
+        if (preferred == SttSource.LOCAL_ONLY) return SttChoice.Unavailable(
+            "Brak lokalnego modelu polskiej mowy dla nagrań z Kuchni i gotowania. " +
+                "Mikrofon pozostaje wyłączony. Możesz użyć klawiatury lub przycisków."
+        )
         if (a.usable(preferred)) return SttChoice.Ready(preferred, false, null)
         val other = SttSource.entries.first { it != preferred }
         if (a.usable(other)) return SttChoice.Ready(other, true, "Źródło „${preferred.label}” nie jest skonfigurowane (${missing(preferred, a)}) — użyto „${other.label}”.")
@@ -103,6 +110,7 @@ object SttSelection {
             "model Gemini".takeIf { !a.geminiModel },
             "zwykły model tekstowy zamiast modelu Live (wyczyść pole lub wpisz model tekstowy z dźwiękiem na wejściu)".takeIf { a.geminiModel && a.geminiModelIsVoice }
         ).joinToString(", ")
+        SttSource.LOCAL_ONLY -> "lokalny model języka polskiego"
         SttSource.GROQ_WHISPER -> listOfNotNull("klucz Groq".takeIf { !a.groqKey }, "nazwa modelu Whisper w Groq".takeIf { !a.groqModel }).joinToString(", ")
     }.ifEmpty { "nic" }
 }

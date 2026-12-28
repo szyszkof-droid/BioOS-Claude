@@ -61,7 +61,7 @@ fun VoiceSettingsCard(app: BioOsApp, grouped: Boolean = false) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (grouped) {
             BioSectionLabel("Głos w Kuchni")
-            Text("Zmiany w Kuchni zapisują się od razu. Podczas rozmowy dźwięk trafia do dostawcy rozpoznawania mowy.",
+            Text("Zmiany w Kuchni zapisują się od razu. Przy wyborze usługi sieciowej nagrania trafiają do dostawcy po udzieleniu zgody.",
                 style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
         } else {
             Text("Głos w Kuchni (mikrofon na przycisk)", style = MaterialTheme.typography.titleMedium)
@@ -78,7 +78,7 @@ fun VoiceSettingsCard(app: BioOsApp, grouped: Boolean = false) {
         }
         val recognition = when (choice) {
             is SttChoice.Ready -> (if (choice.fellBack) "! Źródło zapasowe · " else "") + choice.source.label
-            is SttChoice.Unavailable -> "! Brak konfiguracji"
+            is SttChoice.Unavailable -> if (s.sttSource == SttSource.LOCAL_ONLY) "Tylko lokalnie · brak modelu" else "! Brak konfiguracji"
         }
         VoiceSection(grouped, "Rozpoznawanie mowy", recognition) {
             Text("Źródło rozpoznawania mowy", style = MaterialTheme.typography.labelLarge)
@@ -88,6 +88,12 @@ fun VoiceSettingsCard(app: BioOsApp, grouped: Boolean = false) {
                         if (s.sttSource != src && !store.selectWithoutRevocation(src)) revokeFor = src
                     })
                 }
+            }
+            if (s.sttSource == SttSource.LOCAL_ONLY && choice is SttChoice.Unavailable) {
+                Text(choice.message, style = MaterialTheme.typography.bodySmall)
+                Text("Blokada dotyczy nagrywania w Kuchni i gotowaniu. Systemowe dyktowanie w Diecie działa osobno i może używać sieci.",
+                    style = MaterialTheme.typography.bodySmall)
+                return@VoiceSection
             }
             val liveModelEntered = s.geminiSttModel.isNotBlank() && VoiceModels.looksVoice(s.geminiSttModel)
             OutlinedTextField(

@@ -25,7 +25,7 @@ class VoiceSettingsStore(context: Context) {
     private val cache = context.applicationContext.cacheDir
     val epoch: Long get() = prefs.getLong("permission_epoch", 0L)
     fun permits(source: SttSource, expected: Long): Boolean =
-        epoch == expected && prefs.getBoolean("consent_given", false) &&
+        source != SttSource.LOCAL_ONLY && epoch == expected && prefs.getBoolean("consent_given", false) &&
             prefs.getString("consent_source", null) == source.name && !prefs.getBoolean("purge_pending", false)
 
     // Zmiana samego ustawienia przy pustej kolejce nie wymaga potwierdzania usunięcia nagrania.
@@ -106,7 +106,8 @@ class VoiceSettingsStore(context: Context) {
         silenceMs = VadParams.clampSilence(prefs.getInt("silence_ms", VadParams.DEFAULT_SILENCE_MS)),
         speakReplies = prefs.getBoolean("speak_replies", true),
         diagnostics = prefs.getBoolean("diagnostics", false),
-        consentGiven = prefs.getBoolean("consent_given", false) && !prefs.getBoolean("purge_pending", false) &&
+        consentGiven = prefs.getString("stt_source", null) != SttSource.LOCAL_ONLY.name &&
+            prefs.getBoolean("consent_given", false) && !prefs.getBoolean("purge_pending", false) &&
             prefs.getString("consent_source", null) == prefs.getString("stt_source", ""),
         audioSource = runCatching { CaptureSource.valueOf(prefs.getString("audio_source", null) ?: "") }.getOrDefault(CaptureSource.MIC),
         sensitivity = VadParams.clampSensitivity(prefs.getFloat("sensitivity", 1.0f).toDouble()),
@@ -116,7 +117,7 @@ class VoiceSettingsStore(context: Context) {
     fun update(s: VoiceSettings) = synchronized(prefs) {
         val old = load()
         val revoke = s.sttSource != old.sttSource || (old.consentGiven && !s.consentGiven)
-        val grant = !revoke && s.consentGiven && !prefs.getBoolean("purge_pending", false)
+        val grant = s.sttSource != SttSource.LOCAL_ONLY && !revoke && s.consentGiven && !prefs.getBoolean("purge_pending", false)
         val c = s.copy(consentGiven = grant, geminiSttModel = s.geminiSttModel.trim(), groqSttModel = s.groqSttModel.trim(), silenceMs = VadParams.clampSilence(s.silenceMs), sensitivity = VadParams.clampSensitivity(s.sensitivity))
         val editor = prefs.edit()
             .putString("consent_source", if (grant) c.sttSource.name else null)
@@ -139,6 +140,7 @@ class VoiceSettingsStore(context: Context) {
         _state.value.geminiSttModel.ifBlank { config.config.value.geminiModel }.trim()
 
     fun availability(config: ConfigRepository): SttAvailability {
+        if (_state.value.sttSource == SttSource.LOCAL_ONLY) return SttAvailability(false, false, false, false)
         val gm = effectiveGeminiModel(config)
         return SttAvailability(
             geminiKey = config.getApiKey(AiProvider.GEMINI).isNotBlank(),
