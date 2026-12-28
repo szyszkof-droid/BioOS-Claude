@@ -149,16 +149,16 @@ internal object MetricEquivalence {
     }
 
     /** Ta sama wartość w tej samej jednostce (albo ta sama liczba bez jednostki). */
-    fun same(a: Measured, b: Measured): Boolean = a.dim == b.dim && a.tag == b.tag && a.value == b.value
+    fun same(a: Measured, b: Measured): Boolean = a.dim == b.dim && a.tag == b.tag && a.canon == b.canon
 
     /**
      * Zgodność wartości: ta sama wielkość i bliskie wartości w jednostce bazowej (temperatura ±5 °C — zaokrąglenie do 5 °C, czas dokładnie,
-     * masa/objętość ±8% albo ±1, długość ±8% albo ±0,5 cm). Liczba bez jednostki pasuje do tej samej liczby z jednostką (kontekst nieznany).
+     * masa/objętość ±8% albo ±1, długość ±8% albo ±0,5 cm). Tolerancja wyłącznie przy zmianie jednostki. Utrata jednostki wymaga kontroli.
      * 350°F ≠ 350°C, 25 min ≠ 25 godzin, 2 łyżki (30 ml) ≠ 300 ml, 2 łyżki (objętość) ≠ 30 g (masa).
      */
     fun compatible(a: Measured, b: Measured): Boolean {
-        if (a.dim == null || b.dim == null) return a.value == b.value
         if (a.dim != b.dim) return false
+        if (a.dim == null || a.tag == b.tag) return same(a, b)
         return a.canon.any { x -> b.canon.any { y ->
             val big = maxOf(Math.abs(x), Math.abs(y))
             when (a.dim) {
