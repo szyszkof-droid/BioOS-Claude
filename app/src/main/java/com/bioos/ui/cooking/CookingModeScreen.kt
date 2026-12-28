@@ -105,7 +105,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
     val speechState by (voiceCue?.polishSpeechState ?: remember { MutableStateFlow(PolishSpeechState.FAILED) }).collectAsState()
     var readAloud by rememberSaveable(recipe) { mutableStateOf(true) }
     var voiceControlOn by remember(recipe) { mutableStateOf(false) }
-    var askVoiceConsent by remember(recipe) { mutableStateOf(false) }
+    var askVoiceConsent by remember(recipe) { mutableStateOf<com.bioos.data.voice.VoiceSettingsStore.ConsentRequest?>(null) }
     var voiceStatus by remember(recipe) { mutableStateOf<String?>(null) }
     var micSpeaking by remember(recipe) { mutableStateOf(false) }
     var micBusy by remember(recipe) { mutableStateOf(false) }
@@ -323,7 +323,13 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
     }
 
     fun beginVoiceAfterConsent() {
+        val store = app?.voiceSettings ?: return
+        val expected = store.requestConsent(store.state.value.sttSource)
         micGate {
+            if (!store.permits(expected.source, expected.epoch)) {
+                setInfo("Ustawienia głosu zmieniły się. Spróbuj ponownie.", true)
+                return@micGate
+            }
             voiceControlOn = true
             voiceStatus = "Włączanie mikrofonu…"
             startVoiceMic()
@@ -351,31 +357,32 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
             return
         }
         if (!s.consentGiven) {
-            askVoiceConsent = true
+            askVoiceConsent = bioApp.voiceSettings.requestConsent(s.sttSource)
             return
         }
         beginVoiceAfterConsent()
     }
 
-    if (askVoiceConsent) {
+    val request = askVoiceConsent
+    if (request != null) {
         AlertDialog(
-            onDismissRequest = { askVoiceConsent = false },
+            onDismissRequest = { askVoiceConsent = null },
             title = { Text("Sterowanie głosem w trybie gotowania") },
             text = {
                 Text(
                     "Gdy sterowanie głosem jest włączone, nagrania poleceń (np. dalej, wstecz, składniki, minutnik — a także głosy w pobliżu) " +
-                        "trafiają do ${app?.voiceSettings?.state?.value?.sttSource?.label} ze słowami pomocniczymi z katalogu. Zgoda obejmuje też Kuchnię, gdzie nieprzetworzone nagrania mogą czekać w kolejce telefonu. Wycofasz ją w Ustawieniach → Głos."
+                        "trafiają do ${request.source.label} ze słowami pomocniczymi z katalogu. Zgoda obejmuje też Kuchnię, gdzie nieprzetworzone nagrania mogą czekać w kolejce telefonu. Wycofasz ją w Ustawieniach → Głos."
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
-                    askVoiceConsent = false
-                    app?.voiceSettings?.modify { it.copy(consentGiven = true) }
-                    beginVoiceAfterConsent()
+                    askVoiceConsent = null
+                    if (app?.voiceSettings?.grant(request) == true) beginVoiceAfterConsent()
+                    else setInfo("Ustawienia głosu zmieniły się. Spróbuj ponownie.", true)
                 }) { Text("Rozumiem, zgadzam się") }
             },
             dismissButton = {
-                TextButton(onClick = { askVoiceConsent = false }) { Text("Anuluj") }
+                TextButton(onClick = { askVoiceConsent = null }) { Text("Anuluj") }
             }
         )
     }

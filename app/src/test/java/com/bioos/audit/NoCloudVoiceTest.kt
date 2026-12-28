@@ -52,6 +52,28 @@ class NoCloudVoiceTest {
         assertEquals(0, opens)
     }
 
+    @Test fun staleDialogCannotGrantForAnotherProviderOrForTheSameOneAfterReturn() {
+        val voice = VoiceSettingsStore(RuntimeEnvironment.getApplication())
+        voice.modify { it.copy(sttSource = SttSource.GEMINI, consentGiven = false) }
+        val former = voice.requestConsent(SttSource.GEMINI)
+        voice.modify { it.copy(sttSource = SttSource.GROQ_WHISPER) }
+        assertFalse(voice.grant(former))
+        assertFalse(voice.state.value.consentGiven)
+        voice.modify { it.copy(sttSource = SttSource.GEMINI) }
+        assertFalse(voice.grant(former))
+        assertTrue(voice.grant(voice.requestConsent(SttSource.GEMINI)))
+        voice.modify { it.copy(consentGiven = false) }
+        assertFalse(voice.grant(former))
+        assertFalse(voice.state.value.consentGiven)
+    }
+
+    @Test fun localModeCannotBeGrantedThroughAStalePrompt() {
+        val voice = VoiceSettingsStore(RuntimeEnvironment.getApplication())
+        voice.modify { it.copy(sttSource = noCloud) }
+        assertFalse(voice.grant(voice.requestConsent(noCloud)))
+        assertFalse(voice.grant(voice.requestConsent(SttSource.GROQ_WHISPER)))
+    }
+
     @Test fun revokingForLocalModeInvalidatesOldConsentAcrossRestart() {
         val app = RuntimeEnvironment.getApplication()
         val voice = VoiceSettingsStore(app)

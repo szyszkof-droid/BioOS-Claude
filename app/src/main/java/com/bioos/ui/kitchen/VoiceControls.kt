@@ -69,7 +69,7 @@ fun rememberVoiceUi(c: KitchenChatController): VoiceUi {
     val scope = rememberCoroutineScope()
     val settings by app.voiceSettings.state.collectAsState()
     val engine = remember(c, app.voiceSettings.epoch) { app.createVoiceEngine(scope, c) }
-    var askConsent by remember { mutableStateOf(false) }
+    var askConsent by remember { mutableStateOf<com.bioos.data.voice.VoiceSettingsStore.ConsentRequest?>(null) }
     var askDiscard by remember { mutableStateOf(false) }
     var queuedDecision by remember(engine) { mutableStateOf<(() -> Unit)?>(null) }
     val micGate = rememberPermissionGate(Perms.microphone(), "Bez zgody na mikrofon nie mogę słuchać — możesz pisać wiadomości.") { c.notify(it, NoticeLevel.ERROR) }
@@ -96,7 +96,7 @@ fun rememberVoiceUi(c: KitchenChatController): VoiceUi {
         // przed włączeniem mikrofonu: czy rozpoznawanie mowy w ogóle jest skonfigurowane (zamiast nagrywać na darmo)
         val choice = SttSelection.selected(settings.sttSource, app.voiceSettings.availability(app.configRepository))
         if (choice is SttChoice.Unavailable) { c.notify(choice.message, NoticeLevel.WARN); return }
-        if (!settings.consentGiven) { askConsent = true; return }
+        if (!settings.consentGiven) { askConsent = app.voiceSettings.requestConsent(settings.sttSource); return }
         startWithPermission()
     }
 
@@ -122,20 +122,23 @@ fun rememberVoiceUi(c: KitchenChatController): VoiceUi {
             confirmButton = { TextButton(onClick = { askDiscard = false; engine.onDiscard() }) { Text("Odrzuć nagranie") } },
             dismissButton = { TextButton(onClick = { askDiscard = false }) { Text("Wróć") } }
         )
-        if (askConsent) AlertDialog(
-            onDismissRequest = { askConsent = false },
+        val request = askConsent
+        if (request != null) AlertDialog(
+            onDismissRequest = { askConsent = null },
             title = { Text("Mikrofon i dostawca AI") },
             text = {
                 Text(
-                    "Po dotknięciu mikrofonu nagranie Twojej wypowiedzi jest wysyłane do dostawcy ${settings.sttSource.label} wraz ze słowami pomocniczymi z katalogu, z Twoim kluczem API. " +
+                    "Po dotknięciu mikrofonu nagranie Twojej wypowiedzi jest wysyłane do dostawcy ${request.source.label} wraz ze słowami pomocniczymi z katalogu, z Twoim kluczem API. " +
                         "Dźwięk nie trafia do bazy ani do galerii — w rozmowie zostaje tylko transkrypt. Aplikacja przechowuje nagranie w kolejce do sukcesu lub usunięcia. Przy otwarciu usuwa nagrania starsze niż 24 godziny. Zgodę wycofasz w Ustawieniach → Głos. Mikrofon działa wyłącznie po dotknięciu i gdy aplikacja jest na ekranie. " +
                         "Nagranie może zawierać też głosy osób w pobliżu."
                 )
             },
             confirmButton = {
-                TextButton(onClick = { app.voiceSettings.modify { it.copy(consentGiven = true) }; askConsent = false; startWithPermission() }) { Text("Rozumiem, włącz mikrofon") }
+                TextButton(onClick = { askConsent = null
+                    if (app.voiceSettings.grant(request)) startWithPermission()
+                    else c.notify("Ustawienia głosu zmieniły się. Spróbuj ponownie.", NoticeLevel.WARN) }) { Text("Rozumiem, włącz mikrofon") }
             },
-            dismissButton = { TextButton(onClick = { askConsent = false }) { Text("Anuluj") } }
+            dismissButton = { TextButton(onClick = { askConsent = null }) { Text("Anuluj") } }
         )
     }
     return VoiceUi(engine, ::startOrToggle, dialog, settings.silenceMs, ::requestDiscard, { queuedDecision = engine.prepareDiscardQueued() })

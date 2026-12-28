@@ -28,6 +28,19 @@ class VoiceSettingsStore(context: Context) {
         source != SttSource.LOCAL_ONLY && epoch == expected && prefs.getBoolean("consent_given", false) &&
             prefs.getString("consent_source", null) == source.name && !prefs.getBoolean("purge_pending", false)
 
+    data class ConsentRequest(val source: SttSource, val epoch: Long)
+
+    fun requestConsent(source: SttSource) = ConsentRequest(source, epoch)
+
+    /** Zgoda dotyczy dokładnie tego dostawcy i stanu, który pokazano przy otwarciu okna. */
+    fun grant(request: ConsentRequest): Boolean = synchronized(prefs) {
+        val current = load()
+        if (request.source == SttSource.LOCAL_ONLY || request.source != current.sttSource ||
+            request.epoch != epoch || prefs.getBoolean("purge_pending", false)) return@synchronized false
+        update(current.copy(consentGiven = true))
+        permits(request.source, request.epoch)
+    }
+
     // Zmiana samego ustawienia przy pustej kolejce nie wymaga potwierdzania usunięcia nagrania.
     fun selectWithoutRevocation(source: SttSource): Boolean = synchronized(prefs) {
         val current = load()

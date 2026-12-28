@@ -120,7 +120,7 @@ fun KitchenSessionPanel(c: KitchenChatController, part: SessionPart = SessionPar
     val cfg by app.sessionPrefs.state.collectAsState()
     val settings by app.voiceSettings.state.collectAsState()
     var expanded by rememberSaveable { mutableStateOf(false) }
-    var askConsent by remember { mutableStateOf(false) }
+    var askConsent by remember { mutableStateOf<com.bioos.data.voice.VoiceSettingsStore.ConsentRequest?>(null) }
     var askContinuous by remember { mutableStateOf(false) }
     var askGate by remember { mutableStateOf(false) }
     var askDiscard by remember(controls) { mutableStateOf(false) }
@@ -133,16 +133,23 @@ fun KitchenSessionPanel(c: KitchenChatController, part: SessionPart = SessionPar
         if (otherActive) { message = "Najpierw zakończ sesję w innej rozmowie."; return }
         val choice = SttSelection.selected(settings.sttSource, app.voiceSettings.availability(app.configRepository))
         if (choice is SttChoice.Unavailable) { com.bioos.core.log.BioLog.e("STT/konfiguracja: ${choice.message}"); message = choice.message; return }
-        if (!app.voiceSettings.state.value.consentGiven) { askConsent = true; return }
-        gate { if (!host.begin(c)) message = "Brak zgody na mikrofon." }
+        if (!app.voiceSettings.state.value.consentGiven) { askConsent = app.voiceSettings.requestConsent(settings.sttSource); return }
+        val expected = app.voiceSettings.epoch
+        gate {
+            if (!app.voiceSettings.permits(settings.sttSource, expected) || !host.begin(c))
+                message = "Sprawdź dostawcę i zgodę na nagrywanie."
+        }
     }
 
-    if (askConsent) AlertDialog(
-        onDismissRequest = { askConsent = false },
+    val request = askConsent
+    if (request != null) AlertDialog(
+        onDismissRequest = { askConsent = null },
         title = { Text("Mowa w trybie kuchennym") },
-        text = { Text("Gdy okno nasłuchu jest otwarte, dźwięk wypowiedzi (także domowników i telewizora) trafia do ${settings.sttSource.label} ze słowami pomocniczymi. Po rozpoznaniu pozostaje transkrypt. Przy ponownym otwarciu kolejki aplikacja usuwa nieprzetworzone nagrania starsze niż 24 godziny. Zgodę wycofasz w Ustawieniach → Głos.") },
-        confirmButton = { TextButton(onClick = { askConsent = false; app.voiceSettings.modify { it.copy(consentGiven = true) }; start() }) { Text("Rozumiem, zgadzam się") } },
-        dismissButton = { TextButton(onClick = { askConsent = false }) { Text("Anuluj") } }
+        text = { Text("Gdy okno nasłuchu jest otwarte, dźwięk wypowiedzi (także domowników i telewizora) trafia do ${request.source.label} ze słowami pomocniczymi. Po rozpoznaniu pozostaje transkrypt. Przy ponownym otwarciu kolejki aplikacja usuwa nieprzetworzone nagrania starsze niż 24 godziny. Zgodę wycofasz w Ustawieniach → Głos.") },
+        confirmButton = { TextButton(onClick = { askConsent = null
+            if (app.voiceSettings.grant(request)) start()
+            else message = "Ustawienia głosu zmieniły się. Spróbuj ponownie." }) { Text("Rozumiem, zgadzam się") } },
+        dismissButton = { TextButton(onClick = { askConsent = null }) { Text("Anuluj") } }
     )
     if (askContinuous) AlertDialog(
         onDismissRequest = { askContinuous = false }, title = { Text("Tryb ciągły") }, text = { Text(SESSION_CONTINUOUS_WARNING) },
