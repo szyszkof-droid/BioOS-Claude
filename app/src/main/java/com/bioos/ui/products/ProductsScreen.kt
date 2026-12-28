@@ -121,6 +121,7 @@ fun ProductsScreen(
         ViewModelProvider(checkNotNull(activity) { "Produkty wymagają ComponentActivity" }, ProductsViewModel.Factory(repo, search, starter, community, micro, backup))[ProductsViewModel::class.java]
     }
     val ui by vm.state.collectAsState()
+    rememberNewProduct(vm)
     val ed = ui.editor
     // sesja „Dodaj ze zdjęć”: z ekranu Produkty albo z czatu Kuchni (LabelPhotosRequests)
     var photos by remember { mutableStateOf<LabelStart?>(null) }
@@ -134,10 +135,10 @@ fun ProductsScreen(
     var showAll by remember { mutableStateOf(false) }
 
     // plansza „Dieta: skaner etykiet” (nowy układ, 2f1): otwierana po kliknięciu skanu; kamera tylko po zgodzie (jedna bramka), odmowa = ta sama plansza z komunikatem i wpisaniem EAN ręcznie
-    var scannerOpen by remember { mutableStateOf(false) }
+    var scannerOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var scannerCamera by remember { mutableStateOf(false) }
     var scannerNote by remember { mutableStateOf<String?>(null) }
-    var scannerSearchStart by remember { mutableStateOf(false) }
+    var scannerSearchStart by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var searchMeal by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<com.bioos.domain.dishes.MealType?>(null) }
     var returnToDiaryOnClose by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val closeScanner: () -> Unit = {

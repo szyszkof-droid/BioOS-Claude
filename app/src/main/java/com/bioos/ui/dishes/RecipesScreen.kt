@@ -50,9 +50,11 @@ import com.bioos.domain.dishes.RecipeStatus
 import com.bioos.domain.dishes.RecipeYield
 import kotlinx.coroutines.launch
 
-private val recipeNavigation = androidx.compose.runtime.saveable.Saver<RNav, android.os.Bundle>(
-    save = { route ->
+@Composable
+private fun recipeNavigation() = com.bioos.ui.draftSaver<RNav>(
+    encode = { route ->
         when (route) {
+            is RNav.Form -> recipeFields(route.state).apply { putBoolean("form", true) }
             is RNav.Cook -> route.recipe.let { recipe ->
                 androidx.core.os.bundleOf(
                     "name" to recipe.name, "portions" to (recipe.portions ?: 0),
@@ -63,10 +65,11 @@ private val recipeNavigation = androidx.compose.runtime.saveable.Saver<RNav, and
             else -> null
         }
     },
-    restore = { data ->
+    decode = { data ->
         val ingredients = com.bioos.domain.dishes.IngredientsJson.decode(data.getString("ingredients"))
         val steps = data.getStringArrayList("steps")
-        if (ingredients == null || steps.isNullOrEmpty()) null
+        if (data.getBoolean("form")) RNav.Form(readRecipeFields(data))
+        else if (ingredients == null || steps.isNullOrEmpty()) null
         else RNav.Cook(RecipeSnapshot(data.getString("name").orEmpty(),
             data.getInt("portions").takeIf { it > 0 }, ingredients, steps, data.getDouble("weight").takeIf { it > 0 }))
     }
@@ -89,7 +92,7 @@ private sealed class RNav {
 fun RecipesScreen(deps: DishUiDeps, newUi: Boolean = com.bioos.ui.newui.defaultNewUi()) {
     val scope = rememberCoroutineScope()
     val cards by deps.recipes.cards().collectAsState(initial = emptyList())
-    var nav by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = recipeNavigation) { mutableStateOf<RNav>(RNav.List) }
+    var nav by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = recipeNavigation()) { mutableStateOf<RNav>(RNav.List) }
     var message by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var favoritesOnly by remember { mutableStateOf(false) }

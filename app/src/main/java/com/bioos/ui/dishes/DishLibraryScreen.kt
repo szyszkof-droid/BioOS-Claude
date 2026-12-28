@@ -112,7 +112,11 @@ private const val PREVIEW_RECENT = 3
 fun DishLibraryScreen(mode: LibraryMode, deps: DishUiDeps, newUi: Boolean = com.bioos.ui.newui.defaultNewUi()) {
     val scope = rememberCoroutineScope()
     val cards by deps.library.cards().collectAsState(initial = emptyList())
-    var nav by remember { mutableStateOf<Nav>(Nav.List) }
+    val routeSaver = com.bioos.ui.draftSaver<Nav>(
+        { route -> (route as? Nav.Form)?.state?.let(::recipeFields) },
+        { fields -> Nav.Form(readRecipeFields(fields)) }
+    )
+    var nav by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = routeSaver) { mutableStateOf<Nav>(Nav.List) }
     var message by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var favoritesOnly by remember { mutableStateOf(false) }

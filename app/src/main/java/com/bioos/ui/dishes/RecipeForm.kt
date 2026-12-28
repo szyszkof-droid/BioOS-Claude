@@ -192,7 +192,8 @@ data class RecipeFormState(
 @Composable
 fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String?) -> Unit) {
     val scope = rememberCoroutineScope()
-    var st by remember { mutableStateOf(initial) }
+    val fields = com.bioos.ui.draftSaver(::recipeFields, ::readRecipeFields)
+    var st by androidx.compose.runtime.saveable.rememberSaveable(initial.editId, stateSaver = fields) { mutableStateOf(initial) }
     var baseline by remember(initial) { mutableStateOf(initial) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -233,22 +234,26 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
     }.collectAsState(initial = emptyList())
 
     LaunchedEffect(initial.editId) {
+        if (st != initial) return@LaunchedEffect
         if (initial.recipe && initial.editId != null) {
             val linked = initial.lines.filter { it.grams.isBlank() && it.qty != null }.mapNotNull { it.productId }.distinct()
                 .associateWith { deps.products.get(it) }
+            if (st != initial) return@LaunchedEffect
             st = st.copy(lines = st.lines.map { line ->
                 if (line.grams.isBlank()) linked[line.productId]?.let { FormLines.regram(line, it) } ?: line else line
             })
         }
+        baseline = st
         initial.lines.forEachIndexed { index, line ->
             if (line.choiceNames.size >= 2 && line.candidates.isEmpty()) {
                 val options = deps.importService.alternativeProducts(line.choiceNames)
+                val unchanged = st == baseline
                 st = st.copy(lines = st.lines.mapIndexed { i, current ->
                     if (i == index && current.source == line.source && current.choiceNames == line.choiceNames) current.copy(candidates = options) else current
                 })
+                if (unchanged) baseline = st
             }
         }
-        baseline = st
     }
 
     // wyjście z formularza: szkic importu (przepis DRAFT) zapisuje bieżący stan i zostaje na liście; inne formularze — bez zapisu
@@ -282,14 +287,13 @@ fun RecipeFormScreen(initial: RecipeFormState, deps: DishUiDeps, onDone: (String
     }
 
     LaunchedEffect(initial.editId) {
-        if (initial.needsLoad && initial.editId != null) {
+        if (st.needsLoad && initial.editId != null) {
             val data = deps.library.editData(initial.editId)
-            if (data == null) st = st.copy(needsLoad = false, ingredientsEditable = false)
-            else st = st.copy(
-                needsLoad = false, cookedWeightG = data.second,
-                lines = data.first.map { r -> FormLine(r.productId, r.productId?.let { deps.products.get(it)?.displayName } ?: r.name, editableGrams(r.grams)) }
-            )
-            baseline = st
+            val loaded = data?.first?.map { r -> FormLine(r.productId, r.productId?.let { deps.products.get(it)?.displayName } ?: r.name, editableGrams(r.grams)) }
+            fun withData(form: RecipeFormState) = if (loaded == null) form.copy(needsLoad = false, ingredientsEditable = false)
+                else form.copy(needsLoad = false, cookedWeightG = data.second, lines = loaded)
+            baseline = withData(initial)
+            st = if (st.lines == initial.lines) withData(st) else st.copy(needsLoad = false)
         }
     }
 

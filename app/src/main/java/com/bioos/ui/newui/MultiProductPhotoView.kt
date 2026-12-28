@@ -89,25 +89,35 @@ fun MultiProductPhotoView(
     var busyMessage by remember { mutableStateOf<String?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var summaryBanner by remember { mutableStateOf<String?>(null) }
-    var items by remember { mutableStateOf<List<MultiPhotoDraftItem>>(emptyList()) }
-    var nextManualId by remember { mutableIntStateOf(100) }
+    val rowsSaver = com.bioos.ui.draftSaver(::photoFields, ::readPhotoFields)
+    var items by rememberSaveable(stateSaver = rowsSaver) { mutableStateOf<List<MultiPhotoDraftItem>>(emptyList()) }
+    var nextManualId by rememberSaveable { mutableIntStateOf(100) }
     var meal by rememberSaveable(initialMeal) { mutableStateOf(initialMeal) }
     LaunchedEffect(initialMeal) { if (initialMeal != null && meal == null) meal = initialMeal }
     var pickingForItemId by remember { mutableStateOf<Int?>(null) }
     var savingAll by remember { mutableStateOf(false) }
-    var savedItemIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var savedItemIds by rememberSaveable(stateSaver = androidx.compose.runtime.saveable.Saver<Set<Int>, IntArray>(
+        save = { it.toIntArray() }, restore = { it.toSet() }
+    )) { mutableStateOf<Set<Int>>(emptySet()) }
     var lastRemoved by remember { mutableStateOf<Pair<Int, MultiPhotoDraftItem>?>(null) }
 
     suspend fun analyzeBitmap(bmp: Bitmap) {
         busyMessage = "Odczytuję produkty ze zdjęcia ($providerLabel) i dopasowuję do bazy…"
         errorMessage = null
         summaryBanner = null
-        savedItemIds = emptySet()
-        lastRemoved = null
+        val rowsBefore = items
+        val savedBefore = savedItemIds
         val detectedRes = detectFromBitmap(bmp, hintText)
         detectedRes.fold(
             onSuccess = { detected ->
                 val resolved = service.resolveDetectedItems(detected)
+                if (items !== rowsBefore || savedItemIds != savedBefore || savingAll) {
+                    busyMessage = null
+                    errorMessage = "Lista została zmieniona. Zachowano Twoje poprawki."
+                    return@fold
+                }
+                savedItemIds = emptySet()
+                lastRemoved = null
                 items = resolved
                 nextManualId = (resolved.maxOfOrNull { it.id } ?: 0) + 1
                 busyMessage = null
