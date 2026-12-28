@@ -159,6 +159,9 @@ interface BioDao {
     @Query("SELECT * FROM telemetry_points WHERE sessionId = :sessionId ORDER BY timestampMs ASC")
     fun observeTelemetryForSession(sessionId: Long): Flow<List<TelemetryPointEntity>>
 
+    @Query("SELECT * FROM telemetry_points WHERE sessionId = :sessionId ORDER BY timestampMs ASC, id ASC")
+    suspend fun completeTelemetry(sessionId: Long): List<TelemetryPointEntity>
+
     @Query("SELECT * FROM telemetry_points WHERE sessionId = :sessionId ORDER BY timestampMs DESC LIMIT 400")
     suspend fun getTelemetryForSession(sessionId: Long): List<TelemetryPointEntity>
 

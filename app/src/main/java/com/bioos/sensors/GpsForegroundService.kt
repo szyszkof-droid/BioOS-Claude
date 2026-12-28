@@ -15,7 +15,6 @@ import androidx.core.content.ContextCompat
 import com.bioos.BioOsApp
 import com.bioos.core.bus.GpsSnapshot
 import com.bioos.core.log.BioLog
-import com.bioos.data.db.SessionType
 import com.bioos.data.db.TelemetryPointEntity
 import com.bioos.ui.permissions.Perms
 import kotlinx.coroutines.CoroutineScope
@@ -34,6 +33,8 @@ import kotlinx.coroutines.launch
 class GpsForegroundService : Service() {
 
     companion object {
+        private val recording = kotlinx.coroutines.flow.MutableStateFlow<Long?>(null)
+        val sessionInProgress: kotlinx.coroutines.flow.StateFlow<Long?> = recording
         const val CHANNEL_ID = "bioos_gps_v1"
         const val NOTIF_ID = 1002
         const val ACTION_START = "com.bioos.action.START_GPS"
@@ -93,22 +94,17 @@ class GpsForegroundService : Service() {
                 begin(sid)
                 val cfg = app.configRepository.config.value
                 (voice ?: VoiceCueHelper(this).also { voice = it }).speakCue("Rozpoczęto sesję terenową GPS. Pilnowana jest druga strefa tętna.", cfg.voicePromptsEnabled, 2000L)
-                return START_STICKY
+                return START_NOT_STICKY
             }
-            else -> {
-                // restart po zabiciu procesu: wznów tylko aktywną sesję GPS z bazy
-                if (!promote()) { stopSelf(); return START_NOT_STICKY }
-                serviceScope.launch {
-                    val active = app.database.bioDao().getActiveSession(SessionType.CARDIO_GPS)
-                    if (active == null) finish() else begin(active.id)
-                }
-                return START_STICKY
-            }
+            // Po utracie procesu poprzedni odcinek kończy się na ostatniej próbce.
+            // Bez nowego Start nie uruchamiaj po cichu kolejnego pomiaru.
+            else -> { stopSelf(); return START_NOT_STICKY }
         }
     }
 
     private fun begin(sessionId: Long) {
         activeSessionId = sessionId
+        recording.value = sessionId
         gps.startTracking()
         loggerJob?.cancel()
         val app = application as BioOsApp
@@ -137,6 +133,7 @@ class GpsForegroundService : Service() {
     }
 
     private fun finish() {
+        recording.compareAndSet(activeSessionId, null)
         activeSessionId = null
         loggerJob?.cancel(); loggerJob = null
         gps.stopTracking()
@@ -155,6 +152,8 @@ class GpsForegroundService : Service() {
     private fun notification(): Notification = notification(this)
 
     override fun onDestroy() {
+        recording.compareAndSet(activeSessionId, null)
+        activeSessionId = null
         loggerJob?.cancel()
         gps.stopTracking()
         voice?.shutdown()
