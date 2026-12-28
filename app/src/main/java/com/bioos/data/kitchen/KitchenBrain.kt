@@ -425,7 +425,7 @@ class KitchenBrain(
         val products = session.catalog.all().associateBy { it.id }
         val policy = exclusions()
         val ingredients = request.adjust(original, products, policy)
-            ?: return answer("Sprawdź składniki, ich ilości i wykluczenia w Diecie. Nic nie skopiowałem.")
+            ?: return answer("Nie skopiowano posiłku. Sprawdź składniki, ich ilości i wykluczenia w Diecie.")
         if (previousMeal.invoke(request.meal) != original || policy != exclusions() ||
             repo.restoreIfUnchanged(id, before, empty.copy(ingredients = ingredients)) == null) {
             return answer("Dane zmieniły się podczas przygotowania podglądu. Sprawdź aktualny szkic.")
