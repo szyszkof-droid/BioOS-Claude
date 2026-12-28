@@ -358,7 +358,8 @@ class NutritionModule : BioModule {
 
         // NOWY INTERFEJS (flaga w Ustawieniach, domyślnie wyłączona): plansza „Dieta: dziennik” — te same dane, stan i karty; stary układ poniżej bez zmian.
         if (newUiOn) {
-            var deleteId by remember { mutableStateOf<Long?>(null) }
+            var deleteSelection by remember(todayKey) { mutableStateOf<Pair<NutritionLogEntity, List<NutritionLogEntity>>?>(null) }
+            val deletionDay = deleteSelection?.second.orEmpty()
             var deleting by remember { mutableStateOf(false) }
             var deleteError by remember { mutableStateOf<String?>(null) }
             val deletions = app.diaryDeletions
@@ -367,21 +368,23 @@ class NutritionModule : BioModule {
             val loadProductsById: suspend (Set<Long>) -> Map<Long, com.bioos.domain.products.ProductData> = remember(app) {
                 { ids -> ids.mapNotNull { id -> app.productRepository.get(id)?.let { id to it } }.toMap() }
             }
-            val deleteProductsById by rememberLoadedState(emptyMap<Long, com.bioos.domain.products.ProductData>(), todayLogs, deleteId) {
-                if (deleteId == null || todayLogs.isEmpty()) {
+            val deleteProductsById by rememberLoadedState(emptyMap<Long, com.bioos.domain.products.ProductData>(), deletionDay) {
+                if (deletionDay.isEmpty()) {
                     emptyMap()
                 } else {
-                    val ids = com.bioos.domain.nutrition.ExactMacroSums.referencedProductIds(todayLogs)
+                    val ids = com.bioos.domain.nutrition.ExactMacroSums.referencedProductIds(deletionDay)
                     if (ids.isEmpty()) emptyMap() else runCatching { loadProductsById(ids) }.getOrDefault(emptyMap())
                 }
             }
             val requestDelete: (NutritionLogEntity) -> Unit = { entry ->
                 deleteError = null
-                deleteId = entry.id
+                val raw = storedToday.firstOrNull { it.id == entry.id && ProductLogTitle.forDisplay(it) == entry }
+                if (raw != null) deleteSelection = raw to storedToday
+                else statusMessage = "! Wpis uległ zmianie. Otwórz aktualne wartości."
             }
-            storedToday.firstOrNull { it.id == deleteId }?.let { entry ->
-                com.bioos.ui.newui.DiaryDeleteDialog(ProductLogTitle.forDisplay(entry), todayLogs, deleting, deleteError,
-                    onCancel = { deleteId = null },
+            deleteSelection?.let { (entry, day) ->
+                com.bioos.ui.newui.DiaryDeleteDialog(ProductLogTitle.forDisplay(entry), day, deleting, deleteError,
+                    onCancel = { deleteSelection = null },
                     onConfirm = {
                         if (!deleting) {
                             deleting = true
@@ -390,7 +393,7 @@ class NutritionModule : BioModule {
                                     if (deletions.delete(entry)) {
                                         editIngredientsLog = null
                                         editingLogId = null
-                                        deleteId = null
+                                        deleteSelection = null
                                     } else deleteError = "! Wpis uległ zmianie. Sprawdź aktualne wartości."
                                 } catch (e: android.database.SQLException) {
                                     deleteError = "! Nie udało się usunąć wpisu."
@@ -432,6 +435,10 @@ class NutritionModule : BioModule {
             }
             com.bioos.ui.newui.NewDietaScreen(
                 todayKey = todayKey, targets = MacroSums(targetKcal, targetProt, targetFat, targetCarbs), dao = dao, todayLogs = todayLogs, statusMessage = statusMessage,
+                onDeletePrevious = { entry, day ->
+                    deleteError = null
+                    deleteSelection = entry to day
+                },
                 undoBar = {
                     pending.forEach { token -> key(token) {
                         com.bioos.ui.newui.DiaryUndoNotice(token) {

@@ -110,15 +110,17 @@ fun NewDietaScreen(
     simpleAdvice: com.bioos.domain.nutrition.SimpleDietAdvice? = null,
     loadProductsById: (suspend (Set<Long>) -> Map<Long, com.bioos.domain.products.ProductData>)? = null,
     initialShowMore: Boolean = false,
-    onShowMoreChange: ((Boolean) -> Unit)? = null
+    onShowMoreChange: ((Boolean) -> Unit)? = null,
+    onDeletePrevious: ((NutritionLogEntity, List<NutritionLogEntity>) -> Unit)? = null
 ) {
     var offset by rememberSaveable { mutableIntStateOf(0) }
     var showMore by rememberSaveable { androidx.compose.runtime.mutableStateOf(initialShowMore) }
     val dayKey = DayKeys.plusDays(todayKey, offset.toLong())
     val isToday = offset == 0
-    val logs = if (isToday) todayLogs else key(dayKey) {
-        remember(dao, dayKey) { dao.observeNutritionForDay(dayKey).map { rows -> rows.map(ProductLogTitle::forDisplay) } }.collectAsState(initial = null).value
+    val previous = if (isToday) null else key(dayKey, dao) {
+        remember(dao, dayKey) { dao.observeNutritionForDay(dayKey) }.collectAsState(initial = null).value
     }
+    val logs = if (isToday) todayLogs else remember(previous) { previous?.map(ProductLogTitle::forDisplay) }
     val productsById by rememberLoadedState(emptyMap<Long, com.bioos.domain.products.ProductData>(), logs, loadProductsById) {
         val rows = logs.orEmpty()
         val loader = loadProductsById
@@ -134,10 +136,29 @@ fun NewDietaScreen(
     }
     val scope = rememberCoroutineScope()
     var pasteMessage by remember(dayKey) { mutableStateOf<String?>(null) }
-    val yesterdayMeals = if (isToday && mealCopies != null) key(dayKey, dao) {
-        remember { dao.observeNutritionForDay(DayKeys.plusDays(dayKey, -1)).map { rows -> rows.mapNotNull { MealType.fromId(it.mealType) }.toSet() } }
-            .collectAsState(initial = emptySet()).value
-    } else emptySet()
+    val yesterday = if (isToday && mealCopies != null) key(dayKey, dao) {
+        remember { dao.observeNutritionForDay(DayKeys.plusDays(dayKey, -1)) }.collectAsState(initial = emptyList()).value
+    } else emptyList()
+    val yesterdayMeals = remember(yesterday) { yesterday.mapNotNull { MealType.fromId(it.mealType) }.toSet() }
+    var preview by remember(dayKey) { mutableStateOf<Pair<MealType, List<NutritionLogEntity>>?>(null) }
+    fun pasteRows(meal: MealType, plan: DiaryMealCopies.Plan) {
+        val service = mealCopies ?: return
+        pasteMessage = null
+        scope.launch {
+            try {
+                if (!service.paste(dayKey, meal, plan) && service.pending.value.none { it.day == dayKey && it.meal == meal })
+                    pasteMessage = "Nie wklejono posiłku. Sprawdź dzień i aktualne wpisy."
+            } catch (e: android.database.SQLException) { pasteMessage = "! Nie udało się wkleić posiłku." }
+        }
+    }
+    preview?.let { (meal, rows) ->
+        MealCopyDialog(meal, rows, { preview = null }) { plan ->
+            if (preview != null) {
+                preview = null
+                pasteRows(meal, plan)
+            }
+        }
+    }
     val pendingCopies = mealCopies?.pending?.collectAsState()?.value.orEmpty().filter { it.day == dayKey }
     val groups = MealGroups.group(logs.orEmpty(), { it.mealType }, { it.calories }, { it.timestampMs }, includeEmptySnack = MealType.SNACK in yesterdayMeals)
         .sortedBy { diaryMealOrder.indexOf(it.type) }
@@ -147,7 +168,7 @@ fun NewDietaScreen(
         val actionsVisible = isToday && DietaFabs.visible(imeVisible)
         val floating = actionsVisible && maxHeight >= 750.dp
         Column(Modifier.fillMaxSize()) {
-            if (isToday) Column(Modifier.fillMaxWidth().heightIn(max = 160.dp).verticalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 160.dp).verticalScroll(rememberScrollState())) {
                 if (mealCopies != null) pendingCopies.forEach { batch -> key(batch) {
                     DiaryUndoNotice("Wklejono posiłek z wczoraj", "${batch.meal.label.replaceFirstChar { it.uppercase() }} · +${batch.kcal} kcal · liczba wpisów: ${batch.entries.size}", batch.expiresAt) {
                         scope.launch {
@@ -208,18 +229,23 @@ fun NewDietaScreen(
                     }
                     items(groups, key = { "$dayKey:${it.label}" }) { g ->
                         val meal = g.type
-                        val paste: (() -> Unit)? = if (mealCopies != null && meal != null && meal in yesterdayMeals) ({
-                            pasteMessage = null
-                            scope.launch {
-                                try {
-                                    if (!mealCopies.paste(dayKey, meal) && mealCopies.pending.value.none { it.day == dayKey && it.meal == meal })
-                                        pasteMessage = "Brak wpisów do wklejenia."
-                                } catch (e: android.database.SQLException) { pasteMessage = "! Nie udało się wkleić posiłku." }
-                            }
+                        val source = if (meal == null) emptyList() else yesterday.filter { it.mealType == meal.id }
+                        val paste: (() -> Unit)? = if (meal != null && source.isNotEmpty()) ({
+                            pasteRows(meal, DiaryMealCopies.Plan(source, source.map { it.id }.toSet()))
                         }) else null
                         val mealExact = remember(g.items, productsById) { com.bioos.domain.nutrition.ExactMacroSums.sum(g.items, productsById) }
-                        MealGroupCard(g, onAdd = if (isToday) onAddToMeal else null, onPaste = paste, pasteEnabled = pendingCopies.none { it.meal == meal }, exactSums = mealExact) { e ->
-                            if (isToday) todayEntry(e) else DiaryEntryRow(e, loadProductSource = loadProductSource)
+                        MealGroupCard(g, onAdd = if (isToday) onAddToMeal else null, onPaste = paste, pasteEnabled = pendingCopies.none { it.meal == meal }, exactSums = mealExact,
+                            onCustomize = if (paste != null && meal != null) ({ preview = meal to source }) else null) { e ->
+                            if (isToday) todayEntry(e) else {
+                                DiaryEntryRow(e, loadProductSource = loadProductSource)
+                                if (previous != null && onDeletePrevious != null) {
+                                    val snapshot = previous.firstOrNull { it.id == e.id }
+                                    if (snapshot != null) androidx.compose.material3.TextButton(
+                                        onClick = { onDeletePrevious(snapshot, previous) },
+                                        modifier = Modifier.testTag("delete_past_${e.id}")
+                                    ) { Text("Usuń wpis z dnia ${PolishDates.formatDayKey(dayKey)}") }
+                                }
+                            }
                         }
                     }
                 }
@@ -330,7 +356,7 @@ private fun MacroCell(label: String, value: Int?, goal: Int?, color: Color, modi
 
 @Composable
 fun MealGroupCard(g: MealGroup<NutritionLogEntity>, onAdd: ((MealType) -> Unit)?, onPaste: (() -> Unit)? = null, pasteEnabled: Boolean = true,
-                  exactSums: MacroSums? = null,
+                  exactSums: MacroSums? = null, onCustomize: (() -> Unit)? = null,
                   entry: @Composable (NutritionLogEntity) -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(true) }
     val icon = when (g.type) {
@@ -368,6 +394,9 @@ fun MealGroupCard(g: MealGroup<NutritionLogEntity>, onAdd: ((MealType) -> Unit)?
         if (onPaste != null && (expanded || g.isEmpty)) {
             BioButton("Wklej posiłek z wczoraj", onPaste, Modifier.fillMaxWidth().padding(top = 6.dp).testTag("paste_${meal?.id}"),
                 kind = BioButtonKind.OUTLINED, enabled = pasteEnabled)
+            if (onCustomize != null) androidx.compose.material3.TextButton(
+                onClick = onCustomize, enabled = pasteEnabled, modifier = Modifier.testTag("customize_${meal?.id}")
+            ) { Text("Dostosuj przed wklejeniem") }
         }
         if (onAdd != null && meal != null && (expanded || g.isEmpty)) {
             val label = when (meal) {

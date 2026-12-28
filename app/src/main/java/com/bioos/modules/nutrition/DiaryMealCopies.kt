@@ -27,14 +27,36 @@ class DiaryMealCopies(private val db: BioDatabase, private val scope: CoroutineS
     private val batches = MutableStateFlow(emptyList<Batch>())
     val pending = batches.asStateFlow()
 
-    suspend fun paste(day: String, meal: MealType): Boolean = withContext(NonCancellable) {
+    /** Każdy identyfikator pochodzi z widocznego zestawu. Brak zaznaczenia pomija wiersz. */
+    class Plan(source: List<NutritionLogEntity>, selected: Set<Long>, amounts: Map<Long, Double> = emptyMap()) {
+        private val expected = source.sortedBy { it.id }
+        private val ids = selected.toSet()
+        private val edits = amounts.toMap()
+
+        fun preview(): List<NutritionLogEntity>? {
+            if (ids.isEmpty() || expected.map { it.id }.toSet().size != expected.size ||
+                ids.any { id -> id <= 0 || expected.none { it.id == id } } || !ids.containsAll(edits.keys)) return null
+            return expected.filter { it.id in ids }.map { row ->
+                val amount = edits[row.id] ?: return@map row
+                val result = com.bioos.domain.nutrition.LogEdit.rescale(row, amount)
+                (result as? com.bioos.domain.nutrition.LogEdit.Result.Ok)?.log ?: return null
+            }
+        }
+
+        fun resolve(current: List<NutritionLogEntity>) =
+            if (current.sortedBy { it.id } == expected) preview() else null
+    }
+
+    suspend fun paste(day: String, meal: MealType, plan: Plan? = null): Boolean = withContext(NonCancellable) {
         mutex.withLock {
             if (batches.value.any { it.day == day && it.meal == meal && elapsed() < it.expiresAt }) return@withLock false
             val copies = db.withTransaction {
                 val now = wallTime()
                 if (DayKeys.of(now) != day) return@withTransaction emptyList()
                 val dao = db.bioDao()
-                dao.getNutritionForDay(DayKeys.plusDays(day, -1)).filter { it.mealType == meal.id }.map { source ->
+                val original = dao.getNutritionForDay(DayKeys.plusDays(day, -1)).filter { it.mealType == meal.id }
+                val rows = if (plan == null) original else plan.resolve(original) ?: return@withTransaction emptyList()
+                rows.map { source ->
                     val copy = source.copy(id = 0, dayKey = day, timestampMs = now, needsAiSync = false)
                     copy.copy(id = dao.insertNutritionLog(copy))
                 }
