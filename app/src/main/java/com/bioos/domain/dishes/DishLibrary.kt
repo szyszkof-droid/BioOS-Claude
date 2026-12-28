@@ -1,5 +1,6 @@
 package com.bioos.domain.dishes
 
+import kotlin.math.roundToInt
 import com.bioos.domain.products.PolishText
 import com.bioos.domain.products.ProductSearch
 
@@ -58,11 +59,29 @@ data class DishCard(
     val hasIngredients: Boolean,
     val estimateConfirmed: Boolean,
     /** Ostatnie otwarcie w Kuchni lub w trybie gotowania. */
-    val lastOpenedAtMs: Long? = null
+    val lastOpenedAtMs: Long? = null,
+    val weightApproximate: Boolean = false
 ) {
     val isRecipe: Boolean get() = steps.isNotEmpty()
     val proteinPerPortionG: Double get() = proteinG.toDouble() / (portions?.takeIf { it > 0 } ?: 1)
     val kcalPerPortion: Double get() = kcal.toDouble() / (portions?.takeIf { it > 0 } ?: 1)
+
+    private val approx get() = if (weightApproximate) "ok. " else ""
+    val energyBasis: String? get() {
+        if (weightG <= 0 || kcal < 0) return null
+        val per100 = String.format(java.util.Locale.forLanguageTag("pl-PL"), "%.2f", 100.0 * kcal / weightG)
+        return "${approx}$per100 kcal/100 g · całość ${approx}$weightG g"
+    }
+
+    fun portionLabel(amount: Double?, byPortions: Boolean): String? {
+        if (amount == null || !amount.isFinite() || amount <= 0 || weightG <= 0 || kcal < 0) return null
+        val whole = if (byPortions) portions?.takeIf { it > 0 } ?: return null else weightG
+        if (amount > whole) return null
+        val fraction = amount / whole
+        val grams = com.bioos.domain.format.PolishNumbers.trimmed(weightG * fraction)
+        val energy = (kcal * fraction).roundToInt()
+        return "Wybrana ilość · ${approx}$grams g · ${approx}$energy kcal"
+    }
 }
 
 enum class DishSort(val label: String) { RECENT("Ostatnio użyte"), FAVORITES("Ulubione na górze"), NAME("Nazwa"), PROTEIN("Białko na porcję") }

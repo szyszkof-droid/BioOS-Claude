@@ -56,7 +56,8 @@ object DishCards {
     fun of(e: SavedDishEntity) = DishCard(
         id = e.id, name = e.dishName, ingredientsSummary = e.ingredientsSummary, weightG = e.totalWeightGrams, kcal = e.totalCalories, proteinG = e.totalProteinG,
         portions = e.portions, prepMinutes = e.prepMinutes, steps = RecipeMetaCodec.decodeSteps(e.steps), notes = e.notes, tags = RecipeMetaCodec.decodeTags(e.tags),
-        origin = e.origin, favorite = e.favorite, lastUsedAtMs = e.lastUsedAtMs, hasIngredients = e.ingredientsJson != null, estimateConfirmed = e.estimateConfirmed, lastOpenedAtMs = e.lastOpenedAtMs
+        origin = e.origin, favorite = e.favorite, lastUsedAtMs = e.lastUsedAtMs, hasIngredients = e.ingredientsJson != null, estimateConfirmed = e.estimateConfirmed, lastOpenedAtMs = e.lastOpenedAtMs,
+        weightApproximate = e.ingredientsJson != null && e.cookedWeightGrams == null
     )
 }
 

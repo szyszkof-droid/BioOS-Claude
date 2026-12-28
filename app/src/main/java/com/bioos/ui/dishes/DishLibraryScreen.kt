@@ -254,6 +254,7 @@ private fun DishCardView(c: DishCard, deps: DishUiDeps, onLog: () -> Unit, onEdi
                     Text(
                         buildString {
                             append("${c.kcal} kcal • B ${c.proteinG} g")
+                            c.energyBasis?.let { append(" • $it") }
                             c.portions?.let { append(" • ${com.bioos.domain.format.PolishNumbers.portions(it)} (B ${"%.0f".format(c.proteinPerPortionG)} g/porcję)") }
                             c.prepMinutes?.let { append(" • $it min") }
                             if (c.isRecipe) append(" • przepis")
@@ -304,6 +305,7 @@ private fun AddPortionDialog(c: DishCard, onDismiss: () -> Unit, onConfirm: (Por
         title = { Text("Zjedzone: ${c.name}", color = BioTokens.Text) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                c.energyBasis?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 if (hasPortions) BioChipRow {
                     BioChip("Porcje", { byPortions = true; amount = "1" }, tone = if (byPortions) BioTone.OK else BioTone.NEUTRAL)
                     BioChip("Gramy", { byPortions = false; amount = "" }, tone = if (!byPortions) BioTone.OK else BioTone.NEUTRAL)
@@ -314,6 +316,8 @@ private fun AddPortionDialog(c: DishCard, onDismiss: () -> Unit, onConfirm: (Por
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth()
                 )
+                val value = amount.trim().replace(',', '.').toDoubleOrNull()
+                c.portionLabel(value, byPortions)?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 BioChipRow {
                     BioChip("Do dziennika", { toDraft = false }, tone = if (!toDraft) BioTone.OK else BioTone.NEUTRAL)
                     BioChip("Do szkicu w Kuchni", { toDraft = true }, tone = if (toDraft) BioTone.OK else BioTone.NEUTRAL)
@@ -449,6 +453,12 @@ internal fun LinkRecipeScreen(deps: DishUiDeps, initial: String, onDraft: (Recip
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(n.reason, style = MaterialTheme.typography.bodySmall)
+                    n.original?.let { draft ->
+                        OutlinedButton(enabled = !busy, modifier = Modifier.heightIn(min = 48.dp), onClick = {
+                            needsAi = null
+                            handle(com.bioos.data.dishes.LinkImportResult.Draft(draft))
+                        }) { Text("Zachowaj oryginał bez AI") }
+                    }
                     Text("Wysyłany tekst: ${n.text.length} znaków (do AI pójdzie najwyżej ${RecipePrompts.MAX_TEXT}).", style = MaterialTheme.typography.labelSmall)
                     Button(enabled = !busy, modifier = Modifier.heightIn(min = 48.dp), onClick = {
                         busy = true; error = null

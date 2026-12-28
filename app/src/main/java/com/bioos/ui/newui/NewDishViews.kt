@@ -70,6 +70,7 @@ fun NewDishCardView(c: DishCard, onFavorite: () -> Unit, onLog: () -> Unit, onEd
     var expanded by remember(c.id) { mutableStateOf(false) }
     val sub = buildString {
         append("B ${c.proteinG} g")
+        c.energyBasis?.let { append(" • $it") }
         c.portions?.let {
             val kcalPer = kotlin.math.round(c.kcal.toDouble() / it.coerceAtLeast(1)).toInt()
             append(" • ${com.bioos.domain.format.PolishNumbers.portions(it)} ($kcalPer kcal, B ${"%.0f".format(c.proteinPerPortionG)} g/porcję)")

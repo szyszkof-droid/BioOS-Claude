@@ -74,7 +74,7 @@ sealed class LinkImportResult {
     /** Podgląd do poprawy (nic nie zapisano). */
     data class Draft(val draft: RecipeDraft) : LinkImportResult()
     /** Potrzebne AI (brak znaczników przepisu albo tekst obcojęzyczny): [text] pójdzie do dostawcy AI dopiero po potwierdzeniu użytkownika. */
-    data class NeedsAi(val text: String, val url: String, val reason: String) : LinkImportResult()
+    data class NeedsAi(val text: String, val url: String, val reason: String, val original: RecipeDraft? = null) : LinkImportResult()
     data class Failed(val message: String) : LinkImportResult()
 }
 
@@ -102,14 +102,26 @@ class RecipeLinkService(private val fetcher: PageFetcher, private val importServ
 
     private suspend fun fromStructured(sr: StructuredRecipe, url: String): LinkImportResult {
         val joined = sr.name + "\n" + sr.ingredients.joinToString("\n") + "\n" + sr.steps.joinToString("\n")
-        if (RecipeLanguage.detect(joined) != RecipeLang.PL) {
+        val language = RecipeLanguage.detect(joined)
+        if (language != RecipeLang.PL) {
             // przepis obcojęzyczny: tłumaczenie robi AI tym samym potokiem co wklejony tekst (z kontrolą liczb i przeliczaniem jednostek w kodzie) — po potwierdzeniu
             val text = buildString {
                 appendLine(sr.name); appendLine("Ingredients:"); sr.ingredients.forEach { appendLine("- $it") }
                 appendLine("Instructions:"); sr.steps.forEachIndexed { i, s -> appendLine("${i + 1}. $s") }
                 sr.portions?.let { appendLine("Servings: $it") }; sr.minutes?.let { appendLine("Total time: $it minutes") }
             }
-            return LinkImportResult.NeedsAi(text, url, "Przepis jest w innym języku. Mogę wysłać jego tekst do dostawcy AI, żeby przetłumaczył tytuł, kroki i nazwy składników (ilości i jednostki przeliczy aplikacja).")
+            // Nie tłumacz, nie wywołuj dopasowania sieciowego ani nie adoptuj kart bez decyzji użytkownika.
+            val ingredients = com.bioos.domain.dishes.RecipeSections.structured(sr.ingredients)
+            val original = ParsedRecipe(sr.name, sr.portions, sr.minutes, ingredients, sr.steps, emptyList(),
+                source = url, language = language, originalText = text, originalSteps = sr.steps)
+            val rows = ingredients.map { item ->
+                MatchedLine(item.name, item.grams, null, LineStatus.UNCONFIRMED, "Wybierz produkt i sprawdź jednostkę.",
+                    optional = item.optional, source = item.sourceFragment ?: item.text, role = item.role, measure = item.text,
+                    phrase = item.name, qty = item.qty)
+            }
+            return LinkImportResult.NeedsAi(text, url,
+                "Przepis jest w innym języku. Możesz zachować oryginał. Tłumaczenie wyśle tekst do dostawcy AI.",
+                RecipeDraft(original, rows, "$VIA_JSONLD Język oryginalny. Sprawdź składniki i ilości."))
         }
         val ingredients = com.bioos.domain.dishes.RecipeSections.structured(sr.ingredients)
         val recipe = ParsedRecipe(sr.name, sr.portions, sr.minutes, ingredients, sr.steps, emptyList(), source = url)
