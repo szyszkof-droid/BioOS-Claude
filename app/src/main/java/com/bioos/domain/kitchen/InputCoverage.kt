@@ -113,36 +113,48 @@ object InputCoverage {
         return parts.filter { it.isNotEmpty() }
     }
 
-    private fun stem(w: String) = PolishText.fold(w).take(3)   // krótki rdzeń: końcówki (mąki/mąka, wody/woda) nie psują porównania
-    private fun words(s: String): Set<String> = PolishText.tokens(s).filter { it.length >= 3 && it !in STOP && it.none(Char::isDigit) }.map(::stem).toSet()
+    private fun words(s: String) = PolishText.originalTokens(s)
+        .filter { it.length >= 3 && PolishText.fold(it) !in STOP && it.none(Char::isDigit) }
 
-    /** Nazwa składnika z pozycji wejścia: bez ilości, uwag i nawiasów; alternatywy „lub” zostają w nazwie. */
+    private fun related(first: String, second: String) =
+        com.bioos.domain.products.ProductSearch.sameWord(first, second)
+
+    /** Porównanie całych rdzeni. Sam wspólny przymiotnik ani początek słowa nie wystarczą. */
+    private fun covers(item: String, named: String): Boolean {
+        val wanted = words(item)
+        val got = words(named)
+        if (got.isEmpty() || wanted.isEmpty()) return false
+        return (got.all { a -> wanted.any { related(it, a) } } && related(wanted.first(), got.first())) ||
+            wanted.all { a -> got.any { related(it, a) } }
+    }
+
+    /** Nazwa składnika z pozycji wejścia, bez ilości i nawiasów. */
     fun nameOf(item: String): String = IngredientLine.nameOf(item)
 
     data class Result(val missing: List<ToolCall.AddIngredient>, val coveredBy: Int, val total: Int)
 
-    /** Pozycje wejścia bez pokrycia w [calls] (AddIngredient/inne z nazwą) i w [ignored]; dla nich gotowe polecenia dodania. */
+    /** Każde dodanie lub świadome pominięcie rozlicza jedną pozycję wejściową. */
     fun check(userText: String, calls: List<ParsedCall>, ignored: List<String>): Result {
         val items = items(userText)
         if (items.size < 2) return Result(emptyList(), items.size, items.size)
-        val named = calls.mapNotNull { (it as? ParsedCall.Ok)?.call }.flatMap { c ->
-            when (c) {
-                is ToolCall.AddIngredient -> listOf(c.product)
-                is ToolCall.ChangeAmount -> listOf(c.target)
-                is ToolCall.RemoveIngredient -> listOf(c.target)
-                is ToolCall.ReplaceIngredient -> listOf(c.target, c.newProduct)
-                else -> emptyList()
-            }
-        } + ignored
-        val pool = named.flatMap { words(it) }.toSet()
-        val missing = ArrayList<ToolCall.AddIngredient>()
-        var covered = 0
-        for (it in items) {
-            val core = words(nameOf(it)).ifEmpty { words(it) }
-            if (core.isEmpty() || core.any { w -> w in pool }) { covered++; continue }
-            missing += ToolCall.AddIngredient(nameOf(it), quantityOf(it))
+        val remaining = items.map { ToolCall.AddIngredient(nameOf(it), quantityOf(it)) }.toMutableList()
+        fun accountFor(name: String, quantity: Quantity? = null) {
+            val possible = remaining.filter { covers(it.product, name) }
+            val hit = possible.firstOrNull { it.quantity == quantity } ?: possible.firstOrNull() ?: return
+            remaining.remove(hit)
         }
-        return Result(missing, covered, items.size)
+        for (parsed in calls) {
+            when (val c = (parsed as? ParsedCall.Ok)?.call) {
+                is ToolCall.AddIngredient -> accountFor(c.product, c.quantity)
+                is ToolCall.ChangeAmount -> accountFor(c.target, c.quantity)
+                is ToolCall.RemoveIngredient -> accountFor(c.target)
+                is ToolCall.ReplaceIngredient -> { accountFor(c.target); accountFor(c.newProduct) }
+                else -> Unit
+            }
+        }
+        ignored.forEach { accountFor(nameOf(it)) }
+        remaining.removeAll { words(it.product).isEmpty() }
+        return Result(remaining, items.size - remaining.size, items.size)
     }
 
     /** Licznik pokrycia: „Usłyszano 6, w szkicu 4, do potwierdzenia 2” (+ „pominięto N” z powodem w bloku „Pominięte”). */

@@ -14,6 +14,12 @@ sealed class SharedResolution {
     object Unknown : SharedResolution()
 }
 
+/** Implementacje katalogowe rozdzielają odczyt od adopcji i sprawdzają bieżący profil. */
+interface CatalogResolver : SharedResolver {
+    override suspend fun preview(phrase: String): SharedResolution
+    fun conflict(product: ProductData): FoodExclusion?
+}
+
 /** JEDEN rozstrzygacz nazw składników dla czatu Kuchni i importu przepisu (implementacja: StrictIngredientMatcher). Słownik jest nadrzędny w obu ścieżkach. */
 fun interface SharedResolver {
     suspend fun resolve(phrase: String): SharedResolution

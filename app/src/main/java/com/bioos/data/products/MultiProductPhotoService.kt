@@ -30,6 +30,10 @@ class MultiProductPhotoService(
     /** Opcjonalny fallback wyszukiwania w katalogu (lokalne + referencyjne + OFF PL + OFF online) zwracany jako AMBIGUOUS zamiast UNKNOWN (Ważne 1). */
     private val searchFallback: (suspend (String) -> List<ProductData>)? = null
 ) {
+    private val catalog = resolver as? com.bioos.domain.kitchen.CatalogResolver
+
+    private suspend fun inspect(phrase: String) = catalog?.preview(phrase) ?: resolver.resolve(phrase)
+
     private data class FallbackResolution(
         val resolution: SharedResolution,
         val droppedBrandNote: String? = null
@@ -80,7 +84,11 @@ class MultiProductPhotoService(
     }
 
     private suspend fun validated(candidate: ProductData): ProductData? {
+        if (catalog?.conflict(candidate) != null) return null
         if (candidate.id != 0L) return candidate
+        // Referencja słownikowa nie ma jeszcze klucza Room. Zapis wykona ScannerLogger.
+        if (catalog != null && (com.bioos.domain.products.ProductSource.isReference(candidate.source) ||
+                candidate.source == com.bioos.domain.products.ProductSource.OFF_TYPICAL)) return candidate
         return adoptCandidate(candidate)?.takeIf(candidate::matchesScanSelection)
     }
 
@@ -91,8 +99,13 @@ class MultiProductPhotoService(
         note = "Nie można potwierdzić wariantu lub wartości produktu. Sprawdź kod i wybierz produkt ponownie."
     )
 
-    /** Wybór jednego z kandydatów (lub produktu z wyszukiwarki); jeśli kandydat ma `id == 0L`, adoptuje go do bazy produktów. */
+    /** Także wybór z wyszukiwarki sprawdzamy ponownie po zmianie profilu. */
     suspend fun selectCandidate(item: MultiPhotoDraftItem, candidate: ProductData): MultiPhotoDraftItem {
+        catalog?.conflict(candidate)?.let {
+            return item.copy(status = MultiPhotoMatchStatus.EXCLUDED, selectedProduct = null, included = false,
+                candidates = emptyList(), gramsText = "", previousQuantity = null,
+                note = "Sprawdź wykluczenie (${it.kind} · ${it.term}).")
+        }
         val resolved = validated(candidate) ?: return item.conflict()
         return item.copy(
             gramsText = item.quantityFor(resolved), previousQuantity = null,
@@ -111,13 +124,13 @@ class MultiProductPhotoService(
         brand: String?,
         rawNameOnly: String? = null
     ): FallbackResolution {
-        val primary = resolver.resolve(fullPhrase)
+        val primary = inspect(fullPhrase)
         if (primary !is SharedResolution.Unknown) return FallbackResolution(primary, null)
 
         // 1. Oczyszczenie z dopisków z etykiety („do zupy”, „w plastrach”, „krojony”…) — najpierw z marką
         val cleanedFull = stripPackagingNoise(fullPhrase)
         if (cleanedFull.isNotEmpty() && !cleanedFull.equals(fullPhrase, ignoreCase = true)) {
-            val cleanedRes = resolver.resolve(cleanedFull)
+            val cleanedRes = inspect(cleanedFull)
             if (cleanedRes !is SharedResolution.Unknown) {
                 return FallbackResolution(cleanedRes, "dopasowano po uproszczeniu „$cleanedFull”")
             }
@@ -126,14 +139,14 @@ class MultiProductPhotoService(
         // 2. Sama nazwa bez marki (oryginalna, a następnie oczyszczona z dopisków)
         val rawOnly = rawNameOnly?.trim()?.takeIf { it.isNotEmpty() }
         if (rawOnly != null && !rawOnly.equals(fullPhrase, ignoreCase = true)) {
-            val fallback = resolver.resolve(rawOnly)
+            val fallback = inspect(rawOnly)
             if (fallback !is SharedResolution.Unknown) {
                 val brandNote = brand?.let { "dopasowano bez marki $it" }
                 return FallbackResolution(fallback, brandNote)
             }
             val cleanedRaw = stripPackagingNoise(rawOnly)
             if (cleanedRaw.isNotEmpty() && !cleanedRaw.equals(rawOnly, ignoreCase = true)) {
-                val cleanedRawRes = resolver.resolve(cleanedRaw)
+                val cleanedRawRes = inspect(cleanedRaw)
                 if (cleanedRawRes !is SharedResolution.Unknown) {
                     val note = listOfNotNull(
                         brand?.let { "dopasowano bez marki $it" },

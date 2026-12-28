@@ -175,7 +175,8 @@ class RoomProductCatalog(
     }
 
     /** Produkty liczone w porcjach (suplementy) nie biorą udziału w daniach i czacie Kuchni — ich wartości nie są „na 100 g”. */
-    override suspend fun all(): List<ProductData> = store.observeAll().first().filter { !it.portionBased }
+    override suspend fun forScanner(): List<ProductData> = store.observeAll().first()
+    override suspend fun all(): List<ProductData> = forScanner().filter { !it.portionBased }
     override suspend fun setPieceWeight(id: Long, grams: Double) = products.setPieceWeight(id, grams)
 
     override fun onlineEnabled(): Boolean? = online?.enabled?.value ?: false

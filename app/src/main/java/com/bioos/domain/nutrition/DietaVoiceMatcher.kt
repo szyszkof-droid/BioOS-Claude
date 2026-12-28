@@ -336,6 +336,9 @@ object DietaVoiceMatcher {
                 return@map row.copy(product = null, localCandidates = emptyList(),
                     conflict = "Podaj ilość każdego dodatku osobno albo wybierz gotowy produkt z bazy.")
             }
+            ExclusionFilter.matchName(query, exclusions)?.let {
+                return@map row.copy(product = null, localCandidates = emptyList(), conflict = ExclusionFilter.warning(it))
+            }
             val outcome = if (unit == PieceUnit.CAN) matchCanned(query, localProducts, catalog, exclusions)
                 else matchOne(query, localProducts, catalog, exclusions)
             val missing = "Sprawdź wykluczenia na etykiecie. Jeśli chodzi o osobny składnik, podaj jego ilość."
@@ -351,7 +354,8 @@ object DietaVoiceMatcher {
                     val product = existing?.copy(id = outcome.product.id) ?: outcome.product
                     if (needsLabelCheck(query, product))
                         row.copy(conflict = missing)
-                    else if (ExclusionFilter.matchProduct(product, exclusions) != null) row
+                    else if (ExclusionFilter.matchProduct(product, exclusions) != null)
+                        row.copy(conflict = ExclusionFilter.warning(requireNotNull(ExclusionFilter.matchProduct(product, exclusions))))
                     else row.copy(product = product, gramsText = resolveGramsText(row, product, query),
                         localCandidates = emptyList(), conflict = null, previewCatalogId = existing?.id?.takeIf { product.id == 0L })
                 }

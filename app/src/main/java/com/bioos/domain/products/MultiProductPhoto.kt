@@ -145,7 +145,7 @@ object MultiProductPhotoParser {
         if (array == null || array.length() == 0) return emptyList()
 
         val out = ArrayList<DetectedPhotoItem>()
-        val seenKeys = HashSet<String>()
+        // Identyczna nazwa i marka mogą oznaczać dwa osobne opakowania.
 
         for (i in 0 until array.length()) {
             if (out.size >= MAX_ITEMS) break
@@ -159,9 +159,6 @@ object MultiProductPhotoParser {
             val partial = obj.optBoolean("partial", false) ||
                 obj.optBoolean("partialRead", false) ||
                 obj.optBoolean("czesciowe", false)
-
-            val dedupKey = "${name.lowercase()}|${brand?.lowercase().orEmpty()}"
-            if (!seenKeys.add(dedupKey)) continue
 
             out += DetectedPhotoItem(
                 rawName = name,

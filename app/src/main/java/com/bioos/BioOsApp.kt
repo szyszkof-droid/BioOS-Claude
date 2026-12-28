@@ -172,21 +172,19 @@ class BioOsApp : Application() {
     val recipeImport: com.bioos.data.dishes.RecipeImportService by lazy {
         com.bioos.data.dishes.RecipeImportService(com.bioos.data.kitchen.ProviderKitchenLlm(aiBridge, configRepository), strictMatcher)
     }
-    /** Rozpoznawanie wielu produktów ze zdjęcia (Etap 3): dopasowuje pozycje odczytane przez AI Vision przez ten sam [strictMatcher] i adoptuje pozycje referencyjne przy wyborze. */
+    /** Rozpoznawanie wielu produktów ze zdjęcia (Etap 3): dopasowuje pozycje odczytane przez AI Vision przez ten sam [strictMatcher] bez importowania pozycji referencyjnych przy wyborze. */
     val multiProductPhotoService: com.bioos.data.products.MultiProductPhotoService by lazy {
         com.bioos.data.products.MultiProductPhotoService(
             resolver = strictMatcher,
             adoptCandidate = { p ->
-                when (val r = productRepository.adoptOnline(p)) {
-                    is com.bioos.data.products.AdoptResult.Added -> r.product
-                    is com.bioos.data.products.AdoptResult.Existing -> r.product
-                    is com.bioos.data.products.AdoptResult.Rejected -> null
-                }
+                try {
+                    productRepository.existingForDiet(p) ?: p
+                } catch (_: com.bioos.domain.products.DietProductConflict) { null }
             },
             searchFallback = { query ->
                 val excl = com.bioos.domain.kitchen.ProfileExclusions.of((profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile)
                 fun ok(p: com.bioos.domain.products.ProductData) = com.bioos.domain.kitchen.ExclusionFilter.matchProduct(p, excl) == null
-                val local = com.bioos.domain.products.ProductSearch.search(query, productCatalog.all().filter(::ok), 5).map { it.product }
+                val local = com.bioos.domain.products.ProductSearch.search(query, productCatalog.forScanner().filter(::ok), 5).map { it.product }
                 val ref = productCatalog.searchReference(query, 5)
                     .filter { ok(it) && com.bioos.domain.products.PolishProductDisplay.hasPolishName(it) }
                 val community = productCatalog.searchCommunityAll(query, 5).filter(::ok)
@@ -297,6 +295,12 @@ class BioOsApp : Application() {
             } finally {
                 referenceCatalogMutex.unlock()
             }
+        }
+    }
+
+    val scannerCatalog by lazy {
+        object : com.bioos.domain.kitchen.ProductCatalog by productCatalog {
+            override suspend fun all() = productCatalog.forScanner()
         }
     }
 

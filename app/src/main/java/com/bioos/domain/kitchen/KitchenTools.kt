@@ -11,6 +11,8 @@ import com.bioos.domain.products.checkedDietRecord
 /** Produkty użytkownika. Tylko odczyt oraz zapis wagi sztuki — nic więcej model nie zmienia w bazie produktów. */
 interface ProductCatalog {
     suspend fun all(): List<ProductData>
+    /** Skaner dziennika obsługuje także produkty rozliczane wyłącznie w porcjach. */
+    suspend fun forScanner(): List<ProductData> = all()
     suspend fun setPieceWeight(id: Long, grams: Double): Result<ProductData>
 
     /** Po dodaniu produktu do szkicu: uzupełnij brakujące mikro w TLE (nie blokuje czatu; bez powtórzeń dla tego samego produktu). Domyślnie nic. */

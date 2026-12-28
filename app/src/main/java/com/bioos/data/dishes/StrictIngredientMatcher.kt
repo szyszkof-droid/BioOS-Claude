@@ -29,7 +29,8 @@ class StrictIngredientMatcher(
     private val adopt: suspend (ProductData) -> ProductData?,
     private val savedLookup: suspend (source: String, name: String) -> ProductData?,
     private val exclusions: () -> List<FoodExclusion>
-) : IngredientMatcher, SharedResolver {
+) : IngredientMatcher, com.bioos.domain.kitchen.CatalogResolver {
+    override fun conflict(product: ProductData) = ExclusionFilter.matchProduct(product, exclusions())
     companion object {
         const val MAX_OPTIONS = 3
         const val COMPOSITE_NOTE = "Uwaga ! — to gotowe danie złożone z kilku składników, nie pojedynczy produkt:"
@@ -89,6 +90,7 @@ class StrictIngredientMatcher(
         materialize: suspend (ProductData) -> ProductData? = adopt
     ): Core {
         val ex = exclusions()
+        ExclusionFilter.matchName(phrase, ex)?.let { return Core.Excluded("${it.kind} · ${it.term}") }
         rememberedProduct(idx, phrase)?.takeIf { p != null || com.bioos.domain.products.ProductSearch.identifies(phrase, it) }?.let { prod ->
             ExclusionFilter.matchProduct(prod, ex)?.let { return Core.Excluded("wykluczenie: ${it.term}") }
             materialize(prod)?.let { return Core.Remembered(it) }

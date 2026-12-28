@@ -35,7 +35,7 @@ object DishSuggester {
         val limit = remKcal * (1.0 + params.kcalOverTolerance)
         return cards.asSequence()
             .filter(::eligible)
-            .filter { ExclusionFilter.match(listOf(it.name, it.ingredientsSummary), exclusions) == null }
+            .filter { ExclusionFilter.canSuggest(it.name, it.ingredientsSummary, exclusions) }
             .map(::portionOf)
             .filter { it.kcal >= params.minKcal && it.kcal <= limit }
             .sortedWith(
