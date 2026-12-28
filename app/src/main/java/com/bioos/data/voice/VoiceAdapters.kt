@@ -28,6 +28,19 @@ class VoiceSettingsStore(context: Context) {
         epoch == expected && prefs.getBoolean("consent_given", false) &&
             prefs.getString("consent_source", null) == source.name && !prefs.getBoolean("purge_pending", false)
 
+    // Zmiana samego ustawienia przy pustej kolejce nie wymaga potwierdzania usunięcia nagrania.
+    fun selectWithoutRevocation(source: SttSource): Boolean = synchronized(prefs) {
+        val current = load()
+        if (current.consentGiven || prefs.getBoolean("purge_pending", false) ||
+            java.io.File(cache, "voice_last.wav").exists() ||
+            listOf("voice_queue", "session_segments").any { name ->
+                val dir = java.io.File(cache, name)
+                dir.exists() && dir.list()?.isEmpty() != true
+            }) return@synchronized false
+        update(current.copy(sttSource = source, consentGiven = false))
+        true
+    }
+
     private fun clearPendingClips(): Boolean = synchronized(prefs) {
         var complete = true
         for (name in listOf("voice_queue", "session_segments")) {

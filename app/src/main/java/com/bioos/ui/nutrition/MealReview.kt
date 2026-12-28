@@ -110,7 +110,7 @@ internal class MealReview(
                             }
                         }
                     }
-                }) { Text(if (p.conflict == null) "Zapisz w dzienniku" else "Zjadłem mimo ostrzeżenia") }
+                }) { Text(if (p.conflict == null) "Zapisz w dzienniku" else "Zapisz mimo ostrzeżenia") }
             }
         )
     }

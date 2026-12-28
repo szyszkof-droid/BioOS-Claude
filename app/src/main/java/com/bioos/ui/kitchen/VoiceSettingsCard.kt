@@ -48,7 +48,7 @@ fun VoiceSettingsCard(app: BioOsApp, grouped: Boolean = false) {
         AlertDialog(
             onDismissRequest = { revokeFor = null },
             title = { Text("Wycofać zgodę i usunąć nagrania?") },
-            text = { Text("Zakończę sesję i usunę z telefonu oczekujące nagrania obu kolejek. Zmiana dostawcy wymaga osobnej zgody przy następnym nagraniu.") },
+            text = { Text("Sesja zakończy się, a aplikacja usunie z telefonu oczekujące nagrania obu kolejek. Zmiana dostawcy wymaga osobnej zgody przy następnym nagraniu.") },
             confirmButton = { TextButton(onClick = {
                 revokeFor = null
                 store.modify { it.copy(sttSource = provider, consentGiven = false) }
@@ -84,7 +84,9 @@ fun VoiceSettingsCard(app: BioOsApp, grouped: Boolean = false) {
             Text("Źródło rozpoznawania mowy", style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 SttSource.entries.forEach { src ->
-                    FilterChip(selected = s.sttSource == src, modifier = Modifier.heightIn(min = 48.dp), label = { Text(src.label) }, onClick = { if (s.sttSource != src) revokeFor = src })
+                    FilterChip(selected = s.sttSource == src, modifier = Modifier.heightIn(min = 48.dp), label = { Text(src.label) }, onClick = {
+                        if (s.sttSource != src && !store.selectWithoutRevocation(src)) revokeFor = src
+                    })
                 }
             }
             val liveModelEntered = s.geminiSttModel.isNotBlank() && VoiceModels.looksVoice(s.geminiSttModel)
