@@ -335,9 +335,10 @@ class KitchenBrain(
             val countBefore = session.drafts.load().ingredients.size
             // niezmiennik listy składników: pozycja wejścia bez pokrycia w poleceniach modelu jest dodawana kodem (nic nie znika po cichu)
             val gated = com.bioos.domain.kitchen.DraftNameGate.filter(reply.calls, userText)
-            val coverage = if (linkedToRecipe(conversationId)) null else com.bioos.domain.kitchen.InputCoverage.check(userText, gated + recoveredCalls, reply.ignored)
+            val proposed = BrandMerge.merge(gated, session.catalog) + recoveredCalls
+            val coverage = if (linkedToRecipe(conversationId)) null else com.bioos.domain.kitchen.InputCoverage.check(userText, proposed, reply.ignored)
             val rescued: List<ParsedCall> = coverage?.missing.orEmpty().map { ParsedCall.Ok(it) }
-            val executedCalls = BrandMerge.merge(gated, session.catalog) + recoveredCalls + rescued
+            val executedCalls = proposed.filterIndexed { index, _ -> index !in coverage?.superseded.orEmpty() } + rescued
             val lines = executedCalls.map { call ->
                 when (call) {
                     is ParsedCall.Invalid -> ActionLine("pominięte", "Invalid", "Pominięto polecenie „${call.name}”: ${call.reason}.")

@@ -131,21 +131,31 @@ object InputCoverage {
     /** Nazwa składnika z pozycji wejścia, bez ilości i nawiasów. */
     fun nameOf(item: String): String = IngredientLine.nameOf(item)
 
-    data class Result(val missing: List<ToolCall.AddIngredient>, val coveredBy: Int, val total: Int)
+    data class Result(
+        val missing: List<ToolCall.AddIngredient>,
+        val coveredBy: Int,
+        val total: Int,
+        val superseded: Set<Int> = emptySet()
+    )
 
     /** Każde dodanie lub świadome pominięcie rozlicza jedną pozycję wejściową. */
     fun check(userText: String, calls: List<ParsedCall>, ignored: List<String>): Result {
         val items = items(userText)
         if (items.size < 2) return Result(emptyList(), items.size, items.size)
         val remaining = items.map { ToolCall.AddIngredient(nameOf(it), quantityOf(it)) }.toMutableList()
-        fun accountFor(name: String, quantity: Quantity? = null) {
+        val unpaired = mutableMapOf<Int, Quantity>()
+        fun accountFor(name: String, quantity: Quantity? = null): Boolean {
             val possible = remaining.filter { covers(it.product, name) }
-            val hit = possible.firstOrNull { it.quantity == quantity } ?: possible.firstOrNull() ?: return
-            remaining.remove(hit)
+            val hit = possible.firstOrNull { it.quantity == quantity } ?: possible.firstOrNull() ?: return false
+            return remaining.remove(hit)
         }
-        for (parsed in calls) {
+        for ((index, parsed) in calls.withIndex()) {
             when (val c = (parsed as? ParsedCall.Ok)?.call) {
-                is ToolCall.AddIngredient -> accountFor(c.product, c.quantity)
+                is ToolCall.AddIngredient -> {
+                    if (!accountFor(c.product, c.quantity) && c.quantity.isGiven && c.productId == null) {
+                        unpaired[index] = c.quantity
+                    }
+                }
                 is ToolCall.ChangeAmount -> accountFor(c.target, c.quantity)
                 is ToolCall.RemoveIngredient -> accountFor(c.target)
                 is ToolCall.ReplaceIngredient -> { accountFor(c.target); accountFor(c.newProduct) }
@@ -154,7 +164,17 @@ object InputCoverage {
         }
         ignored.forEach { accountFor(nameOf(it)) }
         remaining.removeAll { words(it.product).isEmpty() }
-        return Result(remaining, items.size - remaining.size, items.size)
+        // Po rozliczeniu nazw i powtórzeń nie pozwól, aby model i odzyskiwanie
+        // dopisały tę samą porcję pod dwiema nazwami. Zgodność ilości nie dowodzi
+        // tożsamości produktu. Do katalogu trafia oryginalna nazwa użytkownika,
+        // dzięki czemu również nieznany alias wymaga zwykłego rozstrzygnięcia.
+        val superseded = mutableSetOf<Int>()
+        for (item in remaining) {
+            val index = unpaired.entries.firstOrNull { it.value == item.quantity }?.key ?: continue
+            unpaired.remove(index)
+            superseded += index
+        }
+        return Result(remaining, items.size - remaining.size, items.size, superseded)
     }
 
     /** Licznik pokrycia: „Usłyszano 6, w szkicu 4, do potwierdzenia 2” (+ „pominięto N” z powodem w bloku „Pominięte”). */
