@@ -12,6 +12,7 @@ import com.bioos.domain.kitchen.DraftStore
 import com.bioos.domain.kitchen.DictatedList
 import com.bioos.domain.kitchen.DictationProductChoice
 import com.bioos.domain.kitchen.IngredientDictation
+import com.bioos.domain.kitchen.DraftCorrection
 import com.bioos.domain.kitchen.EggSize
 import com.bioos.domain.kitchen.ProductPhrase
 import com.bioos.domain.kitchen.LocalKitchenRequest
@@ -251,6 +252,7 @@ class KitchenBrain(
     }
 
     private suspend fun turn(conversationId: Long, history: List<ChatMessage>, userText: String, fromSpeech: Boolean = false, chatAllowed: () -> Boolean = { true }): TurnResult {
+        if (DraftCorrection.parse(userText) != null) return dictateTurn(conversationId, history, userText)
         recall(conversationId, userText)?.let { return it }
         // Do tej ścieżki trafia rozmowa z asystentem. Wejście lokalne i jego ponowienie obsługuje dictateTurn.
         // prośba o przepis (słowa kluczowe) → osobny tryb twórczy; lista składników z ilościami zostaje w trybie budowania szkicu
@@ -449,6 +451,27 @@ class KitchenBrain(
                     return TurnResult(o.message, emptyList(), emptyList(), session.executor.pending(), null, null, false)
                 }
             }
+        }
+        DraftCorrection.parse(transcript)?.let { correction ->
+            val session = session(id)
+            val message = when (correction) {
+                is DraftCorrection.Clarify -> correction.message
+                is DraftCorrection.Change -> {
+                    val before = repo.snapshot(id)
+                    val products = session.catalog.all().associateBy { it.id }
+                    val result = correction.applyTo(before.draft, products)
+                    when {
+                        result == null || session.executor.pending() != null ->
+                            "Sprawdź nazwę i poprzednią ilość składnika. Szkic pozostaje bez zmian."
+                        result == before.draft -> "Podana masa jest już w szkicu."
+                        repo.restoreIfUnchanged(id, before, result) == null ->
+                            "Szkic zmienił się. Sprawdź ilość i ponów polecenie."
+                        else -> "Zmieniono ilość „${correction.product}” z ${DefaultFmt.grams(correction.previous)} g na ${DefaultFmt.grams(correction.grams)} g."
+                    }
+                }
+            }
+            repo.append(id, ChatRole.ASSISTANT, message)
+            return TurnResult(message, emptyList(), emptyList(), session.executor.pending(), null, null, false)
         }
         val percentQuestion = history.lastOrNull()?.takeIf { it.role == ChatRole.ASSISTANT }?.detailsJson
             ?.let { runCatching { JSONObject(it).optString("percentQuestion") }.getOrNull() }

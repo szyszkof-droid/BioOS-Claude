@@ -10,7 +10,8 @@ package com.bioos.domain.kitchen
 sealed interface SpeechEdit {
     data class Remove(val target: String) : SpeechEdit
     data class ReplaceLast(val phrase: String, val hasQuantity: Boolean) : SpeechEdit
-    data class Replace(val target: String, val replacement: String, val hasQuantity: Boolean) : SpeechEdit
+    data class Replace(val target: String, val replacement: String, val hasQuantity: Boolean,
+                       val preserve: String? = null) : SpeechEdit
     /** „zwiększ porcje ×2”, „podwój porcje”, „pomnóż porcje razy 2” ([factor]) albo „przelicz na 4 porcje” ([portions]) — skalowanie szkicu, nie produkt. */
     data class ScalePortions(val factor: Double?, val portions: Int?) : SpeechEdit
 }
@@ -25,7 +26,9 @@ object SpeechEdits {
     private val META_TARGET = Regex("""^(?:ilość|ilosc|wagę|wage|gramaturę|gramature|nazwę|nazwe|porcje|porcji)(?![\p{L}\d])""", RegexOption.IGNORE_CASE)
     private val ONLY_AMOUNT = Regex("""(?i)^[\s\d.,]*(?:(?:pół|połowa|jeden|jedna|jedno|dwa|dwie|trzy|cztery|pięć|sześć|siedem|osiem|dziewięć|dziesięć|sto|dwieście|trzysta|czterysta|pięćset|kilka|gram\p{L}*|g|dag|dkg|kg|ml|mililitr\p{L}*|litr\p{L}*|l|sztuk\p{L}*|szt|szklank\p{L}*|łyżk\p{L}*|lyzk\p{L}*|łyżeczk\p{L}*|lyzeczk\p{L}*|plaster\p{L}*|plastr\p{L}*|kromk\p{L}*)[\s.,]*)+$""")
 
-    private fun clean(s: String) = s.trim().trimEnd('.', '!', '?', ',', ';').trim().removeSuffix("ze szkicu").removeSuffix("z listy").trim()
+    private val source = Regex("""(?i)\s+(?:ze? (?:tego )?szkicu|z (?:tej )?listy(?: składników)?)$""")
+    private val protect = Regex("""(?i)^(.+?)\s*,?\s+(?:ale|lecz|i)\s+nie\s+(?:usuwaj|kasuj|skre[śs]laj|wyrzucaj)\s+(.+)$""")
+    private fun clean(s: String) = s.trim().trimEnd('.', '!', '?', ',', ';').trim().replace(source, "").trim()
 
     private fun hasQuantity(phrase: String): Boolean {
         val core = withoutPercents(phrase)
@@ -60,14 +63,18 @@ object SpeechEdits {
     }
 
     fun parse(text: String): SpeechEdit? {
-        val t = text.trim().trimEnd('.', '!', '?').trim()
-        if (t.isEmpty()) return null
+        val raw = text.trim().trimEnd('.', '!', '?').trim()
+        val protection = protect.matchEntire(raw)
+        val t = protection?.groupValues?.get(1)?.trimEnd(',') ?: raw
+        if (t.isEmpty() || DraftCorrection.parse(t) != null) return null
+        if (protection != null && !SWAP.matches(t) && !INSTEAD.matches(t)) return null
         scale(t)?.let { return it }
         (SWAP.matchEntire(t) ?: INSTEAD.matchEntire(t))?.let { m ->
             val target = clean(m.groupValues[1])
             val replacement = clean(m.groupValues[2])
             if (target.isNotEmpty() && replacement.isNotEmpty() && !META_TARGET.containsMatchIn(target) && !isOnlyAmount(replacement)) {
-                return SpeechEdit.Replace(target, replacement, hasQuantity(replacement))
+                return SpeechEdit.Replace(target, replacement, hasQuantity(replacement),
+                    protection?.groupValues?.get(2)?.let(::clean))
             }
         }
         REMOVE.matchEntire(t)?.let { m -> clean(m.groupValues[1]).takeIf { it.isNotEmpty() }?.let { return SpeechEdit.Remove(it) } }

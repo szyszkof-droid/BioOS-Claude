@@ -391,7 +391,8 @@ class KitchenChatController(
             val draft = before.draft
             val summary = when (edit) {
                 is SpeechEdit.Remove -> "Usuń ze szkicu „${edit.target}”."
-                is SpeechEdit.Replace -> "Zamień „${edit.target}” na „${edit.replacement}”."
+                is SpeechEdit.Replace -> "Zamień „${edit.target}” na „${edit.replacement}”." +
+                    edit.preserve?.let { " Pozostaw „$it” bez zmian." }.orEmpty()
                 is SpeechEdit.ReplaceLast -> {
                     val last = draft.ingredients.lastOrNull()?.name ?: "ostatni składnik"
                     "Zastąp „$last” przez „${edit.phrase}”."
@@ -608,6 +609,7 @@ class KitchenChatController(
      */
     suspend fun tryAnswerOpenQuestion(text: String, spokenAtMs: Long? = null): String? {
         refresh()
+        if (com.bioos.domain.kitchen.DraftCorrection.parse(text) != null) return null
         val item = currentQuestion() ?: return null
         val ans = com.bioos.domain.kitchen.AnswerMatcher.match(text, item) ?: return null
         // Stara odpowiedź pasująca do pytania nie rozpoczyna też nowej tury u asystenta.

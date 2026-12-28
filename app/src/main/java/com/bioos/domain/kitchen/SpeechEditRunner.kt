@@ -24,11 +24,22 @@ object SpeechEditRunner {
         return IngredientDictation.lookupName(name) to qty
     }
 
+    private fun separateTargets(edit: SpeechEdit.Replace, lines: List<DraftLine>): Boolean {
+        fun find(query: String) = lines.singleOrNull { line ->
+            line.product?.let { com.bioos.domain.products.ProductSearch.identifies(query, it) } == true
+        }
+        val keep = edit.preserve ?: return true
+        val protected = find(keep) ?: return false
+        val target = find(edit.target) ?: return false
+        return protected.index != target.index
+    }
+
     /** [portions] = liczba porcji szkicu (do „zwiększ porcje ×2”); null = szkic jej nie ma. */
     suspend fun run(edit: SpeechEdit, executor: KitchenToolExecutor, lines: List<DraftLine>, portions: Int? = null): Outcome = when (edit) {
         is SpeechEdit.Remove -> Outcome.Done(executor.execute(ToolCall.RemoveIngredient(edit.target), localOnly = true))
         is SpeechEdit.Replace -> {
             if (lines.isEmpty()) Outcome.Empty("Szkic jest pusty — nie ma czego zamienić.")
+            else if (!separateTargets(edit, lines)) Outcome.Empty("Nie wiem, który składnik zachować. Szkic pozostał bez zmian.")
             else {
                 val (newProduct, qty) = splitReplacement(edit.replacement, edit.hasQuantity)
                 Outcome.Done(executor.execute(ToolCall.ReplaceIngredient(edit.target, newProduct, qty, apply = true), localOnly = true))

@@ -90,6 +90,68 @@ class PreviousMealVoiceTest {
         assertEquals(draft, repo.draft(chat))
     }
 
+    private suspend fun draftFor(lines: List<IngredientRef> = refs): Long {
+        val chat = repo.newConversation()
+        repo.saveDraft(chat, KitchenDraft("Miska", lines))
+        return chat
+    }
+
+    @Test fun earlierNamedQuantityChangesOnlyItsRow() = runBlocking {
+        for (text in listOf("Nie 35 g chleba, tylko 31", "Nie 35 tylko 31 gramów chleba",
+            "Nie trzydzieści pięć, lecz trzydzieści jeden gramów chleba")) {
+            for (voice in listOf(false, true)) {
+                val chat = draftFor()
+                if (voice) brain.dictate(chat, text) else brain.send(chat, text)
+                assertEquals(text, refs.take(2) + refs.last().copy(grams = 31.0), repo.draft(chat).ingredients)
+            }
+        }
+    }
+
+    @Test fun correctingNonFinalItemInSecondUnit() = runBlocking {
+        val chat = draftFor()
+        brain.dictate(chat, "Nie 118 g banana tylko 0,095 kg")
+        assertEquals(listOf(refs.first().copy(grams = 95.0)) + refs.drop(1), repo.draft(chat).ingredients)
+    }
+
+    @Test fun oldQuantityIsAConditionForAnEdit() = runBlocking {
+        for (text in listOf("nie 38 g chleba tylko 60", "nie 35 tylko 30", "nie 35 g chleba tylko 42 ml",
+            "nie 35 g chleba tylko 0", "nie 35 g chleba tylko 40 g masła", "nie 35 tylko 60 g marchewki")) {
+            val chat = draftFor()
+            brain.dictate(chat, text)
+            assertEquals(text, refs, repo.draft(chat).ingredients)
+        }
+        val chat = draftFor(refs + refs.last())
+        brain.dictate(chat, "nie 35 g chleba tylko 40")
+        assertEquals(refs + refs.last(), repo.draft(chat).ingredients)
+    }
+
+    @Test fun missingHistoryAndNegatedCommandsNeverBecomeFood() = runBlocking {
+        for (text in listOf("nie usuwaj chleba ze szkicu", "nie skreślaj banana", "nie zmieniaj ilości chleba",
+            "ostatni wpis i nie zapisuj jeszcze śniadania", "cofnij ostatni wpis i nie zapisuj kolacji",
+            "wróć do poprzedniej wagi banana", "przywróć poprzednią ilość chleba")) {
+            val chat = draftFor()
+            val out = brain.dictate(chat, text)
+            assertEquals(text, refs, repo.draft(chat).ingredients)
+            assertTrue(text, out.assistantText.isNotBlank())
+            if (text.startsWith("wróć") || text.startsWith("przywróć")) assertTrue(text, "historii" in out.assistantText)
+        }
+    }
+
+    @Test fun protectionClauseIsNotPartOfReplacementName() {
+        val edit = SpeechEdits.parse("Zamień ryż na makaron, ale nie usuwaj cebuli") as SpeechEdit.Replace
+        assertEquals("makaron", edit.replacement)
+        assertEquals("ryż", edit.target)
+        assertEquals(SpeechEdit.Remove("szpinak"), SpeechEdits.parse("Usuń szpinak z tej listy"))
+        assertEquals(SpeechEdit.Remove("sos z listy składników i jogurt"),
+            SpeechEdits.parse("Usuń sos z listy składników i jogurt"))
+    }
+
+    @Test fun contradictoryProtectionDoesNotApplySwap() = runBlocking {
+        val chat = draftFor()
+        brain.dictate(chat, "zamień chleb na banana ale nie usuwaj chleba")
+        assertEquals(refs, repo.draft(chat).ingredients)
+    }
+
     @Test fun exclusionsAreCheckedBeforeCopy() = runBlocking {
         excluded = listOf(FoodExclusion("produkt", "banan"))
         val chat = repo.newConversation()
