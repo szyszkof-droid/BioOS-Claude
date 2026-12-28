@@ -412,6 +412,9 @@ interface BioDao {
     @Query("SELECT * FROM hrv_session WHERE id = :id")
     suspend fun getHrvSession(id: Long): HrvSessionEntity?
 
+    @Query("SELECT id, startedAtMs, accepted, beatCount, validBeatCount FROM hrv_session WHERE dayKey = :day ORDER BY startedAtMs DESC, id DESC")
+    fun observeHrvAttempts(day: String): Flow<List<com.bioos.domain.hrv.HrvAttempt>>
+
     @Query("SELECT * FROM hrv_session ORDER BY startedAtMs DESC LIMIT :limit")
     suspend fun getHrvSessions(limit: Int): List<HrvSessionEntity>
 

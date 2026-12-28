@@ -79,6 +79,7 @@ fun NewHrvScreen(ui: HrvScreenUi, actions: HrvActions, deviceMessage: String? = 
                 HrvPhase.SAVING -> item { BioCard { Text(ui.message.orEmpty(), fontSize = 15.sp, color = BioTokens.Text, modifier = Modifier.testTag("hrv_message")) } }
                 HrvPhase.DONE -> item { BioCard(tone = if (ui.messageIsError) BioTone.DANGER else BioTone.OK) { Text(ui.message.orEmpty(), fontSize = 15.sp, color = if (ui.messageIsError) BioTokens.Danger else BioTokens.Text, modifier = Modifier.testTag("hrv_message")) } }
             }
+            ui.attemptsNote?.let { note -> item { Text(note, fontSize = BioTokens.Small, color = BioTokens.Text) } }
             ui.last?.let { l ->
                 item {
                     BioCard(modifier = Modifier.testTag("hrv_last")) {
@@ -206,7 +207,7 @@ private fun Sparkline(values: List<Double>, modifier: Modifier) {
 fun HrvEntryCard(summary: String, progress: Float?, isError: Boolean = false, onOpen: () -> Unit) {
     BioCard(modifier = Modifier.testTag("hrv_entry"), tone = if (isError) BioTone.DANGER else BioTone.NEUTRAL) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            BioSectionLabel("Poranny pomiar HRV", Modifier.weight(1f))
+            BioSectionLabel("Pomiar HRV dnia", Modifier.weight(1f))
             Icon(Icons.Outlined.MonitorHeart, null, tint = if (isError) BioTokens.Danger else BioTokens.Warn, modifier = Modifier.size(20.dp))
         }
         Text(summary, fontSize = 14.sp, color = if (isError) BioTokens.Danger else BioTokens.Text, modifier = Modifier.padding(top = 10.dp).testTag("hrv_entry_summary"))

@@ -37,8 +37,16 @@ data class HrvScreenUi(
     val startDisabledReason: String?,
     val autoSaveNote: String,
     val steps: List<String>,
-    val last: HrvLastUi?
-)
+    val last: HrvLastUi?,
+    val attemptsNote: String? = null
+) {
+    fun withAttempts(attempts: List<HrvAttempt>, chosen: Long?): HrvScreenUi {
+        val daily = HrvAttempts.describe(attempts, chosen)
+        return copy(last = last?.let { item ->
+            if (daily.title != null) item.copy(title = daily.title) else item
+        }, attemptsNote = daily.details)
+    }
+}
 
 object HrvScreenModel {
     fun mmss(sec: Int): String { val s = sec.coerceAtLeast(0); return "${s / 60}:${"%02d".format(s % 60)}" }
@@ -51,7 +59,11 @@ object HrvScreenModel {
 
     fun last(records: List<MorningRecord>, baseline: HrvBaseline?, todayKey: String): HrvLastUi? {
         val r = records.filter { it.rmssdMs != null }.maxByOrNull { it.dayKey } ?: return null
-        val title = if (r.dayKey == todayKey) "Ostatni pomiar, dziś rano" else "Ostatni pomiar, ${PolishDates.formatDayKey(r.dayKey)}"
+        val title = when {
+            r.dayKey != todayKey -> "Ostatni pomiar, ${PolishDates.formatDayKey(r.dayKey)}"
+            r.hrvSessionId != null -> "Pomiar dnia"
+            else -> "Ostatni pomiar, dziś rano"
+        }
         val base = baseline?.let { "Norma: ${"%.0f".format(it.meanMs)} ms (średnia z ${it.days} dni)." }
             ?: "Norma 7 dni wymaga co najmniej ${ReadinessMath.BASELINE_MIN_DAYS} dni pomiarów."
         return HrvLastUi(title, "HRV ${"%.0f".format(r.rmssdMs)} ms", trend7(records, todayKey), base)

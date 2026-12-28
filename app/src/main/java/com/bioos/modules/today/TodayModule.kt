@@ -241,9 +241,14 @@ class TodayModule : BioModule {
         val state by morningHrv.state.collectAsState()
         val hr by bus.heartRate.collectAsState()
         val records by readiness.records.collectAsState()
-        val ui = com.bioos.domain.hrv.HrvScreenModel.build(state, hr, baseline, records, com.bioos.ui.newui.rememberDayKey(), morningHrv.protocolParams, "")
+        val day = com.bioos.ui.newui.rememberDayKey()
+        val attempts by remember(day, dao) { dao.observeHrvAttempts(day) }.collectAsState(initial = emptyList())
+        val ui = com.bioos.domain.hrv.HrvScreenModel.build(state, hr, baseline, records, day, morningHrv.protocolParams, "")
+            .withAttempts(attempts, records.firstOrNull { it.dayKey == day }?.hrvSessionId)
         val (summary, progress) = com.bioos.ui.newui.hrvEntrySummary(ui)
-        com.bioos.ui.newui.HrvEntryCard(summary, progress, isError = ui.messageIsError) { navigateTo(com.bioos.ui.nav.AppRoute.HRV.id) }
+        val detail = listOfNotNull(summary.takeUnless { ui.last == null && ui.attemptsNote != null && ui.phase == com.bioos.domain.hrv.HrvPhase.IDLE },
+            ui.attemptsNote).joinToString("\n")
+        com.bioos.ui.newui.HrvEntryCard(detail, progress, isError = ui.messageIsError) { navigateTo(com.bioos.ui.nav.AppRoute.HRV.id) }
     }
 
     /** Trasa `today:hrv` (nowy interfejs, 3.1): plansza „Pomiar HRV” z TYM SAMYM [MorningHrvService]; wstecz wraca na poprzedni ekran. */
@@ -262,7 +267,9 @@ class TodayModule : BioModule {
         }
         val gate = com.bioos.ui.permissions.rememberPermissionGate(com.bioos.ui.permissions.Perms.ble(), "Bez zgody na Bluetooth połączenie z paskiem H9 nie jest możliwe.") { message = it }
         val battery = com.bioos.domain.hrv.BatteryReminder.status(com.bioos.sensors.H9Battery.changedAtMs(context), System.currentTimeMillis())
+        val attempts by remember(todayKey, dao) { dao.observeHrvAttempts(todayKey) }.collectAsState(initial = emptyList())
         val ui = com.bioos.domain.hrv.HrvScreenModel.build(state, hr, ReadinessMath.baseline(records, todayKey), records, todayKey, morningHrv.protocolParams, battery.message)
+            .withAttempts(attempts, records.firstOrNull { it.dayKey == todayKey }?.hrvSessionId)
         com.bioos.ui.newui.NewHrvScreen(
             ui,
             com.bioos.ui.newui.HrvActions(
