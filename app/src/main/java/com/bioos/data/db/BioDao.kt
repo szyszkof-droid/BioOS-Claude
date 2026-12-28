@@ -78,8 +78,10 @@ interface BioDao {
         val active = getActiveSession(SessionType.STRENGTH)
         if (active?.id != sessionId) throw com.bioos.data.strength.WorkoutChanged()
         val now = entry.timestampMs
-        val last = active?.let { latestStrengthSet(it.id)?.timestampMs ?: it.startedAtMs }
-        if (last != null && !com.bioos.data.strength.SetWriter.continuous(last, now)) {
+        val last = active?.let { latestStrengthSet(it.id)?.timestampMs }
+        // Po usunięciu wszystkich serii sprawdź wiek sesji. Pierwsza seria nie ma poprzedniej przerwy.
+        val reference = last ?: active?.startedAtMs
+        if (reference != null && !com.bioos.data.strength.SetWriter.continuous(reference, now)) {
             throw com.bioos.data.strength.WorkoutChanged()
         }
         val id = active?.id ?: insertSession(WorkoutSessionEntity(type = SessionType.STRENGTH, startedAtMs = now))

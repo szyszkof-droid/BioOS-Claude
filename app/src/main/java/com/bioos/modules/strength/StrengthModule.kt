@@ -772,11 +772,16 @@ class StrengthModule : BioModule {
                 rest = {
                     SetRestCard(restTarget, restSecondsElapsed, activeSessionId != null && restForSetMs == lastLoggedSetTimeMs && restForSetMs > 0,
                         currentRest,
-                        onExtend = {
-                            val nextTarget = maxOf(restSecondsElapsed, restTarget) + 30
-                            restTarget = nextTarget
-                            restBuzzed = false
-                            if (lastLoggedSetTimeMs > 0L) com.bioos.reminder.StrengthRestTimer.schedule(context, lastLoggedSetTimeMs + nextTarget * 1000L)
+                        onAdjust = { seconds ->
+                            val start = restForSetMs
+                            if (activeSessionId != null && start > 0L && start == lastLoggedSetTimeMs) {
+                                val elapsed = ((System.currentTimeMillis() - start) / 1000L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+                                val target = com.bioos.domain.strength.RestAdjustment.target(restTarget, elapsed, seconds)
+                                restTarget = target
+                                restBuzzed = target <= elapsed
+                                if (restBuzzed) com.bioos.reminder.StrengthRestTimer.cancel(context)
+                                else com.bioos.reminder.StrengthRestTimer.schedule(context, start + target * 1000L)
+                            }
                         },
                         onSkip = {
                             restTarget = 0

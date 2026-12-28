@@ -232,7 +232,7 @@ private fun SetStepper(label: String, value: String, onChange: (String) -> Unit,
 }
 
 @Composable
-internal fun SetRestCard(target: Int, elapsed: Int, started: Boolean, suggested: IntRange, onExtend: () -> Unit, onSkip: () -> Unit) {
+internal fun SetRestCard(target: Int, elapsed: Int, started: Boolean, suggested: IntRange, onAdjust: (Int) -> Unit, onSkip: () -> Unit) {
     val remaining = (target - elapsed).coerceAtLeast(0)
     BioCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -252,9 +252,15 @@ internal fun SetRestCard(target: Int, elapsed: Int, started: Boolean, suggested:
                 }, style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
             }
         }
-        if (started) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BioButton("+30 s", onExtend, kind = BioButtonKind.OUTLINED)
-            BioButton("Pomiń", onSkip, kind = BioButtonKind.GHOST, enabled = remaining > 0)
+        if (started) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BioButton("−15 s", { onAdjust(-15) }, Modifier.weight(1f), kind = BioButtonKind.OUTLINED, enabled = remaining > 0)
+                BioButton("+15 s", { onAdjust(15) }, Modifier.weight(1f), kind = BioButtonKind.OUTLINED)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BioButton("+30 s", { onAdjust(30) }, Modifier.weight(1f), kind = BioButtonKind.OUTLINED)
+                BioButton("Pomiń", onSkip, Modifier.weight(1f), kind = BioButtonKind.GHOST, enabled = remaining > 0)
+            }
         }
     }
 }
