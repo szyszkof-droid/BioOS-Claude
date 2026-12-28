@@ -493,7 +493,7 @@ class NutritionModule : BioModule {
                             }
                         }
                     }
-                    CalorieWhyCard(calorieDecision)
+                    CalorieWhyCard(calorieDecision, todayKey, targetKcal, dao)
                     TargetsTodayCard(
                         profile, steps.stepsToday, dao, todayKey, todayLogs,
                         eatenKcal, targetKcal, remKcal, eatenProt, targetProt, remProt, eatenCarbs, targetCarbs, remCarbs, eatenFat, targetFat, remFat
@@ -616,7 +616,7 @@ class NutritionModule : BioModule {
                     }
                 } }
 
-                item { CalorieWhyCard(calorieDecision) }
+                item { CalorieWhyCard(calorieDecision, todayKey, targetKcal, dao) }
 
                 item {
                     TargetsTodayCard(

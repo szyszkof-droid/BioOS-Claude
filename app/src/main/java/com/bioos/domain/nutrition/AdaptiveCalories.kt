@@ -211,6 +211,9 @@ object AdaptiveCalories {
         val previousTarget = state?.targetKcal ?: (formulaMaintenance.toLong() +
             DailyTargets.adjustmentFor(profile.goal, i.userOverrideKcal))
             .coerceIn(floor.toLong(), p.ceilingKcal.toLong()).toInt()
+        lines += if (state == null)
+            "Pierwszą zmianę liczę od wzoru bez kroków ($previousTarget kcal). Wczorajszy cel z historii może się różnić."
+        else "Porównanie poniżej dotyczy kolejnych wartości w adaptacji, w tym jej początkowej podstawy bez kroków."
         val sinceChange = state?.let { DayKeys.daysBetween(it.changedOnDayKey, i.todayKey) }
         val goalSame = state?.goal == profile.goal
         val locked = state != null && goalSame && sinceChange != null && sinceChange in 0 until p.minChangeIntervalDays
