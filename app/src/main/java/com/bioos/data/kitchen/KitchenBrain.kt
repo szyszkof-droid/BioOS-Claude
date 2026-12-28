@@ -122,7 +122,8 @@ class KitchenBrain(
     /** Zakres pracy w tle (streszczenie kroczące poza ścieżką krytyczną); w testach można podać Unconfined. */
     private val bgScope: kotlinx.coroutines.CoroutineScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default),
     /** Limit czasu jednego wywołania modelu: po nim „Model nie odpowiada. Spróbuj ponownie.” z przyciskiem „Ponów” (zamiast wiecznego oczekiwania). */
-    private val llmTimeoutMs: Long = LLM_TIMEOUT_MS
+    private val llmTimeoutMs: Long = LLM_TIMEOUT_MS,
+    private val previousMeal: (suspend (com.bioos.domain.dishes.MealType) -> List<com.bioos.domain.dishes.IngredientRef>?)? = null
 ) {
     private val sessions = mutableMapOf<Long, KitchenSession>()
     private val summarizing: MutableSet<Long> = java.util.Collections.synchronizedSet(mutableSetOf())
@@ -250,6 +251,7 @@ class KitchenBrain(
     }
 
     private suspend fun turn(conversationId: Long, history: List<ChatMessage>, userText: String, fromSpeech: Boolean = false, chatAllowed: () -> Boolean = { true }): TurnResult {
+        recall(conversationId, userText)?.let { return it }
         // Do tej ścieżki trafia rozmowa z asystentem. Wejście lokalne i jego ponowienie obsługuje dictateTurn.
         // prośba o przepis (słowa kluczowe) → osobny tryb twórczy; lista składników z ilościami zostaje w trybie budowania szkicu
         if (RecipeIntent.detect(userText) && !linkedToRecipe(conversationId)) return recipeTurn(conversationId, history, userText, chatAllowed)
@@ -404,7 +406,34 @@ class KitchenBrain(
         return dictateTurn(id, history, transcript)
     }
 
+    private suspend fun recall(id: Long, text: String): TurnResult? {
+        val request = com.bioos.domain.kitchen.PreviousMeal.parse(text) ?: return null
+        val session = session(id)
+        val before = repo.snapshot(id)
+        val empty = com.bioos.domain.kitchen.KitchenDraft()
+        suspend fun answer(message: String): TurnResult {
+            repo.append(id, ChatRole.ASSISTANT, message)
+            return TurnResult(message, emptyList(), emptyList(), session.executor.pending(), null, null, false)
+        }
+        if (before.draft != empty || session.executor.pending() != null || linkedToRecipe(id)) {
+            return answer("Szkic pozostaje bez zmian. Aby powtórzyć posiłek, otwórz nowy szkic albo wybierz go w Diecie.")
+        }
+        val original = previousMeal?.invoke(request.meal)
+            ?: return answer("Wybierz wczorajszy posiłek w Diecie. Potrzebuję jednego wpisu z zapisanymi składnikami.")
+        val products = session.catalog.all().associateBy { it.id }
+        val policy = exclusions()
+        val ingredients = request.adjust(original, products, policy)
+            ?: return answer("Sprawdź składniki, ich ilości i wykluczenia w Diecie. Nic nie skopiowałem.")
+        if (previousMeal.invoke(request.meal) != original || policy != exclusions() ||
+            repo.restoreIfUnchanged(id, before, empty.copy(ingredients = ingredients)) == null) {
+            return answer("Dane zmieniły się podczas przygotowania podglądu. Sprawdź aktualny szkic.")
+        }
+        val summary = com.bioos.domain.nutrition.ProductLogTitle.ingredientSummary(ingredients)
+        return answer("Podgląd z wczoraj · ${request.meal.label} · $summary. Sprawdź ilości. Dziennik pozostaje bez zmian.")
+    }
+
     private suspend fun dictateTurn(id: Long, history: List<ChatMessage>, transcript: String): TurnResult {
+        recall(id, transcript)?.let { return it }
         com.bioos.domain.kitchen.SpeechEdits.parse(transcript)?.let { edit ->
             val session = session(id)
             val draftNow = session.drafts.load()

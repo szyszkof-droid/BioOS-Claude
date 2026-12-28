@@ -357,6 +357,10 @@ object KitchenWiring {
             val drafts = RepoDraftStore(repo, id)
             val writer = ServiceDishWriter(dishService, DraftReceipts(dao, id))
             KitchenSession(id, DefaultKitchenToolExecutor(catalog, drafts, writer, diary, exclusions = exclusions), drafts, catalog)
-        }, exclusions, proposalTools, askMode)
+        }, exclusions, proposalTools, askMode, previousMeal = { meal ->
+            val day = DayKeys.plusDays(DayKeys.of(System.currentTimeMillis()), -1)
+            val row = dao.getNutritionForDay(day).singleOrNull { it.mealType == meal.id }
+            com.bioos.domain.dishes.IngredientsJson.decode(row?.ingredientsJson)
+        })
     }
 }
