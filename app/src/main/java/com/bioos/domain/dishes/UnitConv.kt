@@ -88,7 +88,7 @@ internal object MetricEquivalence {
             """|tablespoons?|tbsps?|tbs|łyżecz\p{L}*|lyzecz\p{L}*|teaspoons?|tsps?|łyż(?:k\p{L}*|ek)|lyz(?:k\p{L}*|ek)""" +
             """|inch(?:es)?|cal[eia]?(?![\p{L}])|cm|mm|″|F(?![\p{L}\d])"""
     /** Liczba (albo zakres „55 to 60”, „350–375”) z jednostką; obie wartości zakresu dostają jednostkę po drugiej. */
-    private val WITH_UNIT = Regex("""(?<![\d.,/])($N)(?:\s*(?:-|–|—|to|do)\s*($N))?\s*(?:[-‑](?=inch(?:es)?(?!\p{L})))?($UNIT)""", RegexOption.IGNORE_CASE)
+    private val WITH_UNIT = Regex("""(?<![\d.,/])($N)(?:\s*(?:-|–|—|to|do)\s*($N))?\s*(?:[-‐‑–—](?=inch(?:es)?(?!\p{L})))?($UNIT)""", RegexOption.IGNORE_CASE)
 
     /** Kubek bywa 236,6 (USA), 240, 242 (stała aplikacji) albo 250 ml (metryczny). */
     private val CUPS_ML = listOf(UnitConv.CUP_USDA_ML, 240.0, UnitConv.CUP_ML, 250.0)
@@ -260,7 +260,7 @@ object StepUnits {
     private val TIME_ONE = Regex("""(?<![\d.,/])(\d+(?:[.,]\d+)?)\s*(minutes?|mins?|hours?|hrs?|seconds?|secs?)\b""", RegexOption.IGNORE_CASE)
     private fun timeUnit(w: String) = when { w.startsWith("h", true) -> "godz."; w.startsWith("s", true) -> "s"; else -> "min" }
     private val F_ONLY = Regex("""($N)\s*(?:°|º|˚)\s*F\b|($N)\s+degrees\s+F(?:ahrenheit)?\b|($N)\s+stopni\s+F(?:ahrenheita)?\b|(?<![\d.,/])($N)\s*F\b(?!\w)""")
-    private val INCH = Regex("""($N)[\s-]?(?:inch(?:es)?\b|″|")""")
+    private val INCH = Regex("""($N)[\s‐‑–—-]?(?:inch(?:es)?\b|″|")""")
     private val OUNCE = Regex("""(?<![a-z])($N)\s*(?:oz|ounces?)\b(?!\s*\.?\s*can)""")
     private val POUND = Regex("""(?<![a-z])($N)\s*(?:lbs?|pounds?)\b""")
     private val FLOZ = Regex("""(?<![a-z])($N)\s*(?:fl\.?\s*oz|fluid ounces?)\b""")
