@@ -381,7 +381,8 @@ class BioOsApp : Application() {
         return com.bioos.domain.voice.VoiceTerms(myWords.words.value, (ownBrands + plBrands).distinct(), names)
     }
     val voiceCue: com.bioos.sensors.VoiceCueHelper by lazy { com.bioos.sensors.VoiceCueHelper(this) }
-    internal val sttRouter: com.bioos.domain.voice.SttRouter by lazy {
+    internal val sttRouter get() = routerFor(voiceSettings.epoch)
+    private fun routerFor(epoch: Long): com.bioos.domain.voice.SttRouter =
         com.bioos.domain.voice.SttRouter(
             settings = { voiceSettings.state.value },
             availability = { voiceSettings.availability(configRepository) },
@@ -389,23 +390,24 @@ class BioOsApp : Application() {
                 com.bioos.domain.voice.SttSource.GEMINI to com.bioos.core.ai.GeminiStt({ configRepository.getApiKey(AiProvider.GEMINI) }, { voiceSettings.effectiveGeminiModel(configRepository) }),
                 com.bioos.domain.voice.SttSource.GROQ_WHISPER to com.bioos.core.ai.GroqWhisperStt({ configRepository.getApiKey(AiProvider.GROQ) }, { voiceSettings.state.value.groqSttModel })
             ),
-            vocabulary = { voiceTerms().let { it.myWords + it.brands + it.names } }
+            vocabulary = { voiceTerms().let { it.myWords + it.brands + it.names } },
+            permitted = { source -> voiceSettings.permits(source, epoch) }
         )
-    }
 
     /** Nowy silnik głosowy dla jednej rozmowy w Kuchni (zakres = cykl życia ekranu). Mózg = ten sam KitchenChatController (narzędzia i potwierdzenie zapisu bez zmian). */
-    fun createVoiceEngine(scope: CoroutineScope, controller: com.bioos.data.kitchen.KitchenChatController): com.bioos.domain.voice.VoiceEngine =
+    fun createVoiceEngine(scope: CoroutineScope, controller: com.bioos.data.kitchen.KitchenChatController,
+                          epoch: Long = voiceSettings.epoch): com.bioos.domain.voice.VoiceEngine =
         com.bioos.domain.voice.PushToTalkEngine(
             scope = scope,
             capture = com.bioos.data.voice.AudioRecordCapture(this),
             speech = com.bioos.data.voice.TtsSpeechOutput(voiceCue),
             haptics = com.bioos.data.voice.VibrationHaptics(voiceCue),
-            router = sttRouter,
+            router = routerFor(epoch),
             brain = controller.voicePort(),
             settings = { voiceSettings.state.value },
             nowMs = { android.os.SystemClock.elapsedRealtime() },
-            clips = lastClip,
-            queueStore = clipQueue
+            clips = voiceSettings.forDiagnostics(lastClip, epoch),
+            queueStore = voiceSettings.forSession(clipQueue, epoch)
         )
 
     /** Nagrywanie testowe do pliku (diagnostyka mikrofonu): ta sama ścieżka audio co rozmowa; pliki w pamięci aplikacji (dostępne dla `adb pull`), nigdzie nie wysyłane. */
@@ -422,19 +424,20 @@ class BioOsApp : Application() {
     val sessionPrefs: com.bioos.data.voice.SessionPrefs by lazy { com.bioos.data.voice.SessionPrefs(this) }
     val kitchenSessionHost: com.bioos.data.voice.KitchenSessionHost by lazy { com.bioos.data.voice.KitchenSessionHost(this) }
 
-    fun createKitchenSession(scope: CoroutineScope, controller: com.bioos.data.kitchen.KitchenChatController): com.bioos.domain.voice.KitchenSession = com.bioos.domain.voice.KitchenSession(
+    fun createKitchenSession(scope: CoroutineScope, controller: com.bioos.data.kitchen.KitchenChatController,
+                             epoch: Long = voiceSettings.epoch): com.bioos.domain.voice.KitchenSession = com.bioos.domain.voice.KitchenSession(
         scope = scope,
         capture = com.bioos.data.voice.AudioRecordCapture(this),
         transcribe = { clip ->
             val prepared = if (voiceSettings.state.value.normalizeLevel) com.bioos.domain.voice.ClipNormalizer.normalize(clip).clip else clip
-            sttRouter.transcribe(prepared).result
+            routerFor(epoch).transcribe(prepared).result
         },
         brain = controller.voicePort(),
         haptics = com.bioos.data.voice.VibrationHaptics(voiceCue),
         vad = { val s = voiceSettings.state.value; com.bioos.domain.voice.VadParams.forSettings(s.silenceMs, s.sensitivity) to s.audioSource },
         config = { sessionPrefs.config() },
         nowMs = { android.os.SystemClock.elapsedRealtime() },
-        store = sessionSegments,
+        store = voiceSettings.forSession(sessionSegments, epoch),
         knownProduct = { controller.knownWordPredicate() },
         isDictation = { text -> BuildConfig.BUILD_TYPE == "gpt" && kitchenBrain.isDictation(text) }
     )

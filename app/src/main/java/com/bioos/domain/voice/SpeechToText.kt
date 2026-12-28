@@ -78,6 +78,15 @@ sealed interface SttChoice {
 }
 
 object SttSelection {
+    /** The settings screen and capture paths cannot grant a fallback provider access. */
+    fun selected(preferred: SttSource, availability: SttAvailability): SttChoice {
+        val option = choose(preferred, availability)
+        if (option is SttChoice.Ready && option.source != preferred) {
+            return SttChoice.Unavailable("Skonfiguruj ${preferred.label} albo wybierz inne źródło w Ustawieniach → Głos.")
+        }
+        return option
+    }
+
     fun choose(preferred: SttSource, a: SttAvailability): SttChoice {
         if (a.usable(preferred)) return SttChoice.Ready(preferred, false, null)
         val other = SttSource.entries.first { it != preferred }

@@ -3,8 +3,7 @@ package com.bioos.audit
 import android.app.Application
 import com.bioos.data.voice.ClipQueueFiles
 import com.bioos.data.voice.VoiceSettingsStore
-import com.bioos.domain.voice.SttSource
-import com.bioos.domain.voice.VoiceEngineTest
+import com.bioos.domain.voice.*
 import java.io.File
 import org.junit.Assert.*
 import org.junit.Test
@@ -33,6 +32,71 @@ class VoicePermissionLifecycleTest {
     private fun stored(name:String)=File(app.cacheDir,name).listFiles().orEmpty().filter {
         it.extension in listOf("wav","claimed","done","tmp")
     }.map { it.name }
+
+    @Test fun previousGrantCannotSaveAfterPermissionRestored() {
+        consent()
+        val old = voice.forSession(single, voice.epoch)
+        old.save(11, clip, 5)
+        revoke()
+        consent()
+        assertTrue(runCatching { old.save(12, clip, 5) }.isFailure)
+        voice.forSession(single, voice.epoch).save(13, clip, 5)
+        assertEquals(13L, single.loadAll().single().id)
+    }
+
+    private fun route(
+        revokeBeforeCall: Boolean = false,
+        revokeBeforeReturn: Boolean = false,
+        otherProviderOnly: Boolean = false,
+        expectedCalls: Int = 0
+    ) = kotlinx.coroutines.runBlocking {
+        voice.modify { it.copy(sttSource = SttSource.GEMINI) }
+        consent()
+        val epoch = voice.epoch
+        var calls = 0
+        val endpoints = SttSource.entries.associateWith { provider ->
+            object : SpeechToText {
+                override val source = provider
+                override suspend fun transcribe(clip: AudioClip, vocabulary: List<String>): SttResult {
+                    calls++
+                    if (revokeBeforeReturn) revoke()
+                    return SttResult.Ok("dwa jabłka")
+                }
+            }
+        }
+        val router = SttRouter(
+            settings = { voice.state.value },
+            availability = { SttAvailability(!otherProviderOnly, true, true, true) },
+            sources = endpoints,
+            vocabulary = {
+                if (revokeBeforeCall) { revoke(); consent() }
+                listOf("jabłka")
+            },
+            permitted = { voice.permits(it, epoch) }
+        )
+        val result = router.transcribe(clip)
+        assertEquals(expectedCalls, calls)
+        assertTrue(result.result is SttResult.Failed)
+        assertNull(result.source)
+    }
+
+    @Test fun cannotSwitchProviderImplicitly() = route(otherProviderOnly = true)
+    @Test fun withdrawalDuringCatalogLookupPreventsSending() = route(revokeBeforeCall = true)
+    @Test fun withdrawalDuringRecognitionDropsText() = route(revokeBeforeReturn = true, expectedCalls = 1)
+
+    @Test fun permissionAfterFailedPurgeRequiresCleanRestart() {
+        consent()
+        val inaccessible = File(app.cacheDir, "session_segments")
+        assertTrue(inaccessible.createNewFile())
+        revoke()
+        voice.modify { it.copy(consentGiven = true) }
+        assertFalse(voice.state.value.consentGiven)
+        assertTrue(inaccessible.delete())
+        val restarted = VoiceSettingsStore(app)
+        assertFalse(restarted.state.value.consentGiven)
+        restarted.modify { it.copy(consentGiven = true) }
+        assertTrue(restarted.state.value.consentGiven)
+    }
 
     @Test fun queuedSpeechCannotSurviveRevocationAndNewConsent() {
         consent()

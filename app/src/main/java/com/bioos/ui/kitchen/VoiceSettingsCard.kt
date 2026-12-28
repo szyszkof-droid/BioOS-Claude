@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -39,7 +42,22 @@ import com.bioos.domain.voice.VadParams
 fun VoiceSettingsCard(app: BioOsApp, grouped: Boolean = false) {
     val s by app.voiceSettings.state.collectAsState()
     val store = app.voiceSettings
-    val choice = SttSelection.choose(s.sttSource, store.availability(app.configRepository))
+    val choice = SttSelection.selected(s.sttSource, store.availability(app.configRepository))
+    var revokeFor by remember { mutableStateOf<SttSource?>(null) }
+    revokeFor?.let { provider ->
+        AlertDialog(
+            onDismissRequest = { revokeFor = null },
+            title = { Text("Wycofać zgodę i usunąć nagrania?") },
+            text = { Text("Zakończę sesję i usunę z telefonu oczekujące nagrania obu kolejek. Zmiana dostawcy wymaga osobnej zgody przy następnym nagraniu.") },
+            confirmButton = { TextButton(onClick = {
+                revokeFor = null
+                store.modify { it.copy(sttSource = provider, consentGiven = false) }
+                app.kitchenSessionHost.discard()
+                app.lastClip.clear()
+            }) { Text("Wycofaj i usuń") } },
+            dismissButton = { TextButton(onClick = { revokeFor = null }) { Text("Anuluj") } }
+        )
+    }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (grouped) {
             BioSectionLabel("Głos w Kuchni")
@@ -49,9 +67,14 @@ fun VoiceSettingsCard(app: BioOsApp, grouped: Boolean = false) {
             Text("Głos w Kuchni (mikrofon na przycisk)", style = MaterialTheme.typography.titleMedium)
             Text(
                 "Mikrofon działa tylko po dotknięciu przycisku „Mów” w czacie Kuchni. Nagranie wypowiedzi idzie do wybranego dostawcy rozpoznawania mowy (z Twoim kluczem API) " +
-                    "i nie jest zapisywane w telefonie. Ustawienia z tej sekcji zapisują się od razu.",
+                    "i może czekać na przetworzenie w pamięci telefonu.",
                 style = MaterialTheme.typography.bodySmall
             )
+        }
+        Text("Po udanym rozpoznaniu nagranie znika z kolejki. Przy otwarciu kolejki aplikacja usuwa nagrania starsze niż 24 godziny.",
+            style = MaterialTheme.typography.bodySmall)
+        if (s.consentGiven) TextButton(onClick = { revokeFor = s.sttSource }) {
+            Text("Wycofaj zgodę i usuń oczekujące nagrania")
         }
         val recognition = when (choice) {
             is SttChoice.Ready -> (if (choice.fellBack) "! Źródło zapasowe · " else "") + choice.source.label
@@ -61,7 +84,7 @@ fun VoiceSettingsCard(app: BioOsApp, grouped: Boolean = false) {
             Text("Źródło rozpoznawania mowy", style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 SttSource.entries.forEach { src ->
-                    FilterChip(selected = s.sttSource == src, modifier = Modifier.heightIn(min = 48.dp), label = { Text(src.label) }, onClick = { store.modify { it.copy(sttSource = src) } })
+                    FilterChip(selected = s.sttSource == src, modifier = Modifier.heightIn(min = 48.dp), label = { Text(src.label) }, onClick = { if (s.sttSource != src) revokeFor = src })
                 }
             }
             val liveModelEntered = s.geminiSttModel.isNotBlank() && VoiceModels.looksVoice(s.geminiSttModel)

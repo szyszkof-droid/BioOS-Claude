@@ -131,16 +131,16 @@ fun KitchenSessionPanel(c: KitchenChatController, part: SessionPart = SessionPar
     fun start() {
         message = null
         if (otherActive) { message = "Najpierw zakończ sesję w innej rozmowie."; return }
-        val choice = SttSelection.choose(settings.sttSource, app.voiceSettings.availability(app.configRepository))
+        val choice = SttSelection.selected(settings.sttSource, app.voiceSettings.availability(app.configRepository))
         if (choice is SttChoice.Unavailable) { com.bioos.core.log.BioLog.e("STT/konfiguracja: ${choice.message}"); message = choice.message; return }
-        if (!settings.consentGiven) { askConsent = true; return }
+        if (!app.voiceSettings.state.value.consentGiven) { askConsent = true; return }
         gate { if (!host.begin(c)) message = "Brak zgody na mikrofon." }
     }
 
     if (askConsent) AlertDialog(
         onDismissRequest = { askConsent = false },
         title = { Text("Mowa w trybie kuchennym") },
-        text = { Text("Gdy okno nasłuchu jest otwarte, dźwięk wypowiedzi (także domowników i telewizora) idzie do dostawcy rozpoznawania mowy z Ustawień → Głos. Dźwięk nie jest zapisywany po rozpoznaniu, w rozmowie zostaje transkrypt.") },
+        text = { Text("Gdy okno nasłuchu jest otwarte, dźwięk wypowiedzi (także domowników i telewizora) trafia do ${settings.sttSource.label} ze słowami pomocniczymi. Po rozpoznaniu pozostaje transkrypt. Przy ponownym otwarciu kolejki aplikacja usuwa nieprzetworzone nagrania starsze niż 24 godziny. Zgodę wycofasz w Ustawieniach → Głos.") },
         confirmButton = { TextButton(onClick = { askConsent = false; app.voiceSettings.modify { it.copy(consentGiven = true) }; start() }) { Text("Rozumiem, zgadzam się") } },
         dismissButton = { TextButton(onClick = { askConsent = false }) { Text("Anuluj") } }
     )

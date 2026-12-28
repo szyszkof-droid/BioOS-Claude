@@ -165,21 +165,32 @@ class RecordingQueue(
     }
 
     /** „Usuń nagranie”: jawne odrzucenie pierwszego nagrania (decyzję i potwierdzenie zapewnia UI). */
-    fun discardHead() {
-        val head = items.firstOrNull() ?: return
-        if (head.state == State.LIVE) return
-        remove(head.id); kick()
+    fun discardRequest(): () -> Unit {
+        val expected = items.firstOrNull()
+        return discard@{
+            if (expected == null || items.firstOrNull() !== expected || expected.state == State.LIVE) return@discard
+            if (remove(expected.id)) {
+                onNote(if (items.isEmpty()) "Usunięto nagranie." else "Usunięto nagranie. Pozostało w kolejce: ${items.size}.", false)
+                kick()
+            }
+        }
     }
+
+    fun discardHead() = discardRequest().invoke()
 
     fun close() { job?.cancel(); job = null }
 
-    private fun remove(id: Long) {
-        items.removeAll { it.id == id }
+    private fun remove(id: Long): Boolean {
         val retired = runCatching { store?.claim(id, conversationId) }.isSuccess
         if (runCatching { store?.delete(id, conversationId) }.isFailure && !retired) {
+            items.firstOrNull { it.id == id }?.state = State.NEEDS_DECISION
             onNote("Nie udało się zabezpieczyć pliku. Przed ponowieniem sprawdź szkic.", true)
+            publish()
+            return false
         }
+        items.removeAll { it.id == id }
         publish()
+        return true
     }
 
     private fun kick() { if (job?.isActive != true) job = scope.launch { loop() } }
@@ -194,7 +205,7 @@ class RecordingQueue(
             if (items.none { it === head }) continue   // w trakcie próby użytkownik usunął nagranie: wynik odrzucamy
             when (result) {
                 is SttResult.Ok -> {
-                    remove(head.id)
+                    if (!remove(head.id)) return
                     delivering = true
                     try { deliver(result.text) } finally { delivering = false }
                     onNote("Przetworzono nagranie z kolejki: „${result.text.take(80)}”.", false)

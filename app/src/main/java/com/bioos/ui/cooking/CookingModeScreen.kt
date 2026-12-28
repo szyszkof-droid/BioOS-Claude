@@ -145,7 +145,13 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
         val bioApp = app ?: return
         if (!voiceControlOn || ttsSpeaking) return
         val s = bioApp.voiceSettings.state.value
+        if (!bioApp.voiceSettings.permits(s.sttSource, bioApp.voiceSettings.epoch)) {
+            voiceControlOn = false
+            voiceStatus = "Sprawdź zgodę w ustawieniach głosu."
+            return
+        }
         val vad = VadParams.forSettings(s.silenceMs, s.sensitivity)
+        val router = bioApp.sttRouter
         val refused = capture.startSegments(vad, s.audioSource) { ev ->
             scope.launch(Dispatchers.Main) {
                 when (ev) {
@@ -168,6 +174,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
                         if (!voiceControlOn || ttsSpeaking) return@launch
                         processVoiceClip(
                             bioApp = bioApp,
+                            router = router,
                             clip = ev.clip,
                             onBusy = { micBusy = it },
                             onStatus = { if (voiceControlOn) voiceStatus = it },
@@ -303,7 +310,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
             return
         }
         val s = bioApp.voiceSettings.state.value
-        val choice = SttSelection.choose(s.sttSource, bioApp.voiceSettings.availability(bioApp.configRepository))
+        val choice = SttSelection.selected(s.sttSource, bioApp.voiceSettings.availability(bioApp.configRepository))
         if (choice is SttChoice.Unavailable) {
             BioLog.e("STT/konfiguracja: ${choice.message}")
             setInfo(choice.message, true)
@@ -323,7 +330,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
             text = {
                 Text(
                     "Gdy sterowanie głosem jest włączone, nagrania poleceń (np. dalej, wstecz, składniki, minutnik — a także głosy w pobliżu) " +
-                        "trafiają do dostawcy rozpoznawania mowy z Ustawień → Głos. Nagrania nie są zapisywane po rozpoznaniu."
+                        "trafiają do ${app?.voiceSettings?.state?.value?.sttSource?.label} ze słowami pomocniczymi z katalogu. Zgoda obejmuje też Kuchnię, gdzie nieprzetworzone nagrania mogą czekać w kolejce telefonu. Wycofasz ją w Ustawieniach → Głos."
                 )
             },
             confirmButton = {
@@ -607,6 +614,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
 }
 
 private suspend fun processVoiceClip(
+    router: com.bioos.domain.voice.SttRouter,
     bioApp: BioOsApp,
     clip: AudioClip,
     onBusy: (Boolean) -> Unit,
@@ -624,7 +632,7 @@ private suspend fun processVoiceClip(
     onBusy(true)
     try {
         val prepared = if (bioApp.voiceSettings.state.value.normalizeLevel) ClipNormalizer.normalize(clip).clip else clip
-        val res = bioApp.sttRouter.transcribe(prepared).result
+        val res = router.transcribe(prepared).result
         when (res) {
             is SttResult.Ok -> {
                 val cmd = CookingVoiceCommands.parse(res.text)

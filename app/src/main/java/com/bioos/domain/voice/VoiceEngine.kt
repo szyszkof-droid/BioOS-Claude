@@ -26,6 +26,7 @@ interface VoiceEngine {
     fun onRetryQueued()
     /** „Usuń nagranie”: jawne odrzucenie pierwszego nagrania w kolejce (potwierdzenie robi UI). */
     fun onDiscardQueued()
+    fun prepareDiscardQueued(): () -> Unit = ::onDiscardQueued
     /** Zamknięcie ekranu: dotychczasowe nagranie i kolejka zostają w pamięci podręcznej (odzyskanie przy następnym otwarciu), niczego nie kasujemy. */
     fun release()
 }
@@ -151,18 +152,26 @@ class SttRouter(
     private val settings: () -> VoiceSettings,
     private val availability: () -> SttAvailability,
     private val sources: Map<SttSource, SpeechToText>,
-    private val vocabulary: suspend () -> List<String> = { emptyList() }
+    private val vocabulary: suspend () -> List<String> = { emptyList() },
+    private val permitted: ((SttSource) -> Boolean)? = null
 ) {
     data class Routed(val result: SttResult, val source: SttSource?, val note: String?)
 
     suspend fun transcribe(clip: AudioClip): Routed {
-        val choice = SttSelection.choose(settings().sttSource, availability())
+        val choice = if (permitted == null) SttSelection.choose(settings().sttSource, availability())
+            else SttSelection.selected(settings().sttSource, availability())
         val ready = when (choice) {
             is SttChoice.Unavailable -> return Routed(SttResult.Failed(SttFailure.CONFIG, choice.message), null, null)
             is SttChoice.Ready -> choice
         }
         val stt = sources[ready.source] ?: return Routed(SttResult.Failed(SttFailure.CONFIG, "Brak implementacji rozpoznawania: ${ready.source.label}."), ready.source, ready.note)
-        val raw = stt.transcribe(clip, SttVocabulary.build(vocabulary()))
+        fun denied() = Routed(SttResult.Failed(SttFailure.CONFIG,
+            "Brak aktualnej zgody na przekazanie nagrania do tego dostawcy."), null, null)
+        if (permitted?.invoke(ready.source) == false) return denied()
+        val words = SttVocabulary.build(vocabulary())
+        if (permitted?.invoke(ready.source) == false) return denied()
+        val raw = stt.transcribe(clip, words)
+        if (permitted?.invoke(ready.source) == false) return denied()
         val result = when (raw) {
             is SttResult.Ok -> TranscriptCleanup.clean(raw.text)?.let { SttResult.Ok(it) } ?: SttResult.Empty
             else -> raw
@@ -237,7 +246,11 @@ class PushToTalkEngine(
     override fun stop(reason: AudioLossReason) = post(VoiceEvent.AudioLost(reason))
     override fun onDiscard() = post(VoiceEvent.Discard)
     override fun onRetryQueued() { scope.launch { recordings.retryAll() } }
-    override fun onDiscardQueued() { scope.launch { recordings.discardHead() } }
+    override fun onDiscardQueued() = prepareDiscardQueued().invoke()
+    override fun prepareDiscardQueued(): () -> Unit {
+        val discard = recordings.discardRequest()
+        return { scope.launch { discard() } }
+    }
     override fun release() {
         // zamknięcie ekranu: scope ekranu zaraz zostanie anulowany, więc zachowanie nagrania robimy SYNCHRONICZNIE, bez sieci (nic nie kasujemy)
         val ph = _state.value.phase
