@@ -82,27 +82,29 @@ class AiBridge(private val providers: AiProviders = AiProviders()) {
     suspend fun suggestSmartMealWithAi(
         remKcal: Int, remProt: Int, remCarbs: Int, remFat: Int,
         eatenTodayList: List<String>,
-        provider: AiProvider, model: String, apiKey: String, backupGroqKey: String
+        provider: AiProvider, model: String, apiKey: String, backupGroqKey: String,
+        policy: MealPolicy = MealPolicy.from(null)
     ): String? = withContext(Dispatchers.IO) {
         val prompt = AiPrompts.smartMealPrompt(
             eatenTodayList.joinToString(", ").ifBlank { "nic" }, remKcal, remProt, remCarbs, remFat
         )
-        val res = providers.callWithGroqBackup(provider, model, apiKey, backupGroqKey, AiPrompts.SMART_MEAL_SYSTEM, prompt, forceJson = false)
-        return@withContext res.getOrNull()      // null = brak połączenia z AI; UI pokazuje komunikat i podpowiedź z Moich dań (liczoną w kodzie)
+        val res = providers.callWithGroqBackup(provider, model, apiKey, backupGroqKey, AiPrompts.smartMealSystem(policy.sharedMinutes), prompt, forceJson = false)
+        return@withContext res.getOrNull()?.takeIf(policy::accepts)      // null = brak połączenia z AI; UI pokazuje komunikat i podpowiedź z Moich dań (liczoną w kodzie)
     }
 
     suspend fun generateFullDayMenuWithAi(
         targetKcal: Int, targetProt: Int, targetCarbs: Int, targetFat: Int,
         isVegetarian: Boolean,
-        provider: AiProvider, model: String, apiKey: String, backupGroqKey: String
+        provider: AiProvider, model: String, apiKey: String, backupGroqKey: String,
+        policy: MealPolicy = MealPolicy.from(null)
     ): GeneratedFullDayMenu? = withContext(Dispatchers.IO) {
         val modeLabel = AiPrompts.fullDayMenuModeLabel(isVegetarian)
         val res = providers.callWithGroqBackup(
-            provider, model, apiKey, backupGroqKey, AiPrompts.fullDayMenuSystem(modeLabel),
+            provider, model, apiKey, backupGroqKey, AiPrompts.fullDayMenuSystem(modeLabel, policy.sharedMinutes),
             AiPrompts.fullDayMenuPrompt(modeLabel, targetKcal, targetProt, targetCarbs, targetFat), forceJson = true
         )
         val raw = res.getOrNull() ?: return@withContext null
-        return@withContext AiParsers.parseFullDayMenu(raw, isVegetarian)      // pozycje bez kcal/makro są pomijane; brak kompletnych = null
+        return@withContext AiParsers.parseFullDayMenu(raw, isVegetarian)?.takeIf(policy::accepts)      // pozycje bez kcal/makro są pomijane; brak kompletnych = null
     }
 
     suspend fun analyzeMealTextWithAiOrFallback(

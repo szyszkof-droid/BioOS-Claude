@@ -115,6 +115,19 @@ interface BioDao {
     @Query("SELECT * FROM telemetry_points WHERE sessionId = :sessionId ORDER BY timestampMs DESC LIMIT 400")
     suspend fun getTelemetryForSession(sessionId: Long): List<TelemetryPointEntity>
 
+    @Transaction
+    suspend fun mealRestrictions(): List<com.bioos.domain.kitchen.FoodExclusion> {
+        val profile = getProfile() ?: return emptyList()
+        val current = checkNotNull(com.bioos.data.profile.ProfileMapper.toDomain(profile, getFoodExclusions()))
+        return com.bioos.domain.kitchen.ProfileExclusions.forSuggestions(current)
+    }
+
+    @Transaction
+    suspend fun insertReviewedMeal(log: NutritionLogEntity, expected: List<com.bioos.domain.kitchen.FoodExclusion>): Boolean {
+        if (log.id != 0L || mealRestrictions() != expected) return false
+        return insertNutritionLog(log) > 0
+    }
+
     @Insert
     suspend fun insertNutritionLog(log: NutritionLogEntity): Long
 

@@ -87,6 +87,9 @@ object AiPrompts {
         "Każdą opcję zacznij od nagłówka 'Opcja 1: <nazwa>' oraz 'Opcja 2: <nazwa>', następnie podaj listę składników od myślnika z dokładną gramaturą (np. '- Pierś z kurczaka: 200 g') i na końcu wiersz 'Orientacyjne makro: <X> kcal, B: <X> g, W: <X> g, T: <X> g'. " +
         "Posiłki mają mieć 3-6 składników i mniej niż 30 minut przygotowania. ${com.bioos.domain.micro.PlanningPriorities.TEXT}"
 
+    fun smartMealSystem(minutes: Int?) = if (minutes == null) SMART_MEAL_SYSTEM else
+        SMART_MEAL_SYSTEM.replace("mniej niż 30 minut", "maksymalnie $minutes minut")
+
     fun smartMealPrompt(eatenToday: String, remKcal: Int, remProt: Int, remCarbs: Int, remFat: Int) = "Dzisiaj zjedzono juz: $eatenToday.\n" +
         "Do celu zostalo dzisiaj: ok. $remKcal kcal, ${remProt}g bialka, ${remCarbs}g weglowodanow, ${remFat}g tluszczu.\n" +
         "Zaproponuj 2 smaczne, proste posilki, ktore mieszcza sie w tych kcal i makro."
@@ -95,9 +98,9 @@ object AiPrompts {
     fun fullDayMenuModeLabel(isVegetarian: Boolean) =
         if (isVegetarian) "WEGETARIANSKI (bez miesa i ryb; dozwolone jajka, nabial, straczkowe, tofu, orzechy)" else "MIESNY / TRADYCYJNY (drób, wolowina, ryby, jajka, nabial)"
 
-    fun fullDayMenuSystem(modeLabel: String): String =
+    fun fullDayMenuSystem(modeLabel: String, minutes: Int? = null): String =
         "Jesteś polskim dietetykiem sportowym. Wygeneruj kompletny jadłospis na cały dzień (4 posiłki: Śniadanie, Obiad, Posiłek potreningowy, Kolacja — używaj polskich znaków!) w trybie: $modeLabel. " +
-            "Posiłki muszą być normalne, smaczne kulinarnie (nie mieszaj mięsa z owsianką!), proste do zrobienia w 10-15 minut, z 3-6 składników z polskich sklepów. ${com.bioos.domain.micro.PlanningPriorities.TEXT} " +
+            "Posiłki muszą być normalne, smaczne kulinarnie (nie mieszaj mięsa z owsianką!), proste do zrobienia w ${minutes?.let { "maksymalnie $it" } ?: "10-15"} minut, z 3-6 składników z polskich sklepów. ${com.bioos.domain.micro.PlanningPriorities.TEXT} " +
             "Zwróć WYŁĄCZNIE czysty obiekt JSON z polami: " +
             "'shoppingList' (pojedynczy string z krótką listą zakupów po przecinku) oraz 'meals' (tablica 4 obiektów, każdy ma pola: slot, title, ingredients jako pojedynczy string po przecinku np. \"3 jajka, 10g masła, 2 kromki chleba\" — NIE tablica, calories, proteinG, fatG, carbsG)."
 

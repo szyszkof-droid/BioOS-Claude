@@ -131,6 +131,61 @@ class MealEstimateConsentTest {
         assertTrue(rows.toString(), rows.isEmpty())
     }
 
+    private fun saveOnce(photo: Boolean) {
+        start(photo)
+        release()
+        noLogs()
+        ui.onNodeWithText("Zapisz w dzienniku").performClick()
+        ui.waitUntil(5_000) { !busy.value }
+        ui.waitForIdle()
+        ui.onNodeWithText("Zapisz w dzienniku").assertDoesNotExist()
+        val row = runBlocking { db.bioDao().getNutritionForDay(day) }.single()
+        assertEquals(199, row.calories)
+        assertEquals(12, row.proteinG)
+        assertEquals(if (photo) a else "zapiekanka", row.mealDescription)
+        assertEquals(if (photo) "zapiekanka" else "", input.value)
+        assertEquals(1, EstimateBridge.invocations)
+    }
+
+    @Test fun confirmationLogsExactlyOnePhotoWithoutResettingText() = saveOnce(true)
+    @Test fun confirmationLogsExactlyOneText() = saveOnce(false)
+
+    @Test fun dismissKeepsPhotoEditable() {
+        start(true)
+        val bmp = bitmap.value
+        release()
+        ui.onNodeWithText("Wróć").performClick()
+        ui.waitForIdle()
+        assertSame(bmp, bitmap.value)
+        assertEquals(a, note.value)
+        noLogs()
+    }
+
+    @Test fun changingAndRestoringThePortionInvalidatesTheOriginalRequest() {
+        start(true)
+        ui.runOnIdle { note.value = b }
+        ui.runOnIdle { note.value = a }
+        release()
+        ui.onNodeWithText("Zapisz w dzienniku").assertDoesNotExist()
+        noLogs()
+    }
+
+    @Test fun profileChangedAfterEstimateRequiresNewReview() {
+        start(false)
+        release()
+        runBlocking {
+            val p = validProfile().copy(allergies = listOf("migdały"))
+            db.bioDao().upsertProfile(com.bioos.data.profile.ProfileMapper.toEntity(p, 1, 1, 1))
+            db.bioDao().insertFoodExclusions(com.bioos.data.profile.ProfileMapper.toExclusions(p))
+        }
+        ui.onNodeWithText("Zapisz w dzienniku").performClick()
+        ui.waitUntil(5_000) { !busy.value }
+        ui.waitForIdle()
+        noLogs()
+        assertTrue(status.value.contains("Profil"))
+        assertEquals("zapiekanka", input.value)
+    }
+
     @Test fun textRequiresReview() {
         start(false)
         release()
