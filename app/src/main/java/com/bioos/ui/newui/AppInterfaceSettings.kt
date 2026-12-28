@@ -108,7 +108,7 @@ internal fun AppInterfaceSettings(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Przed resetem aplikacja utworzy automatyczną migawkę bazy danych (możesz ją cofnąć w Ustawieniach → Kopia zapasowa i eksport).\n\n" +
+                        "Reset rozpocznie się dopiero po zapisaniu migawki bazy. Przywrócenie jej w Ustawieniach → Kopia zapasowa i eksport zastąpi także późniejsze wpisy.\n\n" +
                             "Usunięte lub wyzerowane zostaną: sesje siłowe, sesje cardio z trasami GPS, wygenerowany plan i blok siłowy, korekty objętości, raporty check-in, historia porannej gotowości (HRV) oraz ręczna korekta kalorii względem TDEE.\n\n" +
                             "Uwaga: ręczna korekta kalorii jest zapisana w ustawieniach aplikacji (poza bazą SQLite), więc cofnięcie migawki jej nie przywróci.\n\n" +
                             "Profil, waga, pomiary ciała, produkty, dania, przepisy i dziennik diety pozostają bez zmian."

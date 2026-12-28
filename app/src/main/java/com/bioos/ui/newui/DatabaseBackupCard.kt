@@ -64,6 +64,11 @@ internal class DatabaseBackupModel(application: Application) : AndroidViewModel(
     }
 }
 
+internal const val BACKUP_SCOPE = "Kopia obejmuje dziennik, treningi, plan i pomiary. " +
+    "Nie zawiera zdjęć sylwetki ani zdjęć ćwiczeń. Pozostają tylko wpisy o zdjęciach. " +
+    "Poza kopią są biblioteka własnych ćwiczeń, harmonogram przypomnień i ustawienia, " +
+    "w tym ręczna korekta kalorii. Nie przenosimy kluczy, zgód ani uprawnień."
+
 @Composable
 internal fun DatabaseBackupCard(model: DatabaseBackupModel) {
     val context = LocalContext.current
@@ -83,7 +88,7 @@ internal fun DatabaseBackupCard(model: DatabaseBackupModel) {
     BioCard {
         BioSectionLabel("Lokalna baza danych")
         Text("Kopia bazy SQLite", style = MaterialTheme.typography.titleLarge)
-        Text("Zapis tabel aplikacji, w tym treningów, pomiarów i dziennika. Zdjęcia ćwiczeń oraz ustawienia aplikacji są przechowywane osobno.",
+        Text(BACKUP_SCOPE,
             style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
         Text(if (cycle.includeInBackup) "Dane cyklu · w kopii" else "Dane cyklu · pominięte", color = BioTokens.TextSecondary)
         val last = status.last

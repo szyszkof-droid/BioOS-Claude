@@ -207,8 +207,28 @@ class BioOsApp : Application() {
      * raporty check-in, poranne HRV/gotowość oraz stan adaptacyjnego celu kcal), pozostawiając
      * bieżący profil, płeć, wiek, wagę, pomiary ciała, zdjęcia, produkty, dania, przepisy i dziennik żywieniowy.
      */
+    private val trainerReset = kotlinx.coroutines.sync.Mutex()
+
     suspend fun resetTrainerHistory(clearInjuries: Boolean = false): String = kotlinx.coroutines.withContext(Dispatchers.IO) {
-        val snapshotSaved = com.bioos.data.db.DatabaseRestore.saveUndoSnapshot(this@BioOsApp, database)
+        if (!trainerReset.tryLock()) return@withContext "! Reset już trwa."
+        try {
+            val saved = try {
+                com.bioos.data.db.DatabaseRestore.saveUndoSnapshot(this@BioOsApp, database)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+            if (!saved) return@withContext "! Nie udało się zapisać migawki. Historia i profil pozostały bez zmian. Sprawdź wolne miejsce."
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                resetAfterSnapshot(clearInjuries)
+            }
+        } finally {
+            trainerReset.unlock()
+        }
+    }
+
+    private suspend fun resetAfterSnapshot(clearInjuries: Boolean): String {
         database.bioDao().resetTrainerHistory()
         val currentProfile = (profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile
         if (clearInjuries && currentProfile != null && currentProfile.injuries.isNotBlank()) {
@@ -232,11 +252,8 @@ class BioOsApp : Application() {
         readinessRepository.refresh()
         checkInService.resetTrainerState()
         calorieTargets.refresh()
-        if (snapshotSaved) {
-            "Zresetowano historię trenera. Zapisano automatyczną migawkę bazy — możesz ją cofnąć w Ustawieniach → Kopia zapasowa i eksport. Profil, waga, pomiary ciała oraz baza produktów i dań zostały zachowane."
-        } else {
-            "! Zresetowano historię trenera, ale nie udało się zapisać automatycznej migawki bazy — tego resetu nie można cofnąć. Profil, waga, pomiary ciała oraz baza produktów i dań zostały zachowane."
-        }
+        return "Zresetowano historię trenera. Migawkę bazy możesz przywrócić w Ustawieniach → Kopia zapasowa i eksport. " +
+            "Migawka nie obejmuje ręcznej korekty kalorii. Zachowano wagę, pomiary ciała, produkty, dania i dziennik."
     }
     /** Wspólny szkic poranka (karta na Dziś + pełny ekran „Dziś: check-in poranny”, 2g1). */
     val morningDraft = com.bioos.ui.newui.MorningDraft()

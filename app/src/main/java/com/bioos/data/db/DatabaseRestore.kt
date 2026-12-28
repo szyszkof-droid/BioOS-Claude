@@ -10,7 +10,8 @@ import java.io.File
 import java.util.UUID
 
 internal data class RestorePreview(
-    val candidate: File, val name: String, val size: Long, val current: List<Long>, val incoming: List<Long>
+    val candidate: File, val name: String, val size: Long, val current: List<Long>, val incoming: List<Long>,
+    val sourceVersion: Int = BIO_DB_VERSION
 )
 
 internal object DatabaseRestore {
@@ -37,12 +38,15 @@ internal object DatabaseRestore {
             raw.inputStream().use { java.io.DataInputStream(it).readFully(header) }
             require(header.contentEquals("SQLite format 3\u0000".toByteArray()))
             DatabaseSnapshot.create(room, candidate, includeCycle = true, schemaOnly = true)
+            val sourceVersion: Int
             val incoming = SQLiteDatabase.openDatabase(candidate.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
                 db.disableWriteAheadLogging()
                 check(scalar(db, "PRAGMA journal_mode=DELETE").equals("delete", true))
                 db.execSQL("PRAGMA trusted_schema=OFF")
                 db.execSQL("ATTACH DATABASE ? AS incoming", arrayOf(raw.path))
-                require(count(db, "PRAGMA incoming.user_version") == BIO_DB_VERSION.toLong())
+                sourceVersion = count(db, "PRAGMA incoming.user_version").toInt()
+                val from36 = sourceVersion == 36 && BIO_DB_VERSION == 37
+                require(sourceVersion == BIO_DB_VERSION || from36)
                 fun tableNames(schema: String) = db.rawQuery(
                     "SELECT name FROM $schema.sqlite_master WHERE type='table' AND name NOT GLOB 'sqlite_*' AND name!='android_metadata'", null
                 ).use { cursor -> buildSet { while (cursor.moveToNext()) add(cursor.getString(0)) } }
@@ -50,7 +54,10 @@ internal object DatabaseRestore {
                 require(tableNames("incoming") == tables)
                 // Only local Room DDL is installed. No index, trigger or view from the selected file is executed.
                 val roomId = "SELECT identity_hash FROM %s.room_master_table WHERE id=42"
-                require(scalar(db, roomId.format("main")) == scalar(db, roomId.format("incoming")))
+                // The exported v36 Room schema differs only in the missing draft options.
+                // Project the known columns into local tables. Never run DDL from the selected file.
+                val expectedId = if (from36) "ef662f725e42bbb200e8e3121311b683" else scalar(db, roomId.format("main"))
+                require(scalar(db, roomId.format("incoming")) == expectedId)
                 db.beginTransaction()
                 try {
                     for (table in tables - "room_master_table") {
@@ -59,8 +66,9 @@ internal object DatabaseRestore {
                         require(ddl.trimStart().startsWith("CREATE TABLE", ignoreCase = true))
                         val columns = db.rawQuery("SELECT * FROM main.$quoted LIMIT 0", null).use { it.columnNames }
                         val incomingColumns = db.rawQuery("SELECT * FROM incoming.$quoted NOT INDEXED LIMIT 0", null).use { it.columnNames }
-                        require(columns.toSet() == incomingColumns.toSet())
-                        val fields = columns.joinToString { "\"" + it.replace("\"", "\"\"") + "\"" }
+                        val copyColumns = columns.filterNot { from36 && table == "kitchen_draft" && it == "optionsJson" }
+                        require(copyColumns.toSet() == incomingColumns.toSet())
+                        val fields = copyColumns.joinToString { "\"" + it.replace("\"", "\"\"") + "\"" }
                         db.execSQL("INSERT INTO main.$quoted ($fields) SELECT $fields FROM incoming.$quoted NOT INDEXED")
                     }
                     db.execSQL("DELETE FROM main.sqlite_sequence")
@@ -77,7 +85,7 @@ internal object DatabaseRestore {
                 check(c.moveToFirst())
                 List(c.columnCount) { c.getLong(it) }
             }
-            return RestorePreview(candidate, name, raw.length(), current, incoming)
+            return RestorePreview(candidate, name, raw.length(), current, incoming, sourceVersion)
         } catch (e: Exception) {
             SQLiteDatabase.deleteDatabase(candidate)
             throw e
@@ -90,20 +98,34 @@ internal object DatabaseRestore {
 
     /** Zapisuje pełną migawkę bieżącej bazy jako punkt cofnięcia (np. przed resetem historii trenera). */
     @Synchronized fun saveUndoSnapshot(context: Context, room: BioDatabase): Boolean {
-        val sourcePath = room.openHelper.readableDatabase.path
-        if (sourcePath.isNullOrBlank() || sourcePath == ":memory:") return false
-        val dir = directory(context).apply { mkdirs() }
+        val prefs = prefs(context)
+        if (prefs.contains("source")) return false
+        val previous = prefs.getString("undo", null)
+        val dir = directory(context)
         val file = File(dir, "before-reset-" + id())
-        return try {
+        var published = false
+        try {
+            val path = room.openHelper.readableDatabase.path
+            if (path.isNullOrBlank() || path == ":memory:") return false
+            check(dir.isDirectory || dir.mkdirs())
             DatabaseSnapshot.create(room, file, includeCycle = true, schemaOnly = false)
-            val prev = prefs(context).getString("undo", null)
-            val ok = prefs(context).edit().putString("undo", file.name).commit()
-            if (ok && prev != null && prev != file.name) File(dir, prev).delete()
-            ok
+            SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { copy ->
+                check(copy.version == BIO_DB_VERSION && scalar(copy, "PRAGMA quick_check") == "ok")
+            }
+            // commit() can publish in memory before returning false for the disk write.
+            published = prefs.edit().putString("undo", file.name).commit()
+            if (published && previous != null) File(dir, previous).delete()
+            return published
         } catch (e: Exception) {
             android.util.Log.e("BioRestore", "Nie udało się utworzyć migawki przed resetem", e)
-            SQLiteDatabase.deleteDatabase(file)
-            false
+            return false
+        } finally {
+            if (!published) {
+                if (prefs.getString("undo", null) == file.name) {
+                    prefs.edit().putString("undo", previous).commit()
+                }
+                if (file.exists()) SQLiteDatabase.deleteDatabase(file)
+            }
         }
     }
 
@@ -112,8 +134,17 @@ internal object DatabaseRestore {
         check(!prefs.contains("source"))
         val source = candidate ?: File(directory(context), requireNotNull(prefs.getString("undo", null)))
         require(source.parentFile == directory(context) && source.isFile)
-        check(prefs.edit().putString("source", source.name).putBoolean("reverting", candidate == null)
-            .putString("safety", "before-" + id()).commit())
+        val point = "before-" + id()
+        var saved = false
+        try {
+            saved = prefs.edit().putString("source", source.name).putBoolean("reverting", candidate == null)
+                .putString("safety", point).commit()
+            check(saved)
+        } finally {
+            if (!saved && prefs.getString("safety", null) == point) {
+                prefs.edit().remove("source").remove("safety").remove("reverting").commit()
+            }
+        }
     }
 
     /** Called before the first Room open. A pending rename can be replayed after process death. */
