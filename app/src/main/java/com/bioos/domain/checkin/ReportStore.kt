@@ -50,6 +50,10 @@ object ReportCodec {
 
     fun encodeReport(r: CorrectionReport): String = JSONObject().apply {
         put("signalsVersion", r.signalsVersion)
+        r.proteinWindowEnd?.let { put("proteinWindowEnd", it) }
+        r.proteinWindow?.let { window ->
+            put("proteinWindow", JSONArray().apply { window.forEach { put(it ?: JSONObject.NULL) } })
+        }
         r.offsetAtGeneration?.let { put("manualOffset", it.manualKcal ?: JSONObject.NULL) }
         put("goal", r.goal.name)
         put("kind", r.verdictKind.name)
@@ -67,6 +71,10 @@ object ReportCodec {
         fun strings(key: String) = o.getJSONArray(key).let { a -> (0 until a.length()).map { a.getString(it) } }
         return CorrectionReport(
             signalsVersion = o.optInt("signalsVersion", 0),
+            proteinWindowEnd = o.optString("proteinWindowEnd").takeIf { it.isNotBlank() },
+            proteinWindow = o.optJSONArray("proteinWindow")?.let { arr ->
+                (0 until arr.length()).map { if (arr.isNull(it)) null else arr.getInt(it) }
+            },
             offsetAtGeneration = if (o.has("manualOffset"))
                 OffsetSnapshot(if (o.isNull("manualOffset")) null else o.getInt("manualOffset")) else null,
             goal = Goal.valueOf(o.getString("goal")),

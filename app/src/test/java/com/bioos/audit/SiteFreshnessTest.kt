@@ -30,6 +30,21 @@ class SiteFreshnessTest {
         assertNull(build(15).currentWaistCm)
         assertNull(build(15).waist2w)
     }
+    @Test fun currentCircumferenceHasAuditableDates() {
+        val points = listOf(sample(0, Site.THIGH, 52.3), sample(24, Site.THIGH, 51.2))
+        val lines = SignalsBuilder.measurementDates(now.toString(), points)
+        assertTrue(lines.single().contains(now.minusDays(24).toString()))
+        assertTrue(lines.single().contains(now.toString()))
+        assertTrue(lines.single().contains(Site.THIGH.label))
+    }
+
+    @Test fun expiredSiteIsAbsentFromDatesEvenWithAFreshChest() {
+        val chest = listOf(sample(0, Site.CHEST, 94.0), sample(17, Site.CHEST, 93.0))
+        val lines = SignalsBuilder.measurementDates(now.toString(), readings(15, chest))
+        assertTrue(lines.any { it.contains(Site.CHEST.label) })
+        assertFalse(lines.any { it.contains(Site.WAIST.label) })
+    }
+
     @Test fun dayFourteenIsStillUsable() {
         assertEquals(88.4, requireNotNull(build(14).currentWaistCm), 0.0001)
         assertEquals(-1.4, requireNotNull(build(14).waist2w), 0.0001)

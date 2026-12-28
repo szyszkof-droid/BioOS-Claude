@@ -98,14 +98,17 @@ object WeeklyCorrection {
         val dietBlocked = dietRatio == null || dietRatio < T.MIN_ADHERENCE
         val trainBlocked = trainRatio == null || trainRatio < T.MIN_ADHERENCE
         val adherenceLines = mutableListOf<String>()
-        if (dietBlocked) adherenceLines += if (dietRatio == null) "Dieta: brak danych o adherence (zaloguj jedzenie z białkiem), więc nie zmieniam kalorii."
+        if (dietBlocked) adherenceLines += if (c.unknownDietDays > 0)
+            "Brakuje wpisów lub pominięto dni (${c.unknownDietDays}). Za mało potwierdzonych dni z białkiem w celu, aby zmienić kalorie."
+            else if (dietRatio == null) "Dieta: brak danych o adherence (zaloguj jedzenie z białkiem), więc nie zmieniam kalorii."
             else "Dieta: białko na celu w ${c.diet!!.done} z ${c.diet.total} dni (${pct(dietRatio)}) — poniżej ${pct(T.MIN_ADHERENCE)}, więc nie zmieniam kalorii."
         if (trainBlocked) adherenceLines += if (trainRatio == null) "Trening: brak planu lub danych o wykonanych treningach, więc nie zmieniam objętości."
             else "Trening: wykonano ${c.training!!.done} z ${c.training.total} zaplanowanych sesji (${pct(trainRatio)}) — poniżej ${pct(T.MIN_ADHERENCE)}, więc nie zmieniam objętości."
         if (dietBlocked && trainBlocked) {
             return CorrectionReport(
                 c.goal, VerdictKind.ADHERENCE_FIRST,
-                "Najpierw adherence: bez trzymania planu (dieta i trening poniżej ${pct(T.MIN_ADHERENCE)}) korekta nie ma sensu — nic nie zmieniam.",
+                if (c.unknownDietDays > 0) "Brakuje danych do oceny tygodnia. Cele i plan pozostają bez zmian."
+                else "Najpierw adherence: bez trzymania planu (dieta i trening poniżej ${pct(T.MIN_ADHERENCE)}) korekta nie ma sensu — nic nie zmieniam.",
                 emptyList(), emptyList(),
                 listOf("Kalorie i objętość bez zmian — najpierw uprość plan i trzymaj go przez tydzień.", "Białko i makro bez zmian — wynikają z wagi i celu."),
                 advice0 + adherenceLines + "Uprość plan (mniej posiłków do logowania, krótsze treningi) zamiast zmieniać liczby.", trends, emptyList()

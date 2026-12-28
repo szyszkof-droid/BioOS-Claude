@@ -144,11 +144,12 @@ class CheckInService(
                 val targets = DailyTargets.forToday(profile, decision, 0, override)
 
                 // --- sygnały ---
-                val signals = SignalsBuilder.build(today, profileRepo.weights.value, body.measurements.value, heightCm = profile.heightCm)
+                val measurements = body.measurements.value
+                val signals = SignalsBuilder.build(today, profileRepo.weights.value, measurements, heightCm = profile.heightCm)
 
                 // --- adherence: ostatnie 7 pełnych dni (dziś niepełny) i ostatnie 7 dni treningów ---
                 val window = (1..7).map { DayKeys.plusDays(today, -it.toLong()) }
-                val diet = AdherenceMath.protein(source.proteinPerDay(window.last()), window, targets.proteinG, proteinFraction = proteinFractionFor(profile.goal))
+                val evidence = AdherenceMath.proteinWindow(source.proteinPerDay(window.last()), window, targets.proteinG, proteinFractionFor(profile.goal))
                 val records = training.recordsSince(now - 56L * DAY_MS)
                 val activePlan = (training.plan.value as? PlanState.Ready)?.stored?.plan
                 val planned = activePlan?.days?.size
@@ -169,7 +170,7 @@ class CheckInService(
                     targetKcal = targets.kcal,
                     kcalFloor = DailyTargets.floorKcal(profile),
                     kcalChangeAllowed = isKcalChangeAllowedForCheckIn(today),
-                    diet = diet, training = trainingAdherence,
+                    diet = evidence.weekly, unknownDietDays = evidence.unknown, training = trainingAdherence,
                     strengthChangePct = strength.changePct, weakestGroup = strength.weakestGroup,
                     hrvWeekly = ReadinessMath.weeklyHrv(morning, today), sleepHours = sleepHours,
                     activeExtraSets = training.adjustments.value.associate { it.group to it.extraSets },
@@ -179,7 +180,10 @@ class CheckInService(
                     },
                     plannedGroups = plannedGroups
                 )
-                val report = WeeklyCorrection.decide(signals, ctx).copy(
+                val proposed = WeeklyCorrection.decide(signals, ctx)
+                val report = proposed.copy(
+                    trends = proposed.trends + evidence.summary + SignalsBuilder.measurementDates(today, measurements),
+                    proteinWindow = evidence.samples, proteinWindowEnd = window.first(),
                     offsetAtGeneration = com.bioos.domain.checkin.OffsetSnapshot(override)
                 )
                 val stored = source.saveReport(
@@ -222,6 +226,14 @@ class CheckInService(
                 )
             }
             val outcome = try {
+                val prior = stored.report.proteinWindow
+                if (accept && change is Change.KcalOffset && current.operationId == null && prior != null) {
+                    val end = stored.report.proteinWindowEnd ?: DayKeys.plusDays(stored.dayKey, -1L)
+                    val days = (0..6).map { DayKeys.plusDays(end, -it.toLong()) }
+                    val entries = source.proteinPerDay(days.last())
+                    if (prior != days.map { entries[it]?.takeIf { grams -> grams >= 0 } })
+                        return@withLock DecideOutcome.Failed("Dane z dziennika zmieniły się. Przelicz raport przed przyjęciem zmiany kalorii.")
+                }
                 if (!accept) {
                     check(current.operationId == null || kcalOverride() == current.previousOffset) {
                         "Korekta jest już zapisana. Odśwież raport."

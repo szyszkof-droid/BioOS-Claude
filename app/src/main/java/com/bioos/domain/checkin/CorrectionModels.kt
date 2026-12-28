@@ -110,7 +110,8 @@ data class CorrectionContext(
     /** Sygnały z dziennika cyklu (null = śledzenie wyłączone). Bez dat — raport jest zapisywany w bazie i nie może ujawniać danych cyklu. */
     val cycle: CycleCorrectionInput? = null,
     /** Grupy mięśniowe obecne w aktualnym planie treningowym (C18: nie dokładamy serii grupom nieobecnym w planie, np. czworogłowym przy blokadzie kolan). */
-    val plannedGroups: Set<MuscleGroup> = MuscleGroup.entries.toSet()
+    val plannedGroups: Set<MuscleGroup> = MuscleGroup.entries.toSet(),
+    val unknownDietDays: Int = 0
 )
 
 /**
@@ -174,7 +175,9 @@ data class CorrectionReport(
     val matchedRules: List<Int>,
     /** Zerowa wersja to zapis sprzed kontroli aktualności pomiarów. */
     val signalsVersion: Int = SIGNALS_VERSION,
-    val offsetAtGeneration: OffsetSnapshot? = null
+    val offsetAtGeneration: OffsetSnapshot? = null,
+    val proteinWindow: List<Int?>? = null,
+    val proteinWindowEnd: String? = null
 ) {
     companion object { const val SIGNALS_VERSION = 1 }
     val currentSignals: Boolean get() = signalsVersion == SIGNALS_VERSION
