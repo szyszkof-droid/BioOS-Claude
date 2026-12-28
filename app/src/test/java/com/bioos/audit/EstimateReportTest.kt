@@ -31,6 +31,28 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
 class EstimateReportTest {
+    @Test fun mixedEntriesCountTheDayOnceAndIgnoreEstimatesOutsideTheWindow() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), BioDatabase::class.java).build()
+        try {
+            val day = "2026-03-04"
+            val yesterday = "2026-03-03"
+            val dao = db.bioDao()
+            val source = RoomCheckInDataSource(dao)
+            val row = NutritionLogEntity(dayKey = day, timestampMs = 101L, mealDescription = "Składnik",
+                calories = 214, proteinG = 11, fatG = 10, carbsG = 20, estimateConfirmed = false)
+            for (origin in listOf(EstimateSource.AI, EstimateSource.OFFLINE, EstimateSource.DATABASE, EstimateSource.USER)) {
+                dao.insertNutritionLog(row.copy(estimateSource = origin))
+            }
+            dao.insertNutritionLog(row.copy(dayKey = yesterday, estimateSource = EstimateSource.USER))
+            dao.insertNutritionLog(row.copy(dayKey = "2026-03-05", estimateSource = EstimateSource.AI))
+            val sample = source.proteinEvidence(listOf(day, yesterday))
+            assertEquals(listOf(day), sample.estimatedDays)
+            assertEquals(mapOf(day to 44, yesterday to 11), sample.grams)
+        } finally {
+            db.close()
+        }
+    }
+
     @Test fun changingOnlyEvidenceQualitySurvivesReopeningTheReport() = runBlocking {
         val start = 200
         val app = RuntimeEnvironment.getApplication()
@@ -71,9 +93,22 @@ class EstimateReportTest {
             assertNotEquals(confirmed.trends, estimated.trends)
             assertTrue(estimated.trends.any { "szacun" in it.lowercase() })
             assertEquals(confirmed.changes, estimated.changes)
+            assertEquals(emptyList<String>(), confirmed.estimatedProteinDays)
+            assertEquals(listOf(yesterday), estimated.estimatedProteinDays)
+            val change = Change.KcalOffset(3, start + 150, 150, "Propozycja")
+            val proposal = estimated.copy(verdictKind = VerdictKind.CHANGES, changes = listOf(change))
+            storage.saveReport(StoredReport(0, week, day.toString(), clock(), 7.0, proposal, listOf(ChangeDecision())))
+            dao.updateNutritionLog(sample.copy(id = id))
+            val outcome = service.decide(week, 0, true)
+            assertTrue(outcome.toString(), outcome is CheckInService.DecideOutcome.Failed)
+            assertEquals(0, writes.get())
+            assertEquals(DecisionStatus.PENDING, requireNotNull(storage.getReport(week)).decisions.single().status)
+            dao.updateNutritionLog(sample.copy(id = id, estimateConfirmed = false))
             assertTrue(dao.changeIntakeStatus(yesterday, null, day.toString(), clock()))
             val skipped = report()
             assertNull(requireNotNull(skipped.proteinWindow).first())
+            assertEquals(emptyList<String>(), skipped.estimatedProteinDays)
+            assertFalse(skipped.trends.any { "szacun" in it.lowercase() })
             assertFalse(skipped.trends.any { yesterday in it })
             assertEquals(28, dao.getNutritionForDay(yesterday).single().proteinG)
             assertEquals(0, writes.get())

@@ -63,6 +63,7 @@ fun DiaryEntryRow(item: NutritionLogEntity, loadProductSource: suspend (Long) ->
             val amount = portion?.let {
                 if (it.unit == LogEdit.Unit.GRAMS) "${LogEdit.fmt(it.amount)} g · " else "Liczba porcji: ${LogEdit.fmt(it.amount)} · "
             }.orEmpty()
+            if (pending) Text("Szacunek do potwierdzenia", style = MaterialTheme.typography.labelSmall, color = BioTokens.Warn)
             Text("$amount${item.calories} kcal · B: ${item.proteinG} g · T: ${item.fatG} g · W: ${item.carbsG} g",
                 style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
             DiaryLabelWarning(item, source, onEnergyChange)

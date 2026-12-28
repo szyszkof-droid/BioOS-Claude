@@ -380,6 +380,13 @@ data class MorningReadinessEntity(
 /** Wynik zapytania: białko z dnia (nie jest tabelą). */
 data class DayProteinRow(val dayKey: String, val proteinG: Int)
 
+data class ProteinSourceRow(
+    val dayKey: String,
+    val proteinG: Int,
+    val estimateSource: String,
+    val estimateConfirmed: Boolean
+)
+
 /** Blok treningowy (narastanie + deload), jeden wiersz (id = 1). */
 @Entity(tableName = "training_block")
 data class TrainingBlockEntity(

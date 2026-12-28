@@ -405,6 +405,15 @@ interface BioDao {
     @Query("SELECT dayKey, SUM(proteinG) AS proteinG FROM nutrition_logs WHERE dayKey >= :fromDayKey AND dayKey NOT IN (SELECT dayKey FROM incomplete_intake) GROUP BY dayKey")
     suspend fun getDailyProteinSince(fromDayKey: String): List<DayProteinRow>
 
+    // Łączne gramy i status źródeł z tego samego odczytu. Bez pobierania opisów posiłków.
+    @Query("""
+        SELECT dayKey, SUM(proteinG) AS proteinG, estimateSource, estimateConfirmed
+        FROM nutrition_logs
+        WHERE dayKey IN (:days) AND dayKey NOT IN (SELECT dayKey FROM incomplete_intake)
+        GROUP BY dayKey, estimateSource, estimateConfirmed
+    """)
+    suspend fun proteinBySource(days: List<String>): List<ProteinSourceRow>
+
     // Poranne HRV, sen i gotowość
     @Insert
     suspend fun insertHrvSession(session: HrvSessionEntity): Long

@@ -149,7 +149,13 @@ class CheckInService(
 
                 // --- adherence: ostatnie 7 pełnych dni (dziś niepełny) i ostatnie 7 dni treningów ---
                 val window = (1..7).map { DayKeys.plusDays(today, -it.toLong()) }
-                val evidence = AdherenceMath.proteinWindow(source.proteinPerDay(window.last()), window, targets.proteinG, proteinFractionFor(profile.goal))
+                val intake = source.proteinEvidence(window)
+                val evidence = AdherenceMath.proteinWindow(intake.grams, window, targets.proteinG, proteinFractionFor(profile.goal))
+                val estimates = if (intake.estimatedDays.isEmpty()) emptyList() else listOf(
+                    "Wliczono szacunki do potwierdzenia z dni " + intake.estimatedDays.joinToString { day ->
+                        com.bioos.domain.format.PolishDates.formatDayKey(day)
+                    }
+                )
                 val records = training.recordsSince(now - 56L * DAY_MS)
                 val activePlan = (training.plan.value as? PlanState.Ready)?.stored?.plan
                 val planned = activePlan?.days?.size
@@ -182,7 +188,8 @@ class CheckInService(
                 )
                 val proposed = WeeklyCorrection.decide(signals, ctx)
                 val report = proposed.copy(
-                    trends = proposed.trends + evidence.summary + SignalsBuilder.measurementDates(today, measurements),
+                    trends = proposed.trends + evidence.summary + estimates + SignalsBuilder.measurementDates(today, measurements),
+                    estimatedProteinDays = intake.estimatedDays,
                     proteinWindow = evidence.samples, proteinWindowEnd = window.first(),
                     offsetAtGeneration = com.bioos.domain.checkin.OffsetSnapshot(override)
                 )
@@ -230,8 +237,9 @@ class CheckInService(
                 if (accept && change is Change.KcalOffset && current.operationId == null && prior != null) {
                     val end = stored.report.proteinWindowEnd ?: DayKeys.plusDays(stored.dayKey, -1L)
                     val days = (0..6).map { DayKeys.plusDays(end, -it.toLong()) }
-                    val entries = source.proteinPerDay(days.last())
-                    if (prior != days.map { entries[it]?.takeIf { grams -> grams >= 0 } })
+                    val entries = source.proteinEvidence(days)
+                    val qualityChanged = stored.report.estimatedProteinDays?.let { it != entries.estimatedDays } ?: false
+                    if (qualityChanged || prior != days.map { entries.grams[it]?.takeIf { grams -> grams >= 0 } })
                         return@withLock DecideOutcome.Failed("Dane z dziennika zmieniły się. Przelicz raport przed przyjęciem zmiany kalorii.")
                 }
                 if (!accept) {

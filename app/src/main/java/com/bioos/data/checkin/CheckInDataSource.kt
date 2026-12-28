@@ -6,11 +6,16 @@ import com.bioos.data.db.CheckInReportEntity
 import com.bioos.domain.checkin.ChangeDecision
 import com.bioos.domain.checkin.ReportCodec
 import com.bioos.domain.checkin.StoredReport
+import com.bioos.domain.nutrition.Estimates
+
+data class ProteinEvidence(val grams: Map<String, Int>, val estimatedDays: List<String> = emptyList())
 
 /** Dane Tygodniowej Korekty: raporty (jeden na tydzień) i białko dzienne do adherence. Room w aplikacji, pamięć w testach. */
 interface CheckInDataSource {
     /** Suma białka z dnia ("yyyy-MM-dd" → g) od podanego dnia. */
     suspend fun proteinPerDay(fromDayKey: String): Map<String, Int>
+    suspend fun proteinEvidence(days: List<String>): ProteinEvidence =
+        ProteinEvidence(proteinPerDay(days.min()).filterKeys { it in days })
     suspend fun getReport(weekKey: String): StoredReport?
     /** Zapisuje raport tygodnia (zastępuje istniejący z tym samym weekKey) i zwraca go z nadanym id. */
     suspend fun saveReport(report: StoredReport): StoredReport
@@ -22,6 +27,16 @@ class RoomCheckInDataSource(private val dao: BioDao) : CheckInDataSource {
 
     override suspend fun proteinPerDay(fromDayKey: String): Map<String, Int> =
         dao.getDailyProteinSince(fromDayKey).associate { it.dayKey to it.proteinG }
+
+    override suspend fun proteinEvidence(days: List<String>): ProteinEvidence {
+        val byDay = dao.proteinBySource(days).groupBy { it.dayKey }
+        return ProteinEvidence(
+            grams = byDay.mapValues { (_, rows) -> rows.sumOf { it.proteinG } },
+            estimatedDays = days.filter { day ->
+                byDay[day].orEmpty().any { Estimates.needsConfirmation(it.estimateSource, it.estimateConfirmed) }
+            }
+        )
+    }
 
     override suspend fun getReport(weekKey: String): StoredReport? = dao.getCheckInReport(weekKey)?.let(::toDomain)
 
