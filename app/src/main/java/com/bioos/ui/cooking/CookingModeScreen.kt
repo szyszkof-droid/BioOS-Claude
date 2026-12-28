@@ -117,6 +117,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
     val alarmBase = rememberSaveable(recipe) { kotlin.random.Random.nextInt(1, 1_000_000_000) }
     fun alarm(id: Int) = alarmBase + id
     var exitQuestion by rememberSaveable(recipe) { mutableStateOf(false) }
+    var controlsLocked by rememberSaveable(recipe) { mutableStateOf(false) }
     var finished by remember { mutableStateOf(false) }
     fun finish() {
         if (finished) return
@@ -150,6 +151,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
 
     // Jeśli użytkownik zajrzał do składników w trakcie kroku, systemowy „Wstecz” wraca najpierw do bieżącego kroku
     BackHandler {
+        if (controlsLocked) return@BackHandler
         if (viewingIngredients && startedCooking) {
             viewingIngredients = false
         } else {
@@ -432,6 +434,34 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
     }
 
     @Suppress("UNUSED_EXPRESSION") version
+    if (controlsLocked) {
+        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(recipe.name, style = MaterialTheme.typography.titleLarge)
+            Text("Przyciski zablokowane · " + if (voiceControlOn) "sterowanie głosem aktywne" else "mikrofon wyłączony")
+            if (voiceControlOn) {
+                TextButton(onClick = ::toggleVoiceControl) { Text("Wyłącz sterowanie głosem") }
+            }
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                if (viewingIngredients) {
+                    Text("Składniki", style = MaterialTheme.typography.titleMedium)
+                    controller.ingredients().forEach { Text("${it.name} · ${PolishNumbers.trimmed(it.grams)} g") }
+                } else {
+                    if (controller.stepCount > 0) Text("Krok ${controller.stepIndex + 1} z ${controller.stepCount}")
+                    Text(controller.currentStep.orEmpty(), fontSize = 28.sp, lineHeight = 38.sp)
+                }
+                voiceStatus?.let { Text(it) }
+                message?.let { Text(it) }
+            }
+            controller.timers.forEach { timer ->
+                val seconds = timer.remainingMs(now) / 1000
+                Text("${timer.label} · %d:%02d".format(seconds / 60, seconds % 60), style = MaterialTheme.typography.titleMedium)
+            }
+            OutlinedButton(onClick = { controlsLocked = false }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                Text("Odblokuj przyciski")
+            }
+        }
+        return
+    }
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // Nagłówek: nazwa przepisu, aktualne miejsce (Składniki / Krok N z M) i Zakończ
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
@@ -446,6 +476,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
                 }
                 Text(subtitle, style = MaterialTheme.typography.labelLarge, color = BioTokens.Accent)
             }
+            TextButton(onClick = { controlsLocked = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Zablokuj") }
             TextButton(onClick = ::requestClose, modifier = Modifier.heightIn(min = 48.dp)) { Text("Zakończ") }
         }
 

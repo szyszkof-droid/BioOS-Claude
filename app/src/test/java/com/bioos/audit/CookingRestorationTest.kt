@@ -68,6 +68,35 @@ class CookingRestorationTest {
         return state
     }
 
+    @Test fun touchLockPreservesTwoDeadlinesPositionAndPrivacy() {
+        val state = twoTimers()
+        val before = alarms()
+        tap("Zablokuj")
+        rule.onNodeWithText("Dalej").assertDoesNotExist()
+        rule.onNodeWithText("Wyłącz").assertDoesNotExist()
+        state.emulateSavedInstanceStateRestore()
+        rule.onNodeWithText("mikrofon wyłączony", substring = true).assertExists()
+        rule.onNodeWithText("Krok 2 z 3").assertExists()
+        assertEquals(before, alarms())
+        tap("Odblokuj przyciski")
+        count(2)
+        assertEquals(before, alarms())
+        tap("Dalej")
+        rule.onNodeWithText("Krok 3 z 3").assertExists()
+    }
+
+    @Test fun lockCannotSilentlyFinishCooking() {
+        screen()
+        tap("Zablokuj")
+        rule.onNodeWithText("Zakończ").assertDoesNotExist()
+        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.onNodeWithText("Odblokuj przyciski").assertExists()
+        assertEquals(0, closes)
+        tap("Odblokuj przyciski")
+        tap("Zakończ")
+        assertEquals(1, closes)
+    }
+
     @Test fun restorePositionWithoutTimer() {
         val state = screen()
         tap("Dalej")
