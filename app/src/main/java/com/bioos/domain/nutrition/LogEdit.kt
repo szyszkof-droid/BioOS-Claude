@@ -15,7 +15,7 @@ object LogEdit {
     /** [name] = nazwa przed nawiasem/dwukropkiem, [amount] = zjedzone, [rest] = część „z ilu” (np. „z 425 g ~”) — pokazywana, nie edytowana. */
     data class Parsed(val name: String, val amount: Double, val unit: Unit, val rest: String, val style: Style = Style.PARENS)
 
-    private val GRAMS = Regex("""^(.*) \((\d+(?:[.,]\d+)?) g( z .*)?\)$""")
+    private val GRAMS = Regex("""^(.*) \((\d+(?:[.,]\d+)?) g( z .*| ~)?\)$""")
     private val PORTIONS = Regex("""^(.*) \((\d+(?:[.,]\d+)?)( z \d+(?:[.,]\d+)? porcji.*)\)$""")
     private val COLON_GRAMS = Regex("""^(.+?):\s*(\d+(?:[.,]\d+)?)\s*g$""")
 
@@ -27,7 +27,9 @@ object LogEdit {
         return null
     }
 
-    fun fmt(v: Double): String = if (v == v.toLong().toDouble()) v.toLong().toString() else "%.1f".format(java.util.Locale.US, v).replace('.', ',')
+    fun fmt(v: Double): String = if (v.isFinite())
+        java.math.BigDecimal.valueOf(v).stripTrailingZeros().toPlainString().replace('.', ',')
+    else v.toString()
 
     fun describe(p: Parsed, name: String = p.name, amount: Double = p.amount): String {
         if (p.style == Style.COLON && p.unit == Unit.GRAMS && p.rest.isEmpty()) {
@@ -45,8 +47,9 @@ object LogEdit {
         val p = parse(log.mealDescription) ?: return Result.Error("Ten wpis nie ma zapisanej ilości — popraw tylko nazwę albo liczby.")
         if (!newAmount.isFinite() || newAmount <= 0.0) return Result.Error("Podaj ilość większą od 0.")
         if (newAmount > 10_000.0) return Result.Error("Ilość jest zbyt duża (max 10 000).")
-        if (p.amount <= 0.0) return Result.Error("Wpis ma ilość 0 — nie da się przeliczyć.")
+        if (!p.amount.isFinite() || p.amount <= 0.0) return Result.Error("Wpis ma ilość 0 — nie da się przeliczyć.")
         val r = newAmount / p.amount
+        if (!r.isFinite()) return Result.Error("Podaj prawidłową ilość.")
         fun i(v: Int) = (v * r).roundToInt()
         val scaled = log.copy(
             mealDescription = describe(p, name = newName?.trim()?.ifEmpty { null } ?: p.name, amount = newAmount),
@@ -71,7 +74,7 @@ object LogEdit {
     /** Składniki wpisu (v35) skalują się razem z ilością, żeby późniejsza edycja składników nie wracała do starej gramatury; null/uszkodzone zostaje bez zmian. */
     fun scaleIngredients(json: String?, r: Double): String? {
         val refs = com.bioos.domain.dishes.IngredientsJson.decode(json) ?: return json
-        return com.bioos.domain.dishes.IngredientsJson.encode(refs.map { it.copy(grams = Math.round(it.grams * r * 10.0) / 10.0) })
+        return com.bioos.domain.dishes.IngredientsJson.encode(refs.map { it.copy(grams = it.grams * r) })
     }
 
     private fun scaleExtra(extra: String, r: Double): String =

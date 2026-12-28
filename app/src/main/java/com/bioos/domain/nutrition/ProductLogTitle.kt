@@ -3,7 +3,6 @@ package com.bioos.domain.nutrition
 import com.bioos.data.db.NutritionLogEntity
 import com.bioos.domain.dishes.IngredientRef
 import com.bioos.domain.dishes.IngredientsJson
-import com.bioos.domain.format.PolishNumbers
 
 object ProductLogTitle {
     private val amountSuffix = Regex(""": \d+(?:[.,]\d+)? g$""")
@@ -14,7 +13,7 @@ object ProductLogTitle {
         refs.joinToString(", ") { "${it.name} ${AiMenuIngredients.formatGrams(it.grams)} g" }
 
     fun format(name: String, grams: Double): String =
-        "$name: ${PolishNumbers.trimmed(Math.round(grams * 10.0) / 10.0)} g"
+        "$name: ${LogEdit.fmt(grams)} g"
 
     /** Recognize the scanner's generated title using the original ingredient, including branded products, and keep partial dish weights in sync after editing. */
     fun current(log: NutritionLogEntity, edited: List<IngredientRef>? = null, refreshWhole: Boolean = false): String {
@@ -40,13 +39,13 @@ object ProductLogTitle {
                     // The diary editor explicitly rebuilds it together with its preview.
                     if (!refreshWhole && isWhole(dm)) return title
                     val extra = dm.groupValues[3]
-                    return "$base (${AiMenuIngredients.formatGrams(newSum)} g$extra)"
+                    return "$base (${LogEdit.fmt(newSum)} g$extra)"
                 }
                 val pm = dishPortionsSuffix.find(title)
                 if (pm != null) {
                     val base = title.substring(0, pm.range.first)
                     val extra = pm.groupValues[1]
-                    return "$base (${AiMenuIngredients.formatGrams(newSum)} g$extra)"
+                    return "$base (${LogEdit.fmt(newSum)} g$extra)"
                 }
             }
         }
