@@ -109,6 +109,8 @@ fun NewHrvScreen(ui: HrvScreenUi, actions: HrvActions, deviceMessage: String? = 
                 HrvPhase.IDLE, HrvPhase.FAILED -> {
                     ui.startDisabledReason?.let { Text("! $it", fontSize = BioTokens.Helper, color = BioTokens.Warn, modifier = Modifier.testTag("hrv_start_reason")) }
                     Text(ui.autoSaveNote, fontSize = BioTokens.Helper, color = BioTokens.TextSecondary, modifier = Modifier.testTag("hrv_autosave"))
+                    Text(com.bioos.domain.hrv.HRV_DAY_RULE, fontSize = BioTokens.Helper,
+                        color = BioTokens.TextSecondary, modifier = Modifier.testTag("hrv_day_rule"))
                     BioButton("Start pomiaru", actions.onStart, Modifier.fillMaxWidth().testTag("hrv_start"), enabled = ui.startEnabled, height = BioTokens.PrimaryActionHeight)
                 }
                 HrvPhase.PREPARING, HrvPhase.RECORDING -> {

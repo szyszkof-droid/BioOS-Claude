@@ -48,6 +48,7 @@ fun MorningHrvCard(service: MorningHrvService, bus: BioEventBus, baseline: HrvBa
                         Text("Pas nie przesyła tętna (${hr.statusNote}) — połącz go w karcie H9 poniżej.", style = MaterialTheme.typography.bodySmall, color = YELLOW)
                     }
                     baselineLine(baseline)
+                    Text(com.bioos.domain.hrv.HRV_DAY_RULE, style = MaterialTheme.typography.bodySmall)
                     Button(
                         onClick = { service.reset(); if (service.start() != null) onNeedConnection() },
                         enabled = hr.isFresh(), modifier = Modifier.fillMaxWidth()
