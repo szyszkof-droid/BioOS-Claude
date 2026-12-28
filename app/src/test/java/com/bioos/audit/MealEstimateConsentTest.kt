@@ -100,16 +100,17 @@ class MealEstimateConsentTest {
         if (photo) bitmap.value = Bitmap.createBitmap(20, 20, Bitmap.Config.ARGB_8888)
         ui.setContent {
             val scope = rememberCoroutineScope()
+            val currentConfig by config.config.collectAsState()
             MaterialTheme {
                 if (photo) {
                     bitmap.value?.let {
                         PhotoPreviewCard(it, day, note, busy, bitmap, input, status, scope, config,
-                            config.config.value, bridge, db.bioDao())
+                            currentConfig, bridge, db.bioDao())
                     }
                 } else androidx.compose.foundation.layout.Column {
                     MealInputBlock(day, validProfile(), emptyList(), emptyList(), 0, 2000, 100, 250, 80,
                         {}, {}, input, busy, remember { mutableStateOf(false) }, remember { mutableStateOf("") },
-                        status, scope, config, config.config.value, bridge, db.bioDao(), showDictation = false)
+                        status, scope, config, currentConfig, bridge, db.bioDao(), showDictation = false)
                 }
             }
         }
