@@ -449,6 +449,7 @@ fun NewReviewScreen(ui: ChatUiState, c: KitchenChatController, scope: CoroutineS
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val saved = ui.saved?.takeIf { it.matchesDraft }
             val status = when {
+                saved?.info?.changedInDiary == true -> "Ten wpis zmieniono w dzienniku"
                 saved != null -> "Zapisano jako ${saved.info.mealType.label} ✓"
                 lines.isEmpty() -> "Szkic jest pusty"
                 unresolved > 0 -> "! Do rozstrzygnięcia: $unresolved"
@@ -460,6 +461,9 @@ fun NewReviewScreen(ui: ChatUiState, c: KitchenChatController, scope: CoroutineS
                 Text("Kuchnia · Szkic posiłku", style = MaterialTheme.typography.labelMedium, color = BioTokens.TextSecondary)
                 Text(status, Modifier.padding(vertical = 4.dp).testTag("review_status"), style = MaterialTheme.typography.titleMedium,
                     color = if (warning) BioTokens.Warn else BioTokens.Text)
+                if (saved != null) Text(
+                    "Zapisany posiłek edytuj w Diecie. Aby dodać kolejny posiłek, wybierz „Nowy szkic”.",
+                    style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
                 Text("Składniki: ${lines.size}", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
                 ev?.errors?.forEach { Text("! $it", color = BioTokens.Warn) }
             }

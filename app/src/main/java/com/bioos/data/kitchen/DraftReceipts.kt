@@ -33,6 +33,16 @@ private fun KitchenDraft.identity(): String {
         MessageDigest.getInstance("SHA-256").digest(content.toString().toByteArray()), android.util.Base64.NO_WRAP)
 }
 
+private fun NutritionLogEntity.identity(): String {
+    val row = JSONArray().put(id).put(dayKey).put(timestampMs).put(mealType).put(mealDescription)
+        .put(calories).put(proteinG).put(fatG).put(carbsG).put(fiberG).put(potassiumMg).put(magnesiumMg)
+        .put(sodiumMg).put(zincMg.toDouble()).put(seleniumMcg).put(vitaminDIu).put(omega3Mg)
+        .put(estimateSource).put(estimateConfirmed).put(microIncomplete).put(microExtra)
+        .put(microMissing).put(microAi).put(ingredientsJson)
+    return android.util.Base64.encodeToString(
+        MessageDigest.getInstance("SHA-256").digest(row.toString().toByteArray()), android.util.Base64.NO_WRAP)
+}
+
 private fun KitchenDraftEntity.receipt(): JSONObject? =
     optionsJson.takeIf { it.isNotBlank() }?.let { JSONObject(it).optJSONObject(DraftOptionsJson.RECEIPT) }
 
@@ -49,14 +59,17 @@ internal fun carryMealReceipt(previous: KitchenDraftEntity?, options: String): S
 class DraftReceipts(private val dao: BioDao, private val conversationId: Long) {
     private val store = RoomKitchenStore(dao)
 
+    suspend fun present(id: Long) = dao.getNutritionLog(id) != null
+
     suspend fun read(draft: KitchenDraft): SavedMealInfo? {
         val current = dao.getKitchenDraft(conversationId) ?: return null
         val receipt = runCatching { current.receipt() }.getOrNull() ?: return null
         if (current.toDraft() != draft || (receipt.has("draft") && receipt.optString("draft") != draft.identity())) return null
-        if (dao.getNutritionLog(receipt.optLong("id", -1)) == null) return null
+        val row = dao.getNutritionLog(receipt.optLong("id", -1)) ?: return null
         val type = MealType.fromId(receipt.optString("type")) ?: return null
         // Reopening never grants undo rights to a possibly edited journal row.
-        return SavedMealInfo(type, null, draft.hashCode())
+        val edited = row.mealType != type.id || (receipt.has("row") && receipt.optString("row") != row.identity())
+        return SavedMealInfo(type, null, draft.hashCode(), entryId = row.id, changedInDiary = edited)
     }
 
     fun confirmation(expected: KitchenDraft, mealType: MealType): MealConfirmation = object : MealConfirmation {
@@ -71,6 +84,7 @@ class DraftReceipts(private val dao: BioDao, private val conversationId: Long) {
             val options = if (current.optionsJson.isBlank()) JSONObject() else JSONObject(current.optionsJson)
             check(current.toDraft() == expected)
             val receipt = JSONObject().put("id", row.id).put("type", row.mealType).put("draft", expected.identity())
+            .put("row", row.identity())
             options.put(DraftOptionsJson.RECEIPT, receipt)
             dao.upsertKitchenDraft(current.copy(optionsJson = options.toString()))
         }

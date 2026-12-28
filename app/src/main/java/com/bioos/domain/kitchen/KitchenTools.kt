@@ -112,6 +112,7 @@ data class WriteOutcome(
 /** Zapis do dań i dziennika — wołany WYŁĄCZNIE z [KitchenToolExecutor.confirm] (potwierdzenie z UI albo, później, głosowe). */
 interface DishWriter {
     suspend fun savedMeal(draft: KitchenDraft): SavedMealInfo? = null
+    suspend fun mealPresent(logId: Long): Boolean = true
 
     suspend fun logReviewedMeal(
         draft: KitchenDraft, mealType: MealType, eatenGrams: Double?, expectedProducts: Map<Long, ProductData>
@@ -209,5 +210,9 @@ interface KitchenToolExecutor {
     suspend fun hydrateQueue() {}
 }
 
-data class SavedMealInfo(val mealType: MealType, val logId: Long?, val fingerprint: Int)
+data class SavedMealInfo(
+    val mealType: MealType, val logId: Long?, val fingerprint: Int,
+    /** Odwołanie do wpisu nie przyznaje prawa cofnięcia. */
+    val entryId: Long? = logId, val changedInDiary: Boolean = false
+)
 data class SavedMealState(val info: SavedMealInfo, val matchesDraft: Boolean)

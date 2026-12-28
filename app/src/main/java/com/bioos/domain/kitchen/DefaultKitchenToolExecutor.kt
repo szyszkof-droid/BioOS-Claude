@@ -38,7 +38,12 @@ class DefaultKitchenToolExecutor(
     private val exclusions: () -> List<FoodExclusion>
 ) : KitchenToolExecutor {
 
+    private var pendingDraft: KitchenDraft? = null
     private var pending: PendingAction? = null
+        set(value) {
+            if (value == null) pendingDraft = null
+            field = value
+        }
     private val queue = PendingState()
     override fun queueState(): PendingState = queue
     private var hydrated = false
@@ -49,7 +54,8 @@ class DefaultKitchenToolExecutor(
         hydrated = true
         for ((k, refs) in drafts.load().options) if (k !in queue.options) queue.options[k] = refs.map { it.id }
     }
-    private var lastCommitted: SavedMealInfo? = null
+    private data class Commit(val info: SavedMealInfo, val draft: KitchenDraft)
+    private var lastCommitted: Commit? = null
 
     override fun pending(): PendingAction? = pending
     override fun cancelPending() { pending = null }
@@ -1015,6 +1021,7 @@ class DefaultKitchenToolExecutor(
         val m = calc.totals.macros
         val desc = "Zapisać danie „$name” (${fmt(calc.weightG)} g): ${fmt(m.kcal)} kcal, B ${fmt(m.proteinG)} g, T ${fmt(m.fatG)} g, W ${fmt(m.carbsG)} g${notes(calc, ev)}?"
         val p = PendingAction.SaveDish(name, desc, draft.hashCode())
+        pendingDraft = draft
         pending = p
         return ToolResult.NeedsConfirmation("$desc Potwierdź przyciskiem w aplikacji — nic jeszcze nie zostało zapisane.", p)
     }
@@ -1023,9 +1030,10 @@ class DefaultKitchenToolExecutor(
         val draft = drafts.load()
         val ev = evalNow(draft, products())
         savingProblem(ev)?.let { return ToolResult.Rejected(it) }
-        (lastCommitted ?: writer.savedMeal(draft))?.let {
+        savedState(draft)?.takeIf { it.matchesDraft }?.info?.let {
             // blokada podwójnego zapisu dotyczy TEGO SAMEGO typu posiłku; ten sam szkic jako inny posiłek (np. kolacja po obiedzie) to świadoma, druga pozycja
-            if (it.fingerprint == draft.hashCode() && it.mealType == call.mealType) return ToolResult.Rejected("Ten posiłek jest już zapisany jako ${it.mealType.label} ✓ — zmień szkic albo cofnij zapis.")
+            if (it.changedInDiary) return ToolResult.Rejected("Wpis został zmieniony w Diecie. Sprawdź dziennik lub zacznij nowy szkic.")
+            if (it.mealType == call.mealType) return ToolResult.Rejected("Ten posiłek jest już zapisany jako ${it.mealType.label} ✓ — zmień szkic albo cofnij zapis.")
         }
         val calc = ev.calculation!!
         val stored = PortionCalc.storedFrom(calc, draft.name.ifBlank { "Posiłek" })
@@ -1044,6 +1052,7 @@ class DefaultKitchenToolExecutor(
         }
         val desc = "Zapisać do dziennika (${call.mealType.label}): ${entry.description} — ${entry.kcal} kcal, B ${entry.proteinG} g, T ${entry.fatG} g, W ${entry.carbsG} g${notes(calc, ev)}?"
         val p = PendingAction.SaveMeal(call.mealType, grams, desc, draft.hashCode(), ev.lines.mapNotNull { it.product }.associateBy { it.id })
+        pendingDraft = draft
         pending = p
         return ToolResult.NeedsConfirmation("$desc Potwierdź przyciskiem w aplikacji — dziennik jest bez zmian.", p)
     }
@@ -1052,9 +1061,9 @@ class DefaultKitchenToolExecutor(
 
     override suspend fun confirm(pending: PendingAction): ToolResult {
         val current = this.pending ?: return ToolResult.Rejected("Nie ma niczego do potwierdzenia.")
-        if (pending != current) return ToolResult.Rejected("To potwierdzenie jest nieaktualne — poproś o zapis jeszcze raz.")
+        if (pending !== current) return ToolResult.Rejected("To potwierdzenie jest nieaktualne — poproś o zapis jeszcze raz.")
         val draft = drafts.load()
-        if (draft.hashCode() != current.fingerprint) { this.pending = null; return ToolResult.Rejected("Szkic zmienił się po prośbie o zapis — poproś o zapis jeszcze raz.") }
+        if (draft != pendingDraft || draft.hashCode() != current.fingerprint) { this.pending = null; return ToolResult.Rejected("Szkic zmienił się po prośbie o zapis — poproś o zapis jeszcze raz.") }
         val ev = evalNow(draft, products())
         savingProblem(ev)?.let { this.pending = null; return ToolResult.Rejected(it) }
 
@@ -1069,22 +1078,36 @@ class DefaultKitchenToolExecutor(
         if (!outcome.ok) return ToolResult.Rejected(outcome.message) // prośba zostaje — można spróbować jeszcze raz
         this.pending = null
         // szkic ZOSTAJE (można zapisać go jako danie albo cofnąć zapis); podwójnemu zapisowi zapobiega odcisk szkicu
-        if (current is PendingAction.SaveMeal) lastCommitted = SavedMealInfo(current.mealType, outcome.id, draft.hashCode())
+        if (current is PendingAction.SaveMeal) lastCommitted = Commit(SavedMealInfo(current.mealType, outcome.id, draft.hashCode()), draft)
         return ToolResult.Committed(outcome.message, outcome.id)
     }
 
-    override suspend fun savedMealState(): SavedMealState? {
-        val draft = drafts.load()
-        val info = lastCommitted ?: writer.savedMeal(draft) ?: return null
-        return SavedMealState(info, info.fingerprint == draft.hashCode())
+    override suspend fun savedMealState(): SavedMealState? = savedState(drafts.load())
+
+    private suspend fun savedState(draft: KitchenDraft): SavedMealState? {
+        val recent = lastCommitted
+        val recorded = writer.savedMeal(draft)
+        if (recorded != null) {
+            val same = recent?.draft == draft && recent.info.logId == recorded.entryId
+            if (same && recorded.changedInDiary && lastCommitted === recent) lastCommitted = null
+            val undoId = if (same && !recorded.changedInDiary) recent?.info?.logId else null
+            return SavedMealState(recorded.copy(logId = undoId), true)
+        }
+        val id = recent?.info?.logId
+        if (id != null && !writer.mealPresent(id)) {
+            if (lastCommitted === recent) lastCommitted = null
+            return null
+        }
+        return recent?.let { SavedMealState(it.info, it.draft == draft) }
     }
 
     override suspend fun undoLastMeal(): ToolResult {
-        val info = lastCommitted ?: return ToolResult.Rejected("Nie ma zapisu do cofnięcia.")
+        val commit = lastCommitted ?: return ToolResult.Rejected("Nie ma zapisu do cofnięcia.")
+        val info = commit.info
         val id = info.logId ?: return ToolResult.Rejected("Nie znam wpisu w dzienniku — nie cofam.")
         val outcome = writer.undoMeal(id)
         // An expired receipt cannot authorize another deletion. A failed transaction can be retried.
-        if ((outcome.ok || outcome.undoExpired) && lastCommitted === info) lastCommitted = null
+        if ((outcome.ok || outcome.undoExpired) && lastCommitted === commit) lastCommitted = null
         if (!outcome.ok) return ToolResult.Rejected(outcome.message)
         return ToolResult.Ok(outcome.message)
     }

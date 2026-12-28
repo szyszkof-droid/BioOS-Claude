@@ -92,6 +92,58 @@ class JournalIntentRegressionTest {
         val a=NutritionLogEntity(dayKey="2026-01-16",timestampMs=time,mealDescription="A",calories=117,proteinG=4,fatG=3,carbsG=18)
         return a.copy(id=dao.insertNutritionLog(a))
     }
+    @Test fun visibleReceiptDetectsAnExternalChangeWithoutGrantingFreshUndo() = runBlocking {
+        val p = food("Kuskus", 120.0)
+        val r = repo()
+        val id = r.newConversation()
+        r.saveDraft(id, KitchenDraft("Miska", listOf(IngredientRef(p, "Kuskus", 80.0))))
+        val x = session(r, id)
+        val entry = commit(x, MealType.DINNER)
+        val before = requireNotNull(dao.getNutritionLog(entry))
+        assertEquals(entry, x.savedMealState()?.info?.logId)
+        dao.updateNutritionLog(before.copy(proteinG = before.proteinG + 1))
+        for (reader in listOf(x, session(repo(), id))) {
+            val state = requireNotNull(reader.savedMealState())
+            assertTrue(state.matchesDraft)
+            assertTrue(state.info.changedInDiary)
+            assertEquals(entry, state.info.entryId)
+            assertNull(state.info.logId)
+            assertTrue(reader.undoLastMeal() is ToolResult.Rejected)
+            assertTrue(reader.execute(ToolCall.SaveMeal(MealType.DINNER, null, null), localOnly = true) is ToolResult.Rejected)
+        }
+        assertEquals(before.proteinG + 1, dao.getNutritionLog(entry)!!.proteinG)
+    }
+
+    @Test fun deletingInDiaryClearsIndicatorWithoutReopeningOldAuthority() = runBlocking {
+        val p = food("Kaki", 76.0)
+        val r = repo()
+        val id = r.newConversation()
+        r.saveDraft(id, KitchenDraft("Kaki", listOf(IngredientRef(p, "Kaki", 90.0))))
+        val x = session(r, id)
+        val entry = commit(x, MealType.SNACK)
+        dao.deleteNutritionLog(entry)
+        assertNull(x.savedMealState())
+        assertTrue(x.undoLastMeal() is ToolResult.Rejected)
+        val second = commit(x, MealType.SNACK)
+        assertNotEquals(entry, second)
+        assertNotNull(dao.getNutritionLog(second))
+    }
+
+    @Test fun reissuedConfirmationRejectsPriorButtonEvenForIdenticalContents() = runBlocking {
+        val p = food("Czereśnie", 60.0)
+        val r = repo()
+        val id = r.newConversation()
+        r.saveDraft(id, KitchenDraft("Owoce", listOf(IngredientRef(p, "Czereśnie", 65.0))))
+        val x = session(r, id)
+        suspend fun request() = (x.execute(ToolCall.SaveMeal(MealType.LUNCH, null, null),
+            localOnly = true) as ToolResult.NeedsConfirmation).pending
+        val old = request()
+        x.cancelPending()
+        val fresh = request()
+        assertTrue(x.confirm(old) is ToolResult.Rejected)
+        assertTrue(x.confirm(fresh) is ToolResult.Committed)
+    }
+
     @Test fun snt27StaleDeleteAndStaleRestore()=runBlocking {
         val a=sample()
         val b=a.copy(mealDescription="B",calories=156)

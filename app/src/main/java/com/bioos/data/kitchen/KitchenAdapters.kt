@@ -221,6 +221,7 @@ class ServiceDishWriter(
         }
 
     override suspend fun savedMeal(draft: KitchenDraft) = receipts?.read(draft)
+    override suspend fun mealPresent(logId: Long) = receipts?.present(logId) ?: true
 
     override suspend fun logReviewedMeal(
         draft: KitchenDraft, mealType: MealType, eatenGrams: Double?, expectedProducts: Map<Long, ProductData>

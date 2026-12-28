@@ -750,7 +750,8 @@ private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth()
             )
             val savedNow = ui.saved?.takeIf { it.matchesDraft }
-            if (savedNow != null) Text("Zapisano jako ${savedNow.info.mealType.label} ✓", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
+            if (savedNow?.info?.changedInDiary == true) Text("Wpis zmieniono w Diecie. Sprawdź go w dzienniku.")
+            else if (savedNow != null) Text("Zapisano jako ${savedNow.info.mealType.label} ✓", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
             Button(onClick = { scope.launch { c.requestSaveMeal() } }, enabled = ui.canSaveMeal, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Zapisz do dziennika") }
             if (ui.canUndo) OutlinedButton(onClick = { scope.launch { c.undoLastMeal() } }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Cofnij ostatni zapis") }
             OutlinedTextField(value = ui.dishNameText, onValueChange = c::setDishName, label = { Text("Nazwa dania (do zapisania)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
