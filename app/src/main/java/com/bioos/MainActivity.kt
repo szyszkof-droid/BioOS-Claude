@@ -722,7 +722,7 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository,
             val z2MaxBad = (heartValidationActive && (z2MaxVal?.let { it <= 0 } ?: true)) || z2OrderBad
             val restGateBad = heartValidationActive && (restGate.toIntOrNull()?.let { it <= 0 } ?: true)
             val hrAlertBad = heartValidationActive && (hrAlert.toIntOrNull()?.let { it <= 0 } ?: true)
-            val calAdjBad = heartValidationActive && calAdj.isNotBlank() && calAdj.trim().toIntOrNull() == null
+            val calAdjBad = heartValidationActive && !DailyTargets.validAdjustment(calAdj)
             com.bioos.ui.newui.BioCard {
                 com.bioos.ui.newui.BioSectionLabel("Wyliczenie zakresu treningowego")
                 com.bioos.ui.newui.SettingsNumber("Tętno spoczynkowe", "bpm", rhr, isError = rhrBad) { rhr = it; savedBanner = null }
@@ -768,7 +768,19 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository,
             com.bioos.ui.newui.BioCard {
                 com.bioos.ui.newui.BioSectionLabel("Bilans energetyczny")
                 com.bioos.ui.newui.SettingsNumber("Korekta względem TDEE", "kcal", calAdj, signed = true, isError = calAdjBad) { calAdj = it; savedBanner = null }
-                Text("Puste pole oznacza wyliczenie korekty z celu i tempa w profilu.", style = MaterialTheme.typography.bodySmall)
+                Text("Puste pole przywraca korektę wynikającą z profilu. Zapis dotyczy całej Diety.", style = MaterialTheme.typography.bodySmall)
+                if (!DailyTargets.validAdjustment(calAdj)) {
+                    Text("Wpisz liczbę całkowitą z zakresu −${DailyTargets.CEILING_KCAL}…${DailyTargets.CEILING_KCAL} kcal lub usuń wartość.",
+                        color = MaterialTheme.colorScheme.error)
+                } else (context.applicationContext as? BioOsApp)?.let { app ->
+                    val steps by app.eventBus.steps.collectAsState()
+                    val decision by app.calorieTargets.decision.collectAsState()
+                    var preview by remember(calAdj, steps.stepsToday, decision, profile) { mutableStateOf<String?>(null) }
+                    LaunchedEffect(calAdj, steps.stepsToday, decision, profile) {
+                        preview = runCatching { app.calorieTargets.adjustmentPreview(calAdj.trim().toIntOrNull(), steps.stepsToday) }.getOrNull()
+                    }
+                    preview?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                }
             }
         } else if (page == null) {
             HorizontalDivider()
@@ -1029,6 +1041,10 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository,
                     scope.launch {
                         // Ten przycisk wcześniej NIE zapisywał profilu, a pisał „Zapisano i przeliczono cele!”.
                         // Teraz najpierw zapisuje niezapisane zmiany profilu, a dopiero potem resztę ustawień.
+                        if (!DailyTargets.validAdjustment(calAdj)) {
+                            savedBanner = "! Sprawdź korektę kalorii."
+                            return@launch
+                        }
                         val profileDirty = profileDraft != ProfileDraft.fromProfile(profile)
                         val outcome = if (profileDirty) saveProfileDraft() else null
                         val profileNotSaved = outcome != null && outcome !is SaveProfileAction.Outcome.Saved
@@ -1079,14 +1095,15 @@ fun SettingsScreen(configRepo: ConfigRepository, profileRepo: ProfileRepository,
                 val alert = hrAlert.toIntOrNull()
                 val adjustment = calAdj.trim().toIntOrNull()
                 if (bpm == null || min == null || max == null || gate == null || alert == null ||
-                    listOf(bpm, min, max, gate, alert).any { it <= 0 } || (calAdj.isNotBlank() && adjustment == null)) {
-                    savedBanner = "! Progi tętna wymagają dodatnich liczb całkowitych. Korekta kcal może być liczbą całkowitą lub pozostać pusta."
+                    listOf(bpm, min, max, gate, alert).any { it <= 0 } || !DailyTargets.validAdjustment(calAdj)) {
+                    savedBanner = "! Progi tętna wymagają dodatnich liczb całkowitych. Sprawdź zakres korekty kalorii lub pozostaw puste pole."
                 } else if (min >= max) {
                     savedBanner = "! Górny próg zakresu cardio musi być wyższy od dolnego."
                 } else {
                     configRepo.updateConfig(base.copy(restingBpm = bpm, zone2MinBpm = min, zone2MaxBpm = max,
                         strengthRestGateBpm = gate, hrAlertBpm = alert, calorieAdjustmentKcal = adjustment))
                     savedBanner = "Zapisano ustawienia tętna i kalorii."
+                    (context.applicationContext as? BioOsApp)?.let { app -> scope.launch { app.calorieTargets.refresh() } }
                 }
             }, Modifier.fillMaxWidth())
         }

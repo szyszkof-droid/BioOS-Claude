@@ -33,7 +33,7 @@ internal fun LazyListScope.weeklyCheckInItems(
     val date = stored?.dayKey ?: today
     val report = stored?.report
     /** Raport policzony dla innego celu żywieniowego niż obecny w profilu: jego korekt nie można przyjąć (blokuje to też [com.bioos.data.checkin.CheckInService.decide]). */
-    val outdated = report != null && report.goal != goal
+    val outdated = report != null && (report.goal != goal || !report.currentSignals)
     item(key = "weekly_header") {
         Column {
             Text("Check-in tygodniowy", style = MaterialTheme.typography.headlineSmall)
@@ -74,9 +74,10 @@ internal fun LazyListScope.weeklyCheckInItems(
         item(key = "weekly_outdated") {
             BioCard(tone = BioTone.WARN) {
                 BioSectionLabel("! Raport nieaktualny", tone = BioTone.WARN)
-                Text("Raport policzono dla celu „${report.goal.label}”, a obecny cel to „${goal.label}”. Korekt z tego raportu nie można przyjąć — " +
+                if (!report.currentSignals) Text("Starszy raport wymaga ponownego sprawdzenia aktualności pomiarów. Podjęte decyzje pozostają w historii.")
+                else Text("Raport policzono dla celu „${report.goal.label}”, a obecny cel to „${goal.label}”. Korekt z tego raportu nie można przyjąć — " +
                     "kalorie i plan zostają bez zmian.", Modifier.padding(vertical = 6.dp), style = MaterialTheme.typography.bodyMedium)
-                BioButton(if (busy) "Generowanie…" else "Wygeneruj raport dla obecnego celu", onGenerate,
+                if (report.currentSignals || stored?.anyDecided == false) BioButton(if (busy) "Generowanie…" else "Wygeneruj raport dla obecnego celu", onGenerate,
                     Modifier.fillMaxWidth().padding(top = 8.dp).testTag("weekly_regenerate_goal"), enabled = !busy)
             }
         }

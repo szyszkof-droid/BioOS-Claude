@@ -1,5 +1,7 @@
 package com.bioos.data.nutrition
 
+import com.bioos.domain.nutrition.DailyTargets
+
 import com.bioos.data.db.BioDao
 import com.bioos.data.db.CalorieTargetStateEntity
 import com.bioos.data.profile.ProfileRepository
@@ -79,6 +81,26 @@ class CalorieTargetService(
 
     /** Ocena celu kcal BEZ zapisu: nie zmienia stanu w bazie ani [decision] (np. przy generowaniu raportu Tygodniowej Korekty). */
     suspend fun preview(): CalorieDecision? = evaluateInternal(persist = false)
+
+    /** Ten sam silnik co w Diecie, bez aktualizacji dziennego stanu w trakcie pisania. */
+    suspend fun adjustmentPreview(proposed: Int?, steps: Int): String? = mutex.withLock {
+        val profile = (profileRepo.state.value as? ProfileState.Ready)?.profile ?: return@withLock null
+        val today = DayKeys.of(clock())
+        val state = source.getState()
+        val decision = evaluate(state, proposed) ?: return@withLock null
+        val kcal = DailyTargets.forToday(profile, decision, steps, proposed).kcal
+        val offset = proposed?.let { "$it kcal względem TDEE" } ?: "korekta z profilu"
+        if (decision.mode == com.bioos.domain.nutrition.CalorieMode.FORMULA) {
+            return@withLock "Po zapisie od $today · $offset. Cel ze wzoru z krokami wyniesie $kcal kcal."
+        }
+        val next = state?.takeIf { it.goal == profile.goal }?.let {
+            DayKeys.plusDays(it.changedOnDayKey, params.minChangeIntervalDays.toLong())
+        }
+        val whenChange = if (next != null && next > today && decision.newState == null)
+            "Kolejna zwykła zmiana najwcześniej $next." else "Przeliczenie od $today."
+        "Po zapisie · $offset. Cel adaptacyjny na $today to $kcal kcal. $whenChange " +
+            "Nie dodaję ponownie kroków. Zmiana celu podlega limitowi ${params.maxStepKcal} kcal."
+    }
 
     /** Wylicz krok z dnia akceptacji przed osobnym zapisem konfiguracji. */
     internal suspend fun prepareOverride(offset: Int, allowDays: Set<String>): CalorieTargetUpdate? = mutex.withLock {

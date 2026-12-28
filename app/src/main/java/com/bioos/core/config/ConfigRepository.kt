@@ -157,6 +157,12 @@ class ConfigRepository internal constructor(private val prefs: SharedPreferences
 
     /** Check-in persists only its own preference before acknowledging the operation in Room. */
     @Synchronized
+    fun commitCheckInOffsetIfCurrent(expected: Int?, kcal: Int) {
+        check(_config.value.calorieAdjustmentKcal == expected) { "Ustawienie kalorii zmieniło się przed zapisem." }
+        commitCheckInOffset(kcal)
+    }
+
+    @Synchronized
     fun commitCheckInOffset(kcal: Int) {
         check(prefs.edit().putInt(KEY_CALORIE_ADJ, kcal).commit()) { "Nie udało się utrwalić korekty." }
         _config.value = _config.value.copy(calorieAdjustmentKcal = kcal)

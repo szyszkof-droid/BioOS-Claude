@@ -55,7 +55,8 @@ class CheckInService(
     scope: CoroutineScope,
     private val clock: () -> Long = System::currentTimeMillis,
     /** Dziennik cyklu (opcjonalny): daje Tygodniowej Korekcie ostrożność dla wagi i regułę bezpieczeństwa „Przerwa”. Dane nie trafiają do raportu. */
-    private val cycle: com.bioos.data.cycle.CycleRepository? = null
+    private val cycle: com.bioos.data.cycle.CycleRepository? = null,
+    private val commitIfCurrent: ((Int?, Int) -> Unit)? = null
 ) {
     private val mutex = Mutex()
 
@@ -130,9 +131,11 @@ class CheckInService(
                 val weekKey = WeekKeys.of(today)
                 val existing = source.getReport(weekKey)
                 val goalChanged = existing != null && existing.report.goal != profile.goal
+                if (existing != null && !existing.report.currentSignals && existing.anyDecided)
+                    return@withLock GenerateOutcome.Existing(existing, "Zachowano wcześniejsze decyzje w historii.")
                 if (!goalChanged) {
                     if (existing != null && existing.anyDecided) return@withLock GenerateOutcome.Existing(existing, "W tym tygodniu podjęto już decyzje — nowy raport będzie w przyszłym tygodniu.")
-                    if (existing != null && !force) return@withLock GenerateOutcome.Existing(existing, "Raport na ten tydzień już istnieje.")
+                    if (existing != null && existing.report.currentSignals && !force) return@withLock GenerateOutcome.Existing(existing, "Raport na ten tydzień już istnieje.")
                 }
 
                 // aktualna decyzja o kaloriach (tryb wzoru / adaptacyjny) BEZ zapisu: sam raport nie może ustawiać blokady „raz na 7 dni”
@@ -176,7 +179,9 @@ class CheckInService(
                     },
                     plannedGroups = plannedGroups
                 )
-                val report = WeeklyCorrection.decide(signals, ctx)
+                val report = WeeklyCorrection.decide(signals, ctx).copy(
+                    offsetAtGeneration = com.bioos.domain.checkin.OffsetSnapshot(override)
+                )
                 val stored = source.saveReport(
                     StoredReport(existing?.id ?: 0, weekKey, today, now, sleepHours, report, report.changes.map { ChangeDecision() })
                 )
@@ -193,9 +198,11 @@ class CheckInService(
      * Akceptacja lub odrzucenie jednej zmiany z raportu tygodnia [weekKey]. Przy akceptacji zmiana jest WYKONANA istniejącym mechanizmem;
      * gdy wykonanie się nie uda, decyzja zostaje „oczekująca” (można spróbować ponownie), a użytkownik dostaje powód.
      */
-    suspend fun decide(weekKey: String, index: Int, accept: Boolean): DecideOutcome = withContext(NonCancellable) {
+    suspend fun decide(weekKey: String, index: Int, accept: Boolean, expected: StoredReport? = null): DecideOutcome = withContext(NonCancellable) {
         mutex.withLock {
             val stored = source.getReport(weekKey) ?: return@withLock DecideOutcome.Failed("Nie znaleziono raportu z tego tygodnia.")
+            if (expected != null && stored != expected)
+                return@withLock DecideOutcome.Failed("Raport został zmieniony. Otwórz go ponownie.")
             val change = stored.report.changes.getOrNull(index) ?: return@withLock DecideOutcome.Failed("Nie ma takiej zmiany w raporcie.")
             val current = stored.decisions.getOrNull(index) ?: return@withLock DecideOutcome.Failed("Brak decyzji dla tej zmiany (uszkodzony raport).")
             if (current.status != DecisionStatus.PENDING) return@withLock DecideOutcome.Failed("Ta zmiana została już rozpatrzona.")
@@ -206,6 +213,8 @@ class CheckInService(
                 return@withLock DecideOutcome.Failed("Raport został zmieniony. Otwórz go ponownie.")
             }
             if (accept) {
+                if (!stored.report.currentSignals && current.operationId == null)
+                    return@withLock DecideOutcome.Failed("Raport pochodzi ze starszej wersji. Przelicz go przed przyjęciem zmiany.")
                 val profile = profileOrNull() ?: return@withLock DecideOutcome.Failed("Brak profilu.")
                 if (stored.report.goal != profile.goal) return@withLock DecideOutcome.Failed(
                     "Cel żywieniowy zmienił się (${stored.report.goal.label} → ${profile.goal.label}), więc ten raport jest nieaktualny. " +
@@ -267,6 +276,20 @@ class CheckInService(
         val previous = stored.decisions[index]
         val target = change.newOffsetKcal
         val current = kcalOverride()
+        if (previous.operationId == null) {
+            val snapshot = stored.report.offsetAtGeneration
+            val base = target.toLong() - change.deltaKcal
+            val same = if (snapshot != null) current == snapshot.manualKcal
+                else current == null || current.toLong() == base
+            // Zastosowana już taka sama decyzja z innego tygodnia może zostać
+            // odnotowana po upływie karencji. Nie wykonujemy kolejnego zapisu korekty.
+            val alreadyApplied = current == target && source.recentReports(12).any { earlier ->
+                earlier.weekKey != stored.weekKey && earlier.report.changes.withIndex().any { (i, old) ->
+                    old == change && earlier.decisions.getOrNull(i)?.status == DecisionStatus.ACCEPTED
+                }
+            }
+            check(same || alreadyApplied) { "Ręczna korekta zmieniła się od czasu raportu. Wygeneruj go ponownie." }
+        }
         check(previous.operationId == null || current == target || current == previous.previousOffset) {
             "Ustawienie celu zmieniło się od czasu rozpoczęcia korekty."
         }
@@ -286,7 +309,13 @@ class CheckInService(
         val pending = prepared.decisions[index]
         check(kcalOverride() == current) { "Ustawienie celu zmieniło się w trakcie korekty." }
         if (current != target) {
-            withContext(Dispatchers.IO) { setKcalOverride(target) }
+            withContext(Dispatchers.IO) {
+                if (commitIfCurrent != null) commitIfCurrent.invoke(current, target)
+                else {
+                    check(kcalOverride() == current) { "Ustawienie celu zmieniło się przed zapisem." }
+                    setKcalOverride(target)
+                }
+            }
             check(kcalOverride() == target) { "Nie udało się potwierdzić wartości celu." }
         }
         pending.pendingTarget?.let { calories.applyPreparedOverride(target, it) }

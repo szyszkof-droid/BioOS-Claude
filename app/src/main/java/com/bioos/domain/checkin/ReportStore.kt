@@ -49,6 +49,8 @@ object WeekKeys {
 object ReportCodec {
 
     fun encodeReport(r: CorrectionReport): String = JSONObject().apply {
+        put("signalsVersion", r.signalsVersion)
+        r.offsetAtGeneration?.let { put("manualOffset", it.manualKcal ?: JSONObject.NULL) }
         put("goal", r.goal.name)
         put("kind", r.verdictKind.name)
         put("verdict", r.verdict)
@@ -64,6 +66,9 @@ object ReportCodec {
         val o = JSONObject(json)
         fun strings(key: String) = o.getJSONArray(key).let { a -> (0 until a.length()).map { a.getString(it) } }
         return CorrectionReport(
+            signalsVersion = o.optInt("signalsVersion", 0),
+            offsetAtGeneration = if (o.has("manualOffset"))
+                OffsetSnapshot(if (o.isNull("manualOffset")) null else o.getInt("manualOffset")) else null,
             goal = Goal.valueOf(o.getString("goal")),
             verdictKind = VerdictKind.valueOf(o.getString("kind")),
             verdict = o.getString("verdict"),

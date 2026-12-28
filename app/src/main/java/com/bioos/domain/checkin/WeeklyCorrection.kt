@@ -228,7 +228,10 @@ object WeeklyCorrection {
                     "dokładam ${delta} kcal naddatku (${s0(from)} → ${s0(to)} względem TDEE)."
             }
             kcal?.let { acc.cands += Cand(it, Area.DIET, "Postęp stoi od 2 tygodni — dokładam ${it.deltaKcal} kcal naddatku.") }
-            if (kcal == null) acc.advice += "Naddatek jest już na górnej granicy (${T.MASS_MAX_OFFSET} kcal) — zamiast kalorii zadziała objętość."
+            if (kcal == null) acc.advice += when {
+                c.currentKcalOffset >= T.MASS_MAX_OFFSET -> "Naddatek jest już na górnej granicy (${T.MASS_MAX_OFFSET} kcal) — zamiast kalorii zadziała objętość."
+                else -> "Dzienny cel osiągnął limit ${DailyTargets.CEILING_KCAL} kcal. Przesunięcie ${s0(c.currentKcalOffset)} kcal pozostaje bez zmian."
+            }
             laggingVolume(s, c, acc, rule = 3)?.let { acc.cands += it }
         }
         if (r1) {
@@ -411,10 +414,17 @@ object WeeklyCorrection {
         text: (from: Int, to: Int, delta: Int) -> String
     ): Change.KcalOffset? {
         val cur = c.currentKcalOffset
-        var newOffset = cur + wantedDelta
+        val proposed = cur.toLong() + wantedDelta
+        if (proposed !in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong()) {
+            if (!quiet) acc.deferred += Deferred("Korekta kalorii", "Sprawdź zakres ręcznego przesunięcia celu.")
+            return null
+        }
+        var newOffset = proposed.toInt()
         minOffset?.let { newOffset = max(newOffset, it) }
         maxOffset?.let { newOffset = min(newOffset, it) }
-        var delta = newOffset - cur
+        val difference = newOffset.toLong() - cur
+        if (difference !in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong()) return null
+        var delta = difference.toInt()
         if (delta > 0 && c.targetKcal != null) {
             delta = min(delta, (DailyTargets.CEILING_KCAL - c.targetKcal).coerceAtLeast(0))
             newOffset = cur + delta
@@ -426,7 +436,13 @@ object WeeklyCorrection {
         }
         val wrongDirection = (wantedDelta < 0 && delta >= 0) || (wantedDelta > 0 && delta <= 0)
         if (wrongDirection || delta == 0) {
-            if (!quiet) acc.deferred += Deferred("Zmiana naddatku/deficytu o ${s0(wantedDelta)} kcal", "granica bezpieczeństwa dla korekty lub cel poza zakresem ${c.kcalFloor}–${DailyTargets.CEILING_KCAL} kcal")
+            if (!quiet) acc.deferred += Deferred("Zmiana naddatku/deficytu o ${s0(wantedDelta)} kcal", when {
+                wantedDelta > 0 && (c.targetKcal ?: 0) >= DailyTargets.CEILING_KCAL ->
+                    "Cel dzienny osiągnął górny limit ${DailyTargets.CEILING_KCAL} kcal."
+                wantedDelta < 0 && (c.targetKcal ?: Int.MAX_VALUE) <= c.kcalFloor ->
+                    "Cel dzienny osiągnął dolny limit ${c.kcalFloor} kcal."
+                else -> "Osiągnięta została granica bezpieczeństwa korekty względem TDEE."
+            })
             return null
         }
         return Change.KcalOffset(rule, newOffset, delta, text(cur, newOffset, delta))

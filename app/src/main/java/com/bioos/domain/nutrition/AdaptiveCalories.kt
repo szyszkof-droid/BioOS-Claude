@@ -189,25 +189,28 @@ object AdaptiveCalories {
         val maintenance = (dataWeight * dataTdee + (1 - dataWeight) * formulaMaintenance).roundToInt()
 
         val offset = i.userOverrideKcal ?: goalOffsetKcal(profile, p.kcalPerKg)
-        val rawTarget = maintenance + offset
+        val rawTarget = maintenance.toLong() + offset
         val floor = p.effectiveFloor(profile.sex, DailyTargets.bmrKcal(profile))
-        val proposal = rawTarget.coerceIn(floor, p.ceilingKcal)
+        val proposal = rawTarget.coerceIn(floor.toLong(), p.ceilingKcal.toLong()).toInt()
 
         val lines = mutableListOf<String>()
         com.bioos.domain.profile.SexParams.sexNote(profile.sex)?.let { lines += it }
+        lines += "Cel adaptacyjny uwzględnia aktywność pośrednio przez zmiany masy i zapisane spożycie. Nie doliczam drugi raz dzisiejszych kroków."
         lines += "Średnie spożycie: ${avgIntake.roundToInt()} kcal/dzień (zalogowane ${loggedDays.size} z ${p.intakeWindowDays} dni)."
         lines += "Trend wagi (średnia 7 dni): ${n1(meanPrevious)} → ${n1(meanRecent)} kg (${signed1(deltaKgPerWeek)} kg/tydz.), czyli bilans ok. ${signed0(dailyBalance)} kcal/dzień."
         lines += "TDEE z danych: ${dataTdee.roundToInt()} kcal" + (if (dataClamped) " (przycięte do rozsądnego zakresu względem wzoru ${lo.roundToInt()}–${hi.roundToInt()})" else "") +
             ", ze wzoru: $formulaMaintenance kcal; mieszam ${pct(dataWeight)} dane / ${pct(1 - dataWeight)} wzór → $maintenance kcal."
         lines += if (i.userOverrideKcal != null) "Twoja ręczna korekta: ${signed0(offset.toDouble())} kcal → $rawTarget kcal."
         else "${profile.goal.label}: ${signed0(offset.toDouble())} kcal względem TDEE → $rawTarget kcal."
-        if (proposal != rawTarget) {
+        if (proposal.toLong() != rawTarget) {
             lines += if (proposal == floor) "Dolna granica bezpieczeństwa to $floor kcal — cel podniesiony."
             else "Górna granica to ${p.ceilingKcal} kcal — cel obniżony."
         }
 
         val state = i.state
-        val previousTarget = state?.targetKcal ?: (formulaMaintenance + DailyTargets.adjustmentFor(profile.goal, i.userOverrideKcal))
+        val previousTarget = state?.targetKcal ?: (formulaMaintenance.toLong() +
+            DailyTargets.adjustmentFor(profile.goal, i.userOverrideKcal))
+            .coerceIn(floor.toLong(), p.ceilingKcal.toLong()).toInt()
         val sinceChange = state?.let { DayKeys.daysBetween(it.changedOnDayKey, i.todayKey) }
         val goalSame = state?.goal == profile.goal
         val locked = state != null && goalSame && sinceChange != null && sinceChange in 0 until p.minChangeIntervalDays
@@ -231,10 +234,10 @@ object AdaptiveCalories {
 
         // Odświeżenie i świadoma korekta w tym samym kierunku dzielą jeden limit.
         // Cofnięcie zmiany pozostaje możliwe. Granice bezpieczeństwa stosujemy na końcu.
-        val used = if (locked) previousTarget - state!!.previousKcal else 0
+        val used = if (locked) previousTarget.toLong() - state!!.previousKcal else 0L
         val continuing = (used > 0 && proposal > previousTarget) || (used < 0 && proposal < previousTarget)
-        val limit = if (continuing) (p.maxStepKcal - abs(used)).coerceAtLeast(0) else p.maxStepKcal
-        val rawStep = (proposal - previousTarget).coerceIn(-limit, limit)
+        val limit = if (continuing) (p.maxStepKcal - abs(used)).coerceAtLeast(0L).toInt() else p.maxStepKcal
+        val rawStep = (proposal.toLong() - previousTarget).coerceIn(-limit.toLong(), limit.toLong()).toInt()
         val holdApplied = i.holdLowering && offset < 0 && rawStep < 0
         val step = if (holdApplied) 0 else rawStep
         val newTarget = (previousTarget + step).coerceIn(floor, p.ceilingKcal)

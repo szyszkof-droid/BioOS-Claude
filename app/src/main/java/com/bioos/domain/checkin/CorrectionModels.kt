@@ -171,5 +171,14 @@ data class CorrectionReport(
     val advice: List<String>,
     /** Liczby, na których oparto werdykt (do wyświetlenia). */
     val trends: List<String>,
-    val matchedRules: List<Int>
-)
+    val matchedRules: List<Int>,
+    /** Zerowa wersja to zapis sprzed kontroli aktualności pomiarów. */
+    val signalsVersion: Int = SIGNALS_VERSION,
+    val offsetAtGeneration: OffsetSnapshot? = null
+) {
+    companion object { const val SIGNALS_VERSION = 1 }
+    val currentSignals: Boolean get() = signalsVersion == SIGNALS_VERSION
+}
+
+/** null w manualKcal oznacza automatyczny dobór. Brak migawki to inny stan. */
+data class OffsetSnapshot(val manualKcal: Int?)
