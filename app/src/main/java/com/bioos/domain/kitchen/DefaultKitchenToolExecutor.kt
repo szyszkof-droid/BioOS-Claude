@@ -80,7 +80,13 @@ class DefaultKitchenToolExecutor(
         if (call !is ToolCall.SaveDish && call !is ToolCall.SaveMeal && call !is ToolCall.SearchProduct && call !is ToolCall.ShowDaySums) pending = null
         return when (call) {
             is ToolCall.SearchProduct -> search(call)
-            is ToolCall.AddIngredient -> add(if (localOnly) call.copy(localOnly = true) else call)
+            is ToolCall.AddIngredient -> {
+                val current = drafts.load()
+                if (current.ingredients.isNotEmpty() && writer.savedMeal(current) != null) {
+                    return ToolResult.Rejected("Ten szkic jest już w dzienniku. Dla kolejnego posiłku wybierz „Nowy szkic”. Zapisany posiłek edytuj w Diecie.")
+                }
+                add(if (localOnly) call.copy(localOnly = true) else call)
+            }
             is ToolCall.RemoveIngredient -> remove(call)
             is ToolCall.ChangeAmount -> change(call, localOnly)
             is ToolCall.ReplaceIngredient -> replace(call, localOnly)

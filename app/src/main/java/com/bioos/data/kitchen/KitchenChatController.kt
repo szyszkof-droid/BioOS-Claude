@@ -1383,40 +1383,71 @@ class KitchenChatController(
     }
 
     /** Także nazwa i kroki przepisu wymagają potwierdzenia przed wyczyszczeniem. */
+    private data class ClearedDraft(
+        val draft: com.bioos.domain.kitchen.KitchenDraft,
+        val empty: KitchenRepository.Snapshot
+    )
+
+    private val request = java.util.concurrent.atomic.AtomicReference<KitchenRepository.Snapshot?>()
+    private val draftBackup = java.util.concurrent.atomic.AtomicReference<ClearedDraft?>()
+
     suspend fun requestNewDraft() {
-        val draft = session.drafts.load()
-        if (draft != KitchenDraft()) _state.update { it.copy(confirmNewDraftItems = draft.ingredients.size) }
-        else newDraft()
+        val before = repo.snapshot(conversationId)
+        if (before.draft == com.bioos.domain.kitchen.KitchenDraft()) {
+            dismissNewDraft()
+            return
+        }
+        request.set(before)
+        _state.update { it.copy(confirmNewDraftItems = before.draft.ingredients.size) }
     }
 
-    fun dismissNewDraft() { _state.update { it.copy(confirmNewDraftItems = null) } }
+    fun dismissNewDraft() {
+        request.set(null)
+        _state.update { it.copy(confirmNewDraftItems = null) }
+    }
 
-    suspend fun confirmNewDraft() { _state.update { it.copy(confirmNewDraftItems = null) }; newDraft() }
+    suspend fun confirmNewDraft() {
+        val before = request.getAndSet(null) ?: return
+        _state.update { it.copy(confirmNewDraftItems = null) }
+        clearDraft(before)
+    }
 
-    private var draftBackup: com.bioos.domain.kitchen.KitchenDraft? = null
-    private var undoJob: kotlinx.coroutines.Job? = null
-
-    /** Czyści szkic. UI pyta o potwierdzenie, gdy szkic ma pozycje; po wyczyszczeniu przez [DRAFT_UNDO_MS] działa „Cofnij” (kopia szkicu w pamięci). */
     suspend fun newDraft() {
-        val before = session.drafts.load()
-        session.executor.newDraft()
-        _state.update { it.copy(questions = emptyList(), lastActions = emptyList(), lastIgnored = emptyList(), eatenGramsText = "", wholeMealSelected = false, dishNameText = "", scanPrompt = null) }
-        if (before != KitchenDraft()) {
-            undoJob?.cancel()
-            draftBackup = before
-            _state.update { it.copy(undoDraftItems = before.ingredients.size) }
-            undoJob = scope.launch { kotlinx.coroutines.delay(DRAFT_UNDO_MS); draftBackup = null; _state.update { it.copy(undoDraftItems = null) } }
+        dismissNewDraft()
+        clearDraft(repo.snapshot(conversationId))
+    }
+
+    private suspend fun clearDraft(before: KitchenRepository.Snapshot) {
+        val empty = repo.restoreIfUnchanged(conversationId, before, com.bioos.domain.kitchen.KitchenDraft())
+        if (empty == null) {
+            notice("Szkic zmienił się. Sprawdź aktualną wersję przed wyczyszczeniem.", NoticeLevel.WARN)
+            refresh()
+            return
+        }
+        session.executor.cancelPending()
+        val point = if (before.draft == com.bioos.domain.kitchen.KitchenDraft()) null else ClearedDraft(before.draft, empty)
+        draftBackup.set(point)
+        _state.update {
+            it.copy(questions = emptyList(), lastActions = emptyList(), lastIgnored = emptyList(),
+                eatenGramsText = "", wholeMealSelected = false, dishNameText = "", scanPrompt = null,
+                confirm = null, undoDraftItems = point?.draft?.ingredients?.size)
+        }
+        if (point != null) scope.launch {
+            kotlinx.coroutines.delay(DRAFT_UNDO_MS)
+            if (draftBackup.compareAndSet(point, null)) _state.update { it.copy(undoDraftItems = null) }
         }
         refresh()
     }
 
-    /** Przywraca szkic sprzed „Nowy szkic” (tylko w oknie [DRAFT_UNDO_MS]). */
     suspend fun undoNewDraft() {
-        val b = draftBackup ?: return
-        undoJob?.cancel(); draftBackup = null
-        session.drafts.save(b)
+        val b = draftBackup.getAndSet(null) ?: return
         _state.update { it.copy(undoDraftItems = null) }
-        notice("Przywrócono szkic (${b.ingredients.size} pozycji).", NoticeLevel.OK)
+        if (repo.restoreIfUnchanged(conversationId, b.empty, b.draft) != null) {
+            session.executor.cancelPending()
+            notice("Przywrócono szkic (${b.draft.ingredients.size} pozycji).", NoticeLevel.OK)
+        } else {
+            notice("Szkic zmienił się po wyczyszczeniu. Zachowano nowszą wersję.", NoticeLevel.WARN)
+        }
         refresh()
     }
 

@@ -469,6 +469,28 @@ interface BioDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertKitchenDraft(d: KitchenDraftEntity)
 
+    @Transaction
+    suspend fun writeKitchenDraft(value: KitchenDraftEntity, expected: KitchenDraftEntity?, conditional: Boolean): KitchenDraftEntity? {
+        val old = getKitchenDraft(value.conversationId)
+        if (conditional && old != expected) return null
+        if (getKitchenConversation(value.conversationId) == null) return null
+        val version = if (old == null) value.updatedAtMs else maxOf(value.updatedAtMs, old.updatedAtMs + 1)
+        val next = value.copy(updatedAtMs = version,
+            optionsJson = com.bioos.data.kitchen.carryMealReceipt(old, value.optionsJson))
+        upsertKitchenDraft(next)
+        return next
+    }
+
+    @Transaction
+    suspend fun removeUnchangedEmptyChat(conversation: KitchenConversationEntity, draft: KitchenDraftEntity?): Boolean {
+        val id = conversation.id
+        if (getKitchenConversation(id) != conversation || conversation.recipeId != null ||
+            getKitchenDraft(id) != draft || getKitchenSummary(id) != null || getKitchenMessages(id).isNotEmpty()
+        ) return false
+        deleteKitchenConversation(id)
+        return true
+    }
+
     @Query("DELETE FROM kitchen_draft WHERE conversationId = :conversationId")
     suspend fun deleteKitchenDraft(conversationId: Long)
 
