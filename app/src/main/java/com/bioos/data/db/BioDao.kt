@@ -64,6 +64,53 @@ interface BioDao {
     @Query("SELECT sessionId AS sessionId, COUNT(*) AS sets, SUM(CASE WHEN peakBpm IS NOT NULL THEN 1 ELSE 0 END) AS hrSets, COALESCE(SUM(weightKg * reps), 0.0) AS volumeKg FROM strength_sets GROUP BY sessionId")
     fun observeSetCounts(): Flow<List<SessionSetCount>>
 
+    @Query("SELECT * FROM strength_sets WHERE id = :id")
+    suspend fun strengthSetById(id: Long): StrengthSetEntity?
+
+    @Query("SELECT * FROM workout_sessions WHERE id = :id")
+    suspend fun workoutById(id: Long): WorkoutSessionEntity?
+
+    @Query("SELECT * FROM strength_sets WHERE sessionId = :id ORDER BY timestampMs DESC, id DESC LIMIT 1")
+    suspend fun latestStrengthSet(id: Long): StrengthSetEntity?
+
+    @Transaction
+    suspend fun appendStrengthSet(sessionId: Long?, entry: StrengthSetEntity): StrengthSetEntity {
+        val active = getActiveSession(SessionType.STRENGTH)
+        if (active?.id != sessionId) throw com.bioos.data.strength.WorkoutChanged()
+        val now = entry.timestampMs
+        val last = active?.let { latestStrengthSet(it.id)?.timestampMs ?: it.startedAtMs }
+        if (last != null && !com.bioos.data.strength.SetWriter.continuous(last, now)) {
+            throw com.bioos.data.strength.WorkoutChanged()
+        }
+        val id = active?.id ?: insertSession(WorkoutSessionEntity(type = SessionType.STRENGTH, startedAtMs = now))
+        val row = entry.copy(id = 0, sessionId = id, restSecondsBeforeSet = if (last == null) 0 else ((now - last) / 1000).toInt())
+        return row.copy(id = insertStrengthSet(row))
+    }
+
+    @Transaction
+    suspend fun reviseStrengthSet(expected: StrengthSetEntity, ended: Boolean, kg: Float, reps: Int, rir: Int): Boolean {
+        val session = workoutById(expected.sessionId) ?: return false
+        if (session.type != SessionType.STRENGTH || (session.endedAtMs != null) != ended) return false
+        if (strengthSetById(expected.id) != expected) return false
+        return updateStrengthSet(expected.id, kg, reps, rir) == 1
+    }
+
+    @Transaction
+    suspend fun removeStrengthSet(expected: StrengthSetEntity, ended: Boolean, lastOnly: Boolean): Boolean {
+        val session = workoutById(expected.sessionId) ?: return false
+        if (session.type != SessionType.STRENGTH || (session.endedAtMs != null) != ended) return false
+        if (strengthSetById(expected.id) != expected || (lastOnly && latestStrengthSet(session.id) != expected)) return false
+        return deleteStrengthSet(expected.id) == 1
+    }
+
+    @Transaction
+    suspend fun closeInterruptedStrength(sessionId: Long, lastSeenMs: Long): Boolean {
+        val session = getActiveSession(SessionType.STRENGTH) ?: return false
+        if (session.id != sessionId || (latestStrengthSet(sessionId)?.timestampMs ?: session.startedAtMs) != lastSeenMs) return false
+        finishSession(sessionId, maxOf(session.startedAtMs, lastSeenMs))
+        return true
+    }
+
     @Query("DELETE FROM strength_sets WHERE id = :setId")
     suspend fun deleteStrengthSet(setId: Long): Int
 
@@ -82,10 +129,10 @@ interface BioDao {
         return deleteStrengthSessionRow(sessionId)
     }
 
-    @Query("SELECT * FROM strength_sets WHERE sessionId = :sessionId ORDER BY timestampMs DESC")
+    @Query("SELECT * FROM strength_sets WHERE sessionId = :sessionId ORDER BY timestampMs DESC, id DESC")
     fun observeSetsForSession(sessionId: Long): Flow<List<StrengthSetEntity>>
 
-    @Query("SELECT * FROM strength_sets WHERE sessionId = :sessionId ORDER BY timestampMs ASC")
+    @Query("SELECT * FROM strength_sets WHERE sessionId = :sessionId ORDER BY timestampMs ASC, id ASC")
     suspend fun getSetsForSession(sessionId: Long): List<StrengthSetEntity>
 
     @Query("SELECT DISTINCT exerciseName FROM strength_sets ORDER BY timestampMs DESC LIMIT 50")

@@ -142,6 +142,12 @@ class StrengthModule : BioModule {
 
         var sessionChecked by remember { mutableStateOf(false) }
         var activeSessionId by remember { mutableStateOf<Long?>(null) }
+        var interrupted by remember { mutableStateOf<Pair<Long, Long>?>(null) }
+        fun reviewIfInterrupted(id: Long, last: Long): Boolean {
+            if (com.bioos.data.strength.SetWriter.continuous(last, System.currentTimeMillis())) return false
+            interrupted = id to last
+            return true
+        }
         val activeSessionNow by rememberUpdatedState(activeSessionId)
         var inspectedHistorySessionId by rememberSaveable { mutableStateOf<Long?>(null) }
         var summaryFromHistory by rememberSaveable { mutableStateOf(false) }
@@ -215,7 +221,7 @@ class StrengthModule : BioModule {
                 val existing = dao.getSetsForSession(active.id)
                 val latest = existing.lastOrNull()
                 lastLoggedSetTimeMs = latest?.timestampMs ?: active.startedAtMs
-                if (latest != null && restForSetMs != latest.timestampMs) {
+                if (!reviewIfInterrupted(active.id, lastLoggedSetTimeMs) && latest != null && restForSetMs != latest.timestampMs) {
                     restForSetMs = latest.timestampMs
                     val lastRef = ExerciseRef.fromStored(latest.exerciseId, latest.exerciseName)
                     restTarget = lastRef.exercise?.restSeconds?.first ?: configRepo.customExerciseLibrary.definitions.value
@@ -402,13 +408,40 @@ class StrengthModule : BioModule {
             writing = true
             scope.launch {
                 try { withContext(NonCancellable) { block() } }
+                catch (_: com.bioos.data.strength.WorkoutChanged) {
+                    logMessage = "Stan treningu się zmienił. Sprawdź ostatnią serię przed ponowieniem."
+                }
                 catch (e: android.database.SQLException) { logMessage = "! Błąd bazy danych. Sprawdź listę zapisanych serii." }
                 finally { writing = false }
             }
         }
+        interrupted?.let { (id, last) ->
+            fun later() { interrupted = null; backToPlan() }
+            AlertDialog(
+                onDismissRequest = ::later,
+                title = { Text("Niedokończony wcześniejszy trening") },
+                text = { Text("Ostatni zapis · ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(last))}. Przerwa trwa co najmniej dobę lub zmienił się zegar. Zakończ poprzednią sesję na ostatnim zapisie, aby zacząć nową. Serie pozostaną w historii.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        writeWorkout {
+                            if (dao.closeInterruptedStrength(id, last)) {
+                                activeSessionId = null
+                                clearRestState()
+                                stopScanningH9IfIdle()
+                                reloadTick++
+                                logMessage = "Poprzednia sesja jest w historii. Możesz zacząć nowy trening."
+                            } else logMessage = "Sesja uległa zmianie. Sprawdź historię."
+                            later()
+                        }
+                    }, enabled = sessionChecked && !writing) { Text("Zakończ poprzednią") }
+                },
+                dismissButton = { TextButton(onClick = ::later, enabled = !writing) { Text("Wróć do planu") } }
+            )
+        }
         var pendingWeightConfirm by remember { mutableStateOf<String?>(null) }
 
         fun saveSet(forceConfirmed: Boolean = false) {
+            activeSessionId?.let { if (lastLoggedSetTimeMs > 0 && reviewIfInterrupted(it, lastLoggedSetTimeMs)) return }
             val name = currentRef.name
             when (val entry = com.bioos.domain.strength.SetEntry.validate(name, weightText, repsText, rirText)) {
                 is com.bioos.domain.strength.SetEntryResult.Error -> logMessage = entry.message
@@ -485,7 +518,7 @@ class StrengthModule : BioModule {
             val last = activeSets.firstOrNull() ?: return
             val sid = activeSessionId ?: return
             writeWorkout {
-                if (dao.deleteStrengthSet(last.id) > 0) {
+                if (dao.removeStrengthSet(last, false, true)) {
                     com.bioos.core.log.BioLog.i("Siła: cofnięto ostatnią serię")
                     com.bioos.reminder.StrengthRestTimer.cancel(context)
                     restForSetMs = 0L; restTarget = 0; restBuzzed = true
@@ -493,23 +526,23 @@ class StrengthModule : BioModule {
                     if (remaining.isEmpty()) clearRestState()
                     else lastLoggedSetTimeMs = remaining.last().timestampMs
                     logMessage = "Cofnięto ostatnią serię (${last.exerciseName})."
-                }
+                } else logMessage = "Seria się zmieniła. Sprawdź bieżący stan przed ponowieniem."
             }
         }
 
         fun editLoggedSet(set: com.bioos.data.db.StrengthSetEntity, kg: Float, reps: Int, rir: Int) {
             writeWorkout {
-                if (dao.updateStrengthSet(set.id, kg, reps, rir) > 0) {
+                if (dao.reviseStrengthSet(set, false, kg, reps, rir)) {
                     com.bioos.core.log.BioLog.i("Siła: zaktualizowano serię")
                     logMessage = "Zaktualizowano serię: ${setKg(kg)} kg × $reps (RIR $rir)."
-                }
+                } else logMessage = "Seria się zmieniła. Sprawdź bieżący stan przed ponowieniem."
             }
         }
 
         fun deleteLoggedSet(set: com.bioos.data.db.StrengthSetEntity) {
             val sid = activeSessionId ?: return
             writeWorkout {
-                if (dao.deleteStrengthSet(set.id) > 0) {
+                if (dao.removeStrengthSet(set, false, false)) {
                     com.bioos.core.log.BioLog.i("Siła: usunięto serię")
                     com.bioos.reminder.StrengthRestTimer.cancel(context)
                     restForSetMs = 0L; restTarget = 0; restBuzzed = true
@@ -517,7 +550,7 @@ class StrengthModule : BioModule {
                     if (remaining.isEmpty()) clearRestState()
                     else lastLoggedSetTimeMs = remaining.last().timestampMs
                     logMessage = "Usunięto serię (${set.exerciseName})."
-                }
+                } else logMessage = "Seria się zmieniła. Sprawdź bieżący stan przed ponowieniem."
             }
         }
 
@@ -543,6 +576,7 @@ class StrengthModule : BioModule {
 
         fun finishSession() {
             val sid = activeSessionId ?: return
+            if (lastLoggedSetTimeMs > 0 && reviewIfInterrupted(sid, lastLoggedSetTimeMs)) return
             val hadSets = activeSets.isNotEmpty()
             val plannedKeys = workout.map { it.ref.key }.toSet()
             val hadPlannedSets = if (plannedKeys.isNotEmpty()) {

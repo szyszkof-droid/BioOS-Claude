@@ -96,6 +96,34 @@ class StrengthSessionBoundaryTest {
         assertEquals(first.sessionId, dao.getActiveSession(strength)?.id)
     }
 
+    @Test fun outdatedReviewNoLongerDeletesOrChangesRow() = runBlocking {
+        val session = save()
+        val seen = dao.getSetsForSession(session.sessionId).single()
+        assertTrue(dao.reviseStrengthSet(seen, false, 24f, 10, 3))
+        assertFalse(dao.removeStrengthSet(seen, false, false))
+        assertFalse(dao.reviseStrengthSet(seen, false, 35f, 5, 0))
+        assertEquals(24f, dao.getSetsForSession(session.sessionId).single().weightKg, 0.001f)
+    }
+
+    @Test fun staleUndoCannotTargetNextSet() = runBlocking {
+        val session = save()
+        val seen = dao.getSetsForSession(session.sessionId).single()
+        save(session.sessionId, time + 90000)
+        assertFalse(dao.removeStrengthSet(seen, false, true))
+        assertFalse(dao.closeInterruptedStrength(session.sessionId, seen.timestampMs))
+        assertEquals(2, dao.getSetsForSession(session.sessionId).size)
+    }
+
+    @Test fun interruptedWorkoutEndsAtLastSetAndKeepsHistory() = runBlocking {
+        val session = save()
+        val id = session.sessionId
+        save(id, time + 60000)
+        assertTrue(dao.closeInterruptedStrength(id, time + 60000))
+        assertEquals(time + 60000, dao.workoutById(id)?.endedAtMs)
+        assertEquals(2, dao.getSetsForSession(id).size)
+        assertNotEquals(id, save(now = time + 48 * 3600000L).sessionId)
+    }
+
     @Test fun twentyMinutesAcrossMidnightKeepsOneSession() = runBlocking {
         val starts = mutableListOf<Long>()
         val first = save { starts += it }

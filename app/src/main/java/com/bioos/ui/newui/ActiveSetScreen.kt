@@ -285,9 +285,22 @@ internal fun EditLoggedSetDialog(
     onSave: (Float, Int, Int) -> Unit,
     onDelete: (() -> Unit)? = null
 ) {
-    var wText by remember(set.id) { mutableStateOf(setKg(set.weightKg)) }
-    var rText by remember(set.id) { mutableStateOf(set.reps.toString()) }
-    var rirText by remember(set.id) { mutableStateOf(set.rir.toString()) }
+    var wText by remember(set) { mutableStateOf(setKg(set.weightKg)) }
+    var rText by remember(set) { mutableStateOf(set.reps.toString()) }
+    var rirText by remember(set) { mutableStateOf(set.rir.toString()) }
+    var removing by remember(set) { mutableStateOf(false) }
+    if (removing && onDelete != null) {
+        AlertDialog(
+            onDismissRequest = { removing = false },
+            title = { Text("Usunąć zapisaną serię?") },
+            text = { Text("${set.exerciseName} · ${setKg(set.weightKg)} kg × ${set.reps} · RIR ${set.rir}") },
+            confirmButton = { TextButton(onClick = {
+                if (removing) { removing = false; onDelete() }
+            }) { Text("Usuń", color = BioTokens.Danger) } },
+            dismissButton = { TextButton(onClick = { removing = false }) { Text("Anuluj") } }
+        )
+        return
+    }
     val result = SetEntry.validate(set.exerciseName, wText, rText, rirText)
     val error = (result as? SetEntryResult.Error)?.message
     AlertDialog(
@@ -332,7 +345,7 @@ internal fun EditLoggedSetDialog(
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (onDelete != null) {
-                    TextButton(onClick = onDelete) { Text("Usuń serię", color = BioTokens.Danger) }
+                    TextButton(onClick = { removing = true }) { Text("Usuń serię", color = BioTokens.Danger) }
                 }
                 TextButton(onClick = onDismiss) { Text("Anuluj") }
             }

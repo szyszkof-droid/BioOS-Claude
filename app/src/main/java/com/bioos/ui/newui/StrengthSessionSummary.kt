@@ -55,12 +55,12 @@ internal fun StrengthSummaryRoute(dao: BioDao, sessionId: Long?, onHistory: () -
             else -> StrengthSessionSummary(session, loaded.second, definitions,
                 onSaveNotes = { previous, notes -> dao.updateStrengthNotes(session.id, previous, notes) == 1 },
                 onUpdateSet = { set, kg, reps, rir ->
-                    val ok = dao.updateStrengthSet(set.id, kg, reps, rir) > 0
+                    val ok = dao.reviseStrengthSet(set, true, kg, reps, rir)
                     if (ok) com.bioos.core.log.BioLog.i("Siła: zaktualizowano serię w historii")
                     ok
                 },
                 onDeleteSet = { set ->
-                    val ok = dao.deleteStrengthSet(set.id) > 0
+                    val ok = dao.removeStrengthSet(set, true, false)
                     if (ok) com.bioos.core.log.BioLog.i("Siła: usunięto serię z historii")
                     ok
                 },
@@ -156,7 +156,7 @@ private fun StrengthSessionSummary(
                 if (!busy) {
                     busy = true
                     scope.launch {
-                        try { onUpdateSet(targetSet, kg, reps, rir) }
+                        try { if (!onUpdateSet(targetSet, kg, reps, rir)) error = "Seria się zmieniła. Sprawdź ją ponownie." }
                         catch (_: android.database.SQLException) { error = "! Nie udało się zaktualizować serii." }
                         finally { busy = false }
                     }
@@ -167,7 +167,7 @@ private fun StrengthSessionSummary(
                 if (!busy) {
                     busy = true
                     scope.launch {
-                        try { onDeleteSet(targetSet) }
+                        try { if (!onDeleteSet(targetSet)) error = "Seria się zmieniła. Nie usunięto jej." }
                         catch (_: android.database.SQLException) { error = "! Nie udało się usunąć serii." }
                         finally { busy = false }
                     }
