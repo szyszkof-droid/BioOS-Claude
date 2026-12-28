@@ -1,0 +1,124 @@
+package com.bioos.audit
+
+import android.Manifest
+import android.app.AlarmManager
+import android.app.Application
+import android.content.ComponentName
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.bioos.domain.dishes.RecipeSnapshot
+import com.bioos.ui.cooking.CookingModeScreen
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.annotation.RealObject
+import org.robolectric.shadows.ShadowApplication
+
+@Implements(Application::class)
+class CookingTestHost : ShadowApplication() {
+    @RealObject lateinit var app: Application
+    @Implementation fun onCreate() {
+        shadowOf(app.packageManager).addActivityIfNotPresent(ComponentName(app, ComponentActivity::class.java))
+    }
+}
+
+@RunWith(AndroidJUnit4::class)
+@Config(application = Application::class, sdk = [34], shadows = [CookingTestHost::class],
+    qualifiers = "w440dp-h1260dp-port-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class CookingRestorationTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private var closes = 0
+
+    private fun screen(): StateRestorationTester {
+        val recipe = RecipeSnapshot("Zupa", 2, emptyList(), listOf(
+            "Podgrzej 3 min", "Gotuj 9 min", "Wymieszaj"
+        ))
+        shadowOf(rule.activity.application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val state = StateRestorationTester(rule)
+        state.setContent { CookingModeScreen(recipe) { closes++ } }
+        rule.onNodeWithText("Krok 1 z 3").assertExists()
+        return state
+    }
+
+    private fun tap(text: String) = rule.onNodeWithText(text).performClick()
+    private fun count(n: Int) = rule.onAllNodesWithText("Wyłącz").assertCountEquals(n)
+    private fun alarms(): List<Long> = rule.runOnIdle {
+        val am = rule.activity.getSystemService(AlarmManager::class.java)
+        shadowOf(am).scheduledAlarms.map { it.triggerAtMs }.sorted()
+    }
+
+    private fun twoTimers(): StateRestorationTester {
+        val state = screen()
+        tap("Minutnik z kroku: 3 min")
+        count(1)
+        tap("Dalej")
+        tap("Minutnik z kroku: 9 min")
+        count(2)
+        assertEquals(2, alarms().size)
+        return state
+    }
+
+    @Test fun restorePositionWithoutTimer() {
+        val state = screen()
+        tap("Dalej")
+        rule.onNodeWithText("Krok 2 z 3").assertExists()
+        state.emulateSavedInstanceStateRestore()
+        rule.onNodeWithText("Krok 2 z 3").assertExists()
+        count(0)
+    }
+
+    @Test fun restoreBothDeadlinesWithoutExtendingOrDuplicating() {
+        val state = twoTimers()
+        val before = alarms()
+        rule.mainClock.advanceTimeBy(1800)
+        state.emulateSavedInstanceStateRestore()
+        count(2)
+        assertEquals(before, alarms())
+        assertEquals(0, closes)
+    }
+
+    @Test fun cancellationSurvivesRecreation() {
+        val state = twoTimers()
+        rule.onAllNodesWithText("Wyłącz")[1].performClick()
+        count(1)
+        val first = alarms().single()
+        state.emulateSavedInstanceStateRestore()
+        count(1)
+        assertEquals(listOf(first), alarms())
+    }
+
+    @Test fun closingWithActiveTimersRequiresDecision() {
+        twoTimers()
+        tap("Zakończ")
+        rule.runOnIdle { assertEquals(0, closes) }
+        assertEquals(2, alarms().size)
+    }
+
+    @Test fun closingWithoutTimersExitsOnce() {
+        screen()
+        tap("Zakończ")
+        rule.runOnIdle { assertEquals(1, closes) }
+    }
+
+    @Test fun changingStepsKeepsBothTimers() {
+        twoTimers()
+        val initial = alarms()
+        tap("Dalej")
+        tap("Wstecz")
+        count(2)
+        assertEquals(initial, alarms())
+        rule.onAllNodesWithText("Wyłącz")[0].performClick()
+        count(1)
+        assertEquals(listOf(initial.last()), alarms())
+    }
+}
