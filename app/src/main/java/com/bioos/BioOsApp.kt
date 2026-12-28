@@ -554,11 +554,15 @@ class BioOsApp : Application() {
         trainingService = TrainingService(RoomTrainingDataSource(database), profileRepository, appScope)
         bodyRepository = BodyRepository(RoomBodyDataSource(database.bioDao()), profileRepository, PhotoStorage(filesDir), appScope)
         val offClient = com.bioos.data.products.OffClient()
-        productRepository = com.bioos.data.products.ProductRepository(com.bioos.data.products.RoomProductStore(database.bioDao()), offClient, community = communityImport.store0)
+        val onlinePrefs = com.bioos.data.products.SharedOnlineSearchPrefs(this)
+        productRepository = com.bioos.data.products.ProductRepository(
+            com.bioos.data.products.RoomProductStore(database.bioDao()), offClient, community = communityImport.store0,
+            barcodeNetworkAllowed = { onlinePrefs.enabled.value == true }
+        )
         // Open Food Facts po nazwie: limiter z zapasem poniżej limitu OFF (wyszukiwanie ok. 10/min), przełącznik użytkownika (pytamy przy pierwszym użyciu)
         productSearch = com.bioos.data.products.ProductSearchService(
             listOf(com.bioos.data.products.OffNameSource(offClient, com.bioos.domain.products.RateLimiter(com.bioos.data.products.OffNameSource.MAX_PER_MINUTE, 60_000L, System::currentTimeMillis))),
-            com.bioos.data.products.SharedOnlineSearchPrefs(this)
+            onlinePrefs
         )
         starterImport = com.bioos.data.products.StarterImportService(com.bioos.data.products.RoomProductStore(database.bioDao()), com.bioos.data.products.UsdaDownloader(cacheDir))
         // po aktualizacji: jeśli baza startowa USDA była zaimportowana, odśwież ją w tle (nowe mikro); brak sieci = ponowienie przy następnym starcie

@@ -12,6 +12,8 @@ object ProductSource {
     const val LABEL_PHOTO = "LABEL_PHOTO"
     /** Baza startowa: USDA FoodData Central (dane referencyjne pobrane z publicznego pliku USDA). */
     const val USDA = "USDA"
+    /** Starter row with user-confirmed nutrition. Refresh measures without replacing the label. */
+    const val USDA_EDITED = "USDA_EDITED"
     /** Matvaretabellen (Mattilsynet, CC BY 4.0): europejskie dane referencyjne, zwalidowane kodem. */
     const val MATVARE = "MATVARE"
     /** CIQUAL 2020 (ANSES): francuska tabela składu żywności, zwalidowana kodem. */
@@ -29,6 +31,7 @@ object ProductSource {
         LABEL -> "z etykiety"
         LABEL_PHOTO -> "ze zdjęć etykiety (sprawdzone z opakowaniem)"
         USDA -> "USDA FoodData Central"
+        USDA_EDITED -> "USDA · korekta użytkownika"
         MATVARE -> "Matvaretabellen (Mattilsynet)"
         CIQUAL -> "CIQUAL 2020 (ANSES)"
         AI_ESTIMATE -> "szacunek AI !"

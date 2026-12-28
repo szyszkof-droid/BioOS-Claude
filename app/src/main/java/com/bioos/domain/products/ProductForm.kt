@@ -32,7 +32,8 @@ data class ProductForm(
     val portionBased: Boolean = false,
     val portionLabel: String = "",
     /** Waga jednej porcji (g), opcjonalna — służy WYŁĄCZNIE do przeliczenia na 100 g (nie jest zapisywana jako dana produktu). */
-    val portionWeight: String = ""
+    val portionWeight: String = "",
+    private val original: ProductData? = null
 ) {
     companion object {
         private fun fmt(v: Double?): String = when {
@@ -42,6 +43,7 @@ data class ProductForm(
         }
 
         fun from(p: ProductData) = ProductForm(
+            original = p,
             id = p.id, name = p.name, brand = p.brand.orEmpty(), barcode = p.barcode.orEmpty(), aliases = p.aliases.joinToString(", "),
             kcal = fmt(p.nutrients.kcal), protein = fmt(p.nutrients.proteinG), fat = fmt(p.nutrients.fatG), carbs = fmt(p.nutrients.carbsG),
             fiber = fmt(p.nutrients.fiberG), sodiumMg = fmt(p.nutrients.sodiumMg), pieceWeight = fmt(p.pieceWeightG), source = p.source, extraMicro = p.nutrients, portionBased = p.portionBased, portionLabel = p.portionLabel.orEmpty()
@@ -82,17 +84,33 @@ data class ProductForm(
         val piece = if (portionBased) null else number("waga sztuki (g)", pieceWeight, false, errors)
         if (portionBased && portionLabel.isBlank()) errors += "Podaj etykietę porcji (np. „1 saszetka (8 tabletek)”)."
         if (errors.isNotEmpty() || kcal == null || protein == null || fat == null || carbs == null) return FormResult.Errors(errors)
+        val base = original?.takeIf { it.id == id && it.portionBased == portionBased }
         val extra = extraMicro
         val n = Nutrients100(
             kcal = kcal, proteinG = protein, fatG = fat, carbsG = carbs, fiberG = fiber, sodiumMg = sodium,
             potassiumMg = extra?.potassiumMg, magnesiumMg = extra?.magnesiumMg, zincMg = extra?.zincMg,
             seleniumMcg = extra?.seleniumMcg, vitaminDIu = extra?.vitaminDIu, omega3Mg = extra?.omega3Mg
         )
+        // Editing one field must not round every other nutrient to its display precision.
+        val before = base?.nutrients
+        val values = if (before == null) n else n.copy(
+            kcal = if (fmt(before.kcal) == this.kcal) before.kcal else n.kcal,
+            proteinG = if (fmt(before.proteinG) == this.protein) before.proteinG else n.proteinG,
+            fatG = if (fmt(before.fatG) == this.fat) before.fatG else n.fatG,
+            carbsG = if (fmt(before.carbsG) == this.carbs) before.carbsG else n.carbsG,
+            fiberG = if (fmt(before.fiberG) == this.fiber) before.fiberG else n.fiberG,
+            sodiumMg = if (fmt(before.sodiumMg) == this.sodiumMg) before.sodiumMg else n.sodiumMg
+        )
+        val samePiece = base != null && fmt(base.pieceWeightG) == pieceWeight
         return FormResult.Ok(
             ProductData(
                 id = id, name = name, brand = brand.ifBlank { null }, barcode = barcode.ifBlank { null },
                 aliases = aliases.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() },
-                nutrients = n, source = source, pieceWeightG = piece, portionBased = portionBased, portionLabel = portionLabel.ifBlank { null }
+                nutrients = values, source = source, portionBased = portionBased, portionLabel = portionLabel.ifBlank { null },
+                cupG = base?.cupG, tbspG = base?.tbspG, tspG = base?.tspG, densityGPerMl = base?.densityGPerMl,
+                pieceWeightG = if (samePiece) base?.pieceWeightG else piece,
+                pieceWeightDefault = samePiece && base?.pieceWeightDefault == true,
+                pieceWeightAi = samePiece && base?.pieceWeightAi == true
             )
         )
     }

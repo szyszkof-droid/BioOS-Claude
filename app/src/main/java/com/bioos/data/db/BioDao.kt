@@ -395,6 +395,19 @@ interface BioDao {
     @Update
     suspend fun updateProduct(product: ProductEntity)
 
+    @Transaction
+    suspend fun replaceCurrentProduct(
+        expected: com.bioos.domain.products.ProductData,
+        next: com.bioos.domain.products.ProductData,
+        nowMs: Long
+    ): Boolean {
+        require(expected.id == next.id)
+        val store = com.bioos.data.products.RoomProductStore(this)
+        if (store.get(expected.id) != expected) return false
+        store.update(next, nowMs)
+        return true
+    }
+
     @Query("UPDATE products SET name = :name, updatedAtMs = :nowMs WHERE id = :id")
     suspend fun renameProduct(id: Long, name: String, nowMs: Long): Int
 

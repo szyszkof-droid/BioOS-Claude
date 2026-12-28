@@ -17,6 +17,12 @@ interface ProductStore {
     suspend fun get(id: Long): ProductData?
     suspend fun insert(product: ProductData, nowMs: Long): Long
     suspend fun update(product: ProductData, nowMs: Long)
+    suspend fun compareAndUpdate(expected: ProductData, product: ProductData, nowMs: Long): Boolean {
+        require(expected.id == product.id)
+        if (get(product.id) != expected) return false
+        update(product, nowMs)
+        return true
+    }
     suspend fun rename(id: Long, name: String, nowMs: Long): Boolean {
         val product = get(id) ?: return false
         update(product.copy(name = name), nowMs)
@@ -66,6 +72,7 @@ class ProductRepository(
     private val off: OffSource,
     /** Polska baza społeczności (po imporcie): kolejność przy kodzie kreskowym = własna baza → baza PL → Open Food Facts. */
     private val community: com.bioos.domain.products.CommunityStore? = null,
+    private val barcodeNetworkAllowed: () -> Boolean = { true },
     private val clock: () -> Long = System::currentTimeMillis
 ) {
     fun observeAll(): Flow<List<ProductData>> = store.observeAll()
@@ -115,6 +122,8 @@ class ProductRepository(
         val existing = if (draft.id != 0L) store.get(draft.id) else null
         if (draft.id != 0L && existing == null) return SaveResult.Rejected(listOf("Nie ma już takiego produktu (został usunięty)."))
         val source = when {
+            existing?.source == ProductSource.USDA && draft.source == ProductSource.USDA &&
+                existing.nutrients != draft.nutrients -> ProductSource.USDA_EDITED
             existing != null && (existing.source == ProductSource.OFF || existing.source == ProductSource.AI_ESTIMATE) && existing.nutrients != draft.nutrients -> ProductSource.OWN
             else -> draft.source
         }
@@ -128,7 +137,12 @@ class ProductRepository(
         )
         val now = clock()
         val withMicro = com.bioos.domain.micro.MicroMerge.afterManualEdit(existing, clean, now)
-        val id = if (withMicro.id == 0L) store.insert(withMicro, now) else { store.update(withMicro, now); withMicro.id }
+        val id = if (existing == null) store.insert(withMicro, now) else {
+            if (!store.compareAndUpdate(existing, withMicro, now)) {
+                return SaveResult.Rejected(listOf("Karta produktu zmieniła się. Otwórz ją ponownie przed zapisem."))
+            }
+            existing.id
+        }
         return SaveResult.Saved(id, check.warnings)
     }
 
@@ -289,8 +303,19 @@ class ProductRepository(
             return Result.failure(IllegalArgumentException(it))
         }
         val updated = p.copy(pieceWeightG = grams, pieceWeightDefault = false, pieceWeightAi = ai)
-        store.update(updated, clock())
+        if (!store.compareAndUpdate(p, updated, clock())) return Result.failure(
+            IllegalStateException("Zmieniono kartę produktu. Sprawdź aktualną wagę sztuki."))
         return Result.success(updated)
+    }
+
+    private suspend fun cacheBarcode(code: String, product: ProductData): LookupResult {
+        store.byBarcode(code)?.let { return LookupResult.Local(it) }
+        return try {
+            LookupResult.Fetched(product.copy(id = store.insert(product, clock())))
+        } catch (e: android.database.sqlite.SQLiteConstraintException) {
+            store.byBarcode(code)?.let { LookupResult.Local(it) }
+                ?: LookupResult.Failed("Nie udało się potwierdzić zgodności kodu produktu.")
+        }
     }
 
     /** Kod kreskowy: najpierw lokalnie (offline), potem Open Food Facts; udane pobranie trafia do bufora. */
@@ -301,20 +326,20 @@ class ProductRepository(
         runCatching { community?.byCode(code) }.getOrNull()?.let { cp ->
             val p = cp.toProductData()
             if (ProductValidation.check(p.name, p.nutrients).ok) {
-                val id = store.insert(p, clock())
-                return LookupResult.Fetched(p.copy(id = id))
+                return cacheBarcode(code, p)
             }
         }
 
+        if (!barcodeNetworkAllowed()) return LookupResult.Failed(
+            "Brak kodu w lokalnej bazie. Aby sprawdzić Open Food Facts, włącz wyszukiwanie online.")
         val body = off.fetch(code).getOrElse {
             if (it is OffRateLimitException) return LookupResult.Failed(it.message ?: "Limit zapytań do Open Food Facts.")
             return LookupResult.Failed("Brak połączenia z Open Food Facts (${it.message ?: "błąd sieci"}). Tego kodu nie ma jeszcze w pamięci telefonu — spróbuj z internetem albo wpisz produkt z etykiety.")
         }
+        store.byBarcode(code)?.let { return LookupResult.Local(it) }
+        if (!barcodeNetworkAllowed()) return LookupResult.Failed("Wyłączono wyszukiwanie online.")
         return when (val r = OffParser.parse(code, body)) {
-            is OffResult.Found -> {
-                val id = store.insert(r.product, clock())
-                LookupResult.Fetched(r.product.copy(id = id))
-            }
+            is OffResult.Found -> cacheBarcode(code, r.product)
             is OffResult.NotFound -> LookupResult.NotFound(code)
             is OffResult.Incomplete -> LookupResult.Incomplete(r.name, r.barcode)
             is OffResult.Invalid -> LookupResult.Failed(r.message)
