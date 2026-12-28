@@ -78,6 +78,9 @@ class ProductRepository(
     fun observeAll(): Flow<List<ProductData>> = store.observeAll()
 
     /** Odczyt odpowiednika dla Diety bez zmian nazwy i miar istniejącego produktu. */
+    suspend fun localByCode(raw: String): ProductData? =
+        if (Ean.isValid(raw)) store.byBarcode(Ean.clean(raw)) else null
+
     suspend fun existingForDiet(found: ProductData): ProductData? {
         val current = when {
             found.id > 0 -> store.get(found.id)

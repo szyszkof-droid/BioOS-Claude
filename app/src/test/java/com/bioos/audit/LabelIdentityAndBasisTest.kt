@@ -25,6 +25,28 @@ class LabelIdentityAndBasisTest {
         assertTrue("Samo sprawdzenie liczb nie wybiera kodu", edit.build(label) is LabelBuild.Errors)
     }
 
+    @Test fun codeIsSeparateFromNumberApproval() {
+        val both = merge(a, b)
+        val chosen = LabelEdit().sync(both).withBarcode(b).withChecked(true)
+        assertEquals(b, (chosen.build(both) as LabelBuild.Ok).product.barcode)
+        assertFalse(chosen.withBarcode(a).checkedWithPackage)
+        assertTrue(chosen.withBarcode("0001").withChecked(true).build(both) is LabelBuild.Errors)
+        assertTrue(chosen.build(merge(a)) is LabelBuild.Errors)
+        val restored = chosen.sync(merge(a))
+        assertEquals(a, restored.barcode)
+        assertFalse(restored.checkedWithPackage)
+        assertTrue(restored.sync(both).withChecked(true).build(both) is LabelBuild.Errors)
+    }
+
+    @Test fun comparisonKeepsDistinctBases() {
+        val label = merge(a).copy(portionSize = 25.0, portionSizeUnit = "g")
+        val existing = ProductData(name = "Płatki", nutrients = Nutrients100(40.0, 3.0, 1.0, 4.0),
+            source = ProductSource.OWN, portionBased = true, portionLabel = "saszetka", pieceWeightG = 12.0)
+        val result = LabelEdit().sync(label).comparison(existing, label)
+        for (detail in listOf("40 kcal", "12 g", "saszetka", "100 g", "200 kcal", "25 g"))
+            assertTrue(result, result.contains(detail))
+    }
+
     @Test fun twoValidCodesNeedExplicitChoice() = unresolved(a, b)
     @Test fun reversedCodesNeedExplicitChoice() = unresolved(b, a)
     @Test fun repeatedCodeMustNotOutvoteConflict() = unresolved(a, b, a)

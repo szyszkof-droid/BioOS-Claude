@@ -45,7 +45,10 @@ data class LabelEdit(
     val checkedWithPackage: Boolean = false,
     /** Gęstość (g/ml) wpisana przez użytkownika — WYMAGANA dla etykiety na 100 ml; bez wartości domyślnej i bez 1 g/ml. */
     val density: String = "",
-    val chosenCaptures: Map<LabelField, CaptureChoice> = emptyMap()
+    val chosenCaptures: Map<LabelField, CaptureChoice> = emptyMap(),
+    val sourceCodes: Set<String> = emptySet(),
+    private val evidence: MergedLabel? = null,
+    private val decidedCodes: Set<String> = emptySet()
 ) {
     companion object {
         fun fmt(v: Double): String = when {
@@ -67,11 +70,23 @@ data class LabelEdit(
         }
         val newName = if (nameTouched) name else (startName.ifBlank { m.name.orEmpty() })
         val newBrand = if (brandTouched) brand else m.brand.orEmpty()
-        val newCode = if (barcodeTouched) barcode else (m.barcode ?: startBarcode)
+        val codes = (m.barcodeConflict + listOfNotNull(m.barcode, startBarcode))
+            .map(Ean::clean).filter(String::isNotEmpty).toSet()
+        val newCode = when {
+            barcodeTouched && codes == sourceCodes -> barcode
+            codes.size > 1 -> ""
+            else -> m.barcode ?: startBarcode
+        }
         val newPortionLabel = if (portionLabelTouched) portionLabel else m.portionLabel.orEmpty()
         val newPiece = if (pieceTouched) pieceWeight else (m.pieceG?.let { fmt(it) } ?: "")
-        val changed = t != texts || newName != name || newBrand != brand || newCode != barcode || newPortionLabel != portionLabel
-        return copy(texts = t, touched = stillTouched, chosenCaptures = kept, name = newName, brand = newBrand, barcode = newCode, pieceWeight = newPiece, portionLabel = newPortionLabel, checkedWithPackage = if (changed || kept != chosenCaptures) false else checkedWithPackage)
+        val changed = m != evidence || codes != sourceCodes || newPiece != pieceWeight || t != texts || newName != name || newBrand != brand || newCode != barcode || newPortionLabel != portionLabel
+        return copy(
+            texts = t, touched = stillTouched, chosenCaptures = kept, name = newName, brand = newBrand,
+            barcodeTouched = barcodeTouched && codes == sourceCodes,
+            barcode = newCode, pieceWeight = newPiece, portionLabel = newPortionLabel,
+            evidence = m, sourceCodes = codes, decidedCodes = decidedCodes.takeIf { it == codes }.orEmpty(),
+            checkedWithPackage = checkedWithPackage && !changed && kept == chosenCaptures
+        )
     }
 
     fun set(f: LabelField, text: String) = copy(texts = texts + (f to text), touched = touched + f, chosenCaptures = chosenCaptures - f, checkedWithPackage = false)
@@ -83,9 +98,29 @@ data class LabelEdit(
     fun choose(f: LabelField, value: Double) = set(f, fmt(value))
     fun withName(v: String) = copy(name = v, nameTouched = true, checkedWithPackage = false)
     fun withBrand(v: String) = copy(brand = v, brandTouched = true, checkedWithPackage = false)
-    fun withBarcode(v: String) = copy(barcode = v, barcodeTouched = true, checkedWithPackage = false)
+    fun withBarcode(v: String) = copy(barcode = v, barcodeTouched = true, checkedWithPackage = false, decidedCodes = sourceCodes)
     fun withPortionLabel(v: String) = copy(portionLabel = v, portionLabelTouched = true, checkedWithPackage = false)
     fun withPiece(v: String) = copy(pieceWeight = v, pieceTouched = true, checkedWithPackage = false)
+    fun comparison(p: ProductData, m: MergedLabel): String {
+        val n = p.nutrients
+        val basis = if (!p.portionBased) "100 g" else buildString {
+            append(p.portionLabel.orEmpty().ifBlank { "porcja" })
+            p.pieceWeightG?.let { append(" (${fmt(it)} g)") }
+        }
+        val portion = m.portionSize?.let { " · porcja ${fmt(it)} ${m.portionSizeUnit.orEmpty()}" }.orEmpty()
+        val readBasis = when {
+            m.portionMode -> m.portionLabel ?: "porcja"
+            m.basisMl -> "100 ml"
+            else -> "100 g"
+        }
+        fun field(f: LabelField) = texts[f]?.takeIf(String::isNotBlank) ?: "?"
+        return "Katalog · ${p.displayName} · na $basis\n" +
+            "${fmt(n.kcal)} kcal · B ${fmt(n.proteinG)} g · T ${fmt(n.fatG)} g · W ${fmt(n.carbsG)} g\n" +
+            "Etykieta · na $readBasis$portion\n" +
+            "${field(LabelField.KCAL)} kcal · B ${field(LabelField.PROTEIN)} g · T ${field(LabelField.FAT)} g · W ${field(LabelField.CARBS)} g\n" +
+            "Sprawdź podstawę i kod. Ten odczyt nie zmienia karty w katalogu."
+    }
+
     fun withChecked(c: Boolean) = copy(checkedWithPackage = c)
 
     fun values(): Map<LabelField, Double?> = LabelField.values().associateWith { f -> texts[f]?.let { parse(it) } }
@@ -123,6 +158,11 @@ data class LabelEdit(
 
     /** Budowa produktu — wymaga zaznaczenia „sprawdzone z opakowaniem”; bez niego nic nie powstaje. */
     fun build(m: MergedLabel, nowMs: Long = 0L): LabelBuild {
+        if (evidence != null && evidence != m)
+            return LabelBuild.Errors(listOf("Odczyt lub podstawa przeliczenia zmieniły się. Sprawdź wartości ponownie."))
+        val codes = sourceCodes + m.barcodeConflict.map(Ean::clean)
+        if (codes.size > 1 && (codes != decidedCodes || !Ean.isValid(barcode) || Ean.clean(barcode) !in codes))
+            return LabelBuild.Errors(listOf("Odczyty kodu różnią się. Wybierz kod z opakowania albo usuń błędne zdjęcie."))
         val pending = pendingCaptures(m)
         if (pending.isNotEmpty()) return LabelBuild.Errors(listOf("Wybierz odczyt lub wpisz wartość dla pól: " + pending.joinToString { it.label }))
         if (!checkedWithPackage) return LabelBuild.Errors(listOf("Potwierdź, że liczby są sprawdzone z opakowaniem — bez tego nie zapiszę produktu."))

@@ -169,7 +169,14 @@ fun NewLabelPhotosView(
                 OutlinedTextField(edit.name, { onEdit(edit.withName(it)) }, label = { Text("Nazwa produktu") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("label_name"))
                 OutlinedTextField(edit.brand, { onEdit(edit.withBrand(it)) }, label = { Text("Marka") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(edit.barcode, { onEdit(edit.withBarcode(it)) }, label = { Text("Kod kreskowy (zapisany przy produkcie)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().testTag("label_barcode"))
-                if (ui.merged.barcodeConflict.isNotEmpty()) Text("Zdjęcia mają różne kody: ${ui.merged.barcodeConflict.joinToString()} — wybierz właściwy.", fontSize = 12.sp, color = BioTokens.Danger)
+                if (edit.sourceCodes.size > 1) {
+                    Text("Różne kody. Sprawdź opakowanie i wybierz właściwy kod przed potwierdzeniem.", fontSize = 12.sp, color = BioTokens.Danger)
+                    BioChipRow {
+                        edit.sourceCodes.forEach { code ->
+                            BioChip(code, { onEdit(edit.withBarcode(code)) }, tone = BioTone.NEUTRAL)
+                        }
+                    }
+                }
                 ui.merged.portionG?.let { Text(d("Waga porcji z etykiety: ${LabelEdit.fmt(it)} g" + (ui.merged.packageG?.let { p -> " • opakowanie: ${LabelEdit.fmt(p)} g" } ?: "")), fontSize = 12.sp, color = BioTokens.TextSecondary) }
                 if (ui.merged.portionMode) BioCard(tone = BioTone.WARN) {
                     Text("Produkt liczony w porcjach", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = BioTokens.Text)
