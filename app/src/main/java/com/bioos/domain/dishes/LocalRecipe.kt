@@ -16,8 +16,17 @@ object LocalRecipe {
             .filter { it.isNotBlank() }.toList()
         fun key(line: String) = PolishText.fold(line.trimEnd(':').trim())
         // Dopiero metoda po liście składników zamyka tę listę. Spis treści może wymieniać oba nagłówki.
+        fun beginsIngredients(line: String): Boolean {
+            if (ingredientHeader.matches(key(line))) return true
+            // Wklejenie z HTML może skleić ostatnie zdanie wstępu z nagłówkiem.
+            // W środku zdania sama wzmianka o składnikach nie otwiera listy.
+            if (!line.endsWith(':')) return false
+            val boundary = line.lastIndexOfAny(charArrayOf('.', '!', '?', '…'))
+            if (boundary < 0 || !line[boundary + 1].isWhitespace()) return false
+            return ingredientHeader.matches(key(line.substring(boundary + 1).trim()))
+        }
         val start = lines.indices.firstOrNull { index ->
-            ingredientHeader.matches(key(lines[index])) && lines.getOrNull(index + 1)?.let {
+            beginsIngredients(lines[index]) && lines.getOrNull(index + 1)?.let {
                 !method.matches(key(it)) && !ingredientHeader.matches(key(it))
             } == true
         } ?: return null
