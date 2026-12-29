@@ -15,6 +15,7 @@ import com.bioos.domain.kitchen.Quantity
 import com.bioos.domain.kitchen.SavedMealState
 import com.bioos.domain.kitchen.SpeechEdit
 import com.bioos.domain.kitchen.SpeechEdits
+import com.bioos.domain.kitchen.SpeechEditRunner
 import com.bioos.domain.kitchen.ToolCall
 import com.bioos.domain.kitchen.ToolResult
 import com.bioos.domain.products.ProductData
@@ -386,6 +387,10 @@ class KitchenChatController(
     fun submitLocalInput(text: String) {
         if (text.isBlank() || _state.value.pendingLocalEdit != null || _state.value.busy || turnJob?.isActive == true) return
         val edit = SpeechEdits.parse(text) ?: return send(text, askAi = false)
+        if (SpeechEditRunner.replacesWithCookingParameter(edit)) {
+            notice(SpeechEditRunner.COOKING_PARAMETER_HINT, NoticeLevel.WARN)
+            return
+        }
         turnJob = scope.launch {
             val before = repo.snapshot(conversationId)
             val draft = before.draft

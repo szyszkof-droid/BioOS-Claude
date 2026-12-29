@@ -158,7 +158,8 @@ object IngredientDictation {
     /** Słowa po liczbie, które nie czynią z niej ilości składnika: czas, temperatura, procent. */
     private val notUnitWord = Regex("""(?i)^(?:stopn|minut|godz|sekund|min$B|sek$B|%|procent)""")
     /** Wypowiedź z czasem albo temperaturą („20 minut w 180 stopniach”) to instrukcja, a nie składnik. */
-    private val timeOrTemperature = Regex("""(?i)(?<![\p{L}\d])$NUMBER\s*(?:stopn|minut|godz|sekund|min$B|sek$B)""")
+    private val timeOrTemperature = Regex("""(?i)(?<![\p{L}\d])$NUMBER\s*(?:stopn|minut|godz|sekund|min$B|sek$B|°\s*[cf]$B)""")
+    internal fun containsCookingParameter(text: String): Boolean = timeOrTemperature.containsMatchIn(text)
     private val CONNECTORS = setOf("i", "oraz")
 
     /** Prośba o przepis doczepiona do listy składników („100 g ryżu i 2 jajka, daj przepis”, „podaj przepis”, „zaproponuj przepis na obiad”). */

@@ -24,6 +24,15 @@ object SpeechEditRunner {
         return IngredientDictation.lookupName(name) to qty
     }
 
+    internal const val COOKING_PARAMETER_HINT =
+        "Czas ani temperatura nie mogą zastąpić składnika. Podaj produkt i ilość. Szkic pozostał bez zmian."
+
+    internal fun replacesWithCookingParameter(edit: SpeechEdit): Boolean = when (edit) {
+        is SpeechEdit.Replace -> IngredientDictation.containsCookingParameter(edit.replacement)
+        is SpeechEdit.ReplaceLast -> IngredientDictation.containsCookingParameter(edit.phrase)
+        else -> false
+    }
+
     private fun separateTargets(edit: SpeechEdit.Replace, lines: List<DraftLine>): Boolean {
         fun find(query: String) = lines.singleOrNull { line ->
             line.product?.let { com.bioos.domain.products.ProductSearch.identifies(query, it) } == true
@@ -39,6 +48,7 @@ object SpeechEditRunner {
         is SpeechEdit.Remove -> Outcome.Done(executor.execute(ToolCall.RemoveIngredient(edit.target), localOnly = true))
         is SpeechEdit.Replace -> {
             if (lines.isEmpty()) Outcome.Empty("Szkic jest pusty — nie ma czego zamienić.")
+            else if (replacesWithCookingParameter(edit)) Outcome.Empty(COOKING_PARAMETER_HINT)
             else if (!separateTargets(edit, lines)) Outcome.Empty("Nie wiem, który składnik zachować. Szkic pozostał bez zmian.")
             else {
                 val (newProduct, qty) = splitReplacement(edit.replacement, edit.hasQuantity)
@@ -53,6 +63,7 @@ object SpeechEditRunner {
             val quantity = if (edit.hasQuantity) specified?.quantity else last?.let { Quantity(grams = it.grams) }
             when {
                 last == null -> Outcome.Empty("Szkic jest pusty — nie ma czego poprawiać.")
+                replacesWithCookingParameter(edit) -> Outcome.Empty(COOKING_PARAMETER_HINT)
                 name.isNullOrBlank() || quantity == null || !quantity.isGiven ||
                     (edit.hasQuantity && (parsed.unrecognized.isNotEmpty() || parsed.leadingFix != null)) ||
                     (!edit.hasQuantity && last.needsAmount) ->
