@@ -283,6 +283,12 @@ object IngredientDictation {
     }
 
     private val substitution = Regex("""(?i)(?<!\p{L})(?:zamiast|w\s+miejsce|w\s+zamian\s+za)$B""")
+    // W zdaniu przeciwstawnym samo rozcięcie przy kolejnej liczbie może zmienić
+    // odrzuconą alternatywę w składnik. Korekta i wyraźny zakaz mają własne reguły.
+    private val contrast = Regex(
+        """(?i)(?<![\p{L}\d])(?:(?:a|ale|lecz|tylko|natomiast)\s+(nie)$B(?!\s*,?\s*jednak$B)|nie\s+za[śs]$B)"""
+    )
+    private val additionalItem = Regex("""(?i)(?<!\S)(?:(?:i|a|oraz)\s+)?do\s+tego\s+(?=$AMOUNT\s+\p{L})""")
     private val sharedMeasure = Regex("""(?i)^po\s+($NUMBER\s*$UNIT)$B\s+(.+)$""")
     private val shareJoin = Regex("""(?i)\s+(?:i|oraz)\s+""")
     private val scopeChange = Regex("""(?i)(?<!\p{L})(?:z|ze|bez|na|o|do|po|dla|lub|albo|nie|tylko|oprócz|zamiast)$B""")
@@ -303,7 +309,11 @@ object IngredientDictation {
     }
 
     internal fun unclearScope(text: String): Boolean =
-        substitution.containsMatchIn(text) || sharedMeasure.matches(text.trim().replaceFirst(intro, ""))
+        substitution.containsMatchIn(text) || sharedMeasure.matches(text.trim().replaceFirst(intro, "")) ||
+            contrast.findAll(text).any { match ->
+                val position = match.groups[1]?.range?.first
+                position == null || !negatedAction.matchesAt(text, position)
+            }
 
     internal fun containsPackageMeasure(text: String): Boolean {
         val raw = SpokenAmounts.meal(text)
@@ -437,7 +447,8 @@ object IngredientDictation {
             } else "$correctionWord " + PolishNumberWords.normalize(PolishText.fold("$number i pół"))
         }
         val clauses = separateVetoes(clarified.replace(spokenCorrection, ", a nie jednak "))
-        return distribute(protectExclusions(separateSeasonings(clauses)))
+        val separated = clauses.replace(additionalItem, "; ")
+        return distribute(protectExclusions(separateSeasonings(separated)))
     }
 
     internal fun isAmountOnly(text: String): Boolean =
