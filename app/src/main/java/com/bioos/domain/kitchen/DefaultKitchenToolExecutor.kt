@@ -393,6 +393,15 @@ class DefaultKitchenToolExecutor(
                 Qualifiers.parse(call.product).takeIf { !it.isEmpty }?.let { qual ->
                     val near = ProductLadder.searchLocal(call.product, usable(all, call.product), limit = 3, qualified = false)?.hits?.map { it.product }.orEmpty()
                     if (near.isNotEmpty()) {
+                        // Dyktowanie tworzy niezależne, edytowalne pozycje. Podobny rekord
+                        // nie rozstrzyga wariantu i nie może usuwać pozycji z wieloskładnikowej listy.
+                        if (call.localOnly) {
+                            parkUnresolved(draft, call, near)
+                            return ToolResult.Ambiguous(
+                                "„${call.product}” czeka w szkicu. Sprawdź stan i skład przed wyborem podobnego produktu.",
+                                near
+                            )
+                        }
                         val what = when (qual.state) { CookState.COOKED -> "ugotowanej"; CookState.HARD_BOILED -> "na twardo"; CookState.FRIED -> "smażonej"; CookState.BAKED -> "pieczonej"; CookState.GRILLED -> "grillowanej"; CookState.RAW -> "surowej"; null -> "o takim składzie" }
                         val have = Qualifiers.stateOf(near.first())?.let { "surowej" } ?: "zbliżonej"
                         return ToolResult.Ambiguous("Nie mam wersji $what „${call.product}” (sprawdzono: ${checkedNote.joinToString()}). Użyć wersji $have — ${disp(near.first())} (wartości przybliżone)? Nic jeszcze nie zostało dodane.", near)
