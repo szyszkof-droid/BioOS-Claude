@@ -6,6 +6,14 @@ import com.bioos.domain.kitchen.ProfileExclusions
 import com.bioos.domain.nutrition.AiMenuIngredients
 import com.bioos.domain.profile.UserProfile
 
+/** Odrzucona treść nie trafia do interfejsu ani do pamięci propozycji. */
+sealed interface MealProposal<out T> {
+    val accepted: T? get() = null
+    data class Accepted<T>(override val accepted: T) : MealProposal<T>
+    data object Filtered : MealProposal<Nothing>
+    data object Unavailable : MealProposal<Nothing>
+}
+
 /** Lista ograniczeń zostaje lokalnie. Sam limit czasu wolno wysłać tylko po wyborze w UI. */
 class MealPolicy private constructor(
     val restrictions: List<FoodExclusion>,
@@ -27,6 +35,18 @@ class MealPolicy private constructor(
             val value = it.groupValues[1].toInt()
             (if (it.groupValues[2].startsWith("m", true)) value else value * 60) > limit
         }
+    }
+
+    fun reviewMenu(menu: GeneratedFullDayMenu?): MealProposal<GeneratedFullDayMenu> = when {
+        menu == null || menu.meals.isEmpty() -> MealProposal.Unavailable
+        accepts(menu) -> MealProposal.Accepted(menu)
+        else -> MealProposal.Filtered
+    }
+
+    fun reviewSuggestion(text: String?): MealProposal<String> = when {
+        text.isNullOrBlank() -> MealProposal.Unavailable
+        accepts(text) -> MealProposal.Accepted(text)
+        else -> MealProposal.Filtered
     }
 
     fun accepts(menu: GeneratedFullDayMenu): Boolean =
