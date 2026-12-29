@@ -6,7 +6,7 @@ import com.bioos.domain.products.PolishText
 /** Ten sam zapis czasu dla mowy i podpowiedzi przepisu. Wskazówka dotyczy jednej czynności. */
 internal object CookingDuration {
     private const val NUMBER = """\d+(?:[.,]\d+)?"""
-    private const val UNIT = """godzin(?:a|e|y)?|godz|h|kwadrans(?:a|e|ow)?|minut(?:a|e|y)?|min|sekund(?:a|e|y)?|sek|s"""
+    private const val UNIT = """godzin(?:a|e|y)?|godz|h|kwadrans(?:a|e|y|ow)?|minut(?:a|e|y)?|min|sekund(?:a|e|y)?|sek|s"""
     private val expression = Regex(
         """(?<![\p{L}\d.,])(?:($NUMBER)(?:\s*[-–—]\s*($NUMBER))?\s*)?($UNIT)(?![\p{L}\d])"""
     )
