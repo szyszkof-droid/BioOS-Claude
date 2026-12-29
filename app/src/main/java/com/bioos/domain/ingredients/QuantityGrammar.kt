@@ -119,8 +119,8 @@ object QuantityGrammar {
 
     fun unitOf(w: String): Unit? = when {
         w == "g" || w == "gr" || w.startsWith("gram") -> Unit(Kind.MASS, 1.0)
-        w == "kg" || w.startsWith("kilogram") -> Unit(Kind.MASS, 1000.0)
-        w == "dag" || w == "dkg" || w.startsWith("dekagram") -> Unit(Kind.MASS, 10.0)
+        w == "kg" || w == "kilo" || w.startsWith("kilogram") -> Unit(Kind.MASS, 1000.0)
+        w == "dag" || w == "dkg" || w == "deka" || w == "deko" || w.startsWith("dekagram") -> Unit(Kind.MASS, 10.0)
         w == "oz" || w == "ounce" || w == "ounces" || w.startsWith("uncj") || w.startsWith("uncy") -> Unit(Kind.MASS, UnitConv.OZ_G, metric = false)
         w == "lb" || w == "lbs" || w == "pound" || w == "pounds" || w.startsWith("funt") -> Unit(Kind.MASS, UnitConv.LB_G, metric = false)
         w == "ml" || w.startsWith("mililitr") || w.startsWith("millilit") -> Unit(Kind.VOLUME, 1.0)
@@ -225,7 +225,7 @@ object QuantityGrammar {
                     approxNext = false
                     i = j; continue
                 }
-                t is Tok.Word && (unitOf(t.w)?.kind.let { it == Kind.HOUSE || it == Kind.SMALL || it == Kind.CONTAINER || it == Kind.STICK } || t.w in SINGULAR_PIECES) && i <= leadingIdx + 1 && depth == 0 &&
+                t is Tok.Word && (unitOf(t.w)?.kind.let { it == Kind.HOUSE || it == Kind.SMALL || it == Kind.CONTAINER || it == Kind.STICK } || t.w in SINGULAR_PIECES || t.w == "kilo" || t.w == "kilogram") && i <= leadingIdx + 1 && depth == 0 &&
                     toks.subList(0, i).none { it is Tok.Num } -> {
                     val u = unitOf(t.w)!!
                     // jednostka bez liczby na początku linii: „łyżeczka proszku”, „szczypta soli” = 1 jednostka

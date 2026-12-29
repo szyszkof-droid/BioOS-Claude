@@ -117,10 +117,10 @@ object IngredientDictation {
     internal const val NUMBER = """(?:\d+(?:[.,]\d+)?(?:/\d+)?(?:\s+i\s+(?:pół|pol)$B)?|$WORD_NUMBER)"""
     /** Jednostki i miary kuchenne (mianownik, dopełniacz, l. mn.); „dkg / dekagram / deko” = 10 g. */
     internal const val UNIT =
-        """(?:kilogram\p{L}*|dekagram\p{L}*|gram\p{L}*|mililitr\p{L}*|litr\p{L}*|[łl]y[żz]ecz\p{L}*|[łl]y[żz](?:k\p{L}*|ek)|szklan\p{L}*|sztuk\p{L}*|szt|z[ąa]b(?:ek|ki|k[óo]w|kami)|gar[śs][ćc]\p{L}*|kost(?:ka|ki|ek|kę|ke)|opakowa\p{L}*|opak|pusz(?:ka|ki|ek|kę|ke)|krom(?:ka|ki|ek|kę|ke)|plast(?:er|ry|rów|row|erek|erki|erków|erkow)|p[ęe]cz(?:ek|ki|k[óo]w)|s[łl]oik\p{L}*|kub(?:ek|ki|k[óo]w|ka)|szczypt\p{L}*|deko|dkg|kg|dag|ml|g|l)"""
+        """(?:kilogram\p{L}*|dekagram\p{L}*|gram\p{L}*|mililitr\p{L}*|litr\p{L}*|[łl]y[żz]ecz\p{L}*|[łl]y[żz](?:k\p{L}*|ek)|szklan\p{L}*|sztuk\p{L}*|szt|z[ąa]b(?:ek|ki|k[óo]w|kami)|gar[śs][ćc]\p{L}*|kost(?:ka|ki|ek|kę|ke)|opakowa\p{L}*|opak|pusz(?:ka|ki|ek|kę|ke)|krom(?:ka|ki|ek|kę|ke)|plast(?:er|ry|rów|row|erek|erki|erków|erkow)|p[ęe]cz(?:ek|ki|k[óo]w)|s[łl]oik\p{L}*|kub(?:ek|ki|k[óo]w|ka)|szczypt\p{L}*|kilo|dek[ao]|dkg|kg|dag|ml|g|l)"""
     /** Miara w liczbie pojedynczej bez liczby = 1 („łyżkę”, „szczypta”, „garść”, „ząbek”, „kromka”, „plaster”). */
     internal const val SINGULAR =
-        """(?:[łl]y[żz]eczk[ęeaą]|[łl]y[żz]k[ęeaą]|szklank[ęeaą]|z[ąa]bek|gar[śs][ćc]|szczypt[aęe]|krom(?:ka|kę|ke)|plaster(?:ek)?|p[ęe]czek|kostk[aęe]|pusz(?:ka|kę|ke)|opakowanie|s[łl]oik|kubek)"""
+        """(?:kilo|kilogram|[łl]y[żz]eczk[ęeaą]|[łl]y[żz]k[ęeaą]|szklank[ęeaą]|z[ąa]bek|gar[śs][ćc]|szczypt[aęe]|krom(?:ka|kę|ke)|plaster(?:ek)?|p[ęe]czek|kostk[aęe]|pusz(?:ka|kę|ke)|opakowanie|s[łl]oik|kubek)"""
     /** Po liczbie: nie procent (zawartość tłuszczu „3,2%”, „5 procent”), nie temperatura ani czas („180 stopniach”, „20 minut”). */
     internal const val NOT_UNIT_FOLLOW = """(?!\s*(?:%|procent|stopn|minut|godz|sekund|min$B|sek$B))"""
     /** Goła liczba to ilość tylko wtedy, gdy nie stoi za nią jednostka (inaczej „ryż | 100 g” rozcinałoby „100” od „g”). */
@@ -233,7 +233,7 @@ object IngredientDictation {
 
     private val fractionBar = Regex("""(?<=\d)\s*/\s*(?=\d)""")
     private const val WEIGHT_CUE = """o\s+(?:masie|wadze|pojemno[śs]ci)"""
-    private const val MASS_VOLUME = """(?:[kdm]?g|dag|ml|l|mililitr\p{L}*|litr\p{L}*|(?:kilo|deka)?gram\p{L}*)"""
+    private const val MASS_VOLUME = """(?:[kdm]?g|dkg|dag|kilo|dek[ao]|ml|l|mililitr\p{L}*|litr\p{L}*|(?:kilo|deka)?gram\p{L}*)"""
     // Neither join separate ingredients nor move weights across exclusions or corrections.
     private const val LABEL_WORD = """(?!(?:i|a|oraz|ale|bez|nie|lub|po|jednak|zamiast|$WEIGHT_CUE)$B)[\p{L}-]+"""
     private val namedPack = Regex(
@@ -244,7 +244,7 @@ object IngredientDictation {
     )
     private val unclearPack = Regex("""(?i)(?<!\p{L})$PACK\s+[^;\n]*?$WEIGHT_CUE$B""")
     private val implicitPackSize = Regex(
-        """(?i)(?<![\p{L}\d.,/])($NUMBER)\s+($PACK)\s+(?=$NUMBER\s*(?:[kdm]?g|dag|ml|l|mililitr\p{L}*|litr\p{L}*|(?:kilo|deka)?gram\p{L}*)$B)"""
+        """(?i)(?<![\p{L}\d.,/])($NUMBER)\s+($PACK)\s+(?=$NUMBER\s*$MASS_VOLUME$B)"""
     )
 
     private fun normalizeCompoundNumbers(text: String, onPackage: (() -> Unit)? = null): String {
@@ -358,7 +358,7 @@ object IngredientDictation {
             namedPack.containsMatchIn(text) ||
             negatedAction.containsMatchIn(text) || excludedClause.containsMatchIn(text) || measuredExclusion.containsMatchIn(text)
 
-    private val massOrVolume = Regex("""(?i)(?<![\p{L}\d])$NUMBER\s*(?:[kdm]?g|dag|kg|ml|l|mililitr\p{L}*|litr\p{L}*|(?:kilo|deka)?gram\p{L}*)$B""")
+    private val massOrVolume = Regex("""(?i)(?<![\p{L}\d])$NUMBER\s*$MASS_VOLUME$B""")
     internal fun conflictingAmounts(part: String): Boolean {
         val measures = massOrVolume.findAll(part).take(2).toList()
         if (measures.size < 2) return false
