@@ -12,7 +12,7 @@ import com.bioos.domain.products.PolishText
  * Reguły: [Measure] = liczba [zakres] [mnożnik] [jednostka] [(miara w nawiasie)]; „1 (14-oz) can” = liczba × waga w nawiasie × pojemnik.
  * ZASADA: ilość musi mieć pokrycie w tekście linii — brak liczby, jednostki albo słowa ilościowego daje [ParsedQuantity.hasAmount] = false (nigdy domyślne 1).
  */
-enum class PieceUnit { PIECE, CLOVE, SLICE, BUNCH, LEAF, HANDFUL, SPRIG, STALK, HEAD, PACK, CAN, STICK_UNIT }
+enum class PieceUnit { PIECE, CLOVE, SLICE, BUNCH, LEAF, HANDFUL, SPRIG, STALK, HEAD, PACK, CAN, STICK_UNIT, SCOOP }
 
 data class ParsedQuantity(
     val grams: Double? = null,
@@ -60,7 +60,7 @@ object QuantityGrammar {
     private val RANGE_WORDS = setOf("to", "do")
     private val APPROX_WORDS = setOf("okolo", "ok", "ca", "circa", "about", "approx", "approximately", "around", "niecala", "niecale", "niecaly", "scant", "nearly")
     /** Rzeczowniki w liczbie pojedynczej, które bez liczby oznaczają JEDNĄ sztukę („garść rodzynek”, „pęczek pietruszki”, „ząbek czosnku”). */
-    private val SINGULAR_PIECES = setOf("garsc", "peczek", "plaster", "plasterek", "kromka", "zabek", "galazka", "lodyga", "glowka")
+    private val SINGULAR_PIECES = setOf("miarka", "miarke", "garsc", "peczek", "plaster", "plasterek", "kromka", "zabek", "galazka", "lodyga", "glowka")
     private val MODIFIERS = setOf("heaping", "level", "rounded", "czubata", "czubate", "czubaty", "plaska", "plaskie", "plaski", "gladka", "gladkie", "kopiasta", "kopiaste", "large", "small", "medium")
 
     fun tokenize(line: String): List<Tok> {
@@ -143,6 +143,7 @@ object QuantityGrammar {
         w.startsWith("plast") || w.startsWith("kromk") || w == "slice" || w == "slices" -> Unit(Kind.PIECE, piece = PieceUnit.SLICE)
         w.startsWith("pecz") || w == "bunch" || w == "bunches" -> Unit(Kind.PIECE, piece = PieceUnit.BUNCH)
         w.startsWith("lisc") || w == "leaf" || w == "leaves" -> Unit(Kind.PIECE, piece = PieceUnit.LEAF)
+        w in setOf("miarka", "miarke", "miarki", "miarek", "miarkami") -> Unit(Kind.PIECE, piece = PieceUnit.SCOOP)
         w.startsWith("garsc") || w == "handful" || w == "handfuls" -> Unit(Kind.PIECE, piece = PieceUnit.HANDFUL)
         w.startsWith("galazk") || w == "sprig" || w == "sprigs" -> Unit(Kind.PIECE, piece = PieceUnit.SPRIG)
         w.startsWith("lodyg") || w == "stalk" || w == "stalks" -> Unit(Kind.PIECE, piece = PieceUnit.STALK)

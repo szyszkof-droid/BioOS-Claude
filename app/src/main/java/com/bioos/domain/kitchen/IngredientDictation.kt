@@ -117,10 +117,10 @@ object IngredientDictation {
     internal const val NUMBER = """(?:\d+(?:[.,]\d+)?(?:/\d+)?(?:\s+i\s+(?:pół|pol)$B)?|$WORD_NUMBER)"""
     /** Jednostki i miary kuchenne (mianownik, dopełniacz, l. mn.); „dkg / dekagram / deko” = 10 g. */
     internal const val UNIT =
-        """(?:kilogram\p{L}*|dekagram\p{L}*|gram\p{L}*|mililitr\p{L}*|litr\p{L}*|[łl]y[żz]ecz\p{L}*|[łl]y[żz](?:k\p{L}*|ek)|szklan\p{L}*|sztuk\p{L}*|szt|z[ąa]b(?:ek|ki|k[óo]w|kami)|gar[śs][ćc]\p{L}*|kost(?:ka|ki|ek|kę|ke)|opakowa\p{L}*|opak|pusz(?:ka|ki|ek|kę|ke)|krom(?:ka|ki|ek|kę|ke)|plast(?:er|ry|rów|row|erek|erki|erków|erkow)|p[ęe]cz(?:ek|ki|k[óo]w)|s[łl]oik\p{L}*|kub(?:ek|ki|k[óo]w|ka)|szczypt\p{L}*|kilo|dek[ao]|dkg|kg|dag|ml|g|l)"""
+        """(?:kilogram\p{L}*|dekagram\p{L}*|gram\p{L}*|mililitr\p{L}*|litr\p{L}*|[łl]y[żz]ecz\p{L}*|[łl]y[żz](?:k\p{L}*|ek)|szklan\p{L}*|sztuk\p{L}*|szt|z[ąa]b(?:ek|ki|k[óo]w|kami)|gar[śs][ćc]\p{L}*|miar(?:k[aęei]|ek|kami)|kost(?:ka|ki|ek|kę|ke)|opakowa\p{L}*|opak|pusz(?:ka|ki|ek|kę|ke)|krom(?:ka|ki|ek|kę|ke)|plast(?:er|ry|rów|row|erek|erki|erków|erkow)|p[ęe]cz(?:ek|ki|k[óo]w)|s[łl]oik\p{L}*|kub(?:ek|ki|k[óo]w|ka)|szczypt\p{L}*|kilo|dek[ao]|dkg|kg|dag|ml|g|l)"""
     /** Miara w liczbie pojedynczej bez liczby = 1 („łyżkę”, „szczypta”, „garść”, „ząbek”, „kromka”, „plaster”). */
     internal const val SINGULAR =
-        """(?:kilo|kilogram|[łl]y[żz]eczk[ęeaą]|[łl]y[żz]k[ęeaą]|szklank[ęeaą]|z[ąa]bek|gar[śs][ćc]|szczypt[aęe]|krom(?:ka|kę|ke)|plaster(?:ek)?|p[ęe]czek|kostk[aęe]|pusz(?:ka|kę|ke)|opakowanie|s[łl]oik|kubek)"""
+        """(?:kilo|kilogram|[łl]y[żz]eczk[ęeaą]|[łl]y[żz]k[ęeaą]|szklank[ęeaą]|z[ąa]bek|gar[śs][ćc]|miark[aęe]|szczypt[aęe]|krom(?:ka|kę|ke)|plaster(?:ek)?|p[ęe]czek|kostk[aęe]|pusz(?:ka|kę|ke)|opakowanie|s[łl]oik|kubek)"""
     /** Po liczbie: nie procent (zawartość tłuszczu „3,2%”, „5 procent”), nie temperatura ani czas („180 stopniach”, „20 minut”). */
     internal const val NOT_UNIT_FOLLOW = """(?!\s*(?:%|procent|stopn|minut|godz|sekund|min$B|sek$B))"""
     /** Goła liczba to ilość tylko wtedy, gdy nie stoi za nią jednostka (inaczej „ryż | 100 g” rozcinałoby „100” od „g”). */
@@ -141,7 +141,7 @@ object IngredientDictation {
         """(?i)\s*,?\s*(?<![\p{L}\d])(?:(?:a\s*,?\s+)?nie\s*,?\s*jednak|nie\s*,|(?:a\s+)?w[łl]a[śs]ciwie|jednak|poprawka|korekta)(?![\p{L}\d])\s*[:,]?\s*(?=$AMOUNT\s*(?:$|[,;.\n]|(?:i|oraz|jednak|poprawka|korekta)\s))"""
     )
     // „i” przed ilością dzieli pozycje („200 g ryżu i pół banana”); „dwa i pół” jest wcześniej zamieniane na „2.5” ([mixedHalf]), więc się nie rozpada
-    private val split = Regex("""(?i)[;\n]+|(?<!\d)[.,]|[.,](?!\d)|\s+(?:i|oraz)\s+(?=$AMOUNT\s)|\s+(?=(?:a\s+nie\s+jednak|poprawka)\b)""")
+    private val split = Regex("""(?i)[;\n]+|(?<!\d)[.,]|[.,](?!\d)|\s+(?:i|oraz)\s+(?=$AMOUNT(?:\s|$))|\s+(?=(?:a\s+nie\s+jednak|poprawka)\b)""")
     /** „<liczba> i pół” = jedna ilość (bez lookbehindu o zmiennej długości: liczba jest grupą, a nie warunkiem wstecz). */
     private val mixedHalf = Regex("""(?i)(?<![\p{L}\d])(\d+|$TEENS|$ONES)\s+i\s+(?:pół|pol)(?![\p{L}\d])""")
     /** Własna etykieta zawartości („5% tłuszczu”, „3,2 procent”) po spójniku = osobny produkt, nie dalszy ciąg nazwy poprzedniego. */
@@ -324,7 +324,8 @@ object IngredientDictation {
     )
 
     internal fun unclearScope(text: String): Boolean =
-        measuredAddition.containsMatchIn(text) || substitution.containsMatchIn(text) || sharedMeasure.matches(text.trim().replaceFirst(intro, "")) ||
+        exclusionHeading.containsMatchIn(text) || measuredAddition.containsMatchIn(text) ||
+            substitution.containsMatchIn(text) || sharedMeasure.matches(text.trim().replaceFirst(intro, "")) ||
             contrast.findAll(text).any { match ->
                 val position = match.groups[1]?.range?.first
                 position == null || !negatedAction.matchesAt(text, position)
@@ -348,6 +349,8 @@ object IngredientDictation {
     private val invalidNumber = Regex("""(?i)(?<![\p{L}\d])(?:[-−]\d|minus\s+(?=\d|\p{L})|(?:\d+|zero)\s*/\s*0+(?!\d))""")
     private val incompleteProduct = Regex("""(?i)(?<![\p{L}\d])(?:$NUMBER|zero)(?:\s+razy\b|\s+$PACK\s+po\b|\s*[×x](?=\s|\d))""")
     private val negatedAction = Regex("""(?i)(?<![\p{L}\d])nie\s+(?:(?:chc[ęe]|chcemy|nale[żz]y|trzeba|wolno)\s+)?(?:dodawa[jćc]|doda[jćc]|dorzuca[jć]|dorzu[ćc]|wlewaj|wlej|uwzgl[ęe]dniaj|(?:do)?licz(?:aj)?|wpisuj|wpisz)$B""")
+    // Nagłówek wykluczenia obejmuje również dalsze pozycje po przecinku lub spójniku.
+    private val exclusionHeading = Regex("""(?i)(?<!\p{L})(?:bez|without|nie|pomi[ńn]|usu[ńn]|wyklucz|wykluczenia|$negatedAction)\s*:""")
     // A quantified exclusion can follow a complete item without spoken punctuation.
     // Keep an ordinary product qualifier attached ("bez cukru", "bez laktozy").
     private val measuredExclusion = Regex("""(?i)(?<!\S)(?:bez|without)(?=\s+$AMOUNT(?:\s|$))""")
@@ -459,10 +462,26 @@ object IngredientDictation {
         """(?i)(?<=\p{L})\s+($NUMBER\s*$MASS_VOLUME)$B\s+((?:such|surow|ugotowan|gotowan|pieczon|smażon|grillowan)(?:y|e|a|ego|ej|ych|ą|i))(?=\s*(?:$|[,;.\n]|(?:i|oraz)\s))"""
     )
 
+    /** Jednowyrazowy tytuł przed dwukropkiem nie jest pierwszym składnikiem listy. */
+    private fun withoutListHeading(text: String): String {
+        if (':' !in text || exclusionHeading.containsMatchIn(text)) return text
+        val title = text.substringBefore(':').replaceFirst(intro, "").trim()
+        val rest = text.substringAfter(':').trimStart()
+        if (!isPlainLabel(title) || !unitAmount.matchesAt(rest, 0) || unitAmount.findAll(rest).take(2).count() < 2) return text
+        return rest
+    }
+
+    private fun isPlainLabel(text: String): Boolean {
+        if (text.isEmpty() || !text.all(Char::isLetter) || onlyAmount.matches(text)) return false
+        val word = PolishText.fold(text)
+        return word !in PolishNumberWords.ALL && word !in CONNECTORS &&
+            word !in setOf("bez", "nie", "zamiast", "jednak", "poprawka", "korekta", "usun", "pomin", "without")
+    }
+
     fun canonicalCorrections(text: String): String {
         val clean = normalizePercentages(normalizeFractions(SpokenAmounts.meal(text))).trimEnd().trimEnd('.', '!').replace(listMarker, "").replace(optionalExample, "")
             .replaceFirst(mealHeader, "")
-        val clarified = correctedHalf.replace(clean) { m ->
+        val clarified = correctedHalf.replace(withoutListHeading(clean)) { m ->
             val after = clean.substring(m.range.last + 1).trimStart()
             val (correctionWord, number) = m.destructured
             val next = after.takeWhile(Char::isLetter)
@@ -592,7 +611,13 @@ object IngredientDictation {
             val endsWithConnector = PolishText.fold(before.trim().substringAfterLast(' ')) in CONNECTORS   // „dwa i | pół jajka” to jedna ilość
             // poprzednia pozycja jest pełna: „200 ml mleka | 2 banany” albo z ilością na końcu „serek 5% 200 g | 2 banany”
             val beforeComplete = prefix.matchEntire(before) != null || trailingItem.matches(before.trim())
-            if (beforeComplete && !endsWithConnector) {
+            // Bez interpunkcji nazwa dania może poprzedzać listę z miarami na początku.
+            // Zostaw ją bez ilości do wyjaśnienia. Nie przenoś masy pierwszego składnika na tę nazwę.
+            val next = boundary.range.last + 1
+            val startsList = start == 0 && !beforeComplete && isPlainLabel(before) &&
+                unitAmount.matchesAt(fragment, next) && !trailingItem.matches(fragment) &&
+                nextAmount.findAll(fragment, next).any { unitAmount.matchesAt(fragment, it.range.last + 1) }
+            if ((beforeComplete || startsList) && !endsWithConnector) {
                 result += fragment.substring(start, boundary.range.first)
                 start = boundary.range.last + 1
             }
