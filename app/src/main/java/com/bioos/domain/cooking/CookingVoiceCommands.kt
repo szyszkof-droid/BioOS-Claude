@@ -7,6 +7,8 @@ sealed interface CookingVoiceAction {
     data object Next : CookingVoiceAction
     data object Previous : CookingVoiceAction
     data object Repeat : CookingVoiceAction
+    data object RepeatTemperature : CookingVoiceAction
+    data object PauseSpeech : CookingVoiceAction
     data object ShowIngredients : CookingVoiceAction
     data object BackToStep : CookingVoiceAction
     data class GoToStep(val step: Int) : CookingVoiceAction
@@ -45,7 +47,22 @@ object CookingVoiceCommands {
     private val retreat = Regex(
         """(?:(?:cofnij(?: sie)?|wroc|wstecz)(?: o)?(?: jeden| 1)? (?:krok|punkt)|(?:(?:jeden|1) )?(?:krok|punkt) (?:wstecz|do tylu))"""
     )
-    private val repeat = Regex("""(?:(?:powtorz|przeczytaj|czytaj)(?:\s+(?:jeszcze raz|ten krok|krok|od nowa|temperature(?: w piekarnik\p{L}*)?))?|jeszcze raz|od nowa)""")
+    private val temperature = Regex(
+        """(?:(?:powtorz|odczytaj|przeczytaj|czytaj|podaj) temperature|jaka (?:jest )?temperatura)(?: (?:piekarnika|pieczenia|w piekarniku))?\??"""
+    )
+    private val pause = Regex("""(?:pauza|(?:pauza,? )?(?:wstrzymaj|zatrzymaj|przerwij|wylacz) (?:lektora|odczyt|czytanie|odczytywanie)(?: kroku| przepisu)?)""")
+    private val heat = Regex("""(?i)(?<![\d.,])(?:-?\d{1,3}(?:[.,]\d+)?\s*(?:[-–—]|do)\s*)?-?\d{1,3}(?:[.,]\d+)?\s*(?:°\s*[CF]?|stopn(?:i|ie|ia|iach|iu)(?:\s+(?:Celsjusza|Fahrenheita|[CF]))?)(?!\p{L})""")
+
+    /** Czytamy tylko dane bieżącego kroku. Przy kilku wartościach zachowujemy ich kontekst. */
+    fun temperatureReply(step: String?): String {
+        val text = step.orEmpty()
+        val values = heat.findAll(text).toList()
+        if (values.isEmpty()) return "W tym kroku nie podano temperatury."
+        if (values.size > 1) return "W kroku jest kilka temperatur. $text"
+        return "Temperatura w tym kroku to " + values.single().value.trim() + "."
+    }
+
+    private val repeat = Regex("""(?:(?:powtorz|przeczytaj|czytaj)(?:\s+(?:jeszcze raz|ten krok|krok|od nowa))?|jeszcze raz|od nowa)""")
 
     private val STEP_WORDS: Map<String, Int> = mapOf(
         "jeden" to 1, "pierwszy" to 1, "pierwszego" to 1,
@@ -78,6 +95,8 @@ object CookingVoiceCommands {
             .replace(Regex("""\s+"""), " ").replace("'", "").replace("’", "")
             .replace(correction, "").replace(polite, "")
         if (t.isBlank() || Regex("""\bnie\b""").containsMatchIn(t)) return null
+        if (temperature.matches(t)) return CookingVoiceAction.RepeatTemperature
+        if (pause.matches(t)) return CookingVoiceAction.PauseSpeech
         if (cancel.matches(t)) return CookingVoiceAction.CancelTimer
         timer.matchEntire(t)?.let { match ->
             return spokenMinutes(match.groupValues[1])?.let(CookingVoiceAction::StartTimer)

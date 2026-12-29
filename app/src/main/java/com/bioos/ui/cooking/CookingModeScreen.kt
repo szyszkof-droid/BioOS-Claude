@@ -411,6 +411,17 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
             CookingVoiceAction.Repeat -> {
                 if (viewingIngredients) speakText(controller.ingredientsSpeech()) else speakCurrentStep()
             }
+            CookingVoiceAction.RepeatTemperature -> {
+                val message = CookingVoiceCommands.temperatureReply(controller.currentStep)
+                setInfo(message)
+                speakText(message)
+            }
+            CookingVoiceAction.PauseSpeech -> {
+                readAloud = false
+                voiceCue?.stopSpeaking()
+                ttsSpeaking = false
+                setInfo("Lektor wstrzymany. Włącz go przyciskiem „Lektor”.")
+            }
             CookingVoiceAction.ShowIngredients -> {
                 viewingIngredients = true
                 if (readAloud) speakText(controller.ingredientsSpeech())
