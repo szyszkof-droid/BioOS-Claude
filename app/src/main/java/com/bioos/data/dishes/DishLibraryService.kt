@@ -305,7 +305,7 @@ class RecipeImportService(private val llm: KitchenLlm?, private val matcher: Ing
                 is RecipeParse.Ok -> {
                     // pokrycie w tekście (kod, niezależnie od modelu): składnik bez fragmentu w źródle jest odrzucany i pokazany użytkownikowi
                     val cov = SourceCoverage.check(cleaned.text, p.recipe.ingredients, checkNames = !foreign)
-                    val report = RecipeCompleteness.check(cleaned.text, cov.kept.count { it.role == null }, p.recipe.steps.size)
+                    val report = RecipeCompleteness.check(cleaned.text, cov.kept.count { !it.additionalPortion }, p.recipe.steps.size)
                     BioLog.i(
                         "Import przepisu: proba $attempt: model zwrocil ${p.recipe.ingredients.size} skladnikow, zaakceptowano ${cov.kept.size}, odrzucono ${cov.rejected.size} " +
                             "[${cov.rejected.joinToString("; ") { it.reason }}]; krokow ${p.recipe.steps.size}; w tekscie widac ok. ${report.ingredientsExpected} skladnikow i ${report.stepsExpected} krokow; niepelna=${report.incomplete}"
@@ -319,8 +319,13 @@ class RecipeImportService(private val llm: KitchenLlm?, private val matcher: Ing
                         ingredients = cov.kept, portions = portions, source = sourceUrl ?: cleaned.sourceUrl,
                         language = lang, originalText = if (foreign) cleaned.text else null, warnings = p.recipe.warnings + portionWarning
                     )
-                    val score = cov.kept.size + recipe.steps.size
-                    if (best == null || score > best.first.ingredients.size + best.first.steps.size) { best = recipe to cov; bestReport = report }
+                    // Kompletna odpowiedź kończy próby. Wcześniejsza, dłuższa lista kroków
+                    // nie może przesłonić odzyskanych w kolejnej próbie składników.
+                    val score = report.ingredientsGot + recipe.steps.size
+                    if (!report.incomplete || bestReport == null || score > bestReport.ingredientsGot + bestReport.stepsGot) {
+                        best = recipe to cov
+                        bestReport = report
+                    }
                     if (!report.incomplete) break
                     reason = "odpowiedź niepełna"; large = true
                 }

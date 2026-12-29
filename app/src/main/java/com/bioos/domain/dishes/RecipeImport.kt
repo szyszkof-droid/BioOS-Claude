@@ -19,8 +19,10 @@ data class ParsedIngredient(
     val alternatives: List<String> = emptyList(),
     /** Linia tekstu źródłowego, z której pochodzi składnik (pokazywana przy składniku); null = jeszcze nie sprawdzono pokrycia. */
     val sourceFragment: String? = null,
-    /** Rola dodatkowej pozycji z tej samej linii („do podsypania”); null = zwykły składnik. */
-    val role: String? = null
+    /** Sekcja w przepisie lub przeznaczenie dodatkowej ilości. */
+    val role: String? = null,
+    /** Dodatkowa ilość rozdzielona z tej samej pozycji nie zwiększa pokrycia źródła. */
+    val additionalPortion: Boolean = false
 )
 
 data class ParsedRecipe(
@@ -110,7 +112,7 @@ object RecipeParser {
         }
         val split = ExtraQuantity.split(cleanLine) ?: return listOf(ingredientOf(nameFor(cleanLine), cleanLine).copy(sourceFragment = cleanLine))
         val main = ingredientOf(nameFor(split.main), split.main).copy(sourceFragment = cleanLine)
-        val extra = ingredientOf(nameFor(split.main), split.extra).copy(optional = true, role = split.role, sourceFragment = cleanLine)
+        val extra = ingredientOf(nameFor(split.main), split.extra).copy(optional = true, role = split.role, sourceFragment = cleanLine, additionalPortion = true)
         return listOf(main, extra)
     }
 
@@ -179,11 +181,11 @@ object RecipeParser {
             val orig = j.optString("nazwa_oryg").trim().takeIf { it.isNotEmpty() }?.take(80)
             val companions = if (!code.hasAmount || code.smallAmount) Companions.parts(n) else null
             if (companions != null) {
-                companions.forEach { part -> ingredients += Alternatives.apply(ParsedIngredient(part, null, null, text, code, optional = code.optional || j.optBoolean("opcjonalny", false), originalName = null)) }
+                companions.forEach { part -> ingredients += Alternatives.apply(ParsedIngredient(part, null, null, text, code, optional = code.optional || j.optBoolean("opcjonalny", false), originalName = null, role = role)) }
                 continue
             }
             ingredients += Alternatives.apply(ParsedIngredient(n, grams, pieces, text, code, optional = code.optional || j.optBoolean("opcjonalny", false), originalName = orig, role = role))
-            if (split != null) ingredients += ingredientOf(n, split.extra, orig).copy(optional = true, role = RecipeSections.combined(role, split.role), sourceFragment = null)
+            if (split != null) ingredients += ingredientOf(n, split.extra, orig).copy(optional = true, role = RecipeSections.combined(role, split.role), additionalPortion = true)
         }
         if (ingredients.isEmpty()) return RecipeParse.Bad("brak składników")
         val stepsArr = o.optJSONArray("kroki")
