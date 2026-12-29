@@ -66,6 +66,7 @@ object DietaVoiceMatcher {
     /** Tekst przed miejscem podziału kończy się spójnikiem („dwa i | pół jajka”) — to nie jest pełna pozycja. */
     private val danglingConnector = Regex("""(?i)(?:^|\s)(?:i|oraz)$""")
     /** Separator pozycji: średnik, nowa linia, „·”, „+” i przecinek — ale NIE przecinek dziesiętny między cyframi („2,5 kg”, „mleko 3,2%”). */
+    private const val scopeConflict = "Podaj osobno ilość każdego produktu do dodania. Zamianę potwierdź oddzielnie."
     private const val nameConflict = "Rozpoznano tylko ilość. Podaj nazwę produktu albo wybierz go z bazy."
     private const val amountConflict = "Sprawdź polecenie i podaj jedną dodatnią ilość dla składnika."
     private const val percentConflict = "Podaj jeden wariant procentowy. Część dziesiętną oddziel przecinkiem."
@@ -234,6 +235,9 @@ object DietaVoiceMatcher {
         val cleaned = normalizeMixedHalf(IngredientDictation.canonicalCorrections(spoken.trim().replaceFirst(leadingVoiceVerb, "").trim()))
             .replace(correctionWithComma, ", nie jednak").trim().trimStart(',').trim()
         if (cleaned.isEmpty()) return emptyList()
+        if (IngredientDictation.unclearScope(cleaned)) {
+            return listOf(EditableMenuIngredient(1, spoken.trim(), conflict = scopeConflict))
+        }
 
         val rawSegments = cleaned
             .split(itemSeparator)
@@ -320,6 +324,8 @@ object DietaVoiceMatcher {
         val localProducts = runCatching { catalog.all() }.getOrDefault(emptyList())
         return items.map { row ->
             if (row.product != null || row.rawText.isBlank()) return@map row
+            if (IngredientDictation.unclearScope(row.rawText))
+                return@map row.copy(gramsText = "", localCandidates = emptyList(), conflict = scopeConflict)
             if (IngredientDictation.isAmountOnly(row.rawText))
                 return@map row.copy(gramsText = "", localCandidates = emptyList(), conflict = nameConflict)
             if (IngredientDictation.invalidExpression(row.rawText) || IngredientDictation.conflictingAmounts(row.rawText))
@@ -416,7 +422,7 @@ object DietaVoiceMatcher {
         query: String = AiMenuIngredients.searchQueryFor(row.rawText)
     ): String {
         if (row.manualGrams) return row.gramsText
-        if (row.needsUnitConfirmation) return ""
+        if (row.needsUnitConfirmation || IngredientDictation.unclearScope(row.rawText)) return ""
         // W starszych wierszach różnica względem jawnych gramów też wskazuje na edycję.
         val explicit = QuantityParser.parse(row.rawText).grams
         if (explicit != null && row.parsedGrams != null && row.parsedGrams != explicit) return row.gramsText
@@ -433,7 +439,8 @@ object DietaVoiceMatcher {
         // Pomocnicza podpowiedź nie jest potwierdzeniem wagi w wierszu wybranym do zapisu.
         allowPieceEstimate: Boolean = true
     ): String {
-        if (IngredientDictation.invalidExpression(rawText) || IngredientDictation.conflictingAmounts(rawText)) return ""
+        if (IngredientDictation.unclearScope(rawText) || IngredientDictation.invalidExpression(rawText) ||
+            IngredientDictation.conflictingAmounts(rawText)) return ""
         val parsed = QuantityParser.parse(rawText)
         parsed.grams?.let { g ->
             if (g > 0.0) return AiMenuIngredients.formatGrams(g)

@@ -118,7 +118,9 @@ fun AiMealIngredientsDialog(
     val originalRows = remember(initialIngredientsText, autoMatchLocal) { items.associateBy { it.id } }
     var suggested by remember(initialIngredientsText) { mutableStateOf<Pair<String, List<EditableMenuIngredient>>?>(null) }
     var initialMatches by remember(initialIngredientsText) { mutableStateOf<List<EditableMenuIngredient>?>(null) }
-    var showTranscript by remember(initialIngredientsText) { mutableStateOf(false) }
+    var showTranscript by remember(initialIngredientsText, autoMatchLocal) {
+        mutableStateOf(autoMatchLocal && com.bioos.domain.kitchen.IngredientDictation.containsPackageMeasure(initialIngredientsText))
+    }
     val listState = rememberLazyListState()
     var matchingLocal by remember(initialIngredientsText, autoMatchLocal) { mutableStateOf(autoMatchLocal) }
     LaunchedEffect(initialIngredientsText, autoMatchLocal, matchCatalog) {

@@ -251,7 +251,7 @@ object IngredientDictation {
             else m.value
         }
         // First put a stated package weight next to the count. Leave unclear scopes for review.
-        val reordered = namedPack.replace(numbers) { m ->
+        val reordered = namedPack.replace(bindFractions(numbers)) { m ->
             val (count, pack, name, size, unit) = m.destructured
             if (PolishText.tokens(name).any { it in setOf("i", "oraz", "bez", "nie", "lub") }) m.value
             else "$count $pack po $size $unit $name"
@@ -265,6 +265,53 @@ object IngredientDictation {
             else match.value
         }
     }
+
+    // A proper fraction before a mass is a factor, not a count of pieces.
+    private val fractionOf = Regex(
+        """(?i)(?<![\d.,/])([1-9]\d*)/([1-9]\d*)\s+(?:z\s+)?($NUMBER)(?=\s*$UNIT$B)"""
+    )
+
+    private fun bindFractions(text: String): String = fractionOf.replace(text) { m ->
+        val (top, bottom, size) = m.destructured
+        val numerator = top.toIntOrNull() ?: return@replace m.value
+        val denominator = bottom.toIntOrNull() ?: return@replace m.value
+        val base = factor(size) ?: return@replace m.value
+        if (numerator >= denominator) return@replace m.value
+        base.toBigDecimal().multiply(numerator.toBigDecimal())
+            .divide(denominator.toBigDecimal(), java.math.MathContext.DECIMAL128)
+            .stripTrailingZeros().toPlainString()
+    }
+
+    private val substitution = Regex("""(?i)(?<!\p{L})(?:zamiast|w\s+miejsce|w\s+zamian\s+za)$B""")
+    private val sharedMeasure = Regex("""(?i)^po\s+($NUMBER\s*$UNIT)$B\s+(.+)$""")
+    private val shareJoin = Regex("""(?i)\s+(?:i|oraz)\s+""")
+    private val scopeChange = Regex("""(?i)(?<!\p{L})(?:z|ze|bez|na|o|do|po|dla|lub|albo|nie|tylko|oprócz|zamiast)$B""")
+    private val measurePrefix = Regex("""(?i)^(?:$AMOUNT)$B""")
+
+    /** Use one explicit measure for every unmeasured name in a simple list. */
+    private fun distribute(text: String): String {
+        val clause = text.trim().replaceFirst(intro, "")
+        val m = sharedMeasure.matchEntire(clause) ?: return text
+        val (amount, tail) = m.destructured
+        if (scopeChange.containsMatchIn(tail) || listSeparator.containsMatchIn(tail)) return text
+        val names = tail.split(shareJoin)
+        if (names.size !in 2..12 || names.any { name ->
+                name.none { it.isLetter() } || name.any { it.isDigit() } ||
+                    measurePrefix.containsMatchIn(name.trim()) || massOrVolume.containsMatchIn(name)
+            }) return text
+        return names.joinToString("; ") { "$amount $it" }
+    }
+
+    internal fun unclearScope(text: String): Boolean =
+        substitution.containsMatchIn(text) || sharedMeasure.matches(text.trim().replaceFirst(intro, ""))
+
+    internal fun containsPackageMeasure(text: String): Boolean {
+        val raw = SpokenAmounts.meal(text)
+        return namedPack.containsMatchIn(raw) || implicitPackSize.containsMatchIn(raw) ||
+            productOfNumbers.findAll(raw).any { packageMarker.containsMatchIn(it.value) }
+    }
+
+    private val packageMarker = Regex("""(?i)(?<!\p{L})$PACK\s+po\b""")
 
     private val interval = Regex(
         """(?i)(?<![\p{L}\d.,/])$NUMBER(?:\s*$UNIT)?(?:\s+do\s+|\s*[-–—]\s*)(?:$NUMBER|stu|dwustu|trzystu)(?=\s|$|$UNIT$B)"""
@@ -390,7 +437,7 @@ object IngredientDictation {
             } else "$correctionWord " + PolishNumberWords.normalize(PolishText.fold("$number i pół"))
         }
         val clauses = separateVetoes(clarified.replace(spokenCorrection, ", a nie jednak "))
-        return protectExclusions(separateSeasonings(clauses))
+        return distribute(protectExclusions(separateSeasonings(clauses)))
     }
 
     internal fun isAmountOnly(text: String): Boolean =
@@ -428,6 +475,7 @@ object IngredientDictation {
         var previous: DictatedAmount? = null
         var lastIndex: Int? = null
         val text = normalizeMixedHalf(canonicalCorrections(transcript).replace(Regex("""(?i)\bnie,\s*jednak\b"""), "nie jednak"))
+        if (unclearScope(text)) return DictatedList(emptyList(), null, listOf(transcript))
         val pieces = text.split(split).map { it.trim() }.filter { it.isNotEmpty() }.flatMap { item ->
             if (invalidExpression(item)) listOf(item) else separateQuantities(item)
         }.map { it.trim() }.filter { it.isNotEmpty() }

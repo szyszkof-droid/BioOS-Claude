@@ -577,7 +577,12 @@ class KitchenBrain(
         val question = list.unrecognized.singleOrNull()?.takeIf {
             list.entries.isEmpty() && actions.isEmpty() && request.command == null && IngredientDictation.hasPercentChoice(it)
         }
-        val hint = question?.let { "Podaj jeden wariant procentowy dla „$it”." }
+        val hint = when {
+            question != null -> "Podaj jeden wariant procentowy dla „$question”."
+            list.entries.isEmpty() && skipped.any { IngredientDictation.unclearScope(it) } ->
+                "Podaj każdy produkt do dodania z osobną ilością. Zamianę potwierdź oddzielnie."
+            else -> null
+        }
         val message = listOfNotNull(hint ?: compose(summary, actions, skipped), request.hint)
             .filter { it.isNotBlank() }.joinToString("\n").ifBlank { "Podaj składnik i ilość." }
         val json = JSONObject(details(actions, skipped, false)).put("dictatedLine", target)

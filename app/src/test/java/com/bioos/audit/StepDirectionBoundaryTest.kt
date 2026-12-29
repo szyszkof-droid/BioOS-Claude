@@ -56,3 +56,40 @@ class QuantityBindingTest {
     @Test fun fractionOnSecondItem() = both("30 g masła i jedną trzecią 81 g mąki", 30.0, 27.0)
     @Test fun secondaryUnitNotASharedWeight() = clarify("po 45 g ananasa i 20 g mango")
 }
+
+class QuantitySourceReviewTest {
+    private val jar = com.bioos.domain.products.ProductData(
+        id = 4, name = "Dżem",
+        nutrients = com.bioos.domain.products.Nutrients100(161.0, 0.4, 0.3, 40.0),
+        source = com.bioos.domain.products.ProductSource.OWN
+    )
+
+    @Test fun explicitBagSizeIsVisible() {
+        assertTrue(IngredientDictation.containsPackageMeasure("cztery torebki po 80 g maku"))
+    }
+
+    @Test fun namedCartonHasSource() {
+        assertTrue(IngredientDictation.containsPackageMeasure("2 opakowania dżemu o masie 200 g"))
+    }
+
+    @Test fun proportionalAmountIsNotAPackage() {
+        assertFalse(IngredientDictation.containsPackageMeasure("dwa razy po 150 gramów dyni"))
+    }
+
+    @Test fun rematchingCannotBindAnUnresolvedSubstitution() {
+        val text = "100 g dżemu zamiast miodu"
+        assertEquals("", DietaVoiceMatcher.resolveGramsText(text, "", jar))
+    }
+
+    @Test fun aSecondLookupMustNotClearTheConflict() {
+        val catalog = object : com.bioos.domain.kitchen.ProductCatalog {
+            override suspend fun all() = listOf(jar)
+            override suspend fun setPieceWeight(id: Long, grams: Double) = error("Podgląd")
+        }
+        val row = com.bioos.domain.nutrition.EditableMenuIngredient(1, "100 g dżemu zamiast miodu", "100")
+        val item = kotlinx.coroutines.runBlocking { DietaVoiceMatcher.matchAll(listOf(row), catalog).single() }
+        assertFalse(item.isDbMatched)
+        assertTrue(item.gramsText.isBlank())
+        assertNotNull(item.conflict)
+    }
+}
