@@ -220,7 +220,7 @@ object IngredientDictation {
         }
     }
 
-    private const val PACK = """(?:paczk(?:a|i|ę|e)|paczek|opakowa(?:nie|nia|ń|n)|torebk(?:a|i|ę|e)|torebek|saszetk(?:a|i|ę|e)|saszetek|pusz(?:ka|ki|ek)|butelek|butelk(?:a|i|ę|e))"""
+    private const val PACK = """(?:paczk(?:a|i|ę|e)|paczek|opakowa(?:nie|nia|ń|n)|torebk(?:a|i|ę|e)|torebek|saszetk(?:a|i|ę|e)|saszetek|pusz(?:ka|ki|ek)|butelek|butelk(?:a|i|ę|e)|kubeczk(?:i|a|ów|ow)|kubeczek|pude[łl](?:ko|ka|ek)|s[łl]oicz(?:ek|ki|ków|kow)|mis(?:ka|ki|ek|kę|eczk(?:a|i|ę)|eczek)|porcj(?:a|e|i|ę)|krom(?:ka|ki|ek|kę)|plast(?:er|ry|rów|row|erek|erki|erków|erkow)|sztuk(?:a|i|ę)?)"""
     private const val TIMES = """(?:\s*[×x]\s*|\s+razy\s+(?:po\s+)?|\s+$PACK\s+po\s+)"""
     private val productOfNumbers = Regex("""(?i)(?<![\p{L}\d.,/])($NUMBER)$TIMES($NUMBER)(?=\s*$UNIT$B|\s+\p{L})""")
 
@@ -233,15 +233,21 @@ object IngredientDictation {
 
     private val fractionBar = Regex("""(?<=\d)\s*/\s*(?=\d)""")
     private const val WEIGHT_CUE = """o\s+(?:masie|wadze|pojemno[śs]ci)"""
+    private const val MASS_VOLUME = """(?:[kdm]?g|dag|ml|l|mililitr\p{L}*|litr\p{L}*|(?:kilo|deka)?gram\p{L}*)"""
+    // Neither join separate ingredients nor move weights across exclusions or corrections.
+    private const val LABEL_WORD = """(?!(?:i|a|oraz|ale|bez|nie|lub|po|jednak|zamiast|$WEIGHT_CUE)$B)[\p{L}-]+"""
     private val namedPack = Regex(
-        """(?i)(?<![\p{L}\d.,/])($NUMBER)\s+($PACK)\s+([\p{L}-]+(?:\s+[\p{L}-]+){0,4})\s+$WEIGHT_CUE\s+($NUMBER)\s*([kdm]?g|dag|ml|l|mililitr\p{L}*|litr\p{L}*|(?:kilo|deka)?gram\p{L}*)$B"""
+        """(?i)(?<![\p{L}\d.,/])($NUMBER)\s+($PACK)\s+($LABEL_WORD(?:\s+$LABEL_WORD){0,5})\s+(?:(po|$WEIGHT_CUE)\s+)?($NUMBER)\s*($MASS_VOLUME)$B(?=$|\s*(?:[,;.!]|\n|\d+(?:[,.]\d+)?%|(?:i|oraz|jednak|dodaj)$B))"""
+    )
+    private val mealHeader = Regex(
+        """(?i)^(?:na\s+(?:drugie\s+)?(?:[śs]niadanie|obiad|kolacj[ęe]|podwieczorek|przek[ąa]sk[ęe]))\s*[:,]?\s+(?=$AMOUNT\s+\p{L})"""
     )
     private val unclearPack = Regex("""(?i)(?<!\p{L})$PACK\s+[^;\n]*?$WEIGHT_CUE$B""")
     private val implicitPackSize = Regex(
         """(?i)(?<![\p{L}\d.,/])($NUMBER)\s+($PACK)\s+(?=$NUMBER\s*(?:[kdm]?g|dag|ml|l|mililitr\p{L}*|litr\p{L}*|(?:kilo|deka)?gram\p{L}*)$B)"""
     )
 
-    private fun normalizeCompoundNumbers(text: String): String {
+    private fun normalizeCompoundNumbers(text: String, onPackage: (() -> Unit)? = null): String {
         // Form a complete operand before expanding multiplication or finding ingredient boundaries.
         val halves = halfNoun.replace(text) { it.groupValues[1] + "pół" }
         val joined = fractionBar.replace(halves, "/")
@@ -252,12 +258,15 @@ object IngredientDictation {
         }
         // First put a stated package weight next to the count. Leave unclear scopes for review.
         val reordered = namedPack.replace(bindFractions(numbers)) { m ->
-            val (count, pack, name, size, unit) = m.destructured
-            if (PolishText.tokens(name).any { it in setOf("i", "oraz", "bez", "nie", "lub") }) m.value
+            onPackage?.invoke()
+            val (count, pack, name, cue, size, unit) = m.destructured
+            // Without "po", a weight after several packs may denote the total.
+            if (cue.isBlank() && (factor(count) ?: return@replace m.value) > 1) m.value
             else "$count $pack po $size $unit $name"
         }
-        val sized = implicitPackSize.replace(reordered) { it.value + "po " }
+        val sized = implicitPackSize.replace(reordered) { onPackage?.invoke(); it.value + "po " }
         return productOfNumbers.replace(sized) { match ->
+            if (onPackage != null && packageMarker.containsMatchIn(match.value)) onPackage()
             val count = factor(match.groupValues[1]) ?: return@replace match.value
             val amount = factor(match.groupValues[2]) ?: return@replace match.value
             val total = java.math.BigDecimal.valueOf(count).multiply(java.math.BigDecimal.valueOf(amount)).toDouble()
@@ -316,9 +325,9 @@ object IngredientDictation {
             }
 
     internal fun containsPackageMeasure(text: String): Boolean {
-        val raw = SpokenAmounts.meal(text)
-        return namedPack.containsMatchIn(raw) || implicitPackSize.containsMatchIn(raw) ||
-            productOfNumbers.findAll(raw).any { packageMarker.containsMatchIn(it.value) }
+        var present = false
+        normalizeCompoundNumbers(expandUnicodeFractions(SpokenAmounts.meal(text))) { present = true }
+        return present
     }
 
     private val packageMarker = Regex("""(?i)(?<!\p{L})$PACK\s+po\b""")
@@ -346,6 +355,7 @@ object IngredientDictation {
 
     internal fun invalidExpression(text: String) = invalidNumber.containsMatchIn(text) ||
         interval.containsMatchIn(text) || incompleteProduct.containsMatchIn(text) || unclearPack.containsMatchIn(text) ||
+            namedPack.containsMatchIn(text) ||
             negatedAction.containsMatchIn(text) || excludedClause.containsMatchIn(text) || measuredExclusion.containsMatchIn(text)
 
     private val massOrVolume = Regex("""(?i)(?<![\p{L}\d])$NUMBER\s*(?:[kdm]?g|dag|kg|ml|l|mililitr\p{L}*|litr\p{L}*|(?:kilo|deka)?gram\p{L}*)$B""")
@@ -426,7 +436,7 @@ object IngredientDictation {
         }
     }
 
-    internal fun normalizeFractions(text: String): String = normalizeCompoundNumbers(unicodeFraction.replace(text) { match ->
+    private fun expandUnicodeFractions(text: String): String = unicodeFraction.replace(text) { match ->
         val whole = match.groupValues[1].ifEmpty { "0" }
         val decimal = when (match.groupValues[2]) {
             "¼" -> "25"
@@ -434,10 +444,13 @@ object IngredientDictation {
             else -> "75"
         }
         "$whole.$decimal"
-    })
+    }
+
+    internal fun normalizeFractions(text: String): String = normalizeCompoundNumbers(expandUnicodeFractions(text))
 
     fun canonicalCorrections(text: String): String {
         val clean = normalizePercentages(normalizeFractions(SpokenAmounts.meal(text))).trimEnd().trimEnd('.', '!').replace(listMarker, "").replace(optionalExample, "")
+            .replaceFirst(mealHeader, "")
         val clarified = correctedHalf.replace(clean) { m ->
             val after = clean.substring(m.range.last + 1).trimStart()
             val (correctionWord, number) = m.destructured
