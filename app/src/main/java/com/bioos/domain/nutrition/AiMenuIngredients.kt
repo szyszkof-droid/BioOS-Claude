@@ -268,9 +268,17 @@ object AiMenuIngredients {
         return trimmed
     }
 
+    // Procent porcji określa udział, a procent na etykiecie należy do nazwy produktu.
+    private val servingShare = Regex("""(?i)^\s*(\d+(?:[.,]\d+)?)\s*(?:%|procent(?:a|ów|ow)?)\s+(?:całej\s+)?porcji\b\s*""")
+
+    internal fun servingFactor(text: String): String? =
+        servingShare.find(text)?.groupValues?.get(1)?.replace(',', '.')?.toBigDecimalOrNull()
+            ?.movePointLeft(2)?.stripTrailingZeros()?.toPlainString()?.replace('.', ',')
+
     /** Podpowiada czystą nazwę do wyszukiwarki bazy produktów (np. "100g twarogu półtłustego" → "twarogu półtłustego"). */
     fun searchQueryFor(rawText: String): String {
         val stripped = rawText.trim()
+            .replaceFirst(servingShare, "")
             .replace(leadingQtyStrip, "")
             .replace(Regex("""[()]"""), " ")
             .replace(gramUnitRegex, "")
@@ -281,6 +289,7 @@ object AiMenuIngredients {
 
     /** Wyciąga wstępną gramaturę jako podpowiedź (g/ml lub szacunek ze sztuk/kromek), zawsze do edycji przez użytkownika. */
     fun extractGramsHint(rawText: String): String {
+        if (servingFactor(rawText) != null) return ""
         val q = com.bioos.domain.dishes.QuantityParser.parse(IngredientDictation.normalizeFractions(rawText))
         q.grams?.takeIf { it.isFinite() && it > 0 }?.let { return formatGrams(it) }
         q.ml?.takeIf { it.isFinite() && it > 0 }?.let { return formatGrams(it) }

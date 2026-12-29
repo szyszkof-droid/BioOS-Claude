@@ -426,7 +426,7 @@ fun AiMealIngredientsDialog(
                                         )
                                     } else {
                                         val message = if (row.correction == AmountCorrection.NEEDS_UNIT)
-                                            "Brakuje jednostki po poprawce. Potwierdź ilość w gramach."
+                                            "Nie ma jednoznacznej masy. Potwierdź ilość w gramach."
                                         else "Podaj dodatnią gramaturę (1–5000 g)."
                                         Text(message, style = MaterialTheme.typography.bodySmall, color = BioTokens.Warn)
                                     }
@@ -493,7 +493,8 @@ fun AiMealIngredientsDialog(
                                     }
                                     row.conflict?.let { Text(it, color = BioTokens.Warn) }
                                     if (row.needsUnitConfirmation) {
-                                        Text("Potwierdź składnik i ilość w gramach lub wybierz produkt i wpisz gramy.",
+                                        Text(DictationReview.conversionNote(row)
+                                            ?: "Potwierdź składnik i ilość w gramach lub wybierz produkt i wpisz gramy.",
                                             style = MaterialTheme.typography.bodySmall, color = BioTokens.Warn)
                                     }
                                     if (row.localCandidates.isNotEmpty()) {

@@ -275,6 +275,11 @@ object DietaVoiceMatcher {
                 last = null
                 continue
             }
+            if (AiMenuIngredients.servingFactor(seg) != null) {
+                out += EditableMenuIngredient(nextId++, seg, gramsText = "", correction = AmountCorrection.NEEDS_UNIT)
+                last = null
+                continue
+            }
             val dictated = IngredientDictation.parse(seg, allowBareNames = true)
             // „nie jednak 150 g” / „jednak 150 g” / „poprawka 150 g” jako osobny fragment: poprawia ilość POPRZEDNIEJ pozycji
             dictated.leadingFix?.let { fix ->
@@ -439,7 +444,8 @@ object DietaVoiceMatcher {
         // Pomocnicza podpowiedź nie jest potwierdzeniem wagi w wierszu wybranym do zapisu.
         allowPieceEstimate: Boolean = true
     ): String {
-        if (IngredientDictation.unclearScope(rawText) || IngredientDictation.invalidExpression(rawText) ||
+        if (AiMenuIngredients.servingFactor(rawText) != null ||
+            IngredientDictation.unclearScope(rawText) || IngredientDictation.invalidExpression(rawText) ||
             IngredientDictation.conflictingAmounts(rawText)) return ""
         val parsed = QuantityParser.parse(rawText)
         parsed.grams?.let { g ->

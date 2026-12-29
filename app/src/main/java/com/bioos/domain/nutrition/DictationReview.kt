@@ -51,9 +51,12 @@ internal object DictationReview {
     }
 
     fun conversionNote(row: EditableMenuIngredient): String? {
+        if (row.manualGrams) return null
+        AiMenuIngredients.servingFactor(row.rawText)?.let { factor ->
+            return "To $factor × masa całej porcji. Podaj masę zjedzonej części w gramach."
+        }
         val product = row.product ?: return null
         val grams = row.parsedGrams ?: return null
-        if (row.manualGrams) return null
         val quantity = QuantityParser.parse(row.rawText)
         if (quantity.grams != null) return null
         val count = quantity.pieces

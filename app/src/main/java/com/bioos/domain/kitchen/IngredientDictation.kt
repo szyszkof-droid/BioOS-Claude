@@ -317,8 +317,13 @@ object IngredientDictation {
         return names.joinToString("; ") { "$amount $it" }
     }
 
+    // Miara na końcu może dotyczyć dodatku albo całego dania. Bez rozstrzygnięcia nie przypisuj jej żadnemu.
+    private val measuredAddition = Regex(
+        """(?i)\p{L}\s+ze?\s+(?:\p{L}+\s+){0,3}\p{L}+(?:em|ą|ami)\s+(?:$NUMBER\s*)?[łl]y[żz](?:ecz|k|ek)\p{L}*$B(?=\s*(?:$|[,;.\n]|(?:i|oraz)\s))"""
+    )
+
     internal fun unclearScope(text: String): Boolean =
-        substitution.containsMatchIn(text) || sharedMeasure.matches(text.trim().replaceFirst(intro, "")) ||
+        measuredAddition.containsMatchIn(text) || substitution.containsMatchIn(text) || sharedMeasure.matches(text.trim().replaceFirst(intro, "")) ||
             contrast.findAll(text).any { match ->
                 val position = match.groups[1]?.range?.first
                 position == null || !negatedAction.matchesAt(text, position)
@@ -448,6 +453,11 @@ object IngredientDictation {
 
     internal fun normalizeFractions(text: String): String = normalizeCompoundNumbers(expandUnicodeFractions(text))
 
+    // Stan dopowiedziany po masie zamyka tę samą pozycję. Przenieś go przed miarę, zanim rozdzielimy listę.
+    private val stateAfterMeasure = Regex(
+        """(?i)(?<=\p{L})\s+($NUMBER\s*$MASS_VOLUME)$B\s+((?:such|surow|ugotowan|gotowan|pieczon|smażon|grillowan)(?:y|e|a|ego|ej|ych|ą|i))(?=\s*(?:$|[,;.\n]|(?:i|oraz)\s))"""
+    )
+
     fun canonicalCorrections(text: String): String {
         val clean = normalizePercentages(normalizeFractions(SpokenAmounts.meal(text))).trimEnd().trimEnd('.', '!').replace(listMarker, "").replace(optionalExample, "")
             .replaceFirst(mealHeader, "")
@@ -461,7 +471,8 @@ object IngredientDictation {
         }
         val clauses = separateVetoes(clarified.replace(spokenCorrection, ", a nie jednak "))
         val separated = clauses.replace(additionalItem, "; ")
-        return distribute(protectExclusions(separateSeasonings(separated)))
+        val withState = stateAfterMeasure.replace(separated) { " ${it.groupValues[2]} ${it.groupValues[1]}" }
+        return distribute(protectExclusions(separateSeasonings(withState)))
     }
 
     internal fun isAmountOnly(text: String): Boolean =
