@@ -34,7 +34,7 @@ object ProductsFile {
         root.put("licenses", JSONArray().apply {
             ProductsLicenses.entries.forEach { (s, l, a) -> put(JSONObject().put("source", s).put("license", l).put("attribution", a)) }
         })
-        root.put("note", "Wartości odżywcze na 100 g. Dla każdego mikroelementu zapisane jest źródło i pewność; puste = brak danych (nie zero).")
+        root.put("note", "Wartości odżywcze dotyczą jednej porcji, gdy portionBased = true. W pozostałych przypadkach dotyczą 100 g. Dla każdego mikroelementu zapisane jest źródło i pewność. Puste pole oznacza brak danych.")
         root.put("products", JSONArray().apply { products.forEach { put(encodeProduct(it)) } })
         root.put("dishes", JSONArray().apply { dishes.forEach { put(com.bioos.domain.dishes.DishExportJson.encode(it)) } })
         return root.toString()

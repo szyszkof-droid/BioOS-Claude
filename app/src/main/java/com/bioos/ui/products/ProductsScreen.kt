@@ -336,7 +336,7 @@ internal fun ProductsListView(
         item { Text("Produkty", style = MaterialTheme.typography.titleLarge) }
         item {
             Text(
-                "Wartości na 100 g. Własne produkty działają offline. Kod kreskowy: najpierw szukam u Ciebie, potem w Open Food Facts " +
+                "Wartości na 100 g lub na porcję zgodnie z opisem produktu. Własne produkty działają offline. Kod kreskowy: najpierw szukam u Ciebie, potem w Open Food Facts " +
                     "(do serwisu idzie tylko sam kod). Wyniki z Open Food Facts to dane społeczności — sprawdź z opakowaniem.",
                 style = MaterialTheme.typography.bodySmall
             )

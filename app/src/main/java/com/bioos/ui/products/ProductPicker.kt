@@ -685,7 +685,17 @@ private fun HitRow(
             Text((if (h.isDefault) "★ " else "") + p.displayName, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
             val hasSevereFlag = h.flags.any { it.startsWith("⚠") || it.contains("szacunek AI", ignoreCase = true) }
             Text(
-                "${"%.0f".format(p.nutrients.kcal)} kcal/100 g • ${h.sourceLabel}" + h.flags.joinToString("") { " • $it" },
+                buildString {
+                    append("%.0f".format(p.nutrients.kcal))
+                    if (p.portionBased) {
+                        append(" kcal na porcję")
+                        p.portionLabel?.trim()?.takeIf { it.isNotEmpty() }?.let { append(" • $it") }
+                    } else {
+                        append(" kcal/100 g")
+                    }
+                    append(" • ${h.sourceLabel}")
+                    h.flags.forEach { append(" • $it") }
+                },
                 style = MaterialTheme.typography.labelSmall, color = if (hasSevereFlag) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
