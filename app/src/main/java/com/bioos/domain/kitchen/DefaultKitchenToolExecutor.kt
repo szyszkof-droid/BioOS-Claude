@@ -255,7 +255,7 @@ class DefaultKitchenToolExecutor(
         }
         fun key(p: ProductData) = p.barcode?.takeIf { it.isNotBlank() } ?: PolishText.fold(p.name + " " + p.brand.orEmpty()).replace(Regex("\\s+"), " ").trim()
         val deduped = raw.distinctBy { key(it) }
-        val allowed = usable(deduped)
+        val allowed = usable(deduped, q)
         if (allowed.isEmpty()) {
             if (deduped.isNotEmpty()) { val ex = ExclusionFilter.matchProduct(deduped.first(), exclusions())!!; return ToolResult.Excluded(ExclusionFilter.message(deduped.first().displayName, ex), ex) }
             return ToolResult.UnknownProduct(unknownText(q), q, addedAsUnknown = false, checked = listOf("Twoje produkty i bazę startową") + (if (catalog.communityCount() > 0) listOf("bazę PL") else emptyList()))
@@ -367,7 +367,7 @@ class DefaultKitchenToolExecutor(
                 // Pełna nazwa handlowa z bazy PL ma pierwszeństwo przed odrzuceniem słów jako szumu.
                 val community = catalog.searchCommunity(call.product)
                 if (!call.localOnly && !brandQuery && NoisePhrase.hasNoise(call.product) &&
-                    usable(community).none { ProductSearch.identifies(call.product, it) }) {
+                    usable(community, call.product).none { ProductSearch.identifies(call.product, it) }) {
                     rescueNoisy(call, draft)?.let { return it }
                 }
                 // drabina bez pytań: (własne, baza startowa, zapisane z internetu — sprawdził resolver) → baza społeczności PL → internet → szacunek AI → ręcznie
@@ -391,7 +391,7 @@ class DefaultKitchenToolExecutor(
                 }
                 // kwalifikator (stan: ugotowane/smażone…, tłuszcz %) niespełniony w KAŻDYM źródle: dopiero teraz pytamy o wersję zbliżoną (wartości przybliżone), nic nie jest dodane
                 Qualifiers.parse(call.product).takeIf { !it.isEmpty }?.let { qual ->
-                    val near = ProductLadder.searchLocal(call.product, all.filter { ExclusionFilter.matchProduct(it, exclusions()) == null }, limit = 3, qualified = false)?.hits?.map { it.product }.orEmpty()
+                    val near = ProductLadder.searchLocal(call.product, usable(all, call.product), limit = 3, qualified = false)?.hits?.map { it.product }.orEmpty()
                     if (near.isNotEmpty()) {
                         val what = when (qual.state) { CookState.COOKED -> "ugotowanej"; CookState.HARD_BOILED -> "na twardo"; CookState.FRIED -> "smażonej"; CookState.BAKED -> "pieczonej"; CookState.GRILLED -> "grillowanej"; CookState.RAW -> "surowej"; null -> "o takim składzie" }
                         val have = Qualifiers.stateOf(near.first())?.let { "surowej" } ?: "zbliżonej"
@@ -582,7 +582,7 @@ class DefaultKitchenToolExecutor(
      */
     private suspend fun brandedFromCommunity(call: ToolCall.AddIngredient, local: List<ProductData>): ProductData? {
         if (call.productId != null || local.any { BrandMatch.matches(call.product, it) }) return null
-        val branded = usable(catalog.searchCommunity(call.product)).filter { BrandMatch.matchesBeyond(call.product, it, local) }
+        val branded = usable(catalog.searchCommunity(call.product), call.product).filter { BrandMatch.matchesBeyond(call.product, it, local) }
         if (branded.isEmpty()) return null
         return (AutoPick.best(call.product, branded) as? Pick.One)?.let { catalog.adoptForGrams(it.product) }
     }
@@ -617,12 +617,17 @@ class DefaultKitchenToolExecutor(
         data class Nothing(val note: String, val checked: List<String>) : Ladder()
     }
 
-    private fun usable(list: List<ProductData>) = list.filter { ExclusionFilter.matchProduct(it, exclusions()) == null }
+    // Wariant sprzeczny z opisem nie może trafić nawet na listę do wyboru.
+    // Niewystarczające informacje o składzie pozostawiają możliwość ręcznej decyzji.
+    private fun usable(list: List<ProductData>, query: String) = list.filter {
+        ExclusionFilter.matchProduct(it, exclusions()) == null &&
+            Qualifiers.exclusionEvidence(query, it) != Qualifiers.Evidence.CONTRADICTED
+    }
 
     /** Jedyna pozostała opcja słownika wciąż wymaga wyboru. Przy słabej zgodności
      * sprawdzamy mocniejsze źródła przed zapisaniem opcji potrzebnych w szkicu Kuchni. */
     private suspend fun sharedChoice(name: String, choice: SharedResolution.Choose, local: Resolution): Ladder? {
-        var options = usable(choice.options)
+        var options = usable(choice.options, name)
         val single = options.singleOrNull()
         if (single != null && choice.note == null && !ProductSearch.identifies(name, single)) {
             if (local !is Resolution.Unknown) return null
@@ -633,13 +638,13 @@ class DefaultKitchenToolExecutor(
             }
         }
         val saved = options.mapNotNull { if (it.id != 0L) it else catalog.adoptForGrams(it) }
-        return usable(saved).takeIf { it.isNotEmpty() }?.let { Ladder.Choose(it, "") }
+        return usable(saved, name).takeIf { it.isNotEmpty() }?.let { Ladder.Choose(it, "") }
     }
 
     /** Wynik wyboru: jeden produkt (zapisany w bazie jako „do potwierdzenia”), kilka niejednoznacznych albo nic. */
     private suspend fun pickFrom(name: String, list: List<ProductData>, origin: AddOrigin, attribution: String): Ladder? =
-        when (val pick = AutoPick.best(name, usable(list), medianOfSameName, allowStateMatch = true)) {
-            is Pick.One -> adoptOrNeighbour(pick.product, usable(list), origin)
+        when (val pick = AutoPick.best(name, usable(list, name), medianOfSameName, allowStateMatch = true)) {
+            is Pick.One -> adoptOrNeighbour(pick.product, usable(list, name), origin)
             is Pick.Ambiguous -> Ladder.Choose(pick.candidates, attribution)
             Pick.None -> null
         }
@@ -667,7 +672,7 @@ class DefaultKitchenToolExecutor(
             // W trybie lokalnym nie będzie następnego źródła. Literówka może dać opcję
             // do potwierdzenia, również pojedynczą, nigdy automatyczne przypisanie.
             val qual = Qualifiers.parse(name)
-            val candidates = CompositeGuard.filter(name, usable(community)).filter { Qualifiers.satisfies(qual, it) }
+            val candidates = CompositeGuard.filter(name, usable(community, name)).filter { Qualifiers.satisfies(qual, it) }
             val near = ProductSearch.search(name, candidates, limit = 3).map { it.product }
             return if (near.isEmpty()) Ladder.Nothing(note, checked) else Ladder.Choose(near, attribution)
         }
@@ -684,7 +689,7 @@ class DefaultKitchenToolExecutor(
         val ai = catalog.estimateAi(name)
         if (ai !is AiEstimateOutcome.Off) checked += "szacunek AI"
         when (ai) {
-            is AiEstimateOutcome.Estimated -> if (usable(listOf(ai.product)).isNotEmpty()) return Ladder.One(ai.product, AddOrigin.AI_ESTIMATE)
+            is AiEstimateOutcome.Estimated -> if (usable(listOf(ai.product), name).isNotEmpty()) return Ladder.One(ai.product, AddOrigin.AI_ESTIMATE)
             is AiEstimateOutcome.Inconsistent -> note += " Szacunek AI odrzucony: ${ai.reason}."
             is AiEstimateOutcome.Failed -> note += " (szacunek AI: ${ai.message})"
             else -> Unit

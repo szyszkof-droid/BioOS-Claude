@@ -50,6 +50,8 @@ object ProductSearch {
             if (word.endsWith("ier")) add(word.dropLast(3) + "r")
         }
         if (word.length > 5 && word.endsWith("ia")) add(word.dropLast(2))
+        // Narzędnik po k/g zachowuje spółgłoskę, np. mleko – mlekiem, twaróg – twarogiem.
+        if (word.length >= 6 && (word.endsWith("kiem") || word.endsWith("giem"))) add(word.dropLast(3))
         for (suffix in inflections) {
             if (word.endsWith(suffix) && word.length - suffix.length >= 3) add(word.dropLast(suffix.length))
         }

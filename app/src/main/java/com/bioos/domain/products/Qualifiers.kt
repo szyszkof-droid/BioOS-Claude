@@ -31,9 +31,14 @@ object Qualifiers {
         }
     }
 
+    private val dryForms = setOf("suchy", "sucha", "suche", "suchego", "suchej", "suchych", "suchym")
+
     fun parse(query: String): Query {
         val fat = Regex("(\\d+(?:[.,]\\d+)?)\\s*%").findAll(query).map { it.groupValues[1].replace(',', '.').removeSuffix(".0") }.toSet()
-        return Query(stateIn(query), fat)
+        // Waga produktu na sucho wyklucza ugotowany wariant. Nie zmieniaj stanu kart
+        // typu „prażona, sucha” ani słów o podobnym początku (np. sucharki).
+        val state = stateIn(query) ?: CookState.RAW.takeIf { words(query).any(dryForms::contains) }
+        return Query(state, fat)
     }
 
     /** Stan produktu z nazwy i aliasów (opisy USDA po angielsku też są aliasami). null = nie podano. */

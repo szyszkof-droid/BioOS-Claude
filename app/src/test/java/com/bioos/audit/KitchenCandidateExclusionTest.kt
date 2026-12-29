@@ -35,6 +35,12 @@ class KitchenCandidateExclusionTest {
     @Test fun unverifiedIsStillACandidate() = exercise("jogurt bez cukru",
         listOf("Jogurt naturalny", "Jogurt z cukrem"), true, setOf("Jogurt naturalny"))
 
+    @Test fun instrumentalAfterG() = exercise("naleśniki bez twarogu",
+        listOf("Naleśniki z twarogiem", "Naleśniki bez twarogu"), true, setOf("Naleśniki bez twarogu"))
+
+    @Test fun instrumentalAfterK() = exercise("mus bez jabłka",
+        listOf("Mus z jabłkiem", "Mus bez jabłka"), true, setOf("Mus bez jabłka"))
+
     @Test fun compatibleChoiceIsPreserved() = exercise("napój z mango",
         listOf("Napój z mango"), true, setOf("Napój z mango"))
 
