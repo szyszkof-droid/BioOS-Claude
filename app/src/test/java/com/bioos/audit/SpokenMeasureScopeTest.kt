@@ -105,4 +105,40 @@ class DictatedMeasureReviewTest {
         val row = IngredientDictation.parse("40 g płatków na śniadanie").entries.single()
         assertEquals("płatków na śniadanie", row.name)
     }
+
+    @Test fun acceptanceIsBoundToOneRow() {
+        val row = item("12 śliwek")
+        val accepted = mapOf(row.id to row)
+        assertTrue(DictationReview.problems(listOf(row), accepted).isEmpty())
+        assertEquals(listOf(0), DictationReview.problems(listOf(row.copy()), accepted))
+        val other = row.copy(product = fruit.copy(id = 18, name = "Morela"))
+        assertEquals(listOf(0), DictationReview.problems(listOf(other), accepted))
+        assertTrue(DictationReview.problems(listOf(row.editGrams("410")), accepted).isEmpty())
+    }
+    @Test fun countHasAVisibleBasis() {
+        val row = item("12 śliwek")
+        assertTrue(checkNotNull(DictationReview.conversionNote(row)).contains("50 g"))
+        assertNull(DictationReview.conversionNote(row.editGrams("500")))
+        assertNull(DictationReview.conversionNote(item("500 g śliwek", "500")))
+    }
+    @Test fun volumeConveyedSeparately() {
+        assertTrue(checkNotNull(DictationReview.conversionNote(item("20 ml soku", "21"))).contains("objętości"))
+    }
+    @Test fun correctedAfterMealHeader() {
+        val rows = DietaVoiceMatcher.parseSpeechResult("na obiad 200 g ryżu jednak 150 i pół awokado")
+        assertEquals(2, rows.size)
+        assertEquals(150.0, rows.first().parsedGrams)
+        assertTrue(rows.last().rawText.contains("awokado"))
+    }
+    @Test fun adjacentProductIsNotServingMass() {
+        val rows = DietaVoiceMatcher.parseSpeechResult("1 plaster szynki 30 g ryżu")
+        assertEquals(2, rows.size)
+        assertTrue(rows.first().rawText.contains("szynki"))
+        assertEquals(30.0, rows.last().parsedGrams)
+        assertTrue(rows.last().rawText.contains("ryżu"))
+    }
+    @Test fun cannotMultiplyExcludedWeight() {
+        val rows = DietaVoiceMatcher.parseSpeechResult("2 porcje zupy bez ziemniaków po 110 g")
+        assertFalse(rows.any { it.parsedGrams == 220.0 })
+    }
 }

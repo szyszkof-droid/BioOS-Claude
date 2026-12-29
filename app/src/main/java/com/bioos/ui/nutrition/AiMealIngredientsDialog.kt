@@ -38,6 +38,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import com.bioos.domain.nutrition.DictationReview
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -114,6 +116,12 @@ fun AiMealIngredientsDialog(
                 listOf(EditableMenuIngredient(1, initialIngredientsText.trim(), "100"))
             }
         )
+    }
+    var acceptedCounts by remember(initialIngredientsText, autoMatchLocal) {
+        mutableStateOf(emptyMap<Int, EditableMenuIngredient>(), referentialEqualityPolicy())
+    }
+    val problems by remember(initialIngredientsText, autoMatchLocal) {
+        derivedStateOf { DictationReview.problems(items, acceptedCounts) }
     }
     val originalRows = remember(initialIngredientsText, autoMatchLocal) { items.associateBy { it.id } }
     var suggested by remember(initialIngredientsText) { mutableStateOf<Pair<String, List<EditableMenuIngredient>>?>(null) }
@@ -266,9 +274,9 @@ fun AiMealIngredientsDialog(
                 val textItems = items.filter { it.product == null && it.rawText.isNotBlank() }
                 val dbTotals = remember(items) { AiMenuIngredients.sumExactDbItems(items) }
                 val needsUnit = items.any { it.conflict != null } || textItems.any { it.needsUnitConfirmation || it.previewCatalogId != null }
-                val problems = remember(items) { DictationReview.problems(items) }
+                val pendingCount = autoMatchLocal && problems.any { items[it].isDbMatched }
                 val suggestion = suggested?.takeIf { items === initialMatches }
-                val canSave = suggestion == null && !saving && !matchingLocal && !needsUnit && (dbItems.isNotEmpty() || textItems.isNotEmpty()) && invalidDbItems.isEmpty()
+                val canSave = suggestion == null && !pendingCount && !saving && !matchingLocal && !needsUnit && (dbItems.isNotEmpty() || textItems.isNotEmpty()) && invalidDbItems.isEmpty()
 
                 Column(Modifier.fillMaxSize().imePadding().testTag("ai_meal_ingredients_dialog")) {
                     Row(
@@ -374,6 +382,21 @@ fun AiMealIngredientsDialog(
                                             enabled = !saving
                                         ) {
                                             Icon(Icons.Outlined.Delete, contentDescription = "Usuń składnik", tint = BioTokens.TextSecondary)
+                                        }
+                                    }
+                                    if (autoMatchLocal) {
+                                        remember(row) { DictationReview.conversionNote(row) }?.let { note ->
+                                            Text(note, style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
+                                        }
+                                        if (row.isDbMatched && acceptedCounts[row.id] !== row &&
+                                            remember(row) { DictationReview.needsCountCheck(row) }) {
+                                            Text("Duża liczba sztuk. Potwierdź masę lub ją popraw.", color = BioTokens.Warn)
+                                            TextButton(
+                                                enabled = !saving && !matchingLocal,
+                                                onClick = {
+                                                    if (items.any { it === row }) acceptedCounts = acceptedCounts + (row.id to row)
+                                                }
+                                            ) { Text("Potwierdź masę ${row.gramsText} g") }
                                         }
                                     }
                                     if (remember(row.rawText, product) { DietaVoiceMatcher.needsLabelCheck(row.rawText, product) }) {
@@ -558,7 +581,7 @@ fun AiMealIngredientsDialog(
                                     )
                                 } else if (dbItems.isNotEmpty()) {
                                     Text(
-                                        "Wszystkie składniki pochodzą z bazy produktów — wartości są dokładne i pozostają edytowalne w dzienniku.",
+                                        "Wynik obliczono z masy i danych produktów. Sprawdź porcje przed zapisem.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = BioTokens.TextSecondary
                                     )
@@ -573,6 +596,7 @@ fun AiMealIngredientsDialog(
                             saving -> "Zapisywanie…"
                             matchingLocal -> "Sprawdzam lokalną bazę…"
                             suggestion != null -> "Sprawdź rozpoznany tekst"
+                            pendingCount -> "Potwierdź liczbę sztuk lub popraw masę"
                             autoMatchLocal && textItems.isNotEmpty() -> "Oszacuj opisy przez AI i zapisz"
                             replacingLog != null -> "Zapisz zmiany w dzienniku"
                             textItems.isEmpty() -> "Dodaj z bazy do dziennika (${dbTotals.kcal} kcal)"

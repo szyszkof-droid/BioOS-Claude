@@ -1,6 +1,9 @@
 package com.bioos.domain.nutrition
 
+import com.bioos.domain.dishes.QuantityParser
 import com.bioos.domain.kitchen.IngredientDictation
+import com.bioos.domain.kitchen.MeasureOutcome
+import com.bioos.domain.kitchen.MeasureResolver
 import com.bioos.domain.products.PolishText
 import com.bioos.domain.products.ProductSearch
 
@@ -39,10 +42,37 @@ internal object DictationReview {
         }
     }
 
-    fun problems(rows: List<EditableMenuIngredient>) = rows.indices.filter {
-        val row = rows[it]
-        !row.isDbMatched && (row.product != null || row.rawText.isNotBlank() || row.conflict != null)
+    // Two or more digits in a count warrant a separate check before saving a dictated meal.
+    // The acknowledgement refers to this exact row, never to its reusable list position.
+    fun needsCountCheck(row: EditableMenuIngredient): Boolean {
+        if (row.manualGrams || !row.isDbMatched) return false
+        val quantity = QuantityParser.parse(row.rawText)
+        return quantity.grams == null && (quantity.pieces ?: 0.0) >= 10.0
     }
+
+    fun conversionNote(row: EditableMenuIngredient): String? {
+        val product = row.product ?: return null
+        val grams = row.parsedGrams ?: return null
+        if (row.manualGrams) return null
+        val quantity = QuantityParser.parse(row.rawText)
+        if (quantity.grams != null) return null
+        val count = quantity.pieces
+        if (count != null && count > 0) {
+            val each = AiMenuIngredients.formatGrams(grams / count)
+            return "Przyjęto około $each g na jednostkę. Czy masa zgadza się z Twoją porcją?"
+        }
+        if (quantity.house == null && quantity.ml == null) return null
+        val result = MeasureResolver.resolve(row.rawText, product, AiMenuIngredients.searchQueryFor(row.rawText))
+        val note = (result as? MeasureOutcome.Grams)?.takeIf { kotlin.math.abs(it.grams - grams) < 0.1 }?.note
+        return listOfNotNull(note, "Sprawdź przeliczenie objętości na gramy.").joinToString(" ")
+    }
+
+    fun problems(rows: List<EditableMenuIngredient>, accepted: Map<Int, EditableMenuIngredient> = emptyMap()) =
+        rows.indices.filter {
+            val row = rows[it]
+            if (row.isDbMatched) needsCountCheck(row) && accepted[row.id] !== row
+            else row.product != null || row.rawText.isNotBlank() || row.conflict != null
+        }
 
     fun replaceIfCurrent(
         rows: List<EditableMenuIngredient>, original: EditableMenuIngredient, replacement: EditableMenuIngredient
