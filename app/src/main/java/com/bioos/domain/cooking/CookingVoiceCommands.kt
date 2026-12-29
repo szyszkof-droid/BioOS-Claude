@@ -41,6 +41,10 @@ object CookingVoiceCommands {
     private val close = Regex("""(?:zakoncz|zamknij|koniec)\s+(?:gotowani[ae]|przepis(?:u)?|tryb(?:u)?(?: gotowania)?)""")
     private val next = Regex("""nastepn(?:y|ego)|kolejn(?:y|ego)""")
     private val previous = Regex("""poprzedni(?:ego)?|wczesniejsz(?:y|ego)""")
+    // A movement relative to this step is distinct from a request for step number one.
+    private val retreat = Regex(
+        """(?:(?:cofnij(?: sie)?|wroc|wstecz)(?: o)?(?: jeden| 1)? (?:krok|punkt)|(?:(?:jeden|1) )?(?:krok|punkt) (?:wstecz|do tylu))"""
+    )
     private val repeat = Regex("""(?:(?:powtorz|przeczytaj|czytaj)(?:\s+(?:jeszcze raz|ten krok|krok|od nowa|temperature(?: w piekarnik\p{L}*)?))?|jeszcze raz|od nowa)""")
 
     private val STEP_WORDS: Map<String, Int> = mapOf(
@@ -82,6 +86,7 @@ object CookingVoiceCommands {
         if (ingredients.matches(t)) return CookingVoiceAction.ShowIngredients
         if (back.matches(t)) return CookingVoiceAction.BackToStep
 
+        if (retreat.matches(t)) return CookingVoiceAction.Previous
         val step = (navigate.matchEntire(t) ?: ordinal.matchEntire(t))?.groupValues?.get(1)
         if (step != null) {
             (step.toIntOrNull() ?: STEP_WORDS[step])?.takeIf { it in 1..99 }?.let {
