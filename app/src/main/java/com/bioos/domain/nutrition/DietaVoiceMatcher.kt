@@ -230,6 +230,33 @@ object DietaVoiceMatcher {
     fun parseSpeechResult(spoken: String): List<EditableMenuIngredient> =
         parseVoiceItems(IngredientDictation.speechInput(spoken))
 
+    /** Nieznany wyraz bezpośrednio przed miarą może zmieniać sens całej pozycji.
+     * Nie zgadujemy, co powiedział użytkownik. Zachowujemy miarę i kartę do ręcznego wyboru.
+     * Spójnik, interpunkcja lub rozpoznany pierwszy produkt wyznaczają odrębne pozycje.
+     */
+    suspend fun matchSpeechResult(
+        spoken: String,
+        catalog: ProductCatalog,
+        exclusions: List<FoodExclusion> = emptyList(),
+        items: List<EditableMenuIngredient> = parseSpeechResult(spoken)
+    ): List<EditableMenuIngredient> {
+        val rows = matchAll(items, catalog, exclusions)
+        val next = rows.getOrNull(1) ?: return rows
+        val candidate = next.product ?: return rows
+        val lead = rows.first()
+        if (lead.product != null || lead.gramsText.isNotBlank() || lead.rawText.isBlank() ||
+            !lead.rawText.all(Char::isLetter) || items[1].product != null) return rows
+        val raw = cleanVoiceQuery(spoken)
+        if (!raw.startsWith(lead.rawText, ignoreCase = true)) return rows
+        val tail = raw.drop(lead.rawText.length)
+        if (tail.firstOrNull() !in listOf(' ', '\t') || !unitAmount.matchesAt(tail.trimStart(' ', '\t'), 0)) return rows
+        val pending = next.copy(
+            product = null, previewCatalogId = null, localCandidates = listOf(candidate),
+            conflict = "Sprawdź początek wypowiedzi. Jeśli chcesz dodać ten składnik, wybierz go z listy."
+        )
+        return rows.toMutableList().apply { set(1, pending) }
+    }
+
     fun parseVoiceItems(spoken: String): List<EditableMenuIngredient> {
         // poprawka bez przecinków („200 g ryżu nie jednak 150 g”, „… jednak 150 g”) → „…, a nie jednak 150 g”: ta sama reguła co w Kuchni
         val cleaned = normalizeMixedHalf(IngredientDictation.canonicalCorrections(spoken.trim().replaceFirst(leadingVoiceVerb, "").trim()))

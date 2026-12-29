@@ -140,7 +140,7 @@ fun AiMealIngredientsDialog(
         )
         val matched = runCatching {
             withContext(Dispatchers.Default) {
-                DietaVoiceMatcher.matchAll(initialSnapshot, matchCatalog, exclusions)
+                DietaVoiceMatcher.matchSpeechResult(initialIngredientsText, matchCatalog, exclusions, initialSnapshot)
             }
         }.getOrDefault(initialSnapshot)
         ensureActive()
@@ -152,7 +152,7 @@ fun AiMealIngredientsDialog(
                 if (cards.any { card -> listOfNotNull(card.name, card.brand, card.polishLabel).any {
                     it.equals(split.fused, ignoreCase = true)
                 } }) return@withContext null
-                val proposed = DietaVoiceMatcher.matchAll(DietaVoiceMatcher.parseSpeechResult(split.text), matchCatalog, exclusions)
+                val proposed = DietaVoiceMatcher.matchSpeechResult(split.text, matchCatalog, exclusions)
                 if (DictationReview.supports(split, proposed)) split.text to proposed else null
             }
         }.getOrNull()
