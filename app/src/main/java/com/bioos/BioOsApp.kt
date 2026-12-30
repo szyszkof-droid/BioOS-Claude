@@ -376,6 +376,8 @@ class BioOsApp : Application() {
     lateinit var starterImport: com.bioos.data.products.StarterImportService
         private set
 
+    internal lateinit var catalogWarmup: kotlinx.coroutines.Job
+        private set
     internal val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val cardioSessions by lazy { com.bioos.data.cardio.CardioSessionService(database.bioDao()) }
     val diaryDeletions by lazy { com.bioos.modules.nutrition.DiaryDeletions(database, appScope) }
@@ -617,7 +619,7 @@ class BioOsApp : Application() {
             }
         }
         // pełny USDA (asset 1,2 MB → tabela usda_food): przy pierwszym uruchomieniu, w tle i wsadowo; pomiar czasu i sterty w logcat (tag BioOS)
-        appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        catalogWarmup = appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             kotlinx.coroutines.delay(3_000)
             runCatching {
                 val importer = com.bioos.data.products.UsdaCatalogImporter(

@@ -538,11 +538,23 @@ interface BioDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertUsdaFoods(rows: List<UsdaFoodEntity>)
 
+    // A windowed Android cursor may refill its window while the list is materialized.
+    @Transaction
     @Query("SELECT * FROM usda_food WHERE hidden = 0 OR :includeHidden = 1 ORDER BY fdcId")
     suspend fun usdaFoods(includeHidden: Boolean): List<UsdaFoodEntity>
 
     @Query("DELETE FROM usda_food")
     suspend fun clearUsdaFoods()
+
+    @Transaction
+    suspend fun replaceUsdaFoods(rows: List<UsdaFoodEntity>, batchSize: Int) {
+        require(rows.isNotEmpty() && batchSize > 0)
+        clearUsdaFoods()
+        for (batch in rows.chunked(batchSize)) {
+            insertUsdaFoods(batch)
+            kotlinx.coroutines.yield()
+        }
+    }
 
     @Query("SELECT * FROM products ORDER BY name COLLATE NOCASE ASC")
     fun observeProducts(): Flow<List<ProductEntity>>

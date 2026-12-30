@@ -37,7 +37,10 @@ class WeeklyCheckInNavigationTest {
 
     @After fun clearTestDatabase() {
         val app = rule.activity.application as BioOsApp
-        runBlocking(Dispatchers.IO) { app.database.clearAllTables() }
+        runBlocking(Dispatchers.IO) {
+            app.catalogWarmup.join()
+            app.database.clearAllTables()
+        }
     }
 
     @Test fun przyjecieKorektyZmieniaBlokTreningowy() = verifyDecision(accept = true)
