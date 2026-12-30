@@ -381,6 +381,9 @@ class SettingsNavigationTest {
         assertEquals(true, app.productSearch.enabled.value)
         click("Dziennik poprawek")
         click("Usuń dziennik")
+        rule.waitUntil(10_000) {
+            rule.onAllNodes(hasText("Usuń dziennik") and hasAnyAncestor(isDialog())).fetchSemanticsNodes().size == 1
+        }
         rule.onNode(hasText("Usuń dziennik") and hasAnyAncestor(isDialog())).performClick()
         waitFor("Dziennik usunięty.")
         rule.waitForIdle()
