@@ -2,6 +2,8 @@ package com.bioos.data.strength
 
 import com.bioos.data.db.BioDao
 import com.bioos.data.db.StrengthSetEntity
+import com.bioos.domain.strength.SetRole
+import com.bioos.domain.strength.TrainingContext
 
 class WorkoutChanged : IllegalStateException("Zmieniona lub przerwana sesja treningowa")
 
@@ -13,6 +15,11 @@ class SetWriter(private val dao: BioDao) {
             nowMs >= lastMs && nowMs - lastMs in 0 until 24L * 3_600_000
     }
 
+    data class Intent(
+        val key: String, val context: TrainingContext, val role: SetRole, val plan: Long?,
+        val techniqueIssue: Boolean = false, val stop: Boolean = false
+    )
+
     data class Saved(val sessionId: Long, val newSession: Boolean, val restSeconds: Int, val setId: Long,
                      val observerFailed: Boolean = false)
 
@@ -21,13 +28,16 @@ class SetWriter(private val dao: BioDao) {
         activeSessionId: Long?, lastLoggedMs: Long, nowMs: Long,
         exerciseName: String, exerciseId: String?, weightKg: Float, reps: Int, rir: Int,
         peakBpm: Int?, liveBpm: Int?, hrr60DropBpm: Int?,
+        intent: Intent? = null,
         onSessionCreated: (Long) -> Unit = {}
     ): Saved {
         val row = dao.appendStrengthSet(activeSessionId, StrengthSetEntity(
             sessionId = activeSessionId ?: 0L, exerciseName = exerciseName, weightKg = weightKg, reps = reps, rir = rir,
             restSecondsBeforeSet = 0, peakBpm = peakBpm ?: liveBpm, startBpm = liveBpm,
-            hrr60DropBpm = hrr60DropBpm, timestampMs = nowMs, exerciseId = exerciseId
-        ))
+            hrr60DropBpm = if (intent == null) hrr60DropBpm else null, timestampMs = nowMs, exerciseId = exerciseId,
+            loadIdentity = intent?.context?.equipment?.identity, setRole = intent?.role?.name,
+            techniqueIssue = intent?.techniqueIssue, stopped = intent?.stop, planRevision = intent?.plan
+        ), intent)
         // The Room transaction is complete. An observer failure must never suggest retrying the insert.
         val observerFailed = try {
             if (activeSessionId == null) onSessionCreated(row.sessionId)

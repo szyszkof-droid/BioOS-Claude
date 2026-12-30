@@ -118,7 +118,19 @@ interface BioDao {
     suspend fun latestStrengthSet(id: Long): StrengthSetEntity?
 
     @Transaction
-    suspend fun appendStrengthSet(sessionId: Long?, entry: StrengthSetEntity): StrengthSetEntity {
+    suspend fun appendStrengthSet(
+        sessionId: Long?, entry: StrengthSetEntity, intent: com.bioos.data.strength.SetWriter.Intent? = null
+    ): StrengthSetEntity {
+        if (intent != null) {
+            val current = strengthPreference(intent.key)?.revision ?: 0L
+            val key = com.bioos.data.strength.StationSettings.READINESS
+            val status = strengthPreference(key)
+            if (current != intent.context.revision || (status?.revision ?: 0L) != intent.context.safetyRevision ||
+                com.bioos.data.strength.StationSettings.readiness(status) == com.bioos.domain.strength.ReturnState.STOP)
+                throw com.bioos.data.strength.WorkoutChanged()
+            if (intent.stop) writeStrengthPreference(StrengthPreference(key,
+                com.bioos.domain.strength.ReturnState.STOP.name, intent.context.safetyRevision + 1))
+        }
         val active = getActiveSession(SessionType.STRENGTH)
         if (active?.id != sessionId) throw com.bioos.data.strength.WorkoutChanged()
         val now = entry.timestampMs

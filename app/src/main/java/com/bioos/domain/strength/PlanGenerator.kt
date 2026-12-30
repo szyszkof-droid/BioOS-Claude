@@ -231,7 +231,8 @@ data class PlannedExercise(
     val group: MuscleGroup,
     val sets: Int,
     val decision: ProgressionDecision,
-    val restSeconds: IntRange
+    val restSeconds: IntRange,
+    val equipment: LoadOptions? = null
 )
 
 object WorkoutBuilder {

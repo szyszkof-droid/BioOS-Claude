@@ -21,7 +21,14 @@ import com.bioos.domain.strength.TrainingPlan
 data class StoredPlan(val plan: TrainingPlan, val nextDayIndex: Int, val createdAtMs: Long, val signature: String)
 
 /** Dane treningu (plan, blok, historia serii). Room w aplikacji, pamięć w testach. */
+data class MovementHistory(
+    val rows: List<SetRecord>,
+    val context: com.bioos.domain.strength.TrainingContext = com.bioos.domain.strength.TrainingContext()
+)
+
 interface TrainingDataSource {
+    suspend fun movement(ref: ExerciseRef): MovementHistory = MovementHistory(setRecordsFor(ref))
+
     suspend fun <T> inTransaction(block: suspend TrainingDataSource.() -> T): T
 
     suspend fun loadPlan(): StoredPlan?
@@ -88,13 +95,16 @@ class RoomTrainingDataSource(private val db: BioDatabase) : TrainingDataSource {
 
     override suspend fun setRecordsSince(sinceMs: Long): List<SetRecord> =
         dao.getSetsSince(sinceMs).map {
-            SetRecord(ExerciseRef.fromStored(it.exerciseId, it.exerciseName).key, it.sessionId, it.timestampMs, it.weightKg, it.reps, it.rir)
+            it.toRecord()
         }
 
-    override suspend fun setRecordsFor(ref: ExerciseRef): List<SetRecord> {
-        val rows = if (ref.id != null) dao.getRecentSetsForExerciseId(ref.id) else dao.getRecentSetsForCustomName(ref.name)
-        return rows.map { SetRecord(ref.key, it.sessionId, it.timestampMs, it.weightKg, it.reps, it.rir) }
+    override suspend fun movement(ref: ExerciseRef): MovementHistory = db.withTransaction {
+        val context = dao.trainingContext(ref)
+        val rows = dao.setsOnStation(ref.id, ref.name, context.equipment?.identity)
+        MovementHistory(rows.map { it.toRecord() }, context)
     }
+
+    override suspend fun setRecordsFor(ref: ExerciseRef): List<SetRecord> = movement(ref).rows
 
     override suspend fun getVolumeAdjustments(): List<VolumeAdjustment> =
         dao.getVolumeAdjustments().mapNotNull { e ->

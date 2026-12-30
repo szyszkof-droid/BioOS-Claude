@@ -240,36 +240,40 @@ class TrainingService(
         val week = _week.value ?: refreshBlock() ?: return emptyList()
         val day = stored.plan.days.getOrNull(dayIndex) ?: return emptyList()
         // Trwająca sesja nie liczy się do historii: rekomendacja dotyczy początku sesji i nie może „skakać” w jej trakcie.
-        val history = day.items.map { it.exerciseId }.distinct().associateWith { id ->
-            SessionGrouper.group(source.setRecordsFor(ExerciseRef.fromKey(id)).filter { it.sessionId != excludeSessionId })
+        val histories = day.items.map { it.exerciseId }.distinct().associateWith { id ->
+            source.movement(ExerciseRef.fromKey(id))
         }
-        val now = clock()
         return WorkoutBuilder.build(
             plan = stored.plan, dayIndex = dayIndex, experience = profile.experience,
             strengthPriority = profile.priorities.strength, week = week, bodyWeightKg = profile.weightKg,
             adjustments = _adjustments.value, smallSteps = com.bioos.domain.profile.SexParams.smallStepsEnabled(profile),
-            history = { id -> history[id].orEmpty() }
+            history = { id -> histories.getValue(id).sessions(excludeSessionId) }
         ).map { item ->
-            item.copy(decision = item.decision.withHistoryAge(history[item.ref.id].orEmpty(), now))
+            val history = histories.getValue(item.ref.key)
+            item.copy(decision = recommendation(item.ref, history, excludeSessionId, week.isDeload),
+                equipment = history.context.equipment)
         }
     }
 
-    /** Rekomendacja dla pojedynczego ćwiczenia spoza planu (ręcznie wybrane / własne). */
-    suspend fun recommendationFor(ref: ExerciseRef, excludeSessionId: Long? = null): com.bioos.domain.strength.ProgressionDecision {
+    private fun MovementHistory.sessions(exclude: Long?) =
+        SessionGrouper.group(rows.filter { it.sessionId != exclude })
+
+    suspend fun recommendationFor(ref: ExerciseRef, excludeSessionId: Long? = null) =
+        recommendation(ref, source.movement(ref), excludeSessionId, _week.value?.isDeload == true)
+
+    private fun recommendation(ref: ExerciseRef, movement: MovementHistory, exclude: Long?, deload: Boolean): com.bioos.domain.strength.ProgressionDecision {
         val profile = profileOrNull()
-        val week = _week.value
-        val history = SessionGrouper.group(source.setRecordsFor(ref).filter { it.sessionId != excludeSessionId })
-        val exercise = ref.exercise
-        val deload = week?.isDeload == true
+        val history = movement.sessions(exclude)
         val small = profile?.let { com.bioos.domain.profile.SexParams.smallStepsEnabled(it) } ?: false
         val experience = profile?.experience ?: com.bioos.domain.profile.Experience.INTERMEDIATE
-        val decision = if (exercise != null) {
-            com.bioos.domain.strength.DoubleProgression.next(exercise, history, profile?.weightKg ?: 80f, deload, small, experience)
-        } else {
-            com.bioos.domain.strength.DoubleProgression.next(com.bioos.domain.strength.ProgressionSpec.CUSTOM, history, deload, experience)
-        }
+        val defaults = ref.exercise?.let {
+            com.bioos.domain.strength.ProgressionSpec.of(it, profile?.weightKg ?: 80f, small)
+        } ?: com.bioos.domain.strength.ProgressionSpec.CUSTOM
+        val spec = defaults.copy(equipment = movement.context.equipment, readiness = movement.context.readiness)
+        val decision = com.bioos.domain.strength.DoubleProgression.next(spec, history, deload, experience)
         return decision.withHistoryAge(history, clock())
     }
+
 
     /** Trend progresji i stagnacji ćwiczeń z ostatnich [windowDays] dni ([com.bioos.domain.strength.StrengthTrend.analyzeExercises], Etap 2). */
     suspend fun exerciseTrends(excludeSessionId: Long? = null, windowDays: Int = 56): Map<String, com.bioos.domain.strength.ExerciseTrend> {

@@ -64,7 +64,7 @@ object StrengthTrend {
     fun compute(records: List<SetRecord>, nowMs: Long, windowDays: Int = 28, minExercises: Int = 2, minSessions: Int = 2): Result {
         val w = windowDays * DAY_MS
         val changes = mutableListOf<Pair<MuscleGroup, Double>>()
-        for ((key, rs) in records.groupBy { it.exerciseKey }) {
+        for ((key, rs) in records.comparableSets().groupBy { it.exerciseKey }) {
             val group = ExerciseCatalog.get(key)?.group ?: continue // ćwiczenia własne nie mają grupy
             val recent = rs.filter { it.timestampMs in (nowMs - w)..nowMs }
             val prior = rs.filter { it.timestampMs in (nowMs - 2 * w) until (nowMs - w) }
@@ -92,7 +92,7 @@ object StrengthTrend {
         records: List<SetRecord>,
         stallThreshold: Int = DoubleProgression.STALL_NOTICE_AFTER
     ): List<ExerciseTrend> {
-        return records.groupBy { it.exerciseKey }.map { (key, rs) ->
+        return records.comparableSets().groupBy { it.exerciseKey }.map { (key, rs) ->
             val group = ExerciseCatalog.get(key)?.group
             val sessions = SessionGrouper.group(rs).filter { it.sets.isNotEmpty() }
             if (sessions.size < 2) {

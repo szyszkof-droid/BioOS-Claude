@@ -6,8 +6,11 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /** Jedna zapisana seria robocza (RPE = 10 − RIR). */
-data class LoggedSet(val weightKg: Float, val reps: Int, val rir: Int) {
-    val rpe: Int get() = 10 - rir
+data class LoggedSet(
+    val weightKg: Float, val reps: Int, val rir: Int?,
+    val role: SetRole = SetRole.UNKNOWN, val techniqueIssue: Boolean = false, val stopped: Boolean = false
+) {
+    val rpe: Int? get() = rir?.let { 10 - it }
 }
 
 /** Serie z jednej sesji dla jednego ćwiczenia. Listy historii są zawsze od NAJNOWSZEJ sesji. */
@@ -20,14 +23,20 @@ data class SetRecord(
     val timestampMs: Long,
     val weightKg: Float,
     val reps: Int,
-    val rir: Int
-)
+    val rir: Int?,
+    val role: SetRole = SetRole.UNKNOWN,
+    val loadIdentity: String? = null,
+    val techniqueIssue: Boolean = false,
+    val stopped: Boolean = false
+) {
+    fun logged() = LoggedSet(weightKg, reps, rir, role, techniqueIssue, stopped)
+}
 
 object SessionGrouper {
     /** Grupuje serie jednego ćwiczenia w sesje, od najnowszej. */
     fun group(records: List<SetRecord>): List<SessionSets> =
         records.groupBy { it.sessionId }
-            .map { (id, rs) -> SessionSets(id, rs.maxOf { it.timestampMs }, rs.sortedBy { it.timestampMs }.map { LoggedSet(it.weightKg, it.reps, it.rir) }) }
+            .map { (id, rs) -> SessionSets(id, rs.maxOf { it.timestampMs }, rs.sortedBy { it.timestampMs }.map { it.logged() }) }
             .sortedByDescending { it.timestampMs }
 }
 
@@ -41,7 +50,8 @@ data class ProgressionDecision(
     val kind: ProgressionKind,
     val reason: String,
     /** Ile ostatnich sesji z rzędu nie przyniosło poprawy najlepszej serii (sygnał stagnacji). */
-    val stalledSessions: Int
+    val stalledSessions: Int,
+    val requiresSelection: Boolean = false
 ) {
     /** Explain how old the underlying session is without changing the progression rule. */
     fun withHistoryAge(history: List<SessionSets>, nowMs: Long): ProgressionDecision {
@@ -54,7 +64,7 @@ data class ProgressionDecision(
 }
 
 /** Parametry progresji ćwiczenia (z katalogu albo domyślne dla ćwiczenia własnego). */
-data class ProgressionSpec(val repRange: RepRange, val loadStepKg: Float, val startWeightKg: Float, val equipment: LoadOptions? = null) {
+data class ProgressionSpec(val repRange: RepRange, val loadStepKg: Float, val startWeightKg: Float, val equipment: LoadOptions? = null, val readiness: ReturnState = ReturnState.NORMAL) {
     companion object {
         fun of(e: Exercise, bodyWeightKg: Float, smallSteps: Boolean = false) =
             ProgressionSpec(e.repRange, e.loadStep(smallSteps), startWeight(e.startBodyweightFraction, bodyWeightKg))
@@ -105,14 +115,51 @@ object DoubleProgression {
     ): ProgressionDecision = next(ProgressionSpec.of(exercise, bodyWeightKg, smallSteps), history, deload, experience)
 
     fun next(spec: ProgressionSpec, history: List<SessionSets>, deload: Boolean = false, experience: Experience = Experience.INTERMEDIATE): ProgressionDecision =
-        decide(spec, history.filter { it.sets.isNotEmpty() }, deload, experience, allowLightReturn = true)
+        evaluate(spec, history.filter { it.sets.isNotEmpty() }, deload, experience)
+
+    private fun evaluate(
+        spec: ProgressionSpec, history: List<SessionSets>, deload: Boolean, experience: Experience
+    ): ProgressionDecision {
+        val range = spec.repRange
+        val usable = history.filter { workingSets(it, range).isNotEmpty() }
+        val work = usable.firstOrNull()?.let { workingSets(it, range) }.orEmpty()
+        val previous = work.maxOfOrNull { it.weightKg }
+        val equipment = spec.equipment
+        val fresh = history.firstOrNull()?.sets.orEmpty()
+        val hold = when {
+            spec.readiness != ReturnState.NORMAL -> spec.readiness.reason
+            fresh.any { it.stopped } -> "Przerwano ostatni trening. Bez zwiększania obciążenia."
+            (fresh + work).any { it.techniqueIssue } -> "Zgłoszono problem z techniką. Sprawdź serię przed progresją."
+            previous != null && (!previous.isFinite() || previous !in 0f..SetEntry.MAX_WEIGHT_KG) ->
+                "Sprawdź ciężar z poprzedniej sesji."
+            equipment != null && (previous == null || previous !in equipment.levels) ->
+                "Kalibracja sprzętu. Wybierz dostępny ciężar dla tego wariantu."
+            history.isNotEmpty() && usable.firstOrNull() !== history.first() ->
+                "Ostatnio brak serii roboczej. Zachowano bazę ostatniej pełnej sesji bez podbicia."
+            work.any { it.rir == null } -> "Brak RIR w serii roboczej. Bez automatycznego zwiększenia."
+            else -> null
+        }
+        if (hold != null) {
+            val calibrated = previous?.takeIf { it.isFinite() && it in 0f..SetEntry.MAX_WEIGHT_KG &&
+                (equipment == null || it in equipment.levels) }
+            return ProgressionDecision(calibrated ?: 0f, work.minOfOrNull { it.reps }?.coerceIn(range.min, range.max)
+                ?: range.min, range, ProgressionKind.HOLD, hold, 0, requiresSelection = calibrated == null)
+        }
+        val result = decide(spec, usable, deload, experience, allowLightReturn = true)
+        return if (work.any { it.role == SetRole.UNKNOWN })
+            result.copy(reason = result.reason + " Starsze serie mają nieznaną rolę. Sprawdź bazę.") else result
+    }
 
     /**
      * Serie robocze sesji: bez ewidentnych rozgrzewek (RIR ≥ 4 i powtórzeń mniej niż dolna granica; gdy zostałoby nic — wszystkie serie),
      * potem tylko serie z ciężarem ≥ 90% najcięższej.
      */
     fun workingSets(session: SessionSets, range: RepRange): List<LoggedSet> {
-        val candidates = session.sets.filterNot { it.rir >= WARMUP_MIN_RIR && it.reps < range.min }.ifEmpty { session.sets }
+        val work = session.sets.filter { it.role == SetRole.WORK }
+        if (work.isNotEmpty()) return work
+        val legacy = session.sets.filter { it.role == SetRole.UNKNOWN }
+        if (legacy.isEmpty()) return emptyList()
+        val candidates = legacy.filterNot { (it.rir ?: -1) >= WARMUP_MIN_RIR && it.reps < range.min }.ifEmpty { legacy }
         val top = candidates.maxOf { it.weightKg }
         return candidates.filter { it.weightKg >= top * WORKING_FRACTION }
     }
@@ -127,12 +174,13 @@ object DoubleProgression {
     fun isIntentionalLightSession(last: SessionSets, previous: SessionSets, range: RepRange): Boolean {
         val l = workingSets(last, range)
         val p = workingSets(previous, range)
+        if (l.isEmpty() || p.isEmpty() || l.any { it.role != SetRole.UNKNOWN || it.rir == null }) return false
         val lTop = l.maxOf { it.weightKg }
         val pTop = p.maxOf { it.weightKg }
         if (pTop <= 0f) return false
         if (p.any { it.reps < range.min } || l.any { it.reps < range.min }) return false
-        val lighterLoad = lTop <= pTop * LIGHT_LOAD_FRACTION && l.maxOf { it.rpe } <= MAX_RPE_FOR_PROGRESS
-        val easierSameLoad = lTop == pTop && l.all { it.rir >= DELOAD_MIN_RIR } && l.minOf { it.reps } < p.minOf { it.reps }
+        val lighterLoad = lTop <= pTop * LIGHT_LOAD_FRACTION && l.maxOf { requireNotNull(it.rpe) } <= MAX_RPE_FOR_PROGRESS
+        val easierSameLoad = lTop == pTop && l.all { (it.rir ?: -1) >= DELOAD_MIN_RIR } && l.minOf { it.reps } < p.minOf { it.reps }
         return lighterLoad || easierSameLoad
     }
 
@@ -178,8 +226,9 @@ object DoubleProgression {
         val working = workingSets(last, range)
         val topWeight = working.maxOf { it.weightKg }
         val minReps = working.minOf { it.reps }
-        val maxRpe = working.maxOf { it.rpe }
-        val avgRpe = working.map { it.rpe }.average()
+        val maxRpe = working.mapNotNull { it.rpe }.maxOrNull() ?: return ProgressionDecision(
+            topWeight, range.min, range, ProgressionKind.HOLD, "Brak danych RIR.", 0)
+        val avgRpe = working.mapNotNull { it.rpe }.average()
         val reachedTop = working.all { it.reps >= range.max }
         val failed = working.any { it.reps < range.min }
         val stalled = stalledSessions(sessions, range)
@@ -274,6 +323,7 @@ object DoubleProgression {
     fun isProgress(current: SessionSets, previous: SessionSets, range: RepRange): Boolean {
         val c = workingSets(current, range)
         val p = workingSets(previous, range)
+        if (c.isEmpty() || p.isEmpty()) return false
         val cTop = c.maxOf { it.weightKg }
         val pTop = p.maxOf { it.weightKg }
         if (cTop > pTop && c.filter { it.weightKg == cTop }.minOf { it.reps } >= range.min) return true
