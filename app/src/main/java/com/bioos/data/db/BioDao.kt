@@ -743,6 +743,12 @@ interface BioDao {
     @Query("DELETE FROM calorie_target_state")
     suspend fun clearCalorieTargetState()
 
+    @Query("SELECT itemId FROM photo_receipts WHERE draftId = :draft")
+    suspend fun photoItems(draft: String): List<Int>
+
+    @Insert
+    suspend fun recordPhotoItem(receipt: PhotoReceiptEntity)
+
     @Query("SELECT * FROM pending_trainer_reset WHERE id = 1")
     suspend fun pendingReset(): PendingTrainerReset?
 

@@ -45,12 +45,8 @@ class PhotoBatch131Test {
 
     private val operation = UUID.randomUUID().toString()
 
-    // Adapter reproducing the current MultiProductPhotoView save loop.
-    private suspend fun Fixture.submit(rows: List<ReadyMultiPhotoEntry>, key: String = operation): Boolean {
-        var ok = true
-        for (row in rows) if (logger.add(row.product, row.decision, snack) !is ScanLogResult.Added) ok = false
-        return ok
-    }
+    private suspend fun Fixture.submit(rows: List<ReadyMultiPhotoEntry>, key: String = operation): Boolean =
+        PhotoBatchWriter(db, logger).save(key, rows, snack) is PhotoBatchResult.Saved
 
     private fun pair(p: ProductData) = (1..2).map { ReadyMultiPhotoEntry(it, p, DiaryDecision.Ready(100.0, null)) }
 
@@ -105,6 +101,25 @@ class PhotoBatch131Test {
             assertTrue(submit(rows, UUID.randomUUID().toString()))
             assertEquals(4, count())
         }
+    }
+
+    @Test fun partialReplayNeedsSeparateConfirmationForNewRows() = file {
+        val rows = pair(insert(original))
+        assertTrue(submit(rows.take(1)))
+        val duplicate = PhotoBatchWriter(db, logger).save(operation, rows, snack)
+        assertEquals(PhotoBatchResult.AlreadySaved(setOf(1)), duplicate)
+        assertEquals(1, count())
+        assertTrue(submit(rows.drop(1)))
+        assertEquals(2, count())
+    }
+
+    @Test fun failureAlsoRollsBackNewCatalogCards() = file {
+        val invalid = pair(candidate).toMutableList()
+        invalid[1] = invalid[1].copy(decision = DiaryDecision.Ready(null, 1.0))
+        assertFalse(submit(invalid))
+        assertNull(store.get(1))
+        assertTrue(dao.photoItems(operation).isEmpty())
+        assertEquals(0, count())
     }
 
     @Test fun removedEntryDoesNotResurrectOnRetry() = file { reopen ->

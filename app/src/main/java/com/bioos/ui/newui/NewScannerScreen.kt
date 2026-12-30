@@ -815,7 +815,8 @@ class ScannerDiaryPorts(
     val preview: suspend (productId: Long, grams: Double) -> com.bioos.data.dishes.DishService.ProductPreview?,
     val add: suspend (ProductData, DiaryDecision.Ready, MealType) -> ScanLogResult,
     val undo: suspend (logId: Long) -> Boolean,
-    val previewTransient: ((ProductData, Double) -> com.bioos.data.dishes.DishService.ProductPreview?)? = null
+    val previewTransient: ((ProductData, Double) -> com.bioos.data.dishes.DishService.ProductPreview?)? = null,
+    val photoWriter: com.bioos.data.products.PhotoBatchWriter? = null
 )
 
 /** Ostatnio dodany wpis (lub seria wpisów): [undoable] = okno „Cofnij” jeszcze otwarte; [today] = neutralne „Dziś razem: N kcal”. */

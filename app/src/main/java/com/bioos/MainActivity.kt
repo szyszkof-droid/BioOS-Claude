@@ -381,6 +381,7 @@ fun BioOsMainApp(app: BioOsApp) {
                                     adopt = { p -> app.productCatalog.adopt(p) }
                                 )
                                 com.bioos.ui.newui.ScannerDiaryPorts(
+                                    photoWriter = com.bioos.data.products.PhotoBatchWriter(app.database, logger),
                                     preview = { id, g -> app.dishService.previewProduct(id, g) },
                                     add = { p, ready, meal -> logger.add(p, ready, meal) },
                                     undo = { logger.undo(it) },
