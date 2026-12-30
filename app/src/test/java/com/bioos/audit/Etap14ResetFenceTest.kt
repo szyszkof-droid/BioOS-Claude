@@ -64,4 +64,32 @@ class Etap14ResetFenceTest {
     @Test fun afterSqlRejectsCompetingExplicitOffset() = pending(true)
     @Test fun afterSqlRejectsBackgroundDecision() = pending(false)
     @Test fun afterFailedReceiptStillNeedsConfirmation() = pending(true, true)
+
+    @Test fun failedRefreshKeepsFenceAfterReceiptAndRetriesWithoutDeletingAgain() = runBlocking(Dispatchers.IO) {
+        val app = RuntimeEnvironment.getApplication()
+        val preferences = app.getSharedPreferences(UUID.randomUUID().toString(), Context.MODE_PRIVATE)
+        val db = Room.inMemoryDatabaseBuilder(app, BioDatabase::class.java).build()
+        try {
+            val dao = db.bioDao()
+            val config = ConfigRepository(preferences)
+            val operation = PendingTrainerReset(zoneMin = 122, zoneMax = 138)
+            config.prepareReset(operation)
+            dao.resetTrainerHistory(operation, false)
+            assertTrue(runCatching { config.recoverReset(dao) { error("refresh") } }.isFailure)
+            assertTrue(config.resetInterrupted)
+            assertNull(dao.pendingReset())
+            val id = dao.insertSession(WorkoutSessionEntity(type = SessionType.STRENGTH, startedAtMs = 1))
+            var calls = 0
+            repeat(2) {
+                config.recoverReset(dao) {
+                    assertTrue(config.resetInterrupted)
+                    assertTrue(runCatching { config.commitCheckInOffset(91) }.isFailure)
+                    calls++
+                }
+            }
+            assertEquals(1, calls)
+            assertFalse(config.resetInterrupted)
+            assertNotNull(dao.workoutById(id))
+        } finally { db.close() }
+    }
 }

@@ -212,7 +212,7 @@ class BioOsApp : Application() {
     internal suspend fun retryReset(): Boolean = kotlinx.coroutines.withContext(Dispatchers.IO) {
         if (!trainerReset.tryLock()) return@withContext false
         try {
-            configRepository.recoverReset(database.bioDao())
+            recoverTrainerState()
             resetProblem.value = false
             true
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -230,7 +230,8 @@ class BioOsApp : Application() {
         if (!trainerReset.tryLock()) return@withContext "! Reset już trwa."
         try {
             if (::configRepository.isInitialized && configRepository.resetInterrupted) {
-                configRepository.recoverReset(database.bioDao())
+                recoverTrainerState()
+                resetProblem.value = false
                 return@withContext "! Sprawdzono poprzednią operację. Przed kolejnym resetem sprawdź stan historii."
             }
             val saved = try {
@@ -267,18 +268,26 @@ class BioOsApp : Application() {
         try {
             dao.resetTrainerHistory(reset, clearInjuries)
         } finally {
-            configRepository.recoverReset(dao)
+            recoverTrainerState()
         }
-        if (clearInjuries) profileRepository.reloadAfterReset()
-        morningDraft.clear()
-        trainingService.resetTrainerState()
-        readinessRepository.refresh()
-        checkInService.resetTrainerState()
-        calorieTargets.refresh()
         return "Zresetowano historię trenera. Migawkę bazy możesz przywrócić w Ustawieniach → Kopia zapasowa i eksport. " +
             "Migawka nie obejmuje ręcznej korekty kalorii. Zachowano wagę, pomiary ciała, produkty, dania i dziennik."
     }
     /** Wspólny szkic poranka (karta na Dziś + pełny ekran „Dziś: check-in poranny”, 2g1). */
+    private suspend fun recoverTrainerState() {
+        configRepository.recoverReset(database.bioDao()) {
+            // During onCreate the repositories are built from the recovered database below.
+            if (::checkInService.isInitialized) {
+                profileRepository.reloadAfterReset()
+                morningDraft.clear()
+                trainingService.resetTrainerState()
+                readinessRepository.refresh()
+                checkInService.resetTrainerState()
+                calorieTargets.refresh()
+            }
+        }
+    }
+
     val morningDraft = com.bioos.ui.newui.MorningDraft()
     /** Trasa z intentu (np. stuknięcie przypomnienia porannego → `today:checkin`), do odebrania przez [com.bioos.MainActivity] i ekran główny; ustawiana też przy starcie z zabitej aplikacji. */
     val pendingRoute = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)

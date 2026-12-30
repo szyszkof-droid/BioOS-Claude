@@ -192,8 +192,8 @@ class ConfigRepository internal constructor(private val prefs: SharedPreferences
         }
     }
 
-    /** Resume only the settings phase. Never delete history twice. */
-    internal suspend fun recoverReset(dao: BioDao) {
+    /** Resume committed work under the fence. Never delete history twice. */
+    internal suspend fun recoverReset(dao: BioDao, refresh: suspend () -> Unit = {}) {
         val token = prefs.getString(RESET_INTENT, null) ?: return
         val reset = dao.pendingReset()
         if (reset != null) {
@@ -201,8 +201,16 @@ class ConfigRepository internal constructor(private val prefs: SharedPreferences
             commitReset(reset)
             dao.finishReset(token)
         }
-        check(prefs.edit().remove(RESET_INTENT).remove(RESET_APPLIED).commit()) {
-            "Nie udało się zakończyć resetu."
+        // The SQL receipt may already have been removed by a previous attempt.
+        // Without either receipt SQL never committed, so keep the live draft and plan.
+        val applied = prefs.getString(RESET_APPLIED, null) == token
+        if (applied) refresh()
+        if (!prefs.edit().remove(RESET_INTENT).remove(RESET_APPLIED).commit()) {
+            // SharedPreferences can publish to memory even when flushing to disk fails.
+            prefs.edit().putString(RESET_INTENT, token).apply {
+                if (applied) putString(RESET_APPLIED, token)
+            }.apply()
+            error("Nie udało się zakończyć resetu.")
         }
     }
 
