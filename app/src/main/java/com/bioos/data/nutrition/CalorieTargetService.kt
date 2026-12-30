@@ -72,7 +72,6 @@ class CalorieTargetService(
     private val _decision = MutableStateFlow<CalorieDecision?>(null)
     val decision: StateFlow<CalorieDecision?> = _decision.asStateFlow()
 
-    /** Czy wolno teraz zmienić cel kcal (maks. raz na 7 dni) — jedno miejsce odpowiedzi także dla Tygodniowej Korekty. */
     private fun startOfWindow(day: String) = DayKeys.plusDays(day, -params.intakeWindowDays.toLong())
 
     internal suspend fun evidence(day: String) =
@@ -83,6 +82,7 @@ class CalorieTargetService(
         else source.commitIfCurrent(startOfWindow(day), DayKeys.plusDays(day, -1), expected, commit)
     }
 
+    /** Czy wolno teraz zmienić cel kcal (maks. raz na 7 dni) — jedno miejsce odpowiedzi także dla Tygodniowej Korekty. */
     suspend fun kcalChangeAllowed(): Boolean {
         val profile = (profileRepo.state.value as? ProfileState.Ready)?.profile ?: return false
         return AdaptiveCalories.changeAllowed(source.getState(), DayKeys.of(clock()), profile.goal, params)
@@ -108,25 +108,26 @@ class CalorieTargetService(
         val profile = (profileRepo.state.value as? ProfileState.Ready)?.profile ?: return@withLock null
         val today = DayKeys.of(clock())
         val state = source.getState()
-        val decision = evaluate(state, proposed) ?: return@withLock null
+        val (decision, warning) = evaluate(state, proposed) ?: return@withLock null
+        val prefix = warning?.let { "$it\n" }.orEmpty()
         val kcal = DailyTargets.forToday(profile, decision, steps, proposed).kcal
         val offset = proposed?.let { "$it kcal względem TDEE" } ?: "korekta z profilu"
         if (decision.mode == com.bioos.domain.nutrition.CalorieMode.FORMULA) {
-            return@withLock "Po zapisie od $today · $offset. Cel ze wzoru z krokami wyniesie $kcal kcal."
+            return@withLock prefix + "Po zapisie od $today · $offset. Cel ze wzoru z krokami wyniesie $kcal kcal."
         }
         val next = state?.takeIf { it.goal == profile.goal }?.let {
             DayKeys.plusDays(it.changedOnDayKey, params.minChangeIntervalDays.toLong())
         }
         val whenChange = if (next != null && next > today && decision.newState == null)
             "Kolejna zwykła zmiana najwcześniej $next." else "Przeliczenie od $today."
-        "Po zapisie · $offset. Cel adaptacyjny na $today to $kcal kcal. $whenChange " +
+        prefix + "Po zapisie · $offset. Cel adaptacyjny na $today to $kcal kcal. $whenChange " +
             "Nie dodaję ponownie kroków. Zmiana celu podlega limitowi ${params.maxStepKcal} kcal."
     }
 
     /** Wylicz krok z dnia akceptacji przed osobnym zapisem konfiguracji. */
     internal suspend fun prepareOverride(offset: Int, allowDays: Set<String>): CalorieTargetUpdate? = mutex.withLock {
         val before = source.getState()
-        val decision = checkNotNull(evaluate(before, offset, allowDays)) { "Brak profilu." }
+        val decision = checkNotNull(evaluate(before, offset, allowDays)?.decision) { "Brak profilu." }
         decision.newState?.let { CalorieTargetUpdate(before, it) }
     }
 
@@ -145,7 +146,7 @@ class CalorieTargetService(
 
     private suspend fun evaluateInternal(persist: Boolean): CalorieDecision? = withContext(NonCancellable) {
         mutex.withLock {
-            val decision = evaluate(source.getState(), overrideKcal()) ?: return@withLock null
+            val decision = evaluate(source.getState(), overrideKcal())?.decision ?: return@withLock null
             if (persist) {
                 decision.newState?.let { source.saveState(it) }
                 _decision.value = decision
@@ -154,9 +155,11 @@ class CalorieTargetService(
         }
     }
 
+    private data class Evaluation(val decision: CalorieDecision, val intakeWarning: String?)
+
     private suspend fun evaluate(
         state: CalorieTargetState?, offset: Int?, amendOnDays: Set<String> = emptySet()
-    ): CalorieDecision? {
+    ): Evaluation? {
         val profile = (profileRepo.state.value as? ProfileState.Ready)?.profile ?: return null
         val today = DayKeys.of(clock())
         val from = startOfWindow(today)
@@ -173,7 +176,7 @@ class CalorieTargetService(
                 amendLastStep = state != null && state.changedOnDayKey in amendOnDays
             )
         )
-        val warning = evidence(today)?.warning() ?: return decision
-        return decision.copy(explanation = listOf(warning) + decision.explanation)
+        val warning = evidence(today)?.warning() ?: return Evaluation(decision, null)
+        return Evaluation(decision.copy(explanation = listOf(warning) + decision.explanation), warning)
     }
 }

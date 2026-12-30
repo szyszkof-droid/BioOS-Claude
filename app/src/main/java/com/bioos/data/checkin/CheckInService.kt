@@ -191,9 +191,11 @@ class CheckInService(
                 if (windowBefore != calories.evidence(today)) {
                     return@withLock GenerateOutcome.Failed("Dziennik zmienił się w czasie obliczeń. Ponów tworzenie raportu.")
                 }
+                val intakeWarning = windowBefore?.warning()
                 val report = proposed.copy(
+                    intakeWarning = intakeWarning,
                     intakeFingerprint = windowBefore?.fingerprint,
-                    trends = listOfNotNull(windowBefore?.warning()) + proposed.trends + evidence.summary + estimates +
+                    trends = listOfNotNull(intakeWarning) + proposed.trends + evidence.summary + estimates +
                         SignalsBuilder.measurementDates(today, measurements),
                     estimatedProteinDays = intake.estimatedDays,
                     proteinWindow = evidence.samples, proteinWindowEnd = window.first(),

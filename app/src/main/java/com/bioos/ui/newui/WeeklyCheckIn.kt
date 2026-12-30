@@ -65,6 +65,9 @@ internal fun LazyListScope.weeklyCheckInItems(
                 BioButton(if (busy) "Generowanie…" else "Wygeneruj raport tygodnia", onGenerate,
                     Modifier.fillMaxWidth().padding(top = 12.dp), enabled = !busy)
             } else {
+                report.intakeWarning?.let {
+                    Text(it, Modifier.testTag("weekly_intake_warning"), color = BioTokens.Warn)
+                }
                 Text(WeeklyCorrection.FLUCTUATION_NOTE, style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
                 weightNote()
             }
@@ -93,7 +96,7 @@ internal fun LazyListScope.weeklyCheckInItems(
         weeklyNotes("Odłożone korekty", report.deferred.map { "${it.text} — ${it.reason}" })
         weeklyNotes("Zalecenia", report.advice)
         weeklyNotes("Co zostaje i dlaczego", report.unchanged)
-        weeklyNotes("Dane użyte w raporcie", report.trends)
+        weeklyNotes("Dane użyte w raporcie", report.trends.filterNot { it == report.intakeWarning })
         if (stored.sleepHours != null) item { Text("Średni sen w raporcie: ${fmt(stored.sleepHours)} h", color = BioTokens.TextSecondary) }
         if (!stored.anyDecided && !outdated) item {
             BioButton("Przelicz raport ponownie", onGenerate, Modifier.fillMaxWidth(), kind = BioButtonKind.OUTLINED, enabled = !busy)

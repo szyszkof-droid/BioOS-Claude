@@ -43,7 +43,7 @@ class CheckInFreshness131Test {
 
     private fun scenario(
         recomp: Boolean = false, accept: Boolean = false, duplicateBefore: Boolean = false,
-        repeatedDays: Int = 0, legacyWindow: Boolean = false,
+        repeatedDays: Int = 0, legacyWindow: Boolean = false, goal: Goal = Goal.MASS,
         mutate: suspend BioDao.(oil: Long) -> Unit = {}
     ) = runBlocking(Dispatchers.IO) {
         val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), BioDatabase::class.java).build()
@@ -52,7 +52,7 @@ class CheckInFreshness131Test {
         try {
             val dao = db.bioDao()
             val profile = RoomProfileDataSource(db)
-            profile.upsertProfile(ProfileMapper.toEntity(validProfile().copy(goal = Goal.MASS), 1, now, now))
+            profile.upsertProfile(ProfileMapper.toEntity(validProfile().copy(goal = goal), 1, now, now))
             for (ago in 0..21) {
                 val kg = when {
                     recomp || ago < 7 -> 82f
@@ -95,6 +95,7 @@ class CheckInFreshness131Test {
             if (repeatedDays > 0) {
                 val warning = stored.report.trends.first()
                 assertTrue(warning, warning.contains("powiel"))
+                assertEquals(warning, stored.report.intakeWarning)
                 val preview = calories.adjustmentPreview(200, 0)!!
                 assertTrue(preview, preview.contains(warning))
                 for (ago in 1..14) {
@@ -173,6 +174,8 @@ class CheckInFreshness131Test {
 
     @Test fun sevenDuplicateDaysInAdjustmentPreview() = scenario(repeatedDays = 7)
     @Test fun fourteenDuplicateDaysInAdjustmentPreview() = scenario(repeatedDays = 14)
+    @Test fun sevenDuplicateDaysInCut() = scenario(repeatedDays = 7, goal = Goal.CUT)
+    @Test fun fourteenDuplicateDaysInCut() = scenario(repeatedDays = 14, goal = Goal.CUT)
     @Test fun previouslyGeneratedProteinOnlyWindowNeedsRecalculation() = scenario(legacyWindow = true)
     @Test fun s07RealProposalFollowedByDeletion() = scenario(accept = true)
     @Test fun recompositionDoesNotProposeOffset() = scenario(recomp = true)

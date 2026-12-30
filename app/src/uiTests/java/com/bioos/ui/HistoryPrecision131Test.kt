@@ -1,11 +1,17 @@
 package com.bioos.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.bioos.data.db.NutritionLogEntity
+import com.bioos.domain.checkin.*
+import com.bioos.domain.profile.Goal
+import com.bioos.ui.newui.weeklyCheckInItems
 import com.bioos.domain.dishes.IngredientRef
 import com.bioos.domain.dishes.IngredientsJson
 import com.bioos.domain.nutrition.EstimateSource
@@ -28,6 +34,22 @@ class HistoryPrecision131Test {
         NutritionLogEntity(id = id, dayKey = day, timestampMs = id, mealDescription = item.name,
             calories = 381, proteinG = 21, fatG = 10, carbsG = 28, estimateSource = EstimateSource.DATABASE,
             ingredientsJson = IngredientsJson.encode(listOf(IngredientRef(item.id, item.name, 100.0))))
+    }
+
+    @Test fun duplicateRiskIsVisibleWithTheVerdict() {
+        val warning = "Możliwe powielone pozycje w dzienniku (2026-12-10)."
+        val report = CorrectionReport(Goal.MASS, VerdictKind.CHANGES, "Korekta",
+            listOf(Change.KcalOffset(2, 200, -150, "Zmiana")), emptyList(), emptyList(), emptyList(),
+            listOf(warning), listOf(2), intakeWarning = warning)
+        val stored = StoredReport(1, "2026-12-07", "2026-12-11", 1, null, report, listOf(ChangeDecision()))
+        rule.setContent { MaterialTheme {
+            LazyColumn {
+                weeklyCheckInItems(stored, Goal.MASS, emptyList(), emptyList(), emptyList(), false, {},
+                    { _, _ -> error("Nie wybrano decyzji") }, {})
+            }
+        } }
+        rule.onNodeWithTag("weekly_intake_warning").assertTextEquals(warning)
+        rule.onNodeWithText(warning).assertExists()
     }
 
     @Test fun dayRoundsOnceAcrossFiveRows() {
