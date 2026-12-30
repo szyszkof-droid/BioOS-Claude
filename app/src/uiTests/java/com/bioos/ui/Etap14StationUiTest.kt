@@ -38,6 +38,35 @@ class Etap14StationUiTest {
         } }
     }
 
+    private fun increasePlan(weak: Boolean, loads: List<Float>) {
+        val station = LoadOptions("Prasa", LoadUnit.TOTAL, loads)
+        val decision = ProgressionDecision(38f, 6, RepRange(6, 12), ProgressionKind.ADD_LOAD,
+            "Kolejny ciężar 38 kg", 0, previousKg = 36f)
+        val exercise = PlannedExercise(0, ref, MuscleGroup.CHEST, 3, decision, 90..120, station)
+        rule.setContent { MaterialTheme {
+            PlanDayCardView("Góra", listOf(exercise), emptyMap(), ref.key, weak,
+                { DoubleProgression.feelWeakWeight(it) }, {}, {}, {}, {})
+        } }
+    }
+
+    @Test fun weakPlanExplainsOnlyTheCurrentReachableTarget() {
+        increasePlan(true, listOf(34f, 36f, 38f))
+        rule.onNodeWithText("34 kg × 6", substring = true).assertExists()
+        rule.onNodeWithText("Kolejny ciężar 38 kg", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun unavailableWeakLoadDoesNotExplainAHeavierTarget() {
+        increasePlan(true, listOf(38f))
+        rule.onNodeWithText("Brak lżejszego", substring = true).assertExists()
+        rule.onNodeWithText("Kolejny ciężar", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun normalPlanRetainsTheReasonForProgression() {
+        increasePlan(false, listOf(34f, 36f, 38f))
+        rule.onNodeWithText("38 kg × 6", substring = true).assertExists()
+        rule.onNodeWithText("Kolejny ciężar 38 kg", substring = true).assertExists()
+    }
+
     @Test fun weakDayDisplaysAvailableLoadForThisMachine() {
         plan(listOf(28f, 30f, 35f, 40f))
         rule.onNodeWithText("30 kg × 9", substring = true).assertExists()
