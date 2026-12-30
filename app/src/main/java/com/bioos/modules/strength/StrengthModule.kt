@@ -858,7 +858,7 @@ class StrengthModule : BioModule {
             val sets = activeSets.filter { ExerciseRef.fromStored(it.exerciseId, it.exerciseName).key == currentRef.key }.asReversed()
             val target = recommended?.let {
                 if (!selectable(it)) return@let it.selectionMessage(feelWeak)
-                    val load = "${setKg(shownWeight(it.weightKg))} kg × ${it.targetReps}"
+                val load = "${setKg(shownWeight(it.weightKg))} kg × ${it.targetReps}"
                 if (custom?.startReps != null && it.kind == com.bioos.domain.strength.ProgressionKind.START) load else "$load · zakres ${it.repRange}"
             }
             val rirMissing = !rirUnknown && rirText.isBlank()
