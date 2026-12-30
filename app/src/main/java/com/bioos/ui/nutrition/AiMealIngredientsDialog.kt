@@ -142,7 +142,7 @@ fun AiMealIngredientsDialog(
             withContext(Dispatchers.Default) {
                 DietaVoiceMatcher.matchSpeechResult(initialIngredientsText, matchCatalog, exclusions, initialSnapshot)
             }
-        }.getOrDefault(initialSnapshot)
+        }.getOrElse { initialSnapshot.map { it.requireScopeChoice() } }
         ensureActive()
         val alternative = runCatching {
             withContext(Dispatchers.Default) {
@@ -161,7 +161,13 @@ fun AiMealIngredientsDialog(
         val byId = matched.associateBy { it.id }
         // Merge into the live list. A changed, removed or newly inserted row belongs to the user.
         items = items.map { row ->
-            if (row === original[row.id]) byId[row.id] ?: row else row
+            val result = byId[row.id]
+            when {
+                result == null -> row
+                row === original[row.id] -> result
+                result.needsScopeConfirmation -> row.requireScopeChoice()
+                else -> row
+            }
         }
         if (items == matched) {
             initialMatches = items
@@ -475,7 +481,7 @@ fun AiMealIngredientsDialog(
                                             items = items.map { if (it.id == row.id) it.editDescription(v) else it }
                                             error = null
                                         },
-                                        enabled = !matchingLocal && !saving,
+                                        enabled = !saving,
                                         label = { Text("Składnik i ilość") },
                                         singleLine = false,
                                         maxLines = 3,
@@ -599,6 +605,7 @@ fun AiMealIngredientsDialog(
                             saving -> "Zapisywanie…"
                             matchingLocal -> "Sprawdzam lokalną bazę…"
                             suggestion != null -> "Sprawdź rozpoznany tekst"
+                            items.any { it.needsScopeConfirmation } -> "Potwierdź składnik lub go usuń"
                             pendingCount -> "Potwierdź liczbę sztuk lub popraw masę"
                             autoMatchLocal && textItems.isNotEmpty() -> "Oszacuj opisy przez AI i zapisz"
                             replacingLog != null -> "Zapisz zmiany w dzienniku"

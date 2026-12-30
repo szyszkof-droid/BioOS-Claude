@@ -100,4 +100,29 @@ class Stage8DietDialogTest {
         rule.onAllNodesWithContentDescription("Usuń składnik").assertCountEquals(2)
         rule.onNode(hasSetTextAction() and hasText("10")).assertExists()
     }
+
+    @Test fun removingPrefixThenRematchingRequiresAnExplicitProductChoice() {
+        val app = rule.activity.application as BioOsApp
+        runBlocking(Dispatchers.IO) {
+            val p = ProductData(name = "Ryż", nutrients = Nutrients100(365.0, 7.0, 1.0, 77.0), source = ProductSource.OWN)
+            check(app.productRepository.save(p, true) is SaveResult.Saved)
+        }
+        rule.setContent {
+            AiMealIngredientsDialog(app, "2026-01-03", "Test", "west 100 g ryżu", null,
+                configRepo = app.configRepository, config = app.configRepository.config.value, aiBridge = app.aiBridge,
+                onDismiss = {}, onSaved = { _, _ -> error("Nieoczekiwany zapis") }, autoMatchLocal = true)
+        }
+        val locked = hasText("Potwierdź składnik lub go usuń")
+        awaitNode(locked).assertIsNotEnabled()
+        rule.onAllNodesWithContentDescription("Usuń składnik").onFirst().performClick()
+        awaitNode(hasText("Dopasuj ponownie")).performScrollTo().performClick()
+        awaitNode(locked).assertIsNotEnabled()
+        rule.onNodeWithText("Zmień produkt").assertDoesNotExist()
+        awaitNode(hasText("Ryż") and hasClickAction()).performScrollTo().performClick()
+        awaitNode(hasText("Dodaj z bazy do dziennika", substring = true)).assertIsEnabled()
+        rule.onNode(hasSetTextAction() and hasText("100")).assertExists()
+        runBlocking(Dispatchers.IO) {
+            check(app.database.bioDao().getNutritionBetween("2026-01-03", "2026-01-03").isEmpty())
+        }
+    }
 }
