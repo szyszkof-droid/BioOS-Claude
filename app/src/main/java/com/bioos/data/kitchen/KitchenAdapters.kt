@@ -107,6 +107,11 @@ class RoomProductCatalog(
         return searchCommunityRaw(text).any { com.bioos.domain.products.BrandMatch.isExactBrand(text, it) }
     }
 
+    override suspend fun hasBrandToken(token: String): Boolean {
+        fun literal(p: ProductData) = token in com.bioos.domain.products.PolishText.tokens(p.brand.orEmpty())
+        return store.observeAll().first().any(::literal) || searchCommunityRaw(token).any(::literal)
+    }
+
     override suspend fun mentionsKnownBrand(text: String): Boolean {
         if (text.isBlank()) return false
         if (store.observeAll().first().any { com.bioos.domain.products.BrandMatch.matches(text, it) }) return true

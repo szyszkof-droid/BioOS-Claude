@@ -80,7 +80,7 @@ object DietaVoiceMatcher {
 
     private sealed class MatchOutcome {
         data class Matched(val product: ProductData) : MatchOutcome()
-        data class Candidates(val options: List<ProductData>) : MatchOutcome()
+        data class Candidates(val options: List<ProductData>, val warning: String? = null) : MatchOutcome()
         object None : MatchOutcome()
     }
 
@@ -401,7 +401,7 @@ object DietaVoiceMatcher {
                 is MatchOutcome.Candidates -> row.copy(
                     product = null,
                     localCandidates = outcome.options.take(MAX_CANDIDATES),
-                    conflict = if (hasExclusions && outcome.options.any {
+                    conflict = outcome.warning ?: if (hasExclusions && outcome.options.any {
                             Qualifiers.exclusionEvidence(query, it) == Qualifiers.Evidence.UNVERIFIED
                         }) missing else row.conflict
                 )
@@ -531,9 +531,20 @@ object DietaVoiceMatcher {
 
         val qualifiers = Qualifiers.parse(query)
         val requestedFat = qualifiers.copy(state = null)
-        fun allowed(p: ProductData) = p.source != ProductSource.AI_ESTIMATE && !p.portionBased &&
-            Qualifiers.satisfies(requestedFat, p) && ExclusionFilter.matchProduct(p, exclusions) == null &&
-            Qualifiers.exclusionEvidence(query, p) != Qualifiers.Evidence.CONTRADICTED
+        val words = PolishText.tokens(query)
+        var excluded: FoodExclusion? = null
+        fun allowed(p: ProductData): Boolean {
+            if (p.source == ProductSource.AI_ESTIMATE || p.portionBased || !Qualifiers.satisfies(requestedFat, p) ||
+                Qualifiers.exclusionEvidence(query, p) == Qualifiers.Evidence.CONTRADICTED) return false
+            val rule = ExclusionFilter.matchProduct(p, exclusions) ?: return true
+            if (excluded == null && words.isNotEmpty() && (listOf(p.name) + p.aliases).any { name ->
+                    val tokens = PolishText.tokens(name)
+                    words.all { w -> tokens.any { ProductSearch.sameWord(w, it) } }
+                }) excluded = rule
+            return false
+        }
+        fun candidates(options: List<ProductData>) =
+            MatchOutcome.Candidates(dedupe(options), excluded?.let(ExclusionFilter::warning))
         val local = localProducts.filter(::allowed)
         fun variantSpecified(p: ProductData) =
             Qualifiers.exclusionEvidence(query, p) == Qualifiers.Evidence.CONFIRMED &&
@@ -568,7 +579,7 @@ object DietaVoiceMatcher {
             val ordered = runCatching { catalog.orderByUsage(strong, query) }.getOrDefault(strong)
             return when (val choice = AutoPick.best(query, ordered)) {
                 is Pick.One -> MatchOutcome.Matched(choice.product)
-                is Pick.Ambiguous -> MatchOutcome.Candidates(dedupe(choice.candidates))
+                is Pick.Ambiguous -> candidates(choice.candidates)
                 Pick.None -> null
             }
         }
@@ -590,7 +601,7 @@ object DietaVoiceMatcher {
 
         val shared = runCatching { catalog.previewShared(query) }.getOrDefault(SharedResolution.Unknown)
         when (shared) {
-            is SharedResolution.Excluded -> return MatchOutcome.None
+            is SharedResolution.Excluded -> return MatchOutcome.Candidates(emptyList(), shared.reason)
             is SharedResolution.Sure -> {
                 val p = shared.product
                 if (allowed(p)) {
@@ -610,13 +621,13 @@ object DietaVoiceMatcher {
                 val options = shared.options.filter(::allowed)
                 brandedOverride(options)?.let { return it }
                 if (options.isNotEmpty() && room !is Resolution.Ambiguous && (shared.verifiedByIndex || options.any { isStrongLocalMatch(query, it) })) {
-                    return MatchOutcome.Candidates(dedupe(options))
+                    return candidates(options)
                 }
                 suggestions += options
             }
             SharedResolution.Unknown -> Unit
         }
-        if (room is Resolution.Ambiguous) return MatchOutcome.Candidates(dedupe(room.candidates))
+        if (room is Resolution.Ambiguous) return candidates(room.candidates)
 
         val reference = runCatching { catalog.searchReference(query, limit = 8) }
             .getOrDefault(emptyList()).filter(::allowed)
@@ -633,7 +644,7 @@ object DietaVoiceMatcher {
         // Zachowaj zgodne produkty procentowe wśród propozycji, nawet gdy zablokowano ich automatyczny wybór.
         val nearProducts = near.map { it.product }
         val unique = dedupe((suggestions + nearProducts).sortedByDescending { isStrongLocalMatch(query, it) })
-        return if (unique.isEmpty()) MatchOutcome.None else MatchOutcome.Candidates(unique)
+        return if (unique.isEmpty() && excluded == null) MatchOutcome.None else candidates(unique)
     }
 
     private fun dedupe(products: List<ProductData>): List<ProductData> {

@@ -38,6 +38,8 @@ interface ProductCatalog {
     suspend fun searchCommunity(query: String): List<ProductData> = emptyList()
     /** Czy tekst to WYŁĄCZNIE znana marka (indeks marek: produkty własne + baza PL). */
     suspend fun isKnownBrand(text: String): Boolean = false
+    /** Literal token, without the fuzzy search used for brand suggestions. */
+    suspend fun hasBrandToken(token: String): Boolean = isKnownBrand(token)
     /** Czy tekst zawiera znaną markę (np. „serek wiejski piątnica”). */
     suspend fun mentionsKnownBrand(text: String): Boolean = false
     /** Liczba produktów w polskiej bazie społeczności (0 = nie zaimportowana) — do komunikatu „co sprawdzono”. */

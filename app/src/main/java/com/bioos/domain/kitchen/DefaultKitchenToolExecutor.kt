@@ -608,7 +608,16 @@ class DefaultKitchenToolExecutor(
             val n = PolishText.tokens(p.name) + p.aliases.flatMap { PolishText.tokens(it) }
             t.all { w -> n.any { k -> k == w || ProductSearch.tokenScore(w, k) >= 0.9 } }
         }
-        return named >= COMMON_WORD_MIN_PRODUCTS
+        if (named >= COMMON_WORD_MIN_PRODUCTS) return true
+        // A fuzzy brand hit can shadow a declined food name. Require independent index
+        // evidence and a matching word in the actual name/alias before using the food path.
+        val word = t.singleOrNull() ?: return false
+        if (catalog.hasBrandToken(word)) return false
+        val hit = catalog.previewShared(text) as? SharedResolution.Sure ?: return false
+        if (!hit.verifiedByIndex || !ProductSearch.compatibleWithIndex(text, hit.product)) return false
+        return (listOf(hit.product.name) + hit.product.aliases).any { name ->
+            PolishText.tokens(name).any { ProductSearch.sameWord(word, it) }
+        }
     }
 
     private fun originNote(o: AddOrigin) = when (o) {
