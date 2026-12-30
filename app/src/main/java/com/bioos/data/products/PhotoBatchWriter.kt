@@ -18,6 +18,8 @@ sealed interface PhotoBatchResult {
 class PhotoBatchWriter(private val db: BioDatabase, private val logger: ScannerLogger) {
     private class Invalid(val reason: String) : Exception()
 
+    internal suspend fun completed(draft: String): Set<Int> = db.bioDao().photoItems(draft).toSet()
+
     suspend fun save(draft: String, entries: List<ReadyMultiPhotoEntry>, meal: MealType): PhotoBatchResult {
         val ids = entries.map { it.itemId }.toSet()
         if (draft.isBlank() || ids.isEmpty() || ids.size != entries.size)
