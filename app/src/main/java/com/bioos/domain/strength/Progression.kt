@@ -54,7 +54,7 @@ data class ProgressionDecision(
 }
 
 /** Parametry progresji ćwiczenia (z katalogu albo domyślne dla ćwiczenia własnego). */
-data class ProgressionSpec(val repRange: RepRange, val loadStepKg: Float, val startWeightKg: Float) {
+data class ProgressionSpec(val repRange: RepRange, val loadStepKg: Float, val startWeightKg: Float, val equipment: LoadOptions? = null) {
     companion object {
         fun of(e: Exercise, bodyWeightKg: Float, smallSteps: Boolean = false) =
             ProgressionSpec(e.repRange, e.loadStep(smallSteps), startWeight(e.startBodyweightFraction, bodyWeightKg))
@@ -164,7 +164,7 @@ object DoubleProgression {
         val last = sessions.firstOrNull()
         if (last == null) {
             val mid = (range.min + range.max) / 2
-            val w = spec.startWeightKg
+            val w = spec.startWeightKg.takeIf(LoadOptions::validLoad) ?: 0f
             val txt = if (w == 0f) "bez dodatkowego ciężaru (masa ciała)" else "${kg(w)} kg"
             return ProgressionDecision(
                 w, mid, range, ProgressionKind.START,
@@ -202,9 +202,18 @@ object DoubleProgression {
             )
             reachedTop && maxRpe <= MAX_RPE_FOR_PROGRESS -> {
                 // początkujący z dużym zapasem (wszystkie serie ≥ górna granica + 3 powt. przy RPE ≤ 6): podwójny krok ciężaru
-                val bigReserve = experience == Experience.BEGINNER && minReps >= range.max + BEGINNER_EXTRA_REPS && maxRpe <= BEGINNER_MAX_RPE
-                val step = if (bigReserve) spec.loadStepKg * 2 else spec.loadStepKg
-                val newW = topWeight + step
+                val eligibleForDouble = experience == Experience.BEGINNER && minReps >= range.max + BEGINNER_EXTRA_REPS && maxRpe <= BEGINNER_MAX_RPE
+                val equipment = spec.equipment
+                val first = LoadOptions.addStep(topWeight, spec.loadStepKg)
+                val newW = if (equipment == null) {
+                    if (eligibleForDouble && first != null) LoadOptions.addStep(first, spec.loadStepKg) ?: first else first
+                } else equipment.increase(topWeight, spec.loadStepKg, eligibleForDouble)
+                if (newW == null) return ProgressionDecision(
+                    topWeight, range.max, range, ProgressionKind.HOLD,
+                    "Brak potwierdzonego kroku w limicie sprzętu i edytora. Sprawdź dostępne ciężary lub mikrokrok. Ciężar bez zmian.", stalled
+                )
+                val step = newW - topWeight
+                val bigReserve = eligibleForDouble && step > (equipment?.stepKg ?: spec.loadStepKg) * 1.5f
                 ProgressionDecision(
                     newW, range.min, range, ProgressionKind.ADD_LOAD,
                     if (bigReserve) "Początkujący z dużym zapasem: wszystkie serie ≥ ${range.max + BEGINNER_EXTRA_REPS} powt. przy RPE ≤ $BEGINNER_MAX_RPE (ostatnio $lastTxt) → " +
@@ -274,7 +283,8 @@ object DoubleProgression {
     }
 
     /** „Czuję się słabiej”: −10% ciężaru na dziś, zaokrąglone do 0,5 kg (bez ruszania zapisanej rekomendacji). */
-    fun feelWeakWeight(weightKg: Float, factor: Float = 0.9f): Float = roundToStep(weightKg * factor, 0.5f)
+    fun feelWeakWeight(weightKg: Float, factor: Float = 0.9f): Float =
+        LoadOptions.lighter(weightKg, factor, null) ?: weightKg.takeIf(LoadOptions::validLoad) ?: 0f
 
     private fun kg(v: Float): String = if (v == v.toInt().toFloat()) v.toInt().toString() else String.format(Locale.US, "%.2f", v).trimEnd('0')
     private fun fmt1(v: Double): String = String.format(Locale("pl", "PL"), "%.1f", v)
