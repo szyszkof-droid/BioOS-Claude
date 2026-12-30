@@ -1,0 +1,120 @@
+package com.bioos.data.products
+
+import android.app.Application
+import androidx.room.Room
+import com.bioos.data.db.BioDatabase
+import com.bioos.data.dishes.*
+import com.bioos.domain.dishes.MealType
+import com.bioos.domain.kitchen.SharedResolution
+import com.bioos.domain.kitchen.SharedResolver
+import com.bioos.domain.products.*
+import kotlinx.coroutines.*
+import java.util.UUID
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class PhotoBatch131Test {
+    private val snack = MealType.SNACK
+    private val original = ProductData(name = "Chleb bez glutenu", barcode = "5901234123457",
+        nutrients = Nutrients100(200.0, 5.0, 4.0, 36.0), source = ProductSource.OWN)
+    private val sachet = original.copy(name = "Mieszanka", portionBased = true, portionLabel = "1 saszetka",
+        pieceWeightG = 12.0, nutrients = Nutrients100(40.0, 0.0, 0.0, 10.0))
+    private val candidate = original.copy(source = ProductSource.OFF, confirmed = false)
+    private val item = DetectedPhotoItem(rawName = candidate.name, brand = null, suggestedGrams = null)
+
+    private class Fixture(val db: BioDatabase) {
+        val dao = db.bioDao()
+        val store = RoomProductStore(dao)
+        val repo = ProductRepository(store, { error("Offline") })
+        val service = DishService(RoomDishStore(db), store)
+        val logger = ScannerLogger(service, ::adopt) { null }
+        suspend fun insert(p: ProductData) = checkNotNull(store.get(store.insert(p, 1)))
+        suspend fun adopt(p: ProductData) = when (val r = repo.adoptOnline(p)) {
+            is AdoptResult.Rejected -> null
+            is AdoptResult.Existing -> r.product
+            is AdoptResult.Added -> r.product
+        }
+        fun photo(result: SharedResolution) = MultiProductPhotoService(SharedResolver { result }, ::adopt)
+    }
+
+    private val operation = UUID.randomUUID().toString()
+
+    // Adapter reproducing the current MultiProductPhotoView save loop.
+    private suspend fun Fixture.submit(rows: List<ReadyMultiPhotoEntry>, key: String = operation): Boolean {
+        var ok = true
+        for (row in rows) if (logger.add(row.product, row.decision, snack) !is ScanLogResult.Added) ok = false
+        return ok
+    }
+
+    private fun pair(p: ProductData) = (1..2).map { ReadyMultiPhotoEntry(it, p, DiaryDecision.Ready(100.0, null)) }
+
+    private fun file(test: suspend Fixture.(reopen: () -> Fixture) -> Unit) = runBlocking(Dispatchers.IO) {
+        val context = RuntimeEnvironment.getApplication()
+        val name = "photo-$operation.db"
+        fun open() = Room.databaseBuilder(context, BioDatabase::class.java, name).build()
+        var db = open()
+        try {
+            Fixture(db).test { db.close(); db = open(); Fixture(db) }
+        } finally { db.close(); context.deleteDatabase(name) }
+    }
+
+    private suspend fun Fixture.count() = dao.getNutritionBetween("1900-01-01", "2999-12-31").size
+
+    @Test fun identicalPhysicalPackagesKeepTwoStableIds() {
+        val raw = """[{"name":"Jogurt","grams":150},{"name":"Jogurt","grams":150}]"""
+        val parsed = MultiProductPhotoParser.parseVisionJson(raw)
+        assertEquals(listOf(150.0, 150.0), parsed.map { it.suggestedGrams })
+        assertEquals(listOf("Jogurt", "Jogurt"), parsed.map { it.rawName })
+    }
+
+    @Test fun interruptedSecondInsertRollsBackAndRetryAddsBoth() = file {
+        val rows = pair(insert(original))
+        db.openHelper.writableDatabase.execSQL("CREATE TRIGGER fail_second BEFORE INSERT ON nutrition_logs WHEN (SELECT count(*) FROM nutrition_logs) > 0 BEGIN SELECT RAISE(ABORT, 'qa'); END")
+        assertFalse(submit(rows))
+        assertEquals(0, count())
+        db.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_second")
+        assertTrue(submit(rows))
+        assertEquals(2, count())
+    }
+
+    @Test fun staleSecondCardRollsBackFirst() = file {
+        val rows = pair(insert(original)).toMutableList()
+        rows[1] = rows[1].copy(product = rows[1].product.copy(name = "Inna karta"))
+        assertFalse(submit(rows))
+        assertEquals(0, count())
+    }
+
+    @Test fun concurrentDoubleTap() = file {
+        val rows = pair(insert(original))
+        coroutineScope { List(2) { async { submit(rows) } }.awaitAll() }
+        assertEquals(2, count())
+    }
+
+    @Test fun restoredProcessCannotReplayButNewPhotoCan() = file { reopen ->
+        val rows = pair(insert(original))
+        assertTrue(submit(rows))
+        with(reopen()) {
+            submit(rows)
+            assertEquals(2, count())
+            assertTrue(submit(rows, UUID.randomUUID().toString()))
+            assertEquals(4, count())
+        }
+    }
+
+    @Test fun removedEntryDoesNotResurrectOnRetry() = file { reopen ->
+        val rows = pair(insert(original))
+        assertTrue(submit(rows))
+        dao.deleteNutritionLog(1)
+        with(reopen()) {
+            submit(rows)
+            assertEquals(1, count())
+            assertNull(dao.getNutritionLog(1))
+        }
+    }
+}
