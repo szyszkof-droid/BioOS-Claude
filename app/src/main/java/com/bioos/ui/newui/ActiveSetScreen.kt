@@ -302,8 +302,17 @@ internal fun EditLoggedSetDialog(
     set: StrengthSetEntity,
     onDismiss: () -> Unit,
     onSave: (Float, Int, Int) -> Unit,
-    onTechnique: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null
+) = EditLoggedSetDialog(set, onDismiss, onSave, onTechnique = null, onDelete = onDelete)
+
+// Preserve the four-argument contract, including callers using a trailing delete lambda.
+@Composable
+internal fun EditLoggedSetDialog(
+    set: StrengthSetEntity,
+    onDismiss: () -> Unit,
+    onSave: (Float, Int, Int) -> Unit,
+    onTechnique: (() -> Unit)?,
+    onDelete: (() -> Unit)?
 ) {
     var wText by remember(set) { mutableStateOf(setKg(set.weightKg)) }
     var rText by remember(set) { mutableStateOf(set.reps.toString()) }
