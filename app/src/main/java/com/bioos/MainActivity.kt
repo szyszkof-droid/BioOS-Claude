@@ -108,9 +108,32 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
                     contentColor = MaterialTheme.colorScheme.onBackground
-                ) { BioOsRootApp(app) }
+                ) {
+                    val blocked by app.resetNeedsRecovery.collectAsState()
+                    if (blocked) ResetRecoveryScreen { app.retryReset() } else BioOsRootApp(app)
+                }
             }
         }
+    }
+}
+
+@Composable
+internal fun ResetRecoveryScreen(retry: suspend () -> Boolean) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.Center) {
+        Text("Reset historii wymaga dokończenia", style = MaterialTheme.typography.titleLarge)
+        Text("Do tego czasu edycja jest wstrzymana. Sprawdź wolne miejsce. Ponowienie kończy bieżącą operację bez ponownego usuwania historii.")
+        if (failed) Text("Nie udało się potwierdzić ustawień. Możesz spróbować ponownie.")
+        Button(enabled = !busy, onClick = {
+            if (!busy) {
+                busy = true
+                scope.launch {
+                    try { failed = !retry() } finally { busy = false }
+                }
+            }
+        }) { Text("Dokończ reset") }
     }
 }
 

@@ -184,7 +184,7 @@ class ConfigRepository internal constructor(private val prefs: SharedPreferences
             .putInt("zone2_min_bpm", next.zone2MinBpm)
             .putInt("zone2_max_bpm", next.zone2MaxBpm)
             .putString(RESET_APPLIED, reset.operation).commit()
-        _config.value = next
+        if (durable) _config.value = next
         // commit(false) can still change the in-memory preference map.
         if (!durable) {
             prefs.edit().remove(RESET_APPLIED).apply()
@@ -215,12 +215,14 @@ class ConfigRepository internal constructor(private val prefs: SharedPreferences
 
     @Synchronized
     fun commitCheckInOffset(kcal: Int) {
+        check(!resetInterrupted) { "Trwa reset historii. Ponów zmianę po jego zakończeniu." }
         check(prefs.edit().putInt(KEY_CALORIE_ADJ, kcal).commit()) { "Nie udało się utrwalić korekty." }
         _config.value = _config.value.copy(calorieAdjustmentKcal = kcal)
     }
 
     @Synchronized
     fun updateConfig(newConfig: UserProfileConfig) {
+        check(!resetInterrupted) { "Trwa reset historii. Ponów zmianę po jego zakończeniu." }
         val editor = prefs.edit()
         newConfig.calorieAdjustmentKcal
             ?.let { editor.putInt(KEY_CALORIE_ADJ, it) }

@@ -49,6 +49,17 @@ class Etap14DecisionUiTest {
         }
     }
 
+    @Test fun failedConfirmationKeepsTheRecoveryScreen() {
+        var attempts = 0
+        rule.setContent { MaterialTheme {
+            com.bioos.ResetRecoveryScreen { attempts++; false }
+        } }
+        rule.onNodeWithText("Dokończ reset").performClick()
+        rule.onNodeWithText("Nie udało się potwierdzić", substring = true).assertExists()
+        rule.onNodeWithText("Dokończ reset").assertIsEnabled().performClick()
+        rule.runOnIdle { org.junit.Assert.assertEquals(2, attempts) }
+    }
+
     @Test fun receiptLocksWeightNameAndProduct() = photo(false, true)
     @Test fun receiptLocksPortionCount() = photo(true, true)
     @Test fun ordinaryDraftRemainsEditable() = photo(false, false)

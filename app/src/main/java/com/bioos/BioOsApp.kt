@@ -206,6 +206,25 @@ class BioOsApp : Application() {
      * bieżący profil, płeć, wiek, wagę, pomiary ciała, zdjęcia, produkty, dania, przepisy i dziennik żywieniowy.
      */
     private val trainerReset = kotlinx.coroutines.sync.Mutex()
+    private val resetProblem = kotlinx.coroutines.flow.MutableStateFlow(false)
+    internal val resetNeedsRecovery: kotlinx.coroutines.flow.StateFlow<Boolean> = resetProblem
+
+    internal suspend fun retryReset(): Boolean = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        if (!trainerReset.tryLock()) return@withContext false
+        try {
+            configRepository.recoverReset(database.bioDao())
+            resetProblem.value = false
+            true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            com.bioos.core.log.BioLog.e("Nie ukończono resetu po wznowieniu", e)
+            resetProblem.value = true
+            false
+        } finally {
+            trainerReset.unlock()
+        }
+    }
 
     suspend fun resetTrainerHistory(clearInjuries: Boolean = false): String = kotlinx.coroutines.withContext(Dispatchers.IO) {
         if (!trainerReset.tryLock()) return@withContext "! Reset już trwa."
@@ -225,6 +244,12 @@ class BioOsApp : Application() {
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                 resetAfterSnapshot(clearInjuries)
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            resetProblem.value = configRepository.resetInterrupted
+            com.bioos.core.log.BioLog.e("Błąd resetu historii", e)
+            "! Nie potwierdzono resetu. Sprawdź stan historii przed kolejną zmianą."
         } finally {
             trainerReset.unlock()
         }
@@ -553,12 +578,7 @@ class BioOsApp : Application() {
         configRepository = ConfigRepository(this)
         // Do not publish a stale manual offset to Check-in or the adaptive target on restart.
         if (configRepository.resetInterrupted) {
-            try {
-                kotlinx.coroutines.runBlocking(Dispatchers.IO) { configRepository.recoverReset(database.bioDao()) }
-            } catch (e: IllegalStateException) {
-                com.bioos.core.log.BioLog.e("Nie ukończono resetu po wznowieniu", e)
-                android.widget.Toast.makeText(this, "Nie udało się potwierdzić ustawień po resecie. Sprawdź wolne miejsce i uruchom aplikację ponownie.", android.widget.Toast.LENGTH_LONG).show()
-            }
+            kotlinx.coroutines.runBlocking(Dispatchers.IO) { retryReset() }
         }
         profileRepository = ProfileRepository(RoomProfileDataSource(database), appScope)
         calorieTargets = CalorieTargetService(
