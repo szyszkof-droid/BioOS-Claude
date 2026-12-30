@@ -150,4 +150,31 @@ class CookingRestorationTest {
         count(1)
         assertEquals(listOf(initial.last()), alarms())
     }
+
+    @Test fun rejectedNotificationPermissionNeverPromisesAnUnscheduledTimer() {
+        val notification = Manifest.permission.POST_NOTIFICATIONS
+        shadowOf(rule.activity.application).denyPermissions(notification)
+        val recipe = RecipeSnapshot("Zupa", 2, emptyList(), listOf("Gotuj 9 min"))
+        rule.setContent { CookingModeScreen(recipe) { closes++ } }
+        tap("Minutnik z kroku: 9 min")
+        val request = rule.runOnIdle { requireNotNull(shadowOf(rule.activity).lastRequestedPermission) }
+        assertEquals(listOf(notification), request.requestedPermissions.toList())
+        rule.runOnIdle {
+            rule.activity.onRequestPermissionsResult(
+                request.requestCode, request.requestedPermissions,
+                intArrayOf(android.content.pm.PackageManager.PERMISSION_DENIED)
+            )
+        }
+        count(0)
+        assertTrue(alarms().isEmpty())
+        rule.onNodeWithText("Nie uruchomiono minutnika", substring = true).assertExists()
+        rule.onNodeWithText("zadzwoni", substring = true).assertDoesNotExist()
+        shadowOf(rule.activity.application).grantPermissions(notification)
+        tap("Minutnik z kroku: 9 min")
+        count(1)
+        assertEquals(1, alarms().size)
+        tap("Zakończ")
+        tap("Wyłącz i zakończ")
+        assertTrue(alarms().isEmpty())
+    }
 }

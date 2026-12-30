@@ -302,7 +302,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
 
     val notifGate = rememberPermissionGate(
         if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList(),
-        "Bez zgody na powiadomienia minutnik zadzwoni tylko na ekranie aplikacji."
+        "Nie uruchomiono minutnika. Włącz powiadomienia i ponownie ustaw czas."
     ) { setInfo(it, true) }
 
     val micGate = rememberPermissionGate(
