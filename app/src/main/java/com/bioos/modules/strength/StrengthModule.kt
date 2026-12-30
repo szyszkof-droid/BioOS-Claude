@@ -84,6 +84,18 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+internal fun stopH9AfterSession(status: com.bioos.core.bus.SensorStatus, stop: () -> Unit): Boolean {
+    if (status != com.bioos.core.bus.SensorStatus.SCANNING && status != com.bioos.core.bus.SensorStatus.CONNECTING) return true
+    return try {
+        stop()
+        true
+    } catch (_: SecurityException) {
+        false
+    } catch (_: IllegalStateException) {
+        false
+    }
+}
+
 private enum class StrengthPage { PLAN, SETTINGS, SERIES, PICK, SWAP, SUMMARY }
 
 /**
@@ -430,11 +442,10 @@ class StrengthModule : BioModule {
             updateRest(null)
         }
         fun stopScanningH9IfIdle() {
-            val st = bus.heartRate.value.status
-            if (st == com.bioos.core.bus.SensorStatus.SCANNING || st == com.bioos.core.bus.SensorStatus.CONNECTING) {
-                try { H9Control.stop(context) } catch (_: SecurityException) {
-                    logMessage = "Sprawdź połączenie z pasem H9."
-                }
+            if (!stopH9AfterSession(bus.heartRate.value.status) { H9Control.stop(context) }) {
+                // Przejście do podsumowania zastępuje komunikat sesji. Zgłoś błąd pasa niezależnie.
+                android.widget.Toast.makeText(context, "Nie udało się zatrzymać wyszukiwania pasa H9. Sprawdź połączenie.",
+                    android.widget.Toast.LENGTH_LONG).show()
             }
         }
 
@@ -682,10 +693,11 @@ class StrengthModule : BioModule {
             val sid = activeSessionId ?: return
             if (lastLoggedSetTimeMs > 0 && reviewIfInterrupted(sid, lastLoggedSetTimeMs)) return
             val hadSets = activeSets.isNotEmpty()
+            val onlyWarmUps = hadSets && activeSets.none { it.role.countsForVolume }
             val plannedKeys = workout.map { it.ref.key }.toSet()
             val hadPlannedSets = if (plannedKeys.isNotEmpty()) {
                 activeSets.any { it.role.countsForVolume && it.movementKey in plannedKeys }
-            } else hadSets
+            } else hadSets && !onlyWarmUps
             val day = dayIndex
             writeWorkout {
                 dao.finishSession(sid, System.currentTimeMillis())
@@ -702,6 +714,7 @@ class StrengthModule : BioModule {
                 if (newUiOn) openSummary(sid, false)
                 reloadTick++
                 logMessage = when {
+                    onlyWarmUps -> "Zapisano rozgrzewkę. Dzień planu pozostaje ten sam."
                     hadPlannedSets -> "Sesja zakończona. Następny dzień planu wybrany automatycznie."
                     hadSets -> "Sesja zakończona (tylko ćwiczenia spoza planu — dzień planu pozostaje ten sam)."
                     else -> "Sesja zakończona (bez serii)."

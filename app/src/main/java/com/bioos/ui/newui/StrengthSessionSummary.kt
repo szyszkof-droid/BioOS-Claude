@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import com.bioos.core.config.CustomExerciseDefinition
 import com.bioos.data.db.StrengthSetEntity
 import com.bioos.data.strength.reserve
+import com.bioos.data.strength.role
 import com.bioos.data.db.BioDao
 import com.bioos.data.db.WorkoutSessionEntity
 import com.bioos.ui.nav.AppRoute
@@ -240,7 +241,22 @@ private fun StrengthSessionSummary(
                     Text("${format.format(sets.sumOf { it.weightKg.toDouble() * it.reps })} kg",
                         style = MaterialTheme.typography.headlineMedium, color = BioTokens.Accent)
                     Text("Ukończone serie · ${sets.size}    Powtórzenia · ${sets.sumOf { it.reps }}")
-                    Text("Średnie RPE · " + (sets.mapNotNull { it.reserve }.takeIf { it.isNotEmpty() }?.let { format.format(10.0 - it.average()) } ?: "—"))
+                    val working = sets.filter { it.role.countsForVolume }
+                if (working.size < sets.size) {
+                    if (working.isEmpty()) {
+                        Text("Tylko rozgrzewka. Bez zmiany podstawy progresji.")
+                    } else {
+                        val count = working.size
+                        val word = when {
+                            count == 1 -> "seria"
+                            count % 10 in 2..4 && count % 100 !in 12..14 -> "serie"
+                            else -> "serii"
+                        }
+                        val load = format.format(working.sumOf { it.weightKg.toDouble() * it.reps })
+                        Text("Bez rozgrzewki · $count $word · $load kg")
+                    }
+                }
+                Text("Średnie RPE · " + (sets.mapNotNull { it.reserve }.takeIf { it.isNotEmpty() }?.let { format.format(10.0 - it.average()) } ?: "—"))
                     Text("Szczyt tętna · " + (sets.mapNotNull { it.peakBpm }.maxOrNull()?.let { "$it BPM" } ?: "—"))
                 }
             }
