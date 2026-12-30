@@ -69,6 +69,31 @@ class PhotoBatch131Test {
         assertEquals(listOf("Jogurt", "Jogurt"), parsed.map { it.rawName })
     }
 
+    @Test fun cancelledAdoptionRollsBackEarlierInsert() = file {
+        val first = insert(original)
+        val rows = pair(first).toMutableList()
+        rows[1] = rows[1].copy(product = candidate.copy(barcode = "4006381333931"))
+        val interrupted = ScannerLogger(service, { throw CancellationException("qa") }) { null }
+        val error = runCatching { PhotoBatchWriter(db, interrupted).save(operation, rows, snack) }.exceptionOrNull()
+        assertTrue(error is CancellationException)
+        assertEquals(0, count())
+        assertTrue(dao.photoItems(operation).isEmpty())
+    }
+
+    @Test fun savedDishKeepsExactPortionAfterRestart() = file { reopen ->
+        val p = insert(original.copy(nutrients = Nutrients100(100.8, 2.8, 0.8, 20.8)))
+        val spec = DishSpec("Danie", listOf(com.bioos.domain.dishes.IngredientRef(p.id, p.name, 100.0)), portions = 2)
+        val saved = service.saveDish(spec) as SaveDishResult.Saved
+        with(reopen()) {
+            val portion = service.logPortion(saved.id, PortionSpec.Portions(1.0), snack) as LogMealResult.Logged
+            val row = dao.getNutritionLog(portion.logId)!!
+            assertEquals(50, row.calories)
+            assertEquals(0, row.fatG)
+            assertEquals(1, row.proteinG)
+            assertEquals(10, row.carbsG)
+        }
+    }
+
     @Test fun interruptedSecondInsertRollsBackAndRetryAddsBoth() = file {
         val rows = pair(insert(original))
         db.openHelper.writableDatabase.execSQL("CREATE TRIGGER fail_second BEFORE INSERT ON nutrition_logs WHEN (SELECT count(*) FROM nutrition_logs) > 0 BEGIN SELECT RAISE(ABORT, 'qa'); END")
