@@ -10,6 +10,10 @@ import com.bioos.data.body.RoomBodyDataSource
 import com.bioos.data.db.*
 import com.bioos.domain.body.*
 import com.bioos.domain.strength.MuscleGroup
+import com.bioos.domain.strength.PlanDay
+import com.bioos.domain.strength.PlanItem
+import com.bioos.domain.strength.SplitType
+import com.bioos.domain.strength.TrainingPlan
 import com.bioos.data.nutrition.CalorieTargetService
 import com.bioos.data.nutrition.RoomCalorieDataSource
 import com.bioos.data.profile.*
@@ -41,7 +45,7 @@ class Etap14PendingDecisionTest {
         NutritionLogEntity(dayKey = day(ago), timestampMs = now - ago * 86_400_000L,
             mealDescription = name, calories = kcal, proteinG = protein, fatG = 20, carbsG = 0)
 
-    private enum class Event { OIL, DAY, WAIST, WEIGHT, MANUAL, RESERVED, WRITTEN, REVERSE, UNCHANGED }
+    private enum class Event { OIL, DAY, WAIST, WEIGHT, MANUAL, RESERVED, WRITTEN, REVERSE, UNCHANGED, PLAN_CHANGED, GROUP_REMOVED, PRIOR_DAY, REJECT_STALE }
 
     private fun scenario(event: Event, volume: Boolean? = null) = runBlocking(Dispatchers.IO) {
         val goal = Goal.MASS
@@ -71,7 +75,16 @@ class Etap14PendingDecisionTest {
             val oil = dao.insertNutritionLog(meal(1, "Olej", 180, 0))
             val profiles = ProfileRepository(profile, workers, clock = { now })
             withTimeout(10000) { profiles.state.first { it is ProfileState.Ready } }
-            val training = TrainingService(RoomTrainingDataSource(db), profiles, workers, clock = { now })
+            val plans = RoomTrainingDataSource(db)
+            suspend fun replacePlan(group: MuscleGroup, time: Long) {
+                val key = if (group == MuscleGroup.BICEPS) "curl_db" else "bench_bb"
+                plans.replacePlan(TrainingPlan(SplitType.entries.first(),
+                    listOf(PlanDay("Trening", listOf(PlanItem(key, group))))), time, "Plan")
+                assertEquals(group, plans.loadPlan()!!.plan.days.single().items.single().group)
+            }
+            // The synthetic volume proposal below needs a real active group.
+            replacePlan(MuscleGroup.BICEPS, now - 1)
+            val training = TrainingService(plans, profiles, workers, clock = { now })
             withTimeout(10000) { training.plan.first { it !is PlanState.Loading } }
             val body = BodyRepository(source, profiles, PhotoStorage(RuntimeEnvironment.getApplication().filesDir), workers, clock = { now })
             withTimeout(10000) { body.measurements.first { it.size == 2 } }
@@ -103,6 +116,22 @@ class Etap14PendingDecisionTest {
                 decisions = List(2) { ChangeDecision() }))
             val both = read()
             suspend fun decide(idx: Int, accept: Boolean = true) = service.decide(key, idx, accept, read())
+            if (event in setOf(Event.PLAN_CHANGED, Event.GROUP_REMOVED, Event.PRIOR_DAY, Event.REJECT_STALE)) {
+                if (event == Event.PRIOR_DAY) now += 86_400_000
+                else if (event == Event.GROUP_REMOVED) dao.deleteTrainingPlan()
+                else replacePlan(MuscleGroup.CHEST, now + 1)
+                val result = decide(0, event != Event.REJECT_STALE)
+                if (event == Event.REJECT_STALE) {
+                    assertEquals(CheckInService.DecideOutcome.Rejected, result)
+                    assertEquals(DecisionStatus.REJECTED, read().decisions[0].status)
+                } else {
+                    assertTrue(result.toString(), result is CheckInService.DecideOutcome.Failed)
+                    assertEquals(DecisionStatus.PENDING, read().decisions[0].status)
+                }
+                assertTrue(plans.getVolumeAdjustments().isEmpty())
+                assertEquals(0, writes)
+                return@runBlocking
+            }
             if (volume != null) {
                 val v = decide(0, volume)
                 assertTrue(v.toString(), if (volume) v is CheckInService.DecideOutcome.Applied else v == CheckInService.DecideOutcome.Rejected)
@@ -173,4 +202,9 @@ class Etap14PendingDecisionTest {
     @Test fun rereadWeightFromRoom() = scenario(Event.WEIGHT)
     @Test fun manualChangeWins() = scenario(Event.MANUAL)
     @Test fun twoValidDecisionsSameDay() = scenario(Event.UNCHANGED, true)
+
+    @Test fun replacementBeforeFirstDecisionCannotGetOrphanSets() = scenario(Event.PLAN_CHANGED)
+    @Test fun removedPlanCannotReceiveSets() = scenario(Event.GROUP_REMOVED)
+    @Test fun firstVolumeDecisionExpiresWithTheDay() = scenario(Event.PRIOR_DAY)
+    @Test fun rejectionOfStaleRecommendationDoesNotWriteSets() = scenario(Event.REJECT_STALE)
 }

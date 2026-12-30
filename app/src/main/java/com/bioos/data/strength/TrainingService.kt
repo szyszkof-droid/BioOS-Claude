@@ -86,6 +86,7 @@ class TrainingService(
 
     sealed interface VolumeOutcome {
         data class Applied(val adjustment: VolumeAdjustment) : VolumeOutcome
+        data object Outdated : VolumeOutcome
         data class Failed(val message: String) : VolumeOutcome
     }
 
@@ -95,25 +96,36 @@ class TrainingService(
      */
     suspend fun addVolume(
         group: MuscleGroup, extra: Int, moveFirst: Boolean,
+        reportDay: String, reportTimeMs: Long,
         recordDecision: suspend (VolumeAdjustment) -> Unit = {}
     ): VolumeOutcome = withContext(NonCancellable) {
         mutex.withLock {
             // The check-in receipt and the adjustment share the same Room database.
             // Publish the new state only after both writes have committed.
+            var outdated = false
             val committed = try {
                 source.inTransaction {
+                    // The cached plan may precede a concurrent regeneration. Read and
+                    // check the durable plan under the very same lock as the receipt.
+                    val plan = loadPlan()
+                    val day = DayKeys.of(clock())
+                    if (day != reportDay || plan == null || plan.createdAtMs > reportTimeMs ||
+                        plan.plan.days.none { slot -> slot.items.any { it.group == group } }) {
+                        outdated = true
+                        return@inTransaction null
+                    }
                     val current = getVolumeAdjustments()
                     val next = VolumeAdjustments.merge(current, group, extra, moveFirst)
                     val merged = next.first { it.group == group }
                     if (current.firstOrNull { it.group == group } == merged) return@inTransaction null
-                    saveVolumeAdjustment(merged, DayKeys.of(clock()))
+                    saveVolumeAdjustment(merged, day)
                     recordDecision(merged)
                     merged to next
                 }
             } catch (e: Exception) {
                 BioLog.e("Zapis dodatkowych serii nie powiódł się", e)
                 return@withLock VolumeOutcome.Failed("Błąd zapisu: ${e.message ?: e::class.java.simpleName}")
-            } ?: return@withLock VolumeOutcome.Failed(
+            } ?: return@withLock if (outdated) VolumeOutcome.Outdated else VolumeOutcome.Failed(
                 "Grupa „${group.label}” ma już maksymalną liczbę dodatkowych serii (${VolumeAdjustments.MAX_EXTRA_PER_GROUP})."
             )
             _adjustments.value = committed.second

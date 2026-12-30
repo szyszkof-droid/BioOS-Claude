@@ -247,7 +247,7 @@ class CheckInService(
                 val alreadyWritten = current.operationId != null && change is Change.KcalOffset && kcalOverride() == change.newOffsetKcal
                 // A receipt finalizes a previous write. Only a new effect needs fresh inputs.
                 if (accept && !alreadyWritten && stored.dayKey != today &&
-                    stored.decisions.any { it.status != DecisionStatus.PENDING }) {
+                    (change is Change.Volume || stored.decisions.any { it.status != DecisionStatus.PENDING })) {
                     return@withLock DecideOutcome.Failed(stored.outdatedMessage("Od utworzenia raportu zmienił się dzień."))
                 }
                 if (accept && change is Change.KcalOffset && !alreadyWritten && prior != null) {
@@ -277,9 +277,14 @@ class CheckInService(
                     }
                     when (change) {
                         is Change.Volume -> {
-                            val result = training.addVolume(change.group, change.extraSets, change.moveFirst) { adjustment ->
+                            val result = training.addVolume(change.group, change.extraSets, change.moveFirst,
+                                stored.dayKey, stored.createdAtMs) { adjustment ->
                                 record("Dodano ${change.extraSets} serie tygodniowo dla „${change.group.label}” (razem +${adjustment.extraSets})" +
                                     (if (adjustment.moveFirst) ", grupa na początku sesji." else "."))
+                            }
+                            if (result is TrainingService.VolumeOutcome.Outdated) {
+                                return@withLock DecideOutcome.Failed(stored.outdatedMessage(
+                                    "Propozycja dla grupy „${change.group.label}” nie pasuje już do planu lub dnia."))
                             }
                             if (result is TrainingService.VolumeOutcome.Failed) return@withLock DecideOutcome.Failed(result.message)
                         }

@@ -20,6 +20,10 @@ import com.bioos.domain.checkin.*
 import com.bioos.domain.profile.Goal
 import com.bioos.domain.profile.validProfile
 import com.bioos.domain.strength.MuscleGroup
+import com.bioos.domain.strength.PlanDay
+import com.bioos.domain.strength.PlanItem
+import com.bioos.domain.strength.SplitType
+import com.bioos.domain.strength.TrainingPlan
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
@@ -74,6 +78,18 @@ class CheckInAtomicityRoomTest {
 
         suspend fun seed(changes: List<Change>) {
             profile.upsertProfile(ProfileMapper.toEntity(validProfile(), 1, now, now))
+            // Exercise the transactional write and its injected faults with a valid plan.
+            val items = changes.filterIsInstance<Change.Volume>().map {
+                val key = when (it.group) {
+                    MuscleGroup.BICEPS -> "curl_db"
+                    MuscleGroup.CHEST -> "bench_bb"
+                    MuscleGroup.QUADS -> "squat_bb"
+                    else -> error("Add a matching exercise for this fixture")
+                }
+                PlanItem(key, it.group)
+            }
+            if (items.isNotEmpty()) volume.replacePlan(
+                TrainingPlan(SplitType.entries.first(), listOf(PlanDay("QA", items))), now - 1, "QA")
             val report = CorrectionReport(Goal.MASS, VerdictKind.CHANGES, "QA", changes,
                 emptyList(), emptyList(), emptyList(), emptyList(), changes.map { it.rule })
             room.saveReport(StoredReport(0, week, day, now, 5.0, report, changes.map { ChangeDecision() }))
