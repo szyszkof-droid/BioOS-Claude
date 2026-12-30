@@ -1,6 +1,8 @@
 package com.bioos.data.checkin
 
 import android.app.Application
+import android.content.Context
+import com.bioos.core.config.ConfigRepository
 import androidx.room.Room
 import com.bioos.data.body.BodyRepository
 import com.bioos.data.body.PhotoStorage
@@ -41,6 +43,7 @@ class CheckInFreshness131Test {
 
     private fun scenario(
         recomp: Boolean = false, accept: Boolean = false, duplicateBefore: Boolean = false,
+        repeatedDays: Int = 0, legacyWindow: Boolean = false,
         mutate: suspend BioDao.(oil: Long) -> Unit = {}
     ) = runBlocking(Dispatchers.IO) {
         val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), BioDatabase::class.java).build()
@@ -68,6 +71,7 @@ class CheckInFreshness131Test {
             for (ago in 1..14) dao.insertNutritionLog(meal(ago, "Obiad", 2500, 170))
             val oil = dao.insertNutritionLog(meal(1, "Olej", 180, 0))
             if (duplicateBefore) dao.insertNutritionLog(meal(1, "Olej", 180, 0))
+            for (ago in 1..repeatedDays) dao.insertNutritionLog(meal(ago, "Obiad", 2500, 170))
             val profiles = ProfileRepository(profile, workers, clock = { now })
             withTimeout(10000) { profiles.state.first { it is ProfileState.Ready } }
             val training = TrainingService(RoomTrainingDataSource(db), profiles, workers, clock = { now })
@@ -75,14 +79,32 @@ class CheckInFreshness131Test {
             val body = BodyRepository(source, profiles, PhotoStorage(RuntimeEnvironment.getApplication().filesDir), workers, clock = { now })
             withTimeout(10000) { body.measurements.first { it.size == 2 } }
             val readiness = ReadinessRepository(RoomReadinessDataSource(dao), workers, clock = { now })
-            var offset: Int? = 350
+            val prefs = RuntimeEnvironment.getApplication().getSharedPreferences(UUID.randomUUID().toString(), Context.MODE_PRIVATE)
+            val config = ConfigRepository(prefs)
+            config.commitCheckInOffset(350)
+            fun offset() = config.config.value.calorieAdjustmentKcal
             var writes = 0
-            val calories = CalorieTargetService(RoomCalorieDataSource(dao), profiles, { offset }, clock = { now })
+            val calories = CalorieTargetService(RoomCalorieDataSource(dao), profiles, { offset() }, clock = { now })
             val room = RoomCheckInDataSource(dao)
             val service = CheckInService(room, profiles, body, training, calories, readiness,
-                { offset }, { writes++; offset = it }, workers, clock = { now })
+                { offset() }, { error("Expected compare-and-set") }, workers, clock = { now },
+                commitIfCurrent = { from, to -> writes++; config.commitCheckInOffsetIfCurrent(from, to) })
             val generated = service.generate() as CheckInService.GenerateOutcome.Created
+            if (legacyWindow) room.saveReport(generated.report.copy(report = generated.report.report.copy(intakeFingerprint = null)))
             val stored = room.getReport(generated.report.weekKey)!!
+            if (repeatedDays > 0) {
+                val warning = stored.report.trends.first()
+                assertTrue(warning, warning.contains("powiel"))
+                val preview = calories.adjustmentPreview(200, 0)!!
+                assertTrue(preview, preview.contains(warning))
+                for (ago in 1..14) {
+                    assertEquals(ago <= repeatedDays, warning.contains(day(ago)))
+                    assertEquals(if (ago <= repeatedDays) 2 else 1,
+                        dao.getNutritionForDay(day(ago)).count { it.mealDescription == "Obiad" })
+                }
+                assertEquals(0, writes)
+                return@runBlocking
+            }
             val idx = stored.report.changes.indexOfFirst { it is Change.KcalOffset }
             if (duplicateBefore) {
                 assertTrue(stored.report.trends.toString(), stored.report.trends.any { "powiel" in it.lowercase() })
@@ -108,7 +130,8 @@ class CheckInFreshness131Test {
             if (accept) {
                 assertTrue(result.toString(), result is CheckInService.DecideOutcome.Applied)
                 assertEquals(DecisionStatus.ACCEPTED, status)
-                assertEquals(change.newOffsetKcal, offset)
+                assertEquals(change.newOffsetKcal, offset())
+                assertEquals(200, ConfigRepository(prefs).config.value.calorieAdjustmentKcal)
                 val target = dao.getCalorieTargetState()!!
                 dao.deleteNutritionLog(oil)
                 calories.refresh()
@@ -119,7 +142,8 @@ class CheckInFreshness131Test {
             } else {
                 assertTrue(result.toString(), result is CheckInService.DecideOutcome.Failed)
                 assertEquals(0, writes)
-                assertEquals(350, offset)
+                assertEquals(350, offset())
+                assertEquals(350, ConfigRepository(prefs).config.value.calorieAdjustmentKcal)
                 assertEquals(DecisionStatus.PENDING, status)
                 assertNull(dao.getCalorieTargetState())
             }
@@ -147,6 +171,9 @@ class CheckInFreshness131Test {
         } finally { db.close() }
     }
 
+    @Test fun sevenDuplicateDaysInAdjustmentPreview() = scenario(repeatedDays = 7)
+    @Test fun fourteenDuplicateDaysInAdjustmentPreview() = scenario(repeatedDays = 14)
+    @Test fun previouslyGeneratedProteinOnlyWindowNeedsRecalculation() = scenario(legacyWindow = true)
     @Test fun s07RealProposalFollowedByDeletion() = scenario(accept = true)
     @Test fun recompositionDoesNotProposeOffset() = scenario(recomp = true)
     @Test fun oilRemovedNoProteinChange() = scenario { deleteNutritionLog(it) }
