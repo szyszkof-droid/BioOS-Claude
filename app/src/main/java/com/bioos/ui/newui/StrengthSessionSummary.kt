@@ -15,7 +15,6 @@ import androidx.compose.ui.unit.dp
 import com.bioos.core.config.CustomExerciseDefinition
 import com.bioos.data.db.StrengthSetEntity
 import com.bioos.data.strength.reserve
-import com.bioos.data.strength.role
 import com.bioos.data.db.BioDao
 import com.bioos.data.db.WorkoutSessionEntity
 import com.bioos.ui.nav.AppRoute
@@ -55,6 +54,7 @@ internal fun StrengthSummaryRoute(dao: BioDao, sessionId: Long?, onHistory: () -
                 }
             }
             else -> StrengthSessionSummary(session, loaded.second, definitions,
+                onTechnique = { dao.reviseTechnique(it, it.techniqueIssue != true) },
                 onSaveNotes = { previous, notes -> dao.updateStrengthNotes(session.id, previous, notes) == 1 },
                 onUpdateSet = { set, kg, reps, rir ->
                     val ok = dao.reviseStrengthSet(set, true, kg, reps, rir)
@@ -79,6 +79,7 @@ internal fun StrengthSummaryRoute(dao: BioDao, sessionId: Long?, onHistory: () -
 @Composable
 private fun StrengthSessionSummary(
     session: WorkoutSessionEntity, sets: List<StrengthSetEntity>, definitions: List<CustomExerciseDefinition>,
+    onTechnique: suspend (StrengthSetEntity) -> Boolean,
     onSaveNotes: suspend (String, String) -> Boolean,
     onUpdateSet: suspend (StrengthSetEntity, Float, Int, Int) -> Boolean,
     onDeleteSet: suspend (StrengthSetEntity) -> Boolean,
@@ -153,6 +154,17 @@ private fun StrengthSessionSummary(
         EditLoggedSetDialog(
             set = targetSet,
             onDismiss = { editingSet = null },
+            onTechnique = {
+                editingSet = null
+                if (!busy) {
+                    busy = true
+                    scope.launch {
+                        try { if (!onTechnique(targetSet)) error = "Seria się zmieniła. Sprawdź ją ponownie." }
+                        catch (_: android.database.SQLException) { error = "! Nie udało się zmienić oznaczenia." }
+                        finally { busy = false }
+                    }
+                }
+            },
             onSave = { kg, reps, rir ->
                 editingSet = null
                 if (!busy) {
@@ -240,7 +252,10 @@ private fun StrengthSessionSummary(
                         Text(definitions.firstOrNull { it.ref.key == key }?.name ?: series.first().exerciseName, style = MaterialTheme.typography.titleMedium)
                         series.forEachIndexed { index, set ->
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text("${index + 1}. ${setKg(set.weightKg)} kg × ${set.reps} · RIR ${set.reserve ?: "—"} · ${set.role.label}${set.loadIdentity?.let { " · $it" }.orEmpty()}${if (set.techniqueIssue == true) " · technika!" else ""}${if (set.stopped == true) " · STOP" else ""}", Modifier.weight(1f))
+                            Column(Modifier.weight(1f)) {
+                                Text("${index + 1}. ${setKg(set.weightKg)} kg × ${set.reps} · RIR ${set.reserve ?: "—"}")
+                                Text(set.sessionLabel(), style = MaterialTheme.typography.bodySmall)
+                            }
                                 IconButton(
                                     onClick = { editingSet = set },
                                     enabled = !busy,

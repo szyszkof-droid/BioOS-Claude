@@ -43,6 +43,7 @@ internal fun ActiveSetScreen(
     canSave: Boolean, onFinish: (() -> Unit)?, editor: @Composable () -> Unit, rest: @Composable () -> Unit,
     onSwap: (() -> Unit)? = null, ownSetCount: Int? = null, zone5Threshold: Int? = null, rirHint: String? = null,
     onUndoLastSet: (() -> Unit)? = null,
+    onTechnique: ((StrengthSetEntity) -> Unit)? = null,
     onEditSet: ((StrengthSetEntity, Float, Int, Int) -> Unit)? = null,
     onDeleteSet: ((StrengthSetEntity) -> Unit)? = null,
     onCancelSession: (() -> Unit)? = null,
@@ -70,6 +71,12 @@ internal fun ActiveSetScreen(
             onSave = { kg, reps, rir ->
                 editingSet = null
                 onEditSet?.invoke(targetSet, kg, reps, rir)
+            },
+            onTechnique = onTechnique?.let { change ->
+                {
+                    editingSet = null
+                    change(targetSet)
+                }
             },
             onDelete = onDeleteSet?.let { del ->
                 {
@@ -159,7 +166,8 @@ internal fun ActiveSetScreen(
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("${index + 1}. ${set.exerciseName}", style = MaterialTheme.typography.labelMedium, color = BioTokens.Accent)
-                            Text("${setKg(set.weightKg)} kg × ${set.reps} · RIR ${set.reserve ?: "—"} · ${set.role.label}${set.loadIdentity?.let { " · $it" }.orEmpty()}${if (set.techniqueIssue == true) " · technika!" else ""}${if (set.stopped == true) " · STOP" else ""}", style = MaterialTheme.typography.titleMedium)
+                            Text("${setKg(set.weightKg)} kg × ${set.reps} · RIR ${set.reserve ?: "—"}", style = MaterialTheme.typography.titleMedium)
+                        Text(set.sessionLabel(), style = MaterialTheme.typography.bodySmall)
                             Text("Przerwa przed serią: $restTxt · Szczyt: ${set.peakBpm?.let { "$it BPM" } ?: "—"}",
                                 style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
                         }
@@ -294,6 +302,7 @@ internal fun EditLoggedSetDialog(
     set: StrengthSetEntity,
     onDismiss: () -> Unit,
     onSave: (Float, Int, Int) -> Unit,
+    onTechnique: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null
 ) {
     var wText by remember(set) { mutableStateOf(setKg(set.weightKg)) }
@@ -304,7 +313,7 @@ internal fun EditLoggedSetDialog(
         AlertDialog(
             onDismissRequest = { removing = false },
             title = { Text("Usunąć zapisaną serię?") },
-            text = { Text("${set.exerciseName} · ${setKg(set.weightKg)} kg × ${set.reps} · RIR ${set.reserve ?: "—"} · ${set.role.label}${set.loadIdentity?.let { " · $it" }.orEmpty()}${if (set.techniqueIssue == true) " · technika!" else ""}${if (set.stopped == true) " · STOP" else ""}") },
+            text = { Text("${set.exerciseName} · ${setKg(set.weightKg)} kg × ${set.reps} · RIR ${set.reserve ?: "—"} · ${set.sessionLabel()}") },
             confirmButton = { TextButton(onClick = {
                 if (removing) { removing = false; onDelete() }
             }) { Text("Usuń", color = BioTokens.Danger) } },
@@ -322,6 +331,14 @@ internal fun EditLoggedSetDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(set.exerciseName, style = MaterialTheme.typography.labelMedium, color = BioTokens.Accent)
+                Text(set.sessionLabel(), style = MaterialTheme.typography.bodySmall)
+                if (onTechnique != null) {
+                    TextButton(onClick = onTechnique, enabled = wText == setKg(set.weightKg) &&
+                        rText == set.reps.toString() && rirText == set.reserve?.toString().orEmpty(),
+                        modifier = Modifier.testTag("technique_flag")) {
+                        Text(if (set.techniqueIssue == true) "Wycofaj problem z techniką" else "Oznacz problem z techniką")
+                    }
+                }
                 OutlinedTextField(
                     value = wText, onValueChange = { wText = it }, singleLine = true,
                     label = { Text("Obciążenie (kg)") },
@@ -364,3 +381,9 @@ internal fun EditLoggedSetDialog(
         }
     )
 }
+
+internal fun StrengthSetEntity.sessionLabel(): String = listOfNotNull(
+    role.label, loadIdentity?.substringBeforeLast('/'),
+    loadIdentity?.substringAfterLast('/')?.let { unit -> com.bioos.domain.strength.LoadUnit.entries.find { it.name == unit }?.label },
+    "Technika do sprawdzenia".takeIf { techniqueIssue == true }, "STOP".takeIf { stopped == true }
+).joinToString(" · ")

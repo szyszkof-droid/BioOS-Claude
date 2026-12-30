@@ -491,6 +491,12 @@ class StrengthModule : BioModule {
                 dismissButton = { TextButton(onClick = ::later, enabled = !writing) { Text("Wróć do planu") } }
             )
         }
+        fun changeTechnique(set: StrengthSetEntity) = writeWorkout {
+            logMessage = if (dao.reviseTechnique(set, set.techniqueIssue != true)) {
+                reloadTick++
+                "Zmieniono oznaczenie techniki."
+            } else "Seria się zmieniła. Sprawdź stan."
+        }
         @Composable
         fun contextPanel() {
             SetContextControls(currentRef.key, station, condition, effectiveRole, { role = it },
@@ -513,12 +519,7 @@ class StrengthModule : BioModule {
                     } else logMessage = "Gotowość się zmieniła. Sprawdź stan."
                 } },
                 last = activeSets.firstOrNull { it.movementKey == currentRef.key && it.loadIdentity == station.current?.identity },
-                onFlag = { set -> writeWorkout {
-                    logMessage = if (dao.reviseTechnique(set, set.techniqueIssue != true)) {
-                        reloadTick++
-                        "Zmieniono oznaczenie techniki."
-                    } else "Seria się zmieniła. Sprawdź stan."
-                } }
+                onFlag = ::changeTechnique
             )
             if (effectiveRole != role) Text("Dziś serie robocze zapiszą się jako ${effectiveRole.label.lowercase()}.")
             recommended?.takeIf { it.reason.isNotBlank() }?.let { Text(it.reason, style = MaterialTheme.typography.bodySmall) }
@@ -709,6 +710,7 @@ class StrengthModule : BioModule {
             }
         }
         if (newUiOn && page == StrengthPage.SUMMARY) {
+            DisposableEffect(Unit) { onDispose { reloadTick++ } }
             val clearDeletedSummary: () -> Unit = {
                 inspectedHistorySessionId = null
                 if (summaryFromHistory) openHistory() else backToPlan()
@@ -853,7 +855,8 @@ class StrengthModule : BioModule {
                 onFinish = if (activeSessionId != null && !writing) ::finishSession else null,
                 rirHint = rirCalibrationHint,
                 onUndoLastSet = if (activeSessionId != null && activeSets.isNotEmpty() && !writing) ::undoLastSet else null,
-                onEditSet = if (!writing) ::editLoggedSet else null,
+                onTechnique = if (!writing) ::changeTechnique else null,
+                    onEditSet = if (!writing) ::editLoggedSet else null,
                 onDeleteSet = if (activeSessionId != null && !writing) ::deleteLoggedSet else null,
                 onCancelSession = if (activeSessionId != null && !writing) ::cancelSession else null,
                 editor = {
