@@ -13,7 +13,8 @@ class SetWriter(private val dao: BioDao) {
             nowMs >= lastMs && nowMs - lastMs in 0 until 24L * 3_600_000
     }
 
-    data class Saved(val sessionId: Long, val newSession: Boolean, val restSeconds: Int, val setId: Long)
+    data class Saved(val sessionId: Long, val newSession: Boolean, val restSeconds: Int, val setId: Long,
+                     val observerFailed: Boolean = false)
 
     @Suppress("UNUSED_PARAMETER") // zachowaj wywołania z lastLoggedMs, czas ostatniej serii pochodzi z transakcji
     suspend fun save(
@@ -27,7 +28,13 @@ class SetWriter(private val dao: BioDao) {
             restSecondsBeforeSet = 0, peakBpm = peakBpm ?: liveBpm, startBpm = liveBpm,
             hrr60DropBpm = hrr60DropBpm, timestampMs = nowMs, exerciseId = exerciseId
         ))
-        if (activeSessionId == null) onSessionCreated(row.sessionId)
-        return Saved(row.sessionId, activeSessionId == null, row.restSecondsBeforeSet, row.id)
+        // The Room transaction is complete. An observer failure must never suggest retrying the insert.
+        val observerFailed = try {
+            if (activeSessionId == null) onSessionCreated(row.sessionId)
+            false
+        } catch (_: Exception) {
+            true
+        }
+        return Saved(row.sessionId, activeSessionId == null, row.restSecondsBeforeSet, row.id, observerFailed)
     }
 }

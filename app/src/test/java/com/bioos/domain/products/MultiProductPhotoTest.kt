@@ -59,7 +59,7 @@ class MultiProductPhotoTest {
         assertNull(parsed[2].suggestedGrams)
     }
 
-    @Test fun `parseVisionJson usuwa duplikaty i odrzuca puste nazwy lub gramature poza zakresem`() {
+    @Test fun `parseVisionJson zachowuje opakowania i odrzuca puste nazwy lub gramature poza zakresem`() {
         val raw = """
             [
               {"name": "Mleko 2%", "brand": "Łaciate", "grams": 250},
@@ -70,10 +70,13 @@ class MultiProductPhotoTest {
         """.trimIndent()
 
         val parsed = MultiProductPhotoParser.parseVisionJson(raw)
-        assertEquals(2, parsed.size)
+        assertEquals(3, parsed.size)
         assertEquals("Mleko 2%", parsed[0].rawName)
-        assertEquals("Twaróg chudy", parsed[1].rawName)
-        assertNull(parsed[1].suggestedGrams) // 99999 g odrzucone -> null (brak sugestii opakowania)
+        assertEquals("mleko 2%", parsed[1].rawName)
+        assertEquals(listOf(250.0, 300.0), parsed.take(2).map { it.suggestedGrams })
+        assertEquals(listOf("Łaciate", "łaciate"), parsed.take(2).map { it.brand })
+        assertEquals("Twaróg chudy", parsed[2].rawName)
+        assertNull(parsed[2].suggestedGrams) // 99999 g odrzucone -> null (brak sugestii opakowania)
     }
 
     @Test fun `domyslne puste pole ilosci nie jest gotowe do zapisu dopoki uzytkownik nie poda ilosci`() {

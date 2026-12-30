@@ -463,11 +463,11 @@ class StrengthModule : BioModule {
                             exerciseName = name, exerciseId = currentRef.id, weightKg = kg, reps = reps, rir = rir,
                             peakBpm = peakBpmDuringSet, liveBpm = liveBpm, hrr60DropBpm = measuredHrr60Drop
                         ) {
-                            activeSessionId = it; lastLoggedSetTimeMs = now
                             // pas H9 łączymy tylko, gdy jest zgoda Bluetooth (proszona na ekranie Dziś); brak zgody to komunikat, nie cisza
                             h9NoPermission = !H9Control.start(context)
                         }
                         val sid = saved.sessionId
+                        activeSessionId = sid
                         com.bioos.core.log.BioLog.i("Siła: zapisano serię")
                         lastLoggedSetTimeMs = now
                         restSecondsElapsed = 0
@@ -476,7 +476,11 @@ class StrengthModule : BioModule {
                         weightText = if (newUiOn) setKg(kg) else fmtKg(kg)
                         rirText = ""
                         logMessage = "Zapisano: ${custom?.name ?: name} ${if (newUiOn) setKg(kg) else fmtKg(kg)} kg × $reps (RIR $rir)." +
-                            if (h9NoPermission) " Pas H9 nie został połączony: brak zgody Bluetooth — połącz go na ekranie Dziś." else ""
+                            when {
+                                saved.observerFailed -> " Nie udało się uruchomić pasa H9. Połącz go na ekranie Dziś."
+                                h9NoPermission -> " Brak zgody Bluetooth. Połącz pas H9 na ekranie Dziś."
+                                else -> ""
+                            }
                         // po wykonaniu zaplanowanych serii przechodzimy do następnego ćwiczenia z planu
                         val updated = dao.getSetsForSession(sid)
                         val doneNow = updated.groupingBy { ExerciseRef.fromStored(it.exerciseId, it.exerciseName).key }.eachCount()

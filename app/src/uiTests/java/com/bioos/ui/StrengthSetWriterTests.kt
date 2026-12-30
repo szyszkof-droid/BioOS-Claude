@@ -27,13 +27,13 @@ class StrengthSetWriterTests {
 
     @After fun close() { db.close() }
 
-    @Test fun pierwszaSeriaTworzySesjeZPrzerwa0IWolaCallbackPrzedZapisemSerii() = runBlocking {
+    @Test fun pierwszaSeriaTworzySesjeZPrzerwa0IWolaCallbackPoZapisieSerii() = runBlocking {
         var setsAtCallback = -1
         val saved = writer.save(
             activeSessionId = null, lastLoggedMs = 0L, nowMs = 1_000_000L, exerciseName = "Przysiad ze sztangą", exerciseId = "squat_bb",
             weightKg = 47.5f, reps = 9, rir = 2, peakBpm = null, liveBpm = 118, hrr60DropBpm = null
         ) { sid -> setsAtCallback = runBlocking { dao.getSetsForSession(sid).size } }
-        assertTrue(saved.newSession); assertEquals(0, saved.restSeconds); assertEquals("callback po zapisie sesji, przed zapisem serii", 0, setsAtCallback)
+        assertTrue(saved.newSession); assertEquals(0, saved.restSeconds); assertEquals("callback po zatwierdzeniu sesji i pierwszej serii", 1, setsAtCallback)
         val s = dao.getSetsForSession(saved.sessionId).single()
         assertEquals("Przysiad ze sztangą", s.exerciseName); assertEquals("squat_bb", s.exerciseId); assertEquals(47.5f, s.weightKg); assertEquals(9, s.reps); assertEquals(2, s.rir)
         assertEquals("szczyt = bieżące tętno, gdy brak szczytu", 118, s.peakBpm); assertEquals(118, s.startBpm); assertEquals(0, s.restSecondsBeforeSet); assertEquals(1_000_000L, s.timestampMs)

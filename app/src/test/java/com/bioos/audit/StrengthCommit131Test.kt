@@ -31,6 +31,7 @@ class StrengthCommit131Test {
             assertFalse(inTransaction())
             calls += runBlocking { bioDao().getSetsForSession(id).single().id }
         }
+        assertFalse(saved.observerFailed)
         assertEquals(listOf(saved.setId), calls)
         assertEquals(saved.sessionId, bioDao().getActiveSession(SessionType.STRENGTH)!!.id)
     }
@@ -49,6 +50,10 @@ class StrengthCommit131Test {
         val saved = first { calls++; throw error }
         val rest = StrengthRestTimer.Rest(saved.sessionId, saved.setId, 1000L, 95)
         assertTrue(saved.newSession)
+        assertTrue(saved.observerFailed)
+        val app = RuntimeEnvironment.getApplication()
+        StrengthRestTimer.update(app, rest)
+        assertEquals(rest, StrengthRestTimer.restore(app, saved.sessionId, saved.setId, rest.startMs))
         assertEquals(1, calls)
         assertTrue(runCatching { first { fail() } }.exceptionOrNull() is WorkoutChanged)
         assertEquals(rest.setId, bioDao().getSetsSince(0).single().id)
