@@ -406,7 +406,7 @@ class NutritionModule : BioModule {
                             }
                         }
                     },
-                    productsById = deleteProductsById)
+                    productsById = deleteProductsById, todayKey = todayKey)
             }
             if (renderAiIngredientEditor(true)) return
             editIngredientsLog?.let { l ->
