@@ -744,7 +744,18 @@ class StrengthModule : BioModule {
                 if (sameItem) PlanEditor.alternatives(readyPlan.plan, swapDay, swapPosition, PlanInputs.from(profile))
                 else emptyList()
             }
-            ExerciseSwapScreen(current, options, day?.name ?: "Plan dnia", available, savingSwap, swapError, ::leaveSwap) { candidate ->
+            ExerciseSwapScreen(current, options, day?.name ?: "Plan dnia", available, savingSwap, swapError, ::leaveSwap,
+                onSingle = { replacement ->
+                    if (available && !savingSwap && replacement in options) {
+                        exerciseName = replacement.namePl
+                        editedWeightFor = null
+                        editedRepsFor = null
+                        rirText = ""
+                        rirUnknown = false
+                        page = StrengthPage.SERIES
+                        logMessage = "Seria jednorazowa. Plan pozostaje bez zmian."
+                    }
+                }) { candidate ->
                 if (available && !savingSwap) {
                     savingSwap = true
                     scope.launch {
