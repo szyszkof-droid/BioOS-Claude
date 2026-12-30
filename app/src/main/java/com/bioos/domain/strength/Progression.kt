@@ -52,8 +52,7 @@ data class ProgressionDecision(
     /** Ile ostatnich sesji z rzędu nie przyniosło poprawy najlepszej serii (sygnał stagnacji). */
     val stalledSessions: Int,
     val requiresSelection: Boolean = false,
-    val previousKg: Float? = null,
-    private val historyNotice: String? = null
+    val previousKg: Float? = null
 ) {
     /** Jedno źródło ciężaru w planie i w edytorze. Brak wartości wymaga wyboru. */
     fun displayedLoad(weak: Boolean, equipment: LoadOptions?): Float? {
@@ -72,7 +71,10 @@ data class ProgressionDecision(
             ProgressionKind.START -> "Słabszy dzień. Sprawdź lżejszy ciężar początkowy."
             else -> return reason
         }
-        return listOfNotNull(historyNotice, explanation).joinToString(" ")
+        // The last line is the instruction. Keep any context added by withHistoryAge.
+        // An edited copy of the reason must never retain a stale, hidden notice.
+        val context = reason.substringBeforeLast('\n', missingDelimiterValue = "")
+        return if (context.isEmpty()) explanation else "$context\n$explanation"
     }
 
     fun selectionMessage(weak: Boolean): String =
@@ -87,7 +89,7 @@ data class ProgressionDecision(
         val days = DayKeys.daysBetween(DayKeys.of(latest), DayKeys.of(nowMs))
         if (days < 21) return this
         val notice = "Od ostatniej serii tego ćwiczenia minęło $days dni. Propozycja opiera się na wyniku sprzed przerwy."
-        return copy(reason = "$notice $reason", historyNotice = notice)
+        return copy(reason = "$notice\n${reason.substringAfterLast('\n')}")
     }
 }
 

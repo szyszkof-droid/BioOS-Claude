@@ -75,6 +75,10 @@ class Etap14StationUiTest {
         assertTrue(d.displayedReason(true).contains("Słabszy dzień"))
         assertFalse(d.displayedReason(true).contains("34 kg"))
         assertEquals(d.reason, d.displayedReason(false))
+        val replaced = d.copy(reason = "Nowe zalecenie 30 kg")
+        assertFalse(replaced.displayedReason(true).contains("sprzed przerwy"))
+        assertFalse(replaced.displayedReason(true).contains("30 kg"))
+        assertEquals(d, d.withHistoryAge(history, 25L * 86400000L))
         val stop = d.copy(kind = ProgressionKind.HOLD, reason = "STOP. Nie kontynuuj.")
         assertEquals(stop.reason, stop.displayedReason(true))
         assertEquals("Potrzebna kalibracja", d.copy(requiresSelection = true,
