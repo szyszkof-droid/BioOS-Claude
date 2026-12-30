@@ -38,7 +38,14 @@ import com.bioos.data.db.BioDao
 import com.bioos.data.db.SessionType
 import com.bioos.data.nutrition.CalorieTargetService
 import com.bioos.data.profile.ProfileRepository
-import com.bioos.data.strength.PlanState
+import com.bioos.data.strength.*
+import com.bioos.data.db.StrengthSetEntity
+import com.bioos.ui.newui.SetContextControls
+import com.bioos.domain.strength.LoadOptions
+import com.bioos.domain.strength.LiveCoach
+import com.bioos.domain.strength.SetRole
+import com.bioos.domain.strength.ReturnState
+import com.bioos.domain.strength.TrainingContext
 import com.bioos.data.strength.TrainingService
 import com.bioos.domain.strength.DoubleProgression
 import com.bioos.domain.strength.ExerciseCatalog
@@ -172,15 +179,31 @@ class StrengthModule : BioModule {
             StrengthRestTimer.update(context, value)
         }
         var peakBpmDuringSet by remember { mutableStateOf<Int?>(null) }
-        var bpmAtRestStart by remember { mutableStateOf<Int?>(null) }
-        var measuredHrr60Drop by remember { mutableStateOf<Int?>(null) }
+        var rirUnknown by rememberSaveable { mutableStateOf(false) }
         var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
         val enteredRef = remember(exerciseName) { ExerciseRef.fromName(exerciseName) }
         val definitions by configRepo.customExerciseLibrary.definitions.collectAsState()
         val custom = definitions.firstOrNull { it.matchesName(enteredRef.key) }
         val currentRef = custom?.ref ?: enteredRef
-        var recommended by remember(currentRef.key) { mutableStateOf<ProgressionDecision?>(null) }
+        val rows by remember(dao) { dao.observeStrengthPreferences() }.collectAsState(initial = emptyList())
+        val station = remember(currentRef.key, rows) { StationSettings.from(rows.find { it.movement == currentRef.key }) }
+        val safety = rows.find { it.movement == StationSettings.READINESS }
+        val condition = StationSettings.readiness(safety)
+        val setContext = TrainingContext(station.current, condition, station.revision, safety?.revision ?: 0L)
+        val stopped = condition == ReturnState.STOP
+        val defaultRole = when {
+            week?.isDeload == true -> SetRole.DELOAD
+            feelWeak -> SetRole.LIGHT
+            else -> SetRole.WORK
+        }
+        var role by rememberSaveable(currentRef.key, defaultRole) { mutableStateOf(defaultRole) }
+        var issue by rememberSaveable(currentRef.key, station.revision) { mutableStateOf(false) }
+        var stop by rememberSaveable(currentRef.key, station.revision) { mutableStateOf(false) }
+        val effectiveRole = if (role == SetRole.WORK) defaultRole else role
+        val latestKey by rememberUpdatedState(currentRef.key)
+        val latestContext by rememberUpdatedState(setContext)
+        var recommended by remember(currentRef.key, setContext) { mutableStateOf<ProgressionDecision?>(null) }
         val readyPlan = (planState as? PlanState.Ready)?.stored
         val dayIndex = readyPlan?.let { if (selectedDay in it.plan.days.indices) selectedDay else it.nextDayIndex } ?: 0
         var rawWorkout by remember(planState, dayIndex) { mutableStateOf<List<PlannedExercise>>(emptyList()) }
@@ -214,7 +237,10 @@ class StrengthModule : BioModule {
         val ownRest = custom?.restSeconds?.takeIf { newUiOn }
         val currentRest: IntRange = ownRest?.let { it..it } ?: currentRef.exercise?.restSeconds ?: com.bioos.ui.newui.OWN_REST_SECONDS..180
 
-        fun shownWeight(w: Float) = if (feelWeak) DoubleProgression.feelWeakWeight(w) else w
+        fun shownWeight(w: Float) = if (feelWeak && w > 0f)
+            LoadOptions.lighter(w, 0.9f, station.current) ?: w else w
+        fun selectable(d: ProgressionDecision) = !stopped && !d.requiresSelection &&
+            (station.current?.let { shownWeight(d.weightKg) in it.levels } ?: true)
 
         // ---------- ładowanie ----------
         LaunchedEffect(Unit) {
@@ -239,7 +265,7 @@ class StrengthModule : BioModule {
         }
 
         // trening dnia: serie z objętości tygodnia + rekomendacje z progresji; trwająca sesja nie wpływa na rekomendacje
-        LaunchedEffect(planState, dayIndex, week, sessionChecked, reloadTick) {
+        LaunchedEffect(planState, dayIndex, week, sessionChecked, reloadTick, rows, activeSessionId) {
             if (!sessionChecked) return@LaunchedEffect
             loadingWorkout = true
             workoutError = false
@@ -264,16 +290,18 @@ class StrengthModule : BioModule {
         // podpowiedź dla aktualnego ćwiczenia (z planu albo z historii ćwiczenia spoza planu)
         com.bioos.ui.strength.RecommendationSync(
             exerciseKey = currentRef.key, exerciseName = currentRef.name, workout = workout, feelWeak = feelWeak, sessionChecked = sessionChecked,
-            historyRevision = if (newUiOn) reloadTick else 0,
+            historyRevision = reloadTick + 31 * setContext.hashCode(),
             recommendationFor = {
                 val decision = training.recommendationFor(currentRef, activeSessionNow)
-                if (newUiOn && custom != null && decision.kind == com.bioos.domain.strength.ProgressionKind.START)
+                if (newUiOn && custom != null && station.current == null && decision.kind == com.bioos.domain.strength.ProgressionKind.START)
                     decision.copy(weightKg = custom.startKg ?: decision.weightKg, targetReps = custom.startReps ?: decision.targetReps)
                 else decision
             }, shownWeight = { shownWeight(it) }
         ) { d, w, r ->
             recommended = d
-            if (w != null && (!newUiOn || editedWeightFor != currentRef.key)) {
+            if (d != null && !selectable(d) && (stopped || editedWeightFor != currentRef.key)) {
+                weightText = ""
+            } else if (w != null && editedWeightFor != currentRef.key) {
                 weightText = if (newUiOn && d != null) setKg(shownWeight(d.weightKg)) else w
                 editedWeightFor = null
             }
@@ -296,11 +324,7 @@ class StrengthModule : BioModule {
                 if (activeSessionNow != null && lastLoggedSetTimeMs > 0L) {
                     val sec = ((now - lastLoggedSetTimeMs) / 1000L).toInt().coerceAtLeast(0)
                     restSecondsElapsed = sec
-                    val startBpm = bpmAtRestStart
-                    val curBpm = if (hr.isFresh(now)) hr.bpm else null
-                    if (sec in 58..65 && startBpm != null && curBpm != null && measuredHrr60Drop == null) {
-                        measuredHrr60Drop = (startBpm - curBpm).coerceAtLeast(0)
-                    }
+
                 } else restSecondsElapsed = 0
             }
         }
@@ -331,7 +355,7 @@ class StrengthModule : BioModule {
             if (sid != null && showHistoryTab && page != StrengthPage.SUMMARY) dao.observeSetsForSession(sid) else flowOf(emptyList())
         }.collectAsState(initial = emptyList())
 
-        val doneByKey = activeSets.groupingBy { ExerciseRef.fromStored(it.exerciseId, it.exerciseName).key }.eachCount()
+        val doneByKey = activeSets.filter { it.role.countsForVolume }.groupingBy { ExerciseRef.fromStored(it.exerciseId, it.exerciseName).key }.eachCount()
 
         val isFresh = hr.isFresh(nowMs)
         val liveBpm = if (isFresh) hr.bpm else null
@@ -347,10 +371,42 @@ class StrengthModule : BioModule {
         val isBelowGate = isFresh && liveBpm != null && liveBpm <= config.strengthRestGateBpm
 
         val latestSet = activeSets.firstOrNull()
+        LaunchedEffect(latestSet, activeSessionId, hr.lastPacketTimestampMs) {
+            val row = latestSet ?: return@LaunchedEffect
+            val at = hr.lastPacketTimestampMs
+            if (row.sessionId == activeSessionId && row.startBpm != null && row.hrrSampleAtMs == null &&
+                at - row.timestampMs in 58_000L..65_999L && System.currentTimeMillis() - at in 0L..5_000L) {
+                try { dao.recordRecovery(row, at, hr.bpm ?: return@LaunchedEffect) }
+                catch (_: android.database.SQLException) { logMessage = "Nie zapisano pomiaru HRR60." }
+            }
+        }
+        val liveSet = latestSet?.takeIf {
+            it.matchesLive(activeSessionId, currentRef.key, station.current?.identity) &&
+                SetWriter.continuous(it.timestampMs, nowMs.coerceAtLeast(lastLoggedSetTimeMs)) &&
+                !stopped && !stop && !issue && effectiveRole == SetRole.WORK
+        }
+        val measuredHrr60Drop = liveSet?.takeIf { it.hrrSampleAtMs != null }?.hrr60DropBpm
         val curW = weightText.replace(",", ".").toFloatOrNull() ?: 0f
-        // W trakcie sesji korygujemy tylko W DÓŁ (zmęczenie); dokładanie ciężaru robi progresja między sesjami.
-        val suggestedLiveWeight = com.bioos.domain.strength.LiveCoach.suggestedWeight(curW, measuredHrr60Drop, latestSet?.rir)
-        val liveCoachAdvice = com.bioos.domain.strength.LiveCoach.advice(hr.rhythmJumpsCount, measuredHrr60Drop, curW, latestSet?.rir, config.strengthRestGateBpm)
+        var applied by rememberSaveable { mutableStateOf<Long?>(null) }
+        val consumed = applied != null && applied == liveSet?.id
+        val suggestedLiveWeight = if (consumed || hr.rhythmJumpsCount > 0) null
+            else LiveCoach.suggestedWeight(curW, measuredHrr60Drop, liveSet?.reserve, station.current)
+        val liveCoachAdvice = when {
+            stopped || stop -> "STOP. Nie kontynuuj serii."
+            consumed -> "Zastosowano korektę ciężaru. Przed kolejną serią sprawdź ustawienia."
+            else -> LiveCoach.advice(hr.rhythmJumpsCount, measuredHrr60Drop, curW, liveSet?.reserve, config.strengthRestGateBpm, station.current)
+        }
+        val liveNow by rememberUpdatedState(liveSet)
+        val suggestionNow by rememberUpdatedState(suggestedLiveWeight)
+        fun applyLive(value: Float) {
+            val row = liveSet ?: return
+            val current = weightText.replace(",", ".").toFloatOrNull()
+            if (writing || applied == row.id || current != curW || latestKey != currentRef.key || latestContext != setContext ||
+                liveNow != row || value != suggestionNow || !SetWriter.continuous(row.timestampMs, System.currentTimeMillis())) return
+            weightText = if (newUiOn) setKg(value) else fmtKg(value)
+            editedWeightFor = currentRef.key
+            applied = row.id
+        }
 
         val ownCatalog = remember(favorites, customExercises) {
             linkedMapOf<String, List<String>>().apply {
@@ -368,7 +424,9 @@ class StrengthModule : BioModule {
         fun stopScanningH9IfIdle() {
             val st = bus.heartRate.value.status
             if (st == com.bioos.core.bus.SensorStatus.SCANNING || st == com.bioos.core.bus.SensorStatus.CONNECTING) {
-                H9Control.stop(context)
+                try { H9Control.stop(context) } catch (_: SecurityException) {
+                    logMessage = "Sprawdź połączenie z pasem H9."
+                }
             }
         }
 
@@ -433,15 +491,52 @@ class StrengthModule : BioModule {
                 dismissButton = { TextButton(onClick = ::later, enabled = !writing) { Text("Wróć do planu") } }
             )
         }
-        var pendingWeightConfirm by remember { mutableStateOf<String?>(null) }
+        @Composable
+        fun contextPanel() {
+            SetContextControls(currentRef.key, station, condition, effectiveRole, { role = it },
+                issue, { issue = it }, stop, { stop = it },
+                onStation = { next -> writeWorkout {
+                    if (dao.setStrengthPreference(currentRef.key, next.encode(), station.revision)) {
+                        weightText = ""
+                        editedWeightFor = null
+                        applied = null
+                        reloadTick++
+                        logMessage = "Zmieniono sprzęt. Sprawdź ciężar przed zapisem."
+                    } else logMessage = "Sprzęt się zmienił. Wybierz ponownie."
+                } },
+                onReturn = { mode -> writeWorkout {
+                    if (dao.setStrengthPreference(StationSettings.READINESS, mode.name, setContext.safetyRevision)) {
+                        editedWeightFor = null
+                        weightText = ""
+                        reloadTick++
+                        logMessage = mode.reason ?: "Zmieniono gotowość."
+                    } else logMessage = "Gotowość się zmieniła. Sprawdź stan."
+                } },
+                last = activeSets.firstOrNull { it.movementKey == currentRef.key && it.loadIdentity == station.current?.identity },
+                onFlag = { set -> writeWorkout {
+                    logMessage = if (dao.reviseTechnique(set, set.techniqueIssue != true)) {
+                        reloadTick++
+                        "Zmieniono oznaczenie techniki."
+                    } else "Seria się zmieniła. Sprawdź stan."
+                } }
+            )
+            if (effectiveRole != role) Text("Dziś serie robocze zapiszą się jako ${effectiveRole.label.lowercase()}.")
+            recommended?.takeIf { it.reason.isNotBlank() }?.let { Text(it.reason, style = MaterialTheme.typography.bodySmall) }
+        }
+        var pendingWeightConfirm by remember(currentRef.key, setContext, weightText, repsText, rirText, role, issue, stop) { mutableStateOf<String?>(null) }
 
         fun saveSet(forceConfirmed: Boolean = false) {
             activeSessionId?.let { if (lastLoggedSetTimeMs > 0 && reviewIfInterrupted(it, lastLoggedSetTimeMs)) return }
+            if (stopped) { logMessage = condition.reason; return }
             val name = currentRef.name
-            when (val entry = com.bioos.domain.strength.SetEntry.validate(name, weightText, repsText, rirText)) {
+            when (val entry = com.bioos.domain.strength.SetEntry.validate(name, weightText, repsText, if (rirUnknown) "0" else rirText)) {
                 is com.bioos.domain.strength.SetEntryResult.Error -> logMessage = entry.message
                 is com.bioos.domain.strength.SetEntryResult.Ok -> {
-                    val kg = entry.weightKg; val reps = entry.reps; val rir = entry.rir
+                    val kg = entry.weightKg; val reps = entry.reps; val rir = if (rirUnknown) -1 else entry.rir
+                    if (station.current?.let { it.levels.isNotEmpty() && kg !in it.levels } == true) {
+                        logMessage = "Wybierz dostępny ciężar lub sprawdź sprzęt."
+                        return
+                    }
                     val recKg = recommended?.weightKg?.let { shownWeight(it) }
                     if (!forceConfirmed) {
                         when {
@@ -461,7 +556,8 @@ class StrengthModule : BioModule {
                         val saved = com.bioos.data.strength.SetWriter(dao).save(
                             activeSessionId = activeSessionId, lastLoggedMs = lastLoggedSetTimeMs, nowMs = now,
                             exerciseName = name, exerciseId = currentRef.id, weightKg = kg, reps = reps, rir = rir,
-                            peakBpm = peakBpmDuringSet, liveBpm = liveBpm, hrr60DropBpm = measuredHrr60Drop
+                            peakBpm = peakBpmDuringSet, liveBpm = liveBpm, hrr60DropBpm = null,
+                            intent = SetWriter.Intent(currentRef.key, setContext, effectiveRole, readyPlan?.createdAtMs, issue, stop)
                         ) {
                             // pas H9 łączymy tylko, gdy jest zgoda Bluetooth (proszona na ekranie Dziś); brak zgody to komunikat, nie cisza
                             h9NoPermission = !H9Control.start(context)
@@ -472,10 +568,14 @@ class StrengthModule : BioModule {
                         lastLoggedSetTimeMs = now
                         restSecondsElapsed = 0
                         updateRest(StrengthRestTimer.Rest(sid, saved.setId, now, currentRest.first))
-                        bpmAtRestStart = liveBpm; measuredHrr60Drop = null; peakBpmDuringSet = liveBpm
+                        peakBpmDuringSet = liveBpm
+                        val autoAdvance = !stop && !issue && effectiveRole != SetRole.WARMUP
+                        issue = false
+                        stop = false
+                        rirUnknown = false
                         weightText = if (newUiOn) setKg(kg) else fmtKg(kg)
                         rirText = ""
-                        logMessage = "Zapisano: ${custom?.name ?: name} ${if (newUiOn) setKg(kg) else fmtKg(kg)} kg × $reps (RIR $rir)." +
+                        logMessage = "Zapisano: ${custom?.name ?: name} ${if (newUiOn) setKg(kg) else fmtKg(kg)} kg × $reps (RIR ${rir.takeIf { it >= 0 } ?: "—"})." +
                             when {
                                 saved.observerFailed -> " Nie udało się uruchomić pasa H9. Połącz go na ekranie Dziś."
                                 h9NoPermission -> " Brak zgody Bluetooth. Połącz pas H9 na ekranie Dziś."
@@ -483,8 +583,8 @@ class StrengthModule : BioModule {
                             }
                         // po wykonaniu zaplanowanych serii przechodzimy do następnego ćwiczenia z planu
                         val updated = dao.getSetsForSession(sid)
-                        val doneNow = updated.groupingBy { ExerciseRef.fromStored(it.exerciseId, it.exerciseName).key }.eachCount()
-                        com.bioos.domain.strength.SetEntry.nextAfterSet(workout, doneNow, currentRef.key)?.let { next ->
+                        val doneNow = updated.filter { it.role.countsForVolume }.groupingBy { ExerciseRef.fromStored(it.exerciseId, it.exerciseName).key }.eachCount()
+                        if (autoAdvance) com.bioos.domain.strength.SetEntry.nextAfterSet(workout, doneNow, currentRef.key)?.let { next ->
                             exerciseName = next.ref.name
                             logMessage = (logMessage ?: "") + " Następne: ${next.ref.name}."
                         }
@@ -530,7 +630,7 @@ class StrengthModule : BioModule {
             writeWorkout {
                 if (dao.reviseStrengthSet(set, false, kg, reps, rir)) {
                     com.bioos.core.log.BioLog.i("Siła: zaktualizowano serię")
-                    logMessage = "Zaktualizowano serię: ${setKg(kg)} kg × $reps (RIR $rir)."
+                    logMessage = "Zaktualizowano serię: ${setKg(kg)} kg × $reps (RIR ${rir.takeIf { it >= 0 } ?: "—"})."
                 } else logMessage = "Seria się zmieniła. Sprawdź bieżący stan przed ponowieniem."
             }
         }
@@ -723,12 +823,13 @@ class StrengthModule : BioModule {
             val kgStep = currentRef.exercise?.loadStep(smallSteps) ?: com.bioos.domain.strength.ProgressionSpec.CUSTOM.loadStepKg
             val sets = activeSets.filter { ExerciseRef.fromStored(it.exerciseId, it.exerciseName).key == currentRef.key }.asReversed()
             val target = recommended?.let {
-                val load = "${setKg(shownWeight(it.weightKg))} kg × ${it.targetReps}"
+                if (!selectable(it)) return@let "Wybierz obciążenie ręcznie po sprawdzeniu sprzętu i gotowości."
+                    val load = "${setKg(shownWeight(it.weightKg))} kg × ${it.targetReps}"
                 if (custom?.startReps != null && it.kind == com.bioos.domain.strength.ProgressionKind.START) load else "$load · zakres ${it.repRange}"
             }
-            val rirMissing = rirText.isBlank()
+            val rirMissing = !rirUnknown && rirText.isBlank()
             // Walidujemy ciężar i powtórzenia osobno; informacja o wyborze RIR jest wyświetlana raz — bezpośrednio pod chipami RIR (N4).
-            val validation = com.bioos.domain.strength.SetEntry.validate(currentRef.name, weightText, repsText, if (rirMissing) "2" else rirText)
+            val validation = com.bioos.domain.strength.SetEntry.validate(currentRef.name, weightText, repsText, if (rirMissing || rirUnknown) "2" else rirText)
             val nonRirError = when {
                 validation is com.bioos.domain.strength.SetEntryResult.Error -> validation.message
                 weightText.replace(',', '.').toFloatOrNull()?.isFinite() != true -> "Podaj skończoną wartość ciężaru."
@@ -736,7 +837,8 @@ class StrengthModule : BioModule {
             }
             val rirCalibrationHint = remember(sets) {
                 com.bioos.domain.strength.RirCalibrator.feedback(
-                    sets.map { com.bioos.domain.strength.RirCalibrator.LoggedSetSample(it.weightKg, it.reps, it.rir, it.restSecondsBeforeSet) }
+                    sets.filter { it.reserve != null && it.role.isBase && it.loadIdentity == station.current?.identity }
+                        .map { com.bioos.domain.strength.RirCalibrator.LoggedSetSample(it.weightKg, it.reps, it.rir, it.restSecondsBeforeSet) }
                 )
             }
             ActiveSetScreen(
@@ -747,7 +849,7 @@ class StrengthModule : BioModule {
                 favorite = currentRef.key in favorites, onFavorite = { configRepo.toggleFavoriteExercise(currentRef.key) },
                 onBack = ::backToPlan, onAtlas = { openNewAtlas(currentRef) }, onSave = { saveSet() },
                 onSwap = planned?.takeIf { sets.size < it.sets && !writing }?.let { { swap(it) } },
-                canSave = !rirMissing && nonRirError == null && !writing && sessionChecked && recommended != null,
+                canSave = !stopped && !rirMissing && nonRirError == null && !writing && sessionChecked && recommended != null,
                 onFinish = if (activeSessionId != null && !writing) ::finishSession else null,
                 rirHint = rirCalibrationHint,
                 onUndoLastSet = if (activeSessionId != null && activeSets.isNotEmpty() && !writing) ::undoLastSet else null,
@@ -755,11 +857,13 @@ class StrengthModule : BioModule {
                 onDeleteSet = if (activeSessionId != null && !writing) ::deleteLoggedSet else null,
                 onCancelSession = if (activeSessionId != null && !writing) ::cancelSession else null,
                 editor = {
-                    ActiveSetEditor(weightText, repsText, rirText, kgStep,
-                        onWeight = { weightText = it; editedWeightFor = currentRef.key; logMessage = null },
+                    contextPanel()
+                    ActiveSetEditor(weightText, repsText, if (rirUnknown) "—" else rirText, kgStep,
+                        onWeight = { weightText = it; applied = null; editedWeightFor = currentRef.key; logMessage = null },
                         onReps = { repsText = it; editedRepsFor = currentRef.key; logMessage = null },
-                        onRir = { rirText = it; logMessage = null },
-                        onReset = recommended?.let { d -> {
+                        onRir = { rirUnknown = it == "—"; rirText = if (rirUnknown) "" else it; logMessage = null },
+                        onReset = recommended?.takeIf { selectable(it) }?.let { d -> {
+                            applied = null
                             weightText = setKg(shownWeight(d.weightKg)); repsText = d.targetReps.toString()
                             editedWeightFor = null; editedRepsFor = null
                         } })
@@ -782,7 +886,7 @@ class StrengthModule : BioModule {
                 live = {
                     if (LivePanels.liveVisible(activeSessionId != null, isFresh)) ActiveSetHeart(
                         hr, liveBpm, ageSec, config.strengthRestGateBpm, config.restingBpm, peakBpmDuringSet, measuredHrr60Drop,
-                        liveCoachAdvice, suggestedLiveWeight, onCorrection = { weightText = setKg(it); editedWeightFor = currentRef.key })
+                        liveCoachAdvice, suggestedLiveWeight, onCorrection = ::applyLive)
                 }
             )
             return
@@ -883,7 +987,7 @@ class StrengthModule : BioModule {
                             if (inspectedHistorySets.isEmpty()) Text("Brak zapisanych serii.", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
                             else inspectedHistorySets.reversed().forEachIndexed { idx, s ->
                                 val restTxt = if (s.restSecondsBeforeSet > 0) "${s.restSecondsBeforeSet} s" else "—"
-                                Text("${idx + 1}. ${s.exerciseName}: ${setKg(s.weightKg)} kg × ${s.reps} (RIR ${s.rir} = RPE ${10 - s.rir}, przerwa $restTxt, szczyt ${s.peakBpm ?: "—"} BPM)", style = MaterialTheme.typography.bodySmall, color = BioTokens.Text)
+                                Text("${idx + 1}. ${s.exerciseName}: ${setKg(s.weightKg)} kg × ${s.reps} (${s.role.label}, RIR ${s.reserve ?: "—"} = RPE ${s.reserve?.let { 10 - it } ?: "—"}, przerwa $restTxt, szczyt ${s.peakBpm ?: "—"} BPM)", style = MaterialTheme.typography.bodySmall, color = BioTokens.Text)
                             }
                         }
                     }
@@ -1019,7 +1123,7 @@ class StrengthModule : BioModule {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(liveCoachAdvice, style = MaterialTheme.typography.bodyMedium)
                             if (suggestedLiveWeight != null) {
-                                OutlinedButton(onClick = { weightText = fmtKg(suggestedLiveWeight) }) {
+                                OutlinedButton(onClick = { applyLive(suggestedLiveWeight) }) {
                                     Text("Zastosuj korektę live (${fmtKg(suggestedLiveWeight)} kg)")
                                 }
                             }
@@ -1071,6 +1175,7 @@ class StrengthModule : BioModule {
                         modifier = Modifier.fillMaxWidth()
                     )
                     recommended?.let { d ->
+                        if (!selectable(d)) { Text(d.reason); return@let }
                         val w = shownWeight(d.weightKg)
                         Text(
                             "Zalecenie: ${if (d.weightKg == 0f && w == 0f) "masa ciała" else "${fmtKg(w)} kg"} × ${d.targetReps} (zakres ${d.repRange}). ${d.reason}",
@@ -1082,10 +1187,11 @@ class StrengthModule : BioModule {
 
                 if (editorVisible) item {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = weightText, onValueChange = { weightText = it; logMessage = null }, label = { Text("Ciężar (kg)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = weightText, onValueChange = { weightText = it; applied = null; editedWeightFor = currentRef.key; logMessage = null }, label = { Text("Ciężar (kg)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
                         OutlinedTextField(value = repsText, onValueChange = { repsText = it; logMessage = null }, label = { Text("Powt.") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                        OutlinedTextField(value = rirText, onValueChange = { rirText = it; logMessage = null }, label = { Text("RIR") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = rirText, onValueChange = { rirUnknown = false; rirText = it; logMessage = null }, label = { Text("RIR") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
                     }
+                    contextPanel()
                     val rirNow = rirText.toIntOrNull()
                     Text(
                         "RIR = ile powtórzeń zostało w zapasie; RPE = 10 − RIR" + if (rirNow != null && rirNow in 0..10) " (teraz RPE ${10 - rirNow})" else "",
@@ -1109,7 +1215,7 @@ class StrengthModule : BioModule {
                 if (editorVisible && activeSets.isNotEmpty()) {
                     item { Text("Serie w dzisiejszym treningu:", style = MaterialTheme.typography.titleSmall) }
                     items(activeSets) { s ->
-                        Text("• ${s.exerciseName}: ${s.weightKg} kg × ${s.reps} (RIR ${s.rir} = RPE ${10 - s.rir}, przerwa ${s.restSecondsBeforeSet}s, szczyt ${s.peakBpm ?: "—"} BPM)")
+                        Text("• ${s.exerciseName}: ${s.weightKg} kg × ${s.reps} (${s.role.label}, RIR ${s.reserve ?: "—"} = RPE ${s.reserve?.let { 10 - it } ?: "—"}, przerwa ${s.restSecondsBeforeSet}s, szczyt ${s.peakBpm ?: "—"} BPM)")
                     }
                 }
             }

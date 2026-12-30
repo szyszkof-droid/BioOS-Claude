@@ -25,6 +25,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.bioos.core.bus.HeartRateSnapshot
 import com.bioos.data.db.StrengthSetEntity
+import com.bioos.data.strength.reserve
+import com.bioos.data.strength.role
 import com.bioos.domain.strength.PlannedExercise
 import com.bioos.domain.strength.SetEntry
 import com.bioos.domain.strength.SetEntryResult
@@ -46,7 +48,7 @@ internal fun ActiveSetScreen(
     onCancelSession: (() -> Unit)? = null,
     live: @Composable () -> Unit
 ) {
-    val number = sets.size + 1
+    val number = sets.count { it.role.countsForVolume } + 1
     val targetSets = planned?.sets ?: ownSetCount
     var editingName by rememberSaveable { mutableStateOf(exerciseName.isBlank()) }
     var editingSet by remember { mutableStateOf<StrengthSetEntity?>(null) }
@@ -157,7 +159,7 @@ internal fun ActiveSetScreen(
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("${index + 1}. ${set.exerciseName}", style = MaterialTheme.typography.labelMedium, color = BioTokens.Accent)
-                            Text("${setKg(set.weightKg)} kg × ${set.reps} · RIR ${set.rir}", style = MaterialTheme.typography.titleMedium)
+                            Text("${setKg(set.weightKg)} kg × ${set.reps} · RIR ${set.reserve ?: "—"} · ${set.role.label}${set.loadIdentity?.let { " · $it" }.orEmpty()}${if (set.techniqueIssue == true) " · technika!" else ""}${if (set.stopped == true) " · STOP" else ""}", style = MaterialTheme.typography.titleMedium)
                             Text("Przerwa przed serią: $restTxt · Szczyt: ${set.peakBpm?.let { "$it BPM" } ?: "—"}",
                                 style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
                         }
@@ -208,9 +210,12 @@ internal fun ActiveSetEditor(weight: String, reps: String, rir: String, step: Fl
                 tone = if (selected) BioTone.OK else BioTone.NEUTRAL)
         }
     }
-    if (reserve == null) {
+    TextButton(onClick = { onRir(if (rir == "—") "" else "—") }) {
+        Text(if (rir == "—") "RIR nieznany · zmień" else "Nie znam RIR")
+    }
+    if (reserve == null && rir != "—") {
         Text("Wybierz RIR (zapas powtórzeń), aby zapisać serię.", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
-    } else if (reserve !in 0..2) {
+    } else if (reserve != null && reserve !in 0..2) {
         SetStepper("Dokładny RIR", rir, onRir, "1", KeyboardType.Number,
             minus = reserve.takeIf { it > 0 }?.let { { onRir((it - 1).toString()) } },
             plus = if (reserve < 10) ({ onRir((reserve + 1).toString()) }) else null)
@@ -293,13 +298,13 @@ internal fun EditLoggedSetDialog(
 ) {
     var wText by remember(set) { mutableStateOf(setKg(set.weightKg)) }
     var rText by remember(set) { mutableStateOf(set.reps.toString()) }
-    var rirText by remember(set) { mutableStateOf(set.rir.toString()) }
+    var rirText by remember(set) { mutableStateOf(set.reserve?.toString().orEmpty()) }
     var removing by remember(set) { mutableStateOf(false) }
     if (removing && onDelete != null) {
         AlertDialog(
             onDismissRequest = { removing = false },
             title = { Text("Usunąć zapisaną serię?") },
-            text = { Text("${set.exerciseName} · ${setKg(set.weightKg)} kg × ${set.reps} · RIR ${set.rir}") },
+            text = { Text("${set.exerciseName} · ${setKg(set.weightKg)} kg × ${set.reps} · RIR ${set.reserve ?: "—"} · ${set.role.label}${set.loadIdentity?.let { " · $it" }.orEmpty()}${if (set.techniqueIssue == true) " · technika!" else ""}${if (set.stopped == true) " · STOP" else ""}") },
             confirmButton = { TextButton(onClick = {
                 if (removing) { removing = false; onDelete() }
             }) { Text("Usuń", color = BioTokens.Danger) } },
@@ -307,7 +312,8 @@ internal fun EditLoggedSetDialog(
         )
         return
     }
-    val result = SetEntry.validate(set.exerciseName, wText, rText, rirText)
+    val keepUnknown = set.reserve == null && rirText.isBlank()
+    val result = SetEntry.validate(set.exerciseName, wText, rText, if (keepUnknown) "0" else rirText)
     val error = (result as? SetEntryResult.Error)?.message
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -344,7 +350,7 @@ internal fun EditLoggedSetDialog(
                 enabled = result is SetEntryResult.Ok,
                 onClick = {
                     val ok = result as? SetEntryResult.Ok ?: return@TextButton
-                    onSave(ok.weightKg, ok.reps, ok.rir)
+                    onSave(ok.weightKg, ok.reps, if (keepUnknown) -1 else ok.rir)
                 }
             ) { Text("Zapisz", color = if (result is SetEntryResult.Ok) BioTokens.Accent else BioTokens.TextSecondary) }
         },
