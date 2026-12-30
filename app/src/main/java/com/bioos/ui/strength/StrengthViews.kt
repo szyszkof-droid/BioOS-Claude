@@ -69,8 +69,13 @@ fun PlanDayCardView(
                             color = if (completed) Color(0xFF4ADE80) else MaterialTheme.colorScheme.onSurface,
                             style = MaterialTheme.typography.bodyMedium
                         )
-                        val w = shownWeight(d.weightKg)
-                        Text(PlanRowText.detail(done, item, w, feelWeak), style = MaterialTheme.typography.bodySmall)
+                        val w = d.displayedLoad(feelWeak, item.equipment)
+                        val label = when {
+                            w == null -> d.selectionMessage(feelWeak)
+                            item.equipment == null -> PlanRowText.detail(done, item, shownWeight(d.weightKg), feelWeak)
+                            else -> PlanRowText.detail(done, item, w, false) + " · ${item.equipment.key} · ${item.equipment.unit.label}"
+                        }
+                        Text(label, style = MaterialTheme.typography.bodySmall)
                         Text("Dlaczego: ${d.reason}", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
                     }
                     Row {
@@ -97,9 +102,10 @@ fun RecommendationSync(
     recommendationFor: suspend () -> ProgressionDecision,
     shownWeight: (Float) -> Float,
     historyRevision: Int = 0,
+    scopeKey: com.bioos.domain.strength.TrainingContext? = null,
     onRecommended: (decision: ProgressionDecision?, weight: String?, reps: String?) -> Unit
 ) {
-    LaunchedEffect(exerciseKey, workout, feelWeak, sessionChecked, historyRevision) {
+    LaunchedEffect(exerciseKey, workout, feelWeak, sessionChecked, historyRevision, scopeKey) {
         if (!sessionChecked || exerciseName.isBlank()) { onRecommended(null, null, null); return@LaunchedEffect }
         val d = workout.firstOrNull { it.ref.key == exerciseKey }?.decision ?: recommendationFor()
         onRecommended(d, com.bioos.domain.strength.StrengthFormat.kg(shownWeight(d.weightKg)), d.targetReps.toString())

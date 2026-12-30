@@ -150,7 +150,7 @@ internal fun NewTrainingPlan(
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Column(Modifier.weight(1f)) {
                                 Text("Słabszy dzień", style = MaterialTheme.typography.titleMedium)
-                                Text("−10% zalecanego ciężaru", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
+                                Text("Około −10%, zależnie od dostępnych ciężarów", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
                             }
                             Switch(
                                 checked = feelWeak,
@@ -244,7 +244,11 @@ internal fun NewTrainingPlan(
             Text(info.ref.name, style = MaterialTheme.typography.titleLarge)
             BioSectionLabel("Dlaczego ten ciężar")
             Text(StrengthFormat.polishReason(info.decision.reason), style = MaterialTheme.typography.bodyMedium)
-            if (feelWeak && info.decision.weightKg > 0) Text("Włączona korekta −10% na dziś.", color = BioTokens.Accent)
+            if (feelWeak && info.decision.weightKg > 0) {
+                val today = info.decision.displayedLoad(true, info.equipment)
+                Text(today?.let { "Dzisiaj po korekcie: ${setKg(it)} kg." }
+                    ?: info.decision.selectionMessage(true), color = BioTokens.Accent)
+            }
             info.ref.exercise?.cues?.takeIf { it.isNotEmpty() }?.let { cues ->
                 BioSectionLabel("Technika")
                 cues.take(3).forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
@@ -261,15 +265,20 @@ private fun ExercisePlanRow(exercise: PlannedExercise, done: Int, weak: Boolean,
                             onSelect: (PlannedExercise) -> Unit,
                             onInfo: (PlannedExercise) -> Unit, onSwap: (PlannedExercise) -> Unit) {
     val d = exercise.decision
-    val kg = if (weak) DoubleProgression.feelWeakWeight(d.weightKg) else d.weightKg
-    val load = if (kg == 0f) "masa ciała" else "${StrengthFormat.kg(kg).replace('.', ',')} kg"
+    val kg = d.displayedLoad(weak, exercise.equipment)
+    val load = when (kg) {
+        null -> d.selectionMessage(weak)
+        0f -> "masa ciała × ${d.targetReps}"
+        else -> "${StrengthFormat.kg(kg).replace('.', ',')} kg × ${d.targetReps}"
+    }
     val stalledCount = maxOf(d.stalledSessions, trend?.stalledSessions ?: 0)
     val isStalled = stalledCount >= DoubleProgression.STALL_NOTICE_AFTER || trend?.needsSwapOrDeload == true
     BioCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).heightIn(min = BioTokens.MinTouch).clickable(onClickLabel = "Otwórz serię") { onSelect(exercise) }) {
                 Text("${exercise.position + 1}. ${exercise.ref.name}", style = MaterialTheme.typography.titleMedium)
-                Text("$done/${exercise.sets} serii · $load × ${d.targetReps}", style = MaterialTheme.typography.bodyMedium, color = BioTokens.Accent)
+                exercise.equipment?.let { Text("${it.key} · ${it.unit.label}", style = MaterialTheme.typography.bodySmall) }
+                Text("$done/${exercise.sets} serii · $load", style = MaterialTheme.typography.bodyMedium, color = BioTokens.Accent)
                 Text("Zakres ${d.repRange}", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
                 if (isStalled && done < exercise.sets) {
                     val unit = if (stalledCount in 2..4) "sesje" else "sesji"

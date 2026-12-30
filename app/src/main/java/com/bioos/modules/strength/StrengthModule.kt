@@ -239,8 +239,15 @@ class StrengthModule : BioModule {
 
         fun shownWeight(w: Float) = if (feelWeak && w > 0f)
             LoadOptions.lighter(w, 0.9f, station.current) ?: w else w
-        fun selectable(d: ProgressionDecision) = !stopped && !d.requiresSelection &&
-            (station.current?.let { shownWeight(d.weightKg) in it.levels } ?: true)
+        fun selectable(d: ProgressionDecision) =
+            !stopped && d.displayedLoad(feelWeak, station.current) != null
+        fun weakMode(enabled: Boolean) {
+            if (feelWeak == enabled) return
+            feelWeak = enabled
+            weightText = ""
+            editedWeightFor = null
+            recommended = null
+        }
 
         // ---------- ładowanie ----------
         LaunchedEffect(Unit) {
@@ -290,7 +297,8 @@ class StrengthModule : BioModule {
         // podpowiedź dla aktualnego ćwiczenia (z planu albo z historii ćwiczenia spoza planu)
         com.bioos.ui.strength.RecommendationSync(
             exerciseKey = currentRef.key, exerciseName = currentRef.name, workout = workout, feelWeak = feelWeak, sessionChecked = sessionChecked,
-            historyRevision = reloadTick + 31 * setContext.hashCode(),
+            historyRevision = reloadTick,
+            scopeKey = setContext,
             recommendationFor = {
                 val decision = training.recommendationFor(currentRef, activeSessionNow)
                 if (newUiOn && custom != null && station.current == null && decision.kind == com.bioos.domain.strength.ProgressionKind.START)
@@ -676,7 +684,7 @@ class StrengthModule : BioModule {
             val hadSets = activeSets.isNotEmpty()
             val plannedKeys = workout.map { it.ref.key }.toSet()
             val hadPlannedSets = if (plannedKeys.isNotEmpty()) {
-                activeSets.any { ExerciseRef.fromStored(it.exerciseId, it.exerciseName).key in plannedKeys }
+                activeSets.any { it.role.countsForVolume && it.movementKey in plannedKeys }
             } else hadSets
             val day = dayIndex
             writeWorkout {
@@ -775,7 +783,7 @@ class StrengthModule : BioModule {
             NewTrainingPlan(
                 planState = planState, dayIndex = dayIndex, week = week, workout = workout, done = doneByKey,
                 loading = loadingWorkout || !sessionChecked, loadError = workoutError, onRetry = { reloadTick++ },
-                feelWeak = feelWeak, onWeak = { feelWeak = it }, sessionActive = activeSessionId != null,
+                feelWeak = feelWeak, onWeak = ::weakMode, sessionActive = activeSessionId != null,
                 alertBpm = liveBpm.takeIf { isHighHrAlert }, message = planMessage, feedback = planFeedback,
                 onSelect = { exerciseName = it.ref.name; page = StrengthPage.SERIES },
                 onStart = {
@@ -825,7 +833,7 @@ class StrengthModule : BioModule {
             val kgStep = currentRef.exercise?.loadStep(smallSteps) ?: com.bioos.domain.strength.ProgressionSpec.CUSTOM.loadStepKg
             val sets = activeSets.filter { ExerciseRef.fromStored(it.exerciseId, it.exerciseName).key == currentRef.key }.asReversed()
             val target = recommended?.let {
-                if (!selectable(it)) return@let "Wybierz obciążenie ręcznie po sprawdzeniu sprzętu i gotowości."
+                if (!selectable(it)) return@let it.selectionMessage(feelWeak)
                     val load = "${setKg(shownWeight(it.weightKg))} kg × ${it.targetReps}"
                 if (custom?.startReps != null && it.kind == com.bioos.domain.strength.ProgressionKind.START) load else "$load · zakres ${it.repRange}"
             }
@@ -850,7 +858,7 @@ class StrengthModule : BioModule {
                 sessionStart = allSessions.firstOrNull { it.id == activeSessionId }?.startedAtMs, nowMs = nowMs,
                 favorite = currentRef.key in favorites, onFavorite = { configRepo.toggleFavoriteExercise(currentRef.key) },
                 onBack = ::backToPlan, onAtlas = { openNewAtlas(currentRef) }, onSave = { saveSet() },
-                onSwap = planned?.takeIf { sets.size < it.sets && !writing }?.let { { swap(it) } },
+                onSwap = planned?.takeIf { sets.count { row -> row.role.countsForVolume } < it.sets && !writing }?.let { { swap(it) } },
                 canSave = !stopped && !rirMissing && nonRirError == null && !writing && sessionChecked && recommended != null,
                 onFinish = if (activeSessionId != null && !writing) ::finishSession else null,
                 rirHint = rirCalibrationHint,
@@ -1081,7 +1089,7 @@ class StrengthModule : BioModule {
                         com.bioos.ui.strength.PlanDayCardView(
                             dayName = readyPlan.plan.days.getOrNull(dayIndex)?.name.orEmpty(), workout = workout, doneByKey = doneByKey, currentKey = currentRef.key, feelWeak = feelWeak,
                             shownWeight = { shownWeight(it) },
-                            onFeelWeak = { feelWeak = it },
+                            onFeelWeak = ::weakMode,
                             onSelect = { exerciseName = it.ref.name },
                             onInfo = { exerciseName = it.ref.name; showAtlas = true },
                             onSwap = ::swap
@@ -1178,7 +1186,7 @@ class StrengthModule : BioModule {
                         modifier = Modifier.fillMaxWidth()
                     )
                     recommended?.let { d ->
-                        if (!selectable(d)) { Text(d.reason); return@let }
+                        if (!selectable(d)) { Text(d.selectionMessage(feelWeak)); return@let }
                         val w = shownWeight(d.weightKg)
                         Text(
                             "Zalecenie: ${if (d.weightKg == 0f && w == 0f) "masa ciała" else "${fmtKg(w)} kg"} × ${d.targetReps} (zakres ${d.repRange}). ${d.reason}",

@@ -2,6 +2,10 @@ package com.bioos.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -56,8 +60,10 @@ class Etap14StationUiTest {
         val flagged = set.copy(techniqueIssue = true)
         var row: StrengthSetEntity? = null
         rule.setContent { MaterialTheme {
-            SetContextControls(ref.key, StationSettings(), ReturnState.NORMAL, SetRole.WORK, {},
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                SetContextControls(ref.key, StationSettings(), ReturnState.NORMAL, SetRole.WORK, {},
                 false, {}, false, {}, {}, {}, flagged) { row = it }
+            }
         } }
         rule.onNodeWithTag("set_safety").performScrollTo().performClick()
         rule.onNodeWithTag("edit_technique").performClick()
@@ -70,8 +76,10 @@ class Etap14StationUiTest {
         val original = StationSettings().select(other).select(first)
         var next: StationSettings? = null
         rule.setContent { MaterialTheme {
-            SetContextControls(ref.key, original, ReturnState.NORMAL, SetRole.WORK, {},
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                SetContextControls(ref.key, original, ReturnState.NORMAL, SetRole.WORK, {},
                 false, {}, false, {}, { next = it }, {}, null, {})
+            }
         } }
         rule.onNodeWithTag("station").performScrollTo().performClick()
         rule.onNodeWithText("Wybierz Drugi", substring = true).performScrollTo().performClick()

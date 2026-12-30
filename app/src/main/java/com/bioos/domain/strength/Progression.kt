@@ -51,8 +51,22 @@ data class ProgressionDecision(
     val reason: String,
     /** Ile ostatnich sesji z rzędu nie przyniosło poprawy najlepszej serii (sygnał stagnacji). */
     val stalledSessions: Int,
-    val requiresSelection: Boolean = false
+    val requiresSelection: Boolean = false,
+    val previousKg: Float? = null
 ) {
+    /** Jedno źródło ciężaru w planie i w edytorze. Brak wartości wymaga wyboru. */
+    fun displayedLoad(weak: Boolean, equipment: LoadOptions?): Float? {
+        if (requiresSelection || !weightKg.isFinite() || weightKg !in 0f..SetEntry.MAX_WEIGHT_KG) return null
+        if (equipment != null && weightKg !in equipment.levels) return null
+        if (!weak || weightKg == 0f) return weightKg
+        return LoadOptions.lighter(weightKg, 0.9f, equipment)?.takeIf { it <= (previousKg ?: weightKg) }
+    }
+
+    fun selectionMessage(weak: Boolean): String =
+        if (weak && !requiresSelection && weightKg > 0f)
+            "Brak lżejszego potwierdzonego ciężaru. Sprawdź sprzęt i wybierz obciążenie ręcznie."
+        else "Wybierz obciążenie po sprawdzeniu sprzętu i gotowości."
+
     /** Explain how old the underlying session is without changing the progression rule. */
     fun withHistoryAge(history: List<SessionSets>, nowMs: Long): ProgressionDecision {
         val latest = history.asSequence().filter { it.sets.isNotEmpty() && it.timestampMs <= nowMs }
@@ -145,13 +159,13 @@ object DoubleProgression {
             return ProgressionDecision(calibrated ?: 0f, work.minOfOrNull { it.reps }?.coerceIn(range.min, range.max)
                 ?: range.min, range, ProgressionKind.HOLD, hold, 0, requiresSelection = calibrated == null)
         }
-        val result = decide(spec, usable, deload, experience, allowLightReturn = true)
+        val result = decide(spec, usable, deload, experience, allowLightReturn = true).copy(previousKg = previous)
         return if (work.any { it.role == SetRole.UNKNOWN })
             result.copy(reason = result.reason + " Starsze serie mają nieznaną rolę. Sprawdź bazę.") else result
     }
 
     /**
-     * Serie robocze sesji: bez ewidentnych rozgrzewek (RIR ≥ 4 i powtórzeń mniej niż dolna granica; gdy zostałoby nic — wszystkie serie),
+     * Jawna rola ma pierwszeństwo. Tylko dla starszych danych bez roli pomijamy oczywiste rozgrzewki (RIR ≥ 4 i powtórzeń mniej niż dolna granica; gdy zostałoby nic — wszystkie serie),
      * potem tylko serie z ciężarem ≥ 90% najcięższej.
      */
     fun workingSets(session: SessionSets, range: RepRange): List<LoggedSet> {
@@ -310,8 +324,9 @@ object DoubleProgression {
      */
     fun stalledSessions(sessions: List<SessionSets>, range: RepRange): Int {
         var count = 0
-        for (i in 0 until sessions.size - 1) {
-            if (isProgress(sessions[i], sessions[i + 1], range)) break else count++
+        val comparable = sessions.filter { workingSets(it, range).isNotEmpty() }
+        for (i in 0 until comparable.size - 1) {
+            if (isProgress(comparable[i], comparable[i + 1], range)) break else count++
         }
         return count
     }

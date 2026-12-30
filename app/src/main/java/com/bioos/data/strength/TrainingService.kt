@@ -247,11 +247,10 @@ class TrainingService(
             plan = stored.plan, dayIndex = dayIndex, experience = profile.experience,
             strengthPriority = profile.priorities.strength, week = week, bodyWeightKg = profile.weightKg,
             adjustments = _adjustments.value, smallSteps = com.bioos.domain.profile.SexParams.smallStepsEnabled(profile),
+            recommendation = { ref -> recommendation(ref, histories.getValue(ref.key), excludeSessionId, week.isDeload) },
             history = { id -> histories.getValue(id).sessions(excludeSessionId) }
         ).map { item ->
-            val history = histories.getValue(item.ref.key)
-            item.copy(decision = recommendation(item.ref, history, excludeSessionId, week.isDeload),
-                equipment = history.context.equipment)
+            item.copy(equipment = histories.getValue(item.ref.key).context.equipment)
         }
     }
 

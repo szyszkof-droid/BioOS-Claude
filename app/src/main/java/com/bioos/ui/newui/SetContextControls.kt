@@ -3,7 +3,6 @@ package com.bioos.ui.newui
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -46,7 +45,7 @@ internal fun SetContextControls(
                 }
             }
         }
-        TextButton(onClick = { edit = true }, modifier = Modifier.testTag("station")) {
+        TextButton(onClick = { edit = !edit }, modifier = Modifier.testTag("station")) {
             Text(station?.let { "${it.key} · kg ${it.unit.label}" } ?: "Sprzęt i powrót")
         }
         TextButton(onClick = { detail = !detail }, modifier = Modifier.testTag("set_safety")) {
@@ -73,7 +72,7 @@ internal fun SetContextControls(
             }
         }
     }
-    if (edit) StationDialog(settings, condition, onDismiss = { edit = false },
+    if (edit) StationEditor(settings, condition, onDismiss = { edit = false },
         onStation = { edit = false; onStation(it) }, onReturn = { edit = false; onReturn(it) })
 }
 
@@ -94,7 +93,7 @@ internal fun readLoads(key: String, unit: LoadUnit, values: String, increment: S
 }
 
 @Composable
-private fun StationDialog(
+private fun StationEditor(
     settings: StationSettings, condition: ReturnState, onDismiss: () -> Unit,
     onStation: (StationSettings) -> Unit, onReturn: (ReturnState) -> Unit
 ) {
@@ -106,62 +105,54 @@ private fun StationDialog(
     var bar by rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
     var release by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Sprzęt i powrót") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Gotowość całego treningu · ${condition.label}")
-                if (condition == ReturnState.STOP) {
-                    if (release) {
-                        Text("Odblokować wybór obciążeń? Trening nie wznowi się sam.")
-                        TextButton(onClick = { onReturn(ReturnState.CONFIRMED) }) { Text("Potwierdzam odblokowanie") }
-                    } else TextButton(onClick = { release = true }) { Text("Sprawdź STOP") }
-                } else {
-                    Row {
-                        TextButton(onClick = { onReturn(ReturnState.ILLNESS) }) { Text("Po chorobie") }
-                        TextButton(onClick = { onReturn(ReturnState.STOP) }) { Text("STOP") }
-                    }
-                    if (condition == ReturnState.ILLNESS)
-                        TextButton(onClick = { onReturn(ReturnState.CONFIRMED) }) { Text("Potwierdzam powrót") }
-                    if (condition == ReturnState.CONFIRMED)
-                        TextButton(onClick = { onReturn(ReturnState.NORMAL) }) { Text("Zakończ okres powrotu") }
-                    if (condition == ReturnState.ILLNESS)
-                        TextButton(onClick = { onReturn(ReturnState.NORMAL) }) { Text("Wycofaj zgłoszenie choroby") }
-                }
-                HorizontalDivider()
-                Text("Historia tego ruchu")
-                for (station in settings.stations) {
-                    TextButton(onClick = { onStation(settings.copy(selected = station.identity)) }) {
-                        Text("Wybierz ${station.key} · ${station.unit.label}")
-                    }
-                }
-                if (current != null) {
-                    TextButton(onClick = { onStation(settings.select(null)) }) { Text("Wróć do historii bez sprzętu") }
-                    TextButton(onClick = { onStation(settings.select(current.copy(weights = emptyList(), stepKg = null))) }) {
-                        Text("Usuń zakres i wstrzymaj progresję")
-                    }
-                }
-                Text("Użyj osobnych oznaczeń dla różnych maszyn. Zmiana jednostki rozpoczyna osobną historię.")
-                OutlinedTextField(name, { name = it }, label = { Text("Oznaczenie sprzętu") }, singleLine = true)
-                Row {
-                    for (u in LoadUnit.entries) FilterChip(selected = unit == u, onClick = { unit = u }, label = { Text(u.label) })
-                }
-                Text("Podaj wszystkie ciężary oddzielone spacjami lub dwie granice oraz krok. Dla sztangi wpisz pojedyncze talerze i masę gryfu.")
-                OutlinedTextField(values, { values = it }, label = { Text("Dostępne kg") })
-                OutlinedTextField(increment, { increment = it }, label = { Text("Krok dla zakresu") }, singleLine = true)
-                OutlinedTextField(bar, { bar = it }, label = { Text("Gryf w kg przy liście talerzy") }, singleLine = true)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Sprzęt i powrót", style = MaterialTheme.typography.titleMedium)
+        TextButton(onClick = onDismiss) { Text("Zamknij bez zmian") }
+        Text("Gotowość całego treningu · ${condition.label}")
+        if (condition == ReturnState.STOP) {
+            if (release) {
+                Text("Odblokować wybór obciążeń? Trening nie wznowi się sam.")
+                TextButton(onClick = { onReturn(ReturnState.CONFIRMED) }) { Text("Potwierdzam odblokowanie") }
+            } else TextButton(onClick = { release = true }) { Text("Sprawdź STOP") }
+        } else {
+            Row {
+                TextButton(onClick = { onReturn(ReturnState.ILLNESS) }) { Text("Po chorobie") }
+                TextButton(onClick = { onReturn(ReturnState.STOP) }) { Text("STOP") }
             }
-        },
-        confirmButton = {
-            Column {
-                if (error) Text("Sprawdź oznaczenie, jednostkę, listę i krok (0 < kg ≤ 500).")
-                TextButton(onClick = {
-                    val parsed = runCatching { readLoads(name, unit, values, increment, bar) }.getOrNull()
-                    if (parsed == null) error = true else onStation(settings.select(parsed))
-                }) { Text("Zastosuj sprzęt") }
+            if (condition == ReturnState.ILLNESS)
+                TextButton(onClick = { onReturn(ReturnState.CONFIRMED) }) { Text("Potwierdzam powrót") }
+            if (condition == ReturnState.CONFIRMED)
+                TextButton(onClick = { onReturn(ReturnState.NORMAL) }) { Text("Zakończ okres powrotu") }
+            if (condition == ReturnState.ILLNESS)
+                TextButton(onClick = { onReturn(ReturnState.NORMAL) }) { Text("Wycofaj zgłoszenie choroby") }
+        }
+        HorizontalDivider()
+        Text("Historia tego ruchu")
+        for (station in settings.stations) {
+            TextButton(onClick = { onStation(settings.copy(selected = station.identity)) }) {
+                Text("Wybierz ${station.key} · ${station.unit.label}")
             }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } }
-    )
+        }
+        if (current != null) {
+            TextButton(onClick = { onStation(settings.select(null)) }) { Text("Wróć do historii bez sprzętu") }
+            TextButton(onClick = { onStation(settings.select(current.copy(weights = emptyList(), stepKg = null))) }) {
+                Text("Usuń zakres i wstrzymaj progresję")
+            }
+        }
+        Text("Użyj osobnych oznaczeń dla różnych maszyn. Zmiana jednostki rozpoczyna osobną historię.")
+        OutlinedTextField(name, { name = it }, label = { Text("Oznaczenie sprzętu") }, singleLine = true)
+        Row {
+            for (u in LoadUnit.entries) FilterChip(selected = unit == u, onClick = { unit = u }, label = { Text(u.label) })
+        }
+        Text("Podaj wszystkie ciężary oddzielone spacjami lub dwie granice oraz krok. Dla sztangi wpisz pojedyncze talerze i masę gryfu.")
+        OutlinedTextField(values, { values = it }, label = { Text("Dostępne kg") })
+        OutlinedTextField(increment, { increment = it }, label = { Text("Krok dla zakresu") }, singleLine = true)
+        OutlinedTextField(bar, { bar = it }, label = { Text("Gryf w kg przy liście talerzy") }, singleLine = true)
+        if (error) Text("Sprawdź oznaczenie, jednostkę, listę i krok (0 < kg ≤ 500).")
+        TextButton(onClick = {
+            val parsed = runCatching { readLoads(name, unit, values, increment, bar) }.getOrNull()
+            if (parsed == null) error = true else onStation(settings.select(parsed))
+        }) { Text("Zastosuj sprzęt") }
+        TextButton(onClick = onDismiss) { Text("Anuluj") }
+    }
 }

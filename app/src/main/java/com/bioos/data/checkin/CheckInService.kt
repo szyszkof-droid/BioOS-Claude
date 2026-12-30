@@ -163,7 +163,7 @@ class CheckInService(
                 val planned = activePlan?.days?.size
                 val plannedGroups = activePlan?.exercises()?.map { it.group }?.toSet()?.takeIf { it.isNotEmpty() }
                     ?: com.bioos.domain.strength.MuscleGroup.entries.toSet()
-                val sessions = records.filter { it.timestampMs >= now - 7L * DAY_MS }.map { it.sessionId }.distinct().size
+                val sessions = records.filter { it.timestampMs >= now - 7L * DAY_MS && it.role.countsForVolume }.map { it.sessionId }.distinct().size
                 val trainingAdherence = planned?.let { AdherenceMath.training(sessions, it) }
                 val strength = StrengthTrend.compute(records, now)
 
