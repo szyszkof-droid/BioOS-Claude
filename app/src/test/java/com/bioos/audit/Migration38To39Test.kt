@@ -16,6 +16,32 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.util.UUID
 
+/** Create the actual published schema. Relabelling the current database leaves future columns behind. */
+internal fun createAuditDatabase(input: File, version: Int, seed: (SQLiteDatabase) -> Unit) {
+    check(!input.exists())
+    val schema = JSONObject(File("schemas/com.bioos.data.db.BioDatabase/$version.json").readText()).getJSONObject("database")
+    SQLiteDatabase.openOrCreateDatabase(input, null).use { sql ->
+        sql.disableWriteAheadLogging()
+        sql.beginTransaction()
+        try {
+            val rows = schema.getJSONArray("entities")
+            for (i in 0 until rows.length()) {
+                val row = rows.getJSONObject(i)
+                fun ddl(t: JSONObject) = sql.execSQL(t.getString("createSql").replace("\${TABLE_NAME}",row.getString("tableName")))
+                ddl(row)
+                row.optJSONArray("indices")?.let { ids ->
+                    for (j in 0 until ids.length()) ddl(ids.getJSONObject(j))
+                }
+            }
+            val setup = schema.getJSONArray("setupQueries")
+            for (i in 0 until setup.length()) sql.execSQL(setup.getString(i))
+            seed(sql)
+            sql.version = version
+            sql.setTransactionSuccessful()
+        } finally { sql.endTransaction() }
+    }
+}
+
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
 class Migration38To39Test {
@@ -24,36 +50,16 @@ class Migration38To39Test {
     private val input get() = app.getDatabasePath(own)
     @After fun finish() { app.deleteDatabase(own) }
 
-    private fun fixture(version: Int) {
-        val schema = JSONObject(File("schemas/com.bioos.data.db.BioDatabase/$version.json").readText()).getJSONObject("database")
-        SQLiteDatabase.openOrCreateDatabase(input, null).use { sql ->
-            sql.disableWriteAheadLogging()
-            sql.beginTransaction()
-            try {
-                val rows = schema.getJSONArray("entities")
-                for (i in 0 until rows.length()) {
-                    val row = rows.getJSONObject(i)
-                    fun ddl(t: JSONObject) = sql.execSQL(t.getString("createSql").replace("\${TABLE_NAME}",row.getString("tableName")))
-                    ddl(row)
-                    row.optJSONArray("indices")?.let { ids ->
-                        for (j in 0 until ids.length()) ddl(ids.getJSONObject(j))
-                    }
-                }
-                val setup = schema.getJSONArray("setupQueries")
-                for (i in 0 until setup.length()) sql.execSQL(setup.getString(i))
-                sql.execSQL("INSERT INTO weight_log(dayKey,weightKg,timestampMs) VALUES ('2025-02-11',74.125,7)")
-                sql.execSQL("INSERT INTO kitchen_conversation(id,title,createdAtMs,updatedAtMs,status) VALUES (19,'Obiad',99,99,'ACTIVE')")
-                sql.execSQL("INSERT INTO kitchen_draft(conversationId,name,ingredientsJson,portions,updatedAtMs) VALUES (19,'Tofu','[]',2,99)")
-                sql.execSQL("""INSERT INTO saved_dishes(dishName,ingredientsSummary,totalWeightGrams,totalCalories,
-                    totalProteinG,totalFatG,totalCarbsG,totalFiberG,totalPotassiumMg,totalMagnesiumMg,totalZincMg,
-                    totalSeleniumMcg,portions) VALUES ('Danie','Ryż',200,241,6,1,52,0,0,0,0,0,2)""")
-                sql.execSQL("INSERT INTO workout_sessions (id,type,startedAtMs,endedAtMs,totalDistanceMeters,notes) VALUES(7,'STRENGTH',10,20,0,'')")
-                sql.execSQL("""INSERT INTO strength_sets (sessionId,exerciseName,weightKg,reps,rir,restSecondsBeforeSet,timestampMs)
-                    VALUES(7,'Wykroki',12.5,8,2,60,15)""")
-                sql.version = version
-                sql.setTransactionSuccessful()
-            } finally { sql.endTransaction() }
-        }
+    private fun fixture(version: Int) = createAuditDatabase(input, version) { sql ->
+        sql.execSQL("INSERT INTO weight_log(dayKey,weightKg,timestampMs) VALUES ('2025-02-11',74.125,7)")
+        sql.execSQL("INSERT INTO kitchen_conversation(id,title,createdAtMs,updatedAtMs,status) VALUES (19,'Obiad',99,99,'ACTIVE')")
+        sql.execSQL("INSERT INTO kitchen_draft(conversationId,name,ingredientsJson,portions,updatedAtMs) VALUES (19,'Tofu','[]',2,99)")
+        sql.execSQL("""INSERT INTO saved_dishes(dishName,ingredientsSummary,totalWeightGrams,totalCalories,
+            totalProteinG,totalFatG,totalCarbsG,totalFiberG,totalPotassiumMg,totalMagnesiumMg,totalZincMg,
+            totalSeleniumMcg,portions) VALUES ('Danie','Ryż',200,241,6,1,52,0,0,0,0,0,2)""")
+        sql.execSQL("INSERT INTO workout_sessions (id,type,startedAtMs,endedAtMs,totalDistanceMeters,notes) VALUES(7,'STRENGTH',10,20,0,'')")
+        sql.execSQL("""INSERT INTO strength_sets (sessionId,exerciseName,weightKg,reps,rir,restSecondsBeforeSet,timestampMs)
+            VALUES(7,'Wykroki',12.5,8,2,60,15)""")
     }
 
     @Test fun roomMigrationKeepsHistoryAndStartsWithoutPendingWork() = checkUpgrade(38)

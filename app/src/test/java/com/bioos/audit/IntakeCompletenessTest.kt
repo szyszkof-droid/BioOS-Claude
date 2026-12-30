@@ -28,7 +28,8 @@ class IntakeCompletenessTest {
     private val day = "2026-03-30"
     private val today = "2026-03-31"
     private val target = DailyGoalSnapshotEntity(day, 2000, 110, 75, 235, "FORMULA", "MAINTAIN", "AUTO", 18)
-    private fun open() = Room.databaseBuilder(app, BioDatabase::class.java, fileName).addMigrations(*Migrations.ALL).build()
+    private val historicalName = "$fileName-37"
+    private fun open(name: String = fileName) = Room.databaseBuilder(app, BioDatabase::class.java, name).addMigrations(*Migrations.ALL).build()
 
     @Before fun init() {
         db = open()
@@ -40,7 +41,7 @@ class IntakeCompletenessTest {
         }
     }
 
-    @After fun close() { db.close(); app.deleteDatabase(fileName) }
+    @After fun close() { db.close(); app.deleteDatabase(fileName); app.deleteDatabase(historicalName) }
 
     @Test fun omissionNeverErasesFoodOrTargetsAndCanBeReversed() = runBlocking {
         val original = dao.getNutritionForDay(day)
@@ -70,18 +71,23 @@ class IntakeCompletenessTest {
 
     @Test fun version37RoomMigrationKeepsHistoryAndStartsWithoutFlags() = runBlocking(Dispatchers.IO) {
         db.close()
-        SQLiteDatabase.openDatabase(app.getDatabasePath(fileName).path, null, SQLiteDatabase.OPEN_READWRITE).use {
-            it.execSQL("DROP TABLE incomplete_intake")
-            it.execSQL("UPDATE room_master_table SET identity_hash='6ee567debd3a337d0b2b53fb504a802c' WHERE id=42")
-            it.version = 37
+        val input = app.getDatabasePath(historicalName)
+        createAuditDatabase(input, 37) { sql ->
+            sql.execSQL("INSERT INTO daily_goal_snapshot VALUES (?,2000,110,75,235,'FORMULA','MAINTAIN','AUTO',18)", arrayOf(day))
+            for (d in listOf(day, today)) {
+                sql.execSQL("""INSERT INTO nutrition_logs(dayKey,timestampMs,mealDescription,calories,proteinG,fatG,carbsG,
+                    fiberG,potassiumMg,magnesiumMg,sodiumMg,zincMg,seleniumMcg,vitaminDIu,omega3Mg,needsAiSync)
+                    VALUES (?,100,'Test',2020,114,76,213,0,0,0,0,0,0,0,0,0)""", arrayOf(d))
+            }
         }
-        db = open()
+        db = open(historicalName)
         assertTrue(dao.observeIncompleteIntakes().first().isEmpty())
         assertEquals(target, dao.goalSnapshot(day))
         assertEquals(2, dao.getDailyProteinSince(day).size)
         assertTrue(dao.changeIntakeStatus(day, null, today, 320L))
         db.close()
-        db = open()
+        db = open(historicalName)
+        assertEquals(BIO_DB_VERSION, db.openHelper.writableDatabase.version)
         assertEquals(day, dao.observeIncompleteIntakes().first().single().dayKey)
     }
 
