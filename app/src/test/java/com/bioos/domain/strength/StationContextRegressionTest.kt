@@ -22,6 +22,9 @@ class StationContextRegressionTest {
         assertTrue(decision.selectionMessage(false).contains("STOP"))
         assertNull(decision.displayedLoad(true, null))
         assertEquals(45f, decision.weightKg)
+        assertTrue(decision.stoppedHistory().orEmpty().contains("Historia"))
+        assertNull(DoubleProgression.next(spec, emptyList()).stoppedHistory())
+        assertNull(DoubleProgression.next(spec.copy(readiness = ReturnState.NORMAL), history).stoppedHistory())
         assertEquals(45f, DoubleProgression.next(spec.copy(readiness = ReturnState.CONFIRMED), history)
             .displayedLoad(false, null))
     }

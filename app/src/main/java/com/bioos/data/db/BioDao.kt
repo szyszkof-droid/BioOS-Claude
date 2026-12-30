@@ -158,7 +158,7 @@ interface BioDao {
             // Validate the station recorded on the original set, not the current selection.
             val options = StationSettings.from(strengthPreference(expected.movementKey))
                 .stations.firstOrNull { it.identity == expected.loadIdentity } ?: return false
-            if (kg !in options.levels) return false
+            if (options.levels.isNotEmpty() && kg !in options.levels) return false
         }
         return updateStrengthSet(expected.id, kg, reps, rir) == 1
     }

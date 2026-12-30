@@ -108,6 +108,8 @@ fun RecommendationSync(
     LaunchedEffect(exerciseKey, workout, feelWeak, sessionChecked, historyRevision, scopeKey) {
         if (!sessionChecked || exerciseName.isBlank()) { onRecommended(null, null, null); return@LaunchedEffect }
         val d = workout.firstOrNull { it.ref.key == exerciseKey }?.decision ?: recommendationFor()
-        onRecommended(d, com.bioos.domain.strength.StrengthFormat.kg(shownWeight(d.weightKg)), d.targetReps.toString())
+        if (d.stopped || scopeKey?.readiness == com.bioos.domain.strength.ReturnState.STOP)
+            onRecommended(d, null, null)
+        else onRecommended(d, com.bioos.domain.strength.StrengthFormat.kg(shownWeight(d.weightKg)), d.targetReps.toString())
     }
 }

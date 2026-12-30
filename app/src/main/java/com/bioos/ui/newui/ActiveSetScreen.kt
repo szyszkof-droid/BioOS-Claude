@@ -48,6 +48,7 @@ internal fun ActiveSetScreen(
     onEditSet: ((StrengthSetEntity, Float, Int, Int) -> Unit)? = null,
     onDeleteSet: ((StrengthSetEntity) -> Unit)? = null,
     onCancelSession: (() -> Unit)? = null,
+    stopped: Boolean = false,
     live: @Composable () -> Unit
 ) {
     val number = sets.count { it.role.countsForVolume } + 1
@@ -137,7 +138,8 @@ internal fun ActiveSetScreen(
                     }
                     Text("Seria $number" + (targetSets?.takeIf { number <= it }?.let { " / $it" } ?: ""),
                         style = MaterialTheme.typography.titleMedium, color = BioTokens.Accent)
-                    Text("Cel: ${target ?: "—"}", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
+                    if (stopped) Text(requireNotNull(com.bioos.domain.strength.ReturnState.STOP.reason), color = BioTokens.Danger)
+                    else Text("Cel: ${target ?: "—"}", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
                     sets.takeLast(2).forEachIndexed { index, set ->
                         HorizontalDivider(Modifier.padding(vertical = 4.dp), color = BioTokens.Outline)
                         Text("✓ Seria ${sets.size - minOf(2, sets.size) + index + 1} · ${setKg(set.weightKg)} kg × ${set.reps} · zapisano",

@@ -244,12 +244,13 @@ internal fun NewTrainingPlan(
     if (info != null) ModalBottomSheet(onDismissRequest = { infoKey = null }, containerColor = BioTokens.Surface) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(info.ref.name, style = MaterialTheme.typography.titleLarge)
-            BioSectionLabel("Dlaczego ten ciężar")
+            BioSectionLabel(if (info.decision.stopped) "Trening wstrzymany" else "Dlaczego ten ciężar")
             val initialEstimate = feelWeak && info.decision.kind == ProgressionKind.START
             if (initialEstimate) BioSectionLabel("Punkt wyjścia przed korektą")
             val explanation = if (initialEstimate) info.decision.reason else info.decision.displayedReason(feelWeak)
             Text(StrengthFormat.polishReason(explanation), style = MaterialTheme.typography.bodyMedium)
-            if (feelWeak && info.decision.weightKg > 0) {
+            info.decision.stoppedHistory()?.let { Text(it, color = BioTokens.TextSecondary) }
+            if (!info.decision.stopped && feelWeak && info.decision.weightKg > 0) {
                 val today = info.decision.displayedLoad(true, info.equipment)
                 Text(today?.let { "Dzisiaj po korekcie: ${setKg(it)} kg." }
                     ?: info.decision.selectionMessage(true), color = BioTokens.Accent)
@@ -285,7 +286,7 @@ private fun ExercisePlanRow(exercise: PlannedExercise, done: Int, weak: Boolean,
                 exercise.equipment?.let { Text("${it.key} · ${it.unit.label}", style = MaterialTheme.typography.bodySmall) }
                 Text("$done/${exercise.sets} serii · $load", style = MaterialTheme.typography.bodyMedium, color = BioTokens.Accent)
                 Text("Zakres ${d.repRange}", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
-                if (isStalled && done < exercise.sets) {
+                if (!d.stopped && isStalled && done < exercise.sets) {
                     val unit = if (stalledCount in 2..4) "sesje" else "sesji"
                     Text(
                         "! Stagnacja ($stalledCount $unit bez postępu) — rozważ zamiennik",

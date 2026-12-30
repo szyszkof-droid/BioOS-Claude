@@ -857,7 +857,6 @@ class StrengthModule : BioModule {
             val kgStep = currentRef.exercise?.loadStep(smallSteps) ?: com.bioos.domain.strength.ProgressionSpec.CUSTOM.loadStepKg
             val sets = activeSets.filter { ExerciseRef.fromStored(it.exerciseId, it.exerciseName).key == currentRef.key }.asReversed()
             val target = recommended?.let {
-                if (stopped) return@let condition.reason
                 if (!selectable(it)) return@let it.selectionMessage(feelWeak)
                 val load = "${setKg(shownWeight(it.weightKg))} kg × ${it.targetReps}"
                 if (custom?.startReps != null && it.kind == com.bioos.domain.strength.ProgressionKind.START) load else "$load · zakres ${it.repRange}"
@@ -878,7 +877,8 @@ class StrengthModule : BioModule {
             }
             ActiveSetScreen(
                 exerciseName = custom?.name ?: exerciseName, onName = { exerciseName = it; logMessage = null }, planned = planned, ownSetCount = custom?.workingSets,
-                sets = sets, sessionSets = activeSets.asReversed(), target = target, message = nonRirError?.takeIf { recommended != null } ?: logMessage,
+                sets = sets, sessionSets = activeSets.asReversed(), target = target, stopped = stopped,
+                message = if (stopped) recommended?.stoppedHistory() else nonRirError?.takeIf { recommended != null } ?: logMessage,
                 bpm = liveBpm, alert = isHighHrAlert, alertThreshold = config.hrAlertBpm, zone5Threshold = zone5Threshold,
                 sessionStart = allSessions.firstOrNull { it.id == activeSessionId }?.startedAtMs, nowMs = nowMs,
                 favorite = currentRef.key in favorites, onFavorite = { configRepo.toggleFavoriteExercise(currentRef.key) },

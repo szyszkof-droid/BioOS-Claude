@@ -82,6 +82,11 @@ data class ProgressionDecision(
         return if (context.isEmpty()) explanation else "$context\n$explanation"
     }
 
+    /** History remains available for context but must never become an input under STOP. */
+    fun stoppedHistory(): String? = weightKg.takeIf { stopped && LoadOptions.validLoad(it) }?.let {
+        "Historia sprzed zatrzymania · ${StrengthFormat.kg(it).replace('.', ',')} kg"
+    }
+
     fun selectionMessage(weak: Boolean): String =
         if (stopped) reason
         else if (weak && !requiresSelection && weightKg > 0f)
