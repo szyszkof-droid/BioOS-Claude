@@ -159,7 +159,8 @@ data class SavedDishEntity(
     /** v29: kiedy ostatnio otwarto przepis w Kuchni albo w trybie gotowania. */
     val lastOpenedAtMs: Long? = null,
     /** v32: przepis, z którego danie powstało („Zrobiłem”) albo z którego skopiowano je w migracji; NULL = danie samodzielne. */
-    val sourceRecipeId: Long? = null
+    val sourceRecipeId: Long? = null,
+    @androidx.room.Embedded(prefix = "exact_") val exact: com.bioos.domain.dishes.DishMacros? = null
 )
 
 @Entity(tableName = "body_metrics", indices = [Index("timestampMs")])
@@ -685,4 +686,17 @@ data class CorrectionEventEntity(
 data class CorrectionCounterEntity(
     @PrimaryKey val dayKey: String,
     val confirmedUnchanged: Int
+)
+
+/** Per-row receipt survives process death and later deletion of the logged meal. */
+@Entity(tableName = "photo_receipts", primaryKeys = ["draftId", "itemId"])
+data class PhotoReceiptEntity(val draftId: String, val itemId: Int, val logId: Long)
+
+/** Local outbox. Only a committed history reset may publish a preference change. */
+@Entity(tableName = "pending_trainer_reset")
+data class PendingTrainerReset(
+    @PrimaryKey val id: Int = 1,
+    val operation: String = java.util.UUID.randomUUID().toString(),
+    val zoneMin: Int? = null,
+    val zoneMax: Int? = null
 )

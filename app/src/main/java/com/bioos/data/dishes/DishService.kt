@@ -349,7 +349,7 @@ object DishMapper {
     fun toEntity(c: DishCalculation.Ok, spec: DishSpec, id: Long): SavedDishEntity {
         val s = PortionCalc.storedFrom(c, spec.name.trim())
         return SavedDishEntity(
-            id = id, dishName = s.name,
+            id = id, dishName = s.name, exact = s.exact,
             ingredientsSummary = c.draft.ingredients.joinToString(", ") { "${it.name} ${fmt(it.grams)} g" },
             totalWeightGrams = s.weightG, totalCalories = s.kcal, totalProteinG = s.proteinG, totalFatG = s.fatG, totalCarbsG = s.carbsG,
             totalFiberG = s.fiberG, totalPotassiumMg = s.potassiumMg, totalMagnesiumMg = s.magnesiumMg, totalZincMg = s.zincMg, totalSeleniumMcg = s.seleniumMcg,
@@ -365,7 +365,7 @@ object DishMapper {
 
     /** Wspólne dla dań z silnika i starszych (szacunki AI): porcje zawsze z zapisanych sum. */
     fun toStored(e: SavedDishEntity) = StoredDish(
-        name = e.dishName, weightG = e.totalWeightGrams,
+        name = e.dishName, weightG = e.totalWeightGrams, exact = e.exact,
         kcal = e.totalCalories, proteinG = e.totalProteinG, fatG = e.totalFatG, carbsG = e.totalCarbsG, fiberG = e.totalFiberG,
         potassiumMg = e.totalPotassiumMg, magnesiumMg = e.totalMagnesiumMg, zincMg = e.totalZincMg, seleniumMcg = e.totalSeleniumMcg,
         sodiumMg = e.totalSodiumMg, vitaminDIu = e.totalVitaminDIu, omega3Mg = e.totalOmega3Mg,

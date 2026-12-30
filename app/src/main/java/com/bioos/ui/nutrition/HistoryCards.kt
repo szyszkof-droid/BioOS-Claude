@@ -1,6 +1,8 @@
 package com.bioos.ui.nutrition
 
 import androidx.compose.foundation.clickable
+import com.bioos.domain.nutrition.ExactMacroSums
+import com.bioos.domain.products.ProductData
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,18 +27,23 @@ import com.bioos.domain.nutrition.HistoryView
 /** Podsumowanie ostatnich 7 dni (średnie kcal i makro vs cel; dni niepełne wyłączone — [HistoryView]). */
 @Composable
 fun WeeklySummaryCard(last7Days: List<Pair<String, List<NutritionLogEntity>>>, targetKcal: Int, targetProt: Int, targetCarbs: Int, targetFat: Int,
-                      omitted: Set<String> = emptySet()) {
+                      omitted: Set<String> = emptySet(), productsById: Map<Long, ProductData> = emptyMap()) {
     com.bioos.ui.newui.BioCard {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val eligible = last7Days.filterNot { it.first in omitted }
-            val weekly = HistoryView.weekly(eligible.map { (k, logs) -> HistoryView.DayTotals(k, logs.sumOf { it.calories }, logs.sumOf { it.proteinG }, logs.sumOf { it.carbsG }, logs.sumOf { it.fatG }, logs.size) })
+            val sums = eligible.associate { (day, rows) -> day to ExactMacroSums.sum(rows, productsById) }
+            val weekly = HistoryView.weekly(eligible.map { (day, logs) ->
+                val macros = sums.getValue(day)
+                HistoryView.DayTotals(day, macros.kcal, macros.proteinG, macros.carbsG, macros.fatG, logs.size)
+            })
             val kcalDiff = weekly.avgKcal - targetKcal
-            val complete = eligible.filter { (_, entries) -> HistoryView.isComplete(entries.sumOf { it.calories }) }
+            val complete = eligible.filter { (day, _) -> HistoryView.isComplete(sums.getValue(day).kcal) }
             val included = complete.flatMap { it.second }
             val goals = com.bioos.domain.history.DayTargets(targetKcal, targetProt, targetFat, targetCarbs)
-            val hits = complete.count { (_, entries) ->
-                val totals = com.bioos.domain.history.DayNutrition(entries.sumOf { it.calories }, entries.sumOf { it.proteinG },
-                    entries.sumOf { it.fatG }, entries.sumOf { it.carbsG }, entries.size, entries.any { !it.estimateConfirmed })
+            val hits = complete.count { (day, entries) ->
+                val macros = sums.getValue(day)
+                val totals = com.bioos.domain.history.DayNutrition(macros.kcal, macros.proteinG,
+                    macros.fatG, macros.carbsG, entries.size, entries.any { !it.estimateConfirmed })
                 com.bioos.domain.history.GoalEvaluator.evaluateNutrition(goals, totals).any { value ->
                     value.type == com.bioos.domain.history.GoalType.KCAL && value.status in setOf(
                         com.bioos.domain.history.GoalStatus.MET, com.bioos.domain.history.GoalStatus.MET_WITH_NOTE)
@@ -64,11 +71,13 @@ fun WeeklySummaryCard(last7Days: List<Pair<String, List<NutritionLogEntity>>>, t
 
 /** Karta dnia w historii: bilans, makro i (po rozwinięciu) lista wpisów. Tylko podgląd — bez edycji. */
 @Composable
-fun DayHistoryCard(dayStr: String, dayMeals: List<NutritionLogEntity>, isExp: Boolean, onToggle: () -> Unit, targetKcal: Int) {
-    val dKcal = dayMeals.sumOf { it.calories }
-    val dProt = dayMeals.sumOf { it.proteinG }
-    val dCarbs = dayMeals.sumOf { it.carbsG }
-    val dFat = dayMeals.sumOf { it.fatG }
+fun DayHistoryCard(dayStr: String, dayMeals: List<NutritionLogEntity>, isExp: Boolean, onToggle: () -> Unit,
+                   targetKcal: Int, productsById: Map<Long, ProductData> = emptyMap()) {
+    val macros = ExactMacroSums.sum(dayMeals, productsById)
+    val dKcal = macros.kcal
+    val dProt = macros.proteinG
+    val dCarbs = macros.carbsG
+    val dFat = macros.fatG
     val diff = dKcal - targetKcal
     val dayTotals = HistoryView.DayTotals(dayStr, dKcal, dProt, dCarbs, dFat, dayMeals.size)
 

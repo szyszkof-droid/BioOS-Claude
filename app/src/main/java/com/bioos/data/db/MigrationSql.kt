@@ -7,6 +7,12 @@ import com.bioos.domain.strength.ExerciseCatalog
  * (sqlite-jdbc) na schemacie z `app/schemas/.../7.json` i `8.json`.
  */
 object MigrationSql {
+    val V38_TO_V39 = listOf(
+        "CREATE TABLE IF NOT EXISTS photo_receipts (draftId TEXT NOT NULL, itemId INTEGER NOT NULL, logId INTEGER NOT NULL, PRIMARY KEY(draftId, itemId))",
+        "CREATE TABLE IF NOT EXISTS pending_trainer_reset (id INTEGER NOT NULL, operation TEXT NOT NULL, zoneMin INTEGER, zoneMax INTEGER, PRIMARY KEY(id))"
+    )
+    val exactDishColumns = listOf("exact_kcal", "exact_proteinG", "exact_fatG", "exact_carbsG")
+
 
     /**
      * 7 → 8:

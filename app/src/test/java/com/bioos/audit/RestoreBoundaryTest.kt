@@ -87,6 +87,13 @@ class RestoreBoundaryTest {
         assertArrayEquals(before,input.readBytes())
         intact()
     }
+    @Test fun version38CanBeImported() = accepted(38)
+
+    @Test fun importedDatabaseCannotRequestPreferenceReset() {
+        fixture(39) { it.execSQL("INSERT INTO pending_trainer_reset(id,operation) VALUES(1,'external')") }
+        rejected()
+    }
+
     @Test fun previousVersionMigratesOnlyThePrivateCandidate()=accepted(36)
     @Test fun currentVersionKeepsTheOriginalAndTargetUntouched()=accepted(37)
     @Test fun fakeVersionCannotReplaceSourceColumns(){

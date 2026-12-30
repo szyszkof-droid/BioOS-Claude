@@ -351,6 +351,9 @@ class NutritionModule : BioModule {
         val remCarbs = remaining.carbsG
         val remFat = remaining.fatG
 
+        val historyProducts by remember(app) {
+            app.productRepository.observeAll().map { products -> products.associateBy { it.id } }
+        }.collectAsState(initial = emptyMap())
         val groupedByDay = remember(allHistoryLogs) {
             allHistoryLogs.groupBy { it.dayKey }.toList().sortedByDescending { it.first }
         }
@@ -536,9 +539,9 @@ class NutritionModule : BioModule {
                         }
                     )
                     // Historia (tylko podgląd)
-                    WeeklySummaryCard(last7Days, targetKcal, targetProt, targetCarbs, targetFat, omitted)
+                    WeeklySummaryCard(last7Days, targetKcal, targetProt, targetCarbs, targetFat, omitted, historyProducts)
                     groupedByDay.forEach { (dayStr, dayMeals) ->
-                        DayHistoryCard(dayStr, dayMeals, expandedDayKey == dayStr, { expandedDayKey = if (expandedDayKey == dayStr) null else dayStr }, targetKcal)
+                        DayHistoryCard(dayStr, dayMeals, expandedDayKey == dayStr, { expandedDayKey = if (expandedDayKey == dayStr) null else dayStr }, targetKcal, historyProducts)
                     }
                 },
                 onOpenKitchen = ::launchDietDictation, onOpenScanner = { navigateTo("products:scan") }, onOpenSearch = { navigateTo("products:search") },
@@ -598,10 +601,10 @@ class NutritionModule : BioModule {
                     )
                 }
             } else if (subTab == 2) {
-                item { WeeklySummaryCard(last7Days, targetKcal, targetProt, targetCarbs, targetFat, omitted) }
+                item { WeeklySummaryCard(last7Days, targetKcal, targetProt, targetCarbs, targetFat, omitted, historyProducts) }
 
                 items(groupedByDay) { (dayStr, dayMeals) ->
-                    DayHistoryCard(dayStr, dayMeals, expandedDayKey == dayStr, { expandedDayKey = if (expandedDayKey == dayStr) null else dayStr }, targetKcal)
+                    DayHistoryCard(dayStr, dayMeals, expandedDayKey == dayStr, { expandedDayKey = if (expandedDayKey == dayStr) null else dayStr }, targetKcal, historyProducts)
                 }
             } else {
                 item { WeightTodayCard(weights, todayKey, weightInput, { weightInput = it; weightStatus = null }, weightStatus) {

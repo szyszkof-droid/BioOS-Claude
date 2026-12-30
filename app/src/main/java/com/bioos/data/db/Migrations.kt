@@ -246,5 +246,17 @@ object Migrations {
         }
     }
 
-    val ALL: Array<Migration> = arrayOf(MIG_3_7, MIG_4_7, MIG_5_7, MIG_6_7, MIG_7_8, MIG_8_9, MIG_9_10, MIG_10_11, MIG_11_12, MIG_12_13, MIG_13_14, MIG_14_15, MIG_15_16, MIG_16_17, MIG_17_18, MIG_18_19, MIG_19_20, MIG_20_21, MIG_21_22, MIG_22_23, MIG_23_24, MIG_24_25, MIG_25_26, MIG_26_27, MIG_27_28, MIG_28_29, MIG_29_30, MIG_30_31, MIG_31_32, MIG_32_33, MIG_33_34, MIG_34_35, MIG_35_36, MIG_36_37, MIG_37_38)
+    val MIG_38_39 = object : Migration(38, 39) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            MigrationSql.V38_TO_V39.forEach { db.execSQL(it) }
+            val columns = db.query("PRAGMA table_info(saved_dishes)").use { cursor ->
+                buildSet { while (cursor.moveToNext()) add(cursor.getString(1)) }
+            }
+            for (name in MigrationSql.exactDishColumns - columns) {
+                db.execSQL("ALTER TABLE saved_dishes ADD COLUMN $name REAL")
+            }
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf(MIG_3_7, MIG_4_7, MIG_5_7, MIG_6_7, MIG_7_8, MIG_8_9, MIG_9_10, MIG_10_11, MIG_11_12, MIG_12_13, MIG_13_14, MIG_14_15, MIG_15_16, MIG_16_17, MIG_17_18, MIG_18_19, MIG_19_20, MIG_20_21, MIG_21_22, MIG_22_23, MIG_23_24, MIG_24_25, MIG_25_26, MIG_26_27, MIG_27_28, MIG_28_29, MIG_29_30, MIG_30_31, MIG_31_32, MIG_32_33, MIG_33_34, MIG_34_35, MIG_35_36, MIG_36_37, MIG_37_38, MIG_38_39)
 }
