@@ -5,8 +5,6 @@ import androidx.room.Room
 import com.bioos.data.db.BioDatabase
 import com.bioos.data.dishes.*
 import com.bioos.domain.dishes.MealType
-import com.bioos.domain.kitchen.SharedResolution
-import com.bioos.domain.kitchen.SharedResolver
 import com.bioos.domain.products.*
 import kotlinx.coroutines.*
 import java.util.UUID
@@ -26,7 +24,6 @@ class PhotoBatch131Test {
     private val sachet = original.copy(name = "Mieszanka", portionBased = true, portionLabel = "1 saszetka",
         pieceWeightG = 12.0, nutrients = Nutrients100(40.0, 0.0, 0.0, 10.0))
     private val candidate = original.copy(source = ProductSource.OFF, confirmed = false)
-    private val item = DetectedPhotoItem(rawName = candidate.name, brand = null, suggestedGrams = null)
 
     private class Fixture(val db: BioDatabase) {
         val dao = db.bioDao()
@@ -40,7 +37,6 @@ class PhotoBatch131Test {
             is AdoptResult.Existing -> r.product
             is AdoptResult.Added -> r.product
         }
-        fun photo(result: SharedResolution) = MultiProductPhotoService(SharedResolver { result }, ::adopt)
     }
 
     private val operation = UUID.randomUUID().toString()
@@ -67,6 +63,21 @@ class PhotoBatch131Test {
         val parsed = MultiProductPhotoParser.parseVisionJson(raw)
         assertEquals(listOf(150.0, 150.0), parsed.map { it.suggestedGrams })
         assertEquals(listOf("Jogurt", "Jogurt"), parsed.map { it.rawName })
+    }
+
+    @Test fun gramsAndFractionalPortionsCommitAsOneBatch() = file {
+        val gram = insert(original)
+        val packet = insert(sachet.copy(barcode = null))
+        val rows = listOf(
+            ReadyMultiPhotoEntry(3, gram, DiaryDecision.Ready(50.0, null)),
+            ReadyMultiPhotoEntry(7, packet, DiaryDecision.Ready(null, 0.25))
+        )
+        val saved = PhotoBatchWriter(db, logger).save(operation, rows, snack) as PhotoBatchResult.Saved
+        assertEquals(110, saved.kcal)
+        assertEquals(setOf(3, 7), saved.ids)
+        assertEquals(2, count())
+        assertFalse(submit(rows.reversed()))
+        assertEquals(2, count())
     }
 
     @Test fun cancelledAdoptionRollsBackEarlierInsert() = file {

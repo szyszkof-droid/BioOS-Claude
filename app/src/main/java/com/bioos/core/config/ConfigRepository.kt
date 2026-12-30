@@ -159,7 +159,6 @@ class ConfigRepository internal constructor(private val prefs: SharedPreferences
 
     private fun formatKg(v: Float): String = if (v == v.toInt().toFloat()) v.toInt().toString() else v.toString()
 
-    /** Check-in persists only its own preference before acknowledging the operation in Room. */
     // A preference intent is cheap to check on startup and alone never authorizes a reset.
     internal val resetInterrupted get() = prefs.contains(RESET_INTENT)
 
@@ -207,6 +206,7 @@ class ConfigRepository internal constructor(private val prefs: SharedPreferences
         }
     }
 
+    /** Check-in persists only its own preference before acknowledging the operation in Room. */
     @Synchronized
     fun commitCheckInOffsetIfCurrent(expected: Int?, kcal: Int) {
         check(_config.value.calorieAdjustmentKcal == expected) { "Ustawienie kalorii zmieniło się przed zapisem." }
