@@ -113,10 +113,16 @@ class SquatHistoryTest {
             fun checkSession(id: Long, date: String, first: String, second: String) {
                 val tag = "progress_session_$id"
                 list.performScrollToNode(hasTestTag(tag))
+                list.performScrollToKey(id)
                 // Room fills the series after the lazy list has composed the session header.
                 rule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
                 rule.waitUntil(10000) {
                     org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                    // A previously visible card may leave composition when the preceding
+                    // session expands after its Room query. Anchor by session identity.
+                    if (rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty()) {
+                        list.performScrollToKey(id)
+                    }
                     rule.onAllNodes(hasTestTag(tag) and hasText(second)).fetchSemanticsNodes().isNotEmpty()
                 }
                 rule.onNodeWithTag(tag).assert(hasText(date) and hasText(first) and hasText(second))

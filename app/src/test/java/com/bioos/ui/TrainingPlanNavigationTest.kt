@@ -49,6 +49,7 @@ class TrainingPlanNavigationTest {
         app.newUi.set(true)
         runBlocking(Dispatchers.IO) { app.profileRepository.save(validProfile()) }
         rule.setContent { BioThemeSwitch(app.newUi) { BioOsMainApp(app) } }
+        awaitDestination(hasTestTag("tab_TRAINING") and isEnabled())
         rule.onNodeWithTag("tab_TRAINING").performClick()
         rule.waitUntil(10_000) { rule.onAllNodesWithText("Brak planu siłowego.").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("training_start").performClick()
@@ -169,6 +170,7 @@ class TrainingPlanNavigationTest {
                 type = SessionType.STRENGTH, startedAtMs = 1000, endedAtMs = 2000, notes = "Wcześniejsza notatka"))
         }
         rule.setContent { BioThemeSwitch(app.newUi) { BioOsMainApp(app) } }
+        awaitDestination(hasTestTag("tab_TRAINING") and isEnabled())
         rule.onNodeWithTag("tab_TRAINING").performClick()
         awaitDestination(hasText("Plan tygodnia i historia"))
         rule.onNodeWithText("Plan tygodnia i historia").performScrollTo().performClick()
@@ -248,6 +250,7 @@ class TrainingPlanNavigationTest {
         runBlocking(Dispatchers.IO) { app.profileRepository.save(validProfile()) }
         if ("row_bb" !in app.configRepository.favoriteExercises.value) app.configRepository.toggleFavoriteExercise("row_bb")
         rule.setContent { BioThemeSwitch(app.newUi) { BioOsMainApp(app) } }
+        awaitDestination(hasTestTag("tab_TRAINING") and isEnabled())
         rule.onNodeWithTag("tab_TRAINING").performClick()
         awaitDestination(hasText("Dodaj ćwiczenie spoza planu"))
         rule.onNodeWithText("Dodaj ćwiczenie spoza planu").performScrollTo().performClick()
@@ -278,6 +281,7 @@ class TrainingPlanNavigationTest {
         runBlocking(Dispatchers.IO) { app.profileRepository.save(validProfile()) }
         val exercise = "Wyciskanie hantli na skosie 30°"
         rule.setContent { BioThemeSwitch(app.newUi) { BioOsMainApp(app) } }
+        awaitDestination(hasTestTag("tab_TRAINING") and isEnabled())
         rule.onNodeWithTag("tab_TRAINING").performClick()
         awaitDestination(hasText("Dodaj ćwiczenie spoza planu"))
         rule.onNodeWithText("Dodaj ćwiczenie spoza planu").performScrollTo().performClick()
@@ -328,6 +332,7 @@ class TrainingPlanNavigationTest {
             runCatching { history.performScrollToNode(hasText("Seria 2 · 22,5 kg × 12 powt.")) }.isSuccess
         }
         rule.onNode(hasText("Seria 2 · 22,5 kg × 12 powt.")).assert(hasText("Seria 1 · 22,5 kg × 12 powt."))
+        awaitDestination(hasTestTag("tab_TRAINING") and isEnabled())
         rule.onNodeWithTag("tab_TRAINING").performClick()
         rule.waitUntil(10000) { rule.onAllNodesWithTag("summary_content").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("summary_content").performScrollToNode(hasText("Wróć do planu dnia"))
