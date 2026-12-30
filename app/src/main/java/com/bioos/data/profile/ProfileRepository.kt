@@ -52,6 +52,8 @@ class ProfileRepository(
         scope.launch(Dispatchers.IO) { mutex.withLock { reload("start") } }
     }
 
+    internal suspend fun reloadAfterReset() = mutex.withLock { reload("trainer reset") }
+
     sealed interface SaveResult {
         data object Saved : SaveResult
         data class Invalid(val errors: List<ValidationError>) : SaveResult

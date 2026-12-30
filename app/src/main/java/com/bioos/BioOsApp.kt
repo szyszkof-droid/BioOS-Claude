@@ -210,6 +210,10 @@ class BioOsApp : Application() {
     suspend fun resetTrainerHistory(clearInjuries: Boolean = false): String = kotlinx.coroutines.withContext(Dispatchers.IO) {
         if (!trainerReset.tryLock()) return@withContext "! Reset już trwa."
         try {
+            if (::configRepository.isInitialized && configRepository.resetInterrupted) {
+                configRepository.recoverReset(database.bioDao())
+                return@withContext "! Sprawdzono poprzednią operację. Przed kolejnym resetem sprawdź stan historii."
+            }
             val saved = try {
                 com.bioos.data.db.DatabaseRestore.saveUndoSnapshot(this@BioOsApp, database)
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -227,24 +231,20 @@ class BioOsApp : Application() {
     }
 
     private suspend fun resetAfterSnapshot(clearInjuries: Boolean): String {
-        database.bioDao().resetTrainerHistory()
-        val currentProfile = (profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile
-        if (clearInjuries && currentProfile != null && currentProfile.injuries.isNotBlank()) {
-            profileRepository.save(currentProfile.copy(injuries = ""))
-        }
-        val freshProfile = (profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile ?: currentProfile
+        val profile = (profileRepository.state.value as? com.bioos.data.profile.ProfileState.Ready)?.profile
         val cfg = configRepository.config.value
-        val uncalibratedZ2 = cfg.zone2MinBpm == 110 && cfg.zone2MaxBpm == 128
-        val z2 = if (uncalibratedZ2) freshProfile?.let { p ->
+        val z2 = if (cfg.zone2MinBpm == 110 && cfg.zone2MaxBpm == 128) profile?.let { p ->
             com.bioos.domain.cardio.HeartRateZones.zone2Karvonen(p.ageYears, cfg.restingBpm, p.effectiveMaxHr(cfg.hrMaxFormula), p.sex)
         } else null
-        configRepository.updateConfig(
-            cfg.copy(
-                calorieAdjustmentKcal = null,
-                zone2MinBpm = z2?.first ?: cfg.zone2MinBpm,
-                zone2MaxBpm = z2?.second ?: cfg.zone2MaxBpm
-            )
-        )
+        val reset = com.bioos.data.db.PendingTrainerReset(zoneMin = z2?.first, zoneMax = z2?.second)
+        configRepository.prepareReset(reset)
+        val dao = database.bioDao()
+        try {
+            dao.resetTrainerHistory(reset, clearInjuries)
+        } finally {
+            configRepository.recoverReset(dao)
+        }
+        if (clearInjuries) profileRepository.reloadAfterReset()
         morningDraft.clear()
         trainingService.resetTrainerState()
         readinessRepository.refresh()
@@ -551,6 +551,15 @@ class BioOsApp : Application() {
         // Posprzątaj ewentualne osierocone powiadomienie sesji kuchennej po restarcie procesu/aktualizacji
         runCatching { androidx.core.app.NotificationManagerCompat.from(this).cancel(com.bioos.sensors.SessionNotification.NOTIF_ID) }
         configRepository = ConfigRepository(this)
+        // Do not publish a stale manual offset to Check-in or the adaptive target on restart.
+        if (configRepository.resetInterrupted) {
+            try {
+                kotlinx.coroutines.runBlocking(Dispatchers.IO) { configRepository.recoverReset(database.bioDao()) }
+            } catch (e: IllegalStateException) {
+                com.bioos.core.log.BioLog.e("Nie ukończono resetu po wznowieniu", e)
+                android.widget.Toast.makeText(this, "Nie udało się potwierdzić ustawień po resecie. Sprawdź wolne miejsce i uruchom aplikację ponownie.", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
         profileRepository = ProfileRepository(RoomProfileDataSource(database), appScope)
         calorieTargets = CalorieTargetService(
             source = RoomCalorieDataSource(database.bioDao()),

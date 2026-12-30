@@ -17,7 +17,7 @@ import java.util.UUID
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
 class ResetRecovery131Test {
-    private fun interrupted(afterCommit: Boolean) = runBlocking(Dispatchers.IO) {
+    private fun interrupted(afterCommit: Boolean, afterSettings: Boolean = false) = runBlocking(Dispatchers.IO) {
         val app = RuntimeEnvironment.getApplication()
         val name = "reset-" + UUID.randomUUID()
         val preferences = app.getSharedPreferences(name, Context.MODE_PRIVATE)
@@ -29,11 +29,21 @@ class ResetRecovery131Test {
             dao.insertSession(WorkoutSessionEntity(type = SessionType.STRENGTH, startedAtMs = 10, endedAtMs = 20))
             dao.upsertCalorieTargetState(CalorieTargetStateEntity(1, 2377, "2026-01-01", "MASS", 2200))
             assertTrue(DatabaseRestore.saveUndoSnapshot(app, db))
-            if (afterCommit) dao.resetTrainerHistory()
+            val config = ConfigRepository(preferences)
+            val operation = PendingTrainerReset(zoneMin = 122, zoneMax = 138)
+            config.prepareReset(operation)
+            if (afterCommit) dao.resetTrainerHistory(operation, false)
+            if (afterSettings) config.commitReset(operation)
             // Simulate process death at the boundary, before any preference write.
             db.close()
             db = open()
             val fresh = ConfigRepository(preferences)
+            assertTrue(fresh.resetInterrupted)
+            fresh.recoverReset(db.bioDao())
+            assertFalse(fresh.resetInterrupted)
+            assertNull(db.bioDao().pendingReset())
+            assertEquals(if (afterCommit) 122 else 110, fresh.config.value.zone2MinBpm)
+            assertEquals(if (afterCommit) 138 else 128, fresh.config.value.zone2MaxBpm)
             assertEquals(if (afterCommit) 0 else 1, db.bioDao().getRecentSessions(1).size)
             assertEquals(!afterCommit, db.bioDao().getCalorieTargetState() != null)
             assertEquals(if (afterCommit) null else 177, fresh.config.value.calorieAdjustmentKcal)
@@ -42,6 +52,7 @@ class ResetRecovery131Test {
             db.close()
             db = open()
             val next = ConfigRepository(preferences)
+            next.recoverReset(db.bioDao())
             assertEquals(91, next.config.value.calorieAdjustmentKcal)
         } finally {
             db.close()
@@ -49,6 +60,7 @@ class ResetRecovery131Test {
         }
     }
 
+    @Test fun afterSettingsBeforeReceiptIsIdempotent() = interrupted(true, true)
     @Test fun afterSnapshotBeforeCommitKeepsBoth() = interrupted(false)
     @Test fun afterCommitBeforePreferencesCompletesBoth() = interrupted(true)
 }

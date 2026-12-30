@@ -743,8 +743,22 @@ interface BioDao {
     @Query("DELETE FROM calorie_target_state")
     suspend fun clearCalorieTargetState()
 
+    @Query("SELECT * FROM pending_trainer_reset WHERE id = 1")
+    suspend fun pendingReset(): PendingTrainerReset?
+
+    @Insert
+    suspend fun recordReset(reset: PendingTrainerReset)
+
+    @Query("DELETE FROM pending_trainer_reset WHERE operation = :operation")
+    suspend fun finishReset(operation: String)
+
+    @Query("UPDATE user_profile SET injuries = '' WHERE id = 1")
+    suspend fun clearInjuries()
+
     @Transaction
-    suspend fun resetTrainerHistory() {
+    suspend fun resetTrainerHistory(reset: PendingTrainerReset, removeInjuries: Boolean) {
+        recordReset(reset)
+        if (removeInjuries) clearInjuries()
         clearAllStrengthSets()
         clearAllTelemetryPoints()
         clearAllWorkoutSessions()
