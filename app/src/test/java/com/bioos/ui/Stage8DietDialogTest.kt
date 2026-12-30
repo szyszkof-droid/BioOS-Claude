@@ -107,9 +107,10 @@ class Stage8DietDialogTest {
             val p = ProductData(name = "Ryż", nutrients = Nutrients100(365.0, 7.0, 1.0, 77.0), source = ProductSource.OWN)
             check(app.productRepository.save(p, true) is SaveResult.Saved)
         }
+        val profile = app.configRepository.config.value
         rule.setContent {
             AiMealIngredientsDialog(app, "2026-01-03", "Test", "west 100 g ryżu", null,
-                configRepo = app.configRepository, config = app.configRepository.config.value, aiBridge = app.aiBridge,
+                configRepo = app.configRepository, config = profile, aiBridge = app.aiBridge,
                 onDismiss = {}, onSaved = { _, _ -> error("Nieoczekiwany zapis") }, autoMatchLocal = true)
         }
         val locked = hasText("Potwierdź składnik lub go usuń")
