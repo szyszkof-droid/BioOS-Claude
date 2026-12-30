@@ -147,15 +147,28 @@ data class EditableMenuIngredient(
     val correction: AmountCorrection = AmountCorrection.NONE,
     val previewCatalogId: Long? = null,
     val conflict: String? = null,
-    val manualGrams: Boolean = false
+    val manualGrams: Boolean = false,
+    // Source ambiguity belongs to this position even if a neighboring row is deleted.
+    val needsScopeConfirmation: Boolean = false
 ) {
+    internal fun requireScopeChoice(): EditableMenuIngredient = copy(
+        needsScopeConfirmation = true, product = null, previewCatalogId = null,
+        localCandidates = product?.let { listOf(it) } ?: localCandidates,
+        conflict = conflict ?: "Sprawdź początek wypowiedzi. Jeśli chcesz dodać ten składnik, wybierz go z listy."
+    )
+
+    internal fun editDescription(text: String) = copy(
+        rawText = text, gramsText = "", manualGrams = false, product = null, localCandidates = emptyList(),
+        previewCatalogId = null, conflict = null
+    ).let { if (needsScopeConfirmation) it.requireScopeChoice() else it }
+
     fun editGrams(value: String) = copy(gramsText = value, manualGrams = true)
 
     val parsedGrams: Double?
         get() = gramsText.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 && it <= 5000.0 }
 
     val isDbMatched: Boolean
-        get() = product != null && !product.portionBased && conflict == null && parsedGrams != null
+        get() = !needsScopeConfirmation && product != null && !product.portionBased && conflict == null && parsedGrams != null
 
     /** Edycja opisu może ponownie usunąć jednostkę. Sprawdzamy bieżący tekst, bez trwałego odblokowania. */
     val needsUnitConfirmation: Boolean

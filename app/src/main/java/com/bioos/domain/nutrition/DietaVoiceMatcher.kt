@@ -242,19 +242,20 @@ object DietaVoiceMatcher {
     ): List<EditableMenuIngredient> {
         val rows = matchAll(items, catalog, exclusions)
         val next = rows.getOrNull(1) ?: return rows
-        val candidate = next.product ?: return rows
         val lead = rows.first()
-        if (lead.product != null || lead.gramsText.isNotBlank() || lead.rawText.isBlank() ||
-            !lead.rawText.all(Char::isLetter) || items[1].product != null) return rows
+        if (lead.rawText.isBlank() || !lead.rawText.all(Char::isLetter) || items[1].product != null) return rows
+        // A brand by itself is not a second, quantified ingredient. A product name is.
+        val known = lead.product
+        if (known != null && known.brand?.trim()?.let { PolishText.fold(it) } != PolishText.fold(lead.rawText))
+            return rows
         val raw = cleanVoiceQuery(spoken)
         if (!raw.startsWith(lead.rawText, ignoreCase = true)) return rows
         val tail = raw.drop(lead.rawText.length)
         if (tail.firstOrNull() !in listOf(' ', '\t') || !unitAmount.matchesAt(tail.trimStart(' ', '\t'), 0)) return rows
-        val pending = next.copy(
-            product = null, previewCatalogId = null, localCandidates = listOf(candidate),
-            conflict = "Sprawdź początek wypowiedzi. Jeśli chcesz dodać ten składnik, wybierz go z listy."
-        )
-        return rows.toMutableList().apply { set(1, pending) }
+        return rows.toMutableList().apply {
+            if (known != null) set(0, lead.requireScopeChoice())
+            set(1, next.requireScopeChoice())
+        }
     }
 
     fun parseVoiceItems(spoken: String): List<EditableMenuIngredient> {
@@ -397,6 +398,7 @@ object DietaVoiceMatcher {
                         row.copy(conflict = ExclusionFilter.warning(requireNotNull(ExclusionFilter.matchProduct(product, exclusions))))
                     else row.copy(product = product, gramsText = resolveGramsText(row, product, query),
                         localCandidates = emptyList(), conflict = null, previewCatalogId = existing?.id?.takeIf { product.id == 0L })
+                        .let { if (it.needsScopeConfirmation) it.requireScopeChoice() else it }
                 }
                 is MatchOutcome.Candidates -> row.copy(
                     product = null,

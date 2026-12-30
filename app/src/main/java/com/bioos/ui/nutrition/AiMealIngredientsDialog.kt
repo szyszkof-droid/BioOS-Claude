@@ -229,6 +229,7 @@ fun AiMealIngredientsDialog(
                     items + EditableMenuIngredient(nextId++, product.displayName, "100", product)
                 } else items.map { row ->
                     if (row.id != target) row else row.copy(product = product, previewCatalogId = null, conflict = null,
+                        needsScopeConfirmation = false,
                         gramsText = DietaVoiceMatcher.resolveGramsText(row, product), localCandidates = emptyList())
                 }
                 error = null
@@ -273,7 +274,7 @@ fun AiMealIngredientsDialog(
                 val invalidDbItems = dbItems.filter { it.parsedGrams == null }
                 val textItems = items.filter { it.product == null && it.rawText.isNotBlank() }
                 val dbTotals = remember(items) { AiMenuIngredients.sumExactDbItems(items) }
-                val needsUnit = items.any { it.conflict != null } || textItems.any { it.needsUnitConfirmation || it.previewCatalogId != null }
+                val needsUnit = items.any { it.conflict != null || it.needsScopeConfirmation } || textItems.any { it.needsUnitConfirmation || it.previewCatalogId != null }
                 val pendingCount = autoMatchLocal && problems.any { items[it].isDbMatched }
                 val suggestion = suggested?.takeIf { items === initialMatches }
                 val canSave = suggestion == null && !pendingCount && !saving && !matchingLocal && !needsUnit && (dbItems.isNotEmpty() || textItems.isNotEmpty()) && invalidDbItems.isEmpty()
@@ -471,9 +472,10 @@ fun AiMealIngredientsDialog(
                                     OutlinedTextField(
                                         value = row.rawText,
                                         onValueChange = { v ->
-                                            items = items.map { if (it.id == row.id) it.copy(rawText = v, gramsText = "", manualGrams = false, localCandidates = emptyList(), previewCatalogId = null, conflict = null) else it }
+                                            items = items.map { if (it.id == row.id) it.editDescription(v) else it }
                                             error = null
                                         },
+                                        enabled = !matchingLocal && !saving,
                                         label = { Text("Składnik i ilość") },
                                         singleLine = false,
                                         maxLines = 3,

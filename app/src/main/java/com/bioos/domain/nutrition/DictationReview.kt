@@ -79,5 +79,10 @@ internal object DictationReview {
 
     fun replaceIfCurrent(
         rows: List<EditableMenuIngredient>, original: EditableMenuIngredient, replacement: EditableMenuIngredient
-    ) = rows.map { if (it === original) replacement.copy(id = it.id) else it }
+    ) = rows.map { row ->
+        if (row !== original) row
+        else replacement.copy(id = row.id).let {
+            if (row.needsScopeConfirmation) it.requireScopeChoice() else it
+        }
+    }
 }

@@ -10,6 +10,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.speech.RecognizerIntent
+import com.bioos.domain.nutrition.DietSpeechResult
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.launch
@@ -260,18 +261,43 @@ class NutritionModule : BioModule {
         if (!newUiOn) {
             renderAiIngredientEditor(false)
         }
+        var speechReview by remember { mutableStateOf<DietSpeechResult.Review?>(null) }
+        fun reviewMeal(text: String) {
+            speechReview = null
+            openAiIngredientEditor(title = "Posiłek podyktowany głosem", ingredients = text,
+                mealTypeId = null, autoMatchLocal = true)
+        }
+        speechReview?.let { review ->
+            fun cancelReview() {
+                speechReview = null
+                dictationGuard.editorClosed()
+            }
+            AlertDialog(
+                onDismissRequest = ::cancelReview,
+                title = { Text("Która wersja jest poprawna?") },
+                text = {
+                    LazyColumn {
+                        item { Text("Sprawdź składniki, ilości i wykluczenia. Wybierz wypowiedź do podglądu.") }
+                        items(review.alternatives) { text ->
+                            TextButton(onClick = { if (speechReview === review) reviewMeal(text) }) { Text(text) }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = ::cancelReview) { Text("Anuluj") } }
+            )
+        }
         val dietaVoiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             if (result.resultCode == Activity.RESULT_OK) {
-                val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim().orEmpty()
-                if (spoken.isNotBlank()) {
-                    openAiIngredientEditor(title = "Posiłek podyktowany głosem", ingredients = spoken, mealTypeId = null, autoMatchLocal = true)
-                } else {
-                    statusMessage = "Nie rozpoznano mowy. Spróbuj ponownie."
+                val hypotheses = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS).orEmpty()
+                when (val input = DietSpeechResult.from(hypotheses)) {
+                    is DietSpeechResult.Single -> reviewMeal(input.text)
+                    is DietSpeechResult.Review -> speechReview = input
+                    DietSpeechResult.Empty -> statusMessage = "Nie rozpoznano mowy. Spróbuj ponownie."
                 }
             }
         }
         fun launchDietDictation() {
-            if (!dictationGuard.canStart()) return
+            if (speechReview != null || !dictationGuard.canStart()) return
             try {
                 dietaVoiceLauncher.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)

@@ -3,6 +3,8 @@ package com.bioos.audit
 import com.bioos.data.products.ProductPickerController
 import com.bioos.domain.kitchen.ProductCatalog
 import com.bioos.domain.nutrition.DietaVoiceMatcher
+import com.bioos.domain.nutrition.DietSpeechResult
+import com.bioos.domain.nutrition.DictationReview
 import com.bioos.domain.products.Nutrients100
 import com.bioos.domain.products.ProductData
 import com.bioos.domain.products.ProductSource
@@ -70,5 +72,76 @@ class SpokenPrefixReviewTest {
     @Test fun explicitPositive() {
         assertEquals(listOf(rice), matched("dodaj 100 g ryżu"))
         assertEquals(listOf(yogurt), matched("80 g jogurtu"))
+    }
+
+    @Test fun automaticRematchDoesNotConfirmAnAmbiguousPrefix() = runBlocking {
+        val rows = DietaVoiceMatcher.matchSpeechResult("wex 90 g ryżu", catalog)
+        val pending = rows.last()
+        assertFalse(pending.isDbMatched)
+        val parsed = DietaVoiceMatcher.parseVoiceItems(pending.rawText).single()
+        val rematched = DietaVoiceMatcher.matchAll(listOf(parsed), catalog).single()
+        assertTrue(rematched.isDbMatched)
+        val onlyRice = DictationReview.replaceIfCurrent(
+            listOf(pending), pending, rematched).single()
+        assertFalse(onlyRice.isDbMatched)
+        assertNotNull(onlyRice.conflict)
+        assertEquals(listOf(rice), onlyRice.localCandidates)
+    }
+
+    @Test fun brandOnlyBeforeQuantityDoesNotConfirmScope() = runBlocking {
+        val cereal = item(4, "Płatki Nova").copy(brand = "Nova")
+        val local = object : ProductCatalog by catalog {
+            override suspend fun all() = listOf(cereal, rice)
+        }
+        val rows = DietaVoiceMatcher.matchSpeechResult("Nova 125 g ryżu", local)
+        assertEquals(2, rows.size)
+        assertFalse(rows.last().isDbMatched)
+        assertNotNull(rows.last().conflict)
+    }
+
+    @Test fun changingTextAndRunningMatcherTwiceStillNeedsAnExplicitChoice() = runBlocking {
+        val original = DietaVoiceMatcher.matchSpeechResult("ble 100 g jogurtu", catalog).last()
+        val modified = original.editDescription("170 g jogurtu")
+        val row = DietaVoiceMatcher.matchAll(listOf(modified), catalog).single()
+        assertTrue(row.needsScopeConfirmation)
+        assertFalse(row.isDbMatched)
+        assertEquals(170.0, row.parsedGrams)
+        assertEquals(listOf(yogurt), row.localCandidates)
+        assertEquals(listOf(0), DictationReview.problems(listOf(row)))
+    }
+
+    @Test fun disagreementDoesNotDependOnRank() {
+        for ((one, two) in listOf(
+            "120 g ryżu" to "bez 120 g ryżu", "2 jabłka" to "3 jabłka",
+            "50 g mąki" to "500 g mąki", "masło" to "masło orzechowe",
+            "200 ml mleka bez laktozy" to "200 ml mleka z laktozą"
+        )) {
+            for (inputs in listOf(listOf(one, two), listOf(two, one), listOf(one, one, two))) {
+                assertEquals(DietSpeechResult.Review(inputs.distinct()), DietSpeechResult.from(inputs))
+            }
+        }
+    }
+
+    @Test fun emptyLeadingHypothesisCannotBeReplacedAutomatically() {
+        assertEquals(DietSpeechResult.Empty, DietSpeechResult.from(listOf("", " ")))
+        assertEquals(DietSpeechResult.Review(listOf("2 gruszki")), DietSpeechResult.from(listOf("", "2 gruszki")))
+    }
+
+    @Test fun sameAmountInWordsDoesNotNeedExtraTap() {
+        val first = "100 g ryżu"
+        assertEquals(DietSpeechResult.Single(first), DietSpeechResult.from(listOf(first)))
+        assertEquals(DietSpeechResult.Single(first), DietSpeechResult.from(listOf(first, "sto gramów ryżu")))
+    }
+
+    @Test fun brandWithNameAndExplicitPortionRemainsSelectable() = runBlocking {
+        val cereal = item(4, "Płatki Nova").copy(brand = "Nova")
+        val local = object : ProductCatalog by catalog {
+            override suspend fun all() = listOf(cereal, rice)
+        }
+        val rows = DietaVoiceMatcher.matchSpeechResult("40 g płatków Nova i 90 g ryżu", local)
+        assertEquals(2, rows.size)
+        assertEquals(cereal, rows.first().product)
+        assertEquals(rice, rows.last().product)
+        assertTrue(rows.all { it.isDbMatched && !it.needsScopeConfirmation })
     }
 }
