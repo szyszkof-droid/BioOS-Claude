@@ -47,6 +47,9 @@ class Migration38To39Test {
                 sql.execSQL("""INSERT INTO saved_dishes(dishName,ingredientsSummary,totalWeightGrams,totalCalories,
                     totalProteinG,totalFatG,totalCarbsG,totalFiberG,totalPotassiumMg,totalMagnesiumMg,totalZincMg,
                     totalSeleniumMcg,portions) VALUES ('Danie','Ryż',200,241,6,1,52,0,0,0,0,0,2)""")
+                sql.execSQL("INSERT INTO workout_sessions (id,type,startedAtMs,endedAtMs,totalDistanceMeters,notes) VALUES(7,'STRENGTH',10,20,0,'')")
+                sql.execSQL("""INSERT INTO strength_sets (sessionId,exerciseName,weightKg,reps,rir,restSecondsBeforeSet,timestampMs)
+                    VALUES(7,'Wykroki',12.5,8,2,60,15)""")
                 sql.version = version
                 sql.setTransactionSuccessful()
             } finally { sql.endTransaction() }
@@ -57,14 +60,27 @@ class Migration38To39Test {
     @Test fun from37Through38() = checkUpgrade(37)
     @Test fun from36Through37And38() = checkUpgrade(36)
 
+    @Test fun from39KeepsLegacyIntentionUnknown() = checkUpgrade(39)
+
     private fun checkUpgrade(from: Int) {
         input.parentFile!!.mkdirs()
         fixture(from)
+        if (from == 39) SQLiteDatabase.openDatabase(input.path, null, SQLiteDatabase.OPEN_READONLY).use { sql ->
+            assertEquals(39, sql.version)
+        }
         val room = Room.databaseBuilder(app, BioDatabase::class.java, own)
             .addMigrations(*Migrations.ALL).allowMainThreadQueries().build()
         try {
             val sql = room.openHelper.writableDatabase
-            assertEquals(39, sql.version)
+            assertEquals(40, sql.version)
+            sql.query("SELECT * FROM strength_sets").use { row ->
+                assertTrue(row.moveToFirst())
+                assertEquals(12.5, row.getDouble(row.getColumnIndexOrThrow("weightKg")), 0.0)
+                for (field in listOf("setRole", "techniqueIssue", "stopped", "loadIdentity", "planRevision", "hrrSampleAtMs")) {
+                    assertTrue(row.isNull(row.getColumnIndexOrThrow(field)))
+                }
+                assertFalse(row.moveToNext())
+            }
             fun count(table: String) = sql.query("SELECT COUNT(*) FROM $table").use {
                 assertTrue(it.moveToFirst())
                 it.getInt(0)

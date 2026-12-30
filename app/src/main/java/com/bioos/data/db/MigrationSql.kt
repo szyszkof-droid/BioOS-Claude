@@ -7,6 +7,14 @@ import com.bioos.domain.strength.ExerciseCatalog
  * (sqlite-jdbc) na schemacie z `app/schemas/.../7.json` i `8.json`.
  */
 object MigrationSql {
+    val strengthContext = mapOf(
+        "setRole" to "TEXT", "loadIdentity" to "TEXT", "planRevision" to "INTEGER",
+        "techniqueIssue" to "INTEGER", "stopped" to "INTEGER", "hrrSampleAtMs" to "INTEGER"
+    )
+    val V39_TO_V40 = strengthContext.map { (name, type) ->
+        "ALTER TABLE strength_sets ADD COLUMN `$name` $type"
+    } + "CREATE TABLE strength_preferences (movement TEXT NOT NULL PRIMARY KEY, payload TEXT NOT NULL, revision INTEGER NOT NULL)"
+
     val V38_TO_V39 = listOf(
         "CREATE TABLE IF NOT EXISTS photo_receipts (draftId TEXT NOT NULL, itemId INTEGER NOT NULL, logId INTEGER NOT NULL, PRIMARY KEY(draftId, itemId))",
         "CREATE TABLE IF NOT EXISTS pending_trainer_reset (id INTEGER NOT NULL, operation TEXT NOT NULL, zoneMin INTEGER, zoneMax INTEGER, PRIMARY KEY(id))"

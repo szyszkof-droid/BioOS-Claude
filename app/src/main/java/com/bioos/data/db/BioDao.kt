@@ -19,6 +19,50 @@ data class HistoryExerciseVolume(
 @Dao
 interface BioDao {
 
+    @Query("SELECT * FROM strength_preferences WHERE movement = :movement")
+    suspend fun strengthPreference(movement: String): StrengthPreference?
+
+    @Query("SELECT * FROM strength_preferences")
+    fun observeStrengthPreferences(): Flow<List<StrengthPreference>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun writeStrengthPreference(value: StrengthPreference)
+
+    @Transaction
+    suspend fun setStrengthPreference(movement: String, payload: String, expectedRevision: Long): Boolean {
+        val current = strengthPreference(movement)?.revision ?: 0L
+        if (current != expectedRevision) return false
+        writeStrengthPreference(StrengthPreference(movement, payload, current + 1))
+        return true
+    }
+
+    @Query("""SELECT * FROM strength_sets WHERE loadIdentity IS :station AND
+        ((:exerciseId IS NOT NULL AND exerciseId = :exerciseId) OR
+        (:exerciseId IS NULL AND exerciseId IS NULL AND exerciseName = :name COLLATE NOCASE))
+        ORDER BY timestampMs DESC, id DESC LIMIT 80""")
+    suspend fun setsOnStation(exerciseId: String?, name: String, station: String?): List<StrengthSetEntity>
+
+    @Update
+    suspend fun updateLoggedSet(row: StrengthSetEntity): Int
+
+    @Transaction
+    suspend fun reviseTechnique(expected: StrengthSetEntity, issue: Boolean): Boolean {
+        if (strengthSetById(expected.id) != expected) return false
+        return updateLoggedSet(expected.copy(techniqueIssue = issue)) == 1
+    }
+
+    /** Attach a sample once, to the set which started the interval (even after a screen change). */
+    @Transaction
+    suspend fun recordRecovery(expected: StrengthSetEntity, sampledAt: Long, bpm: Int): Boolean {
+        val first = expected.startBpm ?: return false
+        if (first !in 1..300 || bpm !in 1..300 || sampledAt - expected.timestampMs !in 58_000L..65_999L) return false
+        if (getActiveSession(SessionType.STRENGTH)?.id != expected.sessionId) return false
+        if (expected.hrr60DropBpm != null || expected.hrrSampleAtMs != null ||
+            latestStrengthSet(expected.sessionId) != expected) return false
+        return updateLoggedSet(expected.copy(hrr60DropBpm = (first - bpm).coerceAtLeast(0), hrrSampleAtMs = sampledAt)) == 1
+    }
+
+
     @Insert
     suspend fun insertSession(session: WorkoutSessionEntity): Long
 

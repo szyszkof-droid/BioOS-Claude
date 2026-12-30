@@ -47,7 +47,21 @@ data class StrengthSetEntity(
     val hrr60DropBpm: Int? = null,
     val timestampMs: Long,
     /** Stałe ID z katalogu ćwiczeń; null = ćwiczenie własne (identyfikowane po [exerciseName]). Dodane w v12. */
-    val exerciseId: String? = null
+    val exerciseId: String? = null,
+    /** NULL on a historical row means the athlete did not declare the intent. */
+    val setRole: String? = null,
+    val loadIdentity: String? = null,
+    val planRevision: Long? = null,
+    val techniqueIssue: Boolean? = null,
+    val stopped: Boolean? = null,
+    val hrrSampleAtMs: Long? = null
+)
+
+@Entity(tableName = "strength_preferences")
+data class StrengthPreference(
+    @PrimaryKey val movement: String,
+    val payload: String,
+    val revision: Long
 )
 
 @Entity(

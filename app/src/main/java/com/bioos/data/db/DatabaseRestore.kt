@@ -47,14 +47,15 @@ internal object DatabaseRestore {
                 db.execSQL("ATTACH DATABASE ? AS incoming", arrayOf(raw.path))
                 sourceVersion = count(db, "PRAGMA incoming.user_version").toInt()
                 val from36 = sourceVersion == 36
-                require(sourceVersion in 36..BIO_DB_VERSION && BIO_DB_VERSION == 39)
+                require(sourceVersion in 36..BIO_DB_VERSION && BIO_DB_VERSION == 40)
                 fun tableNames(schema: String) = db.rawQuery(
                     "SELECT name FROM $schema.sqlite_master WHERE type='table' AND name NOT GLOB 'sqlite_*' AND name!='android_metadata'", null
                 ).use { cursor -> buildSet { while (cursor.moveToNext()) add(cursor.getString(0)) } }
                 val tables = tableNames("main")
                 val incomingTables = tables.filterNot { name ->
                     (sourceVersion < 38 && name == "incomplete_intake") ||
-                        (sourceVersion < 39 && name in setOf("photo_receipts", "pending_trainer_reset"))
+                        (sourceVersion < 39 && name in setOf("photo_receipts", "pending_trainer_reset")) ||
+                        (sourceVersion < 40 && name == "strength_preferences")
                 }.toSet()
                 require(tableNames("incoming") == incomingTables)
                 // Only local Room DDL is installed. No index, trigger or view from the selected file is executed.
@@ -65,6 +66,7 @@ internal object DatabaseRestore {
                     36 -> "ef662f725e42bbb200e8e3121311b683"
                     37 -> "6ee567debd3a337d0b2b53fb504a802c"
                     38 -> "e9da1027b108a8a799221349546612e4"
+                    39 -> "3f40dccf581886e3c5140f33bb9dc96d"
                     else -> scalar(db, roomId.format("main"))
                 }
                 require(scalar(db, roomId.format("incoming")) == expectedId)
@@ -78,7 +80,8 @@ internal object DatabaseRestore {
                         val incomingColumns = db.rawQuery("SELECT * FROM incoming.$quoted NOT INDEXED LIMIT 0", null).use { it.columnNames }
                         val copyColumns = columns.filterNot {
                             (from36 && table == "kitchen_draft" && it == "optionsJson") ||
-                                (sourceVersion < 39 && table == "saved_dishes" && it in MigrationSql.exactDishColumns)
+                                (sourceVersion < 39 && table == "saved_dishes" && it in MigrationSql.exactDishColumns) ||
+                                (sourceVersion < 40 && table == "strength_sets" && it in MigrationSql.strengthContext)
                         }
                         require(copyColumns.toSet() == incomingColumns.toSet())
                         // Never let an imported file instruct the app to change local settings.
