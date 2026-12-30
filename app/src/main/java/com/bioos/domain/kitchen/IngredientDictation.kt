@@ -478,6 +478,33 @@ object IngredientDictation {
             word !in setOf("bez", "nie", "zamiast", "jednak", "poprawka", "korekta", "usun", "pomin", "without")
     }
 
+    private val ambiguousSubject = Regex("""(?i)(?<!\p{L})(?:i|oraz|czy|lub|albo|nie|tylko|oprócz|zamiast|bez$|without$)$B""")
+
+    // Przecinek między nazwą a samą miarą może być pauzą. Łączymy tylko
+    // sąsiednie fragmenty, zanim Dieta i Kuchnia podzielą listę na wiersze.
+    private fun attachTrailingMeasure(text: String): String {
+        if (',' !in text) return text
+        val boundaries = split.findAll(text).toList()
+        val result = StringBuilder(text)
+        for ((index, boundary) in boundaries.withIndex()) {
+            if (boundary.value != ",") continue
+            val start = boundaries.getOrNull(index - 1)?.range?.last?.plus(1) ?: 0
+            val end = boundaries.getOrNull(index + 1)?.range?.first ?: text.length
+            val right = text.substring(boundary.range.last + 1, end).trim()
+            if (!unitAmount.matches(right) || invalidExpression(right)) continue
+            val left = text.substring(start, boundary.range.first).trim().replaceFirst(intro, "")
+            if (prefix.matches(left) || suffix.matches(left) || onlyAmount.matches(left) ||
+                invalidExpression(left) || hasPercentChoice(left) || incompleteCorrection.matches(left) ||
+                ambiguousSubject.containsMatchIn(left)) continue
+            // Liczba w etykiecie procentowej nie jest ilością porcji.
+            val name = percentLabel.replace(left, "").trim()
+            if (name.any { !it.isLetter() && !it.isWhitespace() && it != '-' } ||
+                !isPlainLabel(name.substringBefore(' '))) continue
+            result[boundary.range.first] = ' '
+        }
+        return result.toString()
+    }
+
     fun canonicalCorrections(text: String): String {
         val clean = normalizePercentages(normalizeFractions(SpokenAmounts.meal(text))).trimEnd().trimEnd('.', '!').replace(listMarker, "").replace(optionalExample, "")
             .replaceFirst(mealHeader, "")
@@ -492,7 +519,7 @@ object IngredientDictation {
         val clauses = separateVetoes(clarified.replace(spokenCorrection, ", a nie jednak "))
         val separated = clauses.replace(additionalItem, "; ")
         val withState = stateAfterMeasure.replace(separated) { " ${it.groupValues[2]} ${it.groupValues[1]}" }
-        return distribute(protectExclusions(separateSeasonings(withState)))
+        return attachTrailingMeasure(distribute(protectExclusions(separateSeasonings(withState))))
     }
 
     internal fun isAmountOnly(text: String): Boolean =
