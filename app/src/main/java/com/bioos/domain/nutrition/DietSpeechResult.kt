@@ -7,7 +7,7 @@ internal sealed interface DietSpeechResult {
     data class Review(val alternatives: List<String>) : DietSpeechResult
 
     companion object {
-        private val exclusions = Regex("""(?iu)(?<!\p{L})(?:bez|nie|zamiast|minus|oprócz|poza)(?!\p{L})|[-−](?=\s*\d)""")
+        private val exclusions = Regex("""(?<!\p{L})(?:bez|nie|zamiast|minus|oprócz|poza)(?!\p{L})|[-−](?=\s*\d)""")
 
         private fun signature(text: String): Pair<List<String>, List<EditableMenuIngredient>> {
             val lower = text.lowercase().trimEnd('.', '!', '?')
