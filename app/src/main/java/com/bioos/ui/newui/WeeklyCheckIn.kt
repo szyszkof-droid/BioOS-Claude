@@ -43,6 +43,10 @@ internal fun LazyListScope.weeklyCheckInItems(
                 val decided = stored.decisions.count { it.status != DecisionStatus.PENDING }
                 Text("Rozpatrzone korekty: $decided z ${stored.decisions.size}", style = MaterialTheme.typography.labelLarge,
                     color = if (decided == stored.decisions.size) BioTokens.Accent else BioTokens.TextSecondary)
+                if (stored.anyDecided && decided < stored.decisions.size) {
+                    Text("Po zmianie dnia lub danych otwarta propozycja może wygasnąć. ${stored.nextReportHint}",
+                        style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
+                }
             }
         }
     }

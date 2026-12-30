@@ -34,6 +34,13 @@ data class StoredReport(
     val report: CorrectionReport,
     val decisions: List<ChangeDecision>
 ) {
+    val nextReportDay: String get() = DayKeys.plusDays(WeekKeys.of(dayKey), 7)
+    val nextReportHint: String get() = "Zachowano wcześniejsze decyzje. Następny raport od $nextReportDay."
+
+    fun outdatedMessage(reason: String): String = if (anyDecided)
+        "$reason Ta propozycja wygasła. $nextReportHint"
+    else "$reason Przelicz raport przed przyjęciem zmiany."
+
     val anyDecided: Boolean get() = decisions.any { it.status != DecisionStatus.PENDING || it.operationId != null }
 }
 

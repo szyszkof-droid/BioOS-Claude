@@ -145,8 +145,9 @@ class CheckInService(
                 val targets = DailyTargets.forToday(profile, decision, 0, override)
 
                 // --- sygnały ---
-                val measurements = body.measurements.value
-                val signals = SignalsBuilder.build(today, profileRepo.weights.value, measurements, heightCm = profile.heightCm)
+                val measurements = windowBefore?.measurements ?: body.measurements.value
+                val weights = windowBefore?.weights ?: profileRepo.weights.value
+                val signals = SignalsBuilder.build(today, weights, measurements, heightCm = profile.heightCm)
 
                 // --- adherence: ostatnie 7 pełnych dni (dziś niepełny) i ostatnie 7 dni treningów ---
                 val window = (1..7).map { DayKeys.plusDays(today, -it.toLong()) }
@@ -183,7 +184,7 @@ class CheckInService(
                     activeExtraSets = training.adjustments.value.associate { it.group to it.extraSets },
                     cycle = cycle?.let { cy ->
                         val periods = cy.periods()
-                        com.bioos.domain.cycle.CycleSignals.build(cy.assess(periods, today), periods.map { it.startDayKey }, profileRepo.weights.value, today, cy.effectiveSettings())
+                        com.bioos.domain.cycle.CycleSignals.build(cy.assess(periods, today), periods.map { it.startDayKey }, weights, today, cy.effectiveSettings())
                     },
                     plannedGroups = plannedGroups
                 )
@@ -244,16 +245,20 @@ class CheckInService(
                 val prior = stored.report.proteinWindow
                 // A successfully written preference still needs its receipt, even if the diary later changed.
                 val alreadyWritten = current.operationId != null && change is Change.KcalOffset && kcalOverride() == change.newOffsetKcal
+                // A receipt finalizes a previous write. Only a new effect needs fresh inputs.
+                if (accept && !alreadyWritten && prior != null && stored.dayKey != today) {
+                    return@withLock DecideOutcome.Failed(stored.outdatedMessage("Od utworzenia raportu zmienił się dzień."))
+                }
                 if (accept && change is Change.KcalOffset && !alreadyWritten && prior != null) {
                     if (stored.report.intakeFingerprint != calories.evidence(today)?.fingerprint) {
-                        return@withLock DecideOutcome.Failed("Dane z dziennika lub zakres dni zmieniły się. Przelicz raport przed przyjęciem zmiany kalorii.")
+                        return@withLock DecideOutcome.Failed(stored.outdatedMessage("Dane z dziennika, pomiary lub zakres dni zmieniły się."))
                     }
                     val end = stored.report.proteinWindowEnd ?: DayKeys.plusDays(stored.dayKey, -1L)
                     val days = (0..6).map { DayKeys.plusDays(end, -it.toLong()) }
                     val entries = source.proteinEvidence(days)
                     val qualityChanged = stored.report.estimatedProteinDays?.let { it != entries.estimatedDays } ?: false
                     if (qualityChanged || prior != days.map { entries.grams[it]?.takeIf { grams -> grams >= 0 } })
-                        return@withLock DecideOutcome.Failed("Dane z dziennika zmieniły się. Przelicz raport przed przyjęciem zmiany kalorii.")
+                        return@withLock DecideOutcome.Failed(stored.outdatedMessage("Dane z dziennika zmieniły się."))
                 }
                 if (!accept) {
                     check(current.operationId == null || kcalOverride() == current.previousOffset) {
@@ -321,7 +326,7 @@ class CheckInService(
                     old == change && earlier.decisions.getOrNull(i)?.status == DecisionStatus.ACCEPTED
                 }
             }
-            check(same || alreadyApplied) { "Ręczna korekta zmieniła się od czasu raportu. Wygeneruj go ponownie." }
+            check(same || alreadyApplied) { stored.outdatedMessage("Ręczna korekta zmieniła się od czasu raportu.") }
         }
         check(previous.operationId == null || current == target || current == previous.previousOffset) {
             "Ustawienie celu zmieniło się od czasu rozpoczęcia korekty."

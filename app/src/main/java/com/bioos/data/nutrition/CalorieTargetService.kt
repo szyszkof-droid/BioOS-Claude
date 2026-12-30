@@ -163,11 +163,12 @@ class CalorieTargetService(
         val profile = (profileRepo.state.value as? ProfileState.Ready)?.profile ?: return null
         val today = DayKeys.of(clock())
         val from = startOfWindow(today)
+        val snapshot = evidence(today)
         val decision = AdaptiveCalories.evaluate(
             AdaptiveCalories.Input(
                 profile = profile,
                 todayKey = today,
-                weights = profileRepo.weights.value,
+                weights = snapshot?.weights ?: profileRepo.weights.value,
                 intake = source.dailyKcalSince(from),
                 state = state,
                 userOverrideKcal = offset,
@@ -176,7 +177,7 @@ class CalorieTargetService(
                 amendLastStep = state != null && state.changedOnDayKey in amendOnDays
             )
         )
-        val warning = evidence(today)?.warning() ?: return Evaluation(decision, null)
+        val warning = snapshot?.warning() ?: return Evaluation(decision, null)
         return Evaluation(decision.copy(explanation = listOf(warning) + decision.explanation), warning)
     }
 }

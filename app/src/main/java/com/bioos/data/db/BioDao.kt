@@ -755,7 +755,7 @@ interface BioDao {
     @Transaction
     suspend fun intakeEvidence(start: String, end: String): com.bioos.data.nutrition.IntakeEvidence =
         com.bioos.data.nutrition.IntakeEvidence.capture(
-            start, end, getNutritionBetween(start, end), incompleteBetween(start, end)
+            start, end, getNutritionBetween(start, end), incompleteBetween(start, end), getWeights(), getMeasurements()
         )
 
     /** Keep writers out between the last check and the synchronous preference commit. */
