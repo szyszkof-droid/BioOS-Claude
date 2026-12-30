@@ -42,6 +42,7 @@ interface TrainingDataSource {
 
     /** Serie od podanej chwili (do wykrywania przemęczenia). */
     suspend fun setRecordsSince(sinceMs: Long): List<SetRecord>
+    suspend fun trendRecordsSince(sinceMs: Long): List<SetRecord> = setRecordsSince(sinceMs)
     /** Historia jednego ćwiczenia (po ID z katalogu albo nazwie dla własnych), najnowsze pierwsze. */
     suspend fun setRecordsFor(ref: ExerciseRef): List<SetRecord>
 
@@ -97,6 +98,15 @@ class RoomTrainingDataSource(private val db: BioDatabase) : TrainingDataSource {
         dao.getSetsSince(sinceMs).map {
             it.toRecord()
         }
+
+    override suspend fun trendRecordsSince(sinceMs: Long): List<SetRecord> = db.withTransaction {
+        val records = setRecordsSince(sinceMs)
+        val stations = records.map { it.exerciseKey }.distinct().associateWith { key ->
+            StationSettings.from(dao.strengthPreference(key)).current?.identity
+        }
+        // Null is a separate history for the movement without equipment.
+        records.filter { it.loadIdentity == stations[it.exerciseKey] }
+    }
 
     override suspend fun movement(ref: ExerciseRef): MovementHistory = db.withTransaction {
         val context = dao.trainingContext(ref)

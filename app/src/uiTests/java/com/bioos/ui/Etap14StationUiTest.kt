@@ -137,4 +137,26 @@ class Etap14StationUiTest {
             assertFalse(set.matchesLive(9, "squat_bb", original.current?.identity))
         }
     }
+
+    @Test fun irregularMachineStepsUseNeighborsAndRespectBothEnds() {
+        val kg = androidx.compose.runtime.mutableStateOf("17,5")
+        val machine = LoadOptions("Maszyna", LoadUnit.PER_HAND, listOf(21f, 17.5f, 18f))
+        rule.setContent {
+            MaterialTheme {
+                Column {
+                    ActiveSetEditor(kg.value, "8", "2", 2.5f, { kg.value = it }, {}, {}, null, machine)
+                }
+            }
+        }
+        val less = rule.onNodeWithContentDescription("Zmniejsz: Obciążenie (kg)")
+        val more = rule.onNodeWithContentDescription("Zwiększ: Obciążenie (kg)")
+        less.assertIsNotEnabled()
+        more.performClick()
+        rule.runOnIdle { assertEquals("18", kg.value) }
+        more.performClick()
+        more.assertIsNotEnabled()
+        rule.runOnIdle { assertEquals("21", kg.value) }
+        less.performClick()
+        rule.runOnIdle { assertEquals("18", kg.value) }
+    }
 }

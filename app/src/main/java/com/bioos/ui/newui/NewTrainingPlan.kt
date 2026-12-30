@@ -53,6 +53,7 @@ internal fun NewTrainingPlan(
     extraExercisesDone: List<Pair<String, Int>> = emptyList(),
     onSelectExtra: ((String) -> Unit)? = null
 ) {
+    val stopped = workout.any { it.decision.stopped }
     val plan = (planState as? PlanState.Ready)?.stored?.plan
     val day = plan?.days?.getOrNull(dayIndex)
     var infoKey by rememberSaveable(dayIndex) { mutableStateOf<String?>(null) }
@@ -234,9 +235,9 @@ internal fun NewTrainingPlan(
         SnackbarHost(feedback)
         BioBottomActionBar(solid = true) {
             val noPlan = planState is PlanState.None && !sessionActive
-            BioButton(when { sessionActive -> "Kontynuuj trening"; noPlan -> "Ustaw plan tygodnia"; else -> "Zacznij trening" },
+            BioButton(when { stopped -> "STOP · sprawdź gotowość w ćwiczeniu"; sessionActive -> "Kontynuuj trening"; noPlan -> "Ustaw plan tygodnia"; else -> "Zacznij trening" },
                 if (noPlan) onSettings else onStart, Modifier.fillMaxWidth().testTag("training_start"),
-                enabled = sessionActive || noPlan || (!loading && !loadError && workout.isNotEmpty()),
+                enabled = !stopped && (sessionActive || noPlan || (!loading && !loadError && workout.isNotEmpty())),
                 icon = if (noPlan) null else Icons.Outlined.PlayArrow)
         }
     }

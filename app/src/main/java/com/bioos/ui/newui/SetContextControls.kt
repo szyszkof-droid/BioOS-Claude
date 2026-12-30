@@ -100,8 +100,20 @@ private fun StationEditor(
     val current = settings.current
     var name by rememberSaveable { mutableStateOf(current?.key.orEmpty()) }
     var unit by rememberSaveable { mutableStateOf(current?.unit ?: LoadUnit.TOTAL) }
-    var values by rememberSaveable { mutableStateOf(current?.levels?.joinToString(" ") { setKg(it) }.orEmpty()) }
-    var increment by rememberSaveable { mutableStateOf("") }
+    // Only collapse to endpoints if the stored increment reproduces every level.
+    val ladder = remember(current) {
+        current?.stepKg?.takeIf { step ->
+            current.levels.isNotEmpty() && runCatching {
+                LoadOptions.ladder(current.key, current.unit, current.levels.first(), step, current.levels.last()).levels
+            }.getOrNull() == current.levels
+        }
+    }
+    val initialValues = current?.levels?.let { levels ->
+        (if (ladder != null) listOf(levels.first(), levels.last()) else levels).joinToString(" ", transform = ::setKg)
+    }.orEmpty()
+    val initialStep = ladder?.let(::setKg).orEmpty()
+    var values by rememberSaveable { mutableStateOf(initialValues) }
+    var increment by rememberSaveable { mutableStateOf(initialStep) }
     var bar by rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
     var release by remember { mutableStateOf(false) }
@@ -150,7 +162,9 @@ private fun StationEditor(
         OutlinedTextField(bar, { bar = it }, label = { Text("Gryf w kg przy liście talerzy") }, singleLine = true)
         if (error) Text("Sprawdź oznaczenie, jednostkę, listę i krok (0 < kg ≤ 500).")
         TextButton(onClick = {
-            val parsed = runCatching { readLoads(name, unit, values, increment, bar) }.getOrNull()
+            val parsed = if (current != null && name == current.key && unit == current.unit &&
+                    values == initialValues && increment == initialStep && bar.isBlank()) current
+                else runCatching { readLoads(name, unit, values, increment, bar) }.getOrNull()
             if (parsed == null) error = true else onStation(settings.select(parsed))
         }) { Text("Zastosuj sprzęt") }
         TextButton(onClick = onDismiss) { Text("Anuluj") }

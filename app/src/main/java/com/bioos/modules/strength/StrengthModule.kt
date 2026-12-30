@@ -651,7 +651,7 @@ class StrengthModule : BioModule {
                 if (dao.reviseStrengthSet(set, false, kg, reps, rir)) {
                     com.bioos.core.log.BioLog.i("Siła: zaktualizowano serię")
                     logMessage = "Zaktualizowano serię: ${setKg(kg)} kg × $reps (RIR ${rir.takeIf { it >= 0 } ?: "—"})."
-                } else logMessage = "Seria się zmieniła. Sprawdź bieżący stan przed ponowieniem."
+                } else logMessage = "Nie zapisano zmiany. Sprawdź serię i zakres sprzętu użytego w tej serii."
             }
         }
 
@@ -857,6 +857,7 @@ class StrengthModule : BioModule {
             val kgStep = currentRef.exercise?.loadStep(smallSteps) ?: com.bioos.domain.strength.ProgressionSpec.CUSTOM.loadStepKg
             val sets = activeSets.filter { ExerciseRef.fromStored(it.exerciseId, it.exerciseName).key == currentRef.key }.asReversed()
             val target = recommended?.let {
+                if (stopped) return@let condition.reason
                 if (!selectable(it)) return@let it.selectionMessage(feelWeak)
                 val load = "${setKg(shownWeight(it.weightKg))} kg × ${it.targetReps}"
                 if (custom?.startReps != null && it.kind == com.bioos.domain.strength.ProgressionKind.START) load else "$load · zakres ${it.repRange}"
@@ -894,6 +895,7 @@ class StrengthModule : BioModule {
                 editor = {
                     contextPanel()
                     ActiveSetEditor(weightText, repsText, if (rirUnknown) "—" else rirText, kgStep,
+                        equipment = station.current,
                         onWeight = { weightText = it; applied = null; editedWeightFor = currentRef.key; logMessage = null },
                         onReps = { repsText = it; editedRepsFor = currentRef.key; logMessage = null },
                         onRir = { rirUnknown = it == "—"; rirText = if (rirUnknown) "" else it; logMessage = null },

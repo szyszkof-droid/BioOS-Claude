@@ -102,4 +102,50 @@ class Etap14SessionRoomTest {
         assertTrue(runCatching { save(a.sessionId, 300, b) }.isFailure)
         assertEquals(1, dao.getSetsForSession(a.sessionId).size)
     }
+
+    @Test fun editRespectsKnownStationAndAllowsExplicitReconfiguration() = runBlocking {
+        val station = LoadOptions("Prasa", LoadUnit.TOTAL, listOf(60f, 65f))
+        val selected = StationSettings().select(station)
+        assertTrue(dao.setStrengthPreference(ref.key, selected.encode(), 0))
+        val row = dao.strengthSetById(save().setId)!!
+        assertFalse(dao.reviseStrengthSet(row, false, 62.5f, 10, 2))
+        assertEquals(row, dao.strengthSetById(row.id))
+        val updated = selected.select(station.copy(weights = listOf(60f, 62.5f, 65f)))
+        assertTrue(dao.setStrengthPreference(ref.key, updated.encode(), 1))
+        assertTrue(dao.reviseStrengthSet(row, false, 62.5f, 10, 2))
+        assertEquals(62.5f, dao.strengthSetById(row.id)!!.weightKg, 0f)
+    }
+
+    @Test fun switchingEquipmentDoesNotValidateAnEditAgainstTheWrongMachine() = runBlocking {
+        val current = LoadOptions("A", LoadUnit.TOTAL, listOf(60f, 70f))
+        val selected = StationSettings().select(current)
+        assertTrue(dao.setStrengthPreference(ref.key, selected.encode(), 0))
+        val row = dao.strengthSetById(save().setId)!!
+        val other = selected.select(LoadOptions("B", LoadUnit.PER_HAND, listOf(30f, 35f)))
+        assertTrue(dao.setStrengthPreference(ref.key, other.encode(), 1))
+        assertFalse(dao.reviseStrengthSet(row, false, 35f, 10, 2))
+        assertTrue(dao.reviseStrengthSet(row, false, 70f, 10, 2))
+    }
+
+    @Test fun trendUsesSelectionWithoutWaitingForAnotherSet() = runBlocking {
+        val first = LoadOptions("Prasa", LoadUnit.TOTAL, listOf(60f, 65f))
+        val other = first.copy(unit = LoadUnit.PER_HAND)
+        var settings = StationSettings()
+        var revision = 0L
+        suspend fun choose(equipment: LoadOptions?) {
+            settings = settings.select(equipment)
+            assertTrue(dao.setStrengthPreference(ref.key, settings.encode(), revision++))
+        }
+        choose(first)
+        val session = save()
+        choose(other)
+        save(session.sessionId, 500L)
+        suspend fun trend() = source.trendRecordsSince(0).map { it.loadIdentity }
+        assertEquals(listOf(other.identity), trend())
+        choose(first)
+        assertEquals(listOf(first.identity), trend())
+        choose(null)
+        assertTrue(trend().isEmpty())
+        assertEquals(2, source.setRecordsSince(0).size)
+    }
 }

@@ -33,10 +33,12 @@ data class LoadOptions(
         val step = stepKg ?: nominal
         // Do not jump a missing interval or a disproportionate gap on a small isolation.
         val next = addStep(current, step) ?: return null
-        if (first > next || (current > 0 && first - current > current * .2f)) return null
+        // Match the decimal arithmetic of addStep. Subtracting floats can reject exactly 20%.
+        val limit = current.toString().toBigDecimal() * "1.2".toBigDecimal()
+        if (first > next || first.toString().toBigDecimal() > limit) return null
         if (double && first == next) {
             val second = addStep(first, step)
-            if (second != null && second in levels && second - current <= current * .2f) return second
+            if (second != null && second in levels && second.toString().toBigDecimal() <= limit) return second
         }
         return first
     }

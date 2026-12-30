@@ -27,6 +27,7 @@ data class TrainingContext(
 )
 
 internal fun List<SetRecord>.comparableSets(): List<SetRecord> {
-    val latest = groupBy { it.exerciseKey }.mapValues { (_, rows) -> rows.maxBy { it.timestampMs }.loadIdentity }
-    return filter { it.loadIdentity == latest[it.exerciseKey] && it.role.isBase && !it.stopped && !it.techniqueIssue }
+    val base = filter { it.role.isBase && !it.stopped && !it.techniqueIssue }
+    val latest = base.groupBy { it.exerciseKey }.mapValues { (_, rows) -> rows.maxBy { it.timestampMs }.loadIdentity }
+    return base.filter { it.loadIdentity == latest[it.exerciseKey] }
 }

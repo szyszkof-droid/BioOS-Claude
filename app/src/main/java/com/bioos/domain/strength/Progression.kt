@@ -52,11 +52,13 @@ data class ProgressionDecision(
     /** Ile ostatnich sesji z rzędu nie przyniosło poprawy najlepszej serii (sygnał stagnacji). */
     val stalledSessions: Int,
     val requiresSelection: Boolean = false,
-    val previousKg: Float? = null
+    val previousKg: Float? = null,
+    val stopped: Boolean = false,
+    private val weakHoldReason: String? = null
 ) {
     /** Jedno źródło ciężaru w planie i w edytorze. Brak wartości wymaga wyboru. */
     fun displayedLoad(weak: Boolean, equipment: LoadOptions?): Float? {
-        if (requiresSelection || !weightKg.isFinite() || weightKg !in 0f..SetEntry.MAX_WEIGHT_KG) return null
+        if (stopped || requiresSelection || !weightKg.isFinite() || weightKg !in 0f..SetEntry.MAX_WEIGHT_KG) return null
         if (equipment != null && weightKg !in equipment.levels) return null
         if (!weak || weightKg == 0f) return weightKg
         return LoadOptions.lighter(weightKg, 0.9f, equipment)?.takeIf { it <= (previousKg ?: weightKg) }
@@ -69,7 +71,10 @@ data class ProgressionDecision(
             ProgressionKind.ADD_LOAD, ProgressionKind.ADD_REPS ->
                 "Słabszy dzień. Progresja jest odłożona. Sprawdź lżejszy ciężar na dziś."
             ProgressionKind.START -> "Słabszy dzień. Sprawdź lżejszy ciężar początkowy."
-            else -> return reason
+            ProgressionKind.HOLD_HARD -> "Słabszy dzień. Ostatnie serie wymagały dużego wysiłku. Zostaw zapas co najmniej 2 powtórzeń."
+            ProgressionKind.HOLD_FAILED -> "Słabszy dzień. Ostatnio zabrakło powtórzeń do dolnej granicy zakresu."
+            ProgressionKind.DELOAD -> "Słabszy dzień w tygodniu odciążenia (deload). Objętość ok. 45%. Kończ serie z zapasem co najmniej 3 powtórzeń."
+            ProgressionKind.HOLD -> weakHoldReason ?: return reason
         }
         // The last line is the instruction. Keep any context added by withHistoryAge.
         // An edited copy of the reason must never retain a stale, hidden notice.
@@ -78,7 +83,8 @@ data class ProgressionDecision(
     }
 
     fun selectionMessage(weak: Boolean): String =
-        if (weak && !requiresSelection && weightKg > 0f)
+        if (stopped) reason
+        else if (weak && !requiresSelection && weightKg > 0f)
             "Brak lżejszego potwierdzonego ciężaru. Sprawdź sprzęt i wybierz obciążenie ręcznie."
         else "Wybierz obciążenie po sprawdzeniu sprzętu i gotowości."
 
@@ -173,7 +179,8 @@ object DoubleProgression {
             val calibrated = previous?.takeIf { it.isFinite() && it in 0f..SetEntry.MAX_WEIGHT_KG &&
                 (equipment == null || it in equipment.levels) }
             return ProgressionDecision(calibrated ?: 0f, work.minOfOrNull { it.reps }?.coerceIn(range.min, range.max)
-                ?: range.min, range, ProgressionKind.HOLD, hold, 0, requiresSelection = calibrated == null)
+                ?: range.min, range, ProgressionKind.HOLD, hold, 0, requiresSelection = calibrated == null || spec.readiness == ReturnState.STOP,
+                stopped = spec.readiness == ReturnState.STOP)
         }
         val result = decide(spec, usable, deload, experience, allowLightReturn = true).copy(previousKg = previous)
         return if (work.any { it.role == SetRole.UNKNOWN })
@@ -227,7 +234,8 @@ object DoubleProgression {
             "Ostatnia sesja (${describe(sessions[0], range)}) była celowo lżejsza — nie zmienia bazy ciężaru. " +
                 "Powrót do ostatniej pełnej sesji (${describe(sessions[1], range)}): ${kg(baseWeight)} kg, cel: $target powt." +
                 (if (base.kind == ProgressionKind.ADD_LOAD) " Zwiększenie ciężaru po pełnej sesji na ${kg(baseWeight)} kg." else "") + stallNote,
-            base.stalledSessions
+            base.stalledSessions,
+            weakHoldReason = "Słabszy dzień. Ostatnia lżejsza sesja nie zmienia bazy z pełnego treningu."
         )
     }
 
@@ -289,7 +297,8 @@ object DoubleProgression {
                 } else equipment.increase(topWeight, spec.loadStepKg, eligibleForDouble)
                 if (newW == null) return ProgressionDecision(
                     topWeight, range.max, range, ProgressionKind.HOLD,
-                    "Brak potwierdzonego kroku w limicie sprzętu i edytora. Sprawdź dostępne ciężary lub mikrokrok. Ciężar bez zmian.", stalled
+                    "Brak potwierdzonego kroku w limicie sprzętu i edytora. Sprawdź dostępne ciężary lub mikrokrok. Ciężar bez zmian.", stalled,
+                weakHoldReason = "Słabszy dzień. Brak potwierdzonego kroku do zwiększenia ciężaru na tym sprzęcie."
                 )
                 val step = newW - topWeight
                 val bigReserve = eligibleForDouble && step > (equipment?.stepKg ?: spec.loadStepKg) * 1.5f
@@ -317,7 +326,7 @@ object DoubleProgression {
             else -> ProgressionDecision(
                 topWeight, minReps.coerceIn(range.min, range.max), range, ProgressionKind.HOLD,
                 "Ostatnio $lastTxt przy RPE ${fmt1(avgRpe)} (> $MAX_RPE_FOR_PROGRESS) — powtórzenie ${kg(topWeight)} kg × ${minReps.coerceIn(range.min, range.max)} z większym zapasem przed zwiększeniem liczby powtórzeń.$stallNote",
-                stalled
+                stalled, weakHoldReason = "Słabszy dzień. Ostatni wysiłek był wysoki. Zadbaj o zapas powtórzeń."
             )
         }
     }

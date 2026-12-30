@@ -27,6 +27,7 @@ import com.bioos.core.bus.HeartRateSnapshot
 import com.bioos.data.db.StrengthSetEntity
 import com.bioos.data.strength.reserve
 import com.bioos.data.strength.role
+import com.bioos.domain.strength.LoadOptions
 import com.bioos.domain.strength.PlannedExercise
 import com.bioos.domain.strength.SetEntry
 import com.bioos.domain.strength.SetEntryResult
@@ -200,11 +201,16 @@ internal fun ActiveSetScreen(
 
 @Composable
 internal fun ActiveSetEditor(weight: String, reps: String, rir: String, step: Float, onWeight: (String) -> Unit,
-                            onReps: (String) -> Unit, onRir: (String) -> Unit, onReset: (() -> Unit)?) {
+                            onReps: (String) -> Unit, onRir: (String) -> Unit, onReset: (() -> Unit)?, equipment: LoadOptions? = null) {
     val kg = weight.replace(',', '.').toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f }
-    SetStepper("Obciążenie (kg)", weight, onWeight, setKg(step), KeyboardType.Decimal,
-        minus = kg?.takeIf { it > 0 }?.let { { onWeight(setKg((it - step).coerceAtLeast(0f))) } },
-        plus = if ((kg ?: 0f) < SetEntry.MAX_WEIGHT_KG) ({ onWeight(setKg(((kg ?: 0f) + step).coerceAtMost(SetEntry.MAX_WEIGHT_KG))) }) else null)
+    val down = if (equipment == null) kg?.takeIf { it > 0 }?.let { (it - step).coerceAtLeast(0f) }
+        else equipment.levels.lastOrNull { kg != null && it < kg }
+    val up = if (equipment == null) (kg ?: 0f).takeIf { it < SetEntry.MAX_WEIGHT_KG }
+        ?.let { (it + step).coerceAtMost(SetEntry.MAX_WEIGHT_KG) }
+        else equipment.levels.firstOrNull { it > (kg ?: 0f) }
+    SetStepper("Obciążenie (kg)", weight, onWeight, if (equipment == null) setKg(step) else "", KeyboardType.Decimal,
+        minus = down?.let { { onWeight(setKg(it)) } },
+        plus = up?.let { { onWeight(setKg(it)) } })
     val count = reps.toIntOrNull() ?: 0
     SetStepper("Powtórzenia", reps, onReps, "1", KeyboardType.Number,
         minus = if (count > 1) ({ onReps((count - 1).coerceAtMost(200).toString()) }) else null,

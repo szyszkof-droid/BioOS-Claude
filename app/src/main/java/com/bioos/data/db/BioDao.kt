@@ -1,5 +1,8 @@
 package com.bioos.data.db
 
+import com.bioos.data.strength.StationSettings
+import com.bioos.data.strength.movementKey
+
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
@@ -150,6 +153,13 @@ interface BioDao {
         val session = workoutById(expected.sessionId) ?: return false
         if (session.type != SessionType.STRENGTH || (session.endedAtMs != null) != ended) return false
         if (strengthSetById(expected.id) != expected) return false
+        if (!kg.isFinite() || kg !in 0f..com.bioos.domain.strength.SetEntry.MAX_WEIGHT_KG) return false
+        if (kg != expected.weightKg && expected.loadIdentity != null) {
+            // Validate the station recorded on the original set, not the current selection.
+            val options = StationSettings.from(strengthPreference(expected.movementKey))
+                .stations.firstOrNull { it.identity == expected.loadIdentity } ?: return false
+            if (kg !in options.levels) return false
+        }
         return updateStrengthSet(expected.id, kg, reps, rir) == 1
     }
 
