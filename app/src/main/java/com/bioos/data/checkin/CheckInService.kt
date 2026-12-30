@@ -246,7 +246,7 @@ class CheckInService(
                 // A successfully written preference still needs its receipt, even if the diary later changed.
                 val alreadyWritten = current.operationId != null && change is Change.KcalOffset && kcalOverride() == change.newOffsetKcal
                 // A receipt finalizes a previous write. Only a new effect needs fresh inputs.
-                if (accept && !alreadyWritten && prior != null && stored.dayKey != today) {
+                if (accept && !alreadyWritten && stored.anyDecided && stored.dayKey != today) {
                     return@withLock DecideOutcome.Failed(stored.outdatedMessage("Od utworzenia raportu zmienił się dzień."))
                 }
                 if (accept && change is Change.KcalOffset && !alreadyWritten && prior != null) {
