@@ -140,7 +140,9 @@ internal object DatabaseRestore {
         } finally {
             if (!published) {
                 if (prefs.getString("undo", null) == file.name) {
-                    prefs.edit().putString("undo", previous).commit()
+                    if (!prefs.edit().putString("undo", previous).commit()) {
+                        android.util.Log.e("BioRestore", "Nie potwierdzono powrotu do poprzedniego wskaźnika migawki")
+                    }
                 }
                 if (file.exists()) SQLiteDatabase.deleteDatabase(file)
             }
@@ -160,7 +162,9 @@ internal object DatabaseRestore {
             check(saved)
         } finally {
             if (!saved && prefs.getString("safety", null) == point) {
-                prefs.edit().remove("source").remove("safety").remove("reverting").commit()
+                if (!prefs.edit().remove("source").remove("safety").remove("reverting").commit()) {
+                    android.util.Log.e("BioRestore", "Nie potwierdzono wycofania zlecenia przywracania")
+                }
             }
         }
     }

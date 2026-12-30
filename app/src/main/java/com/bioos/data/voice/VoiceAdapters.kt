@@ -90,8 +90,13 @@ class VoiceSettingsStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("voice_settings", Context.MODE_PRIVATE)
     init { if (prefs.all["vad_notice"] !is String) prefs.edit().remove("vad_notice").apply(); migrateVad() }
     init {
-        if (prefs.getBoolean("purge_pending", false) && clearPendingClips()) {
-            prefs.edit().remove("purge_pending").commit()
+        if (prefs.getBoolean("purge_pending", false) && clearPendingClips()) finishPurge()
+    }
+
+    private fun finishPurge() {
+        // commit(false) can already have removed the flag from the in-process map.
+        if (!prefs.edit().remove("purge_pending").commit()) {
+            prefs.edit().putBoolean("purge_pending", true).apply()
         }
     }
     private val _state = MutableStateFlow(load())
@@ -138,8 +143,12 @@ class VoiceSettingsStore(context: Context) {
             .putInt("silence_ms", c.silenceMs).putBoolean("speak_replies", c.speakReplies).putBoolean("diagnostics", c.diagnostics)
             .putBoolean("consent_given", c.consentGiven).putString("audio_source", c.audioSource.name).putFloat("sensitivity", VadParams.clampSensitivity(c.sensitivity).toFloat()).putBoolean("normalize_level", c.normalizeLevel)
         if (revoke) {
-            editor.putLong("permission_epoch", epoch + 1).putBoolean("purge_pending", true).commit()
-            if (clearPendingClips()) prefs.edit().remove("purge_pending").commit()
+            val revoked = editor.putLong("permission_epoch", epoch + 1).putBoolean("purge_pending", true).commit()
+            val purged = clearPendingClips()
+            if (!revoked) {
+                // Keep the gate closed across a failed flush. Retry persistence without regranting consent.
+                prefs.edit().putBoolean("consent_given", false).putBoolean("purge_pending", true).apply()
+            } else if (purged) finishPurge()
         } else editor.apply()
         _state.value = c
     }

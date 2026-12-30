@@ -34,7 +34,7 @@ internal fun readProductFields(fields: Bundle): ProductEditor? {
 }
 
 @Composable
-internal fun rememberNewProduct(vm: ProductsViewModel) {
+internal fun RestoreNewProductDraft(vm: ProductsViewModel) {
     val draft = rememberSaveable(vm, saver = Saver<Bundle, Bundle>(
         save = { newProductFields(vm.state.value.editor) }, restore = { it }
     )) { Bundle() }

@@ -121,7 +121,7 @@ fun ProductsScreen(
         ViewModelProvider(checkNotNull(activity) { "Produkty wymagają ComponentActivity" }, ProductsViewModel.Factory(repo, search, starter, community, micro, backup))[ProductsViewModel::class.java]
     }
     val ui by vm.state.collectAsState()
-    rememberNewProduct(vm)
+    RestoreNewProductDraft(vm)
     val ed = ui.editor
     // sesja „Dodaj ze zdjęć”: z ekranu Produkty albo z czatu Kuchni (LabelPhotosRequests)
     var photos by remember { mutableStateOf<LabelStart?>(null) }
