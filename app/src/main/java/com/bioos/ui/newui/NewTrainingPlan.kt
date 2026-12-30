@@ -243,7 +243,7 @@ internal fun NewTrainingPlan(
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(info.ref.name, style = MaterialTheme.typography.titleLarge)
             BioSectionLabel("Dlaczego ten ciężar")
-            Text(StrengthFormat.polishReason(info.decision.reason), style = MaterialTheme.typography.bodyMedium)
+            Text(StrengthFormat.polishReason(info.decision.displayedReason(feelWeak)), style = MaterialTheme.typography.bodyMedium)
             if (feelWeak && info.decision.weightKg > 0) {
                 val today = info.decision.displayedLoad(true, info.equipment)
                 Text(today?.let { "Dzisiaj po korekcie: ${setKg(it)} kg." }

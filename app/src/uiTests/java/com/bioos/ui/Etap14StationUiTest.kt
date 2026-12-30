@@ -67,6 +67,20 @@ class Etap14StationUiTest {
         rule.onNodeWithText("Kolejny ciężar 38 kg", substring = true).assertExists()
     }
 
+    @Test fun weakExplanationKeepsHistoryAgeAndSafetyWarnings() {
+        val history = listOf(SessionSets(3, 10_000L, listOf(LoggedSet(32f, 12, 3))))
+        val d = ProgressionDecision(34f, 6, RepRange(6, 12), ProgressionKind.ADD_LOAD,
+            "Na zwykły dzień 34 kg", 0).withHistoryAge(history, 25L * 86400000L)
+        assertTrue(d.displayedReason(true).contains("sprzed przerwy"))
+        assertTrue(d.displayedReason(true).contains("Słabszy dzień"))
+        assertFalse(d.displayedReason(true).contains("34 kg"))
+        assertEquals(d.reason, d.displayedReason(false))
+        val stop = d.copy(kind = ProgressionKind.HOLD, reason = "STOP. Nie kontynuuj.")
+        assertEquals(stop.reason, stop.displayedReason(true))
+        assertEquals("Potrzebna kalibracja", d.copy(requiresSelection = true,
+            reason = "Potrzebna kalibracja").displayedReason(true))
+    }
+
     @Test fun weakDayDisplaysAvailableLoadForThisMachine() {
         plan(listOf(28f, 30f, 35f, 40f))
         rule.onNodeWithText("30 kg × 9", substring = true).assertExists()

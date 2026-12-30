@@ -541,7 +541,7 @@ class StrengthModule : BioModule {
                 onFlag = ::changeTechnique
             )
             if (effectiveRole != role) Text("Dziś serie robocze zapiszą się jako ${effectiveRole.label.lowercase()}.")
-            recommended?.takeIf { it.reason.isNotBlank() }?.let { Text(it.reason, style = MaterialTheme.typography.bodySmall) }
+            recommended?.displayedReason(feelWeak)?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
         var pendingWeightConfirm by remember(currentRef.key, setContext, weightText, repsText, rirText, role, issue, stop) { mutableStateOf<String?>(null) }
 
@@ -1213,7 +1213,7 @@ class StrengthModule : BioModule {
                         if (!selectable(d)) { Text(d.selectionMessage(feelWeak)); return@let }
                         val w = shownWeight(d.weightKg)
                         Text(
-                            "Zalecenie: ${if (d.weightKg == 0f && w == 0f) "masa ciała" else "${fmtKg(w)} kg"} × ${d.targetReps} (zakres ${d.repRange}). ${d.reason}",
+                            "Zalecenie: ${if (d.weightKg == 0f && w == 0f) "masa ciała" else "${fmtKg(w)} kg"} × ${d.targetReps} (zakres ${d.repRange}). ${d.displayedReason(feelWeak)}",
                             style = MaterialTheme.typography.bodySmall, color = Color(0xFF4ADE80)
                         )
                         OutlinedButton(onClick = { weightText = fmtKg(w); repsText = d.targetReps.toString() }) { Text("Użyj zalecenia") }

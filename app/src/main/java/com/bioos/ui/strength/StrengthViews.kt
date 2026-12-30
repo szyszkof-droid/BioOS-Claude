@@ -76,7 +76,7 @@ fun PlanDayCardView(
                             else -> PlanRowText.detail(done, item, w, false) + " · ${item.equipment.key} · ${item.equipment.unit.label}"
                         }
                         Text(label, style = MaterialTheme.typography.bodySmall)
-                        Text("Dlaczego: ${d.reason}", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                        Text("Dlaczego: ${d.displayedReason(feelWeak)}", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
                     }
                     Row {
                         IconButton(onClick = { onInfo(item) }) { Icon(Icons.Default.Info, contentDescription = "Technika (Atlas)") }

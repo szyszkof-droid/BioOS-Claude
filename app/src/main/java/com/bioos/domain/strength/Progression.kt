@@ -52,7 +52,8 @@ data class ProgressionDecision(
     /** Ile ostatnich sesji z rzędu nie przyniosło poprawy najlepszej serii (sygnał stagnacji). */
     val stalledSessions: Int,
     val requiresSelection: Boolean = false,
-    val previousKg: Float? = null
+    val previousKg: Float? = null,
+    private val historyNotice: String? = null
 ) {
     /** Jedno źródło ciężaru w planie i w edytorze. Brak wartości wymaga wyboru. */
     fun displayedLoad(weak: Boolean, equipment: LoadOptions?): Float? {
@@ -60,6 +61,18 @@ data class ProgressionDecision(
         if (equipment != null && weightKg !in equipment.levels) return null
         if (!weak || weightKg == 0f) return weightKg
         return LoadOptions.lighter(weightKg, 0.9f, equipment)?.takeIf { it <= (previousKg ?: weightKg) }
+    }
+
+    /** Keep safety and recovery reasons. A regular-day increase is not today's instruction. */
+    fun displayedReason(weak: Boolean): String {
+        if (!weak || weightKg <= 0f || requiresSelection) return reason
+        val explanation = when (kind) {
+            ProgressionKind.ADD_LOAD, ProgressionKind.ADD_REPS ->
+                "Słabszy dzień. Progresja jest odłożona. Sprawdź lżejszy ciężar na dziś."
+            ProgressionKind.START -> "Słabszy dzień. Sprawdź lżejszy ciężar początkowy."
+            else -> return reason
+        }
+        return listOfNotNull(historyNotice, explanation).joinToString(" ")
     }
 
     fun selectionMessage(weak: Boolean): String =
@@ -73,7 +86,8 @@ data class ProgressionDecision(
             .maxOfOrNull { it.timestampMs } ?: return this
         val days = DayKeys.daysBetween(DayKeys.of(latest), DayKeys.of(nowMs))
         if (days < 21) return this
-        return copy(reason = "Od ostatniej serii tego ćwiczenia minęło $days dni. Propozycja opiera się na wyniku sprzed przerwy. $reason")
+        val notice = "Od ostatniej serii tego ćwiczenia minęło $days dni. Propozycja opiera się na wyniku sprzed przerwy."
+        return copy(reason = "$notice $reason", historyNotice = notice)
     }
 }
 
