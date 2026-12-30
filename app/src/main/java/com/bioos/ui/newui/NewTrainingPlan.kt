@@ -27,6 +27,7 @@ import com.bioos.data.strength.PlanState
 import com.bioos.domain.strength.DoubleProgression
 import com.bioos.domain.strength.ExerciseTrend
 import com.bioos.domain.strength.PlannedExercise
+import com.bioos.domain.strength.ProgressionKind
 import com.bioos.domain.strength.DailyStrengthCorrector
 import com.bioos.domain.strength.SessionTimeEstimator
 import com.bioos.domain.format.PolishNumbers
@@ -243,7 +244,10 @@ internal fun NewTrainingPlan(
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(info.ref.name, style = MaterialTheme.typography.titleLarge)
             BioSectionLabel("Dlaczego ten ciężar")
-            Text(StrengthFormat.polishReason(info.decision.displayedReason(feelWeak)), style = MaterialTheme.typography.bodyMedium)
+            val initialEstimate = feelWeak && info.decision.kind == ProgressionKind.START
+            if (initialEstimate) BioSectionLabel("Punkt wyjścia przed korektą")
+            val explanation = if (initialEstimate) info.decision.reason else info.decision.displayedReason(feelWeak)
+            Text(StrengthFormat.polishReason(explanation), style = MaterialTheme.typography.bodyMedium)
             if (feelWeak && info.decision.weightKg > 0) {
                 val today = info.decision.displayedLoad(true, info.equipment)
                 Text(today?.let { "Dzisiaj po korekcie: ${setKg(it)} kg." }
