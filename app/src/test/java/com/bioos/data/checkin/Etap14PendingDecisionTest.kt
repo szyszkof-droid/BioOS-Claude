@@ -10,6 +10,7 @@ import com.bioos.data.body.RoomBodyDataSource
 import com.bioos.data.db.*
 import com.bioos.domain.body.*
 import com.bioos.domain.strength.MuscleGroup
+import com.bioos.domain.strength.ExerciseRef
 import com.bioos.domain.strength.PlanDay
 import com.bioos.domain.strength.PlanItem
 import com.bioos.domain.strength.SplitType
@@ -207,4 +208,109 @@ class Etap14PendingDecisionTest {
     @Test fun removedPlanCannotReceiveSets() = scenario(Event.GROUP_REMOVED)
     @Test fun firstVolumeDecisionExpiresWithTheDay() = scenario(Event.PRIOR_DAY)
     @Test fun rejectionOfStaleRecommendationDoesNotWriteSets() = scenario(Event.REJECT_STALE)
+
+    // Generate both recommendations from the measurements. No injected changes in this fixture.
+    private fun generated(event: Event) = runBlocking(Dispatchers.IO) {
+        val app = RuntimeEnvironment.getApplication()
+        val db = Room.inMemoryDatabaseBuilder(app, BioDatabase::class.java).build()
+        val job = SupervisorJob()
+        val workers = CoroutineScope(job + Dispatchers.IO)
+        try {
+            val dao = db.bioDao()
+            val profile = RoomProfileDataSource(db)
+            profile.upsertProfile(ProfileMapper.toEntity(validProfile(), 1, now, now))
+            val measurements = RoomBodyDataSource(dao)
+            for (i in 0..21) dao.upsertWeight(WeightEntryEntity(day(i), 80f, now - i * 86400000L))
+            for (i in listOf(14, 0)) measurements.upsertMeasurement(BodyMeasurement(day(i), now - i * 86400000L,
+                mapOf(Site.WAIST to Reading(85.0, 85.0), Site.BICEPS to Reading(35.0, 35.0))))
+            for (i in 1..14) dao.insertNutritionLog(meal(i, "Obiad", 2500, 170))
+            val oil = dao.insertNutritionLog(meal(1, "Olej", 180, 0))
+            val plans = RoomTrainingDataSource(db)
+            val arms = PlanItem("curl_db", MuscleGroup.BICEPS)
+            val plan = TrainingPlan(SplitType.entries.first(), List(4) { PlanDay("D$it", listOf(arms)) })
+            plans.replacePlan(plan, now - 25 * 86400000L, "A")
+            for (i in 1..4) {
+                val at = now - i * 86400000L
+                val id = dao.insertSession(WorkoutSessionEntity(type = SessionType.STRENGTH,
+                    startedAtMs = at, endedAtMs = at + 600000))
+                dao.insertStrengthSet(StrengthSetEntity(sessionId = id, exerciseId = arms.exerciseId,
+                    exerciseName = ExerciseRef.fromKey(arms.exerciseId).name, weightKg = 10f, reps = 8, rir = 2,
+                    restSecondsBeforeSet = 0, peakBpm = null, startBpm = null, timestampMs = at + 60000))
+            }
+            val profiles = ProfileRepository(profile, workers, clock = { now })
+            withTimeout(10000) { profiles.state.first { it is ProfileState.Ready } }
+            val training = TrainingService(plans, profiles, workers, clock = { now })
+            withTimeout(10000) { training.plan.first { it is PlanState.Ready } }
+            val body = BodyRepository(measurements, profiles, PhotoStorage(app.filesDir), workers, clock = { now })
+            withTimeout(10000) { body.measurements.first { it.size == 2 } }
+            val readiness = ReadinessRepository(RoomReadinessDataSource(dao), workers, clock = { now })
+            val config = ConfigRepository(app.getSharedPreferences(UUID.randomUUID().toString(), Context.MODE_PRIVATE))
+            config.commitCheckInOffset(200)
+            fun offset() = config.config.value.calorieAdjustmentKcal
+            val calories = CalorieTargetService(RoomCalorieDataSource(dao), profiles, { offset() }, clock = { now })
+            val room = RoomCheckInDataSource(dao)
+            val service = CheckInService(room, profiles, body, training, calories, readiness, { offset() },
+                { error("Expected compare-and-set") }, workers, clock = { now },
+                commitIfCurrent = { from, to -> config.commitCheckInOffsetIfCurrent(from, to) })
+            val created = service.generate() as CheckInService.GenerateOutcome.Created
+            val key = created.report.weekKey
+            suspend fun read() = requireNotNull(room.getReport(key))
+            val original = read()
+            val changes = original.report.changes
+            val v = changes.indexOfFirst { it is Change.Volume }
+            val c = changes.indexOfFirst { it is Change.KcalOffset }
+            assertTrue(changes.toString(), v >= 0 && c >= 0)
+            assertEquals(2, (changes[v] as Change.Volume).extraSets)
+            assertEquals(MuscleGroup.BICEPS, (changes[v] as Change.Volume).group)
+            suspend fun accept(index: Int) = service.decide(key, index, true, read())
+            when (event) {
+                Event.PLAN_CHANGED, Event.GROUP_REMOVED -> {
+                    val next = if (event == Event.PLAN_CHANGED) plan else
+                        TrainingPlan(SplitType.entries.first(), listOf(PlanDay("B", listOf(PlanItem("bench_bb", MuscleGroup.CHEST)))))
+                    val replaced = CompletableDeferred<Unit>()
+                    val decision = async {
+                        replaced.await()
+                        service.decide(key, v, true, original)
+                    }
+                    plans.replacePlan(next, now + 1, "B")
+                    replaced.complete(Unit)
+                    assertTrue(decision.await() is CheckInService.DecideOutcome.Failed)
+                    assertEquals(original, read())
+                    assertTrue(plans.getVolumeAdjustments().isEmpty())
+                }
+                Event.OIL -> {
+                    assertTrue(accept(v) is CheckInService.DecideOutcome.Applied)
+                    dao.deleteNutritionLog(oil)
+                    assertTrue(accept(c) is CheckInService.DecideOutcome.Failed)
+                    assertEquals(DecisionStatus.ACCEPTED, read().decisions[v].status)
+                    assertEquals(DecisionStatus.PENDING, read().decisions[c].status)
+                    assertEquals(2, plans.getVolumeAdjustments().single().extraSets)
+                    assertEquals(200, offset())
+                }
+                Event.REVERSE -> {
+                    assertTrue(accept(c) is CheckInService.DecideOutcome.Applied)
+                    now += 86400000L
+                    assertTrue(accept(v) is CheckInService.DecideOutcome.Failed)
+                    assertEquals(DecisionStatus.ACCEPTED, read().decisions[c].status)
+                    assertTrue(plans.getVolumeAdjustments().isEmpty())
+                }
+                Event.UNCHANGED -> {
+                    assertTrue(accept(v) is CheckInService.DecideOutcome.Applied)
+                    assertFalse(accept(v) is CheckInService.DecideOutcome.Applied)
+                    assertEquals(2, plans.getVolumeAdjustments().single().extraSets)
+                }
+                else -> error("Unknown scenario")
+            }
+            Unit
+        } finally {
+            job.cancelAndJoin()
+            db.close()
+        }
+    }
+
+    @Test fun generatedDecisionCannotRaceGroupRemoval() = generated(Event.GROUP_REMOVED)
+    @Test fun generatedDecisionNeedsCurrentPlanEvenForSameGroup() = generated(Event.PLAN_CHANGED)
+    @Test fun generatedVolumeBeforeOilRemoval() = generated(Event.OIL)
+    @Test fun generatedCaloriesBeforeDayChange() = generated(Event.REVERSE)
+    @Test fun generatedVolumeOnlyOnce() = generated(Event.UNCHANGED)
 }
