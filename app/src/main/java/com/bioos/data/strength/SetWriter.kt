@@ -13,7 +13,7 @@ class SetWriter(private val dao: BioDao) {
             nowMs >= lastMs && nowMs - lastMs in 0 until 24L * 3_600_000
     }
 
-    data class Saved(val sessionId: Long, val newSession: Boolean, val restSeconds: Int)
+    data class Saved(val sessionId: Long, val newSession: Boolean, val restSeconds: Int, val setId: Long)
 
     @Suppress("UNUSED_PARAMETER") // zachowaj wywołania z lastLoggedMs, czas ostatniej serii pochodzi z transakcji
     suspend fun save(
@@ -28,6 +28,6 @@ class SetWriter(private val dao: BioDao) {
             hrr60DropBpm = hrr60DropBpm, timestampMs = nowMs, exerciseId = exerciseId
         ))
         if (activeSessionId == null) onSessionCreated(row.sessionId)
-        return Saved(row.sessionId, activeSessionId == null, row.restSecondsBeforeSet)
+        return Saved(row.sessionId, activeSessionId == null, row.restSecondsBeforeSet, row.id)
     }
 }

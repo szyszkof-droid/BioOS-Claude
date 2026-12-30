@@ -3,6 +3,7 @@
 package com.bioos.modules.strength
 
 import com.bioos.domain.strength.LivePanels
+import com.bioos.reminder.StrengthRestTimer
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -165,9 +166,11 @@ class StrengthModule : BioModule {
 
         var lastLoggedSetTimeMs by remember { mutableLongStateOf(0L) }
         var restSecondsElapsed by remember { mutableIntStateOf(0) }
-        var restBuzzed by rememberSaveable { mutableStateOf(false) }
-        var restTarget by rememberSaveable { mutableIntStateOf(0) }
-        var restForSetMs by rememberSaveable { mutableLongStateOf(0L) }
+        var rest by remember { mutableStateOf<StrengthRestTimer.Rest?>(null) }
+        fun updateRest(value: StrengthRestTimer.Rest?) {
+            rest = value
+            StrengthRestTimer.update(context, value)
+        }
         var peakBpmDuringSet by remember { mutableStateOf<Int?>(null) }
         var bpmAtRestStart by remember { mutableStateOf<Int?>(null) }
         var measuredHrr60Drop by remember { mutableStateOf<Int?>(null) }
@@ -221,11 +224,10 @@ class StrengthModule : BioModule {
                 val existing = dao.getSetsForSession(active.id)
                 val latest = existing.lastOrNull()
                 lastLoggedSetTimeMs = latest?.timestampMs ?: active.startedAtMs
-                if (!reviewIfInterrupted(active.id, lastLoggedSetTimeMs) && latest != null && restForSetMs != latest.timestampMs) {
-                    restForSetMs = latest.timestampMs
-                    val lastRef = ExerciseRef.fromStored(latest.exerciseId, latest.exerciseName)
-                    restTarget = lastRef.exercise?.restSeconds?.first ?: configRepo.customExerciseLibrary.definitions.value
-                        .find { it.matchesName(lastRef.key) }?.restSeconds?.takeIf { newUiOn } ?: com.bioos.ui.newui.OWN_REST_SECONDS
+                if (!reviewIfInterrupted(active.id, lastLoggedSetTimeMs) && latest != null) {
+                    rest = StrengthRestTimer.restore(context, active.id, latest.id, latest.timestampMs)
+                    restSecondsElapsed = ((System.currentTimeMillis() - latest.timestampMs) / 1000L)
+                        .coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
                 }
             }
             sessionChecked = true
@@ -303,14 +305,6 @@ class StrengthModule : BioModule {
             }
         }
 
-        // sygnał końca przerwy (powiadomienie + pojedyncza wibracja) daje wyłącznie alarm StrengthRestTimer
-        val buzzAfter = if (newUiOn) restTarget else currentRest.first
-        LaunchedEffect(restSecondsElapsed, buzzAfter) {
-            if (activeSessionNow != null && !restBuzzed && buzzAfter > 0 && lastLoggedSetTimeMs > 0L && restSecondsElapsed >= buzzAfter) {
-                restBuzzed = true
-            }
-        }
-
         LaunchedEffect(hr) {
             if (hr.isFresh()) {
                 val bpm = hr.bpm ?: return@LaunchedEffect
@@ -367,8 +361,9 @@ class StrengthModule : BioModule {
         }
 
         fun clearRestState() {
-            lastLoggedSetTimeMs = 0L; restSecondsElapsed = 0; restBuzzed = false
-            com.bioos.reminder.StrengthRestTimer.cancel(context)
+            lastLoggedSetTimeMs = 0L
+            restSecondsElapsed = 0
+            updateRest(null)
         }
         fun stopScanningH9IfIdle() {
             val st = bus.heartRate.value.status
@@ -474,11 +469,9 @@ class StrengthModule : BioModule {
                         }
                         val sid = saved.sessionId
                         com.bioos.core.log.BioLog.i("Siła: zapisano serię")
-                        lastLoggedSetTimeMs = now; restSecondsElapsed = 0; restBuzzed = false
-                        restForSetMs = now
-                        restTarget = currentRest.first
-                        if (restTarget > 0) com.bioos.reminder.StrengthRestTimer.schedule(context, now + restTarget * 1000L)
-                        else com.bioos.reminder.StrengthRestTimer.cancel(context)
+                        lastLoggedSetTimeMs = now
+                        restSecondsElapsed = 0
+                        updateRest(StrengthRestTimer.Rest(sid, saved.setId, now, currentRest.first))
                         bpmAtRestStart = liveBpm; measuredHrr60Drop = null; peakBpmDuringSet = liveBpm
                         weightText = if (newUiOn) setKg(kg) else fmtKg(kg)
                         rirText = ""
@@ -520,8 +513,7 @@ class StrengthModule : BioModule {
             writeWorkout {
                 if (dao.removeStrengthSet(last, false, true)) {
                     com.bioos.core.log.BioLog.i("Siła: cofnięto ostatnią serię")
-                    com.bioos.reminder.StrengthRestTimer.cancel(context)
-                    restForSetMs = 0L; restTarget = 0; restBuzzed = true
+                    updateRest(null)
                     val remaining = dao.getSetsForSession(sid)
                     if (remaining.isEmpty()) clearRestState()
                     else lastLoggedSetTimeMs = remaining.last().timestampMs
@@ -544,8 +536,7 @@ class StrengthModule : BioModule {
             writeWorkout {
                 if (dao.removeStrengthSet(set, false, false)) {
                     com.bioos.core.log.BioLog.i("Siła: usunięto serię")
-                    com.bioos.reminder.StrengthRestTimer.cancel(context)
-                    restForSetMs = 0L; restTarget = 0; restBuzzed = true
+                    updateRest(null)
                     val remaining = dao.getSetsForSession(sid)
                     if (remaining.isEmpty()) clearRestState()
                     else lastLoggedSetTimeMs = remaining.last().timestampMs
@@ -770,23 +761,18 @@ class StrengthModule : BioModule {
                         } })
                 },
                 rest = {
-                    SetRestCard(restTarget, restSecondsElapsed, activeSessionId != null && restForSetMs == lastLoggedSetTimeMs && restForSetMs > 0,
-                        currentRest,
+                    val current = rest?.takeIf { it.sessionId == activeSessionId && it.startMs == lastLoggedSetTimeMs }
+                    SetRestCard(current?.seconds ?: 0, restSecondsElapsed, current != null, currentRest,
                         onAdjust = { seconds ->
-                            val start = restForSetMs
-                            if (activeSessionId != null && start > 0L && start == lastLoggedSetTimeMs) {
-                                val elapsed = ((System.currentTimeMillis() - start) / 1000L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
-                                val target = com.bioos.domain.strength.RestAdjustment.target(restTarget, elapsed, seconds)
-                                restTarget = target
-                                restBuzzed = target <= elapsed
-                                if (restBuzzed) com.bioos.reminder.StrengthRestTimer.cancel(context)
-                                else com.bioos.reminder.StrengthRestTimer.schedule(context, start + target * 1000L)
+                            if (current != null && rest == current) {
+                                val elapsed = ((System.currentTimeMillis() - current.startMs) / 1000L)
+                                    .coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+                                val target = com.bioos.domain.strength.RestAdjustment.target(current.seconds, elapsed, seconds)
+                                updateRest(current.copy(seconds = target))
                             }
                         },
                         onSkip = {
-                            restTarget = 0
-                            restBuzzed = true
-                            com.bioos.reminder.StrengthRestTimer.cancel(context)
+                            if (current != null && rest == current) updateRest(current.copy(seconds = 0))
                         })
                 },
                 live = {
