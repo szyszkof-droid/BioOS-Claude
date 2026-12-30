@@ -86,6 +86,7 @@ class CheckInFreshness131Test {
             val idx = stored.report.changes.indexOfFirst { it is Change.KcalOffset }
             if (duplicateBefore) {
                 assertTrue(stored.report.trends.toString(), stored.report.trends.any { "powiel" in it.lowercase() })
+                assertTrue(calories.preview()!!.explanation.first().contains("powiel"))
                 assertEquals(2, dao.getNutritionForDay(day(1)).count { it.mealDescription == "Olej" })
                 assertEquals(0, writes)
                 return@runBlocking
@@ -94,6 +95,7 @@ class CheckInFreshness131Test {
             if (recomp) {
                 assertEquals(stored.report.toString(), -1, idx)
                 assertFalse(stored.report.verdictKind == VerdictKind.INSUFFICIENT_DATA)
+                assertTrue(stored.report.verdict, stored.report.verdict.contains("Rekompozycja", ignoreCase = true))
                 assertEquals(0, writes)
                 return@runBlocking
             }
@@ -126,6 +128,23 @@ class CheckInFreshness131Test {
             db.close()
         }
         Unit
+    }
+
+    @Test fun lateEditIsCaughtAtThePreferenceBoundary() = runBlocking(Dispatchers.IO) {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), BioDatabase::class.java).build()
+        try {
+            val dao = db.bioDao()
+            val source = RoomCalorieDataSource(dao)
+            val before = source.evidence(day(14), day(1))
+            var calls = 0
+            source.commitIfCurrent(day(14), day(1), before.fingerprint) { calls++ }
+            dao.insertNutritionLog(meal(3, "Dodatek", 160, 0))
+            val failure = runCatching {
+                source.commitIfCurrent(day(14), day(1), before.fingerprint) { calls++ }
+            }.exceptionOrNull()
+            assertTrue(failure is IllegalStateException)
+            assertEquals(1, calls)
+        } finally { db.close() }
     }
 
     @Test fun s07RealProposalFollowedByDeletion() = scenario(accept = true)

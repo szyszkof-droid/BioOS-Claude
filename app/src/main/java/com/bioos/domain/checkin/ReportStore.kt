@@ -50,6 +50,7 @@ object ReportCodec {
 
     fun encodeReport(r: CorrectionReport): String = JSONObject().apply {
         put("signalsVersion", r.signalsVersion)
+        r.intakeFingerprint?.let { put("intakeFingerprint", it) }
         r.proteinWindowEnd?.let { put("proteinWindowEnd", it) }
         r.estimatedProteinDays?.let { put("estimatedProteinDays", JSONArray(it)) }
         r.proteinWindow?.let { window ->
@@ -72,6 +73,7 @@ object ReportCodec {
         fun strings(key: String) = o.getJSONArray(key).let { a -> (0 until a.length()).map { a.getString(it) } }
         return CorrectionReport(
             signalsVersion = o.optInt("signalsVersion", 0),
+            intakeFingerprint = o.optString("intakeFingerprint").takeIf { it.isNotBlank() },
             proteinWindowEnd = o.optString("proteinWindowEnd").takeIf { it.isNotBlank() },
             estimatedProteinDays = if (o.has("estimatedProteinDays")) strings("estimatedProteinDays") else null,
             proteinWindow = o.optJSONArray("proteinWindow")?.let { arr ->

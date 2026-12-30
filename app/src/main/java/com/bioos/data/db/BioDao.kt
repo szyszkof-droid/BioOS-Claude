@@ -749,6 +749,24 @@ interface BioDao {
     @Insert
     suspend fun recordPhotoItem(receipt: PhotoReceiptEntity)
 
+    @Query("SELECT * FROM incomplete_intake WHERE dayKey BETWEEN :start AND :end")
+    suspend fun incompleteBetween(start: String, end: String): List<IncompleteIntakeEntity>
+
+    @Transaction
+    suspend fun intakeEvidence(start: String, end: String): com.bioos.data.nutrition.IntakeEvidence =
+        com.bioos.data.nutrition.IntakeEvidence.capture(
+            start, end, getNutritionBetween(start, end), incompleteBetween(start, end)
+        )
+
+    /** Keep writers out between the last check and the synchronous preference commit. */
+    @Transaction
+    suspend fun commitIfIntakeCurrent(start: String, end: String, expected: String, commit: () -> Unit) {
+        check(intakeEvidence(start, end).fingerprint == expected) {
+            "Dziennik zmienił się przed zapisem. Przelicz raport."
+        }
+        commit()
+    }
+
     @Query("SELECT * FROM pending_trainer_reset WHERE id = 1")
     suspend fun pendingReset(): PendingTrainerReset?
 

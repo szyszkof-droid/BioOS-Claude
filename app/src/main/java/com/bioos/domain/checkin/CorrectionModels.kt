@@ -179,7 +179,8 @@ data class CorrectionReport(
     val proteinWindow: List<Int?>? = null,
     val proteinWindowEnd: String? = null,
     /** Dni zawierające co najmniej jeden niepotwierdzony szacunek. Null dla starszych raportów. */
-    val estimatedProteinDays: List<String>? = null
+    val estimatedProteinDays: List<String>? = null,
+    val intakeFingerprint: String? = null
 ) {
     companion object { const val SIGNALS_VERSION = 1 }
     val currentSignals: Boolean get() = signalsVersion == SIGNALS_VERSION

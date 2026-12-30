@@ -24,12 +24,23 @@ import kotlinx.coroutines.withContext
 
 /** Dane potrzebne do adaptacyjnego celu kcal (Room w aplikacji, pamięć w testach). */
 interface CalorieDataSource {
+    suspend fun evidence(start: String, end: String): IntakeEvidence? = null
+    suspend fun commitIfCurrent(start: String, end: String, expected: String, commit: () -> Unit) {
+        check(evidence(start, end)?.fingerprint == expected)
+        commit()
+    }
+
     suspend fun dailyKcalSince(fromDayKey: String): List<DayIntake>
     suspend fun getState(): CalorieTargetState?
     suspend fun saveState(state: CalorieTargetState)
 }
 
 class RoomCalorieDataSource(private val dao: BioDao) : CalorieDataSource {
+    override suspend fun evidence(start: String, end: String) = dao.intakeEvidence(start, end)
+
+    override suspend fun commitIfCurrent(start: String, end: String, expected: String, commit: () -> Unit) =
+        dao.commitIfIntakeCurrent(start, end, expected, commit)
+
     override suspend fun dailyKcalSince(fromDayKey: String) =
         dao.intakeForAdaptation(fromDayKey).map { DayIntake(it.dayKey, it.kcal) }
 
@@ -62,6 +73,16 @@ class CalorieTargetService(
     val decision: StateFlow<CalorieDecision?> = _decision.asStateFlow()
 
     /** Czy wolno teraz zmienić cel kcal (maks. raz na 7 dni) — jedno miejsce odpowiedzi także dla Tygodniowej Korekty. */
+    private fun startOfWindow(day: String) = DayKeys.plusDays(day, -params.intakeWindowDays.toLong())
+
+    internal suspend fun evidence(day: String) =
+        source.evidence(startOfWindow(day), DayKeys.plusDays(day, -1))
+
+    internal suspend fun commitIfCurrent(day: String, expected: String?, commit: () -> Unit) {
+        if (expected == null) commit()
+        else source.commitIfCurrent(startOfWindow(day), DayKeys.plusDays(day, -1), expected, commit)
+    }
+
     suspend fun kcalChangeAllowed(): Boolean {
         val profile = (profileRepo.state.value as? ProfileState.Ready)?.profile ?: return false
         return AdaptiveCalories.changeAllowed(source.getState(), DayKeys.of(clock()), profile.goal, params)
@@ -138,8 +159,8 @@ class CalorieTargetService(
     ): CalorieDecision? {
         val profile = (profileRepo.state.value as? ProfileState.Ready)?.profile ?: return null
         val today = DayKeys.of(clock())
-        val from = DayKeys.plusDays(today, -params.intakeWindowDays.toLong())
-        return AdaptiveCalories.evaluate(
+        val from = startOfWindow(today)
+        val decision = AdaptiveCalories.evaluate(
             AdaptiveCalories.Input(
                 profile = profile,
                 todayKey = today,
@@ -152,5 +173,7 @@ class CalorieTargetService(
                 amendLastStep = state != null && state.changedOnDayKey in amendOnDays
             )
         )
+        val warning = evidence(today)?.warning() ?: return decision
+        return decision.copy(explanation = listOf(warning) + decision.explanation)
     }
 }

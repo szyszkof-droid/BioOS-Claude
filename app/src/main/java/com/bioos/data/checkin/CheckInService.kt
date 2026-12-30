@@ -139,6 +139,7 @@ class CheckInService(
                 }
 
                 // aktualna decyzja o kaloriach (tryb wzoru / adaptacyjny) BEZ zapisu: sam raport nie może ustawiać blokady „raz na 7 dni”
+                val windowBefore = calories.evidence(today)
                 val decision = calories.preview() ?: calories.decision.value
                 val override = kcalOverride()
                 val targets = DailyTargets.forToday(profile, decision, 0, override)
@@ -187,8 +188,13 @@ class CheckInService(
                     plannedGroups = plannedGroups
                 )
                 val proposed = WeeklyCorrection.decide(signals, ctx)
+                if (windowBefore != calories.evidence(today)) {
+                    return@withLock GenerateOutcome.Failed("Dziennik zmienił się w czasie obliczeń. Ponów tworzenie raportu.")
+                }
                 val report = proposed.copy(
-                    trends = proposed.trends + evidence.summary + estimates + SignalsBuilder.measurementDates(today, measurements),
+                    intakeFingerprint = windowBefore?.fingerprint,
+                    trends = listOfNotNull(windowBefore?.warning()) + proposed.trends + evidence.summary + estimates +
+                        SignalsBuilder.measurementDates(today, measurements),
                     estimatedProteinDays = intake.estimatedDays,
                     proteinWindow = evidence.samples, proteinWindowEnd = window.first(),
                     offsetAtGeneration = com.bioos.domain.checkin.OffsetSnapshot(override)
@@ -234,7 +240,12 @@ class CheckInService(
             }
             val outcome = try {
                 val prior = stored.report.proteinWindow
-                if (accept && change is Change.KcalOffset && current.operationId == null && prior != null) {
+                // A successfully written preference still needs its receipt, even if the diary later changed.
+                val alreadyWritten = current.operationId != null && change is Change.KcalOffset && kcalOverride() == change.newOffsetKcal
+                if (accept && change is Change.KcalOffset && !alreadyWritten && prior != null) {
+                    if (stored.report.intakeFingerprint != calories.evidence(today)?.fingerprint) {
+                        return@withLock DecideOutcome.Failed("Dane z dziennika lub zakres dni zmieniły się. Przelicz raport przed przyjęciem zmiany kalorii.")
+                    }
                     val end = stored.report.proteinWindowEnd ?: DayKeys.plusDays(stored.dayKey, -1L)
                     val days = (0..6).map { DayKeys.plusDays(end, -it.toLong()) }
                     val entries = source.proteinEvidence(days)
@@ -330,10 +341,12 @@ class CheckInService(
         check(kcalOverride() == current) { "Ustawienie celu zmieniło się w trakcie korekty." }
         if (current != target) {
             withContext(Dispatchers.IO) {
-                if (commitIfCurrent != null) commitIfCurrent.invoke(current, target)
-                else {
-                    check(kcalOverride() == current) { "Ustawienie celu zmieniło się przed zapisem." }
-                    setKcalOverride(target)
+                calories.commitIfCurrent(today, stored.report.intakeFingerprint) {
+                    if (commitIfCurrent != null) commitIfCurrent.invoke(current, target)
+                    else {
+                        check(kcalOverride() == current) { "Ustawienie celu zmieniło się przed zapisem." }
+                        setKcalOverride(target)
+                    }
                 }
             }
             check(kcalOverride() == target) { "Nie udało się potwierdzić wartości celu." }
@@ -341,7 +354,7 @@ class CheckInService(
         pending.pendingTarget?.let { calories.applyPreparedOverride(target, it) }
         val decision = calories.refresh()
         val kcal = profileOrNull()?.let { DailyTargets.forToday(it, decision, 0, target).kcal }
-        val note = "Naddatek/deficyt ustawiony na ${String.format("%+d", target)} kcal względem TDEE." +
+        val note = "Naddatek/deficyt ustawiony na ${String.format(java.util.Locale.ROOT, "%+d", target)} kcal względem TDEE." +
             (kcal?.let { " Cel dnia bez kroków to ok. $it kcal." } ?: "")
         writeDecision(prepared, index, pending.copy(status = DecisionStatus.ACCEPTED, note = note, pendingTarget = null))
         return note
