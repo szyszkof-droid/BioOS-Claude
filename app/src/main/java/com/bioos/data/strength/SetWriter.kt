@@ -23,12 +23,20 @@ class SetWriter(private val dao: BioDao) {
     data class Saved(val sessionId: Long, val newSession: Boolean, val restSeconds: Int, val setId: Long,
                      val observerFailed: Boolean = false)
 
+    suspend fun save(
+        activeSessionId: Long?, lastLoggedMs: Long, nowMs: Long,
+        exerciseName: String, exerciseId: String?, weightKg: Float, reps: Int, rir: Int,
+        peakBpm: Int?, liveBpm: Int?, hrr60DropBpm: Int?,
+        onSessionCreated: (Long) -> Unit = {}
+    ): Saved = save(activeSessionId, lastLoggedMs, nowMs, exerciseName, exerciseId, weightKg, reps, rir,
+        peakBpm, liveBpm, hrr60DropBpm, null, onSessionCreated)
+
     @Suppress("UNUSED_PARAMETER") // zachowaj wywołania z lastLoggedMs, czas ostatniej serii pochodzi z transakcji
     suspend fun save(
         activeSessionId: Long?, lastLoggedMs: Long, nowMs: Long,
         exerciseName: String, exerciseId: String?, weightKg: Float, reps: Int, rir: Int,
         peakBpm: Int?, liveBpm: Int?, hrr60DropBpm: Int?,
-        intent: Intent? = null,
+        intent: Intent?,
         onSessionCreated: (Long) -> Unit = {}
     ): Saved {
         val row = dao.appendStrengthSet(activeSessionId, StrengthSetEntity(
