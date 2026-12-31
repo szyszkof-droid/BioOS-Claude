@@ -144,4 +144,37 @@ class SpokenPrefixReviewTest {
         assertEquals(rice, rows.last().product)
         assertTrue(rows.all { it.isDbMatched && !it.needsScopeConfirmation })
     }
+
+    private fun scopedCatalog(lead: ProductData) = object : ProductCatalog by catalog {
+        override suspend fun all() = listOf(lead, rice)
+    }
+
+    @Test fun fragmentOfReferenceNameCannotSilentlyAuthorizeNextIngredient() = runBlocking {
+        val cereal = item(11, "Cereals ready-to-eat, MOM'S BEST, Sweetened WHEAT-FULS")
+            .copy(source = ProductSource.USDA)
+        val rows = DietaVoiceMatcher.matchSpeechResult("best 100 g ryżu", scopedCatalog(cereal))
+        assertEquals(2, rows.size)
+        assertTrue(rows.last().needsScopeConfirmation)
+        assertFalse(rows.last().isDbMatched)
+        assertEquals(listOf(rice), rows.last().localCandidates)
+        assertEquals(listOf(0), DictationReview.problems(rows.drop(1)))
+    }
+
+    @Test fun descriptorOnUnbrandedCardIsNotAnIndependentIngredient() = runBlocking {
+        val rows = DietaVoiceMatcher.matchSpeechResult(
+            "nova 80 g ryżu", scopedCatalog(item(12, "Płatki Nova"))
+        )
+        assertEquals(2, rows.size)
+        assertTrue(rows.last().needsScopeConfirmation)
+        assertFalse(rows.last().isDbMatched)
+    }
+
+    @Test fun completeProductNameStillIntroducesAnIndependentIngredient() = runBlocking {
+        val rows = DietaVoiceMatcher.matchSpeechResult(
+            "gruszka 100 g ryżu", scopedCatalog(pear.copy(brand = "Sad"))
+        )
+        assertEquals(2, rows.size)
+        assertTrue(rows.last().isDbMatched)
+        assertFalse(rows.last().needsScopeConfirmation)
+    }
 }
