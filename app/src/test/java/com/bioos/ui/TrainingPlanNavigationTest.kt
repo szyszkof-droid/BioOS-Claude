@@ -51,8 +51,13 @@ class TrainingPlanNavigationTest {
         rule.setContent { BioThemeSwitch(app.newUi) { BioOsMainApp(app) } }
         awaitDestination(hasTestTag("tab_TRAINING") and isEnabled())
         rule.onNodeWithTag("tab_TRAINING").performClick()
-        rule.waitUntil(10_000) { rule.onAllNodesWithText("Brak planu siłowego.").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithTag("training_start").performClick()
+        // Komunikat o planie może się pojawić przed sprawdzeniem aktywnej sesji w Room.
+        rule.waitUntil(10_000) {
+            rule.onAllNodesWithText("Brak planu siłowego.").fetchSemanticsNodes().isNotEmpty() &&
+                rule.onAllNodes(hasTestTag("training_start") and hasText("Ustaw plan tygodnia") and isEnabled())
+                    .fetchSemanticsNodes().size == 1
+        }
+        rule.onNodeWithTag("training_start").assertIsEnabled().performClick()
         awaitDestination(hasTestTag("strength_details"))
         val generate = "Wygeneruj plan tygodnia"
         rule.onNodeWithTag("strength_details").performScrollToNode(hasText(generate))
