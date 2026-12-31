@@ -15,10 +15,17 @@ internal data class StationSettings(
 ) {
     val current get() = stations.firstOrNull { it.identity == selected }
 
-    fun select(value: LoadOptions?) = copy(
-        stations = if (value == null) stations else stations.filterNot { it.identity == value.identity } + value,
-        selected = value?.identity
-    )
+    fun select(value: LoadOptions?): StationSettings {
+        // W bazie przechowujemy posortowane poziomy. Inna kolejność tej samej listy
+        // nie wyznacza nowej drabinki ani nie zmienia kolejności zapisanych stanowisk.
+        val normalized = value?.copy(weights = value.levels)
+        if (normalized == current && selected == normalized?.identity) return this
+        return copy(
+            stations = if (normalized == null) stations
+                else stations.filterNot { it.identity == normalized.identity } + normalized,
+            selected = normalized?.identity
+        )
+    }
 
     fun encode(): String = JSONObject().apply {
         put("selected", selected)

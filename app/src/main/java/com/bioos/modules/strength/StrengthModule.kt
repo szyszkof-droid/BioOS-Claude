@@ -96,6 +96,12 @@ internal fun stopH9AfterSession(status: com.bioos.core.bus.SensorStatus, stop: (
     }
 }
 
+// Zachowaj właściciela ostrzeżeń także w czasie odtwarzania aktywności, zanim Room zwróci dane.
+private data class DraftWarnings(
+    val movement: String, val session: Long?, val previousSet: Long, val stationRevision: Long,
+    val technique: Boolean = false, val stop: Boolean = false
+) : java.io.Serializable
+
 private enum class StrengthPage { PLAN, SETTINGS, SERIES, PICK, SWAP, SUMMARY }
 
 /**
@@ -198,7 +204,8 @@ class StrengthModule : BioModule {
         val definitions by configRepo.customExerciseLibrary.definitions.collectAsState()
         val custom = definitions.firstOrNull { it.matchesName(enteredRef.key) }
         val currentRef = custom?.ref ?: enteredRef
-        val rows by remember(dao) { dao.observeStrengthPreferences() }.collectAsState(initial = emptyList())
+        val preferences by remember(dao) { dao.observeStrengthPreferences() }.collectAsState(initial = null)
+        val rows = preferences.orEmpty()
         val station = remember(currentRef.key, rows) { StationSettings.from(rows.find { it.movement == currentRef.key }) }
         val safety = rows.find { it.movement == StationSettings.READINESS }
         val condition = StationSettings.readiness(safety)
@@ -210,8 +217,7 @@ class StrengthModule : BioModule {
             else -> SetRole.WORK
         }
         var role by rememberSaveable(currentRef.key, defaultRole) { mutableStateOf(defaultRole) }
-        var issue by rememberSaveable(currentRef.key, station.revision) { mutableStateOf(false) }
-        var stop by rememberSaveable(currentRef.key, station.revision) { mutableStateOf(false) }
+        var warnings by rememberSaveable { mutableStateOf<DraftWarnings?>(null) }
         val effectiveRole = if (role == SetRole.WORK) defaultRole else role
         val latestKey by rememberUpdatedState(currentRef.key)
         val latestContext by rememberUpdatedState(setContext)
@@ -365,10 +371,25 @@ class StrengthModule : BioModule {
             appForAtlas.pendingExercise.value = null
         } }
 
-        val activeSets by remember(activeSessionId) {
+        val loadedSets = androidx.compose.runtime.key(activeSessionId) {
             val sid = activeSessionId
-            if (sid != null) dao.observeSetsForSession(sid) else flowOf(emptyList())
-        }.collectAsState(initial = emptyList())
+            if (sid == null) emptyList() else remember(dao, sid) {
+                dao.observeSetsForSession(sid)
+            }.collectAsState(initial = null).value
+        }
+        val activeSets = loadedSets.orEmpty()
+        val draftReady = sessionChecked && preferences != null && loadedSets != null
+        val owner = DraftWarnings(currentRef.key, activeSessionId, activeSets.firstOrNull()?.id ?: 0L, station.revision)
+        val flags = warnings?.takeIf { it.copy(technique = false, stop = false) == owner }
+        val differentDraft = warnings != null && flags == null
+        val issue = flags?.technique == true
+        val stop = flags?.stop == true
+        fun updateFlags(technique: Boolean? = null, halted: Boolean? = null) {
+            if (writing || !draftReady || differentDraft) return
+            val current = warnings ?: owner
+            val next = current.copy(technique = technique ?: current.technique, stop = halted ?: current.stop)
+            warnings = next.takeIf { it.technique || it.stop }
+        }
 
         val inspectedHistorySets by remember(inspectedHistorySessionId, showHistoryTab, page) {
             val sid = inspectedHistorySessionId
@@ -516,19 +537,45 @@ class StrengthModule : BioModule {
                 "Zmieniono oznaczenie techniki."
             } else "Seria się zmieniła. Sprawdź stan."
         }
+        var pendingStation by remember(owner, warnings) { mutableStateOf<StationSettings?>(null) }
+        fun applyStation(next: StationSettings) = writeWorkout {
+            if (dao.setStrengthPreference(currentRef.key, next.encode(), station.revision)) {
+                warnings = null
+                weightText = ""
+                editedWeightFor = null
+                applied = null
+                reloadTick++
+                logMessage = "Zmieniono sprzęt. Sprawdź ciężar przed zapisem."
+            } else logMessage = "Sprzęt się zmienił. Wybierz ponownie."
+        }
+        pendingStation?.let { next ->
+            AlertDialog(
+                onDismissRequest = { pendingStation = null },
+                title = { Text("Zmienić sprzęt i odrzucić oznaczenia?") },
+                text = { Text("Niezapisany STOP lub problem z techniką dotyczy obecnej serii. Zapisz ją przed zmianą sprzętu, jeśli chcesz zachować oznaczenia.") },
+                confirmButton = {
+                    TextButton(onClick = { pendingStation = null; applyStation(next) }, enabled = !writing) {
+                        Text("Odrzuć oznaczenia i zmień sprzęt")
+                    }
+                },
+                dismissButton = { TextButton(onClick = { pendingStation = null }) { Text("Zachowaj serię") } }
+            )
+        }
         @Composable
         fun contextPanel() {
+            if (!draftReady) return
+            if (differentDraft) {
+                Text("Niezapisane oznaczenia dotyczą innej serii. Wróć do niej lub je odrzuć.")
+                TextButton(onClick = { warnings = null }, enabled = !writing) { Text("Odrzuć poprzednie oznaczenia") }
+                return
+            }
             SetContextControls(currentRef.key, station, condition, effectiveRole, { role = it },
-                issue, { issue = it }, stop, { stop = it },
-                onStation = { next -> writeWorkout {
-                    if (dao.setStrengthPreference(currentRef.key, next.encode(), station.revision)) {
-                        weightText = ""
-                        editedWeightFor = null
-                        applied = null
-                        reloadTick++
-                        logMessage = "Zmieniono sprzęt. Sprawdź ciężar przed zapisem."
-                    } else logMessage = "Sprzęt się zmienił. Wybierz ponownie."
-                } },
+                issue, { updateFlags(technique = it) }, stop, { updateFlags(halted = it) },
+                onStation = { next ->
+                    if (next.current != station.current && !writing) {
+                        if (flags != null) pendingStation = next else applyStation(next)
+                    }
+                },
                 onReturn = { mode -> writeWorkout {
                     if (dao.setStrengthPreference(StationSettings.READINESS, mode.name, setContext.safetyRevision)) {
                         editedWeightFor = null
@@ -546,6 +593,7 @@ class StrengthModule : BioModule {
         var pendingWeightConfirm by remember(currentRef.key, setContext, weightText, repsText, rirText, role, issue, stop) { mutableStateOf<String?>(null) }
 
         fun saveSet(forceConfirmed: Boolean = false) {
+            if (!draftReady || differentDraft || pendingStation != null) return
             activeSessionId?.let { if (lastLoggedSetTimeMs > 0 && reviewIfInterrupted(it, lastLoggedSetTimeMs)) return }
             if (stopped) { logMessage = condition.reason; return }
             val name = currentRef.name
@@ -570,6 +618,12 @@ class StrengthModule : BioModule {
                             }
                         }
                     }
+                    // Jednorazowy zamiennik lub ruch spoza dzisiejszego planu nie dziedziczy jego wersji.
+                    val planned = readyPlan?.takeIf { plan ->
+                        plan.plan.days.getOrNull(dayIndex)?.items?.any { it.exerciseId == currentRef.id } == true
+                    }
+                    val intent = SetWriter.Intent(currentRef.key, setContext, effectiveRole, planned?.createdAtMs,
+                        issue, stop, expectedPlan = planned, previousSetId = owner.previousSet)
                     writeWorkout {
                         val now = System.currentTimeMillis()
                         var h9NoPermission = false
@@ -577,7 +631,7 @@ class StrengthModule : BioModule {
                             activeSessionId = activeSessionId, lastLoggedMs = lastLoggedSetTimeMs, nowMs = now,
                             exerciseName = name, exerciseId = currentRef.id, weightKg = kg, reps = reps, rir = rir,
                             peakBpm = peakBpmDuringSet, liveBpm = liveBpm, hrr60DropBpm = null,
-                            intent = SetWriter.Intent(currentRef.key, setContext, effectiveRole, readyPlan?.createdAtMs, issue, stop)
+                            intent = intent
                         ) {
                             // pas H9 łączymy tylko, gdy jest zgoda Bluetooth (proszona na ekranie Dziś); brak zgody to komunikat, nie cisza
                             h9NoPermission = !H9Control.start(context)
@@ -589,9 +643,8 @@ class StrengthModule : BioModule {
                         restSecondsElapsed = 0
                         updateRest(StrengthRestTimer.Rest(sid, saved.setId, now, currentRest.first))
                         peakBpmDuringSet = liveBpm
-                        val autoAdvance = !stop && !issue && effectiveRole != SetRole.WARMUP
-                        issue = false
-                        stop = false
+                        val autoAdvance = !intent.stop && !intent.techniqueIssue && intent.role != SetRole.WARMUP
+                        warnings = null
                         rirUnknown = false
                         weightText = if (newUiOn) setKg(kg) else fmtKg(kg)
                         rirText = ""
@@ -806,7 +859,7 @@ class StrengthModule : BioModule {
             }
             NewTrainingPlan(
                 planState = planState, dayIndex = dayIndex, week = week, workout = workout, done = doneByKey,
-                loading = loadingWorkout || !sessionChecked, loadError = workoutError, onRetry = { reloadTick++ },
+                loading = loadingWorkout || !draftReady, loadError = workoutError, onRetry = { reloadTick++ },
                 feelWeak = feelWeak, onWeak = ::weakMode, sessionActive = activeSessionId != null,
                 alertBpm = liveBpm.takeIf { isHighHrAlert }, message = planMessage, feedback = planFeedback,
                 onSelect = { exerciseName = it.ref.name; page = StrengthPage.SERIES },
@@ -884,7 +937,7 @@ class StrengthModule : BioModule {
                 favorite = currentRef.key in favorites, onFavorite = { configRepo.toggleFavoriteExercise(currentRef.key) },
                 onBack = ::backToPlan, onAtlas = { openNewAtlas(currentRef) }, onSave = { saveSet() },
                 onSwap = planned?.takeIf { sets.count { row -> row.role.countsForVolume } < it.sets && !writing }?.let { { swap(it) } },
-                canSave = !stopped && !rirMissing && nonRirError == null && !writing && sessionChecked && recommended != null,
+                canSave = !stopped && !rirMissing && nonRirError == null && !writing && draftReady && !differentDraft && recommended != null,
                 onFinish = if (activeSessionId != null && !writing) ::finishSession else null,
                 rirHint = rirCalibrationHint,
                 onUndoLastSet = if (activeSessionId != null && activeSets.isNotEmpty() && !writing) ::undoLastSet else null,
@@ -1238,7 +1291,7 @@ class StrengthModule : BioModule {
 
                 if (editorVisible) item {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        Button(onClick = { saveSet() },
+                        Button(onClick = { saveSet() }, enabled = draftReady && !writing && !stopped && !differentDraft,
                             modifier = Modifier.weight(1f)
                         ) { Text("Zapisz serię (start przerwy)") }
 

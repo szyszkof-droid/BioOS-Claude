@@ -35,8 +35,10 @@ interface BioDao {
 
     @Transaction
     suspend fun setStrengthPreference(movement: String, payload: String, expectedRevision: Long): Boolean {
-        val current = strengthPreference(movement)?.revision ?: 0L
+        val stored = strengthPreference(movement)
+        val current = stored?.revision ?: 0L
         if (current != expectedRevision) return false
+        if (stored?.payload == payload) return true
         writeStrengthPreference(StrengthPreference(movement, payload, current + 1))
         return true
     }

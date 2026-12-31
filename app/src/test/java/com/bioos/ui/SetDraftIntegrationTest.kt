@@ -89,7 +89,7 @@ class SetDraftIntegrationTest {
         rule.onNodeWithTag("station").performScrollTo().performClick()
         rule.onNodeWithText(action).performScrollTo().assertIsDisplayed().performClick()
         rule.onNodeWithText("Zamknij bez zmian").assertDoesNotExist()
-        list.performScrollToKey("entry")
+        if (rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()) list.performScrollToKey("entry")
     }
 
     private fun submit(first: PlannedExercise, tech: Boolean, stopped: Boolean, kg: String) {
@@ -155,5 +155,25 @@ class SetDraftIntegrationTest {
         station("Wybierz B · łącznie")
         await(hasTestTag("station") and hasText("B · kg łącznie"))
         rule.onNodeWithText("Zachowaj serię").assertDoesNotExist()
+    }
+
+    @Test fun unitSwitchNeedsExplicitDecisionEvenWithTheSameStationName() {
+        val first = open(ladder)
+        rule.onNodeWithText(issue).performClick()
+        fun switch() {
+            rule.onNodeWithTag("station").performClick()
+            rule.onNodeWithText("na rękę").performScrollTo().performClick()
+            rule.onNodeWithText("Zastosuj sprzęt").performScrollTo().performClick()
+        }
+        switch()
+        rule.onNodeWithText("Zachowaj serię").performClick()
+        entry()
+        rule.onNodeWithText(issue).assertIsSelected()
+        assertEquals(ladder, runBlocking { dao.trainingContext(first.ref) }.equipment)
+        switch()
+        rule.onNodeWithText("Odrzuć oznaczenia i zmień sprzęt").performClick()
+        await(hasTestTag("station") and hasText("A · kg na rękę"))
+        rule.onNodeWithText(issue).assertIsNotSelected()
+        assertEquals(LoadUnit.PER_HAND, runBlocking { dao.trainingContext(first.ref) }.equipment?.unit)
     }
 }

@@ -95,4 +95,61 @@ class SetContextRoomTest {
         assertTrue(source.movement(own).rows.all { it.exerciseKey == own.key })
         assertEquals(1200, dao.getSetsForSession(sid).size)
     }
+
+    @Test fun equivalentLevelsPreserveTheSelectedStationAndItsRevision() {
+        val irregular = LoadOptions("B", LoadUnit.TOTAL, listOf(14.5f, 19.5f, 30f))
+        val data = StationSettings(listOf(irregular, gear), irregular.identity, 9L)
+        val same = data.select(irregular.copy(weights = listOf(19.5f, 14.5f, 30f, 19.5f)))
+        assertSame(data, same)
+        assertNotEquals(data, data.select(irregular.copy(unit = LoadUnit.PER_HAND)))
+        assertNotEquals(data, data.select(irregular.copy(stepKg = 2.5f)))
+    }
+
+    @Test fun changedExerciseWithOriginalTimestampInvalidatesPreparedSet() = runBlocking {
+        source.replacePlan(plan, 10, "unchanged")
+        val prepared = SetWriter.Intent(ref.key, dao.trainingContext(ref), SetRole.WORK, 10,
+            stop = true, expectedPlan = source.loadPlan())
+        source.updateItemExercise(0, 0, "squat_bb")
+        assertEquals(10L, source.loadPlan()!!.createdAtMs)
+        assertTrue(runCatching { write(prepared) }.exceptionOrNull() is WorkoutChanged)
+        assertNull(dao.getActiveSession(SessionType.STRENGTH))
+        assertNull(dao.strengthPreference(StationSettings.READINESS))
+    }
+
+    @Test fun deletedPlanDoesNotTurnThePreparedExerciseIntoAdHoc() = runBlocking {
+        source.replacePlan(plan, 12, "planned")
+        val prepared = SetWriter.Intent(ref.key, dao.trainingContext(ref), SetRole.WORK, 12,
+            expectedPlan = source.loadPlan())
+        dao.deleteTrainingPlan()
+        assertTrue(runCatching { write(prepared) }.exceptionOrNull() is WorkoutChanged)
+        assertNull(dao.getActiveSession(SessionType.STRENGTH))
+    }
+
+    @Test fun previousRowIdentityProtectsAgainstDoubleTapAtSameTime() = runBlocking {
+        val first = SetWriter.Intent(ref.key, dao.trainingContext(ref), SetRole.WORK, null, previousSetId = 0)
+        val saved = write(first)
+        val next = first.copy(previousSetId = saved.setId)
+        suspend fun append() = SetWriter(dao).save(saved.sessionId, 1000, 1000, ref.name, ref.id,
+            60f, 10, 2, null, null, null, next)
+        val second = append()
+        assertTrue(runCatching { append() }.exceptionOrNull() is WorkoutChanged)
+        assertEquals(listOf(saved.setId, second.setId), dao.getSetsForSession(saved.sessionId).map { it.id })
+    }
+
+    @Test fun manyLegacySpellingsAreMergedBeforeSelectingNewestRows() = runBlocking {
+        val name = "Skłon QA"
+        val sid = dao.insertSession(WorkoutSessionEntity(type = SessionType.STRENGTH, startedAtMs = 1))
+        val expected = mutableListOf<Long>()
+        source.inTransaction {
+            repeat(1010) { n ->
+                val key = "Skłon" + " ".repeat(n / 32 + 1) + "QA" + " ".repeat(n % 32)
+                val id = dao.insertStrengthSet(StrengthSetEntity(sessionId = sid, exerciseName = key,
+                    weightKg = 15f, reps = 8, rir = 2, restSecondsBeforeSet = 0, peakBpm = null,
+                    startBpm = null, timestampMs = 100L + n % 103))
+                if (n % 103 == 102) expected.add(id)
+            }
+        }
+        assertEquals(1010, dao.ownNamesOnStation(null).size)
+        assertEquals(expected.asReversed(), dao.getRecentSetsForCustomName(name, expected.size).map { it.id })
+    }
 }

@@ -237,7 +237,8 @@ internal fun NewTrainingPlan(
             val noPlan = planState is PlanState.None && !sessionActive
             BioButton(when { stopped -> "STOP · sprawdź gotowość w ćwiczeniu"; sessionActive -> "Kontynuuj trening"; noPlan -> "Ustaw plan tygodnia"; else -> "Zacznij trening" },
                 if (noPlan) onSettings else onStart, Modifier.fillMaxWidth().testTag("training_start"),
-                enabled = !stopped && (sessionActive || noPlan || (!loading && !loadError && workout.isNotEmpty())),
+                // Kontynuacja korzysta z ostatniej serii. Zaczekaj na dane sesji nawet przy braku planu.
+                enabled = !stopped && !loading && (sessionActive || noPlan || (!loadError && workout.isNotEmpty())),
                 icon = if (noPlan) null else Icons.Outlined.PlayArrow)
         }
     }
