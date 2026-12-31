@@ -180,6 +180,8 @@ class SetDraftIntegrationTest {
         assertEquals(ladder, runBlocking { dao.trainingContext(first.ref) }.equipment)
         switch()
         rule.onNodeWithText("Odrzuć oznaczenia i zmień sprzęt").performClick()
+        // Po zwinięciu edytora pole sprzętu może wypaść z widocznego okna LazyColumn.
+        list.performScrollToKey("entry")
         await(hasTestTag("station") and hasText("A · kg na rękę"))
         rule.onNodeWithText(issue).assertIsNotSelected()
         assertEquals(LoadUnit.PER_HAND, runBlocking { dao.trainingContext(first.ref) }.equipment?.unit)
