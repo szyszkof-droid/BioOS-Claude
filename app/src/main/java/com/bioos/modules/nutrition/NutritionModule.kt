@@ -275,19 +275,7 @@ class NutritionModule : BioModule {
                 speechReview = null
                 dictationGuard.editorClosed()
             }
-            AlertDialog(
-                onDismissRequest = ::cancelReview,
-                title = { Text("Która wersja jest poprawna?") },
-                text = {
-                    LazyColumn {
-                        item { Text("Sprawdź składniki, ilości i wykluczenia. Wybierz wypowiedź do podglądu.") }
-                        items(review.alternatives) { text ->
-                            TextButton(onClick = { if (speechReview === review) reviewMeal(text) }) { Text(text) }
-                        }
-                    }
-                },
-                confirmButton = { TextButton(onClick = ::cancelReview) { Text("Anuluj") } }
-            )
+            DietSpeechReviewDialog(review, { speechReview }, ::cancelReview, ::reviewMeal)
         }
         val dietaVoiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             if (result.resultCode == Activity.RESULT_OK) {
@@ -757,4 +745,30 @@ internal class DictationTapGuard(
     fun editorClosed() { closedAt = now() }
 
     fun canStart(): Boolean = closedAt?.let { now() - it > timeoutMs } ?: true
+}
+
+/** Selection opens a preview. Neither action commits a meal. */
+@Composable
+internal fun DietSpeechReviewDialog(
+    review: DietSpeechResult.Review,
+    current: () -> DietSpeechResult.Review?,
+    cancel: () -> Unit,
+    select: (String) -> Unit
+) {
+    fun dismiss() {
+        if (current() === review) cancel()
+    }
+    AlertDialog(
+        onDismissRequest = ::dismiss,
+        title = { Text("Która wersja jest poprawna?") },
+        text = {
+            LazyColumn {
+                item { Text("Sprawdź składniki, ilości i wykluczenia. Wybierz wypowiedź do podglądu.") }
+                items(review.alternatives) { text ->
+                    TextButton(onClick = { if (current() === review) select(text) }) { Text(text) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = ::dismiss) { Text("Anuluj") } }
+    )
 }

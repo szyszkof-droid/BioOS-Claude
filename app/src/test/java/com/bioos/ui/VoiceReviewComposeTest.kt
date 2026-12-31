@@ -1,6 +1,8 @@
 package com.bioos.ui
 
 import com.bioos.data.kitchen.*
+import com.bioos.domain.nutrition.DietSpeechResult
+import com.bioos.modules.nutrition.DietSpeechReviewDialog
 
 import android.app.Application
 import androidx.compose.material3.MaterialTheme
@@ -71,5 +73,46 @@ class VoiceReviewComposeTest {
             assertEquals(listOf(75.0), repo.draft(id).ingredients.map { it.grams })
             assertTrue(llm.calls.isEmpty())
         } finally { scope.cancel() }
+    }
+
+    @Test fun cancellingRiceChoiceDiscardsOldClicksAndAllowsOneExplicitPreview() {
+        val high = "dodaj 100 gramów ryżu nie jednak 150"
+        val low = "dodaj 100 gramów ryżu nie jednak 15"
+        val choices = listOf(high, low)
+        fun review() = DietSpeechResult.from(choices) as DietSpeechResult.Review
+        val pending = androidx.compose.runtime.mutableStateOf<DietSpeechResult.Review?>(review())
+        val previews = mutableListOf<String>()
+        var dismissed = 0
+        rule.setContent {
+            MaterialTheme {
+                pending.value?.let { speech ->
+                    DietSpeechReviewDialog(speech, current = { pending.value }, cancel = {
+                        dismissed++
+                        pending.value = null
+                    }, select = {
+                        previews += it
+                        pending.value = null
+                    })
+                }
+            }
+        }
+        val staleSelect = rule.onNodeWithText(low).fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+        val staleCancel = rule.onNodeWithText("Anuluj").fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+        rule.onNodeWithText("Anuluj").performClick()
+        rule.waitForIdle()
+        assertTrue(previews.isEmpty())
+        assertEquals(1, dismissed)
+        rule.runOnIdle { pending.value = review() }
+        rule.waitForIdle()
+        rule.runOnIdle {
+            staleCancel()
+            staleSelect()
+        }
+        assertEquals(1, dismissed)
+        assertTrue(previews.isEmpty())
+        rule.onNodeWithText(high).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf(high), previews)
+        assertNull(pending.value)
     }
 }
