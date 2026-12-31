@@ -440,7 +440,11 @@ class SettingsNavigationTest {
             dao.insertSession(com.bioos.data.db.WorkoutSessionEntity(type = com.bioos.data.db.SessionType.STRENGTH, startedAtMs = 1000L, endedAtMs = 2000L))
             dao.putGoalSnapshot(com.bioos.data.db.DailyGoalSnapshotEntity("2026-12-08", 2200, 160, 70, 230, "FORMULA", "MAINTAIN", "AUTO", 1000L))
             dao.putDayStatus(com.bioos.data.db.DayStatusEntity("2026-12-08", weightLogged = true, entriesComplete = true, loggedKcal = 2100, updatedAtMs = 1000L))
-            app.resetTrainerHistory(clearInjuries = false)
+            // Odróżnij bezpieczną odmowę utworzenia migawki od pominięcia operacji na sesjach.
+            val result = app.resetTrainerHistory(clearInjuries = false)
+            org.junit.Assert.assertTrue("$result Długość ścieżki bazy: ${app.database.openHelper.readableDatabase.path?.length}",
+                result.startsWith("Zresetowano historię trenera."))
+            org.junit.Assert.assertTrue(com.bioos.data.db.DatabaseRestore.hasUndo(app))
             assertEquals(0, dao.getRecentSessions(10).size)
             assertEquals(2200, dao.goalSnapshot("2026-12-08")?.targetKcal)
             assertEquals(true, dao.dayStatus("2026-12-08")?.entriesComplete)

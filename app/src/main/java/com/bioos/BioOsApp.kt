@@ -150,7 +150,7 @@ class BioOsApp : Application() {
         val rt = Runtime.getRuntime()
         com.bioos.core.log.BioLog.i("mem[$phase]: natywna ${android.os.Debug.getNativeHeapAllocatedSize() / 1024} KB, java ${(rt.totalMemory() - rt.freeMemory()) / 1024} KB")
     }
-    private val lowPriorityDispatcher by lazy { java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "ingredient-index").apply { priority = Thread.MIN_PRIORITY; isDaemon = true } }.asCoroutineDispatcher() }
+    private val lowPriorityDispatcher = lazy { java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "ingredient-index").apply { priority = Thread.MIN_PRIORITY; isDaemon = true } }.asCoroutineDispatcher() }
     private val dishLibraryStore: com.bioos.data.dishes.DishLibraryStore by lazy { com.bioos.data.dishes.RoomDishLibraryStore(database.bioDao()) }
     /** Lista „Moje dania / Moje przepisy”: ulubione, duplikowanie, usuwanie (ta sama tabela `saved_dishes`). */
     val dishLibrary: com.bioos.data.dishes.DishLibraryService by lazy { com.bioos.data.dishes.DishLibraryService(dishLibraryStore) }
@@ -553,6 +553,33 @@ class BioOsApp : Application() {
         stepManager?.flush()
     }
 
+    // Android kończy proces bez tego wywołania. W emulowanym cyklu życia następna
+    // aplikacja w tej samej JVM nie może dostać bazy i zadań poprzedniej instancji.
+    override fun onTerminate() {
+        try {
+            if (::database.isInitialized) {
+                runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(networkCallback) }
+                stepManager?.stop()
+                val recorder = com.bioos.domain.quality.CorrectionRecorder
+                if (recorder.scope === appScope) {
+                    recorder.scope = null
+                    recorder.service = null
+                    recorder.onError = {}
+                }
+                BioDatabase.detach(database)
+            }
+            // Zwalniaj zasoby po ostatnim dziecku, bez blokowania głównego wątku.
+            val job = checkNotNull(appScope.coroutineContext[kotlinx.coroutines.Job])
+            job.invokeOnCompletion {
+                if (lowPriorityDispatcher.isInitialized()) lowPriorityDispatcher.value.close()
+                if (::database.isInitialized) database.close()
+            }
+            job.cancel()
+        } finally {
+            super.onTerminate()
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         if (getProcessName().endsWith(":restore_restart")) return
@@ -629,7 +656,7 @@ class BioOsApp : Application() {
                 lastUsdaImport = st
                 com.bioos.core.log.BioLog.i("USDA katalog: ${if (st.skipped) "już zaimportowany" else "zaimportowano"} ${st.rows} pozycji, ${st.millis} ms, przyrost sterty ${st.heapDeltaKb} KB")
                 // po imporcie: indeks rozpoznawania (raz, w tle, niski priorytet; cache na dysku)
-                kotlinx.coroutines.withContext(lowPriorityDispatcher) {
+                kotlinx.coroutines.withContext(lowPriorityDispatcher.value) {
                     val h0 = Runtime.getRuntime().let { (it.totalMemory() - it.freeMemory()) / 1024 }
                     nativeLog("przed indeksem")
                     ingredientIndex.ensureBuilt()

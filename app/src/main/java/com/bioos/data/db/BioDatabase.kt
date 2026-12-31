@@ -72,6 +72,11 @@ abstract class BioDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: BioDatabase? = null
 
+        // Emulatory mogą utworzyć kolejny proces aplikacji w tym samym środowisku JVM.
+        internal fun detach(owner: BioDatabase) = synchronized(this) {
+            if (INSTANCE === owner) INSTANCE = null
+        }
+
         fun getInstance(context: Context): BioDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
