@@ -75,6 +75,11 @@ internal class CookingVoiceSession {
         private var speechOpen = false
         private var startedTimer: CookingController.TimerTarget? = null
 
+        fun bindCapture(
+            controller: CookingController,
+            receive: (CaptureEvent, CookingController.TimerTarget?) -> Unit
+        ): (CaptureEvent) -> Unit = { event -> receive(event, captureTimer(event, controller)) }
+
         // Bind before posting to Main and before waiting on STT. A segment consumes
         // its own start exactly once. Missing or overlapping starts cannot cancel.
         @Synchronized

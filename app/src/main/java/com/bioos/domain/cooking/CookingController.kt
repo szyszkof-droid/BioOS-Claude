@@ -162,13 +162,13 @@ class CookingController(private val recipe: RecipeSnapshot, private val clock: (
     private fun cancellationTarget(id: Int?, snapshot: List<CookingTimer>): CookingTimer? =
         snapshot.lastOrNull()?.takeIf { it.id == id && !it.isDone(clock()) }
 
-    internal fun timerChoiceMessage(): String {
+    internal fun timerChoiceMessage(controlsLocked: Boolean = false): String {
         val now = clock()
-        return when (timersList.count { !it.isDone(now) }) {
-            0 -> "Nie ma aktywnych minutników."
-            1 -> "Minutnik nadal działa. Aby go zatrzymać, dotknij „Wyłącz” przy minutniku."
-            else -> "Który minutnik wyłączyć? Dotknij „Wyłącz” przy wybranym minutniku."
-        }
+        val count = timersList.count { !it.isDone(now) }
+        if (count == 0) return "Nie ma aktywnych minutników."
+        val prompt = if (count == 1) "Minutnik nadal działa." else "Który minutnik wyłączyć?"
+        val first = if (controlsLocked) "Najpierw dotknij „Odblokuj przyciski”, potem" else "Dotknij"
+        return "$prompt $first „Wyłącz” przy wybranym minutniku."
     }
 
     /** Minutniki, które właśnie się skończyły (zwracane raz). */

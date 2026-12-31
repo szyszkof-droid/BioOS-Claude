@@ -89,6 +89,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
     var version by remember { mutableStateOf(0) }            // wymusza odświeżenie po poleceniu
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var message by remember { mutableStateOf<String?>(null) }
+    var choosingTimer by remember(recipe) { mutableStateOf(false) }
     var messageIsError by remember { mutableStateOf(false) }
 
     // ekran 0 = lista składników przed krokiem 1 (jeśli przepis ma składniki); po kliknięciu „Zacznij gotować” przechodzimy do kroku 1
@@ -133,6 +134,9 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
 
     // Identyfikatory systemowe należą do jednego otwarcia przepisu.
     val alarmBase = rememberSaveable(recipe) { kotlin.random.Random.nextInt(1, 1_000_000_000) }
+    val timerActions = remember(context, controller, alarmBase) {
+        CookingTimers.forRecipe(context, alarmBase, controller)
+    }
     fun alarm(id: Int) = alarmBase + id
     var exitQuestion by rememberSaveable(recipe) { mutableStateOf(false) }
     var controlsLocked by rememberSaveable(recipe) { mutableStateOf(false) }
@@ -161,6 +165,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
     val ingredientsScroll = rememberScrollState()
 
     fun setInfo(text: String?, isError: Boolean = false) {
+        choosingTimer = false
         message = text
         messageIsError = isError
     }
@@ -202,8 +207,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
         val vad = VadParams.forSettings(s.silenceMs, s.sensitivity)
         val listen = session.listen { bioApp.voiceSettings.permits(grant.source, grant.epoch) }
         val router = bioApp.routerFor(grant.epoch, listen::current)
-        val refused = capture.startSegments(vad, s.audioSource) { ev ->
-            val timerTarget = listen.captureTimer(ev, controller)
+        val receive = listen.bindCapture(controller) { ev, timerTarget ->
             scope.launch(Dispatchers.Main) {
                 if (!listen.current()) return@launch
                 when (ev) {
@@ -238,6 +242,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
                 }
             }
         }
+        val refused = capture.startSegments(vad, s.audioSource, receive)
         if (refused != null) {
             stopListening()
             setInfo("Nie można włączyć mikrofonu ($refused).", true)
@@ -306,7 +311,13 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
         }
     }
 
-    fun run(cmd: CookingCommand, speakOverride: Boolean = false): com.bioos.domain.cooking.CookingEvent {
+    fun showTimerEvent(event: com.bioos.domain.cooking.CookingEvent) {
+        setInfo(event.speech, !event.ok)
+        version++
+        if (readAloud && event.speech.isNotBlank()) speakText(event.speech)
+    }
+
+    fun run(cmd: CookingCommand): com.bioos.domain.cooking.CookingEvent {
         val ev = controller.handle(cmd)
         val text = when (cmd) {
             CookingCommand.Next, CookingCommand.Previous, CookingCommand.Repeat -> if (ev.ok) null else ev.speech
@@ -320,8 +331,6 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
         version++
         if (cmd == CookingCommand.Repeat && ev.ok) {
             if (viewingIngredients) speakText(controller.ingredientsSpeech()) else speakCurrentStep()
-        } else if (speakOverride && ev.speech.isNotBlank()) {
-            speakText(ev.speech)
         }
         return ev
     }
@@ -339,12 +348,10 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
     fun startTimer(minutes: Double, current: () -> Boolean = { true }) {
         notifGate {
             if (session.disposed || exitQuestion || finished || !current()) return@notifGate
-            // odrzucony czas (np. ponad 24 godziny) = tylko komunikat o limicie; nie planujemy alarmu (ani ponownie poprzedniego minutnika)
-            val ev = run(CookingCommand.StartTimer(minutes), speakOverride = readAloud)
-            if (ev.ok) controller.timers.lastOrNull()?.let { t ->
-                if (!CookingTimers.schedule(context, alarm(t.id), t.startedAtMs + t.durationMs)) {
-                    setInfo("Minutnik działa tylko na ekranie (system nie pozwolił zaplanować alarmu).", false)
-                }
+            val result = timerActions.start(minutes)
+            showTimerEvent(result.event)
+            if (result.event.ok && !result.scheduled) {
+                setInfo("Minutnik działa tylko na ekranie (system nie pozwolił zaplanować alarmu).", false)
             }
         }
     }
@@ -464,12 +471,10 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
             }
             is CookingVoiceAction.StartTimer -> startTimer(action.minutes, delivery::current)
             CookingVoiceAction.CancelTimer, CookingVoiceAction.ChooseTimer -> {
-                val last = delivery.cancellationTarget(controller)
-                if (last != null) {
-                    CookingTimers.cancel(context, alarm(last.id))
-                    run(CookingCommand.CancelTimer(last.id), speakOverride = readAloud)
-                } else {
-                    setInfo(controller.timerChoiceMessage(), false)
+                val result = timerActions.cancel(delivery)
+                if (result != null) showTimerEvent(result) else {
+                    setInfo(null)
+                    choosingTimer = true
                 }
             }
             CookingVoiceAction.Close -> requestClose()
@@ -485,6 +490,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
     }
 
     @Suppress("UNUSED_EXPRESSION") version
+    val visibleMessage = if (choosingTimer) controller.timerChoiceMessage(controlsLocked) else message
     if (controlsLocked) {
         Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(recipe.name, style = MaterialTheme.typography.titleLarge)
@@ -501,7 +507,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
                     Text(controller.currentStep.orEmpty(), fontSize = 28.sp, lineHeight = 38.sp)
                 }
                 voiceStatus?.let { Text(it) }
-                message?.let { Text(it) }
+                visibleMessage?.let { Text(it) }
             }
             controller.timers.forEach { timer ->
                 val seconds = timer.remainingMs(now) / 1000
@@ -656,7 +662,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
             }
         }
 
-        message?.let {
+        visibleMessage?.let {
             Text(it, style = MaterialTheme.typography.bodyMedium, color = if (messageIsError) BioTokens.Danger else MaterialTheme.colorScheme.primary)
         }
 
