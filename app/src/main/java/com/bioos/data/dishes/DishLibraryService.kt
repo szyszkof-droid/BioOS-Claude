@@ -56,7 +56,8 @@ object DishCards {
     fun of(e: SavedDishEntity) = DishCard(
         id = e.id, name = e.dishName, ingredientsSummary = e.ingredientsSummary, weightG = e.totalWeightGrams, kcal = e.totalCalories, proteinG = e.totalProteinG,
         portions = e.portions, prepMinutes = e.prepMinutes, steps = RecipeMetaCodec.decodeSteps(e.steps), notes = e.notes, tags = RecipeMetaCodec.decodeTags(e.tags),
-        origin = e.origin, favorite = e.favorite, lastUsedAtMs = e.lastUsedAtMs, hasIngredients = e.ingredientsJson != null, estimateConfirmed = e.estimateConfirmed, lastOpenedAtMs = e.lastOpenedAtMs
+        origin = e.origin, favorite = e.favorite, lastUsedAtMs = e.lastUsedAtMs, hasIngredients = e.ingredientsJson != null, estimateConfirmed = e.estimateConfirmed, lastOpenedAtMs = e.lastOpenedAtMs,
+        weightApproximate = e.ingredientsJson != null && e.cookedWeightGrams == null
     )
 }
 
@@ -267,6 +268,13 @@ class RecipeImportService(private val llm: KitchenLlm?, private val matcher: Ing
 
     suspend fun draftFrom(recipe: ParsedRecipe, via: String): RecipeDraft = RecipeDraft(recipe, recipe.ingredients.map { matcher.match(it) }, via)
 
+    suspend fun structureLocally(text: String): RecipeImportResult {
+        val recipe = com.bioos.domain.dishes.LocalRecipe.parse(text) ?: return RecipeImportResult.Failed(
+            "Wklej polski przepis z nagłówkami „Składniki” i „Przygotowanie”. Każdy składnik wpisz w osobnej linii."
+        )
+        return RecipeImportResult.Draft(RecipeDraft(recipe, recipe.ingredients.map { matcher.match(it) }, "Import lokalny"))
+    }
+
     suspend fun structure(text: String, sourceUrl: String? = null, via: String = ""): RecipeImportResult {
         if (text.trim().length < 20) return RecipeImportResult.Failed("Wklej cały tekst przepisu (składniki i kroki).")
         val model = llm ?: return RecipeImportResult.Failed("Brak skonfigurowanego AI — ustaw dostawcę i model w Ustawieniach.")
@@ -297,7 +305,7 @@ class RecipeImportService(private val llm: KitchenLlm?, private val matcher: Ing
                 is RecipeParse.Ok -> {
                     // pokrycie w tekście (kod, niezależnie od modelu): składnik bez fragmentu w źródle jest odrzucany i pokazany użytkownikowi
                     val cov = SourceCoverage.check(cleaned.text, p.recipe.ingredients, checkNames = !foreign)
-                    val report = RecipeCompleteness.check(cleaned.text, cov.kept.count { it.role == null }, p.recipe.steps.size)
+                    val report = RecipeCompleteness.check(cleaned.text, cov.kept.count { !it.additionalPortion }, p.recipe.steps.size)
                     BioLog.i(
                         "Import przepisu: proba $attempt: model zwrocil ${p.recipe.ingredients.size} skladnikow, zaakceptowano ${cov.kept.size}, odrzucono ${cov.rejected.size} " +
                             "[${cov.rejected.joinToString("; ") { it.reason }}]; krokow ${p.recipe.steps.size}; w tekscie widac ok. ${report.ingredientsExpected} skladnikow i ${report.stepsExpected} krokow; niepelna=${report.incomplete}"
@@ -311,8 +319,13 @@ class RecipeImportService(private val llm: KitchenLlm?, private val matcher: Ing
                         ingredients = cov.kept, portions = portions, source = sourceUrl ?: cleaned.sourceUrl,
                         language = lang, originalText = if (foreign) cleaned.text else null, warnings = p.recipe.warnings + portionWarning
                     )
-                    val score = cov.kept.size + recipe.steps.size
-                    if (best == null || score > best.first.ingredients.size + best.first.steps.size) { best = recipe to cov; bestReport = report }
+                    // Kompletna odpowiedź kończy próby. Wcześniejsza, dłuższa lista kroków
+                    // nie może przesłonić odzyskanych w kolejnej próbie składników.
+                    val score = report.ingredientsGot + recipe.steps.size
+                    if (!report.incomplete || bestReport == null || score > bestReport.ingredientsGot + bestReport.stepsGot) {
+                        best = recipe to cov
+                        bestReport = report
+                    }
                     if (!report.incomplete) break
                     reason = "odpowiedź niepełna"; large = true
                 }

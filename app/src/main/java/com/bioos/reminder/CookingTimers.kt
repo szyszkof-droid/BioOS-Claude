@@ -11,6 +11,8 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.bioos.MainActivity
+import com.bioos.domain.cooking.CookingController
+import com.bioos.domain.cooking.CookingTimerActions
 import com.bioos.core.log.BioLog
 
 /**
@@ -22,6 +24,12 @@ object CookingTimers {
     private const val ACTION = "com.bioos.COOKING_TIMER"
     private const val EXTRA_ID = "timerId"
     private const val NOTIF_BASE = 7400
+
+    internal fun forRecipe(context: Context, base: Int, controller: CookingController) =
+        CookingTimerActions(controller,
+            schedule = { schedule(context, base + it.id, it.startedAtMs + it.durationMs) },
+            cancelAlarm = { cancel(context, base + it) }
+        )
 
     fun schedule(context: Context, timerId: Int, triggerAtMs: Long): Boolean = try {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager

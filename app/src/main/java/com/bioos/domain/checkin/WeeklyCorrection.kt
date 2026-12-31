@@ -1,6 +1,7 @@
 package com.bioos.domain.checkin
 
 import com.bioos.domain.checkin.Thresholds as T
+import com.bioos.domain.nutrition.DailyTargets
 import com.bioos.domain.profile.Goal
 import com.bioos.domain.strength.MuscleGroup
 import java.util.Locale
@@ -63,7 +64,8 @@ object WeeklyCorrection {
         // ---- 1) bezpieczeństwo: deload z HRV + sen ----
         val hrv = c.hrvWeekly
         val hrvFalling = hrv.size >= 3 && hrv[0] != null && hrv[1] != null && hrv[2] != null &&
-            hrv[0]!! < hrv[1]!! * (1 - T.HRV_DROP) && hrv[1]!! < hrv[2]!! * (1 - T.HRV_DROP)
+            hrv.take(3).all { it != null && it.isFinite() && it > 0.0 } &&
+            hrv[0]!! <= hrv[1]!! * (1 - T.HRV_DROP) && hrv[1]!! <= hrv[2]!! * (1 - T.HRV_DROP)
         val sleep = c.sleepHours
         if (hrvFalling && sleep != null && sleep < T.SLEEP_MIN_HOURS) {
             val text = "HRV spada od 2 tygodni (${n1(hrv[2]!!)} → ${n1(hrv[1]!!)} → ${n1(hrv[0]!!)} ms), a średni sen to ${n1(sleep)} h (< ${n1(T.SLEEP_MIN_HOURS)} h). " +
@@ -96,14 +98,17 @@ object WeeklyCorrection {
         val dietBlocked = dietRatio == null || dietRatio < T.MIN_ADHERENCE
         val trainBlocked = trainRatio == null || trainRatio < T.MIN_ADHERENCE
         val adherenceLines = mutableListOf<String>()
-        if (dietBlocked) adherenceLines += if (dietRatio == null) "Dieta: brak danych o adherence (zaloguj jedzenie z białkiem), więc nie zmieniam kalorii."
+        if (dietBlocked) adherenceLines += if (c.unknownDietDays > 0)
+            "Brakuje wpisów lub pominięto dni (${c.unknownDietDays}). Za mało potwierdzonych dni z białkiem w celu, aby zmienić kalorie."
+            else if (dietRatio == null) "Dieta: brak danych o adherence (zaloguj jedzenie z białkiem), więc nie zmieniam kalorii."
             else "Dieta: białko na celu w ${c.diet!!.done} z ${c.diet.total} dni (${pct(dietRatio)}) — poniżej ${pct(T.MIN_ADHERENCE)}, więc nie zmieniam kalorii."
         if (trainBlocked) adherenceLines += if (trainRatio == null) "Trening: brak planu lub danych o wykonanych treningach, więc nie zmieniam objętości."
             else "Trening: wykonano ${c.training!!.done} z ${c.training.total} zaplanowanych sesji (${pct(trainRatio)}) — poniżej ${pct(T.MIN_ADHERENCE)}, więc nie zmieniam objętości."
         if (dietBlocked && trainBlocked) {
             return CorrectionReport(
                 c.goal, VerdictKind.ADHERENCE_FIRST,
-                "Najpierw adherence: bez trzymania planu (dieta i trening poniżej ${pct(T.MIN_ADHERENCE)}) korekta nie ma sensu — nic nie zmieniam.",
+                if (c.unknownDietDays > 0) "Brakuje danych do oceny tygodnia. Cele i plan pozostają bez zmian."
+                else "Najpierw adherence: bez trzymania planu (dieta i trening poniżej ${pct(T.MIN_ADHERENCE)}) korekta nie ma sensu — nic nie zmieniam.",
                 emptyList(), emptyList(),
                 listOf("Kalorie i objętość bez zmian — najpierw uprość plan i trzymaj go przez tydzień.", "Białko i makro bez zmian — wynikają z wagi i celu."),
                 advice0 + adherenceLines + "Uprość plan (mniej posiłków do logowania, krótsze treningi) zamiast zmieniać liczby.", trends, emptyList()
@@ -226,7 +231,10 @@ object WeeklyCorrection {
                     "dokładam ${delta} kcal naddatku (${s0(from)} → ${s0(to)} względem TDEE)."
             }
             kcal?.let { acc.cands += Cand(it, Area.DIET, "Postęp stoi od 2 tygodni — dokładam ${it.deltaKcal} kcal naddatku.") }
-            if (kcal == null) acc.advice += "Naddatek jest już na górnej granicy (${T.MASS_MAX_OFFSET} kcal) — zamiast kalorii zadziała objętość."
+            if (kcal == null) acc.advice += when {
+                c.currentKcalOffset >= T.MASS_MAX_OFFSET -> "Naddatek jest już na górnej granicy (${T.MASS_MAX_OFFSET} kcal) — zamiast kalorii zadziała objętość."
+                else -> "Dzienny cel osiągnął limit ${DailyTargets.CEILING_KCAL} kcal. Przesunięcie ${s0(c.currentKcalOffset)} kcal pozostaje bez zmian."
+            }
             laggingVolume(s, c, acc, rule = 3)?.let { acc.cands += it }
         }
         if (r1) {
@@ -409,10 +417,21 @@ object WeeklyCorrection {
         text: (from: Int, to: Int, delta: Int) -> String
     ): Change.KcalOffset? {
         val cur = c.currentKcalOffset
-        var newOffset = cur + wantedDelta
+        val proposed = cur.toLong() + wantedDelta
+        if (proposed !in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong()) {
+            if (!quiet) acc.deferred += Deferred("Korekta kalorii", "Sprawdź zakres ręcznego przesunięcia celu.")
+            return null
+        }
+        var newOffset = proposed.toInt()
         minOffset?.let { newOffset = max(newOffset, it) }
         maxOffset?.let { newOffset = min(newOffset, it) }
-        var delta = newOffset - cur
+        val difference = newOffset.toLong() - cur
+        if (difference !in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong()) return null
+        var delta = difference.toInt()
+        if (delta > 0 && c.targetKcal != null) {
+            delta = min(delta, (DailyTargets.CEILING_KCAL - c.targetKcal).coerceAtLeast(0))
+            newOffset = cur + delta
+        }
         if (delta < 0 && c.targetKcal != null) {
             val room = c.targetKcal - c.kcalFloor // ile kcal można jeszcze zabrać do dolnej granicy
             delta = if (room <= 0) 0 else max(delta, -room)
@@ -420,7 +439,13 @@ object WeeklyCorrection {
         }
         val wrongDirection = (wantedDelta < 0 && delta >= 0) || (wantedDelta > 0 && delta <= 0)
         if (wrongDirection || delta == 0) {
-            if (!quiet) acc.deferred += Deferred("Zmiana naddatku/deficytu o ${s0(wantedDelta)} kcal", "granica bezpieczeństwa (naddatek/deficyt albo dolna granica ${c.kcalFloor} kcal)")
+            if (!quiet) acc.deferred += Deferred("Zmiana naddatku/deficytu o ${s0(wantedDelta)} kcal", when {
+                wantedDelta > 0 && (c.targetKcal ?: 0) >= DailyTargets.CEILING_KCAL ->
+                    "Cel dzienny osiągnął górny limit ${DailyTargets.CEILING_KCAL} kcal."
+                wantedDelta < 0 && (c.targetKcal ?: Int.MAX_VALUE) <= c.kcalFloor ->
+                    "Cel dzienny osiągnął dolny limit ${c.kcalFloor} kcal."
+                else -> "Osiągnięta została granica bezpieczeństwa korekty względem TDEE."
+            })
             return null
         }
         return Change.KcalOffset(rule, newOffset, delta, text(cur, newOffset, delta))

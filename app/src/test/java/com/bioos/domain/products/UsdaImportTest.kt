@@ -1,5 +1,6 @@
 package com.bioos.domain.products
 
+import com.bioos.TestLab
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -111,7 +112,7 @@ class UsdaImportTest {
 
     // ---------- opcjonalnie: pełny, prawdziwy plik pobrany z USDA (ustaw FDC_DIR na rozpakowany katalog CSV) ----------
     @Test fun `PELNY plik USDA - slownik pasuje do prawdziwych danych`() {
-        val dir = System.getenv("FDC_DIR")
+        val dir = TestLab.current.option("FDC_DIR")
         assumeTrue("FDC_DIR nie ustawiony", dir != null && File(dir, "food.csv").exists())
         val r = FdcImporter.build(File(dir, "food.csv").bufferedReader().lineSequence(), File(dir, "food_nutrient.csv").bufferedReader().lineSequence())
         println("USDA: ${r.products.size} produktów, nieznalezione=${r.unmatched.map { it.description }}, niekompletne=${r.incomplete.map { it.description }}")

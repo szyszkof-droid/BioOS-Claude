@@ -44,39 +44,7 @@ object TimerFormat {
 
 /** Minuty zapisane w tekście kroku („gotuj 15 minut”, „smaż 2–3 min”, „godzinę”, „30 sekund”) → podpowiedź minutnika. Bierze GÓRNĄ wartość przedziału. */
 object TimerHints {
-    private val range = Regex("(\\d+(?:[.,]\\d+)?)(?:\\s*[-–]\\s*(\\d+(?:[.,]\\d+)?))?\\s*(godz\\w*|h|min\\w*|sek\\w*|s)\\b", RegexOption.IGNORE_CASE)
-
-    /**
-     * Czas słowami, bez cyfry: „półtorej godziny”, „pół godziny”, „pół minuty”, „kwadrans”, „godzinę / godziny”.
-     * Kolejność od najdłuższych fraz: „półtorej godziny” i „dwie godziny” nie mogą zostać przechwycone przez krótsze „godziny”.
-     */
-    private val WORD_TIMES: List<Pair<Regex, Double>> = listOf(
-        // bez \b: w JDK 19+ \b jest ASCII-owe, a na Androidzie (ICU) Unicode — granicę słowa wyznaczamy jawnie przez \p{L}
-        Regex("(?i)(?<!\\p{L})półtorej godziny(?!\\p{L})") to 90.0,
-        Regex("(?i)(?<!\\p{L})półtora godziny(?!\\p{L})") to 90.0,
-        Regex("(?i)(?<!\\p{L})dwie godziny(?!\\p{L})") to 120.0,
-        Regex("(?i)(?<!\\p{L})trzy godziny(?!\\p{L})") to 180.0,
-        Regex("(?i)(?<!\\p{L})cztery godziny(?!\\p{L})") to 240.0,
-        Regex("(?i)(?<!\\p{L})pół godziny(?!\\p{L})") to 30.0,
-        Regex("(?i)(?<!\\p{L})pół minuty(?!\\p{L})") to 0.5,
-        Regex("(?i)(?<!\\p{L})kwadrans(?!\\p{L})") to 15.0,
-        Regex("(?i)(?<!\\p{L})godzin[ęay](?!\\p{L})") to 60.0
-    )
-
-    private fun words(step: String): Double? = WORD_TIMES.firstOrNull { it.first.containsMatchIn(step) }?.second
-
-    /** Minuty do ustawienia na minutniku albo null, gdy krok nie podaje czasu. */
-    fun minutesIn(step: String): Double? {
-        val m = range.find(step) ?: return words(step)
-        val v = (m.groupValues[2].ifEmpty { m.groupValues[1] }).replace(',', '.').toDoubleOrNull() ?: return null
-        val unit = m.groupValues[3].lowercase()
-        val minutes = when {
-            unit.startsWith("godz") || unit == "h" -> v * 60.0
-            unit.startsWith("sek") || unit == "s" -> v / 60.0
-            else -> v
-        }
-        return minutes.takeIf { it > 0.0 && it <= 24 * 60 }
-    }
+    fun minutesIn(step: String) = CookingDuration.minutes(step, command = false)
 }
 
 /**
@@ -88,8 +56,54 @@ class CookingController(private val recipe: RecipeSnapshot, private val clock: (
         private set
     var portions: Int? = recipe.portions
         private set
-    private val timersList = ArrayList<CookingTimer>()
+    // The recipe owns the view even when a voice connection is replaced.
+    internal var showingIngredients = recipe.ingredients.isNotEmpty()
+        private set
+    internal var startedCooking = !showingIngredients
+        private set
+
+    // A round trip to the same step is still a change. Consecutive voice commands
+    // can remain queued together, but a touch invalidates the old voice queue.
+    @Volatile internal var manualRevision = Any()
+        private set
+    internal var viewRevision = manualRevision
+        private set
+
+    private fun viewChanged(manual: Boolean) {
+        viewRevision = Any()
+        if (manual) manualRevision = viewRevision
+    }
+
+    internal fun showIngredients(show: Boolean, manual: Boolean = true) {
+        if (showingIngredients == show) return
+        showingIngredients = show
+        if (!show) startedCooking = true
+        viewChanged(manual)
+    }
+
+    // Only the UI writes. Publish a fresh list on every change so that a capture
+    // callback can safely observe one revision, even if the UI thread is busy.
+    @Volatile private var timersList: List<CookingTimer> = emptyList()
     private var nextTimerId = 1
+
+    internal fun restore(
+        step: Int, servings: Int, clocks: List<CookingTimer>,
+        ingredients: Boolean = showingIngredients, started: Boolean = startedCooking
+    ) {
+        val before = stepIndex
+        val portionsBefore = portions
+        val changedView = ingredients != showingIngredients || started != startedCooking
+        showingIngredients = ingredients
+        startedCooking = started || !ingredients
+        stepIndex = step.takeIf { it in recipe.steps.indices } ?: 0
+        if (recipe.portions != null && servings in 1..RecipeScaling.MAX_PORTIONS) portions = servings
+        if (changedView || stepIndex != before || portions != portionsBefore) viewChanged(manual = true)
+        timersList = clocks.distinctBy { it.id }.filter {
+            it.id in 1 until Int.MAX_VALUE && it.durationMs in 1L..86_400_000L &&
+                (it.stepNumber == null || it.stepNumber in 1..stepCount)
+        }
+        nextTimerId = (timersList.maxOfOrNull { it.id } ?: 0) + 1
+    }
 
     val steps: List<String> get() = recipe.steps
     val stepCount: Int get() = recipe.steps.size
@@ -118,14 +132,31 @@ class CookingController(private val recipe: RecipeSnapshot, private val clock: (
     /** Podpowiedź minutnika dla bieżącego kroku (null = krok nie podaje czasu). */
     fun timerHint(): Double? = currentStep?.let { TimerHints.minutesIn(it) }
 
-    fun handle(cmd: CookingCommand): CookingEvent = when (cmd) {
+    fun handle(cmd: CookingCommand): CookingEvent = execute(cmd, manual = true)
+
+    internal fun execute(cmd: CookingCommand, manual: Boolean): CookingEvent {
+        val step = stepIndex
+        val servings = portions
+        val event = applyCommand(cmd)
+        if (step != stepIndex || servings != portions) viewChanged(manual)
+        return event
+    }
+
+    private fun applyCommand(cmd: CookingCommand): CookingEvent = when (cmd) {
         CookingCommand.Next -> if (stepCount == 0) CookingEvent(false, "Ten przepis nie ma kroków.") else if (isLast) CookingEvent(false, "To już ostatni krok.") else { stepIndex++; say() }
         CookingCommand.Previous -> if (isFirst) CookingEvent(false, "To pierwszy krok.") else { stepIndex--; say() }
         CookingCommand.Repeat -> if (stepCount == 0) CookingEvent(false, "Ten przepis nie ma kroków.") else say()
         is CookingCommand.GoTo -> if (cmd.step in 1..stepCount) { stepIndex = cmd.step - 1; say() } else CookingEvent(false, "Nie ma kroku ${cmd.step} (jest $stepCount).")
         is CookingCommand.ScalePortions -> scalePortions(cmd.portions)
         is CookingCommand.StartTimer -> startTimer(cmd)
-        is CookingCommand.CancelTimer -> if (timersList.removeAll { it.id == cmd.id }) CookingEvent(true, "Minutnik wyłączony.") else CookingEvent(false, "Nie ma takiego minutnika.")
+        is CookingCommand.CancelTimer -> {
+            val timer = timersList.find { it.id == cmd.id }
+            if (timer == null) CookingEvent(false, "Nie ma takiego minutnika.")
+            else {
+                timersList -= timer
+                CookingEvent(true, "Minutnik wyłączony.")
+            }
+        }
     }
 
     private fun say() = CookingEvent(true, "Krok ${stepIndex + 1} z $stepCount: ${currentStep.orEmpty()}")
@@ -153,11 +184,42 @@ class CookingController(private val recipe: RecipeSnapshot, private val clock: (
         const val MAX_TIMER_MINUTES = 24 * 60.0
     }
 
+    // A restore or an add/remove pair can put the same ID back on top.
+    internal class TimerTarget(val id: Int, private val revision: List<CookingTimer>) {
+        fun matches(current: List<CookingTimer>) = current === revision
+    }
+
+    internal fun voiceTimerTarget(): TimerTarget? {
+        val snapshot = timersList
+        val last = snapshot.lastOrNull()?.takeUnless { it.isDone(clock()) } ?: return null
+        return TimerTarget(last.id, snapshot)
+    }
+
+    internal fun resolveVoiceTimer(target: TimerTarget?): CookingTimer? {
+        val snapshot = timersList
+        if (target == null || !target.matches(snapshot)) return null
+        return cancellationTarget(target.id, snapshot)
+    }
+
+    internal fun cancellationTarget(id: Int?): CookingTimer? = cancellationTarget(id, timersList)
+
+    private fun cancellationTarget(id: Int?, snapshot: List<CookingTimer>): CookingTimer? =
+        snapshot.lastOrNull()?.takeIf { it.id == id && !it.isDone(clock()) }
+
+    internal fun timerChoiceMessage(controlsLocked: Boolean = false): String {
+        val now = clock()
+        val count = timersList.count { !it.isDone(now) }
+        if (count == 0) return "Nie ma aktywnych minutników."
+        val prompt = if (count == 1) "Minutnik nadal działa." else "Który minutnik wyłączyć?"
+        val first = if (controlsLocked) "Najpierw dotknij „Odblokuj przyciski”, potem" else "Dotknij"
+        return "$prompt $first „Wyłącz” przy wybranym minutniku."
+    }
+
     /** Minutniki, które właśnie się skończyły (zwracane raz). */
     fun collectFinished(): List<CookingTimer> {
         val now = clock()
         val done = timersList.filter { it.isDone(now) }
-        timersList.removeAll(done)
+        if (done.isNotEmpty()) timersList = timersList.filterNot { it.isDone(now) }
         return done
     }
 }

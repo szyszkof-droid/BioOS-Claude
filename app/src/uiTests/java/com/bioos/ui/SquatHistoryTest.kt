@@ -79,6 +79,65 @@ class SquatHistoryTest {
         }
     }
 
+    private fun awaitCard(id: Long, content: SemanticsMatcher) {
+        val tag = "progress_session_$id"
+        try {
+            rule.onNodeWithTag("progress_history").performScrollToKey(id)
+            rule.waitUntil(10000) {
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                rule.onAllNodes(hasTestTag(tag) and content).fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
+        } catch (failure: Throwable) {
+            for (raw in listOf(false, true)) {
+                runCatching { println(rule.onRoot(useUnmergedTree = raw).printToString()) }
+            }
+            throw failure
+        }
+    }
+
+    @Test fun olderSetArrivesAfterFilteringAndNewerCardGrows() {
+        val db = Room.inMemoryDatabaseBuilder(rule.activity, BioDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            val dao = db.bioDao()
+            suspend fun add(id: Long, time: Long, kg: Float) {
+                dao.insertStrengthSet(StrengthSetEntity(sessionId = id, exerciseId = "squat_bb",
+                    exerciseName = "Przysiad ze sztangą", weightKg = kg, reps = 8, rir = 2,
+                    restSecondsBeforeSet = 60, peakBpm = null, startBpm = null, timestampMs = time))
+            }
+            val (old, recent) = runBlocking(Dispatchers.IO) {
+                suspend fun finished(time: Long) = dao.insertSession(WorkoutSessionEntity(
+                    type = SessionType.STRENGTH, startedAtMs = time, endedAtMs = time + 600000))
+                val old = finished(1000)
+                val recent = finished(90000000)
+                add(old, 1100, 40f)
+                add(recent, 90000100, 50f)
+                old to recent
+            }
+            rule.runOnUiThread { rule.activity.setContent {
+                BioThemeSwitch(NewUiFlag(initial = true)) { StrengthHistoryScreen(dao, emptySet()) }
+            } }
+            rule.onNodeWithText("Cały okres").performClick()
+            rule.onNodeWithTag("history_pick_exercise").performClick()
+            rule.onNodeWithTag("extra_exercise_search").performTextInput("przysiad ze sztanga")
+            rule.onNodeWithText("Przysiad ze sztangą").performClick()
+            val first = hasText("Seria 1 · 40 kg × 8 powt.")
+            val second = hasText("Seria 2 · 45 kg × 8 powt.")
+            awaitCard(old, first)
+            rule.onNodeWithTag("progress_session_$old").assert(!second)
+            runBlocking(Dispatchers.IO) { add(old, 1200, 45f) }
+            awaitCard(old, first and second)
+            runBlocking(Dispatchers.IO) { repeat(6) { add(recent, 90000200L + it, 55f) } }
+            awaitCard(recent, hasText("Seria 7 · 55 kg × 8 powt."))
+            awaitCard(old, first and second)
+            rule.onNodeWithTag("progress_session_$old").assert(!hasText("55 kg", substring = true))
+        } finally {
+            rule.runOnUiThread { rule.activity.setContent {} }
+            rule.waitForIdle()
+            db.close()
+        }
+    }
+
     @Test fun squatSetsAppearInOrderUnderTheCorrectTrainingDate() {
         val db = Room.inMemoryDatabaseBuilder(rule.activity, BioDatabase::class.java).allowMainThreadQueries().build()
         try {
@@ -112,11 +171,9 @@ class SquatHistoryTest {
             val list = rule.onNodeWithTag("progress_history")
             fun checkSession(id: Long, date: String, first: String, second: String) {
                 val tag = "progress_session_$id"
-                list.performScrollToNode(hasTestTag(tag))
-                rule.waitUntil(10000) {
-                    org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-                    rule.onAllNodes(hasTestTag(tag) and hasText(second)).fetchSemanticsNodes().isNotEmpty()
-                }
+                // Klucz jest stabilny przy zmianie wysokości kart. Nie szukaj celu przez
+                // kolejne przewinięcia w czasie, gdy dopiero montuje się lista po filtrze.
+                awaitCard(id, hasText(date) and hasText(first) and hasText(second))
                 rule.onNodeWithTag(tag).assert(hasText(date) and hasText(first) and hasText(second))
                     .assert(!hasText("90 kg", substring = true))
                     .assert(!hasText("Seria 3", substring = true))
@@ -127,6 +184,11 @@ class SquatHistoryTest {
             rule.onNodeWithText("Wyczyść filtr ćwiczenia").performClick()
             rule.onNodeWithText("Własne ćwiczenia").performClick()
             rule.onNodeWithText("Własne").assertIsSelected()
+            // Otwarcie selektora rozpoczyna nową obserwację Room z pustą listą początkową.
+            rule.waitUntil(10_000) {
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                rule.onAllNodes(hasText("Wyciskanie hantli na skosie 45°")).fetchSemanticsNodes().isNotEmpty()
+            }
             rule.onNodeWithText("Wyciskanie hantli na skosie 45°").assertExists()
             rule.onNodeWithText("Wyciskanie hantli na skosie 30°").performClick()
             rule.onNodeWithText("Historia własnego ćwiczenia").assertExists()

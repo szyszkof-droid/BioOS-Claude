@@ -1,5 +1,7 @@
 package com.bioos.spike
 
+import com.bioos.writeNew
+import com.bioos.TestLab
 import com.bioos.domain.dishes.RecipeParser
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -7,12 +9,12 @@ import java.io.File
 
 /**
  * NARZĘDZIE zbioru kontrolnego 3 (nie test jakości): wyciąga frazy składników z linii przepisów TYM SAMYM deterministycznym parserem co import z linku (`RecipeParser.ingredientsOf`, bez AI i bez rozpoznawacza),
- * zapisuje je do `C:\Gry\BioOS-eval\zbior3\set3_phrases.tsv` oraz raport kompletności ekstrakcji (linie → pozycje, ilości odczytane kodem). Wejście: `set3_lines.tsv` (poza repo; pomijany, gdy brak pliku).
+ * zapisuje je do `zbior3\set3_phrases.tsv` oraz raport kompletności ekstrakcji (linie → pozycje, ilości odczytane kodem). Wejście: `set3_lines.tsv` (poza repo; pomijany, gdy brak pliku).
  */
 class Set3ExtractTest {
     /** BIOOS_SET=4: ten sam ekstraktor dla zbioru 4 (`zbior4\set4_lines.tsv` → `set4_phrases.tsv`). */
-    private val set = System.getenv("BIOOS_SET") ?: "3"
-    private val dir = File("C:/Gry/BioOS-eval/zbior$set")
+    private val set = TestLab.current.option("BIOOS_SET") ?: "3"
+    private val dir by lazy { TestLab.current.input("zbior$set") }
 
     @Test fun `ekstrakcja fraz zbioru 3`() {
         val inp = File(dir, "set${set}_lines.tsv"); assumeTrue("brak set${set}_lines.tsv", inp.exists())
@@ -35,7 +37,7 @@ class Set3ExtractTest {
                 out.append("$recipe\t$lang\t$service\t$lineNo\t${line.replace('\t', ' ')}\t${p.name}\t${p.alternatives.joinToString("|")}\t${p.grams ?: ""}\t${p.pieces ?: ""}\t${p.qty.house?.let { h -> "${p.qty.houseCount ?: ""} $h" } ?: p.qty.ml?.let { m -> "$m ml" } ?: p.qty.grams?.let { g -> "$g g" } ?: ""}\t${p.optional}\t${p.role ?: ""}\n")
             }
         }
-        File(dir, "set${set}_phrases.tsv").writeText(out.toString(), Charsets.UTF_8)
+        File(TestLab.current.reports("set"), "set${set}_phrases.tsv").writeNew(out.toString(), Charsets.UTF_8)
         println("EKSTRAKCJA: linii $lines → pozycji $items (linii bez pozycji $noItem, linii dających > 1 pozycję $multi, puste nazwy $blank, pozycji z odczytaną ilością $withQty = ${"%.0f".format(100.0 * withQty / maxOf(1, items))}%)")
         for ((l, c) in perLang) println("  $l: linii ${c[0]}, pozycji ${c[1]}, z ilością ${c[2]}, linii bez pozycji ${c[3]}")
     }

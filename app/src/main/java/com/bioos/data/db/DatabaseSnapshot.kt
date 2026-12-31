@@ -26,7 +26,7 @@ internal object DatabaseSnapshot {
             """.trimIndent(), null).use { cursor ->
                 buildList { while (cursor.moveToNext()) add(SchemaTable(cursor.getString(0), cursor.getString(1))) }
             }
-            val dataTables = DbBackup.selectTables(tables.map { it.name }, includeCycle).toSet()
+            val dataTables = DbBackup.selectTables(tables.map { it.name }, includeCycle).toSet() - "pending_trainer_reset"
             var count = 0L
             for (table in tables) {
                 db.execSQL(table.ddl)

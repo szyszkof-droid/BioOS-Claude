@@ -148,13 +148,14 @@ object RecipeProposalPrompts {
         append("""{"name":"nazwa dania","servings":2,"time_min":15,"ingredients":[{"name":"płatki owsiane","amount":80,"unit":"g"},{"name":"sól","amount":null,"unit":null}],"steps":["krok 1 ze wskazówką techniczną","krok 2"],"tips":["wskazówka"]}""")
     }
 
-    fun user(plan: ContextPlan, request: String, extra: String? = null): String = buildString {
+    fun user(plan: ContextPlan, request: String, extra: String? = null, draftIngredients: String = ""): String = buildString {
         plan.summaryText?.let { appendLine("Streszczenie wcześniejszej części rozmowy: $it"); appendLine() }
         if (plan.recent.isNotEmpty()) {
             appendLine("Ostatnie wiadomości:")
             plan.recent.forEach { appendLine("${if (it.role == ChatRole.USER) "Użytkownik" else "Asystent"}: ${it.text}") }
             appendLine()
         }
+        if (draftIngredients.isNotBlank()) appendLine("Aktualne składniki szkicu (kontekst, jeśli dotyczy prośby) — $draftIngredients")
         append("Prośba użytkownika: $request")
         extra?.let { appendLine(); appendLine(); append(it) }
     }

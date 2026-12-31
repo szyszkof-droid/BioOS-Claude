@@ -7,6 +7,20 @@ import com.bioos.domain.strength.ExerciseCatalog
  * (sqlite-jdbc) na schemacie z `app/schemas/.../7.json` i `8.json`.
  */
 object MigrationSql {
+    val strengthContext = mapOf(
+        "setRole" to "TEXT", "loadIdentity" to "TEXT", "planRevision" to "INTEGER",
+        "techniqueIssue" to "INTEGER", "stopped" to "INTEGER", "hrrSampleAtMs" to "INTEGER"
+    )
+    val V39_TO_V40 = strengthContext.map { (name, type) ->
+        "ALTER TABLE strength_sets ADD COLUMN `$name` $type"
+    } + "CREATE TABLE strength_preferences (movement TEXT NOT NULL PRIMARY KEY, payload TEXT NOT NULL, revision INTEGER NOT NULL)"
+
+    val V38_TO_V39 = listOf(
+        "CREATE TABLE IF NOT EXISTS photo_receipts (draftId TEXT NOT NULL, itemId INTEGER NOT NULL, logId INTEGER NOT NULL, PRIMARY KEY(draftId, itemId))",
+        "CREATE TABLE IF NOT EXISTS pending_trainer_reset (id INTEGER NOT NULL, operation TEXT NOT NULL, zoneMin INTEGER, zoneMax INTEGER, PRIMARY KEY(id))"
+    )
+    val exactDishColumns = listOf("exact_kcal", "exact_proteinG", "exact_fatG", "exact_carbsG")
+
 
     /**
      * 7 → 8:
@@ -353,6 +367,10 @@ object MigrationSql {
      * 36→37: `kitchen_draft.optionsJson` — opcje pozycji „do wyboru” (id produktów i etykiety) zapisane razem ze szkicem, żeby przeżyły restart aplikacji.
      * ALTER ADD COLUMN z wartością domyślną, istniejące dane nietknięte; kopia JSON bazy przed migracją: automatycznie ([DbBackup.exportIfNeeded]). Definicja identyczna z `37.json`.
      */
+    val V37_TO_V38: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `incomplete_intake` (`dayKey` TEXT NOT NULL, `markedAtMs` INTEGER NOT NULL, PRIMARY KEY(`dayKey`))"
+    )
+
     val V36_TO_V37: List<String> = listOf(
         "ALTER TABLE `kitchen_draft` ADD COLUMN `optionsJson` TEXT NOT NULL DEFAULT ''"
     )

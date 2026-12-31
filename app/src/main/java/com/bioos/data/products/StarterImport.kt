@@ -80,7 +80,9 @@ class StarterImportService(private val store: ProductStore, private val source: 
             val built = runCatching { FdcImporter.build(files.foodLines(), files.nutrientLines(), portionLines = files.portionLines()) }.getOrElse { e ->
                 return@use ImportResult.Failed("Plik USDA ma nieoczekiwany format: ${e.message}. Nic nie zostało zaimportowane.")
             }
-            val existing = store.observeAll().first().filter { it.source == ProductSource.USDA }.associateBy { it.name }
+            val existing = store.observeAll().first()
+                .filter { it.source == ProductSource.USDA || it.source == ProductSource.USDA_EDITED }
+                .associateBy { it.name }
             var added = 0; var updated = 0
             for (p in built.products) {
                 val old = existing[p.name]
@@ -91,7 +93,31 @@ class StarterImportService(private val store: ProductStore, private val source: 
                     val keepAi = old.pieceWeightAi && p.pieceWeightG == null
                     val keep = (old.pieceWeightG != null && !old.pieceWeightDefault && !old.pieceWeightAi &&
                         !com.bioos.domain.kitchen.AssumedCulinaryMeasures.isImplausibleStoredPieceWeight(old)) || keepAi
-                    store.update(p.copy(id = old.id, pieceWeightG = if (keep) old.pieceWeightG else p.pieceWeightG, pieceWeightDefault = if (keep) false else p.pieceWeightDefault, pieceWeightAi = if (keep) old.pieceWeightAi else false), clock()); updated++
+                    // Preserve confirmed corrections. Untouched reference macros still follow the source.
+                    val reference = old.source == ProductSource.USDA
+                    val next = old.copy(
+                        cupG = old.cupG ?: p.cupG, tbspG = old.tbspG ?: p.tbspG,
+                        tspG = old.tspG ?: p.tspG, densityGPerMl = old.densityGPerMl ?: p.densityGPerMl,
+                        pieceWeightG = if (keep) old.pieceWeightG else p.pieceWeightG,
+                        pieceWeightDefault = !keep && p.pieceWeightDefault,
+                        pieceWeightAi = keep && old.pieceWeightAi,
+                        micro = p.micro + old.micro,
+                        nutrients = old.nutrients.copy(
+                            kcal = if (reference) p.nutrients.kcal else old.nutrients.kcal,
+                            proteinG = if (reference) p.nutrients.proteinG else old.nutrients.proteinG,
+                            carbsG = if (reference) p.nutrients.carbsG else old.nutrients.carbsG,
+                            fatG = if (reference) p.nutrients.fatG else old.nutrients.fatG,
+                            fiberG = old.nutrients.fiberG ?: p.nutrients.fiberG,
+                            sodiumMg = old.nutrients.sodiumMg ?: p.nutrients.sodiumMg,
+                            potassiumMg = old.nutrients.potassiumMg ?: p.nutrients.potassiumMg,
+                            magnesiumMg = old.nutrients.magnesiumMg ?: p.nutrients.magnesiumMg,
+                            zincMg = old.nutrients.zincMg ?: p.nutrients.zincMg,
+                            seleniumMcg = old.nutrients.seleniumMcg ?: p.nutrients.seleniumMcg,
+                            vitaminDIu = old.nutrients.vitaminDIu ?: p.nutrients.vitaminDIu,
+                            omega3Mg = old.nutrients.omega3Mg ?: p.nutrients.omega3Mg
+                        )
+                    )
+                    if (store.compareAndUpdate(old, next, clock())) updated++
                 }
             }
             ImportResult.Done(ImportOutcome(added, updated, built.unmatched, built.incomplete))

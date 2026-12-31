@@ -40,10 +40,10 @@ class KitchenSessionTest {
 
     private class MemStore(var staleToPurge: Int = 0) : ClipQueueStore {
         val clips = linkedMapOf<Long, AudioClip>()
-        override fun save(id: Long, clip: AudioClip) { clips[id] = clip }
+        override fun save(id: Long, clip: AudioClip, conversationId: Long?) { clips[id] = clip }
         var savedAt = 0L
         override fun loadAll() = clips.map { StoredClip(it.key, it.value, savedAt) }
-        override fun delete(id: Long) { clips.remove(id) }
+        override fun delete(id: Long, conversationId: Long?) { clips.remove(id) }
         override fun purgeStale(maxAgeMs: Long) = staleToPurge
     }
 
@@ -391,5 +391,29 @@ class KitchenSessionTest {
         r.sttHang = false; r.stt += SttResult.Ok("dwa jajka")
         advanceTimeBy(KitchenSession.STT_TIMEOUT_MS + 1); advanceUntilIdle()
         assertEquals(listOf("dwa jajka"), r.brain.handled); assertFalse(r.st.busy)
+    }
+
+    @Test fun discardForgetsTimedOutClipAfterWorkerIsIdle() = runTest {
+        val r = Rig(this)
+        r.sttHang = true
+        r.session.start()
+        r.cap.segment()
+        advanceUntilIdle()
+        assertFalse(r.st.busy)
+        assertEquals(1, r.store.clips.size)
+        r.session.discard()
+        assertTrue(r.store.clips.isEmpty())
+    }
+
+    @Test fun discardForgetsRecoveredAndNewAssistantFailures() = runTest {
+        val r = Rig(this)
+        r.store.clips[3] = VoiceEngineTest.loud(1200)
+        r.brain.reply = { BrainReply("", error = "offline") }
+        r.session.start()
+        r.cap.segment()
+        advanceUntilIdle()
+        assertEquals(2, r.store.clips.size)
+        r.session.discard()
+        assertTrue(r.store.clips.isEmpty())
     }
 }

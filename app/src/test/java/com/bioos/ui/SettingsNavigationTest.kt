@@ -1,9 +1,12 @@
 package com.bioos.ui
 
+import com.bioos.TestLab
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -308,13 +311,20 @@ class SettingsNavigationTest {
         test.assertIsNotEnabled()
     }
 
+    @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
     @Test fun ustawieniaGlosuRozdzielajaZapisLektoraOdZmianWKuchni() {
         val app = rule.activity.application as BioOsApp
         app.newUi.set(true)
         runBlocking(Dispatchers.IO) { app.profileRepository.save(validProfile()) }
         val original = app.configRepository.config.value
         val kitchen = app.voiceSettings.state.value
-        rule.setContent { BioThemeSwitch(app.newUi) { BioOsMainApp(app) } }
+        // Room may finish on arch_disk_io. Use the activity's lifecycle and UI
+        // dispatcher so the test frame clock cannot measure this tree on that thread.
+        rule.runOnUiThread {
+            val activity = rule.activity
+            val parent = activity.window.decorView.createLifecycleAwareWindowRecomposer(lifecycle = activity.lifecycle)
+            activity.setContent(parent) { BioThemeSwitch(app.newUi) { BioOsMainApp(app) } }
+        }
         fun click(label: String) = rule.onNode(hasText(label) and hasClickAction()).performScrollTo().performClick()
         rule.onNodeWithContentDescription("Profil i ustawienia").performClick()
         click("Głos i mikrofon")
@@ -380,6 +390,9 @@ class SettingsNavigationTest {
         assertEquals(true, app.productSearch.enabled.value)
         click("Dziennik poprawek")
         click("Usuń dziennik")
+        rule.waitUntil(10_000) {
+            rule.onAllNodes(hasText("Usuń dziennik") and hasAnyAncestor(isDialog())).fetchSemanticsNodes().size == 1
+        }
         rule.onNode(hasText("Usuń dziennik") and hasAnyAncestor(isDialog())).performClick()
         waitFor("Dziennik usunięty.")
         rule.waitForIdle()
@@ -436,7 +449,11 @@ class SettingsNavigationTest {
             dao.insertSession(com.bioos.data.db.WorkoutSessionEntity(type = com.bioos.data.db.SessionType.STRENGTH, startedAtMs = 1000L, endedAtMs = 2000L))
             dao.putGoalSnapshot(com.bioos.data.db.DailyGoalSnapshotEntity("2026-12-08", 2200, 160, 70, 230, "FORMULA", "MAINTAIN", "AUTO", 1000L))
             dao.putDayStatus(com.bioos.data.db.DayStatusEntity("2026-12-08", weightLogged = true, entriesComplete = true, loggedKcal = 2100, updatedAtMs = 1000L))
-            app.resetTrainerHistory(clearInjuries = false)
+            // Odróżnij bezpieczną odmowę utworzenia migawki od pominięcia operacji na sesjach.
+            val result = app.resetTrainerHistory(clearInjuries = false)
+            org.junit.Assert.assertTrue("$result Długość ścieżki bazy: ${app.database.openHelper.readableDatabase.path?.length}",
+                result.startsWith("Zresetowano historię trenera."))
+            org.junit.Assert.assertTrue(com.bioos.data.db.DatabaseRestore.hasUndo(app))
             assertEquals(0, dao.getRecentSessions(10).size)
             assertEquals(2200, dao.goalSnapshot("2026-12-08")?.targetKcal)
             assertEquals(true, dao.dayStatus("2026-12-08")?.entriesComplete)
@@ -444,14 +461,14 @@ class SettingsNavigationTest {
     }
 
     private fun capture(name: String = "ustawienia-compose") {
-        if (System.getenv("BIOOS_SETTINGS_RENDER") != "1") return
+        if (TestLab.current.option("BIOOS_SETTINGS_RENDER") != "1") return
         rule.runOnIdle {
             val view = rule.activity.findViewById<View>(android.R.id.content)
             val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
             view.draw(Canvas(bitmap))
-            val file = File("build/reports/stitch-reference/$name.png")
+            val file = File(TestLab.current.reports("ui"), "$name.png")
             file.parentFile?.mkdirs()
-            file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            file.toPath().let { java.nio.file.Files.newOutputStream(it, java.nio.file.StandardOpenOption.CREATE_NEW) }.use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
         }
     }
 }

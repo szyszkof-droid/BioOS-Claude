@@ -1,5 +1,7 @@
 package com.bioos.data.products
 
+import com.bioos.domain.products.matchesScanSelection
+import com.bioos.domain.products.Ean
 import com.bioos.domain.kitchen.SharedResolution
 import com.bioos.domain.kitchen.SharedResolver
 import com.bioos.domain.products.DataQuality
@@ -28,6 +30,10 @@ class MultiProductPhotoService(
     /** Opcjonalny fallback wyszukiwania w katalogu (lokalne + referencyjne + OFF PL + OFF online) zwracany jako AMBIGUOUS zamiast UNKNOWN (Ważne 1). */
     private val searchFallback: (suspend (String) -> List<ProductData>)? = null
 ) {
+    private val catalog = resolver as? com.bioos.domain.kitchen.CatalogResolver
+
+    private suspend fun inspect(phrase: String) = catalog?.preview(phrase) ?: resolver.resolve(phrase)
+
     private data class FallbackResolution(
         val resolution: SharedResolution,
         val droppedBrandNote: String? = null
@@ -52,7 +58,8 @@ class MultiProductPhotoService(
         val clean = newPhrase.trim()
         if (clean.isEmpty()) {
             return item.copy(
-                editedPhrase = "",
+                editedPhrase = "", previousQuantity = null,
+                gramsText = "",
                 status = MultiPhotoMatchStatus.UNKNOWN,
                 selectedProduct = null,
                 candidates = emptyList(),
@@ -62,7 +69,7 @@ class MultiProductPhotoService(
         val res = resolvePhraseWithFallbacks(clean, brand = null)
         // D3: po ręcznej edycji frazy nie pokazujemy już komunikatu o częściowym odczycie z opakowania
         val updatedDetected = if (clean != item.detected.queryPhrase) item.detected.copy(partialRead = false) else item.detected
-        return toDraftItem(
+        val updated = toDraftItem(
             id = item.id,
             detected = updatedDetected,
             editedPhrase = clean,
@@ -70,12 +77,38 @@ class MultiProductPhotoService(
             resolution = res.resolution,
             extraNote = res.droppedBrandNote
         )
+        return updated.copy(
+            gramsText = item.quantityFor(updated.selectedProduct),
+            previousQuantity = if (updated.selectedProduct == null) item.rememberQuantity() else null
+        )
     }
 
-    /** Wybór jednego z kandydatów (lub produktu z wyszukiwarki); jeśli kandydat ma `id == 0L`, adoptuje go do bazy produktów. */
+    private suspend fun validated(candidate: ProductData): ProductData? {
+        if (catalog?.conflict(candidate) != null) return null
+        if (candidate.id != 0L) return candidate
+        // Referencja słownikowa nie ma jeszcze klucza Room. Zapis wykona ScannerLogger.
+        if (catalog != null && (com.bioos.domain.products.ProductSource.isReference(candidate.source) ||
+                candidate.source == com.bioos.domain.products.ProductSource.OFF_TYPICAL)) return candidate
+        return adoptCandidate(candidate)?.takeIf(candidate::matchesScanSelection)
+    }
+
+    private fun MultiPhotoDraftItem.conflict() = copy(
+        status = MultiPhotoMatchStatus.AMBIGUOUS,
+        gramsText = "", previousQuantity = null,
+        selectedProduct = null,
+        note = "Nie można potwierdzić wariantu lub wartości produktu. Sprawdź kod i wybierz produkt ponownie."
+    )
+
+    /** Także wybór z wyszukiwarki sprawdzamy ponownie po zmianie profilu. */
     suspend fun selectCandidate(item: MultiPhotoDraftItem, candidate: ProductData): MultiPhotoDraftItem {
-        val resolved = if (candidate.id == 0L) adoptCandidate(candidate) ?: candidate else candidate
+        catalog?.conflict(candidate)?.let {
+            return item.copy(status = MultiPhotoMatchStatus.EXCLUDED, selectedProduct = null, included = false,
+                candidates = emptyList(), gramsText = "", previousQuantity = null,
+                note = "Sprawdź wykluczenie (${it.kind} · ${it.term}).")
+        }
+        val resolved = validated(candidate) ?: return item.conflict()
         return item.copy(
+            gramsText = item.quantityFor(resolved), previousQuantity = null,
             status = MultiPhotoMatchStatus.MATCHED,
             selectedProduct = resolved,
             note = "Wybrano: ${resolved.displayName}",
@@ -91,13 +124,13 @@ class MultiProductPhotoService(
         brand: String?,
         rawNameOnly: String? = null
     ): FallbackResolution {
-        val primary = resolver.resolve(fullPhrase)
+        val primary = inspect(fullPhrase)
         if (primary !is SharedResolution.Unknown) return FallbackResolution(primary, null)
 
         // 1. Oczyszczenie z dopisków z etykiety („do zupy”, „w plastrach”, „krojony”…) — najpierw z marką
         val cleanedFull = stripPackagingNoise(fullPhrase)
         if (cleanedFull.isNotEmpty() && !cleanedFull.equals(fullPhrase, ignoreCase = true)) {
-            val cleanedRes = resolver.resolve(cleanedFull)
+            val cleanedRes = inspect(cleanedFull)
             if (cleanedRes !is SharedResolution.Unknown) {
                 return FallbackResolution(cleanedRes, "dopasowano po uproszczeniu „$cleanedFull”")
             }
@@ -106,14 +139,14 @@ class MultiProductPhotoService(
         // 2. Sama nazwa bez marki (oryginalna, a następnie oczyszczona z dopisków)
         val rawOnly = rawNameOnly?.trim()?.takeIf { it.isNotEmpty() }
         if (rawOnly != null && !rawOnly.equals(fullPhrase, ignoreCase = true)) {
-            val fallback = resolver.resolve(rawOnly)
+            val fallback = inspect(rawOnly)
             if (fallback !is SharedResolution.Unknown) {
                 val brandNote = brand?.let { "dopasowano bez marki $it" }
                 return FallbackResolution(fallback, brandNote)
             }
             val cleanedRaw = stripPackagingNoise(rawOnly)
             if (cleanedRaw.isNotEmpty() && !cleanedRaw.equals(rawOnly, ignoreCase = true)) {
-                val cleanedRawRes = resolver.resolve(cleanedRaw)
+                val cleanedRawRes = inspect(cleanedRaw)
                 if (cleanedRawRes !is SharedResolution.Unknown) {
                     val note = listOfNotNull(
                         brand?.let { "dopasowano bez marki $it" },
@@ -299,6 +332,10 @@ class MultiProductPhotoService(
             )
             val base = sorted.first()
             if (sorted.any { it.portionBased != base.portionBased }) return null
+            // Similar energy does not resolve a collision of two variants with the same code.
+            for ((_, group) in sorted.groupBy { Ean.clean(it.barcode.orEmpty()) }.filterKeys { it.isNotBlank() }) {
+                if (group.any { !group.first().copy(id = 0L).matchesScanSelection(it) }) return null
+            }
 
             val kcals = sorted.map { it.nutrients.kcal }
             val maxKcal = kcals.maxOrNull() ?: return null
@@ -331,95 +368,98 @@ class MultiProductPhotoService(
         gramsText: String,
         resolution: SharedResolution,
         extraNote: String?
-    ): MultiPhotoDraftItem = when (resolution) {
-        is SharedResolution.Sure -> {
-            val product = if (resolution.product.id == 0L) adoptCandidate(resolution.product) ?: resolution.product else resolution.product
-            val notes = buildList {
-                if (detected.partialRead) add("częściowy odczyt z opakowania — sprawdź nazwę")
-                extraNote?.takeIf { it.isNotBlank() }?.let { add(it) }
-                resolution.note?.takeIf { it.isNotBlank() }?.let { add(it) }
-            }.joinToString(" • ").ifBlank { null }
-            MultiPhotoDraftItem(
-                id = id,
-                detected = detected,
-                editedPhrase = editedPhrase,
-                gramsText = gramsText,
-                status = MultiPhotoMatchStatus.MATCHED,
-                selectedProduct = product,
-                candidates = emptyList(),
-                note = notes,
-                included = true
-            )
-        }
-        is SharedResolution.Choose -> {
-            val nearIdentical = pickNearIdenticalVariant(resolution.options)
-            if (nearIdentical != null) {
-                val chosenRaw = nearIdentical.first()
-                val adopted = if (chosenRaw.id == 0L) adoptCandidate(chosenRaw) ?: chosenRaw else chosenRaw
-                val orderedCandidates = listOf(adopted) + nearIdentical.drop(1)
+    ): MultiPhotoDraftItem {
+        val draft = when (resolution) {
+            is SharedResolution.Sure -> {
+                val product = validated(resolution.product)
                 val notes = buildList {
                     if (detected.partialRead) add("częściowy odczyt z opakowania — sprawdź nazwę")
                     extraNote?.takeIf { it.isNotBlank() }?.let { add(it) }
-                    add("dopasowano (inny zbliżony wariant poniżej)")
-                }.joinToString(" • ")
+                    resolution.note?.takeIf { it.isNotBlank() }?.let { add(it) }
+                }.joinToString(" • ").ifBlank { null }
                 MultiPhotoDraftItem(
                     id = id,
                     detected = detected,
                     editedPhrase = editedPhrase,
                     gramsText = gramsText,
                     status = MultiPhotoMatchStatus.MATCHED,
-                    selectedProduct = adopted,
-                    candidates = orderedCandidates,
+                    selectedProduct = product,
+                    candidates = emptyList(),
                     note = notes,
                     included = true
                 )
-            } else {
-                val baseNote = resolution.note?.takeIf { it.isNotBlank() }
-                    ?: "Kilka pasujących produktów w bazie — wybierz właściwy jednym stuknięciem."
-                val combinedNote = listOfNotNull(extraNote, baseNote).joinToString(" • ")
+            }
+            is SharedResolution.Choose -> {
+                val nearIdentical = pickNearIdenticalVariant(resolution.options)
+                if (nearIdentical != null) {
+                    val chosenRaw = nearIdentical.first()
+                    val adopted = validated(chosenRaw)
+                    val orderedCandidates = listOf(adopted ?: chosenRaw) + nearIdentical.drop(1)
+                    val notes = buildList {
+                        if (detected.partialRead) add("częściowy odczyt z opakowania — sprawdź nazwę")
+                        extraNote?.takeIf { it.isNotBlank() }?.let { add(it) }
+                        add("dopasowano (inny zbliżony wariant poniżej)")
+                    }.joinToString(" • ")
+                    MultiPhotoDraftItem(
+                        id = id,
+                        detected = detected,
+                        editedPhrase = editedPhrase,
+                        gramsText = gramsText,
+                        status = MultiPhotoMatchStatus.MATCHED,
+                        selectedProduct = adopted,
+                        candidates = orderedCandidates,
+                        note = notes,
+                        included = true
+                    )
+                } else {
+                    val baseNote = resolution.note?.takeIf { it.isNotBlank() }
+                        ?: "Kilka pasujących produktów w bazie — wybierz właściwy jednym stuknięciem."
+                    val combinedNote = listOfNotNull(extraNote, baseNote).joinToString(" • ")
+                    MultiPhotoDraftItem(
+                        id = id,
+                        detected = detected,
+                        editedPhrase = editedPhrase,
+                        gramsText = gramsText,
+                        status = MultiPhotoMatchStatus.AMBIGUOUS,
+                        selectedProduct = null,
+                        candidates = resolution.options,
+                        note = combinedNote,
+                        included = true
+                    )
+                }
+            }
+            is SharedResolution.Excluded -> {
                 MultiPhotoDraftItem(
                     id = id,
                     detected = detected,
                     editedPhrase = editedPhrase,
                     gramsText = gramsText,
-                    status = MultiPhotoMatchStatus.AMBIGUOUS,
+                    status = MultiPhotoMatchStatus.EXCLUDED,
                     selectedProduct = null,
-                    candidates = resolution.options,
-                    note = combinedNote,
+                    candidates = emptyList(),
+                    note = "Pominięto (${resolution.reason}). Możesz zmienić frazę lub odznaczyć.",
+                    included = false
+                )
+            }
+            SharedResolution.Unknown -> {
+                val hint = if (detected.partialRead) {
+                    "Częściowo widoczna nazwa — popraw ją ręcznie poniżej i kliknij „Dopasuj po nazwie” albo wybierz z katalogu."
+                } else {
+                    "Brak jednoznacznego odpowiednika w bazie — popraw nazwę i kliknij „Dopasuj po nazwie” albo wybierz z katalogu."
+                }
+                MultiPhotoDraftItem(
+                    id = id,
+                    detected = detected,
+                    editedPhrase = editedPhrase,
+                    gramsText = gramsText,
+                    status = MultiPhotoMatchStatus.UNKNOWN,
+                    selectedProduct = null,
+                    candidates = emptyList(),
+                    note = hint,
                     included = true
                 )
             }
         }
-        is SharedResolution.Excluded -> {
-            MultiPhotoDraftItem(
-                id = id,
-                detected = detected,
-                editedPhrase = editedPhrase,
-                gramsText = gramsText,
-                status = MultiPhotoMatchStatus.EXCLUDED,
-                selectedProduct = null,
-                candidates = emptyList(),
-                note = "Pominięto (${resolution.reason}). Możesz zmienić frazę lub odznaczyć.",
-                included = false
-            )
-        }
-        SharedResolution.Unknown -> {
-            val hint = if (detected.partialRead) {
-                "Częściowo widoczna nazwa — popraw ją ręcznie poniżej i kliknij „Dopasuj po nazwie” albo wybierz z katalogu."
-            } else {
-                "Brak jednoznacznego odpowiednika w bazie — popraw nazwę i kliknij „Dopasuj po nazwie” albo wybierz z katalogu."
-            }
-            MultiPhotoDraftItem(
-                id = id,
-                detected = detected,
-                editedPhrase = editedPhrase,
-                gramsText = gramsText,
-                status = MultiPhotoMatchStatus.UNKNOWN,
-                selectedProduct = null,
-                candidates = emptyList(),
-                note = hint,
-                included = true
-            )
-        }
+        return if (draft.status == MultiPhotoMatchStatus.MATCHED && draft.selectedProduct == null) draft.conflict() else draft
     }
 }

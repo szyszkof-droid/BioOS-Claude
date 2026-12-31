@@ -39,10 +39,17 @@ class DiaryDeleteNavigationTest {
         }
         rule.setContent { BioThemeSwitch(app.newUi) { BioOsMainApp(app) } }
         rule.onNodeWithTag("tab_DIET").performClick()
+        rule.onNodeWithTag("tab_DIET").assertIsSelected()
+        assertEquals(row.dayKey, DayKeys.of(System.currentTimeMillis()))
         val list = rule.onNodeWithTag("dieta_list")
+        // W świeżej bazie dopiero wczytanie jedynego wpisu odsłania stan kompletności.
+        rule.waitUntil(5_000) {
+            rule.onAllNodes(hasTestTag("intake_status") and hasAnyAncestor(hasTestTag("dieta_list")))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         val edit = hasContentDescription("Edytuj wpis: ${row.mealDescription}")
         list.performScrollToNode(edit)
-        rule.onNode(edit).performClick()
+        rule.onNode(edit).assertHasClickAction().performClick()
         val delete = rule.onNodeWithContentDescription("Usuń wpis")
         delete.performScrollTo().performClick()
         rule.onNodeWithText("−245 kcal").assertExists()

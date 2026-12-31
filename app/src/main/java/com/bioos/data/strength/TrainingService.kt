@@ -86,6 +86,7 @@ class TrainingService(
 
     sealed interface VolumeOutcome {
         data class Applied(val adjustment: VolumeAdjustment) : VolumeOutcome
+        data object Outdated : VolumeOutcome
         data class Failed(val message: String) : VolumeOutcome
     }
 
@@ -93,21 +94,42 @@ class TrainingService(
      * Dodaje [extra] serii tygodniowo dla grupy (limit 4 na grupę łącznie; ewentualnie grupa na początek sesji).
      * Działa przez istniejący planer objętości (PlanSets/WorkoutBuilder) — nie jest drugim mechanizmem.
      */
-    suspend fun addVolume(group: MuscleGroup, extra: Int, moveFirst: Boolean): VolumeOutcome = withContext(NonCancellable) {
+    suspend fun addVolume(
+        group: MuscleGroup, extra: Int, moveFirst: Boolean,
+        reportDay: String, reportTimeMs: Long,
+        recordDecision: suspend (VolumeAdjustment) -> Unit = {}
+    ): VolumeOutcome = withContext(NonCancellable) {
         mutex.withLock {
-            val merged = VolumeAdjustments.merge(_adjustments.value, group, extra, moveFirst).first { it.group == group }
-            val before = _adjustments.value.firstOrNull { it.group == group }
-            if (before != null && before.extraSets == merged.extraSets && before.moveFirst == merged.moveFirst) {
-                return@withLock VolumeOutcome.Failed("Grupa „${group.label}” ma już maksymalną liczbę dodatkowych serii (${VolumeAdjustments.MAX_EXTRA_PER_GROUP}).")
-            }
-            try {
-                source.saveVolumeAdjustment(merged, DayKeys.of(clock()))
+            // The check-in receipt and the adjustment share the same Room database.
+            // Publish the new state only after both writes have committed.
+            var outdated = false
+            val committed = try {
+                source.inTransaction {
+                    // The cached plan may precede a concurrent regeneration. Read and
+                    // check the durable plan under the very same lock as the receipt.
+                    val plan = loadPlan()
+                    val day = DayKeys.of(clock())
+                    if (day != reportDay || plan == null || plan.createdAtMs > reportTimeMs ||
+                        plan.plan.days.none { slot -> slot.items.any { it.group == group } }) {
+                        outdated = true
+                        return@inTransaction null
+                    }
+                    val current = getVolumeAdjustments()
+                    val next = VolumeAdjustments.merge(current, group, extra, moveFirst)
+                    val merged = next.first { it.group == group }
+                    if (current.firstOrNull { it.group == group } == merged) return@inTransaction null
+                    saveVolumeAdjustment(merged, day)
+                    recordDecision(merged)
+                    merged to next
+                }
             } catch (e: Exception) {
                 BioLog.e("Zapis dodatkowych serii nie powiódł się", e)
                 return@withLock VolumeOutcome.Failed("Błąd zapisu: ${e.message ?: e::class.java.simpleName}")
-            }
-            reloadPlan()
-            VolumeOutcome.Applied(merged)
+            } ?: return@withLock if (outdated) VolumeOutcome.Outdated else VolumeOutcome.Failed(
+                "Grupa „${group.label}” ma już maksymalną liczbę dodatkowych serii (${VolumeAdjustments.MAX_EXTRA_PER_GROUP})."
+            )
+            _adjustments.value = committed.second
+            VolumeOutcome.Applied(committed.first)
         }
     }
 
@@ -119,13 +141,17 @@ class TrainingService(
     }
 
     /** Wymuszony tydzień deload (np. z Tygodniowej Korekty). Zwraca nowy tydzień bloku albo null, gdy brak profilu. */
-    suspend fun forceDeload(): WeekInfo? = withContext(NonCancellable) {
+    suspend fun forceDeload(recordDecision: suspend () -> Unit = {}): WeekInfo? = withContext(NonCancellable) {
         mutex.withLock {
             val profile = profileOrNull() ?: return@withLock null
-            val ev = Mesocycle.forceDeload(DayKeys.of(clock()), source.getBlock(), profile.experience)
-            if (ev.changed) source.saveBlock(ev.block)
-            _week.value = ev.week
-            ev.week
+            val week = source.inTransaction {
+                val ev = Mesocycle.forceDeload(DayKeys.of(clock()), getBlock(), profile.experience)
+                if (ev.changed) saveBlock(ev.block)
+                recordDecision()
+                ev.week
+            }
+            _week.value = week
+            week
         }
     }
 
@@ -226,37 +252,44 @@ class TrainingService(
         val week = _week.value ?: refreshBlock() ?: return emptyList()
         val day = stored.plan.days.getOrNull(dayIndex) ?: return emptyList()
         // Trwająca sesja nie liczy się do historii: rekomendacja dotyczy początku sesji i nie może „skakać” w jej trakcie.
-        val history = day.items.map { it.exerciseId }.distinct().associateWith { id ->
-            SessionGrouper.group(source.setRecordsFor(ExerciseRef.fromKey(id)).filter { it.sessionId != excludeSessionId })
+        val histories = day.items.map { it.exerciseId }.distinct().associateWith { id ->
+            source.movement(ExerciseRef.fromKey(id))
         }
         return WorkoutBuilder.build(
             plan = stored.plan, dayIndex = dayIndex, experience = profile.experience,
             strengthPriority = profile.priorities.strength, week = week, bodyWeightKg = profile.weightKg,
             adjustments = _adjustments.value, smallSteps = com.bioos.domain.profile.SexParams.smallStepsEnabled(profile),
-            history = { id -> history[id].orEmpty() }
-        )
-    }
-
-    /** Rekomendacja dla pojedynczego ćwiczenia spoza planu (ręcznie wybrane / własne). */
-    suspend fun recommendationFor(ref: ExerciseRef, excludeSessionId: Long? = null): com.bioos.domain.strength.ProgressionDecision {
-        val profile = profileOrNull()
-        val week = _week.value
-        val history = SessionGrouper.group(source.setRecordsFor(ref).filter { it.sessionId != excludeSessionId })
-        val exercise = ref.exercise
-        val deload = week?.isDeload == true
-        val small = profile?.let { com.bioos.domain.profile.SexParams.smallStepsEnabled(it) } ?: false
-        val experience = profile?.experience ?: com.bioos.domain.profile.Experience.INTERMEDIATE
-        return if (exercise != null) {
-            com.bioos.domain.strength.DoubleProgression.next(exercise, history, profile?.weightKg ?: 80f, deload, small, experience)
-        } else {
-            com.bioos.domain.strength.DoubleProgression.next(com.bioos.domain.strength.ProgressionSpec.CUSTOM, history, deload, experience)
+            recommendation = { ref -> recommendation(ref, histories.getValue(ref.key), excludeSessionId, week.isDeload) },
+            history = { id -> histories.getValue(id).sessions(excludeSessionId) }
+        ).map { item ->
+            item.copy(equipment = histories.getValue(item.ref.key).context.equipment)
         }
     }
+
+    private fun MovementHistory.sessions(exclude: Long?) =
+        SessionGrouper.group(rows.filter { it.sessionId != exclude })
+
+    suspend fun recommendationFor(ref: ExerciseRef, excludeSessionId: Long? = null) =
+        recommendation(ref, source.movement(ref), excludeSessionId, _week.value?.isDeload == true)
+
+    private fun recommendation(ref: ExerciseRef, movement: MovementHistory, exclude: Long?, deload: Boolean): com.bioos.domain.strength.ProgressionDecision {
+        val profile = profileOrNull()
+        val history = movement.sessions(exclude)
+        val small = profile?.let { com.bioos.domain.profile.SexParams.smallStepsEnabled(it) } ?: false
+        val experience = profile?.experience ?: com.bioos.domain.profile.Experience.INTERMEDIATE
+        val defaults = ref.exercise?.let {
+            com.bioos.domain.strength.ProgressionSpec.of(it, profile?.weightKg ?: 80f, small)
+        } ?: com.bioos.domain.strength.ProgressionSpec.CUSTOM
+        val spec = defaults.copy(equipment = movement.context.equipment, readiness = movement.context.readiness)
+        val decision = com.bioos.domain.strength.DoubleProgression.next(spec, history, deload, experience)
+        return decision.withHistoryAge(history, clock())
+    }
+
 
     /** Trend progresji i stagnacji ćwiczeń z ostatnich [windowDays] dni ([com.bioos.domain.strength.StrengthTrend.analyzeExercises], Etap 2). */
     suspend fun exerciseTrends(excludeSessionId: Long? = null, windowDays: Int = 56): Map<String, com.bioos.domain.strength.ExerciseTrend> {
         val now = clock()
-        val records = source.setRecordsSince(now - windowDays * 24L * 3600 * 1000)
+        val records = source.trendRecordsSince(now - windowDays * 24L * 3600 * 1000)
             .filter { it.sessionId != excludeSessionId }
         return com.bioos.domain.strength.StrengthTrend.analyzeExercises(records).associateBy { it.exerciseKey }
     }

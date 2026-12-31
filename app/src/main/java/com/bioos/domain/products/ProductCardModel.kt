@@ -26,7 +26,7 @@ object ProductCardModel {
     }
 
     private fun sourceTone(source: String): TagTone = when (source) {
-        ProductSource.OWN, ProductSource.LABEL, ProductSource.LABEL_PHOTO, ProductSource.USDA, ProductSource.MATVARE, ProductSource.CIQUAL -> TagTone.OK
+        ProductSource.OWN, ProductSource.LABEL, ProductSource.LABEL_PHOTO, ProductSource.USDA, ProductSource.USDA_EDITED, ProductSource.MATVARE, ProductSource.CIQUAL -> TagTone.OK
         ProductSource.OFF_TYPICAL, ProductSource.AI_ESTIMATE -> TagTone.WARN
         else -> TagTone.NEUTRAL
     }

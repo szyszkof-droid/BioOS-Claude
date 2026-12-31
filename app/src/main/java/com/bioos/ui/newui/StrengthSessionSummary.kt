@@ -14,6 +14,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.bioos.core.config.CustomExerciseDefinition
 import com.bioos.data.db.StrengthSetEntity
+import com.bioos.data.strength.reserve
+import com.bioos.data.strength.role
 import com.bioos.data.db.BioDao
 import com.bioos.data.db.WorkoutSessionEntity
 import com.bioos.ui.nav.AppRoute
@@ -32,12 +34,12 @@ private enum class SummaryExit { BACK, HISTORY, PLAN, ROUTE }
 @Composable
 internal fun StrengthSummaryRoute(dao: BioDao, sessionId: Long?, onHistory: () -> Unit, onPlan: (() -> Unit)? = null, definitions: List<CustomExerciseDefinition> = emptyList(), returnLabel: String = "Historia sesji", onSystemBack: () -> Unit = onHistory, onDeleted: () -> Unit = onHistory, onMissing: (() -> Unit)? = null) {
     key(sessionId) {
-        val snapshot by produceState<Pair<WorkoutSessionEntity?, List<StrengthSetEntity>>?>(null, dao, sessionId) {
-            if (sessionId == null) value = null to emptyList()
-            else kotlinx.coroutines.flow.combine(dao.observeFinishedStrengthSession(sessionId), dao.observeSetsForSession(sessionId)) {
-                session, sets -> session to sets.asReversed()
-            }.collect { value = it }
-        }
+        val snapshot by remember(dao, sessionId) {
+            if (sessionId == null) kotlinx.coroutines.flow.flowOf(null to emptyList<StrengthSetEntity>())
+            else kotlinx.coroutines.flow.combine(
+                dao.observeFinishedStrengthSession(sessionId), dao.observeSetsForSession(sessionId)
+            ) { session, sets -> session to sets.asReversed() }
+        }.collectAsState(initial = null)
         val loaded = snapshot
         val session = loaded?.first
         when {
@@ -53,14 +55,15 @@ internal fun StrengthSummaryRoute(dao: BioDao, sessionId: Long?, onHistory: () -
                 }
             }
             else -> StrengthSessionSummary(session, loaded.second, definitions,
+                onTechnique = { dao.reviseTechnique(it, it.techniqueIssue != true) },
                 onSaveNotes = { previous, notes -> dao.updateStrengthNotes(session.id, previous, notes) == 1 },
                 onUpdateSet = { set, kg, reps, rir ->
-                    val ok = dao.updateStrengthSet(set.id, kg, reps, rir) > 0
+                    val ok = dao.reviseStrengthSet(set, true, kg, reps, rir)
                     if (ok) com.bioos.core.log.BioLog.i("Siła: zaktualizowano serię w historii")
                     ok
                 },
                 onDeleteSet = { set ->
-                    val ok = dao.deleteStrengthSet(set.id) > 0
+                    val ok = dao.removeStrengthSet(set, true, false)
                     if (ok) com.bioos.core.log.BioLog.i("Siła: usunięto serię z historii")
                     ok
                 },
@@ -77,6 +80,7 @@ internal fun StrengthSummaryRoute(dao: BioDao, sessionId: Long?, onHistory: () -
 @Composable
 private fun StrengthSessionSummary(
     session: WorkoutSessionEntity, sets: List<StrengthSetEntity>, definitions: List<CustomExerciseDefinition>,
+    onTechnique: suspend (StrengthSetEntity) -> Boolean,
     onSaveNotes: suspend (String, String) -> Boolean,
     onUpdateSet: suspend (StrengthSetEntity, Float, Int, Int) -> Boolean,
     onDeleteSet: suspend (StrengthSetEntity) -> Boolean,
@@ -151,12 +155,23 @@ private fun StrengthSessionSummary(
         EditLoggedSetDialog(
             set = targetSet,
             onDismiss = { editingSet = null },
+            onTechnique = {
+                editingSet = null
+                if (!busy) {
+                    busy = true
+                    scope.launch {
+                        try { if (!onTechnique(targetSet)) error = "Seria się zmieniła. Sprawdź ją ponownie." }
+                        catch (_: android.database.SQLException) { error = "! Nie udało się zmienić oznaczenia." }
+                        finally { busy = false }
+                    }
+                }
+            },
             onSave = { kg, reps, rir ->
                 editingSet = null
                 if (!busy) {
                     busy = true
                     scope.launch {
-                        try { onUpdateSet(targetSet, kg, reps, rir) }
+                        try { if (!onUpdateSet(targetSet, kg, reps, rir)) error = "Seria się zmieniła. Sprawdź ją ponownie." }
                         catch (_: android.database.SQLException) { error = "! Nie udało się zaktualizować serii." }
                         finally { busy = false }
                     }
@@ -167,7 +182,7 @@ private fun StrengthSessionSummary(
                 if (!busy) {
                     busy = true
                     scope.launch {
-                        try { onDeleteSet(targetSet) }
+                        try { if (!onDeleteSet(targetSet)) error = "Seria się zmieniła. Nie usunięto jej." }
                         catch (_: android.database.SQLException) { error = "! Nie udało się usunąć serii." }
                         finally { busy = false }
                     }
@@ -226,7 +241,22 @@ private fun StrengthSessionSummary(
                     Text("${format.format(sets.sumOf { it.weightKg.toDouble() * it.reps })} kg",
                         style = MaterialTheme.typography.headlineMedium, color = BioTokens.Accent)
                     Text("Ukończone serie · ${sets.size}    Powtórzenia · ${sets.sumOf { it.reps }}")
-                    Text("Średnie RPE · " + if (sets.isEmpty()) "—" else format.format(sets.map { 10 - it.rir }.average()))
+                    val working = sets.filter { it.role.countsForVolume }
+                if (working.size < sets.size) {
+                    if (working.isEmpty()) {
+                        Text("Tylko rozgrzewka. Bez zmiany podstawy progresji.")
+                    } else {
+                        val count = working.size
+                        val word = when {
+                            count == 1 -> "seria"
+                            count % 10 in 2..4 && count % 100 !in 12..14 -> "serie"
+                            else -> "serii"
+                        }
+                        val load = format.format(working.sumOf { it.weightKg.toDouble() * it.reps })
+                        Text("Bez rozgrzewki · $count $word · $load kg")
+                    }
+                }
+                Text("Średnie RPE · " + (sets.mapNotNull { it.reserve }.takeIf { it.isNotEmpty() }?.let { format.format(10.0 - it.average()) } ?: "—"))
                     Text("Szczyt tętna · " + (sets.mapNotNull { it.peakBpm }.maxOrNull()?.let { "$it BPM" } ?: "—"))
                 }
             }
@@ -238,7 +268,10 @@ private fun StrengthSessionSummary(
                         Text(definitions.firstOrNull { it.ref.key == key }?.name ?: series.first().exerciseName, style = MaterialTheme.typography.titleMedium)
                         series.forEachIndexed { index, set ->
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text("${index + 1}. ${setKg(set.weightKg)} kg × ${set.reps} · RIR ${set.rir}", Modifier.weight(1f))
+                            Column(Modifier.weight(1f)) {
+                                Text("${index + 1}. ${setKg(set.weightKg)} kg × ${set.reps} · RIR ${set.reserve ?: "—"}")
+                                Text(set.sessionLabel(), style = MaterialTheme.typography.bodySmall)
+                            }
                                 IconButton(
                                     onClick = { editingSet = set },
                                     enabled = !busy,

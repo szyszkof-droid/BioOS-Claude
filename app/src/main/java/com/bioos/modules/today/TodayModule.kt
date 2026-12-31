@@ -1,5 +1,6 @@
 package com.bioos.modules.today
 
+import com.bioos.ui.rememberLoadedState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
@@ -240,9 +241,14 @@ class TodayModule : BioModule {
         val state by morningHrv.state.collectAsState()
         val hr by bus.heartRate.collectAsState()
         val records by readiness.records.collectAsState()
-        val ui = com.bioos.domain.hrv.HrvScreenModel.build(state, hr, baseline, records, com.bioos.ui.newui.rememberDayKey(), morningHrv.protocolParams, "")
+        val day = com.bioos.ui.newui.rememberDayKey()
+        val attempts by remember(day, dao) { dao.observeHrvAttempts(day) }.collectAsState(initial = emptyList())
+        val ui = com.bioos.domain.hrv.HrvScreenModel.build(state, hr, baseline, records, day, morningHrv.protocolParams, "")
+            .withAttempts(attempts, records.firstOrNull { it.dayKey == day }?.hrvSessionId)
         val (summary, progress) = com.bioos.ui.newui.hrvEntrySummary(ui)
-        com.bioos.ui.newui.HrvEntryCard(summary, progress, isError = ui.messageIsError) { navigateTo(com.bioos.ui.nav.AppRoute.HRV.id) }
+        val detail = listOfNotNull(summary.takeUnless { ui.last == null && ui.attemptsNote != null && ui.phase == com.bioos.domain.hrv.HrvPhase.IDLE },
+            ui.attemptsNote).joinToString("\n")
+        com.bioos.ui.newui.HrvEntryCard(detail, progress, isError = ui.messageIsError) { navigateTo(com.bioos.ui.nav.AppRoute.HRV.id) }
     }
 
     /** Trasa `today:hrv` (nowy interfejs, 3.1): plansza „Pomiar HRV” z TYM SAMYM [MorningHrvService]; wstecz wraca na poprzedni ekran. */
@@ -261,7 +267,9 @@ class TodayModule : BioModule {
         }
         val gate = com.bioos.ui.permissions.rememberPermissionGate(com.bioos.ui.permissions.Perms.ble(), "Bez zgody na Bluetooth połączenie z paskiem H9 nie jest możliwe.") { message = it }
         val battery = com.bioos.domain.hrv.BatteryReminder.status(com.bioos.sensors.H9Battery.changedAtMs(context), System.currentTimeMillis())
+        val attempts by remember(todayKey, dao) { dao.observeHrvAttempts(todayKey) }.collectAsState(initial = emptyList())
         val ui = com.bioos.domain.hrv.HrvScreenModel.build(state, hr, ReadinessMath.baseline(records, todayKey), records, todayKey, morningHrv.protocolParams, battery.message)
+            .withAttempts(attempts, records.firstOrNull { it.dayKey == todayKey }?.hrvSessionId)
         com.bioos.ui.newui.NewHrvScreen(
             ui,
             com.bioos.ui.newui.HrvActions(
@@ -339,9 +347,9 @@ class TodayModule : BioModule {
         if (newUiOn) {
             val logs by dao.observeNutritionForDay(todayKey).collectAsState(initial = emptyList())
             val bioApp = context.applicationContext as com.bioos.BioOsApp
-            val productsById by produceState(emptyMap<Long, com.bioos.domain.products.ProductData>(), logs) {
+            val productsById by rememberLoadedState(emptyMap<Long, com.bioos.domain.products.ProductData>(), logs) {
                 val ids = com.bioos.domain.nutrition.ExactMacroSums.referencedProductIds(logs)
-                value = if (ids.isEmpty()) emptyMap() else runCatching {
+                if (ids.isEmpty()) emptyMap() else runCatching {
                     ids.mapNotNull { id -> bioApp.productRepository.get(id)?.let { id to it } }.toMap()
                 }.getOrDefault(emptyMap())
             }
@@ -372,10 +380,12 @@ class TodayModule : BioModule {
             val appCtx = androidx.compose.ui.platform.LocalContext.current
             val activation = remember { com.bioos.data.history.SeriesActivation.ensure(appCtx, todayKey) }
             val statuses by dao.observeDayStatusSince(activation.minusDays(1).toString()).collectAsState(initial = emptyList())
+            val excluded by remember(dao) { dao.observeIncompleteIntakes() }.collectAsState(initial = emptyList())
+            val incomplete = remember(excluded) { excluded.map { it.dayKey }.toSet() }
             val seriesRows = com.bioos.domain.history.SeriesCard.build(
                 activation, java.time.LocalDate.parse(todayKey),
                 statuses.associate { java.time.LocalDate.parse(it.dayKey) to it.weightLogged },
-                statuses.associate { java.time.LocalDate.parse(it.dayKey) to it.entriesComplete }
+                statuses.filterNot { it.dayKey in incomplete }.associate { java.time.LocalDate.parse(it.dayKey) to it.entriesComplete }
             )
             com.bioos.ui.newui.NewTodayScreen(
                 header = { header(dateText) },

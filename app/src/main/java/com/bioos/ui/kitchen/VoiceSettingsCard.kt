@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -39,30 +42,58 @@ import com.bioos.domain.voice.VadParams
 fun VoiceSettingsCard(app: BioOsApp, grouped: Boolean = false) {
     val s by app.voiceSettings.state.collectAsState()
     val store = app.voiceSettings
-    val choice = SttSelection.choose(s.sttSource, store.availability(app.configRepository))
+    val choice = SttSelection.selected(s.sttSource, store.availability(app.configRepository))
+    var revokeFor by remember { mutableStateOf<SttSource?>(null) }
+    revokeFor?.let { provider ->
+        AlertDialog(
+            onDismissRequest = { revokeFor = null },
+            title = { Text("Wycofać zgodę i usunąć nagrania?") },
+            text = { Text("Sesja zakończy się, a aplikacja usunie z telefonu oczekujące nagrania obu kolejek. Zmiana dostawcy wymaga osobnej zgody przy następnym nagraniu.") },
+            confirmButton = { TextButton(onClick = {
+                revokeFor = null
+                store.modify { it.copy(sttSource = provider, consentGiven = false) }
+                app.kitchenSessionHost.discard()
+                app.lastClip.clear()
+            }) { Text("Wycofaj i usuń") } },
+            dismissButton = { TextButton(onClick = { revokeFor = null }) { Text("Anuluj") } }
+        )
+    }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (grouped) {
             BioSectionLabel("Głos w Kuchni")
-            Text("Zmiany w Kuchni zapisują się od razu. Podczas rozmowy dźwięk trafia do dostawcy rozpoznawania mowy.",
+            Text("Zmiany w Kuchni zapisują się od razu. Przy wyborze usługi sieciowej nagrania trafiają do dostawcy po udzieleniu zgody.",
                 style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
         } else {
             Text("Głos w Kuchni (mikrofon na przycisk)", style = MaterialTheme.typography.titleMedium)
             Text(
                 "Mikrofon działa tylko po dotknięciu przycisku „Mów” w czacie Kuchni. Nagranie wypowiedzi idzie do wybranego dostawcy rozpoznawania mowy (z Twoim kluczem API) " +
-                    "i nie jest zapisywane w telefonie. Ustawienia z tej sekcji zapisują się od razu.",
+                    "i może czekać na przetworzenie w pamięci telefonu.",
                 style = MaterialTheme.typography.bodySmall
             )
         }
+        Text("Po udanym rozpoznaniu nagranie znika z kolejki. Przy otwarciu kolejki aplikacja usuwa nagrania starsze niż 24 godziny.",
+            style = MaterialTheme.typography.bodySmall)
+        if (s.consentGiven) TextButton(onClick = { revokeFor = s.sttSource }) {
+            Text("Wycofaj zgodę i usuń oczekujące nagrania")
+        }
         val recognition = when (choice) {
             is SttChoice.Ready -> (if (choice.fellBack) "! Źródło zapasowe · " else "") + choice.source.label
-            is SttChoice.Unavailable -> "! Brak konfiguracji"
+            is SttChoice.Unavailable -> if (s.sttSource == SttSource.LOCAL_ONLY) "Tylko lokalnie · brak modelu" else "! Brak konfiguracji"
         }
         VoiceSection(grouped, "Rozpoznawanie mowy", recognition) {
             Text("Źródło rozpoznawania mowy", style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 SttSource.entries.forEach { src ->
-                    FilterChip(selected = s.sttSource == src, modifier = Modifier.heightIn(min = 48.dp), label = { Text(src.label) }, onClick = { store.modify { it.copy(sttSource = src) } })
+                    FilterChip(selected = s.sttSource == src, modifier = Modifier.heightIn(min = 48.dp), label = { Text(src.label) }, onClick = {
+                        if (s.sttSource != src && !store.selectWithoutRevocation(src)) revokeFor = src
+                    })
                 }
+            }
+            if (s.sttSource == SttSource.LOCAL_ONLY && choice is SttChoice.Unavailable) {
+                Text(choice.message, style = MaterialTheme.typography.bodySmall)
+                Text("Blokada dotyczy nagrywania w Kuchni i gotowaniu. Systemowe dyktowanie w Diecie działa osobno i może używać sieci.",
+                    style = MaterialTheme.typography.bodySmall)
+                return@VoiceSection
             }
             val liveModelEntered = s.geminiSttModel.isNotBlank() && VoiceModels.looksVoice(s.geminiSttModel)
             OutlinedTextField(

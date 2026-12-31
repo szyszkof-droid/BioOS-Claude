@@ -815,7 +815,8 @@ class ScannerDiaryPorts(
     val preview: suspend (productId: Long, grams: Double) -> com.bioos.data.dishes.DishService.ProductPreview?,
     val add: suspend (ProductData, DiaryDecision.Ready, MealType) -> ScanLogResult,
     val undo: suspend (logId: Long) -> Boolean,
-    val previewTransient: ((ProductData, Double) -> com.bioos.data.dishes.DishService.ProductPreview?)? = null
+    val previewTransient: ((ProductData, Double) -> com.bioos.data.dishes.DishService.ProductPreview?)? = null,
+    val photoWriter: com.bioos.data.products.PhotoBatchWriter? = null
 )
 
 /** Ostatnio dodany wpis (lub seria wpisów): [undoable] = okno „Cofnij” jeszcze otwarte; [today] = neutralne „Dziś razem: N kcal”. */
@@ -887,14 +888,17 @@ fun ScanResultCard(
     val form = DiaryForm(p, amount, meal, portionMode, portionsText)
     val decision = ScannerDiary.decide(form)
     val previewGrams = ScannerDiary.previewGrams(form)
-    var preview by remember { mutableStateOf<com.bioos.data.dishes.DishService.ProductPreview?>(null) }
-    LaunchedEffect(p.id, p.name, p.confirmed, previewGrams) {
+    var preview by remember(p, previewGrams) { mutableStateOf<com.bioos.data.dishes.DishService.ProductPreview?>(null) }
+    LaunchedEffect(p, previewGrams, diary) {
         preview = null
         if (diary != null && previewGrams != null) {
             kotlinx.coroutines.delay(150)
             preview = runCatching {
-                if (p.id != 0L) diary.preview(p.id, previewGrams)
-                else diary.previewTransient?.invoke(p, previewGrams)
+                when {
+                    diary.previewTransient != null -> diary.previewTransient.invoke(p, previewGrams)
+                    p.id != 0L -> diary.preview(p.id, previewGrams)
+                    else -> null
+                }
             }.getOrNull()
         }
     }
@@ -920,6 +924,10 @@ fun ScanResultCard(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).testTag("scan_portions")
                 )
                 BioChip("+", { portionsText = ScannerDiary.stepPortions(portionsText, up = true) }, tone = BioTone.NEUTRAL, modifier = Modifier.testTag("scan_portions_plus"))
+            }
+            if (!ScannerDiary.canSwitchToGrams(p)) {
+                Text("Brak masy porcji. Wpisz liczbę porcji albo uzupełnij wagę porcji na karcie produktu.",
+                    fontSize = 12.sp, color = BioTokens.Warn, modifier = Modifier.testTag("scan_missing_weight"))
             }
             if (ScannerDiary.canSwitchToGrams(p)) BioChipRow(Modifier.padding(top = 4.dp)) { BioChip("Podaj w gramach", { portionMode = false }, tone = BioTone.NEUTRAL, modifier = Modifier.testTag("scan_to_grams")) }
         } else {

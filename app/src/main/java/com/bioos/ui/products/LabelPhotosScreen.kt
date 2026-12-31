@@ -163,18 +163,11 @@ fun LabelPhotosScreen(
         }
     }
     LaunchedEffect(ui.merged) { edit = edit.sync(ui.merged, start.name, start.barcode) }
-    // kod ze zdjęcia: własna baza → baza PL → Open Food Facts (ta sama drabina co skaner na żywo); gdy produkt już jest, pokazujemy to zamiast tworzyć duplikat
-    var lookedUp by remember { mutableStateOf<String?>(null) }
-    var existing by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(ui.merged.barcode) {
-        val code = ui.merged.barcode ?: return@LaunchedEffect
-        if (code == lookedUp) return@LaunchedEffect
-        lookedUp = code
-        existing = when (val r = repo.lookupBarcode(code)) {
-            is com.bioos.data.products.LookupResult.Local -> "Ten kod ma już produkt w Twojej bazie: ${r.product.displayName}."
-            is com.bioos.data.products.LookupResult.Fetched -> "Znaleziono w bazie (Open Food Facts / baza PL): ${r.product.displayName} — dodano jako „do potwierdzenia”. Sprawdź go z opakowaniem na ekranie Produkty."
-            else -> null
-        }
+    // Porównanie nie pobiera ani nie zapisuje karty OFF. Wyświetlamy obie podstawy przed decyzją.
+    var existing by remember(edit.barcode) { mutableStateOf<String?>(null) }
+    LaunchedEffect(edit.barcode, ui.merged, edit.texts) {
+        val product = repo.localByCode(edit.barcode) ?: return@LaunchedEffect
+        existing = edit.comparison(product, ui.merged)
     }
 
     fun addBitmap(bmp: Bitmap?, atShutter: List<com.bioos.domain.products.CaptureValue> = emptyList()) {
@@ -361,7 +354,12 @@ fun LabelPhotosView(
                 OutlinedTextField(edit.name, { onEdit(edit.withName(it)) }, label = { Text("Nazwa produktu") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(edit.brand, { onEdit(edit.withBrand(it)) }, label = { Text("Marka") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(edit.barcode, { onEdit(edit.withBarcode(it)) }, label = { Text("Kod kreskowy (zapisany przy produkcie)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-                if (ui.merged.barcodeConflict.isNotEmpty()) Text("Zdjęcia mają różne kody: ${ui.merged.barcodeConflict.joinToString()} — wybierz właściwy.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                if (edit.sourceCodes.size > 1) {
+                    Text("Sprawdź kod na opakowaniu i wybierz właściwy.", color = MaterialTheme.colorScheme.error)
+                    edit.sourceCodes.forEach { code ->
+                        OutlinedButton(onClick = { onEdit(edit.withBarcode(code)) }) { Text(code) }
+                    }
+                }
                 ui.merged.portionG?.let { Text("Waga porcji z etykiety: ${LabelEdit.fmt(it)} g" + (ui.merged.packageG?.let { p -> " • opakowanie: ${LabelEdit.fmt(p)} g" } ?: ""), style = MaterialTheme.typography.bodySmall) }
                 if (ui.merged.portionMode) {
                     Card(Modifier.fillMaxWidth()) {

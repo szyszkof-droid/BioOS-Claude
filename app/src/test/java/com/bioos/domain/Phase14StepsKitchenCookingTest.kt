@@ -137,9 +137,9 @@ class Phase14StepsKitchenCookingTest {
         }
         val saved = linkedMapOf<Long, AudioClip>()
         val store = object : ClipQueueStore {
-            override fun save(id: Long, clip: AudioClip) { saved[id] = clip }
+            override fun save(id: Long, clip: AudioClip, conversationId: Long?) { saved[id] = clip }
             override fun loadAll() = saved.map { StoredClip(it.key, it.value, 0L) }
-            override fun delete(id: Long) { saved.remove(id) }
+            override fun delete(id: Long, conversationId: Long?) { saved.remove(id) }
             override fun purgeStale(maxAgeMs: Long) = 0
         }
         val brain = object : VoiceBrainPort {

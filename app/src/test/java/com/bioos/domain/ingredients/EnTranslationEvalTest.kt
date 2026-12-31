@@ -1,5 +1,7 @@
 package com.bioos.domain.ingredients
 
+import com.bioos.writeNew
+import com.bioos.TestLab
 import com.bioos.domain.dishes.RecipeParse
 import com.bioos.domain.dishes.RecipeParser
 import com.bioos.domain.dishes.RecipePrompts
@@ -23,13 +25,13 @@ import kotlin.math.sqrt
 /**
  * D: angielskie linie zbioru 3 (rozwojowy) przez ŚCIEŻKĘ PRODUKCYJNĄ: prawdziwy prompt `RecipePrompts.SYSTEM_FOREIGN` → model → `RecipeParser.parse(foreign = true)` → rozpoznawacz
  * (nazwa polska, a gdy nieznana — nazwa angielska z `nazwa_oryg`, jak w `StrictIngredientMatcher.decide`). Wynik OSOBNO od pomiaru zbioru 3 (nie nadpisuje oficjalnego), do `zbior3/live-en/`.
- * Uruchomienie: BIOOS_EN_TRANSLATE=1, klucz w `C:\Gry\BioOS-eval\live-spike\key.txt` (poza repo), model `BIOOS_EN_MODEL` (domyślnie gemini-3.8-flash). Limit kosztu 1 USD (cena wejście 0,75 / wyjście 3,75 USD za 1 mln tokenów).
+ * See docs/QA_LAB.md. Requires BIOOS_EN_TRANSLATE=1 and explicit network access.
  * Odpowiedzi modelu są buforowane w `live-en/cache/` (ponowny przebieg bez kosztu).
  */
 class EnTranslationEvalTest {
-    private val key: String? = System.getenv("GEMINI_API_KEY") ?: File("C:/Gry/BioOS-eval/live-spike/key.txt").takeIf { it.exists() }?.readText()?.filter { !it.isWhitespace() }
-    private val model = System.getenv("BIOOS_EN_MODEL") ?: "gemini-3.8-flash"
-    private val outDir = File("C:/Gry/BioOS-eval/zbior3/live-en").also { File(it, "cache").mkdirs() }
+    private val key by lazy { TestLab.current.providerKey("BIOOS_EN_TRANSLATE") }
+    private val model by lazy { TestLab.current.networkOption("BIOOS_EN_MODEL") ?: "gemini-3.8-flash" }
+    private val outDir by lazy { TestLab.current.reports("translation").also { File(it, "cache").mkdirs() } }
     private val morph: PolishMorphology by lazy { File("src/main/assets/lexicon_pl.tsv").inputStream().use { l -> File("src/main/assets/words_pl.txt").inputStream().use { w -> PolishMorphology.fromStreams(l, w) } } }
     private val priceIn = 0.75 / 1e6; private val priceOut = 3.75 / 1e6; private val limitUsd = 1.0
 
@@ -68,12 +70,12 @@ class EnTranslationEvalTest {
             j.optJSONObject("usageMetadata")?.let { u -> val i = u.optLong("promptTokenCount"); val o = u.optLong("candidatesTokenCount") + u.optLong("thoughtsTokenCount"); tokIn += i; tokOut += o; spent += i * priceIn + o * priceOut }
             val ps = j.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
             val out = if (ps == null) "" else (0 until ps.length()).joinToString("") { ps.getJSONObject(it).optString("text") }
-            cache.writeText(out, Charsets.UTF_8); return out
+            cache.writeNew(out, Charsets.UTF_8); return out
         }
     }
 
     @Test fun `EN przez tlumaczenie AI na zbiorze 3`() {
-        assumeTrue("tylko przy BIOOS_EN_TRANSLATE=1 i kluczu", System.getenv("BIOOS_EN_TRANSLATE") == "1" && !key.isNullOrBlank())
+        assumeTrue("tylko przy BIOOS_EN_TRANSLATE=1 i kluczu", TestLab.current.networkOption("BIOOS_EN_TRANSLATE") == "1" && !key.isNullOrBlank())
         val plFile = File("../tools/out/off_pl_v3.tsv.gz"); assumeTrue("brak bazy PL v3", plFile.exists())
         val pl = ArrayList<ProductData>(); GZIPInputStream(plFile.inputStream()).bufferedReader(Charsets.UTF_8).use { OffPlParser.parse(it.lineSequence(), { p: CommunityProduct -> pl += p.toProductData() }) }
         val dict = UsdaTestData.dict
@@ -119,6 +121,6 @@ class EnTranslationEvalTest {
         sb.append("  wynik całego toru ${wilson(success, n)}\n")
         sb.append("  koszt: wywołań $calls, tokeny wejście $tokIn / wyjście+myślenie $tokOut, %.3f USD (limit %.2f)\n".format(spent, limitUsd))
         if (log.isNotEmpty()) sb.append("  LOG: $log")
-        println(sb); File(outDir, "wynik_en_tlumaczenie.txt").writeText(sb.toString(), Charsets.UTF_8); File(outDir, "decyzje_en_tlumaczenie.tsv").writeText(detail.toString(), Charsets.UTF_8)
+        println(sb); File(outDir, "wynik_en_tlumaczenie.txt").writeNew(sb.toString(), Charsets.UTF_8); File(outDir, "decyzje_en_tlumaczenie.tsv").writeNew(detail.toString(), Charsets.UTF_8)
     }
 }

@@ -20,7 +20,13 @@ class SharedChoiceStore(context: Context) : ChoiceStore {
         runCatching { prefs.edit().putString("items", arr.toString()).apply() }
     }
 
-    override fun put(choice: RememberedChoice) = write(all().filter { it.phraseKey != choice.phraseKey } + choice)
-    override fun remove(phraseKey: String) = write(all().filter { it.phraseKey != phraseKey })
-    override fun clear() = write(emptyList())
+    override fun put(choice: RememberedChoice) = synchronized(prefs) { write(all().filter { it.phraseKey != choice.phraseKey } + choice) }
+    override fun remove(phraseKey: String) = synchronized(prefs) { write(all().filter { it.phraseKey != phraseKey }) }
+    override fun clear() = synchronized(prefs) { write(emptyList()) }
+    override fun removeUnchanged(snapshot: List<RememberedChoice>): Int = synchronized(prefs) {
+        val before = all()
+        val remaining = before - snapshot.toSet()
+        if (remaining.size != before.size) write(remaining)
+        before.size - remaining.size
+    }
 }

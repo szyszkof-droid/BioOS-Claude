@@ -21,11 +21,15 @@ data class Quantity(
 sealed class ToolCall {
     data class SearchProduct(val query: String) : ToolCall()
     /** [productId] ustawia UI po wyborze z listy kandydatów (wtedy nazwa służy tylko do opisu); model go nie podaje. */
-    data class AddIngredient(val product: String, val quantity: Quantity, val productId: Long? = null, val localOnly: Boolean = false) : ToolCall()
+    data class AddIngredient(val product: String, val quantity: Quantity, val productId: Long? = null,
+        val localOnly: Boolean = false, val requireKnownPiece: Boolean = false,
+        /** Tylko lokalny wybór z dyktowania. Parser narzędzi modelu nie przyjmuje tego pola. */
+        val candidate: com.bioos.domain.products.ProductData? = null) : ToolCall()
     data class RemoveIngredient(val target: String) : ToolCall()
     data class ChangeAmount(val target: String, val quantity: Quantity) : ToolCall()
     /** Symulacja „co jeśli”; [apply] = true dopiero po poleceniu użytkownika („zrób tak”). */
-    data class ReplaceIngredient(val target: String, val newProduct: String, val quantity: Quantity, val apply: Boolean, val newProductId: Long? = null) : ToolCall()
+    data class ReplaceIngredient(val target: String, val newProduct: String, val quantity: Quantity, val apply: Boolean, val newProductId: Long? = null,
+        val requireResolved: Boolean = false) : ToolCall()
     data class SetPieceWeight(val product: String, val grams: Double, val productId: Long? = null) : ToolCall()
     data class SetDraft(val name: String?, val cookedWeightG: Double?, val portions: Int?) : ToolCall()
     /** Zmiana liczby porcji z PRZELICZENIEM gramatur (rozmowa o przepisie). */

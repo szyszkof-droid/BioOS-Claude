@@ -117,12 +117,21 @@ class MicroFillService(
             }
         }
         val now = clock()
-        val updated = MicroMerge.apply(product, candidates, now)
-        val filled = Micro.ALL.count { MicroProfile.slot(product, it).value == null && MicroProfile.slot(updated, it).value != null }
-        if (updated != product) store.update(updated, now)
+        // No DB lock across a remote call. Only fill slots which are still missing on the same card.
+        val current = store.get(product.id) ?: return FillOutcome.Skipped("produkt usunięty")
+        if (current.barcode != product.barcode || current.name != product.name || current.brand != product.brand ||
+            current.source != product.source || current.portionBased != product.portionBased) {
+            return FillOutcome.Skipped("zmieniła się tożsamość produktu")
+        }
+        val remaining = candidates.filterKeys { MicroProfile.slot(current, it).value == null }
+        val updated = MicroMerge.apply(current, remaining, now)
+        val filled = Micro.ALL.count { MicroProfile.slot(current, it).value == null && MicroProfile.slot(updated, it).value != null }
+        if (updated != current && !store.compareAndUpdate(current, updated, now)) {
+            return FillOutcome.Skipped("karta zmieniła się podczas zapisu")
+        }
         // błąd połączenia z AI albo limit dzienny nie zamykają produktu na stałe: „próbowano” zapisujemy tylko, gdy zapytanie doszło do skutku albo AI nie było potrzebne
         if (!aiFailed && !aiSkipped) log.put(MicroFillLogEntry(key, now, aiAsked))
-        val byAi = candidates.count { (m, c) -> c.source == com.bioos.domain.micro.MicroSource.AI_ESTIMATE && MicroProfile.slot(product, m).value == null && MicroProfile.slot(updated, m).value != null }
+        val byAi = remaining.count { (m, c) -> c.source == com.bioos.domain.micro.MicroSource.AI_ESTIMATE && MicroProfile.slot(product, m).value == null && MicroProfile.slot(updated, m).value != null }
         if (aiFailed && filled == 0) return FillOutcome.Failed("Nie udało się połączyć z AI — spróbuję ponownie później.")
         return FillOutcome.Done(filled, byAi, MicroProfile.missing(updated).size)
     }

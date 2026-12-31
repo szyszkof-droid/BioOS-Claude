@@ -1,12 +1,14 @@
 package com.bioos.domain.voice
 
+import com.bioos.writeNew
+import com.bioos.TestLab
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 
-/** NARZĘDZIE pomiaru bramki (tools/wake-gate/criteria.md): dzieli nagrania tła na segmenty mowy TYM SAMYM detektorem co aplikacja (tryb ciągły, domyślne VadParams); zapis do `C:\Gry\BioOS-eval\wake-gate\segments.tsv`. */
+/** NARZĘDZIE pomiaru bramki (tools/wake-gate/criteria.md): dzieli nagrania tła na segmenty mowy TYM SAMYM detektorem co aplikacja (tryb ciągły, domyślne VadParams); zapis do `wake-gate\segments.tsv`. */
 class GateSegmenterTest {
-    private val root = File("C:/Gry/BioOS-eval/live-spike")
+    private val root by lazy { TestLab.current.input("live-spike") }
     private fun readWav(f: File): ShortArray {
         val b = f.readBytes(); var p = 12; var off = 44; var n = b.size - 44
         while (p + 8 <= b.size) { val id = String(b, p, 4, Charsets.US_ASCII); val len = (b[p + 4].toInt() and 255) or ((b[p + 5].toInt() and 255) shl 8) or ((b[p + 6].toInt() and 255) shl 16) or ((b[p + 7].toInt() and 255) shl 24); if (id == "data") { off = p + 8; n = minOf(len, b.size - off); break }; p += 8 + len + (len and 1) }
@@ -34,7 +36,7 @@ class GateSegmenterTest {
             }
             if (started) emit(startMs, base + det.speechEndMs)
         }
-        val dir = File("C:/Gry/BioOS-eval/wake-gate").also { it.mkdirs() }; File(dir, "segments.tsv").writeText(out.toString()); File(dir, "background_seconds.txt").writeText("%.1f".format(totalSec))
+        val dir = TestLab.current.reports("segments"); File(dir, "segments.tsv").writeNew(out.toString()); File(dir, "background_seconds.txt").writeNew("%.1f".format(totalSec))
         println("SEGMENTY: " + out.lines().drop(1).filter { it.isNotBlank() }.groupBy { it.split('\t')[2] }.mapValues { it.value.size } + "; tło %.0f s".format(totalSec))
     }
 }

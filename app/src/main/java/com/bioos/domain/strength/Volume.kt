@@ -200,7 +200,7 @@ object FatigueDetector {
         val priorFrom = nowMs - 2 * w
         var compared = 0
         val symptomatic = mutableListOf<String>()
-        for ((key, rs) in records.groupBy { it.exerciseKey }) {
+        for ((key, rs) in records.comparableSets().groupBy { it.exerciseKey }) {
             val recent = rs.filter { it.timestampMs in recentFrom..nowMs }
             val prior = rs.filter { it.timestampMs in priorFrom until recentFrom }
             if (recent.map { it.sessionId }.distinct().size < p.minSessionsPerWindow) continue
@@ -227,10 +227,10 @@ object FatigueDetector {
      */
     private fun summarize(rs: List<SetRecord>, range: RepRange): Summary {
         val working = rs.groupBy { it.sessionId }.values.flatMap { session ->
-            DoubleProgression.workingSets(SessionSets(session.first().sessionId, session.maxOf { it.timestampMs }, session.map { LoggedSet(it.weightKg, it.reps, it.rir) }), range)
+            DoubleProgression.workingSets(SessionSets(session.first().sessionId, session.maxOf { it.timestampMs }, session.map { it.logged() }), range)
         }
         val top = working.maxOf { it.weightKg }
-        val rpe = working.map { it.rpe }.average()
+        val rpe = working.mapNotNull { it.rpe }.average()
         val best = working.maxOf { if (it.weightKg > 0f) E1rm.epley(it.weightKg, it.reps) else it.reps.toFloat() }
         return Summary(rpe, best, top, working.filter { it.weightKg == top }.minOf { it.reps })
     }

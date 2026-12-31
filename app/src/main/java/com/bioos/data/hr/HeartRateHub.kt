@@ -29,6 +29,8 @@ class HeartRateHub(
     private val filter: RrFilterParams = RrFilterParams(),
     private val staleAfterMs: Long = 5_000L
 ) {
+    /** Odtworzenie ekranu może kontynuować próbę tylko z tym samym źródłem pakietów. */
+    internal val instanceId: String = java.util.UUID.randomUUID().toString()
     private val window = ArrayDeque<Double>()
     private var artifactsTotal = 0
     private var rhythmNote = "Rytm stabilny"

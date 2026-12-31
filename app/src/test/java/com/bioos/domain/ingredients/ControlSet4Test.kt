@@ -1,5 +1,7 @@
 package com.bioos.domain.ingredients
 
+import com.bioos.writeNew
+import com.bioos.TestLab
 import com.bioos.domain.dishes.RecipeParser
 import com.bioos.domain.products.CommunityProduct
 import com.bioos.domain.products.OffPlParser
@@ -19,7 +21,7 @@ import kotlin.math.sqrt
 /**
  * ZBIÓR KONTROLNY 4 (decyzja użytkownika 2026-11-23): 316 pozycji z 25 przepisów z 6 serwisów (PL: poprostupycha.com.pl, smakowitaekipa.pl, mojegotowanie.pl; EN: budgetbytes.com, bbcgoodfood.com, minimalistbaker.com),
  * PL 57%. Etykieta każdej pozycji = JAWNA LISTA DOPUSZCZONYCH ID ze wszystkich źródeł (USDA SR `U:`, Matvaretabellen `M:`, CIQUAL `C:`, OFF PL v3 `O:` (EAN), rekordy typowe `T:`), wygenerowana z klasy ZAMIERZONEGO składnika linii
- * PRZED pomiarem i bez patrzenia na predykcje (`C:\Gry\BioOS-eval\zbior4\labels_*.py`). Fraza = wynik deterministycznego parsera importu z linku (`RecipeParser.ingredientsOf`), więc pomiar obejmuje CAŁY tor linia → fraza → rozpoznawacz.
+ * PRZED pomiarem i bez patrzenia na predykcje (`zbior4\labels_*.py`). Fraza = wynik deterministycznego parsera importu z linku (`RecipeParser.ingredientsOf`), więc pomiar obejmuje CAŁY tor linia → fraza → rozpoznawacz.
  * Mierzony JEDEN RAZ (potem zbiór jest rozwojowy). Katalog: SR + Matvaretabellen + CIQUAL + OFF PL v3 (ze znacznikami jakości) + rekordy typowe, BEZ FNDDS/Foundation, wiring jak w aplikacji.
  */
 class ControlSet4Test {
@@ -27,8 +29,8 @@ class ControlSet4Test {
 
     private val file = File("src/test/resources/gold/control_set_4.tsv")
     /** BIOOS_LIVE_PHRASES=1: frazy liczone na żywo obecnym ekstraktorem (`RecipeParser.ingredientsOf`) zamiast zamrożonych z pliku; wynik do podkatalogu `live` (wynik zbioru 3 jest rozwojowy, nie nadpisuje oficjalnego). */
-    private val live = System.getenv("BIOOS_LIVE_PHRASES") == "1"
-    private val outDir = File("C:/Gry/BioOS-eval/zbior4" + if (live) "/live" else "").also { it.mkdirs() }
+    private val live = TestLab.current.option("BIOOS_LIVE_PHRASES") == "1"
+    private val outDir by lazy { TestLab.current.reports("control-4") }
     private fun livePhrase(line: String, frozen: String): String = RecipeParser.ingredientsOf(line).takeIf { it.size == 1 }?.first()?.name ?: frozen
     private val morph: PolishMorphology by lazy { File("src/main/assets/lexicon_pl.tsv").inputStream().use { l -> File("src/main/assets/words_pl.txt").inputStream().use { w -> PolishMorphology.fromStreams(l, w) } } }
 
@@ -102,10 +104,10 @@ class ControlSet4Test {
         val success = outs.count { it.kind == "SURE_OK" || it.kind == "CHOOSE_HIT" || it.kind == "UNK_OK" || it.kind == "CHOOSE_NONE" }
         sb.append("  wynik całego toru (pewne poprawne + do wyboru z trafieniem + poprawny brak): $success z ${outs.size} = ${wilson(success, outs.size)}\n")
         println(sb)
-        outDir.mkdirs(); File(outDir, "wynik_zbior4.txt").writeText(sb.toString(), Charsets.UTF_8)
+        outDir.mkdirs(); File(outDir, "wynik_zbior4.txt").writeNew(sb.toString(), Charsets.UTF_8)
         // spory: WSZYSTKIE pewne rozbieżności (do arkusza użytkownika; max 25 najpierw)
         val disputes = outs.filter { it.kind == "SURE_WRONG" }
-        File(outDir, "spory_zbior4.tsv").writeText("TAK/NIE (czy decyzja jest poprawna)\twiersz\tjezyk\tlinia\tfraza\tdecyzja\tklasa etykiety\n" + disputes.joinToString("\n") { "\t${it.r.n}\t${it.r.lang}\t${it.r.line.replace('\t', ' ')}\t${it.r.phrase}\t${it.detail}\t${it.r.cls}" } + "\n", Charsets.UTF_8)
-        File(outDir, "wszystkie_decyzje_zbior4.tsv").writeText("wiersz\tjezyk\tfraza\tklasa\twynik\tdecyzja\n" + outs.joinToString("\n") { "${it.r.n}\t${it.r.lang}\t${it.r.phrase}\t${it.r.cls}\t${it.kind}\t${it.detail}" } + "\n", Charsets.UTF_8)
+        File(outDir, "spory_zbior4.tsv").writeNew("TAK/NIE (czy decyzja jest poprawna)\twiersz\tjezyk\tlinia\tfraza\tdecyzja\tklasa etykiety\n" + disputes.joinToString("\n") { "\t${it.r.n}\t${it.r.lang}\t${it.r.line.replace('\t', ' ')}\t${it.r.phrase}\t${it.detail}\t${it.r.cls}" } + "\n", Charsets.UTF_8)
+        File(outDir, "wszystkie_decyzje_zbior4.tsv").writeNew("wiersz\tjezyk\tfraza\tklasa\twynik\tdecyzja\n" + outs.joinToString("\n") { "${it.r.n}\t${it.r.lang}\t${it.r.phrase}\t${it.r.cls}\t${it.kind}\t${it.detail}" } + "\n", Charsets.UTF_8)
     }
 }

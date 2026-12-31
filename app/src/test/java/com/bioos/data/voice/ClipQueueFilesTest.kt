@@ -18,6 +18,18 @@ class ClipQueueFilesTest {
     private fun store(now: () -> Long = { System.currentTimeMillis() }) = ClipQueueFiles(File(tmp.root, "voice_queue"), now)
     private val dir get() = File(tmp.root, "voice_queue")
 
+    @Test fun conversationAndLegacyFilesDoNotOverwriteEachOther() {
+        val s = store()
+        s.save(1, clip(1))
+        s.save(1, clip(2), 42L)
+        s.save(1, clip(3), 43L)
+        val restored = store().loadAll().associateBy { it.conversationId }
+        assertEquals(setOf(null, 42L, 43L), restored.keys)
+        assertTrue(restored[42L]!!.clip.pcm.contentEquals(clip(2).pcm))
+        s.delete(1, 42L)
+        assertEquals(setOf(null, 43L), store().loadAll().map { it.conversationId }.toSet())
+    }
+
     @Test fun `zapis i odczyt zachowuja kolejnosc nagran i tresc`() {
         val s = store()
         s.save(12, clip(2)); s.save(3, clip(1)); s.save(40, clip(3))

@@ -169,7 +169,7 @@ class OnlineMissingTest {
         f.catalog.webResults["kefir x"] = web(item("Kefir x"))
         f.catalog.aiResults["skyr x"] = AiEstimateOutcome.Estimated(item("Skyr x"))
         f.llm.reply(json(add("ryż", 100), add("serek wiejski naturalny", 200), add("kasza x", 50), add("kefir x", 100), add("skyr x", 150)))
-        c.send("x"); c.join()
+        c.send("x", askAi = true); c.join()
         val reply = c.state.value.messages.last { it.role == ChatRole.ASSISTANT }.text
         assertTrue(reply, "Dodano 5 składników (2 z bazy, 1 z bazy społeczności PL, 1 z internetu, 1 szacunek AI !) — do sprawdzenia." in reply)
         assertTrue(c.state.value.questions.isEmpty() && c.state.value.missing.isEmpty())
@@ -179,7 +179,7 @@ class OnlineMissingTest {
     @Test fun `kilka brakujacych - jedna linia o braku i karta tylko gdy naprawde nic nie wyszlo`() = runBlocking {
         val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
         f.llm.reply(json(add("cottage", 200), add("kefir x", 100), add("ryż", 100)))
-        c.send("x"); c.join()
+        c.send("x", askAi = true); c.join()
         val s = c.state.value
         val reply = s.messages.last { it.role == ChatRole.ASSISTANT }.text
         assertTrue(reply, "Nie znaleziono (2): cottage, kefir x" in reply)
@@ -189,7 +189,7 @@ class OnlineMissingTest {
 
     @Test fun `wlaczenie szukania w internecie z dowolnego miejsca dokancza wiszace skladniki bez ponownego pisania`() = runBlocking {
         val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
-        f.llm.reply(json(add("cottage", 200), add("kefir x", 100))); c.send("x"); c.join()
+        f.llm.reply(json(add("cottage", 200), add("kefir x", 100))); c.send("x", askAi = true); c.join()
         assertEquals(2, c.state.value.missing.size)
         f.catalog.webResults["cottage"] = web(item("Cottage cheese"))
         f.catalog.webResults["kefir x"] = web(item("Kefir x"))
@@ -203,7 +203,7 @@ class OnlineMissingTest {
 
     @Test fun `pierwsze uzycie - pytamy o zgode i nic nie wysylamy`() = runBlocking {
         val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
-        f.llm.reply(json(add("cottage", 200))); c.send("x"); c.join()
+        f.llm.reply(json(add("cottage", 200))); c.send("x", askAi = true); c.join()
         f.catalog.online = null
         c.searchMissing()
         assertTrue(c.state.value.askOnline); assertTrue(f.catalog.searched.isEmpty())
@@ -214,7 +214,7 @@ class OnlineMissingTest {
 
     @Test fun `odmowa zgody - szukanie bez internetu, komunikat i mozliwosc ponowienia`() = runBlocking {
         val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
-        f.llm.reply(json(add("cottage", 200))); c.send("x"); c.join()
+        f.llm.reply(json(add("cottage", 200))); c.send("x", askAi = true); c.join()
         f.catalog.online = null
         c.setOnline(false)
         c.searchMissing()
@@ -225,7 +225,7 @@ class OnlineMissingTest {
 
     @Test fun `niejednoznaczny wynik przy szukaniu - pytanie z kandydatami, wybor przypisuje do skladnika jako do potwierdzenia`() = runBlocking {
         val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
-        f.llm.reply(json(add("kefir", 100))); c.send("x"); c.join()
+        f.llm.reply(json(add("kefir", 100))); c.send("x", askAi = true); c.join()
         f.catalog.online = null; f.catalog.webResults["kefir"] = web(item("Kefir A", "A", 50.0), item("Kefir B", "B", 60.0))
         f.catalog.online = true
         val q = c.state.value.questions.single() as Question.ChooseOnline
@@ -240,7 +240,7 @@ class OnlineMissingTest {
 
     @Test fun `skan dla brakujacego skladnika - znaleziony produkt trafia do tego skladnika z zachowana gramatura`() = runBlocking {
         val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
-        f.llm.reply(json(add("cottage", 200))); c.send("x"); c.join()
+        f.llm.reply(json(add("cottage", 200))); c.send("x", askAi = true); c.join()
         val p: ProductData = f.catalog.products.first { it.id == 4L }
         f.lookup = { LookupResult.Local(p) }
         c.scanForLine(1, "cottage"); c.onScanned("5900820000011")
@@ -251,7 +251,7 @@ class OnlineMissingTest {
 
     @Test fun `skan nieznanego kodu dla skladnika - komunikat, skladnik zostaje`() = runBlocking {
         val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
-        f.llm.reply(json(add("cottage", 200))); c.send("x"); c.join()
+        f.llm.reply(json(add("cottage", 200))); c.send("x", askAi = true); c.join()
         f.lookup = { LookupResult.NotFound("5900820000011") }
         c.scanForLine(1, "cottage"); c.onScanned("5900820000011")
         assertEquals(1, c.state.value.missing.size)
@@ -260,11 +260,11 @@ class OnlineMissingTest {
 
     @Test fun `Pomin usuwa brakujacy skladnik, sumy z adnotacja gdy sa produkty do potwierdzenia`() = runBlocking {
         val f = Fixture(); val id = f.conversation(); val c = f.controller(id)
-        f.llm.reply(json(add("cottage", 200), add("ryż", 100))); c.send("x"); c.join()
+        f.llm.reply(json(add("cottage", 200), add("ryż", 100))); c.send("x", askAi = true); c.join()
         c.removeIngredient(1)
         assertTrue(c.state.value.missing.isEmpty()); assertTrue(c.state.value.canSaveMeal)
         f.catalog.products += Kit.product(20, "Produkt z sieci", n = ok, confirmed = false)
-        f.llm.reply(json(add("produkt z sieci", 100))); c.send("y"); c.join()
+        f.llm.reply(json(add("produkt z sieci", 100))); c.send("y", askAi = true); c.join()
         assertFalse(c.state.value.evaluation!!.calculation!!.allProductsConfirmed)
     }
 }

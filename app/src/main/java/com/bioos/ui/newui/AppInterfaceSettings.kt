@@ -1,5 +1,6 @@
 package com.bioos.ui.newui
 
+import com.bioos.ui.rememberLoadedState
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.layout.*
@@ -107,7 +108,7 @@ internal fun AppInterfaceSettings(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Przed resetem aplikacja utworzy automatyczną migawkę bazy danych (możesz ją cofnąć w Ustawieniach → Kopia zapasowa i eksport).\n\n" +
+                        "Reset rozpocznie się dopiero po zapisaniu migawki bazy. Przywrócenie jej w Ustawieniach → Kopia zapasowa i eksport zastąpi także późniejsze wpisy.\n\n" +
                             "Usunięte lub wyzerowane zostaną: sesje siłowe, sesje cardio z trasami GPS, wygenerowany plan i blok siłowy, korekty objętości, raporty check-in, historia porannej gotowości (HRV) oraz ręczna korekta kalorii względem TDEE.\n\n" +
                             "Uwaga: ręczna korekta kalorii jest zapisana w ustawieniach aplikacji (poza bazą SQLite), więc cofnięcie migawki jej nie przywróci.\n\n" +
                             "Profil, waga, pomiary ciała, produkty, dania, przepisy i dziennik diety pozostają bez zmian."
@@ -150,16 +151,14 @@ internal fun AppInterfaceSettings(
         )
     }
     selected?.let { notice ->
-        val body by produceState<String?>(null, notice) {
-            val text = withContext(Dispatchers.IO) {
+        val body by rememberLoadedState<String?>(null, notice) {
+            withContext(Dispatchers.IO) {
                 try {
                     context.assets.open(notice.asset).bufferedReader(Charsets.UTF_8).use { it.readText() }
                 } catch (_: IOException) {
                     "! Nie udało się odczytać dokumentu."
                 }
             }
-            // Zapis stanu na wątku głównym: w testach (UnconfinedTestDispatcher) kontynuacja po IO wraca na wątku roboczym i zapis bywa gubiony
-            withContext(Dispatchers.Main) { value = text }
         }
         AlertDialog(onDismissRequest = { selected = null }, title = { Text(notice.title) }, text = {
             Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {

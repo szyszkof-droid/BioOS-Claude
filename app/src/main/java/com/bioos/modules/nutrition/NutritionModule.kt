@@ -1,5 +1,6 @@
 package com.bioos.modules.nutrition
 
+import com.bioos.ui.rememberLoadedState
 import com.bioos.domain.nutrition.HistoryView
 import com.bioos.domain.nutrition.ProductLogTitle
 import kotlinx.coroutines.flow.map
@@ -9,6 +10,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.speech.RecognizerIntent
+import com.bioos.domain.nutrition.DietSpeechResult
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.launch
@@ -117,7 +119,10 @@ class NutritionModule : BioModule {
         val app = context.applicationContext as com.bioos.BioOsApp
         val newUiOn = com.bioos.ui.newui.rememberNewUi(app.newUi)
         val todayKey = if (newUiOn) com.bioos.ui.newui.rememberDayKey() else remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
-        val storedToday = androidx.compose.runtime.key(todayKey) { remember(todayKey, dao) { dao.observeNutritionForDay(todayKey) }.collectAsState(initial = emptyList()).value }
+        val loadedToday = androidx.compose.runtime.key(todayKey) {
+            remember(todayKey, dao) { dao.observeNutritionForDay(todayKey) }.collectAsState(initial = null).value
+        }
+        val storedToday = loadedToday.orEmpty()
         val todayLogs = remember(storedToday) { storedToday.map(ProductLogTitle::forDisplay) }
         val savedDishes by dao.observeSavedDishes().collectAsState(initial = emptyList())
         val allHistoryLogs by remember(dao) {
@@ -204,17 +209,18 @@ class NutritionModule : BioModule {
         }
         val mealSuggestionState = remember(todayKey) { mutableStateOf(initialAiSnapshot.mealSuggestion) }
         var mealSuggestion by mealSuggestionState
+        val dictationGuard = remember { DictationTapGuard(android.view.ViewConfiguration.getDoubleTapTimeout()) }
         var aiSwapTitle by remember { mutableStateOf<String?>(null) }
         var aiSwapIngredients by remember { mutableStateOf("") }
         var aiSwapMealType by remember { mutableStateOf<String?>(null) }
-        var aiSwapReplacingLogId by remember { mutableStateOf<Long?>(null) }
+        var aiSwapReplacingLog by remember { mutableStateOf<NutritionLogEntity?>(null) }
         var aiSwapMenuIdx by remember { mutableStateOf<Int?>(null) }
         var aiSwapAutoMatchLocal by remember { mutableStateOf(false) }
-        fun openAiIngredientEditor(title: String, ingredients: String, mealTypeId: String?, replacingLogId: Long? = null, menuIdx: Int? = null, autoMatchLocal: Boolean = false) {
+        fun openAiIngredientEditor(title: String, ingredients: String, mealTypeId: String?, replacingLog: NutritionLogEntity? = null, menuIdx: Int? = null, autoMatchLocal: Boolean = false) {
             aiSwapTitle = title
             aiSwapIngredients = ingredients
             aiSwapMealType = mealTypeId
-            aiSwapReplacingLogId = replacingLogId
+            aiSwapReplacingLog = replacingLog
             aiSwapMenuIdx = menuIdx
             aiSwapAutoMatchLocal = autoMatchLocal
         }
@@ -227,12 +233,14 @@ class NutritionModule : BioModule {
                     mealTitle = dialogTitle,
                     initialIngredientsText = aiSwapIngredients,
                     initialMealTypeId = aiSwapMealType,
-                    replacingLogId = aiSwapReplacingLogId,
+                    replacingLog = aiSwapReplacingLog,
                     configRepo = configRepo,
                     config = config,
                     aiBridge = aiBridge,
-                    dao = dao,
-                    onDismiss = { aiSwapTitle = null },
+                    onDismiss = {
+                        dictationGuard.editorClosed()
+                        aiSwapTitle = null
+                    },
                     onSaved = { msg, summary ->
                         val mIdx = aiSwapMenuIdx
                         val curMenu = generatedMenu
@@ -244,6 +252,7 @@ class NutritionModule : BioModule {
                             aiMenuStore.saveMenu(todayKey, nextMenu)
                         }
                         statusMessage = msg
+                        dictationGuard.editorClosed()
                         aiSwapTitle = null
                     },
                     newUi = isNewUi,
@@ -255,17 +264,31 @@ class NutritionModule : BioModule {
         if (!newUiOn) {
             renderAiIngredientEditor(false)
         }
+        var speechReview by remember { mutableStateOf<DietSpeechResult.Review?>(null) }
+        fun reviewMeal(text: String) {
+            speechReview = null
+            openAiIngredientEditor(title = "Posiłek podyktowany głosem", ingredients = text,
+                mealTypeId = null, autoMatchLocal = true)
+        }
+        speechReview?.let { review ->
+            fun cancelReview() {
+                speechReview = null
+                dictationGuard.editorClosed()
+            }
+            DietSpeechReviewDialog(review, { speechReview }, ::cancelReview, ::reviewMeal)
+        }
         val dietaVoiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             if (result.resultCode == Activity.RESULT_OK) {
-                val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim().orEmpty()
-                if (spoken.isNotBlank()) {
-                    openAiIngredientEditor(title = "Posiłek podyktowany głosem", ingredients = spoken, mealTypeId = null, autoMatchLocal = true)
-                } else {
-                    statusMessage = "Nie rozpoznano mowy. Spróbuj ponownie."
+                val hypotheses = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS).orEmpty()
+                when (val input = DietSpeechResult.from(hypotheses)) {
+                    is DietSpeechResult.Single -> reviewMeal(input.text)
+                    is DietSpeechResult.Review -> speechReview = input
+                    DietSpeechResult.Empty -> statusMessage = "Nie rozpoznano mowy. Spróbuj ponownie."
                 }
             }
         }
         fun launchDietDictation() {
+            if (speechReview != null || !dictationGuard.canStart()) return
             try {
                 dietaVoiceLauncher.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -345,14 +368,23 @@ class NutritionModule : BioModule {
         val remCarbs = remaining.carbsG
         val remFat = remaining.fatG
 
+        val historyProducts by remember(app) {
+            app.productRepository.observeAll().map { products -> products.associateBy { it.id } }
+        }.collectAsState(initial = emptyMap())
         val groupedByDay = remember(allHistoryLogs) {
             allHistoryLogs.groupBy { it.dayKey }.toList().sortedByDescending { it.first }
         }
-        val last7Days = remember(groupedByDay) { groupedByDay.take(7) }
+        val markedDays by remember(dao) { dao.observeIncompleteIntakes() }.collectAsState(initial = emptyList())
+        val omitted = remember(markedDays) { markedDays.map { it.dayKey }.toSet() }
+        val last7Days = remember(groupedByDay, todayKey) {
+            val start = com.bioos.domain.nutrition.DayKeys.plusDays(todayKey, -7L)
+            groupedByDay.filter { (day, _) -> day >= start && day < todayKey }
+        }
 
         // NOWY INTERFEJS (flaga w Ustawieniach, domyślnie wyłączona): plansza „Dieta: dziennik” — te same dane, stan i karty; stary układ poniżej bez zmian.
         if (newUiOn) {
-            var deleteId by remember { mutableStateOf<Long?>(null) }
+            var deleteSelection by remember(todayKey) { mutableStateOf<Pair<NutritionLogEntity, List<NutritionLogEntity>>?>(null) }
+            val deletionDay = deleteSelection?.second.orEmpty()
             var deleting by remember { mutableStateOf(false) }
             var deleteError by remember { mutableStateOf<String?>(null) }
             val deletions = app.diaryDeletions
@@ -361,21 +393,23 @@ class NutritionModule : BioModule {
             val loadProductsById: suspend (Set<Long>) -> Map<Long, com.bioos.domain.products.ProductData> = remember(app) {
                 { ids -> ids.mapNotNull { id -> app.productRepository.get(id)?.let { id to it } }.toMap() }
             }
-            val deleteProductsById by produceState(emptyMap<Long, com.bioos.domain.products.ProductData>(), todayLogs, deleteId) {
-                if (deleteId == null || todayLogs.isEmpty()) {
-                    value = emptyMap()
+            val deleteProductsById by rememberLoadedState(emptyMap<Long, com.bioos.domain.products.ProductData>(), deletionDay) {
+                if (deletionDay.isEmpty()) {
+                    emptyMap()
                 } else {
-                    val ids = com.bioos.domain.nutrition.ExactMacroSums.referencedProductIds(todayLogs)
-                    value = if (ids.isEmpty()) emptyMap() else runCatching { loadProductsById(ids) }.getOrDefault(emptyMap())
+                    val ids = com.bioos.domain.nutrition.ExactMacroSums.referencedProductIds(deletionDay)
+                    if (ids.isEmpty()) emptyMap() else runCatching { loadProductsById(ids) }.getOrDefault(emptyMap())
                 }
             }
             val requestDelete: (NutritionLogEntity) -> Unit = { entry ->
                 deleteError = null
-                deleteId = entry.id
+                val raw = storedToday.firstOrNull { it.id == entry.id && ProductLogTitle.forDisplay(it) == entry }
+                if (raw != null) deleteSelection = raw to storedToday
+                else statusMessage = "! Wpis uległ zmianie. Otwórz aktualne wartości."
             }
-            storedToday.firstOrNull { it.id == deleteId }?.let { entry ->
-                com.bioos.ui.newui.DiaryDeleteDialog(ProductLogTitle.forDisplay(entry), todayLogs, deleting, deleteError,
-                    onCancel = { deleteId = null },
+            deleteSelection?.let { (entry, day) ->
+                com.bioos.ui.newui.DiaryDeleteDialog(ProductLogTitle.forDisplay(entry), day, deleting, deleteError,
+                    onCancel = { deleteSelection = null },
                     onConfirm = {
                         if (!deleting) {
                             deleting = true
@@ -384,7 +418,7 @@ class NutritionModule : BioModule {
                                     if (deletions.delete(entry)) {
                                         editIngredientsLog = null
                                         editingLogId = null
-                                        deleteId = null
+                                        deleteSelection = null
                                     } else deleteError = "! Wpis uległ zmianie. Sprawdź aktualne wartości."
                                 } catch (e: android.database.SQLException) {
                                     deleteError = "! Nie udało się usunąć wpisu."
@@ -392,7 +426,7 @@ class NutritionModule : BioModule {
                             }
                         }
                     },
-                    productsById = deleteProductsById)
+                    productsById = deleteProductsById, todayKey = todayKey)
             }
             if (renderAiIngredientEditor(true)) return
             editIngredientsLog?.let { l ->
@@ -425,7 +459,11 @@ class NutritionModule : BioModule {
                 )
             }
             com.bioos.ui.newui.NewDietaScreen(
-                todayKey = todayKey, targets = MacroSums(targetKcal, targetProt, targetFat, targetCarbs), dao = dao, todayLogs = todayLogs, statusMessage = statusMessage,
+                todayKey = todayKey, targets = MacroSums(targetKcal, targetProt, targetFat, targetCarbs), dao = dao, todayLogs = todayLogs.takeIf { loadedToday != null }, statusMessage = statusMessage,
+                onDeletePrevious = { entry, day ->
+                    deleteError = null
+                    deleteSelection = entry to day
+                },
                 undoBar = {
                     pending.forEach { token -> key(token) {
                         com.bioos.ui.newui.DiaryUndoNotice(token) {
@@ -458,7 +496,7 @@ class NutritionModule : BioModule {
                                 title = log.mealDescription.substringBefore("(").trim().ifBlank { "Składniki wpisu" },
                                 ingredients = log.mealDescription,
                                 mealTypeId = log.mealType,
-                                replacingLogId = log.id
+                                replacingLog = log
                             )
                         }
                     )
@@ -475,7 +513,7 @@ class NutritionModule : BioModule {
                             }
                         }
                     }
-                    CalorieWhyCard(calorieDecision)
+                    CalorieWhyCard(calorieDecision, todayKey, targetKcal, dao)
                     TargetsTodayCard(
                         profile, steps.stepsToday, dao, todayKey, todayLogs,
                         eatenKcal, targetKcal, remKcal, eatenProt, targetProt, remProt, eatenCarbs, targetCarbs, remCarbs, eatenFat, targetFat, remFat
@@ -518,9 +556,9 @@ class NutritionModule : BioModule {
                         }
                     )
                     // Historia (tylko podgląd)
-                    WeeklySummaryCard(last7Days, targetKcal, targetProt, targetCarbs, targetFat)
+                    WeeklySummaryCard(last7Days, targetKcal, targetProt, targetCarbs, targetFat, omitted, historyProducts)
                     groupedByDay.forEach { (dayStr, dayMeals) ->
-                        DayHistoryCard(dayStr, dayMeals, expandedDayKey == dayStr, { expandedDayKey = if (expandedDayKey == dayStr) null else dayStr }, targetKcal)
+                        DayHistoryCard(dayStr, dayMeals, expandedDayKey == dayStr, { expandedDayKey = if (expandedDayKey == dayStr) null else dayStr }, targetKcal, historyProducts)
                     }
                 },
                 onOpenKitchen = ::launchDietDictation, onOpenScanner = { navigateTo("products:scan") }, onOpenSearch = { navigateTo("products:search") },
@@ -580,10 +618,10 @@ class NutritionModule : BioModule {
                     )
                 }
             } else if (subTab == 2) {
-                item { WeeklySummaryCard(last7Days, targetKcal, targetProt, targetCarbs, targetFat) }
+                item { WeeklySummaryCard(last7Days, targetKcal, targetProt, targetCarbs, targetFat, omitted, historyProducts) }
 
                 items(groupedByDay) { (dayStr, dayMeals) ->
-                    DayHistoryCard(dayStr, dayMeals, expandedDayKey == dayStr, { expandedDayKey = if (expandedDayKey == dayStr) null else dayStr }, targetKcal)
+                    DayHistoryCard(dayStr, dayMeals, expandedDayKey == dayStr, { expandedDayKey = if (expandedDayKey == dayStr) null else dayStr }, targetKcal, historyProducts)
                 }
             } else {
                 item { WeightTodayCard(weights, todayKey, weightInput, { weightInput = it; weightStatus = null }, weightStatus) {
@@ -598,7 +636,7 @@ class NutritionModule : BioModule {
                     }
                 } }
 
-                item { CalorieWhyCard(calorieDecision) }
+                item { CalorieWhyCard(calorieDecision, todayKey, targetKcal, dao) }
 
                 item {
                     TargetsTodayCard(
@@ -686,7 +724,7 @@ class NutritionModule : BioModule {
                                     title = entry.mealDescription,
                                     ingredients = entry.mealDescription,
                                     mealTypeId = entry.mealType,
-                                    replacingLogId = entry.id
+                                    replacingLog = entry
                                 )
                             }
                         )
@@ -695,4 +733,42 @@ class NutritionModule : BioModule {
             }
         }
     }
+}
+
+/** Drugie stuknięcie w „Dodaj” może trafić w mikrofon odsłonięty po zamknięciu edytora. */
+internal class DictationTapGuard(
+    private val timeoutMs: Int,
+    private val now: () -> Long = android.os.SystemClock::uptimeMillis
+) {
+    private var closedAt: Long? = null
+
+    fun editorClosed() { closedAt = now() }
+
+    fun canStart(): Boolean = closedAt?.let { now() - it > timeoutMs } ?: true
+}
+
+/** Selection opens a preview. Neither action commits a meal. */
+@Composable
+internal fun DietSpeechReviewDialog(
+    review: DietSpeechResult.Review,
+    current: () -> DietSpeechResult.Review?,
+    cancel: () -> Unit,
+    select: (String) -> Unit
+) {
+    fun dismiss() {
+        if (current() === review) cancel()
+    }
+    AlertDialog(
+        onDismissRequest = ::dismiss,
+        title = { Text("Która wersja jest poprawna?") },
+        text = {
+            LazyColumn {
+                item { Text("Sprawdź składniki, ilości i wykluczenia. Wybierz wypowiedź do podglądu.") }
+                items(review.alternatives) { text ->
+                    TextButton(onClick = { if (current() === review) select(text) }) { Text(text) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = ::dismiss) { Text("Anuluj") } }
+    )
 }

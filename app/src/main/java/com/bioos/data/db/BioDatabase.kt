@@ -8,7 +8,7 @@ import androidx.room.TypeConverter
 import androidx.room.TypeConverters
 
 const val BIO_DB_NAME = "biogem_pro.db"
-const val BIO_DB_VERSION = 37
+const val BIO_DB_VERSION = 40
 
 class BioTypeConverters {
     @TypeConverter
@@ -22,6 +22,7 @@ class BioTypeConverters {
     entities = [
         WorkoutSessionEntity::class,
         StrengthSetEntity::class,
+        StrengthPreference::class,
         TelemetryPointEntity::class,
         NutritionLogEntity::class,
         SavedDishEntity::class,
@@ -54,6 +55,9 @@ class BioTypeConverters {
         StepDayEntity::class,
         GoalResultEntity::class,
         DayStatusEntity::class,
+        IncompleteIntakeEntity::class,
+        PhotoReceiptEntity::class,
+        PendingTrainerReset::class,
         CorrectionEventEntity::class,
         CorrectionCounterEntity::class
     ],
@@ -67,6 +71,11 @@ abstract class BioDatabase : RoomDatabase() {
     companion object {
         @Volatile
         private var INSTANCE: BioDatabase? = null
+
+        // Emulatory mogą utworzyć kolejny proces aplikacji w tym samym środowisku JVM.
+        internal fun detach(owner: BioDatabase) = synchronized(this) {
+            if (INSTANCE === owner) INSTANCE = null
+        }
 
         fun getInstance(context: Context): BioDatabase {
             return INSTANCE ?: synchronized(this) {

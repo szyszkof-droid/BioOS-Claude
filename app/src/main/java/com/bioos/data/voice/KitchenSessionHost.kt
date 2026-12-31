@@ -35,9 +35,14 @@ class KitchenSessionHost(private val app: BioOsApp) {
 
     /** Start sesji dla rozmowy [controller]; false = brak zgody na mikrofon (usługa nie ruszyła). */
     fun begin(controller: com.bioos.data.kitchen.KitchenChatController): Boolean {
+        if (!hasPermission()) return false
         val scope = appScope
         val cur = _session.value
-        if (cur != null && !cur.state.value.finished) { cur.resume(ResumeSource.TAP); return true }
+        if (cur != null && !cur.state.value.finished) {
+            if (!cur.belongsTo(controller.state.value.conversationId)) return false
+            cur.resume(ResumeSource.TAP)
+            return true
+        }
         if (!MicForegroundService.start(app)) return false
         val s = app.createKitchenSession(scope, controller)
         this.controller = controller
@@ -76,7 +81,8 @@ class KitchenSessionHost(private val app: BioOsApp) {
         runCatching { NotificationManagerCompat.from(app).cancel(SessionNotification.NOTIF_ID) }.onFailure { BioLog.e("usunięcie powiadomienia sesji", it) }
     }
 
-    fun resume(src: ResumeSource) { _session.value?.resume(src) }
+    private fun hasPermission() = app.voiceSettings.run { permits(state.value.sttSource, epoch) }
+    fun resume(src: ResumeSource) { if (hasPermission()) _session.value?.resume(src) }
     fun stop(send: Boolean = true) { _session.value?.stop(send = send) }
     /** „Odrzuć” (z potwierdzeniem w UI): usuwa nieprzetworzone nagrania; „Stop”/„Wyślij” niczego nie odrzucają. */
     fun discard() { _session.value?.discard() }

@@ -34,7 +34,7 @@ object ProductsFile {
         root.put("licenses", JSONArray().apply {
             ProductsLicenses.entries.forEach { (s, l, a) -> put(JSONObject().put("source", s).put("license", l).put("attribution", a)) }
         })
-        root.put("note", "Wartości odżywcze na 100 g. Dla każdego mikroelementu zapisane jest źródło i pewność; puste = brak danych (nie zero).")
+        root.put("note", "Wartości odżywcze dotyczą jednej porcji, gdy portionBased = true. W pozostałych przypadkach dotyczą 100 g. Dla każdego mikroelementu zapisane jest źródło i pewność. Puste pole oznacza brak danych.")
         root.put("products", JSONArray().apply { products.forEach { put(encodeProduct(it)) } })
         root.put("dishes", JSONArray().apply { dishes.forEach { put(com.bioos.domain.dishes.DishExportJson.encode(it)) } })
         return root.toString()
@@ -44,6 +44,10 @@ object ProductsFile {
         val o = JSONObject()
         o.put("name", p.name); p.brand?.let { o.put("brand", it) }; p.barcode?.let { o.put("barcode", it) }
         o.put("aliases", JSONArray(p.aliases)); o.put("source", p.source); o.put("confirmed", p.confirmed)
+        p.cupG?.let { o.put("cupG", it) }
+        p.tbspG?.let { o.put("tbspG", it) }
+        p.tspG?.let { o.put("tspG", it) }
+        p.densityGPerMl?.let { o.put("densityGPerMl", it) }
         p.pieceWeightG?.let { o.put("pieceWeightG", it) }; o.put("pieceWeightDefault", p.pieceWeightDefault); o.put("pieceWeightAi", p.pieceWeightAi); if (p.portionBased) { o.put("portionBased", true); p.portionLabel?.let { o.put("portionLabel", it) } }
         o.put("nutrients", JSONObject().put("kcal", p.nutrients.kcal).put("proteinG", p.nutrients.proteinG).put("fatG", p.nutrients.fatG).put("carbsG", p.nutrients.carbsG))
         val micro = JSONObject()
@@ -98,7 +102,12 @@ object ProductsFile {
             if (m.legacy) nutrients = m.withValue(nutrients, v)
             micro[m] = MicroEntry(if (m.legacy) null else v, src, conf)
         }
-        if (!ProductValidation.check(name, nutrients).ok) return null
+        val portionBased = o.optBoolean("portionBased", false)
+        val label = o.optString("portionLabel").takeIf { it.isNotBlank() }
+        val validation = if (portionBased) ProductValidation.checkPortion(name, label, nutrients)
+            else ProductValidation.check(name, nutrients)
+        if (!validation.ok) return null
+        fun measure(key: String) = o.optDouble(key, Double.NaN).takeIf { it.isFinite() && it > 0 }
         val aliases = o.optJSONArray("aliases")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } } ?: emptyList()
         return ProductData(
             name = name, brand = o.optString("brand").takeIf { it.isNotBlank() }, barcode = o.optString("barcode").takeIf { it.isNotBlank() },
@@ -106,7 +115,8 @@ object ProductsFile {
             confirmed = o.optBoolean("confirmed", true),
             pieceWeightG = if (o.has("pieceWeightG") && !o.isNull("pieceWeightG")) o.optDouble("pieceWeightG").takeIf { it.isFinite() } else null,
             pieceWeightDefault = o.optBoolean("pieceWeightDefault", false), pieceWeightAi = o.optBoolean("pieceWeightAi", false), micro = micro,
-            portionBased = o.optBoolean("portionBased", false), portionLabel = o.optString("portionLabel").takeIf { it.isNotBlank() }
+            cupG = measure("cupG"), tbspG = measure("tbspG"), tspG = measure("tspG"),
+            densityGPerMl = measure("densityGPerMl"), portionBased = portionBased, portionLabel = label
         )
     }
 }

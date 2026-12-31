@@ -40,10 +40,12 @@ internal fun HrTestScreen(hub: HeartRateHub, profile: UserProfile, config: UserP
     var day by rememberSaveable { mutableLongStateOf(LocalDate.now().toEpochDay()) }
     var value by rememberSaveable { mutableStateOf("") }
     var fromStrap by rememberSaveable { mutableStateOf(false) }
-    var started by remember { mutableStateOf<Long?>(null) }
+    var started by rememberSaveable { mutableStateOf<Long?>(null) }
+    var measurementSource by rememberSaveable { mutableStateOf<String?>(null) }
+    val interrupted = started != null && measurementSource != hub.instanceId
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
-    val startTime = started
+    val startTime = started.takeUnless { interrupted }
     val bpm = value.toIntOrNull()
     val valid = bpm != null && bpm in ProfileValidation.HR_MAX_RANGE
     val date = LocalDate.ofEpochDay(day)
@@ -87,17 +89,23 @@ internal fun HrTestScreen(hub: HeartRateHub, profile: UserProfile, config: UserP
         BioSectionLabel("Pomiar z pasa Polar H9")
         Text(status, color = BioTokens.TextSecondary)
         BioButton(linkAction, onToggleLink, Modifier.fillMaxWidth(), kind = BioButtonKind.OUTLINED, enabled = !saving)
-        if (started == null) {
+        if (started == null || interrupted) {
+            if (interrupted) {
+                val last = bpm?.let { " Ostatni częściowy odczyt to $it bpm." }.orEmpty()
+                Text("Pomiar przerwany po ponownym uruchomieniu.$last Rozpocznij nową próbę lub anuluj bez zmian.",
+                    color = BioTokens.Warn)
+            }
             BioButton("Rozpocznij pomiar", {
                 value = ""
                 day = LocalDate.now().toEpochDay()
                 fromStrap = true
+                measurementSource = hub.instanceId
                 started = System.currentTimeMillis()
             }, Modifier.fillMaxWidth(), enabled = !saving)
         } else {
             Text("Tętno szczytowe · " + (bpm?.let { "$it bpm" } ?: "—"), style = MaterialTheme.typography.headlineSmall)
             if (bpm == null) Text("Oczekiwanie na 3 spójne odczyty z pasa (filtr zakłóceń)", color = BioTokens.TextSecondary)
-            BioButton("Zakończ pomiar", { started = null }, Modifier.fillMaxWidth(), kind = BioButtonKind.OUTLINED)
+            BioButton("Zakończ pomiar", { started = null; measurementSource = null }, Modifier.fillMaxWidth(), kind = BioButtonKind.OUTLINED)
         }
     }
     if (started == null) {

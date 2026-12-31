@@ -58,7 +58,7 @@ class OneTapSaveTest {
     @Test fun `prosba modelu o zapis nie zapisuje - jest anulowana i prowadzi do przegladu`() = runBlocking {
         val f = Fixture(); val c = f.controller()
         f.llm.reply("""{"reply":"","actions":[{"tool":"dodaj_skladnik","args":{"produkt":"ryż","gramy":100}},{"tool":"zapisz_posilek","args":{"typ":"obiad"}}],"ignored":[]}""").reply("Prośba o zapis.")
-        c.send("dodaj 100 g ryżu i zapisz obiad"); c.join()
+        c.send("dodaj 100 g ryżu i zapisz obiad", askAi = true); c.join()
         assertTrue("model tylko poprosił — nic nie zapisano", f.writer.meals.isEmpty())
         assertTrue("prośba czeka jako potwierdzenie posiłku", c.state.value.confirm != null)
         c.redirectModelSaveToReview()

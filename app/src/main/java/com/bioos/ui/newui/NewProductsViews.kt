@@ -140,7 +140,7 @@ fun NewProductsListView(
             Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = FabZone.BOTTOM_SPACE_2), verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item { Text("Produkty", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = BioTokens.Text) }
-            item { Text("Wartości na 100 g. Własne produkty działają offline. Dane z Open Food Facts to dane społeczności — sprawdź z opakowaniem.", fontSize = 12.sp, color = BioTokens.TextSecondary) }
+            item { Text("Wartości na 100 g lub na porcję zgodnie z opisem produktu. Własne produkty działają offline. Dane z Open Food Facts to dane społeczności — sprawdź z opakowaniem.", fontSize = 12.sp, color = BioTokens.TextSecondary) }
             ui.message?.let { m ->
                 item {
                     BioCard(tone = BioTone.WARN) {

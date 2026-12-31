@@ -34,7 +34,8 @@ class AiProviders(private val backupGroqModel: () -> String = { "" }) {
             primaryFailure = res
         }
         if (backupGroqKey.isNotBlank()) {
-            val backup = callProviderText(AiProvider.GROQ, backupGroqModel(), ApiKeyCheck.clean(backupGroqKey), instructions, prompt, forceJson)
+            val backup = callProviderText(AiProvider.GROQ, backupGroqModel(), ApiKeyCheck.clean(backupGroqKey), instructions, prompt, forceJson,
+                options?.let { TextOptions(maySend = it.maySend) })
             // główny błąd jest dla użytkownika ważniejszy niż porażka zapasu — nie maskujemy go ogólnym komunikatem
             return if (backup.isSuccess || primaryFailure == null) backup else primaryFailure
         }
@@ -63,17 +64,21 @@ class AiProviders(private val backupGroqModel: () -> String = { "" }) {
      */
     fun callProviderText(provider: AiProvider, model: String, apiKey: String, instructions: String, prompt: String, forceJson: Boolean, options: TextOptions? = null): Result<String> {
         if (VoiceModels.looksVoice(model)) return Result.failure(AiVoiceModelException(model.trim()))
+        fun send(o: TextOptions?): Result<String> {
+            if (options?.maySend?.invoke() == false) return Result.failure(IllegalStateException("Zgoda na wysłanie została wycofana."))
+            return callProviderTextOnce(provider, model, apiKey, instructions, prompt, forceJson, o)
+        }
         if (options != null && !options.isEmpty) {
             // 1) pełne opcje; 2) bez schematu i budżetu myślenia (zostaje temperatura i limit odpowiedzi); 3) zwykłe żądanie — przejście dalej tylko po HTTP 400 (model nie zna parametru)
             val variants = listOf(options, options.copy(jsonSchema = null, thinkingBudget = null)).distinct()
             for ((i, v) in variants.withIndex()) {
-                val r = callProviderTextOnce(provider, model, apiKey, instructions, prompt, forceJson, v)
+                val r = send(v)
                 val failure = r.exceptionOrNull()
                 if (failure == null || !(failure is AiHttpException && failure.code == 400)) return r
                 BioLog.i("AI/${provider.name.lowercase()} model=$model: HTTP 400 przy opcjach #${i + 1} (schemat=${v.jsonSchema != null}, myslenie=${v.thinkingBudget}) — probuje prostszych")
             }
         }
-        return callProviderTextOnce(provider, model, apiKey, instructions, prompt, forceJson, options?.purpose?.let { TextOptions(purpose = it) })
+        return send(options?.purpose?.let { TextOptions(purpose = it) })
     }
 
     private fun callProviderTextOnce(provider: AiProvider, model: String, apiKey: String, instructions: String, prompt: String, forceJson: Boolean, o: TextOptions?): Result<String> = when (provider) {
@@ -232,7 +237,9 @@ data class TextOptions(
     /** Budżet „myślenia” modelu (Gemini: thinkingBudget; 0 = bez myślenia). null = domyślny modelu. */
     val thinkingBudget: Int? = null,
     /** Krótki opis celu wywołania do BioLog (nie wpływa na payload HTTP). */
-    val purpose: String? = null
+    val purpose: String? = null,
+    /** Weryfikowana ponownie przy uproszczeniu schematu oraz przejściu na zapasowego dostawcę. */
+    val maySend: () -> Boolean = { true }
 ) {
     val isEmpty: Boolean get() = temperature == null && jsonSchema == null && maxOutputTokens == null && thinkingBudget == null
 }

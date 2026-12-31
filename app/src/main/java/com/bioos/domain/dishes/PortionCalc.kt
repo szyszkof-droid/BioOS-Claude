@@ -1,8 +1,11 @@
 package com.bioos.domain.dishes
 
 import com.bioos.domain.nutrition.EstimateSource
-import java.util.Locale
 import kotlin.math.roundToInt
+
+/** Sumy w chwili zapisu dania, przed zaokrągleniem do wartości widocznych w karcie. */
+data class DishMacros(val kcal: Double, val proteinG: Double, val fatG: Double, val carbsG: Double)
+
 
 /**
  * Danie w postaci zapisanej w bazie (`saved_dishes`): całkowite sumy dla [weightG] gramów. Wspólna reprezentacja dla dań
@@ -25,7 +28,8 @@ data class StoredDish(
     /** Składniki (z 15) bez pełnych danych w produktach. Dla starszych dań: dodatkowe 7 = brak danych. */
     val missing: Set<com.bioos.domain.micro.Micro> = com.bioos.domain.micro.MicroCodec.decodeSet(com.bioos.domain.micro.MicroCodec.DEFAULT_MISSING),
     /** Składniki, w których sumie są szacunki AI. */
-    val ai: Set<com.bioos.domain.micro.Micro> = emptySet()
+    val ai: Set<com.bioos.domain.micro.Micro> = emptySet(),
+    val exact: DishMacros? = null
 )
 
 /** Wpis do dziennika (domain); do `nutrition_logs` mapuje go warstwa danych. */
@@ -52,12 +56,12 @@ sealed class PortionResult {
 
 /** „Zjadłem 150 g dania” i „zjadłem 2 z 4 porcji” — proporcjonalnie do zapisanych sum. */
 object PortionCalc {
-    private val PL = Locale.forLanguageTag("pl-PL")
 
     /** Zamiana wyniku silnika na postać zapisywaną (zaokrąglone sumy; źródło = baza produktów). */
     fun storedFrom(c: DishCalculation.Ok, name: String): StoredDish {
         val m = c.totals.macros; val u = c.totals.micros
         return StoredDish(
+            exact = DishMacros(m.kcal, m.proteinG, m.fatG, m.carbsG),
             name = name, weightG = c.weightG.roundToInt().coerceAtLeast(1),
             kcal = m.kcal.roundToInt(), proteinG = m.proteinG.roundToInt(), fatG = m.fatG.roundToInt(), carbsG = m.carbsG.roundToInt(),
             fiberG = u.fiberG.value.roundToInt(), potassiumMg = u.potassiumMg.value.roundToInt(), magnesiumMg = u.magnesiumMg.value.roundToInt(),
@@ -65,9 +69,17 @@ object PortionCalc {
             sodiumMg = u.sodiumMg.value.roundToInt(), vitaminDIu = u.vitaminDIu.value.roundToInt(), omega3Mg = u.omega3Mg.value.roundToInt(),
             portions = c.draft.portions, microIncomplete = u.incomplete, weightApproximate = c.weightApproximate,
             estimateSource = EstimateSource.DATABASE, estimateConfirmed = c.allProductsConfirmed,
-            extra = u.extra.mapValues { it.value.value }, missing = u.missingKeys(), ai = u.aiKeys()
+            // Suma bez żadnego pomiaru wynosi technicznie zero. W dzienniku musi zostać brakiem.
+            extra = u.extra.filterKeys { m -> c.draft.ingredients.any { it.micro[m]?.value != null } }
+                .mapValues { it.value.value },
+            missing = u.missingKeys(), ai = u.aiKeys()
         )
     }
+
+    /** Całość obliczonego dania, bez ponownego dzielenia zaokrąglonej masy. */
+    fun whole(c: DishCalculation.Ok, description: String): MealEntry =
+        scale(storedFrom(c, description), 1.0, c.weightG, null, description)
+            .copy(zincMg = c.totals.micros.zincMg.value.toFloat())
 
     fun byGrams(dish: StoredDish, grams: Double, mealType: MealType?): PortionResult {
         if (!grams.isFinite() || grams <= 0.0) return PortionResult.Error("Podaj porcję większą od 0 g.")
@@ -92,8 +104,10 @@ object PortionCalc {
 
     private fun scale(d: StoredDish, r: Double, grams: Double, type: MealType?, description: String) = MealEntry(
         mealType = type, description = description, grams = grams,
-        kcal = (d.kcal * r).roundToInt(), proteinG = (d.proteinG * r).roundToInt(), fatG = (d.fatG * r).roundToInt(),
-        carbsG = (d.carbsG * r).roundToInt(), fiberG = (d.fiberG * r).roundToInt(),
+        kcal = portion(d.exact?.kcal, d.kcal, r),
+        proteinG = portion(d.exact?.proteinG, d.proteinG, r),
+        fatG = portion(d.exact?.fatG, d.fatG, r),
+        carbsG = portion(d.exact?.carbsG, d.carbsG, r), fiberG = (d.fiberG * r).roundToInt(),
         potassiumMg = (d.potassiumMg * r).roundToInt(), magnesiumMg = (d.magnesiumMg * r).roundToInt(),
         zincMg = ((d.zincMg * r * 100).roundToInt() / 100.0).toFloat(), seleniumMcg = (d.seleniumMcg * r).roundToInt(),
         sodiumMg = (d.sodiumMg * r).roundToInt(), vitaminDIu = (d.vitaminDIu * r).roundToInt(), omega3Mg = (d.omega3Mg * r).roundToInt(),
@@ -101,5 +115,10 @@ object PortionCalc {
         extra = d.extra.mapValues { it.value * r }, missing = d.missing, ai = d.ai
     )
 
-    private fun fmt(v: Double): String = if (v == Math.floor(v)) v.toLong().toString() else String.format(PL, "%.1f", v)
+    private fun portion(exact: Double?, stored: Int, ratio: Double): Int {
+        val value = exact?.takeIf { it.isFinite() && it >= 0.0 && it.roundToInt() == stored } ?: stored.toDouble()
+        return (value * ratio).roundToInt()
+    }
+
+    private fun fmt(v: Double): String = v.toBigDecimal().stripTrailingZeros().toPlainString().replace('.', ',')
 }

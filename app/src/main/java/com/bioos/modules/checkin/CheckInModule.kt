@@ -103,7 +103,7 @@ class CheckInModule : BioModule {
             busy = true
             scope.launch {
                 try {
-                    when (val r = checkIn.decide(report.weekKey, index, accept)) {
+                    when (val r = checkIn.decide(report.weekKey, index, accept, expected = report)) {
                         is CheckInService.DecideOutcome.Applied -> show("Przyjęto i wykonano. ${r.note}", false)
                         CheckInService.DecideOutcome.Rejected -> show("Odrzucono korektę.", false)
                         is CheckInService.DecideOutcome.Failed -> show(r.message, true)

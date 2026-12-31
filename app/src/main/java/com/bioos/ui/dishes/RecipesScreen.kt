@@ -50,6 +50,31 @@ import com.bioos.domain.dishes.RecipeStatus
 import com.bioos.domain.dishes.RecipeYield
 import kotlinx.coroutines.launch
 
+@Composable
+private fun recipeNavigation() = com.bioos.ui.draftSaver<RNav>(
+    encode = { route ->
+        when (route) {
+            is RNav.Form -> recipeFields(route.state).apply { putBoolean("form", true) }
+            is RNav.Cook -> route.recipe.let { recipe ->
+                androidx.core.os.bundleOf(
+                    "name" to recipe.name, "portions" to (recipe.portions ?: 0),
+                    "ingredients" to com.bioos.domain.dishes.IngredientsJson.encode(recipe.ingredients),
+                    "steps" to ArrayList(recipe.steps), "weight" to (recipe.cookedWeightG ?: 0.0)
+                )
+            }
+            else -> null
+        }
+    },
+    decode = { data ->
+        val ingredients = com.bioos.domain.dishes.IngredientsJson.decode(data.getString("ingredients"))
+        val steps = data.getStringArrayList("steps")
+        if (data.getBoolean("form")) RNav.Form(readRecipeFields(data))
+        else if (ingredients == null || steps.isNullOrEmpty()) null
+        else RNav.Cook(RecipeSnapshot(data.getString("name").orEmpty(),
+            data.getInt("portions").takeIf { it > 0 }, ingredients, steps, data.getDouble("weight").takeIf { it > 0 }))
+    }
+)
+
 private sealed class RNav {
     object List : RNav()
     data class Form(val state: RecipeFormState) : RNav()
@@ -67,7 +92,7 @@ private sealed class RNav {
 fun RecipesScreen(deps: DishUiDeps, newUi: Boolean = com.bioos.ui.newui.defaultNewUi()) {
     val scope = rememberCoroutineScope()
     val cards by deps.recipes.cards().collectAsState(initial = emptyList())
-    var nav by remember { mutableStateOf<RNav>(RNav.List) }
+    var nav by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = recipeNavigation()) { mutableStateOf<RNav>(RNav.List) }
     var message by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var favoritesOnly by remember { mutableStateOf(false) }
@@ -77,7 +102,9 @@ fun RecipesScreen(deps: DishUiDeps, newUi: Boolean = com.bioos.ui.newui.defaultN
 
     // udostępnienie z przeglądarki (ACTION_SEND) otwiera import z linku; pobieranie dopiero po kliknięciu
     val shared by deps.shared.collectAsState()
-    androidx.compose.runtime.LaunchedEffect(shared) { val s = shared; if (s != null) { nav = RNav.Link(s); deps.shared.value = null } }
+    androidx.compose.runtime.LaunchedEffect(shared, nav is RNav.List) {
+        if (nav is RNav.List) shared?.let { nav = RNav.Link(it); deps.shared.value = null }
+    }
     BackHandler(enabled = nav !is RNav.List) { nav = RNav.List }
 
     /** Pierwszy podgląd importu → szkic zapisany w bazie (DRAFT) i od razu widoczny na liście; formularz edytuje ten wiersz. */

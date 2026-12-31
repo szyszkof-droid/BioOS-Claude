@@ -1,5 +1,7 @@
 package com.bioos.domain.kitchen
 
+import com.bioos.writeNew
+import com.bioos.TestLab
 import com.bioos.domain.products.Nutrients100
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
@@ -8,10 +10,10 @@ import java.io.File
 
 /**
  * POMIAR ROZWOJOWY (zanieczyszczony: reguły i fraza powstały razem) poprawek/usunięć z mowy: 10 nowych fraz TTS (Windows SAPI, Paulina; `tools/edits-eval`) przepuszczonych przez rozpoznawanie (Gemini) i kod
- * (`SpeechEdits` + `SpeechEditRunner` na szkicu) oraz dwa segmenty z nagrania C01 (#7, #13; transkrypty z `wake-gate`). Cel ≥ 90%. Wynik do `C:\Gry\BioOS-eval\edits-eval\wynik.txt`.
+ * (`SpeechEdits` + `SpeechEditRunner` na szkicu) oraz dwa segmenty z nagrania C01 (#7, #13; transkrypty z `wake-gate`). Cel ≥ 90%. Wynik do `build/reports/speech-edits/wynik.txt`.
  */
 class SpeechEditsEvalTest {
-    private val dir = File("C:/Gry/BioOS-eval/edits-eval")
+    private val dir by lazy { TestLab.current.input("edits-eval") }
 
     private fun env(): Kit.Env {
         val e = Kit.Env()
@@ -35,13 +37,13 @@ class SpeechEditsEvalTest {
     @Test fun `pomiar poprawek i usuniec z mowy`() = runBlocking {
         val tf = File(dir, "transcripts.tsv"); assumeTrue("brak transkryptów", tf.exists())
         val t = tf.readLines(Charsets.UTF_8).drop(1).filter { it.isNotBlank() }.associate { l -> l.substringBefore('\t') to l.substringAfter('\t') }
-        val c01 = File("C:/Gry/BioOS-eval/wake-gate/transcripts_gemini.tsv").readLines(Charsets.UTF_8).drop(1).associate { l -> val c = l.split('\t'); c[0] to c.getOrElse(6) { "" } }
+        val c01 = TestLab.current.input("wake-gate/transcripts_gemini.tsv").readLines(Charsets.UTF_8).drop(1).associate { l -> val c = l.split('\t'); c[0] to c.getOrElse(6) { "" } }
         fun names(e: Kit.Env) = e.drafts.draft.ingredients.map { it.name }
         data class Run(val id: String, val text: String, val setup: suspend (Kit.Env) -> Unit, val verdict: suspend (Kit.Env, SpeechEdit?, SpeechEditRunner.Outcome?) -> String?)
         val runs = listOf(
             Run("E01", t["E01"]!!, { setup(it, 22L to 100.0, 9L to 250.0) }) { e, _, _ -> if (names(e).size == 2 && names(e).last().contains("2%") && e.drafts.draft.ingredients.last().grams == 250.0) null else "szkic: ${names(e)}" },
             Run("E02", t["E02"]!!, { setup(it, 21L to 150.0, 22L to 100.0) }) { e, _, _ -> if (names(e) == listOf("Onions, raw")) null else "szkic: ${names(e)}" },
-            Run("E03", t["E03"]!!, { setup(it, 22L to 100.0) }) { e, edit, o -> if (edit == SpeechEdit.ReplaceLast("trzy jajka", true) && o is SpeechEditRunner.Outcome.Forward && names(e).isEmpty()) null else "edit=$edit, wynik=$o, szkic=${names(e)}" },
+            Run("E03", t["E03"]!!, { setup(it, 22L to 100.0) }) { e, edit, o -> if (edit == SpeechEdit.ReplaceLast("trzy jajka", true) && o is SpeechEditRunner.Outcome.Done && e.drafts.draft.ingredients.singleOrNull()?.let { it.productId == 1L && it.grams == 165.0 } == true) null else "edit=$edit, wynik=$o, szkic=${names(e)}" },
             Run("E04", t["E04"]!!, { setup(it, 27L to 20.0, 22L to 100.0) }) { e, _, _ -> if (names(e) == listOf("Eggs, whole, raw")) null else "szkic: ${names(e)}" },
             Run("E05", t["E05"]!!, { setup(it, 21L to 150.0, 27L to 10.0) }) { e, _, _ -> if (names(e) == listOf("Butter, salted")) null else "szkic: ${names(e)}" },
             Run("E06", t["E06"]!!, { setup(it, 22L to 100.0, 23L to 200.0) }) { e, _, _ -> if (names(e).size == 2 && names(e).last().startsWith("Yogurt") && e.drafts.draft.ingredients.last().grams == 200.0) null else "szkic: ${names(e)}" },
@@ -64,6 +66,9 @@ class SpeechEditsEvalTest {
             sb.append("${r.id}: ${if (pass) "OK" else "BŁĄD"} | rozpoznano: „${r.text}” | ${edit ?: "nie jest poprawką"}" + (problem?.let { " | $it" } ?: "") + "\n")
         }
         sb.append("WYNIK: $ok z ${runs.size} (frazy TTS $okTts z 10; C01: ${ok - okTts} z 2)\n")
-        File(dir, "wynik.txt").writeText(sb.toString(), Charsets.UTF_8); println(sb)
+        val report = File(TestLab.current.reports("edits"), "wynik.txt")
+        report.parentFile.mkdirs()
+        report.writeNew(sb.toString(), Charsets.UTF_8)
+        println(sb)
     }
 }

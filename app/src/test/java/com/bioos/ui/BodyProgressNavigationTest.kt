@@ -1,5 +1,6 @@
 package com.bioos.ui
 
+import com.bioos.TestLab
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
@@ -92,14 +93,14 @@ class BodyProgressNavigationTest {
     }
 
     private fun capture() {
-        if (System.getenv("BIOOS_BODY_RENDER") != "1") return
+        if (TestLab.current.option("BIOOS_BODY_RENDER") != "1") return
         rule.runOnIdle {
             val view = rule.activity.findViewById<View>(android.R.id.content)
             val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
             view.draw(Canvas(image))
-            val target = File("build/reports/stitch-reference/postepy-cialo-compose.png")
+            val target = File(TestLab.current.reports("ui"), "postepy-cialo-compose.png")
             target.parentFile?.mkdirs()
-            target.outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            target.toPath().let { java.nio.file.Files.newOutputStream(it, java.nio.file.StandardOpenOption.CREATE_NEW) }.use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
         }
     }
 }

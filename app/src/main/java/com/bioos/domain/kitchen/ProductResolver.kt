@@ -21,8 +21,8 @@ object ProductResolver {
 
     fun resolve(query: String, products: List<ProductData>, exclusions: List<FoodExclusion>): Resolution {
         ExclusionFilter.matchName(query, exclusions)?.let { return Resolution.Excluded(query, it) }
-        // drabina: własne → baza startowa → zapisane z internetu; pierwszy poziom z trafieniem kończy szukanie
-        val hits = ProductLadder.searchLocal(query, products, limit = 8)?.hits ?: return Resolution.Unknown
+        // Poziom z samymi podobnymi nazwami nie zasłania dokładnego dopasowania w następnym źródle.
+        val hits = ProductLadder.searchLocal(query, products, limit = 8, forAutoPick = true)?.hits ?: return Resolution.Unknown
         val allowed = hits.filter { ExclusionFilter.matchProduct(it.product, exclusions) == null }
         if (allowed.isEmpty()) return Resolution.Excluded(hits.first().product.displayName, ExclusionFilter.matchProduct(hits.first().product, exclusions)!!)
         val top = allowed.first()

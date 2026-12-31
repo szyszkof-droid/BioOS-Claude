@@ -1,5 +1,6 @@
 package com.bioos.ui.newui
 
+import com.bioos.ui.rememberLoadedState
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -45,7 +46,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -176,7 +176,7 @@ fun NewAtlasView(
 
 @Composable
 private fun ExerciseRow(title: String, subtitle: String, selected: Boolean, favorite: Boolean, imagePath: String?, loadThumb: suspend (String?) -> Bitmap?, tag: String, onClick: () -> Unit) {
-    val thumb by produceState<Bitmap?>(null, imagePath) { value = loadThumb(imagePath) }
+    val thumb by rememberLoadedState<Bitmap?>(null, imagePath) { loadThumb(imagePath) }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 72.dp).clip(RoundedCornerShape(16.dp)).background(BioTokens.Surface).border(1.dp, if (selected) BioTokens.Accent else BioTokens.Outline, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp).testTag(tag),

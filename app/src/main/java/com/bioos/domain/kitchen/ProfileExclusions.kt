@@ -11,6 +11,18 @@ object ProfileExclusions {
         ExclusionKind.DISLIKE -> "nie lubię"
     }
 
-    fun of(profile: UserProfile?): List<FoodExclusion> =
-        if (profile == null) emptyList() else ExclusionKind.entries.flatMap { k -> profile.exclusions(k).map { FoodExclusion(kindText(k), it) } }
+    fun of(profile: UserProfile?): List<FoodExclusion> = buildList {
+        if (profile == null) return@buildList
+        for (k in ExclusionKind.entries) profile.exclusions(k).forEach { add(FoodExclusion(kindText(k), it)) }
+        if (profile.lactoseFree) add(FoodExclusion("bez laktozy", "laktoza"))
+    }
+
+    /** Preferencje menu ograniczają propozycje, nie historię faktycznego spożycia. */
+    fun forSuggestions(profile: UserProfile?): List<FoodExclusion> = buildList {
+        addAll(of(profile))
+        if (profile?.diet == com.bioos.domain.profile.Diet.VEGETARIAN) {
+            add(FoodExclusion("dieta wegetariańska", "mięso"))
+            add(FoodExclusion("dieta wegetariańska", "ryby"))
+        }
+    }
 }

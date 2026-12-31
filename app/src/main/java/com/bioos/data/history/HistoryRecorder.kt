@@ -40,7 +40,7 @@ class RoomHistoryStore(private val dao: BioDao) : HistoryStore {
     override suspend fun snapshotsBetween(from: String, toExclusive: String) = dao.goalSnapshotsBetween(from, toExclusive)
     override suspend fun upsertSteps(dayKey: String, steps: Int, goal: Int?, approximate: Boolean, nowMs: Long) = dao.upsertStepDay(dayKey, steps, goal, approximate, nowMs)
     override suspend fun stepDay(dayKey: String) = dao.stepDay(dayKey)
-    override suspend fun nutrition(dayKey: String) = dao.getNutritionForDay(dayKey)
+    override suspend fun nutrition(dayKey: String) = dao.intakeForGoals(dayKey)
     override suspend fun putResults(rows: List<GoalResultEntity>) = dao.putGoalResults(rows)
 }
 

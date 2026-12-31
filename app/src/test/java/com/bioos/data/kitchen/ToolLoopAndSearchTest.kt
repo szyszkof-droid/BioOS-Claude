@@ -231,7 +231,7 @@ class ToolLoopAndSearchTest {
     @Test fun `kasztany jadalne 2 sztuki - szacunek AI wagi sztuki zamiast pytania, zapis ze znacznikiem`() = runBlocking {
         val w = World(mutableListOf(chestnuts())); val c = w.controller(w.conversation())
         w.catalog.pieceResults["kasztany jadalne"] = PieceWeightOutcome.Estimated(20.0, chestnuts(20.0))
-        w.llm.reply(json(addPieces("kasztany jadalne", 2))); w.llm.reply("Kasztany w szkicu."); c.send("2 sztuki kasztanów jadalnych"); c.join()
+        w.llm.reply(json(addPieces("kasztany jadalne", 2))); w.llm.reply("Kasztany w szkicu."); c.send("2 sztuki kasztanów jadalnych", askAi = true); c.join()
         val s = c.state.value
         assertEquals(40.0, s.draft.ingredients.single().grams, 0.0)
         assertTrue(s.questions.isEmpty())                                                  // żadnego pytania o wagę
@@ -244,7 +244,7 @@ class ToolLoopAndSearchTest {
     @Test fun `waga z szacunku AI - popraw jednym stukniem zdejmuje znacznik, potwierdz tez`() = runBlocking {
         val w = World(mutableListOf(chestnuts())); val c = w.controller(w.conversation())
         w.catalog.pieceResults["kasztany jadalne"] = PieceWeightOutcome.Estimated(20.0, chestnuts(20.0))
-        w.llm.reply(json(addPieces("kasztany jadalne", 2))); w.llm.reply("ok"); c.send("x"); c.join()
+        w.llm.reply(json(addPieces("kasztany jadalne", 2))); w.llm.reply("ok"); c.send("x", askAi = true); c.join()
         c.setPieceWeight(40, null)                       // potwierdź
         assertEquals(20.0, w.catalog.products.first { it.id == 40L }.pieceWeightG!!, 0.0); assertFalse(w.catalog.products.first { it.id == 40L }.pieceWeightAi)
         w.catalog.products[0] = w.catalog.products[0].copy(pieceWeightAi = true)
@@ -256,7 +256,7 @@ class ToolLoopAndSearchTest {
     @Test fun `kolejnosc wagi - reczna lub domyslna USDA przed szacunkiem AI, AI nie jest pytane`() = runBlocking {
         val w = World(mutableListOf(chestnuts(weight = 18.0))); val c = w.controller(w.conversation())
         w.catalog.pieceResults["kasztany jadalne"] = PieceWeightOutcome.Estimated(99.0, chestnuts(99.0))
-        w.llm.reply(json(addPieces("kasztany jadalne", 2))); w.llm.reply("ok"); c.send("x"); c.join()
+        w.llm.reply(json(addPieces("kasztany jadalne", 2))); w.llm.reply("ok"); c.send("x", askAi = true); c.join()
         assertEquals(36.0, c.state.value.draft.ingredients.single().grams, 0.0)
         assertTrue(w.catalog.pieceAsked.isEmpty())
     }
@@ -265,7 +265,7 @@ class ToolLoopAndSearchTest {
         for (outcome in listOf<PieceWeightOutcome>(PieceWeightOutcome.Off, PieceWeightOutcome.Failed("poza zakresem"))) {
             val w = World(mutableListOf(chestnuts())); val c = w.controller(w.conversation())
             w.catalog.pieceResults["kasztany jadalne"] = outcome
-            w.llm.reply(json(addPieces("kasztany jadalne", 2))); w.llm.reply("Dodano kasztany."); c.send("x"); c.join()
+            w.llm.reply(json(addPieces("kasztany jadalne", 2))); w.llm.reply("Dodano kasztany."); c.send("x", askAi = true); c.join()
             assertTrue(c.state.value.questions.single() is Question.PieceWeight)
             assertTrue(c.state.value.draft.ingredients.isEmpty())
             assertFalse("Dodano kasztany" in c.state.value.messages.last().text)

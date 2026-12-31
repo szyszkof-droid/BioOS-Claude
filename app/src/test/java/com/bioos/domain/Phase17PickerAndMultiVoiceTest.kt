@@ -35,7 +35,7 @@ class Phase17PickerAndMultiVoiceTest {
             Result.failure(UnsupportedOperationException())
         override suspend fun searchCommunity(query: String): List<ProductData> = community
         override suspend fun searchReference(query: String, limit: Int): List<ProductData> = reference.take(limit)
-        override suspend fun resolveShared(phrase: String): SharedResolution = shared[phrase.lowercase()] ?: SharedResolution.Unknown
+        override suspend fun previewShared(phrase: String): SharedResolution = shared[phrase.lowercase()] ?: SharedResolution.Unknown
         override suspend fun searchOnline(query: String): OnlineLookup {
             onlineCalls++
             return OnlineLookup.Off

@@ -9,7 +9,7 @@ data class FallbackPlan(val calls: List<ToolCall.AddIngredient>, val ignored: Li
  * „ml” jest pomijane (gęstość nieznana — nie przeliczamy na gramy).
  */
 object RuleFallback {
-    private val SPLIT = Regex("""\s*(?:,|;|\n|\s+oraz\s+|\s+i\s+(?=\d))\s*""")
+    private val SPLIT = Regex("""\s*(?:\s+oraz\s+|\s+i\s+(?=\d))\s*""")
     private val ITEM = Regex(
         """^(?:dodaj(?:ę|e)?|dorzuć|dorzucam|wrzucam|do\s+garnka|jeszcze)?\s*(\d+(?:[.,]\d+)?)\s*(g|gr|gram\w*|dag|kg|ml|l|szt\.?|sztuk\w*)?\s+(?:z\s+)?(.+?)[.!?]*$""",
         RegexOption.IGNORE_CASE
@@ -18,9 +18,13 @@ object RuleFallback {
     fun parse(text: String): FallbackPlan {
         val calls = mutableListOf<ToolCall.AddIngredient>()
         val ignored = mutableListOf<String>()
-        for (raw in text.split(SPLIT)) {
+        for (raw in IngredientDictation.normalizeFractions(text).split(IngredientDictation.listSeparator).flatMap { it.split(SPLIT) }) {
             val seg = raw.trim().trimEnd('.', '!')
             if (seg.isEmpty()) continue
+            if (IngredientDictation.invalidExpression(seg) || IngredientDictation.conflictingAmounts(seg)) {
+                ignored += seg
+                continue
+            }
             val m = ITEM.find(seg)
             if (m == null) { ignored += seg; continue }
             val num = m.groupValues[1].replace(',', '.').toDoubleOrNull()

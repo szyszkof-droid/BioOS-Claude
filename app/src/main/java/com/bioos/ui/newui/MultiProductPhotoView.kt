@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import com.bioos.data.products.LabelPhotoFile
 import com.bioos.data.products.MultiProductPhotoService
-import com.bioos.data.products.ScanLogResult
+import com.bioos.data.products.PhotoBatchResult
 import com.bioos.domain.dishes.MealType
 import com.bioos.domain.format.PolishNumbers
 import com.bioos.domain.products.DataQuality
@@ -59,7 +59,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import kotlin.math.roundToInt
 
 /**
  * Widok „Wiele z foto” (Etap 3): użytkownik robi jedno zdjęcie wielu produktów lub wybiera je z galerii.
@@ -89,25 +88,65 @@ fun MultiProductPhotoView(
     var busyMessage by remember { mutableStateOf<String?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var summaryBanner by remember { mutableStateOf<String?>(null) }
-    var items by remember { mutableStateOf<List<MultiPhotoDraftItem>>(emptyList()) }
-    var nextManualId by remember { mutableIntStateOf(100) }
+    val rowsSaver = com.bioos.ui.draftSaver(::photoFields, ::readPhotoFields)
+    var items by rememberSaveable(stateSaver = rowsSaver) { mutableStateOf<List<MultiPhotoDraftItem>>(emptyList()) }
+    var nextManualId by rememberSaveable { mutableIntStateOf(100) }
     var meal by rememberSaveable(initialMeal) { mutableStateOf(initialMeal) }
     LaunchedEffect(initialMeal) { if (initialMeal != null && meal == null) meal = initialMeal }
     var pickingForItemId by remember { mutableStateOf<Int?>(null) }
+    var draftId by rememberSaveable { mutableStateOf(java.util.UUID.randomUUID().toString()) }
     var savingAll by remember { mutableStateOf(false) }
-    var savedItemIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var savedItemIds by rememberSaveable(stateSaver = androidx.compose.runtime.saveable.Saver<Set<Int>, IntArray>(
+        save = { it.toIntArray() }, restore = { it.toSet() }
+    )) { mutableStateOf<Set<Int>>(emptySet()) }
+    // Po utracie procesu między transakcją a odpowiedzią stan ekranu może być starszy
+    // od pokwitowań. Nie pokazuj jako zapisanych ilości z takiego szkicu.
+    var reconciling by remember(draftId) { mutableStateOf(items.isNotEmpty() && diary?.photoWriter != null) }
+    var reconcileError by remember(draftId) { mutableStateOf(false) }
+    LaunchedEffect(draftId, diary?.photoWriter) {
+        val writer = diary?.photoWriter ?: return@LaunchedEffect
+        if (!reconciling) return@LaunchedEffect
+        val key = draftId
+        try {
+            val receipts = writer.completed(key)
+            if (draftId == key) {
+                val unknown = receipts - savedItemIds
+                if (unknown.isNotEmpty()) {
+                    items = items.filterNot { it.id in unknown }
+                    summaryBanner = "Odnaleziono wcześniejszy zapis. Sprawdź ilości w Dzienniku."
+                }
+                savedItemIds = savedItemIds + receipts
+                reconciling = false
+            }
+        } catch (e: android.database.SQLException) {
+            reconcileError = true
+        }
+    }
+    if (reconciling) {
+        Text(if (reconcileError) "Nie można potwierdzić zapisów. Otwórz ponownie zdjęcie po sprawdzeniu Dziennika."
+             else "Sprawdzam wcześniejszy zapis…")
+        return
+    }
     var lastRemoved by remember { mutableStateOf<Pair<Int, MultiPhotoDraftItem>?>(null) }
 
     suspend fun analyzeBitmap(bmp: Bitmap) {
         busyMessage = "Odczytuję produkty ze zdjęcia ($providerLabel) i dopasowuję do bazy…"
         errorMessage = null
         summaryBanner = null
-        savedItemIds = emptySet()
-        lastRemoved = null
+        val rowsBefore = items
+        val savedBefore = savedItemIds
         val detectedRes = detectFromBitmap(bmp, hintText)
         detectedRes.fold(
             onSuccess = { detected ->
                 val resolved = service.resolveDetectedItems(detected)
+                if (items !== rowsBefore || savedItemIds != savedBefore || savingAll) {
+                    busyMessage = null
+                    errorMessage = "Lista została zmieniona. Zachowano Twoje poprawki."
+                    return@fold
+                }
+                draftId = java.util.UUID.randomUUID().toString()
+                savedItemIds = emptySet()
+                lastRemoved = null
                 items = resolved
                 nextManualId = (resolved.maxOfOrNull { it.id } ?: 0) + 1
                 busyMessage = null
@@ -170,10 +209,10 @@ fun MultiProductPhotoView(
         val onPickedFromCatalog: (ProductData) -> Unit = { picked ->
             val target = items.firstOrNull { it.id == activePickerItemId }
             pickingForItemId = null
-            if (target != null) {
+            if (target != null && target.id !in savedItemIds && !savingAll) {
                 scope.launch {
                     val updated = service.selectCandidate(target, picked)
-                    items = items.map { if (it.id == target.id) updated else it }
+                    items = items.map { if (!savingAll && it === target && it.id !in savedItemIds) updated else it }
                 }
             }
         }
@@ -185,9 +224,11 @@ fun MultiProductPhotoView(
         return
     }
 
-    val readyEntries = remember(items) { MultiProductPhotoParser.readyEntries(items) }
-    val matchedCount = remember(items) { items.count { it.isProductMatched } }
-    val missingAmountCount = remember(items) { items.count { it.isProductMatched && !it.isReadyToAdd } }
+    val readyEntries = remember(items, savedItemIds) {
+        MultiProductPhotoParser.readyEntries(items).filterNot { it.itemId in savedItemIds }
+    }
+    val matchedCount = remember(items, savedItemIds) { items.count { it.isProductMatched && it.id !in savedItemIds } }
+    val missingAmountCount = remember(items, savedItemIds) { items.count { it.id !in savedItemIds && it.isProductMatched && !it.isReadyToAdd } }
     val unresolvedCount = remember(items) { items.count { it.included && !it.isProductMatched } }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -262,7 +303,16 @@ fun MultiProductPhotoView(
                     if (items.isNotEmpty()) {
                         BioChip(
                             text = "Wyczyść listę",
-                            onClick = { items = emptyList(); summaryBanner = null; errorMessage = null; lastRemoved = null },
+                            onClick = {
+                                    if (!savingAll) {
+                                        items = emptyList()
+                                        draftId = java.util.UUID.randomUUID().toString()
+                                        savedItemIds = emptySet()
+                                        summaryBanner = null
+                                        errorMessage = null
+                                        lastRemoved = null
+                                    }
+                                },
                             tone = BioTone.NEUTRAL,
                             modifier = Modifier.testTag("multi_photo_clear")
                         )
@@ -331,9 +381,10 @@ fun MultiProductPhotoView(
                                 )
                             }
                         }
-                        val canSaveAll = readyEntries.isNotEmpty() && meal != null && !savingAll
+                        val canSaveAll = diary.photoWriter != null && readyEntries.isNotEmpty() && meal != null && !savingAll
                         val buttonLabel = when {
                             savingAll -> "Dodaję produkty…"
+                            items.isNotEmpty() && items.all { it.id in savedItemIds } -> "Zapisano wszystkie pozycje"
                             matchedCount == 0 -> "Najpierw dopasuj co najmniej 1 produkt"
                             readyEntries.isEmpty() -> "Podaj ilość przy dopasowanych produktach"
                             meal == null -> "Wybierz posiłek powyżej (gotowe: ${readyEntries.size})"
@@ -344,50 +395,37 @@ fun MultiProductPhotoView(
                             onClick = {
                                 val chosenMeal = meal ?: return@BioButton
                                 if (readyEntries.isEmpty() || savingAll) return@BioButton
+                                val writer = diary.photoWriter ?: return@BioButton
+                                val key = draftId
+                                savingAll = true
+                                errorMessage = null
+                                summaryBanner = null
                                 scope.launch {
-                                    savingAll = true
-                                    errorMessage = null
-                                    var addedCount = 0
-                                    var exactTotalKcal = 0.0
-                                    var lastTodayKcal: Int? = null
-                                    val addedNames = ArrayList<String>()
-                                    val rejectedMessages = ArrayList<String>()
-                                    // D7: zapamiętujemy wyłącznie identyfikatory pozycji faktycznie zapisanych w dzienniku
-                                    val actuallyAddedIds = HashSet<Int>()
-
-                                    for (entry in readyEntries) {
-                                        when (val r = diary.add(entry.product, entry.decision, chosenMeal)) {
-                                            is ScanLogResult.Added -> {
-                                                addedCount++
-                                                // Drobne 8: sumujemy niezaokrąglone kcal, aby potwierdzenie zgadzało się z nagłówkiem dnia
-                                                exactTotalKcal += when {
-                                                    entry.product.portionBased && entry.decision.portions != null ->
-                                                        entry.product.nutrients.kcal * entry.decision.portions
-                                                    entry.decision.grams != null ->
-                                                        entry.product.nutrients.kcal * entry.decision.grams / 100.0
-                                                    else -> r.kcal.toDouble()
-                                                }
-                                                lastTodayKcal = r.todayKcal
-                                                addedNames += r.description
-                                                actuallyAddedIds += entry.itemId
+                                    try {
+                                        val result = writer.save(key, readyEntries, chosenMeal)
+                                        if (key != draftId) return@launch
+                                        val completed = when (result) {
+                                            is PhotoBatchResult.Saved -> {
+                                                val today = result.today?.let { " • Dziś razem: ${groupDigits(it)} kcal" }.orEmpty()
+                                                summaryBanner = "Dodano do dziennika (${result.ids.size} poz., +${result.kcal} kcal): " +
+                                                    result.names.joinToString(", ") + today
+                                                result.ids
                                             }
-                                            is ScanLogResult.Rejected -> {
-                                                rejectedMessages += "${entry.product.displayName}: ${r.message}"
+                                            is PhotoBatchResult.AlreadySaved -> {
+                                                items = items.filterNot { it.id in result.ids }
+                                                summaryBanner = "Te pozycje zapisano wcześniej. Sprawdź dziennik i zatwierdź pozostałe."
+                                                result.ids
+                                            }
+                                            is PhotoBatchResult.Rejected -> {
+                                                errorMessage = result.message
+                                                emptySet()
                                             }
                                         }
+                                        savedItemIds = savedItemIds + completed
+                                        items = items.map { if (it.id in completed) it.copy(included = false) else it }
+                                    } finally {
+                                        savingAll = false
                                     }
-
-                                    if (addedCount > 0) {
-                                        val totalKcal = exactTotalKcal.roundToInt()
-                                        val todaySuffix = lastTodayKcal?.let { " • Dziś razem: ${groupDigits(it)} kcal" }.orEmpty()
-                                        summaryBanner = "Dodano do dziennika ($addedCount poz., +$totalKcal kcal): ${addedNames.joinToString(", ")}$todaySuffix"
-                                        savedItemIds = savedItemIds + actuallyAddedIds
-                                        items = items.map { if (it.id in actuallyAddedIds) it.copy(included = false) else it }
-                                    }
-                                    if (rejectedMessages.isNotEmpty()) {
-                                        errorMessage = rejectedMessages.joinToString("\n")
-                                    }
-                                    savingAll = false
                                 }
                             },
                             enabled = canSaveAll,
@@ -404,30 +442,30 @@ fun MultiProductPhotoView(
                     alreadySaved = item.id in savedItemIds,
                     hasSearchBar = hasSearchBar,
                     onToggleInclude = { checked ->
-                        items = items.map { if (it.id == item.id) it.copy(included = checked) else it }
+                        if (!savingAll && item.id !in savedItemIds) items = items.map { if (it.id == item.id) it.copy(included = checked) else it }
                     },
                     onPhraseChange = { newText ->
-                        items = items.map { if (it.id == item.id) it.copy(editedPhrase = newText) else it }
+                        items = items.map { if (!savingAll && it.id == item.id && item.id !in savedItemIds) it.editPhrase(newText) else it }
                     },
                     onGramsChange = { newGrams ->
-                        items = items.map { if (it.id == item.id) it.copy(gramsText = newGrams) else it }
+                        items = items.map { if (!savingAll && it.id == item.id && item.id !in savedItemIds) it.copy(gramsText = newGrams) else it }
                     },
                     onRematch = {
                         scope.launch {
                             val updated = service.rematchItem(item, item.editedPhrase)
-                            items = items.map { if (it.id == item.id) updated else it }
+                            items = items.map { if (!savingAll && it === item && item.id !in savedItemIds) updated else it }
                         }
                     },
                     onPickCandidate = { cand ->
                         scope.launch {
                             val updated = service.selectCandidate(item, cand)
-                            items = items.map { if (it.id == item.id) updated else it }
+                            items = items.map { if (!savingAll && it === item && item.id !in savedItemIds) updated else it }
                         }
                     },
-                    onOpenSearch = { pickingForItemId = item.id },
+                    onOpenSearch = { if (!savingAll && item.id !in savedItemIds) pickingForItemId = item.id },
                     onRemove = {
                         val idx = items.indexOfFirst { it.id == item.id }
-                        if (idx >= 0) {
+                        if (!savingAll && item.id !in savedItemIds && idx >= 0) {
                             lastRemoved = idx to item
                             items = items.filterNot { it.id == item.id }
                         }
@@ -475,7 +513,7 @@ fun MultiProductPhotoView(
 }
 
 @Composable
-private fun MultiPhotoItemCard(
+internal fun MultiPhotoItemCard(
     item: MultiPhotoDraftItem,
     alreadySaved: Boolean,
     hasSearchBar: Boolean,
@@ -488,6 +526,16 @@ private fun MultiPhotoItemCard(
     onRemove: () -> Unit,
     onUseInKitchen: (() -> Unit)?
 ) {
+    if (alreadySaved) {
+        BioCard(tone = BioTone.OK, modifier = Modifier.testTag("multi_photo_item_${item.id}")) {
+            Text("Dodano do dziennika ✓", color = BioTokens.Accent)
+            val quantity = item.gramsText.trim()
+            val unit = if (item.selectedProduct?.portionBased == true) "porcji" else "g"
+            Text("${item.selectedProduct?.displayName ?: item.editedPhrase} · $quantity $unit")
+            Text("Ilość możesz zmienić w Dzienniku.", color = BioTokens.TextSecondary)
+        }
+        return
+    }
     val isPortionBased = item.selectedProduct?.portionBased == true
     val hasValidQuantity = item.toDiaryDecision() != null
     val cardTone = when {
@@ -498,7 +546,6 @@ private fun MultiPhotoItemCard(
     }
     val statusBadge = when (item.status) {
         MultiPhotoMatchStatus.MATCHED -> when {
-            alreadySaved && !item.included -> "Dodano do dziennika ✓"
             !item.included -> "Odznaczono — nie trafi do dziennika"
             hasValidQuantity -> "Dopasowano i podano ilość ✓"
             isPortionBased -> "Dopasowano — podaj liczbę porcji"
@@ -531,7 +578,7 @@ private fun MultiPhotoItemCard(
                 Text(
                     text = statusBadge,
                     fontSize = 12.sp,
-                    color = if (hasValidQuantity || (alreadySaved && !item.included)) BioTokens.Accent else BioTokens.Warn
+                    color = if (hasValidQuantity) BioTokens.Accent else BioTokens.Warn
                 )
             }
             BioChip("Usuń", onRemove, tone = BioTone.NEUTRAL)

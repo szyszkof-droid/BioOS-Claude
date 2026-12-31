@@ -19,7 +19,7 @@ sealed class DiaryDecision {
     /** Przycisk nieaktywny; [label] to jego napis („Wybierz posiłek”, „Podaj ilość”…). */
     data class Blocked(val label: String, val detail: String? = null) : DiaryDecision()
     /** Można dodać: [grams] dla zwykłego produktu (i produktu porcjowego w gramach), [portions] dla produktu porcjowego. */
-    data class Ready(val grams: Double?, val portions: Double?) : DiaryDecision()
+    data class Ready(val grams: Double?, val portions: Double?, val conversionInput: String? = null) : DiaryDecision()
 }
 
 /**
@@ -34,7 +34,7 @@ object ScannerDiary {
     fun deviationBlocks(p: ProductData): Boolean = ScannerRules.deviationNote(p) != null
 
     /** Waga jednej porcji produktu porcjowego (znana → można przełączyć na gramy). */
-    fun portionWeightG(p: ProductData): Double? = p.pieceWeightG?.takeIf { it > 0.0 }
+    fun portionWeightG(p: ProductData): Double? = p.pieceWeightG?.takeIf { it.isFinite() && it > 0.0 }
 
     fun canSwitchToGrams(p: ProductData): Boolean = p.portionBased && portionWeightG(p) != null
 
@@ -72,7 +72,7 @@ object ScannerDiary {
         return when (val r = ScannerRules.amount(p, f.amountText)) {
             null -> DiaryDecision.Blocked("Podaj ilość")
             is AmountResult.Bad -> DiaryDecision.Blocked("Popraw ilość", r.message)
-            is AmountResult.Ok -> if (f.meal == null) DiaryDecision.Blocked("Wybierz posiłek") else DiaryDecision.Ready(r.grams, null)
+            is AmountResult.Ok -> if (f.meal == null) DiaryDecision.Blocked("Wybierz posiłek") else DiaryDecision.Ready(r.grams, null, AmountInput.conversionInput(f.amountText))
         }
     }
 

@@ -1,5 +1,7 @@
 package com.bioos.domain.checkin
 
+import com.bioos.domain.nutrition.CalorieTargetState
+import com.bioos.domain.nutrition.CalorieTargetUpdate
 import com.bioos.domain.nutrition.DayKeys
 import com.bioos.domain.profile.Goal
 import com.bioos.domain.strength.MuscleGroup
@@ -15,7 +17,11 @@ enum class DecisionStatus { PENDING, ACCEPTED, REJECTED }
 data class ChangeDecision(
     val status: DecisionStatus = DecisionStatus.PENDING,
     val note: String? = null,
-    val decidedOnDayKey: String? = null
+    val decidedOnDayKey: String? = null,
+    // Pending cross-store operation. Old reports have no receipt.
+    val operationId: String? = null,
+    val previousOffset: Int? = null,
+    val pendingTarget: CalorieTargetUpdate? = null
 )
 
 /** Raport zapisany w bazie: jeden na tydzień (klucz = poniedziałek tygodnia). */
@@ -28,7 +34,14 @@ data class StoredReport(
     val report: CorrectionReport,
     val decisions: List<ChangeDecision>
 ) {
-    val anyDecided: Boolean get() = decisions.any { it.status != DecisionStatus.PENDING }
+    val nextReportDay: String get() = DayKeys.plusDays(WeekKeys.of(dayKey), 7)
+    val nextReportHint: String get() = "Zachowano wcześniejsze decyzje. Następny raport od $nextReportDay."
+
+    fun outdatedMessage(reason: String): String = if (anyDecided)
+        "$reason Ta propozycja wygasła. $nextReportHint"
+    else "$reason Przelicz raport przed przyjęciem zmiany."
+
+    val anyDecided: Boolean get() = decisions.any { it.status != DecisionStatus.PENDING || it.operationId != null }
 }
 
 object WeekKeys {
@@ -43,6 +56,15 @@ object WeekKeys {
 object ReportCodec {
 
     fun encodeReport(r: CorrectionReport): String = JSONObject().apply {
+        put("signalsVersion", r.signalsVersion)
+        r.intakeWarning?.let { put("intakeWarning", it) }
+        r.intakeFingerprint?.let { put("intakeFingerprint", it) }
+        r.proteinWindowEnd?.let { put("proteinWindowEnd", it) }
+        r.estimatedProteinDays?.let { put("estimatedProteinDays", JSONArray(it)) }
+        r.proteinWindow?.let { window ->
+            put("proteinWindow", JSONArray().apply { window.forEach { put(it ?: JSONObject.NULL) } })
+        }
+        r.offsetAtGeneration?.let { put("manualOffset", it.manualKcal ?: JSONObject.NULL) }
         put("goal", r.goal.name)
         put("kind", r.verdictKind.name)
         put("verdict", r.verdict)
@@ -58,6 +80,16 @@ object ReportCodec {
         val o = JSONObject(json)
         fun strings(key: String) = o.getJSONArray(key).let { a -> (0 until a.length()).map { a.getString(it) } }
         return CorrectionReport(
+            signalsVersion = o.optInt("signalsVersion", 0),
+            intakeWarning = o.optString("intakeWarning").takeIf { it.isNotBlank() },
+            intakeFingerprint = o.optString("intakeFingerprint").takeIf { it.isNotBlank() },
+            proteinWindowEnd = o.optString("proteinWindowEnd").takeIf { it.isNotBlank() },
+            estimatedProteinDays = if (o.has("estimatedProteinDays")) strings("estimatedProteinDays") else null,
+            proteinWindow = o.optJSONArray("proteinWindow")?.let { arr ->
+                (0 until arr.length()).map { if (arr.isNull(it)) null else arr.getInt(it) }
+            },
+            offsetAtGeneration = if (o.has("manualOffset"))
+                OffsetSnapshot(if (o.isNull("manualOffset")) null else o.getInt("manualOffset")) else null,
             goal = Goal.valueOf(o.getString("goal")),
             verdictKind = VerdictKind.valueOf(o.getString("kind")),
             verdict = o.getString("verdict"),
@@ -91,9 +123,23 @@ object ReportCodec {
         }
     }
 
+    private fun encodeTarget(state: CalorieTargetState) = JSONObject()
+        .put("kcal", state.targetKcal).put("day", state.changedOnDayKey)
+        .put("goal", state.goal.name).put("previous", state.previousKcal)
+
+    private fun decodeTarget(obj: JSONObject) = CalorieTargetState(
+        obj.getInt("kcal"), obj.getString("day"), Goal.valueOf(obj.getString("goal")), obj.getInt("previous")
+    )
+
     fun encodeDecisions(list: List<ChangeDecision>): String = JSONArray().also { arr ->
         list.forEach { d ->
             arr.put(JSONObject().put("status", d.status.name).put("note", d.note ?: JSONObject.NULL).also { o ->
+                d.operationId?.let { o.put("operationId", it) }
+                d.previousOffset?.let { o.put("previousOffset", it) }
+                d.pendingTarget?.let { plan ->
+                    plan.before?.let { o.put("previousTarget", encodeTarget(it)) }
+                    o.put("pendingTarget", encodeTarget(plan.after))
+                }
                 d.decidedOnDayKey?.let { o.put("decidedOnDayKey", it) } // pole opcjonalne: brak = decyzja sprzed jego wprowadzenia
             })
         }
@@ -105,7 +151,12 @@ object ReportCodec {
             ChangeDecision(
                 DecisionStatus.valueOf(o.getString("status")),
                 if (o.isNull("note")) null else o.getString("note"),
-                if (!o.has("decidedOnDayKey") || o.isNull("decidedOnDayKey")) null else o.getString("decidedOnDayKey")
+                if (!o.has("decidedOnDayKey") || o.isNull("decidedOnDayKey")) null else o.getString("decidedOnDayKey"),
+                if (o.isNull("operationId")) null else o.getString("operationId"),
+                if (o.isNull("previousOffset")) null else o.getInt("previousOffset"),
+                o.optJSONObject("pendingTarget")?.let { next ->
+                    CalorieTargetUpdate(o.optJSONObject("previousTarget")?.let(::decodeTarget), decodeTarget(next))
+                }
             )
         }
     }

@@ -19,8 +19,10 @@ data class ParsedIngredient(
     val alternatives: List<String> = emptyList(),
     /** Linia tekstu źródłowego, z której pochodzi składnik (pokazywana przy składniku); null = jeszcze nie sprawdzono pokrycia. */
     val sourceFragment: String? = null,
-    /** Rola dodatkowej pozycji z tej samej linii („do podsypania”); null = zwykły składnik. */
-    val role: String? = null
+    /** Sekcja w przepisie lub przeznaczenie dodatkowej ilości. */
+    val role: String? = null,
+    /** Dodatkowa ilość rozdzielona z tej samej pozycji nie zwiększa pokrycia źródła. */
+    val additionalPortion: Boolean = false
 )
 
 data class ParsedRecipe(
@@ -64,11 +66,12 @@ object RecipePrompts {
         "4) Pomiń komentarze, reklamy i rozmowy poboczne. 5) Tagi: 1–4 zwykłe słowa (np. „obiad”, „szybkie”), tylko jeśli wynikają z tekstu. " +
         "6) Wpisuj WYŁĄCZNIE składniki, które są wypisane w tekście; nigdy nie dodawaj składników z własnej wiedzy ani „typowych” dla takiego dania. Każdy składnik musi mieć w polu „tekst” linię skopiowaną z tekstu. " +
         "Gdy w linii są dwie ilości („8-10 łyżek … +2-3 łyżki do podsypania”), zostaw całą linię w „tekst” — aplikacja ją rozdzieli. Alternatywy („X lub Y”) zostaw w jednej linii „tekst”. " +
-        "7) Gdy jedna linia wymienia kilka przypraw lub składników po etykiecie albo średniku (np. „przyprawy: pół łyżeczki pieprzu; płaska łyżeczka słodkiej papryki”), rozdziel każdy na osobny wpis w „skladniki” z jego fragmentem w „tekst”. Pomiń sklejony nagłówek „Składniki”."
+        "7) Gdy jedna linia wymienia kilka przypraw lub składników po etykiecie albo średniku (np. „przyprawy: pół łyżeczki pieprzu; płaska łyżeczka słodkiej papryki”), rozdziel każdy na osobny wpis w „skladniki” z jego fragmentem w „tekst”. Pomiń sklejony nagłówek „Składniki”. " +
+        "8) Nazwę części przepisu z nagłówka przepisz przy każdym jej składniku w polu „sekcja”. Bez nagłówka pomiń pole. Zachowaj osobne wystąpienia w różnych częściach."
 
     /** Schemat odpowiedzi (JSON Schema) dla dostawców z trybem strukturalnym; dostawca bez obsługi schematu dostaje zwykłe żądanie JSON (zapas w [com.bioos.core.ai.AiProviders]). */
     const val SCHEMA = "{\"type\":\"object\",\"properties\":{\"nazwa\":{\"type\":\"string\"},\"porcje\":{\"type\":\"number\"},\"czas_min\":{\"type\":\"number\"}," +
-        "\"skladniki\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"nazwa\":{\"type\":\"string\"},\"tekst\":{\"type\":\"string\"},\"opcjonalny\":{\"type\":\"boolean\"},\"gramy\":{\"type\":\"number\"},\"sztuki\":{\"type\":\"number\"}},\"required\":[\"nazwa\",\"tekst\"]}}," +
+        "\"skladniki\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"nazwa\":{\"type\":\"string\"},\"tekst\":{\"type\":\"string\"},\"sekcja\":{\"type\":\"string\"},\"opcjonalny\":{\"type\":\"boolean\"},\"gramy\":{\"type\":\"number\"},\"sztuki\":{\"type\":\"number\"}},\"required\":[\"nazwa\",\"tekst\"]}}," +
         "\"kroki\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"tagi\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"required\":[\"nazwa\",\"skladniki\",\"kroki\"]}"
 
     /** Dla tekstu w innym języku: te same zasady + tłumaczenie na polski. Ilości, jednostki i liczby model NIE przelicza ani nie zmienia — robi to kod. */
@@ -109,7 +112,7 @@ object RecipeParser {
         }
         val split = ExtraQuantity.split(cleanLine) ?: return listOf(ingredientOf(nameFor(cleanLine), cleanLine).copy(sourceFragment = cleanLine))
         val main = ingredientOf(nameFor(split.main), split.main).copy(sourceFragment = cleanLine)
-        val extra = ingredientOf(nameFor(split.main), split.extra).copy(optional = true, role = split.role, sourceFragment = cleanLine)
+        val extra = ingredientOf(nameFor(split.main), split.extra).copy(optional = true, role = split.role, sourceFragment = cleanLine, additionalPortion = true)
         return listOf(main, extra)
     }
 
@@ -130,12 +133,14 @@ object RecipeParser {
             textCounts[ft] = (textCounts[ft] ?: 0) + 1
         }
         val ingredients = ArrayList<ParsedIngredient>()
+        val sections = RecipeSections(source)
         for (i in 0 until arr.length()) {
             val j = arr.optJSONObject(i) ?: continue
             val n = j.optString("nazwa").trim().take(80)
             if (n.isEmpty()) continue
             fun num(key: String, max: Double): Double? = if (j.has(key) && !j.isNull(key)) j.optDouble(key, Double.NaN).takeIf { it.isFinite() && it > 0.0 && it <= max } else null
             val rawFullText = j.optString("tekst").trim().takeIf { it.isNotEmpty() }
+            val role = sections.resolve(rawFullText, j.opt("sekcja") as? String)
             val cleanedFullText = rawFullText?.let { IngredientNameRules.stripSectionHeader(it).ifBlank { it } }
             val sharedCount = rawFullText?.let { textCounts[it] ?: 1 } ?: 1
             if (cleanedFullText != null && sharedCount == 1 && !foreign) {
@@ -146,7 +151,7 @@ object RecipeParser {
                     compound.forEach { part ->
                         val qtySource = if (ownQty) part else cleanedFullText
                         val item = ingredientOf(IngredientLine.nameOf(part), qtySource)
-                        ingredients += item.copy(optional = item.optional || opt)
+                        ingredients += item.copy(optional = item.optional || opt, role = role)
                     }
                     continue
                 }
@@ -176,11 +181,11 @@ object RecipeParser {
             val orig = j.optString("nazwa_oryg").trim().takeIf { it.isNotEmpty() }?.take(80)
             val companions = if (!code.hasAmount || code.smallAmount) Companions.parts(n) else null
             if (companions != null) {
-                companions.forEach { part -> ingredients += Alternatives.apply(ParsedIngredient(part, null, null, text, code, optional = code.optional || j.optBoolean("opcjonalny", false), originalName = null)) }
+                companions.forEach { part -> ingredients += Alternatives.apply(ParsedIngredient(part, null, null, text, code, optional = code.optional || j.optBoolean("opcjonalny", false), originalName = null, role = role)) }
                 continue
             }
-            ingredients += Alternatives.apply(ParsedIngredient(n, grams, pieces, text, code, optional = code.optional || j.optBoolean("opcjonalny", false), originalName = orig))
-            if (split != null) ingredients += ingredientOf(n, split.extra, orig).copy(optional = true, role = split.role, sourceFragment = null)
+            ingredients += Alternatives.apply(ParsedIngredient(n, grams, pieces, text, code, optional = code.optional || j.optBoolean("opcjonalny", false), originalName = orig, role = role))
+            if (split != null) ingredients += ingredientOf(n, split.extra, orig).copy(optional = true, role = RecipeSections.combined(role, split.role), additionalPortion = true)
         }
         if (ingredients.isEmpty()) return RecipeParse.Bad("brak składników")
         val stepsArr = o.optJSONArray("kroki")
@@ -203,6 +208,6 @@ object RecipeParser {
         val tagsArr = o.optJSONArray("tagi")
         val tags = RecipeMetaCodec.parseTags((0 until (tagsArr?.length() ?: 0)).joinToString(",") { tagsArr!!.optString(it) })
         fun intOrNull(key: String, range: IntRange): Int? = if (o.has(key) && !o.isNull(key)) o.optDouble(key, Double.NaN).takeIf { it.isFinite() }?.toInt()?.takeIf { it in range } else null
-        return RecipeParse.Ok(ParsedRecipe(name, intOrNull("porcje", 1..50), intOrNull("czas_min", 1..1440), ingredients, finalSteps, tags, originalSteps = originalSteps, warnings = warnings))
+        return RecipeParse.Ok(ParsedRecipe(name, intOrNull("porcje", 1..50), intOrNull("czas_min", 1..1440), ingredients, finalSteps, tags, originalSteps = originalSteps, warnings = warnings + sections.warnings))
     }
 }

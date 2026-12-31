@@ -24,13 +24,22 @@ data class QueueParams(
 
 /** Plik nagrania w kolejce. Identyfikatory rosną (kolejność nagrań). */
 /** [savedAtMs] = czas zapisu nagrania (zegar ścienny; 0 = nieznany, traktowany jako STARY). */
-class StoredClip(val id: Long, val clip: AudioClip, val savedAtMs: Long = 0L)
+class StoredClip(val id: Long, val clip: AudioClip, val savedAtMs: Long = 0L, val conversationId: Long? = null) {
+    internal var consumed = false
+}
 
 interface ClipQueueStore {
-    fun save(id: Long, clip: AudioClip)
+    fun save(id: Long, clip: AudioClip, conversationId: Long? = null)
     /** Wszystkie zapisane nagrania, rosnąco po id. */
     fun loadAll(): List<StoredClip>
-    fun delete(id: Long)
+    /** Osobna operacja od usuwania. Trwały magazyn musi utrwalić ten stan przed sprzątaniem. */
+    fun markConsumed(id: Long, conversationId: Long?) {
+        loadAll().firstOrNull { it.id == id && it.conversationId == conversationId }?.consumed = true
+    }
+
+    /** Claim before applying a transcript. A crash after this point must never replay it automatically. */
+    fun claim(id: Long, conversationId: Long?) = markConsumed(id, conversationId)
+    fun delete(id: Long, conversationId: Long? = null)
     /** Usuwa nagrania starsze niż [maxAgeMs] oraz pliki uszkodzone/tymczasowe; zwraca liczbę usuniętych POPRAWNYCH nagrań (do komunikatu). */
     fun purgeStale(maxAgeMs: Long): Int
 }
@@ -56,7 +65,8 @@ class RecordingQueue(
     private val transcribe: suspend (AudioClip) -> SttResult,
     private val deliver: suspend (String) -> Unit,
     private val onChange: (QueueSnapshot) -> Unit,
-    private val onNote: (message: String, isError: Boolean) -> Unit
+    private val onNote: (message: String, isError: Boolean) -> Unit,
+    private val conversationId: Long? = null
 ) {
     enum class State { LIVE, WAITING, NEEDS_DECISION }
 
@@ -87,7 +97,7 @@ class RecordingQueue(
 
     /** Przy otwarciu ekranu: nagrania z poprzedniej rozmowy czekają na DECYZJĘ (nic nie wysyłamy do dostawcy bez wiedzy użytkownika). @return liczba odzyskanych nagrań. */
     fun restore(): Int {
-        val stored = runCatching { store?.loadAll() }.getOrNull().orEmpty()
+        val stored = runCatching { store?.loadAll() }.getOrNull().orEmpty().filter { it.conversationId == conversationId && !it.consumed }
         for (s in stored) {
             items += Item(s.id, s.clip, State.NEEDS_DECISION).also { it.error = "Nagranie z poprzedniej rozmowy nie zostało przetworzone." }
             nextId = maxOf(nextId, s.id + 1)
@@ -105,13 +115,13 @@ class RecordingQueue(
     /** Nagranie zapisane „na później” bez przetwarzania (zamknięcie ekranu w trakcie nagrywania); po odzyskaniu czeka na decyzję. */
     fun persistOnly(clip: AudioClip): Long {
         val id = nextId++
-        runCatching { store?.save(id, clip) }
+        runCatching { store?.save(id, clip, conversationId) }
         return id
     }
 
     private fun add(clip: AudioClip, state: State): Long {
         val id = nextId++
-        runCatching { store?.save(id, clip) }
+        runCatching { store?.save(id, clip, conversationId) }
         items += Item(id, clip, state).also { it.nextAttemptAt = nowMs() }
         publish()
         return id
@@ -155,18 +165,32 @@ class RecordingQueue(
     }
 
     /** „Usuń nagranie”: jawne odrzucenie pierwszego nagrania (decyzję i potwierdzenie zapewnia UI). */
-    fun discardHead() {
-        val head = items.firstOrNull() ?: return
-        if (head.state == State.LIVE) return
-        remove(head.id); kick()
+    fun discardRequest(): () -> Unit {
+        val expected = items.firstOrNull()
+        return discard@{
+            if (expected == null || items.firstOrNull() !== expected || expected.state == State.LIVE) return@discard
+            if (remove(expected.id)) {
+                onNote(if (items.isEmpty()) "Usunięto nagranie." else "Usunięto nagranie. Pozostało w kolejce: ${items.size}.", false)
+                kick()
+            }
+        }
     }
+
+    fun discardHead() = discardRequest().invoke()
 
     fun close() { job?.cancel(); job = null }
 
-    private fun remove(id: Long) {
+    private fun remove(id: Long): Boolean {
+        val retired = runCatching { store?.claim(id, conversationId) }.isSuccess
+        if (runCatching { store?.delete(id, conversationId) }.isFailure && !retired) {
+            items.firstOrNull { it.id == id }?.state = State.NEEDS_DECISION
+            onNote("Nie udało się zabezpieczyć pliku. Przed ponowieniem sprawdź szkic.", true)
+            publish()
+            return false
+        }
         items.removeAll { it.id == id }
-        runCatching { store?.delete(id) }
         publish()
+        return true
     }
 
     private fun kick() { if (job?.isActive != true) job = scope.launch { loop() } }
@@ -181,7 +205,7 @@ class RecordingQueue(
             if (items.none { it === head }) continue   // w trakcie próby użytkownik usunął nagranie: wynik odrzucamy
             when (result) {
                 is SttResult.Ok -> {
-                    remove(head.id)
+                    if (!remove(head.id)) return
                     delivering = true
                     try { deliver(result.text) } finally { delivering = false }
                     onNote("Przetworzono nagranie z kolejki: „${result.text.take(80)}”.", false)

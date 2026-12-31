@@ -112,7 +112,7 @@ internal fun DatabaseRestoreCard(model: DatabaseRestoreModel) {
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(preview.name, style = MaterialTheme.typography.titleMedium)
-                    Text("${Formatter.formatFileSize(context, preview.size)} · zgodny schemat v$BIO_DB_VERSION", color = BioTokens.Accent)
+                    Text("${Formatter.formatFileSize(context, preview.size)} · wersja pliku ${preview.sourceVersion} → wersja bazy $BIO_DB_VERSION", color = BioTokens.Accent)
                     Text("Teraz → w kopii", style = MaterialTheme.typography.labelLarge)
                     DatabaseRestore.counters.keys.forEachIndexed { index, label ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

@@ -82,6 +82,8 @@ class RoomProductStore(private val dao: BioDao) : ProductStore {
         dao.updateProduct(ProductMapper.toEntity(product, created, nowMs))
         if (product.micro.isNotEmpty()) dao.upsertProductMicro(MicroRowMapper.toRows(product.id, product.micro))
     }
+    override suspend fun compareAndUpdate(expected: ProductData, product: ProductData, nowMs: Long) =
+        dao.replaceCurrentProduct(expected, product, nowMs)
     override suspend fun rename(id: Long, name: String, nowMs: Long) = dao.renameProduct(id, name, nowMs) == 1
     override suspend fun delete(id: Long) = dao.deleteProduct(id)
     override suspend fun findByNameSource(name: String, source: String) = dao.getProductByNameSource(name, source)?.let { withMicro(ProductMapper.toData(it)) }

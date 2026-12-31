@@ -1,5 +1,6 @@
 package com.bioos.ui.newui
 
+import com.bioos.ui.rememberLoadedState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -169,8 +170,8 @@ internal fun NewBodyScreen(
                     Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         PhotoAngle.entries.forEach { angle ->
                             val latest = photos.filter { it.angle == angle }.maxByOrNull { it.timestampMs }
-                            val bitmap by produceState<android.graphics.Bitmap?>(null, latest?.id) {
-                                value = latest?.let { withContext(Dispatchers.IO) { PhotoBitmaps.decodeSampled(photoFile(it), 240) } }
+                            val bitmap by rememberLoadedState<android.graphics.Bitmap?>(null, latest?.id) {
+                                latest?.let { withContext(Dispatchers.IO) { PhotoBitmaps.decodeSampled(photoFile(it), 240) } }
                             }
                             Column(Modifier.weight(1f).clip(BioTokens.shapes.small).background(BioTokens.Background)
                                 .clickable(onClickLabel = "Dodaj zdjęcie: ${angle.label}") { onPhoto(angle) }.padding(6.dp),

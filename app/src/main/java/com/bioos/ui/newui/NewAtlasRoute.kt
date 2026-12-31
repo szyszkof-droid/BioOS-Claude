@@ -1,5 +1,6 @@
 package com.bioos.ui.newui
 
+import com.bioos.ui.rememberLoadedState
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -11,7 +12,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -94,8 +94,8 @@ fun NewAtlasRoute(configRepo: ConfigRepository, openRequest: MutableStateFlow<Ex
     val storedPlan = (plan as? com.bioos.data.strength.PlanState.Ready)?.stored
     val lastSet = if (panelOpen && own != null) key(own.ref.key) {
         val dao = app.database.bioDao()
-        produceState<com.bioos.data.db.StrengthSetEntity?>(null, dao, own.historyName) {
-            value = dao.getRecentSetsForCustomName(own.historyName, limit = 1).firstOrNull()
+        rememberLoadedState<com.bioos.data.db.StrengthSetEntity?>(null, dao, own.historyName) {
+            dao.getRecentSetsForCustomName(own.historyName, limit = 1).firstOrNull()
         }.value
     } else null
     val panelRoles = selected?.let { exerciseMuscleRoles(it, own, ui.matched) }.orEmpty()

@@ -1,5 +1,6 @@
 package com.bioos.sensors
 
+import androidx.core.content.IntentCompat
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
@@ -72,8 +73,7 @@ class MicForegroundService : Service() {
             val s = MediaSession(this, "BioOS-tryb-kuchenny")
             s.setCallback(object : MediaSession.Callback() {
                 override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
-                    val ev = mediaButtonIntent.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
-                    if (ev != null && ev.action == KeyEvent.ACTION_DOWN) (applicationContext as BioOsApp).kitchenSessionHost.onMediaButton()
+                    if (isMediaKeyDown(mediaButtonIntent)) (applicationContext as BioOsApp).kitchenSessionHost.onMediaButton()
                     return true
                 }
                 override fun onPlay() { (applicationContext as BioOsApp).kitchenSessionHost.onMediaButton() }
@@ -97,3 +97,6 @@ class MicForegroundService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 }
+
+internal fun isMediaKeyDown(intent: Intent): Boolean =
+    IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)?.action == KeyEvent.ACTION_DOWN

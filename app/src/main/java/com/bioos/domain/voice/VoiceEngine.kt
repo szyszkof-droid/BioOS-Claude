@@ -26,6 +26,7 @@ interface VoiceEngine {
     fun onRetryQueued()
     /** „Usuń nagranie”: jawne odrzucenie pierwszego nagrania w kolejce (potwierdzenie robi UI). */
     fun onDiscardQueued()
+    fun prepareDiscardQueued(): () -> Unit = ::onDiscardQueued
     /** Zamknięcie ekranu: dotychczasowe nagranie i kolejka zostają w pamięci podręcznej (odzyskanie przy następnym otwarciu), niczego nie kasujemy. */
     fun release()
 }
@@ -125,17 +126,23 @@ data class LiveMeter(val levelDb: Double, val thresholdDb: Double, val noiseDb: 
 
 /** Przekazuje transkrypt do KitchenBrain (te same narzędzia i to samo potwierdzenie zapisu) i zwraca krótki tekst do przeczytania. */
 interface VoiceBrainPort {
+    /** Stały identyfikator szkicu. Porty bez rozmowy służą wyłącznie do obsługi bezstanowej. */
+    val conversationId: Long? get() = null
+    fun sessionStarted(sessionId: Any) {}
+    fun sessionDiscarded(sessionId: Any) {}
     suspend fun handle(transcript: String): BrainReply
     /** Wypowiedź z mowy z czasem jej wypowiedzenia ([spokenAtMs], zegar ścienny; null = teraz): odpowiedź na OTWARTE pytanie może pochodzić tylko z wypowiedzi po zadaniu pytania — stary zapisany fragment nie zamyka go sam. Domyślnie jak [handle]. */
     suspend fun handleSpoken(transcript: String, spokenAtMs: Long?): BrainReply = handle(transcript)
-    /** Wywoływane w chwili wykrycia końca wypowiedzi, RÓWNOLEGLE z rozpoznawaniem mowy: asystent może przygotować streszczenie rozmowy w tle (nie dotyka szkicu). */
-    fun prefetch() {}
-    /** Cofa dodania z mowy (sesja kuchenna): usuwa ze szkicu pozycje o tych nazwach i gramaturach; zwraca liczbę usuniętych. Domyślnie nic (silniki bez szkicu). */
+    /** Krótkie odpowiedzi mają sens w kontekście otwartego pytania, także przed bramką mowy. */
+    suspend fun answerIfPending(transcript: String, spokenAtMs: Long?): BrainReply? = null
+    suspend fun handleSession(transcript: String, spokenAtMs: Long?, chatAllowed: () -> Boolean): BrainReply =
+        handleSpoken(transcript, spokenAtMs)
+    /** Cofa dodania z mowy (sesja kuchenna): przywraca stan sprzed wskazanych operacji; zwraca liczbę usuniętych. Domyślnie nic (silniki bez szkicu). */
     suspend fun undo(refs: List<AddedRef>): Int = 0
 }
 
-/** Pozycja szkicu dodana z mowy (do cofnięcia i oznaczenia „z mowy”): rozpoznawana po nazwie i gramaturze, bo numery pozycji przesuwają się po usunięciach. */
-data class AddedRef(val name: String, val grams: Double)
+/** Pozycja szkicu dodana z mowy (do cofnięcia i oznaczenia „z mowy”): wersja wiąże ją z konkretnym dodaniem. */
+data class AddedRef(val name: String, val grams: Double, val version: Long? = null)
 
 /** [added] = pozycje dodane do szkicu tą wypowiedzią; [ignored] = fragmenty uznane przez asystenta za nieadresowane do niego (UI pokazuje „Pominięte”). */
 data class BrainReply(val spoken: String, val error: String? = null, val added: List<AddedRef> = emptyList(), val ignored: List<String> = emptyList())
@@ -145,18 +152,26 @@ class SttRouter(
     private val settings: () -> VoiceSettings,
     private val availability: () -> SttAvailability,
     private val sources: Map<SttSource, SpeechToText>,
-    private val vocabulary: suspend () -> List<String> = { emptyList() }
+    private val vocabulary: suspend () -> List<String> = { emptyList() },
+    private val permitted: ((SttSource) -> Boolean)? = null
 ) {
     data class Routed(val result: SttResult, val source: SttSource?, val note: String?)
 
     suspend fun transcribe(clip: AudioClip): Routed {
-        val choice = SttSelection.choose(settings().sttSource, availability())
+        val choice = if (permitted == null) SttSelection.choose(settings().sttSource, availability())
+            else SttSelection.selected(settings().sttSource, availability())
         val ready = when (choice) {
             is SttChoice.Unavailable -> return Routed(SttResult.Failed(SttFailure.CONFIG, choice.message), null, null)
             is SttChoice.Ready -> choice
         }
         val stt = sources[ready.source] ?: return Routed(SttResult.Failed(SttFailure.CONFIG, "Brak implementacji rozpoznawania: ${ready.source.label}."), ready.source, ready.note)
-        val raw = stt.transcribe(clip, SttVocabulary.build(vocabulary()))
+        fun denied() = Routed(SttResult.Failed(SttFailure.CONFIG,
+            "Brak aktualnej zgody na przekazanie nagrania do tego dostawcy."), null, null)
+        if (permitted?.invoke(ready.source) == false) return denied()
+        val words = SttVocabulary.build(vocabulary())
+        if (permitted?.invoke(ready.source) == false) return denied()
+        val raw = stt.transcribe(clip, words)
+        if (permitted?.invoke(ready.source) == false) return denied()
         val result = when (raw) {
             is SttResult.Ok -> TranscriptCleanup.clean(raw.text)?.let { SttResult.Ok(it) } ?: SttResult.Empty
             else -> raw
@@ -194,7 +209,7 @@ class PushToTalkEngine(
     private val brainLock = Mutex()
 
     private val recordings = RecordingQueue(
-        scope = scope, store = queueStore, params = queueParams, nowMs = nowMs,
+        scope = scope, store = queueStore, params = queueParams, nowMs = nowMs, conversationId = brain.conversationId,
         transcribe = { clip -> router.transcribe(clip).result },
         deliver = { text ->
             val r = brainLock.withLock { brain.handle(text) }
@@ -231,7 +246,11 @@ class PushToTalkEngine(
     override fun stop(reason: AudioLossReason) = post(VoiceEvent.AudioLost(reason))
     override fun onDiscard() = post(VoiceEvent.Discard)
     override fun onRetryQueued() { scope.launch { recordings.retryAll() } }
-    override fun onDiscardQueued() { scope.launch { recordings.discardHead() } }
+    override fun onDiscardQueued() = prepareDiscardQueued().invoke()
+    override fun prepareDiscardQueued(): () -> Unit {
+        val discard = recordings.discardRequest()
+        return { scope.launch { discard() } }
+    }
     override fun release() {
         // zamknięcie ekranu: scope ekranu zaraz zostanie anulowany, więc zachowanie nagrania robimy SYNCHRONICZNIE, bez sieci (nic nie kasujemy)
         val ph = _state.value.phase

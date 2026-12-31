@@ -25,8 +25,13 @@ object DailyTargets {
         val neatAndBase = (bmrKcal(p) * ACTIVITY_FACTOR).roundToInt()
         val stepsBurn = (stepsToday.coerceAtLeast(0) * 0.04).roundToInt()
         val floor = floorKcal(p)
-        return (neatAndBase + stepsBurn + calorieAdjustmentKcal).coerceIn(floor, maxOf(floor, CEILING_KCAL))
+        return (neatAndBase.toLong() + stepsBurn + calorieAdjustmentKcal)
+            .coerceIn(floor.toLong(), maxOf(floor, CEILING_KCAL).toLong()).toInt()
     }
+
+    /** Przesunięcie większe od całego zakresu celu nie ma sensownego zastosowania. */
+    fun validAdjustment(raw: String): Boolean = raw.isBlank() ||
+        raw.trim().toIntOrNull()?.let { it in -CEILING_KCAL..CEILING_KCAL } == true
 
     fun macros(p: UserProfile, stepsToday: Int, calorieAdjustmentKcal: Int): MacroTargets =
         EnergyMath.macros(p.weightKg, targetKcal(p, stepsToday, calorieAdjustmentKcal), p.nutritionGoal())

@@ -26,7 +26,7 @@ class StarterRefresh(private val store: ProductStore, private val importer: Star
 
     suspend fun refreshIfNeeded(): RefreshResult {
         if (flag.done(version)) return RefreshResult.NotNeeded
-        if (store.observeAll().first().none { it.source == ProductSource.USDA }) { flag.markDone(version); return RefreshResult.NotNeeded }
+        if (store.observeAll().first().none { it.source == ProductSource.USDA || it.source == ProductSource.USDA_EDITED }) { flag.markDone(version); return RefreshResult.NotNeeded }
         return when (val r = importer.import()) {
             is ImportResult.Done -> { flag.markDone(version); RefreshResult.Refreshed(r.outcome.updated, r.outcome.added) }
             is ImportResult.Failed -> RefreshResult.Failed(r.message)

@@ -127,8 +127,24 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
         val text = input.trim()
         if (text.isEmpty()) return
         justSent = true
-        c.send(text, askAi)
+        when {
+            !gpt -> c.send(text)
+            askAi -> c.send(text, askAi = true)
+            else -> c.submitLocalInput(text)
+        }
         input = ""
+    }
+    ui.pendingLocalEdit?.let { plan ->
+        AlertDialog(
+            onDismissRequest = { c.cancelEdit(plan) },
+            title = { Text("Zmienić szkic?") },
+            text = {
+                val command = if (plan.text.isBlank()) "" else "\n\nPolecenie „${plan.text}”"
+                Text(plan.summary + command + "\nDziennik pozostanie bez zmian.")
+            },
+            confirmButton = { TextButton(onClick = { c.confirmEdit(plan) }) { Text("Zastosuj zmianę") } },
+            dismissButton = { TextButton(onClick = { c.cancelEdit(plan) }) { Text("Anuluj") } }
+        )
     }
     val toggleAi = {
         if (!askAi && list.needsAiWarning()) showWarning = true else askAi = !askAi
@@ -190,10 +206,9 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
             com.bioos.ui.products.ProductPickerBar(
                 controller = picker, repo = null, query = pickQuery, onQueryChange = { pickQuery = it },
                 onPicked = { p ->
-                    val line = ui.evaluation?.lines?.firstOrNull { it.index == pickLine }
                     val idx = pickLine; val nm = pickName
                     pickLine = -1; pickQuery = ""
-                    scope.launch { c.replaceProduct(idx, nm, line?.product != null, p) }
+                    scope.launch { c.requestProductChange(idx, nm, p) }
                 },
                 onClose = { picker.close(); pickLine = -1; pickQuery = "" },
                 onScan = { cameraGate { c.scanForLine(pickLine, pickName); scanning = true } },
@@ -242,7 +257,7 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
             Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
                 Column(Modifier.fillMaxWidth().heightIn(min = chatMin).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (ui.messages.isEmpty() && !ui.busy) Text("Napisz, co dodajesz, np. „200 g serka wiejskiego Piątnica, 2 jajka”. Pominięte zostają tylko rozmowy i komentarze (z widocznym powodem).", style = MaterialTheme.typography.bodyMedium)
-                    ui.messages.forEach { m -> key(m.id) { MessageBubble(m, if (gpt && !ui.busy) c::dictate else null) } }
+                    ui.messages.forEach { m -> key(m.id) { MessageBubble(m, if (gpt && !ui.busy) c::submitDictation else null) } }
                     ui.proposal?.let { ProposalCard(ui, c, scope) }
                     if (ui.busy) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -333,10 +348,9 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
             com.bioos.ui.products.ProductPickerBar(
                 controller = picker, repo = null, query = pickQuery, onQueryChange = { pickQuery = it },
                 onPicked = { p ->
-                    val line = ui.evaluation?.lines?.firstOrNull { it.index == pickLine }
                     val idx = pickLine; val nm = pickName
                     pickLine = -1; pickQuery = ""
-                    scope.launch { c.replaceProduct(idx, nm, line?.product != null, p) }
+                    scope.launch { c.requestProductChange(idx, nm, p) }
                 },
                 onClose = { picker.close(); pickLine = -1; pickQuery = "" },
                 onScan = { cameraGate { c.scanForLine(pickLine, pickName); scanning = true } },
@@ -365,7 +379,7 @@ fun KitchenChatScreen(c: KitchenChatController, list: KitchenListController, onB
         // wybór produktu: okno z szkicem nie może zapaść się do zera przy klawiaturze — panel trybu kuchennego i główne pole są wtedy ukryte (pasek wyboru ma własne pole)
         if (pickLine < 0) KitchenSessionPanel(c)
         VoiceIndicator(voice)
-        if (pickLine < 0 && gpt) KitchenInputActions(!ui.busy, askAi, toggleAi, c::dictate)
+        if (pickLine < 0 && gpt) KitchenInputActions(!ui.busy, askAi, toggleAi, c::submitDictation)
         if (pickLine < 0) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f), enabled = !ui.busy, maxLines = 4,
@@ -530,7 +544,7 @@ internal fun MissingCard(
                         TextButton(onClick = { onScanLine(l) }, enabled = !ui.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("Skanuj") }
                         TextButton(onClick = { navigate("products:photos:${l.name}") }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Ze zdjęć") }
                         TextButton(onClick = { navigate("products:newname:${l.name}") }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Dodaj ręcznie") }
-                        TextButton(onClick = { scope.launch { c.removeIngredient(l.index) } }, enabled = !ui.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("Pomiń") }
+                        TextButton(onClick = { scope.launch { c.requestRemoval(l.index, l.name) } }, enabled = !ui.busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("Pomiń") }
                     }
                 }
             }
@@ -641,8 +655,8 @@ private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx
                 onAmount = { item, g -> scope.launch { c.setAmount(item.id, g, null) } },
                 onSkip = { item -> scope.launch { c.skipPending(item.id) } },
                 onRestore = { item -> scope.launch { c.restorePending(item.id) } },
-                onRemove = { item -> scope.launch { c.removeIngredient(item.id) } },
-                onRemoveSkipped = { scope.launch { c.removeSkipped() } },
+                onRemove = { item -> scope.launch { c.requestRemoval(item.id) } },
+                onRemoveSkipped = { scope.launch { c.requestRemoveSkipped() } },
                 onClose = { c.closeReview() },
                 productOf = { item -> ui.evaluation?.lines?.firstOrNull { it.index == item.id }?.product }
             )
@@ -650,7 +664,7 @@ private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx
             if (ev == null || ev.lines.isEmpty()) {
                 Text("Szkic jest pusty — napisz, co dodajesz.", style = MaterialTheme.typography.bodySmall)
             } else {
-                val fromSpeech = rememberSpeechLines(ev.lines)
+                val fromSpeech = rememberSpeechLines(ui.conversationId, ev.lines)
                 ev.lines.forEach { l ->
                     // „Zmień produkt”: edytowana linia ma ramkę i etykietę, pozostałe są przygaszone
                     val editing = editingLine == l.index
@@ -691,12 +705,12 @@ private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx
                                 // pusta lista = jedno krótkie zdanie (bez wyliczania źródeł); „Zmień produkt” zostaje jedyną akcją
                                 if (v.items.isEmpty() && v.categoryItems.isEmpty()) Text("Brak wariantów w grupie tego produktu.", style = MaterialTheme.typography.labelSmall)
                                 v.items.forEach { it2 ->
-                                    OutlinedButton(onClick = { scope.launch { c.swapVariant(it2) } }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(candidateLabel(it2)) }
+                                    OutlinedButton(onClick = { scope.launch { c.requestVariant(it2) } }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(candidateLabel(it2)) }
                                 }
                                 if (v.categoryItems.isNotEmpty()) {
                                     Text("Inne produkty z kategorii „${v.category}”:", style = MaterialTheme.typography.labelSmall)
                                     v.categoryItems.forEach { it2 ->
-                                        OutlinedButton(onClick = { scope.launch { c.swapVariant(it2) } }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(candidateLabel(it2)) }
+                                        OutlinedButton(onClick = { scope.launch { c.requestVariant(it2) } }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(candidateLabel(it2)) }
                                     }
                                 }
                             }
@@ -717,7 +731,7 @@ private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx
                             }
                             l.excludedBy?.let { Text("wykluczony (${it.kind}: ${it.term})", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error) }
                         }
-                        IconButton(onClick = { scope.launch { c.removeIngredient(l.index) } }, enabled = !ui.busy, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.Close, contentDescription = "Usuń składnik ${l.name}") }
+                        IconButton(onClick = { scope.launch { c.requestRemoval(l.index, l.name) } }, enabled = !ui.busy, modifier = Modifier.size(48.dp)) { Icon(Icons.Default.Close, contentDescription = "Usuń składnik ${l.name}") }
                     }
                 }
                 Totals(ev)
@@ -736,7 +750,8 @@ private fun DraftPanel(ui: ChatUiState, c: KitchenChatController, scope: kotlinx
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth()
             )
             val savedNow = ui.saved?.takeIf { it.matchesDraft }
-            if (savedNow != null) Text("Zapisano jako ${savedNow.info.mealType.label} ✓", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
+            if (savedNow?.info?.changedInDiary == true) Text("Wpis zmieniono w Diecie. Sprawdź go w dzienniku.")
+            else if (savedNow != null) Text("Zapisano jako ${savedNow.info.mealType.label} ✓", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
             Button(onClick = { scope.launch { c.requestSaveMeal() } }, enabled = ui.canSaveMeal, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Zapisz do dziennika") }
             if (ui.canUndo) OutlinedButton(onClick = { scope.launch { c.undoLastMeal() } }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Cofnij ostatni zapis") }
             OutlinedTextField(value = ui.dishNameText, onValueChange = c::setDishName, label = { Text("Nazwa dania (do zapisania)") }, singleLine = true, modifier = Modifier.fillMaxWidth())

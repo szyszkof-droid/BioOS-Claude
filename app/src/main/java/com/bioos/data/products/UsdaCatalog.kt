@@ -19,12 +19,23 @@ interface UsdaStore {
     suspend fun clear()
     suspend fun insert(batch: List<UsdaRow>)
     suspend fun rows(includeHidden: Boolean): List<UsdaRow>
+    suspend fun replace(rows: List<UsdaRow>, batchSize: Int) {
+        require(rows.isNotEmpty() && batchSize > 0)
+        clear()
+        for (chunk in rows.chunked(batchSize)) {
+            insert(chunk)
+            yield()
+        }
+    }
 }
 
 class RoomUsdaStore(private val dao: BioDao) : UsdaStore {
     override suspend fun count() = dao.usdaFoodCount()
     override suspend fun clear() = dao.clearUsdaFoods()
-    override suspend fun insert(batch: List<UsdaRow>) = dao.insertUsdaFoods(batch.map { UsdaFoodEntity(it.fdcId, it.categoryId, it.category, it.hidden, it.description, it.row) })
+    private fun UsdaRow.entity() = UsdaFoodEntity(fdcId, categoryId, category, hidden, description, row)
+    override suspend fun insert(batch: List<UsdaRow>) = dao.insertUsdaFoods(batch.map { it.entity() })
+    override suspend fun replace(rows: List<UsdaRow>, batchSize: Int) =
+        dao.replaceUsdaFoods(rows.map { it.entity() }, batchSize)
     override suspend fun rows(includeHidden: Boolean) = dao.usdaFoods(includeHidden).map { UsdaRow(it.fdcId, it.categoryId, it.category, it.hidden, it.description, it.row) }
 }
 
@@ -44,7 +55,7 @@ class SharedUsdaPrefs(context: Context) : UsdaPrefs {
 data class UsdaImportStats(val rows: Int, val millis: Long, val skipped: Boolean, val heapDeltaKb: Long = 0)
 
 /**
- * Import zwartego assetu USDA do tabeli `usda_food` przy pierwszym uruchomieniu (i po zmianie wersji assetu), w tle, WSADOWO ([batchSize] wierszy na transakcję, [yield] między partiami —
+ * Import zwartego assetu USDA do tabeli `usda_food` przy pierwszym uruchomieniu (i po zmianie wersji assetu), w tle, wsadowo ([batchSize] wierszy na partię w jednej transakcji Room —
  * nie blokuje ekranu). Idempotentny: znacznik wersji + liczba wierszy; przerwany import zostanie powtórzony przy następnym starcie (znacznik ustawiany dopiero na końcu).
  * Zmierzone wartości (czas, przyrost sterty) zwraca w [UsdaImportStats] — aplikacja loguje je do logcat (tag BioOS) pod pomiar na telefonie.
  */
@@ -62,11 +73,9 @@ class UsdaCatalogImporter(
         val h0 = heapKb()
         val parsed = openAsset().bufferedReader(Charsets.UTF_8).use { r -> UsdaAsset.parseWithRows(r.lineSequence()) }
         require(parsed.isNotEmpty()) { "Asset USDA jest pusty albo uszkodzony." }
-        store.clear()
-        for (chunk in parsed.chunked(batchSize)) {
-            store.insert(chunk.map { (f, row) -> UsdaRow(f.fdcId, f.categoryId, f.category, hidden = !f.generic, description = f.description, row = row) })
-            yield()
-        }
+        store.replace(parsed.map { (f, row) ->
+            UsdaRow(f.fdcId, f.categoryId, f.category, hidden = !f.generic, description = f.description, row = row)
+        }, batchSize)
         flag.markDone(version)
         return UsdaImportStats(parsed.size, nowMs() - t0, false, heapKb() - h0)
     }

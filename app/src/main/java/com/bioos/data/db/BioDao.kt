@@ -1,5 +1,10 @@
 package com.bioos.data.db
 
+import com.bioos.data.strength.StationSettings
+import com.bioos.data.strength.readStoredPlan
+import com.bioos.domain.strength.NameNorm
+import com.bioos.data.strength.movementKey
+
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
@@ -18,6 +23,78 @@ data class HistoryExerciseVolume(
 
 @Dao
 interface BioDao {
+
+    @Query("SELECT * FROM strength_preferences WHERE movement = :movement")
+    suspend fun strengthPreference(movement: String): StrengthPreference?
+
+    @Query("SELECT * FROM strength_preferences")
+    fun observeStrengthPreferences(): Flow<List<StrengthPreference>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun writeStrengthPreference(value: StrengthPreference)
+
+    @Transaction
+    suspend fun setStrengthPreference(movement: String, payload: String, expectedRevision: Long): Boolean {
+        val stored = strengthPreference(movement)
+        val current = stored?.revision ?: 0L
+        if (current != expectedRevision) return false
+        if (stored?.payload == payload) return true
+        writeStrengthPreference(StrengthPreference(movement, payload, current + 1))
+        return true
+    }
+
+    @Query("""SELECT * FROM strength_sets WHERE loadIdentity IS :station AND exerciseId = :exerciseId
+        ORDER BY timestampMs DESC, id DESC LIMIT 80""")
+    suspend fun catalogSetsOnStation(exerciseId: String, station: String?): List<StrengthSetEntity>
+
+    @Query("SELECT DISTINCT exerciseName FROM strength_sets WHERE exerciseId IS NULL AND loadIdentity IS :station")
+    suspend fun ownNamesOnStation(station: String?): List<String>
+
+    @Query("""SELECT * FROM strength_sets WHERE exerciseId IS NULL AND loadIdentity IS :station
+        AND exerciseName IN (:names) ORDER BY timestampMs DESC, id DESC LIMIT :limit""")
+    suspend fun ownSetsOnStation(names: List<String>, station: String?, limit: Int): List<StrengthSetEntity>
+
+    @Transaction
+    suspend fun setsOnStation(exerciseId: String?, name: String, station: String?): List<StrengthSetEntity> =
+        if (exerciseId != null) catalogSetsOnStation(exerciseId, station)
+        else normalizedSets(name, station, 80)
+
+    // SQLite NOCASE nie składa polskich liter. Wybierz starsze pisownie przed nałożeniem limitu.
+    @Transaction
+    suspend fun normalizedSets(name: String, station: String?, limit: Int): List<StrengthSetEntity> {
+        require(limit >= 0)
+        val key = NameNorm.of(name)
+        val spellings = ownNamesOnStation(station).filter { NameNorm.of(it) == key }
+        val order = compareByDescending<StrengthSetEntity> { it.timestampMs }.thenByDescending { it.id }
+        // Zostaw miejsce na pozostałe parametry również na SQLite z limitem 999.
+        var newest = emptyList<StrengthSetEntity>()
+        for (batch in spellings.chunked(900)) {
+            val page = ownSetsOnStation(batch, station, limit)
+            newest = if (newest.isEmpty()) page else (newest + page).sortedWith(order).take(limit)
+        }
+        return newest
+    }
+
+    @Update
+    suspend fun updateLoggedSet(row: StrengthSetEntity): Int
+
+    @Transaction
+    suspend fun reviseTechnique(expected: StrengthSetEntity, issue: Boolean): Boolean {
+        if (strengthSetById(expected.id) != expected) return false
+        return updateLoggedSet(expected.copy(techniqueIssue = issue)) == 1
+    }
+
+    /** Attach a sample once, to the set which started the interval (even after a screen change). */
+    @Transaction
+    suspend fun recordRecovery(expected: StrengthSetEntity, sampledAt: Long, bpm: Int): Boolean {
+        val first = expected.startBpm ?: return false
+        if (first !in 1..300 || bpm !in 1..300 || sampledAt - expected.timestampMs !in 58_000L..65_999L) return false
+        if (getActiveSession(SessionType.STRENGTH)?.id != expected.sessionId) return false
+        if (expected.hrr60DropBpm != null || expected.hrrSampleAtMs != null ||
+            latestStrengthSet(expected.sessionId) != expected) return false
+        return updateLoggedSet(expected.copy(hrr60DropBpm = (first - bpm).coerceAtLeast(0), hrrSampleAtMs = sampledAt)) == 1
+    }
+
 
     @Insert
     suspend fun insertSession(session: WorkoutSessionEntity): Long
@@ -64,6 +141,92 @@ interface BioDao {
     @Query("SELECT sessionId AS sessionId, COUNT(*) AS sets, SUM(CASE WHEN peakBpm IS NOT NULL THEN 1 ELSE 0 END) AS hrSets, COALESCE(SUM(weightKg * reps), 0.0) AS volumeKg FROM strength_sets GROUP BY sessionId")
     fun observeSetCounts(): Flow<List<SessionSetCount>>
 
+    @Query("SELECT * FROM strength_sets WHERE id = :id")
+    suspend fun strengthSetById(id: Long): StrengthSetEntity?
+
+    @Query("SELECT * FROM workout_sessions WHERE id = :id")
+    suspend fun workoutById(id: Long): WorkoutSessionEntity?
+
+    @Query("SELECT * FROM strength_sets WHERE sessionId = :id ORDER BY timestampMs DESC, id DESC LIMIT 1")
+    suspend fun latestStrengthSet(id: Long): StrengthSetEntity?
+
+    @Transaction
+    suspend fun appendStrengthSet(
+        sessionId: Long?, entry: StrengthSetEntity, intent: com.bioos.data.strength.SetWriter.Intent? = null
+    ): StrengthSetEntity {
+        if (intent != null) {
+            if (entry.movementKey != intent.key || entry.planRevision != intent.plan ||
+                entry.loadIdentity != intent.context.equipment?.identity)
+                throw com.bioos.data.strength.WorkoutChanged()
+            // Stan odczytujemy wewnątrz transakcji, zanim ustawimy STOP lub utworzymy sesję.
+            val expected = intent.expectedPlan
+            if (expected != null) {
+                if (intent.plan != expected.createdAtMs || readStoredPlan() != expected ||
+                    expected.plan.exercises().none { it.exerciseId == entry.exerciseId })
+                    throw com.bioos.data.strength.WorkoutChanged()
+            } else if (intent.plan != null) {
+                // Starszy klient może przekazać samą metrykę sesji bez lokalnej definicji planu.
+                val currentPlan = getTrainingPlan()
+                if (currentPlan != null && currentPlan.createdAtMs != intent.plan)
+                    throw com.bioos.data.strength.WorkoutChanged()
+            }
+            val current = strengthPreference(intent.key)?.revision ?: 0L
+            val key = com.bioos.data.strength.StationSettings.READINESS
+            val status = strengthPreference(key)
+            if (current != intent.context.revision || (status?.revision ?: 0L) != intent.context.safetyRevision ||
+                com.bioos.data.strength.StationSettings.readiness(status) == com.bioos.domain.strength.ReturnState.STOP)
+                throw com.bioos.data.strength.WorkoutChanged()
+            if (intent.stop) writeStrengthPreference(StrengthPreference(key,
+                com.bioos.domain.strength.ReturnState.STOP.name, intent.context.safetyRevision + 1))
+        }
+        val active = getActiveSession(SessionType.STRENGTH)
+        if (active?.id != sessionId) throw com.bioos.data.strength.WorkoutChanged()
+        val now = entry.timestampMs
+        val previous = active?.let { latestStrengthSet(it.id) }
+        if (intent?.previousSetId != null && intent.previousSetId != (previous?.id ?: 0L))
+            throw com.bioos.data.strength.WorkoutChanged()
+        val last = previous?.timestampMs
+        // Po usunięciu wszystkich serii sprawdź wiek sesji. Pierwsza seria nie ma poprzedniej przerwy.
+        val reference = last ?: active?.startedAtMs
+        if (reference != null && !com.bioos.data.strength.SetWriter.continuous(reference, now)) {
+            throw com.bioos.data.strength.WorkoutChanged()
+        }
+        val id = active?.id ?: insertSession(WorkoutSessionEntity(type = SessionType.STRENGTH, startedAtMs = now))
+        val row = entry.copy(id = 0, sessionId = id, restSecondsBeforeSet = if (last == null) 0 else ((now - last) / 1000).toInt())
+        return row.copy(id = insertStrengthSet(row))
+    }
+
+    @Transaction
+    suspend fun reviseStrengthSet(expected: StrengthSetEntity, ended: Boolean, kg: Float, reps: Int, rir: Int): Boolean {
+        val session = workoutById(expected.sessionId) ?: return false
+        if (session.type != SessionType.STRENGTH || (session.endedAtMs != null) != ended) return false
+        if (strengthSetById(expected.id) != expected) return false
+        if (!kg.isFinite() || kg !in 0f..com.bioos.domain.strength.SetEntry.MAX_WEIGHT_KG) return false
+        if (kg != expected.weightKg && expected.loadIdentity != null) {
+            // Validate the station recorded on the original set, not the current selection.
+            val options = StationSettings.from(strengthPreference(expected.movementKey))
+                .stations.firstOrNull { it.identity == expected.loadIdentity } ?: return false
+            if (options.levels.isNotEmpty() && kg !in options.levels) return false
+        }
+        return updateStrengthSet(expected.id, kg, reps, rir) == 1
+    }
+
+    @Transaction
+    suspend fun removeStrengthSet(expected: StrengthSetEntity, ended: Boolean, lastOnly: Boolean): Boolean {
+        val session = workoutById(expected.sessionId) ?: return false
+        if (session.type != SessionType.STRENGTH || (session.endedAtMs != null) != ended) return false
+        if (strengthSetById(expected.id) != expected || (lastOnly && latestStrengthSet(session.id) != expected)) return false
+        return deleteStrengthSet(expected.id) == 1
+    }
+
+    @Transaction
+    suspend fun closeInterruptedStrength(sessionId: Long, lastSeenMs: Long): Boolean {
+        val session = getActiveSession(SessionType.STRENGTH) ?: return false
+        if (session.id != sessionId || (latestStrengthSet(sessionId)?.timestampMs ?: session.startedAtMs) != lastSeenMs) return false
+        finishSession(sessionId, maxOf(session.startedAtMs, lastSeenMs))
+        return true
+    }
+
     @Query("DELETE FROM strength_sets WHERE id = :setId")
     suspend fun deleteStrengthSet(setId: Long): Int
 
@@ -82,10 +245,10 @@ interface BioDao {
         return deleteStrengthSessionRow(sessionId)
     }
 
-    @Query("SELECT * FROM strength_sets WHERE sessionId = :sessionId ORDER BY timestampMs DESC")
+    @Query("SELECT * FROM strength_sets WHERE sessionId = :sessionId ORDER BY timestampMs DESC, id DESC")
     fun observeSetsForSession(sessionId: Long): Flow<List<StrengthSetEntity>>
 
-    @Query("SELECT * FROM strength_sets WHERE sessionId = :sessionId ORDER BY timestampMs ASC")
+    @Query("SELECT * FROM strength_sets WHERE sessionId = :sessionId ORDER BY timestampMs ASC, id ASC")
     suspend fun getSetsForSession(sessionId: Long): List<StrengthSetEntity>
 
     @Query("SELECT DISTINCT exerciseName FROM strength_sets ORDER BY timestampMs DESC LIMIT 50")
@@ -99,8 +262,12 @@ interface BioDao {
     suspend fun getRecentSetsForExerciseId(exerciseId: String, limit: Int = 80): List<StrengthSetEntity>
 
     /** Historia ćwiczenia własnego (bez ID) po nazwie. */
-    @Query("SELECT * FROM strength_sets WHERE exerciseId IS NULL AND LOWER(exerciseName) = LOWER(:name) ORDER BY timestampMs DESC LIMIT :limit")
-    suspend fun getRecentSetsForCustomName(name: String, limit: Int = 80): List<StrengthSetEntity>
+    @Transaction
+    suspend fun getRecentSetsForCustomName(name: String, limit: Int = 80): List<StrengthSetEntity> {
+        val key = "custom:" + NameNorm.of(name)
+        val station = StationSettings.from(strengthPreference(key)).current
+        return normalizedSets(name, station?.identity, limit)
+    }
 
     /** Wszystkie serie od podanej chwili (do wykrywania objawów przemęczenia i objętości tygodnia). */
     @Query("SELECT * FROM strength_sets WHERE timestampMs >= :sinceMs ORDER BY timestampMs ASC")
@@ -112,8 +279,24 @@ interface BioDao {
     @Query("SELECT * FROM telemetry_points WHERE sessionId = :sessionId ORDER BY timestampMs ASC")
     fun observeTelemetryForSession(sessionId: Long): Flow<List<TelemetryPointEntity>>
 
+    @Query("SELECT * FROM telemetry_points WHERE sessionId = :sessionId ORDER BY timestampMs ASC, id ASC")
+    suspend fun completeTelemetry(sessionId: Long): List<TelemetryPointEntity>
+
     @Query("SELECT * FROM telemetry_points WHERE sessionId = :sessionId ORDER BY timestampMs DESC LIMIT 400")
     suspend fun getTelemetryForSession(sessionId: Long): List<TelemetryPointEntity>
+
+    @Transaction
+    suspend fun mealRestrictions(): List<com.bioos.domain.kitchen.FoodExclusion> {
+        val profile = getProfile() ?: return emptyList()
+        val current = checkNotNull(com.bioos.data.profile.ProfileMapper.toDomain(profile, getFoodExclusions()))
+        return com.bioos.domain.kitchen.ProfileExclusions.forSuggestions(current)
+    }
+
+    @Transaction
+    suspend fun insertReviewedMeal(log: NutritionLogEntity, expected: List<com.bioos.domain.kitchen.FoodExclusion>): Boolean {
+        if (log.id != 0L || mealRestrictions() != expected) return false
+        return insertNutritionLog(log) > 0
+    }
 
     @Insert
     suspend fun insertNutritionLog(log: NutritionLogEntity): Long
@@ -244,7 +427,39 @@ interface BioDao {
     @Query("DELETE FROM weight_log WHERE dayKey = :dayKey")
     suspend fun deleteWeightForDay(dayKey: String)
 
-    // Kalorie: suma na dzień (do adaptacyjnego TDEE)
+    @Transaction
+    suspend fun changeIntakeStatus(day: String, previous: IncompleteIntakeEntity?, today: String, now: Long): Boolean {
+        require(com.bioos.domain.nutrition.DayKeys.parse(day).toString() == day && day <= today)
+        val changed = if (previous == null) markIntakeIncomplete(IncompleteIntakeEntity(day, now)) != -1L
+            else previous.dayKey == day && unmarkIncompleteIntake(day, previous.markedAtMs) == 1
+        if (changed && day < today) refreshFoodGoals(day, now)
+        return changed
+    }
+
+    suspend fun refreshFoodGoals(day: String, now: Long) {
+        val history = com.bioos.data.history.RoomHistoryStore(this)
+        com.bioos.data.history.GoalResultsService(history, lookbackDays = 1).recompute(
+            com.bioos.domain.nutrition.DayKeys.plusDays(day, 1L), now
+        )
+    }
+
+    @Query("SELECT * FROM incomplete_intake ORDER BY dayKey")
+    fun observeIncompleteIntakes(): Flow<List<IncompleteIntakeEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun markIntakeIncomplete(mark: IncompleteIntakeEntity): Long
+
+    @Query("DELETE FROM incomplete_intake WHERE dayKey = :day AND markedAtMs = :markedAtMs")
+    suspend fun unmarkIncompleteIntake(day: String, markedAtMs: Long): Int
+
+    @Query("SELECT * FROM nutrition_logs WHERE dayKey = :day AND dayKey NOT IN (SELECT dayKey FROM incomplete_intake) ORDER BY timestampMs")
+    suspend fun intakeForGoals(day: String): List<NutritionLogEntity>
+
+    // Pomijamy dni świadomie niepełne wyłącznie w ocenie, bez zerowania sum w dzienniku.
+    @Query("SELECT dayKey, SUM(calories) AS kcal FROM nutrition_logs WHERE dayKey >= :fromDayKey AND dayKey NOT IN (SELECT dayKey FROM incomplete_intake) GROUP BY dayKey")
+    suspend fun intakeForAdaptation(fromDayKey: String): List<DayKcalRow>
+
+    // Suma bez filtrowania do wyliczenia automatycznego statusu.
     @Query("SELECT dayKey, SUM(calories) AS kcal FROM nutrition_logs WHERE dayKey >= :fromDayKey GROUP BY dayKey")
     suspend fun getDailyKcalSince(fromDayKey: String): List<DayKcalRow>
 
@@ -305,8 +520,17 @@ interface BioDao {
     @Query("DELETE FROM volume_adjustment WHERE groupName = :groupName")
     suspend fun deleteVolumeAdjustment(groupName: String)
 
-    @Query("SELECT dayKey, SUM(proteinG) AS proteinG FROM nutrition_logs WHERE dayKey >= :fromDayKey GROUP BY dayKey")
+    @Query("SELECT dayKey, SUM(proteinG) AS proteinG FROM nutrition_logs WHERE dayKey >= :fromDayKey AND dayKey NOT IN (SELECT dayKey FROM incomplete_intake) GROUP BY dayKey")
     suspend fun getDailyProteinSince(fromDayKey: String): List<DayProteinRow>
+
+    // Łączne gramy i status źródeł z tego samego odczytu. Bez pobierania opisów posiłków.
+    @Query("""
+        SELECT dayKey, SUM(proteinG) AS proteinG, estimateSource, estimateConfirmed
+        FROM nutrition_logs
+        WHERE dayKey IN (:days) AND dayKey NOT IN (SELECT dayKey FROM incomplete_intake)
+        GROUP BY dayKey, estimateSource, estimateConfirmed
+    """)
+    suspend fun proteinBySource(days: List<String>): List<ProteinSourceRow>
 
     // Poranne HRV, sen i gotowość
     @Insert
@@ -314,6 +538,9 @@ interface BioDao {
 
     @Query("SELECT * FROM hrv_session WHERE id = :id")
     suspend fun getHrvSession(id: Long): HrvSessionEntity?
+
+    @Query("SELECT id, startedAtMs, accepted, beatCount, validBeatCount FROM hrv_session WHERE dayKey = :day ORDER BY startedAtMs DESC, id DESC")
+    fun observeHrvAttempts(day: String): Flow<List<com.bioos.domain.hrv.HrvAttempt>>
 
     @Query("SELECT * FROM hrv_session ORDER BY startedAtMs DESC LIMIT :limit")
     suspend fun getHrvSessions(limit: Int): List<HrvSessionEntity>
@@ -363,11 +590,23 @@ interface BioDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertUsdaFoods(rows: List<UsdaFoodEntity>)
 
+    // A windowed Android cursor may refill its window while the list is materialized.
+    @Transaction
     @Query("SELECT * FROM usda_food WHERE hidden = 0 OR :includeHidden = 1 ORDER BY fdcId")
     suspend fun usdaFoods(includeHidden: Boolean): List<UsdaFoodEntity>
 
     @Query("DELETE FROM usda_food")
     suspend fun clearUsdaFoods()
+
+    @Transaction
+    suspend fun replaceUsdaFoods(rows: List<UsdaFoodEntity>, batchSize: Int) {
+        require(rows.isNotEmpty() && batchSize > 0)
+        clearUsdaFoods()
+        for (batch in rows.chunked(batchSize)) {
+            insertUsdaFoods(batch)
+            kotlinx.coroutines.yield()
+        }
+    }
 
     @Query("SELECT * FROM products ORDER BY name COLLATE NOCASE ASC")
     fun observeProducts(): Flow<List<ProductEntity>>
@@ -394,6 +633,19 @@ interface BioDao {
 
     @Update
     suspend fun updateProduct(product: ProductEntity)
+
+    @Transaction
+    suspend fun replaceCurrentProduct(
+        expected: com.bioos.domain.products.ProductData,
+        next: com.bioos.domain.products.ProductData,
+        nowMs: Long
+    ): Boolean {
+        require(expected.id == next.id)
+        val store = com.bioos.data.products.RoomProductStore(this)
+        if (store.get(expected.id) != expected) return false
+        store.update(next, nowMs)
+        return true
+    }
 
     @Query("UPDATE products SET name = :name, updatedAtMs = :nowMs WHERE id = :id")
     suspend fun renameProduct(id: Long, name: String, nowMs: Long): Int
@@ -468,6 +720,28 @@ interface BioDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertKitchenDraft(d: KitchenDraftEntity)
+
+    @Transaction
+    suspend fun writeKitchenDraft(value: KitchenDraftEntity, expected: KitchenDraftEntity?, conditional: Boolean): KitchenDraftEntity? {
+        val old = getKitchenDraft(value.conversationId)
+        if (conditional && old != expected) return null
+        if (getKitchenConversation(value.conversationId) == null) return null
+        val version = if (old == null) value.updatedAtMs else maxOf(value.updatedAtMs, old.updatedAtMs + 1)
+        val next = value.copy(updatedAtMs = version,
+            optionsJson = com.bioos.data.kitchen.carryMealReceipt(old, value.optionsJson))
+        upsertKitchenDraft(next)
+        return next
+    }
+
+    @Transaction
+    suspend fun removeUnchangedEmptyChat(conversation: KitchenConversationEntity, draft: KitchenDraftEntity?): Boolean {
+        val id = conversation.id
+        if (getKitchenConversation(id) != conversation || conversation.recipeId != null ||
+            getKitchenDraft(id) != draft || getKitchenSummary(id) != null || getKitchenMessages(id).isNotEmpty()
+        ) return false
+        deleteKitchenConversation(id)
+        return true
+    }
 
     @Query("DELETE FROM kitchen_draft WHERE conversationId = :conversationId")
     suspend fun deleteKitchenDraft(conversationId: Long)
@@ -599,8 +873,46 @@ interface BioDao {
     @Query("DELETE FROM calorie_target_state")
     suspend fun clearCalorieTargetState()
 
+    @Query("SELECT itemId FROM photo_receipts WHERE draftId = :draft")
+    suspend fun photoItems(draft: String): List<Int>
+
+    @Insert
+    suspend fun recordPhotoItem(receipt: PhotoReceiptEntity)
+
+    @Query("SELECT * FROM incomplete_intake WHERE dayKey BETWEEN :start AND :end")
+    suspend fun incompleteBetween(start: String, end: String): List<IncompleteIntakeEntity>
+
     @Transaction
-    suspend fun resetTrainerHistory() {
+    suspend fun intakeEvidence(start: String, end: String): com.bioos.data.nutrition.IntakeEvidence =
+        com.bioos.data.nutrition.IntakeEvidence.capture(
+            start, end, getNutritionBetween(start, end), incompleteBetween(start, end), getWeights(), getMeasurements()
+        )
+
+    /** Keep writers out between the last check and the synchronous preference commit. */
+    @Transaction
+    suspend fun commitIfIntakeCurrent(start: String, end: String, expected: String, commit: () -> Unit) {
+        check(intakeEvidence(start, end).fingerprint == expected) {
+            "Dziennik zmienił się przed zapisem. Przelicz raport."
+        }
+        commit()
+    }
+
+    @Query("SELECT * FROM pending_trainer_reset WHERE id = 1")
+    suspend fun pendingReset(): PendingTrainerReset?
+
+    @Insert
+    suspend fun recordReset(reset: PendingTrainerReset)
+
+    @Query("DELETE FROM pending_trainer_reset WHERE operation = :operation")
+    suspend fun finishReset(operation: String)
+
+    @Query("UPDATE user_profile SET injuries = '' WHERE id = 1")
+    suspend fun clearInjuries()
+
+    @Transaction
+    suspend fun resetTrainerHistory(reset: PendingTrainerReset, removeInjuries: Boolean) {
+        recordReset(reset)
+        if (removeInjuries) clearInjuries()
         clearAllStrengthSets()
         clearAllTelemetryPoints()
         clearAllWorkoutSessions()

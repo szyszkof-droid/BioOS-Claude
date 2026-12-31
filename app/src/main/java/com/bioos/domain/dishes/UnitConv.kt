@@ -75,7 +75,7 @@ internal object MetricEquivalence {
     enum class Dim { TEMP, LENGTH, VOLUME, MASS, TIME }
 
     /** [dim] null = liczba bez jednostki; [tag] = jednostka po normalizacji (np. „F”, „C”, „min”, „g”, „oz”, „tbsp”); [canon] = wartości w jednostce bazowej. */
-    data class Measured(val value: Double, val dim: Dim?, val tag: String, val canon: List<Double>, val text: String)
+    data class Measured(val value: Double, val dim: Dim?, val tag: String, val canon: List<Double>, val text: String, val ingredients: Set<String> = emptySet())
 
     private data class UnitInfo(val dim: Dim, val tag: String, val canon: (Double) -> List<Double>, val bareF: Boolean = false)
 
@@ -88,7 +88,7 @@ internal object MetricEquivalence {
             """|tablespoons?|tbsps?|tbs|łyżecz\p{L}*|lyzecz\p{L}*|teaspoons?|tsps?|łyż(?:k\p{L}*|ek)|lyz(?:k\p{L}*|ek)""" +
             """|inch(?:es)?|cal[eia]?(?![\p{L}])|cm|mm|″|F(?![\p{L}\d])"""
     /** Liczba (albo zakres „55 to 60”, „350–375”) z jednostką; obie wartości zakresu dostają jednostkę po drugiej. */
-    private val WITH_UNIT = Regex("""(?<![\d.,/])($N)(?:\s*(?:-|–|—|to|do)\s*($N))?\s*($UNIT)""", RegexOption.IGNORE_CASE)
+    private val WITH_UNIT = Regex("""(?<![\d.,/])($N)(?:\s*(?:-|–|—|to|do)\s*($N))?\s*(?:[-‐‑–—](?=inch(?:es)?(?!\p{L})))?($UNIT)""", RegexOption.IGNORE_CASE)
 
     /** Kubek bywa 236,6 (USA), 240, 242 (stała aplikacji) albo 250 ml (metryczny). */
     private val CUPS_ML = listOf(UnitConv.CUP_USDA_ML, 240.0, UnitConv.CUP_ML, 250.0)
@@ -139,7 +139,9 @@ internal object MetricEquivalence {
             if (values.isEmpty()) continue
             if (info.bareF && values.any { it !in 100.0..600.0 }) continue   // samo „F” bez znaku stopnia: tylko temperatury piekarnika
             val unitText = m.groupValues[3].trim()
-            for (v in values) out += Measured(v, info.dim, info.tag, info.canon(v), fmt(v) + (if (unitText.first() in "°º˚") "" else " ") + unitText)
+            val ingredients = if (info.dim == Dim.MASS || info.dim == Dim.VOLUME)
+                IngredientAnchors.after(text, m.range.last + 1) else emptySet()
+            for (v in values) out += Measured(v, info.dim, info.tag, info.canon(v), fmt(v) + (if (unitText.first() in "°º˚") "" else " ") + unitText, ingredients)
             for (k in m.range) masked.setCharAt(k, ' ')
         }
         StepNumbers.extract(masked.toString()).forEach { out += Measured(it, null, "", listOf(it), fmt(it)) }
@@ -147,16 +149,16 @@ internal object MetricEquivalence {
     }
 
     /** Ta sama wartość w tej samej jednostce (albo ta sama liczba bez jednostki). */
-    fun same(a: Measured, b: Measured): Boolean = a.dim == b.dim && a.tag == b.tag && a.value == b.value
+    fun same(a: Measured, b: Measured): Boolean = a.dim == b.dim && a.tag == b.tag && a.canon == b.canon
 
     /**
      * Zgodność wartości: ta sama wielkość i bliskie wartości w jednostce bazowej (temperatura ±5 °C — zaokrąglenie do 5 °C, czas dokładnie,
-     * masa/objętość ±8% albo ±1, długość ±8% albo ±0,5 cm). Liczba bez jednostki pasuje do tej samej liczby z jednostką (kontekst nieznany).
+     * masa/objętość ±8% albo ±1, długość ±8% albo ±0,5 cm). Tolerancja wyłącznie przy zmianie jednostki. Utrata jednostki wymaga kontroli.
      * 350°F ≠ 350°C, 25 min ≠ 25 godzin, 2 łyżki (30 ml) ≠ 300 ml, 2 łyżki (objętość) ≠ 30 g (masa).
      */
     fun compatible(a: Measured, b: Measured): Boolean {
-        if (a.dim == null || b.dim == null) return a.value == b.value
         if (a.dim != b.dim) return false
+        if (a.dim == null || a.tag == b.tag) return same(a, b)
         return a.canon.any { x -> b.canon.any { y ->
             val big = maxOf(Math.abs(x), Math.abs(y))
             when (a.dim) {
@@ -215,8 +217,16 @@ object TranslationGuard {
             val extra = t.indices.filter { b ->
                 !used[b] && t[b].dim != null && o.none { it.dim != null && it.tag != t[b].tag && MetricEquivalence.compatible(it, t[b]) }
             }.map { t[it].text }
-            if (missing.isEmpty() && extra.isEmpty()) continue
+            // Compare equivalent amounts, independent of the order used by the translator.
+            val displaced = o.filter { it.ingredients.isNotEmpty() }.filter { src ->
+                val equivalents = t.filter { MetricEquivalence.same(src, it) || MetricEquivalence.compatible(src, it) }
+                equivalents.isNotEmpty() && equivalents.all { dst ->
+                    dst.ingredients.isNotEmpty() && dst.ingredients.none { it in src.ingredients }
+                }
+            }
+            if (missing.isEmpty() && extra.isEmpty() && displaced.isEmpty()) continue
             val parts = buildList {
+                if (displaced.isNotEmpty()) add("sprawdź składniki przypisane do ilości (" + displaced.joinToString { it.text } + ")")
                 if (missing.isNotEmpty()) add("po tłumaczeniu brakuje wartości z oryginału (${missing.joinToString()})")
                 if (extra.isNotEmpty()) add("tłumaczenie ma wartości, których nie ma w oryginale (${extra.joinToString()})")
             }
@@ -250,7 +260,7 @@ object StepUnits {
     private val TIME_ONE = Regex("""(?<![\d.,/])(\d+(?:[.,]\d+)?)\s*(minutes?|mins?|hours?|hrs?|seconds?|secs?)\b""", RegexOption.IGNORE_CASE)
     private fun timeUnit(w: String) = when { w.startsWith("h", true) -> "godz."; w.startsWith("s", true) -> "s"; else -> "min" }
     private val F_ONLY = Regex("""($N)\s*(?:°|º|˚)\s*F\b|($N)\s+degrees\s+F(?:ahrenheit)?\b|($N)\s+stopni\s+F(?:ahrenheita)?\b|(?<![\d.,/])($N)\s*F\b(?!\w)""")
-    private val INCH = Regex("""($N)[\s-]?(?:inch(?:es)?\b|″|")""")
+    private val INCH = Regex("""($N)[\s‐‑–—-]?(?:inch(?:es)?\b|″|")""")
     private val OUNCE = Regex("""(?<![a-z])($N)\s*(?:oz|ounces?)\b(?!\s*\.?\s*can)""")
     private val POUND = Regex("""(?<![a-z])($N)\s*(?:lbs?|pounds?)\b""")
     private val FLOZ = Regex("""(?<![a-z])($N)\s*(?:fl\.?\s*oz|fluid ounces?)\b""")

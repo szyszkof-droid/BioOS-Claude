@@ -36,6 +36,23 @@ internal fun IndexBuildingNote(deps: DishUiDeps, busy: Boolean) {
 @Composable
 fun ChoiceMemorySettings(memory: ChoiceMemory, revision: Int = 0, compact: Boolean = false, onChanged: () -> Unit = {}) {
     var items by remember(memory, revision) { mutableStateOf(memory.all()) }
+    var removing by remember(memory, revision) { mutableStateOf(false) }
+    var message by remember(memory, revision) { mutableStateOf<String?>(null) }
+    fun forget(snapshot: List<com.bioos.domain.ingredients.RememberedChoice>) {
+        val removed = memory.forgetConfirmed(snapshot)
+        items = memory.all()
+        message = if (removed < snapshot.size) "Zachowano wybory zmienione w trakcie potwierdzania." else null
+        if (removed > 0) onChanged()
+    }
+    if (removing) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { removing = false },
+        title = { Text("Usunąć wszystkie widoczne wybory?") },
+        text = { Text("Liczba wyborów · ${items.size}. Kolejny import ponownie poprosi o dopasowanie. Produkty pozostaną w katalogu.") },
+        confirmButton = { TextButton(onClick = {
+            if (removing) { removing = false; forget(items) }
+        }) { Text("Usuń wszystkie") } },
+        dismissButton = { TextButton(onClick = { removing = false }) { Text("Anuluj") } }
+    )
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(if (compact) "Moje domyślne (${items.size})" else "Moje domyślne (zapamiętane wybory składników)", style = MaterialTheme.typography.titleMedium)
         Text(
@@ -50,9 +67,10 @@ fun ChoiceMemorySettings(memory: ChoiceMemory, revision: Int = 0, compact: Boole
                     Text(c.phrase, style = MaterialTheme.typography.bodyMedium)
                     Text("→ ${c.productName}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                TextButton(onClick = { memory.forget(c.phraseKey); items = memory.all(); onChanged() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Usuń") }
+                TextButton(onClick = { forget(listOf(c)) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Usuń") }
             }
         }
-        if (items.isNotEmpty()) OutlinedButton(onClick = { memory.clear(); items = memory.all(); onChanged() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Usuń wszystkie wybory") }
+        message?.let { Text(it) }
+        if (items.isNotEmpty()) OutlinedButton(onClick = { removing = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Usuń wszystkie wybory") }
     }
 }

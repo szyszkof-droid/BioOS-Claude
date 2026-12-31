@@ -11,6 +11,7 @@ import com.bioos.sensors.MockHeartRateSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -26,13 +27,15 @@ import java.time.ZonedDateTime
 class MorningHrvServiceTest {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private var now = ZonedDateTime.of(2026, 3, 22, 7, 0, 0, 0, ZoneId.systemDefault()).toInstant().toEpochMilli()
+    @Volatile private var now = ZonedDateTime.of(2026, 3, 22, 7, 0, 0, 0, ZoneId.systemDefault()).toInstant().toEpochMilli()
     private val bus = BioEventBus()
     private val source = MockHeartRateSource()
     private val hub = HeartRateHub(source, bus, scope, clock = { now })
     private val ds = InMemoryReadinessDataSource()
     private val repo = ReadinessRepository(ds, scope, clock = { now })
     private val today get() = DayKeys.of(now)
+
+    @org.junit.After fun close() { scope.cancel() }
 
     private fun service(params: HrvProtocolParams = HrvProtocolParams(prepSec = 0, durationSec = 10, minValidPairs = 5)) =
         MorningHrvService(hub, bus, repo, scope, params, clock = { now })
@@ -182,9 +185,52 @@ class MorningHrvServiceTest {
         await("LIVE") { bus.heartRate.value.isFresh(base) }
         assertNull(s.start())
         val end = source.playRr(List(10) { if (it % 2 == 0) 800.0 else 820.0 }, startTs = base)
-        now = end
-        await("zakończono") { s.state.value.let { it is ProtocolState.Done || it is ProtocolState.Saving } || run { s.tick(now); false } }
+        // Wysłanie do bufora nie oznacza odebrania pakietów. Nie przesuwaj czasu źródła
+        // o cały pomiar przed odbiorem, bo symulowałoby to również utratę sygnału.
+        await("zakończono") {
+            if (bus.heartRate.value.lastPacketTimestampMs == end) now = end
+            s.tick(now)
+            now == end && s.state.value.let { it is ProtocolState.Done || it is ProtocolState.Saving }
+        }
         await("Done") { s.state.value is ProtocolState.Done }
         assertTrue((s.state.value as ProtocolState.Done).accepted)
+    }
+
+    @Test fun lastPacketIsCommittedBeforeTheClockCanFinishRecording() = runBlocking {
+        val s = service(HrvProtocolParams(prepSec = 0, durationSec = 5, minValidPairs = 3))
+        goLive()
+        assertNull(s.start())
+        val initial = List(7) { if (it % 2 == 0) 819 else 840 }
+        initial.forEach { beat(it) }
+        val end = now + 800
+        val copying = java.util.concurrent.CountDownLatch(1)
+        val deliver = java.util.concurrent.CountDownLatch(1)
+        val finalPacket = object : AbstractList<Int>() {
+            override val size = 1
+            override fun get(index: Int): Int {
+                require(index == 0)
+                copying.countDown()
+                deliver.await()
+                return 840
+            }
+        }
+        // Zatrzymaj odbiór pomiędzy zapisaniem czasu pakietu i skopiowaniem jego odstępu.
+        val packet = kotlin.concurrent.thread { hub.onPacket(HrPacket(end, 62, finalPacket)) }
+        val clock = kotlin.concurrent.thread(start = false) { s.tick(end) }
+        try {
+            await("trwa odbiór ostatniego pakietu") { copying.count == 0L }
+            clock.start()
+            await("zegar dotarł do chronionego odczytu lub już zakończył pracę") {
+                clock.state == Thread.State.BLOCKED || !clock.isAlive
+            }
+            assertTrue(s.state.value is ProtocolState.Recording)
+        } finally {
+            deliver.countDown()
+            packet.join()
+            clock.join()
+        }
+        await("zapis po pełnym pakiecie") { s.state.value is ProtocolState.Done }
+        assertTrue((s.state.value as ProtocolState.Done).accepted)
+        assertEquals(initial + 840, ds.sessions.single().rrTicks)
     }
 }

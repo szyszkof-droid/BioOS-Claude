@@ -56,6 +56,7 @@ internal fun AutomaticBackupCard() {
         BioSectionLabel("Harmonogram kopii")
         Text("Automatyczna kopia SQLite", style = MaterialTheme.typography.titleLarge)
         Text("Codziennie od 04:00, podczas ładowania i bezczynności telefonu.", color = BioTokens.TextSecondary)
+        Text(BACKUP_SCOPE, style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
         Text("Folder · ${state["label"] ?: "—"}")
         BioButton(if (folder == null) "Wybierz folder kopii" else "Zmień folder kopii", {
             picker.launch(folder ?: DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents"))

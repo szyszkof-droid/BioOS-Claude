@@ -5,7 +5,6 @@ import com.bioos.data.db.KitchenConversationEntity
 import com.bioos.data.db.KitchenDraftEntity
 import com.bioos.data.db.KitchenMessageEntity
 import com.bioos.data.db.KitchenSummaryEntity
-import com.bioos.domain.dishes.IngredientsJson
 import com.bioos.domain.kitchen.ChatMessage
 import com.bioos.domain.kitchen.ChatRole
 import com.bioos.domain.kitchen.Conversation
@@ -13,6 +12,8 @@ import com.bioos.domain.kitchen.ConversationStatus
 import com.bioos.domain.kitchen.ConversationTitle
 import com.bioos.domain.kitchen.KitchenDraft
 import com.bioos.domain.kitchen.KitchenSummary
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -33,6 +34,14 @@ interface KitchenStore {
     suspend fun deleteSummary(conversationId: Long)
     suspend fun draft(conversationId: Long): KitchenDraft?
     suspend fun saveDraft(conversationId: Long, d: KitchenDraft, nowMs: Long)
+
+    suspend fun deleteIfEmpty(expected: Conversation): Boolean {
+        val id = expected.id
+        if (conversation(id) != expected || summary(id) != null || messages(id).isNotEmpty() ||
+            (draft(id) ?: KitchenDraft()) != KitchenDraft()) return false
+        deleteConversation(id)
+        return true
+    }
 }
 
 class RoomKitchenStore(private val dao: BioDao) : KitchenStore {
@@ -51,13 +60,23 @@ class RoomKitchenStore(private val dao: BioDao) : KitchenStore {
     override suspend fun summary(conversationId: Long) = dao.getKitchenSummary(conversationId)?.let { KitchenSummary(it.text, it.coversUpToMessageId) }
     override suspend fun saveSummary(conversationId: Long, s: KitchenSummary, nowMs: Long) = dao.upsertKitchenSummary(KitchenSummaryEntity(conversationId, s.text, s.coversUpToMessageId, nowMs))
     override suspend fun deleteSummary(conversationId: Long) = dao.deleteKitchenSummary(conversationId)
-    override suspend fun draft(conversationId: Long): KitchenDraft? = dao.getKitchenDraft(conversationId)?.let {
-        KitchenDraft(it.name, IngredientsJson.decode(it.ingredientsJson).orEmpty(), it.cookedWeightG, it.portions, com.bioos.domain.dishes.RecipeMetaCodec.decodeSteps(it.steps),
-            com.bioos.domain.kitchen.DraftOptionsJson.decode(it.optionsJson), com.bioos.domain.kitchen.DraftOptionsJson.decodePending(it.optionsJson))
+    internal suspend fun row(id: Long) = dao.getKitchenDraft(id)
+    override suspend fun draft(conversationId: Long) = row(conversationId)?.toDraft()
+    override suspend fun saveDraft(conversationId: Long, d: KitchenDraft, nowMs: Long) {
+        checkNotNull(dao.writeKitchenDraft(d.entity(conversationId, nowMs), null, false))
     }
-    override suspend fun saveDraft(conversationId: Long, d: KitchenDraft, nowMs: Long) =
-        dao.upsertKitchenDraft(KitchenDraftEntity(conversationId, d.name, IngredientsJson.encode(d.ingredients), d.cookedWeightG, d.portions, nowMs, com.bioos.domain.dishes.RecipeMetaCodec.encodeSteps(d.steps),
-            com.bioos.domain.kitchen.DraftOptionsJson.encode(d.options, d.pendingQuantities)))
+
+    internal suspend fun replace(id: Long, expected: KitchenDraftEntity?, d: KitchenDraft, now: Long) =
+        dao.writeKitchenDraft(d.entity(id, now), expected, true)
+
+    override suspend fun deleteIfEmpty(expected: Conversation): Boolean {
+        val chat = dao.getKitchenConversation(expected.id) ?: return false
+        if (chat.toDomain() != expected) return false
+        val d = row(expected.id)
+        // Only a canonical blank row is disposable, including in the presence of unknown metadata.
+        if (d != null && d != KitchenDraft().entity(expected.id, d.updatedAtMs)) return false
+        return dao.removeUnchangedEmptyChat(chat, d)
+    }
 }
 
 /**
@@ -85,8 +104,10 @@ class KitchenRepository(private val store: KitchenStore, private val clock: () -
 
     /** Dopisuje wiadomość. Pierwsza wiadomość użytkownika nadaje rozmowie tytuł automatycznie. */
     suspend fun append(conversationId: Long, role: ChatRole, text: String, detailsJson: String? = null, retitle: Boolean = false): Long? {
+        com.bioos.domain.voice.checkVoiceTurn(conversationId)
         val conv = store.conversation(conversationId) ?: return null
         val now = clock()
+        com.bioos.domain.voice.checkVoiceTurn(conversationId)
         val id = store.insertMessage(ChatMessage(0, conversationId, role, text, now, detailsJson))
         val doRetitle = retitle && role == ChatRole.USER && conv.title == ConversationTitle.DEFAULT   // decyzja 109: tytuł NIE powstaje automatycznie z pierwszej wypowiedzi (ani z mowy, ani z pisania) — tylko jawnie (nazwa szkicu)
         store.updateConversation(conv.copy(updatedAtMs = now, title = if (doRetitle) ConversationTitle.from(text) else conv.title))
@@ -99,7 +120,41 @@ class KitchenRepository(private val store: KitchenStore, private val clock: () -
     suspend fun summary(conversationId: Long) = store.summary(conversationId)
     suspend fun saveSummary(conversationId: Long, s: KitchenSummary) = store.saveSummary(conversationId, s, clock())
     suspend fun draft(conversationId: Long): KitchenDraft = store.draft(conversationId) ?: KitchenDraft()
-    suspend fun saveDraft(conversationId: Long, d: KitchenDraft) = store.saveDraft(conversationId, d, clock())
+    // Historia cofania jest sesyjna. Wersja wykrywa też usunięcie i odtworzenie identycznej linii.
+    internal data class Snapshot(val draft: KitchenDraft, val version: Long, val persisted: KitchenDraftEntity? = null)
+    private val draftLock = Mutex()
+    private val versions = mutableMapOf<Long, Long>()
+
+    internal suspend fun snapshot(id: Long) = draftLock.withLock {
+        val row = (store as? RoomKitchenStore)?.row(id)
+        val d = if (store is RoomKitchenStore) row?.toDraft() ?: KitchenDraft() else draft(id)
+        Snapshot(d, versions[id] ?: 0L, row)
+    }
+
+    private suspend fun writeDraft(id: Long, value: KitchenDraft) {
+        com.bioos.domain.voice.checkVoiceTurn(id)
+        store.saveDraft(id, value, clock())
+        versions[id] = (versions[id] ?: 0L) + 1
+    }
+
+    suspend fun saveDraft(conversationId: Long, d: KitchenDraft) = draftLock.withLock {
+        writeDraft(conversationId, d)
+    }
+
+    internal suspend fun restoreIfUnchanged(id: Long, expected: Snapshot, restore: KitchenDraft): Snapshot? =
+        draftLock.withLock {
+            if ((versions[id] ?: 0L) != expected.version) return@withLock null
+            if (store is RoomKitchenStore) {
+                com.bioos.domain.voice.checkVoiceTurn(id)
+                val row = store.replace(id, expected.persisted, restore, clock()) ?: return@withLock null
+                versions[id] = expected.version + 1
+                Snapshot(restore, versions.getValue(id), row)
+            } else {
+                if ((store.draft(id) ?: KitchenDraft()) != expected.draft || store.conversation(id) == null) return@withLock null
+                writeDraft(id, restore)
+                Snapshot(restore, versions.getValue(id))
+            }
+        }
 
     /** Usuwa rozmowę razem z transkryptami, streszczeniem i szkicem. */
     suspend fun deleteConversation(id: Long) = store.deleteConversation(id)
@@ -116,8 +171,8 @@ class KitchenRepository(private val store: KitchenStore, private val clock: () -
             if (c.id == exceptId || c.recipeId != null || now - c.updatedAtMs < minAgeMs) continue
             if (store.messages(c.id).isNotEmpty()) continue
             val d = store.draft(c.id)
-            if (d != null && (d.name.isNotBlank() || d.ingredients.isNotEmpty() || d.steps.isNotEmpty())) continue
-            store.deleteConversation(c.id); removed++
+            if ((d != null && d != KitchenDraft()) || store.summary(c.id) != null) continue
+            if (draftLock.withLock { store.deleteIfEmpty(c) }) removed++
         }
         return removed
     }

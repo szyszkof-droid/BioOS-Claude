@@ -60,7 +60,7 @@ class ProductsBackupService(private val store: ProductStore, private val dbVersi
             for (s in MicroProfile.slots(incoming)) { if (s.value != null) candidates[s.micro] = MicroCandidate(s.value, s.source!!, s.confidence!!) }
             val updated = MicroMerge.apply(match, candidates, now)
             if (updated == match) { unchanged++; continue }
-            store.update(updated, now)
+            if (!store.compareAndUpdate(match, updated, now)) { unchanged++; continue }
             existing[existing.indexOfFirst { it.id == match.id }] = updated
             microFilled += Micro.ALL.count { MicroProfile.slot(match, it) != MicroProfile.slot(updated, it) }
             merged++

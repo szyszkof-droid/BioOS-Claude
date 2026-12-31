@@ -63,6 +63,7 @@ fun DiaryEntryRow(item: NutritionLogEntity, loadProductSource: suspend (Long) ->
             val amount = portion?.let {
                 if (it.unit == LogEdit.Unit.GRAMS) "${LogEdit.fmt(it.amount)} g · " else "Liczba porcji: ${LogEdit.fmt(it.amount)} · "
             }.orEmpty()
+            if (pending) Text("Szacunek do potwierdzenia", style = MaterialTheme.typography.labelSmall, color = BioTokens.Warn)
             Text("$amount${item.calories} kcal · B: ${item.proteinG} g · T: ${item.fatG} g · W: ${item.carbsG} g",
                 style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
             DiaryLabelWarning(item, source, onEnergyChange)
@@ -91,10 +92,11 @@ internal fun DiaryLabelWarning(item: NutritionLogEntity, source: String?, onEner
         Text("Przeliczono z makro · ${item.calories} kcal", style = MaterialTheme.typography.labelMedium, color = BioTokens.Accent)
         Text("Z etykiety: $original kcal", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
         if (onEnergyChange != null) {
-            val seconds by produceState(0, undoUntil) {
+            var seconds by remember(undoUntil) { mutableIntStateOf(0) }
+            LaunchedEffect(undoUntil) {
                 do {
                     val left = (undoUntil - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
-                    value = ((left + 999) / 1000).toInt()
+                    seconds = ((left + 999) / 1000).toInt()
                     if (left > 0) delay(minOf(left, 1000L))
                 } while (left > 0)
             }

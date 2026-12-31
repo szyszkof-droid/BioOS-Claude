@@ -43,6 +43,9 @@ data class AdaptiveParams(
 /** Ostatnio zastosowany cel kcal w trybie adaptacyjnym (zapisywany w bazie). */
 data class CalorieTargetState(val targetKcal: Int, val changedOnDayKey: String, val goal: Goal, val previousKcal: Int)
 
+/** Wyliczony krok adaptacji można dokończyć po przerwie, nawet gdy zmienił się dzień. */
+data class CalorieTargetUpdate(val before: CalorieTargetState?, val after: CalorieTargetState)
+
 enum class CalorieMode { FORMULA, ADAPTIVE }
 
 /**
@@ -76,7 +79,9 @@ object AdaptiveCalories {
         val userOverrideKcal: Int?,
         val params: AdaptiveParams = AdaptiveParams(),
         /** Reguła bezpieczeństwa (np. „Przerwa” z dziennika cyklu) przy deficycie: cel nie jest dalej obniżany. Powód nie jest zapisywany w wyjaśnieniu. */
-        val holdLowering: Boolean = false
+        val holdLowering: Boolean = false,
+        /** Akceptacja w Check-in może uzupełnić ostatni krok adaptacji w tym samym oknie. */
+        val amendLastStep: Boolean = false
     )
 
     /**
@@ -184,30 +189,36 @@ object AdaptiveCalories {
         val maintenance = (dataWeight * dataTdee + (1 - dataWeight) * formulaMaintenance).roundToInt()
 
         val offset = i.userOverrideKcal ?: goalOffsetKcal(profile, p.kcalPerKg)
-        val rawTarget = maintenance + offset
+        val rawTarget = maintenance.toLong() + offset
         val floor = p.effectiveFloor(profile.sex, DailyTargets.bmrKcal(profile))
-        val proposal = rawTarget.coerceIn(floor, p.ceilingKcal)
+        val proposal = rawTarget.coerceIn(floor.toLong(), p.ceilingKcal.toLong()).toInt()
 
         val lines = mutableListOf<String>()
         com.bioos.domain.profile.SexParams.sexNote(profile.sex)?.let { lines += it }
+        lines += "Cel adaptacyjny uwzględnia aktywność pośrednio przez zmiany masy i zapisane spożycie. Nie doliczam drugi raz dzisiejszych kroków."
         lines += "Średnie spożycie: ${avgIntake.roundToInt()} kcal/dzień (zalogowane ${loggedDays.size} z ${p.intakeWindowDays} dni)."
         lines += "Trend wagi (średnia 7 dni): ${n1(meanPrevious)} → ${n1(meanRecent)} kg (${signed1(deltaKgPerWeek)} kg/tydz.), czyli bilans ok. ${signed0(dailyBalance)} kcal/dzień."
         lines += "TDEE z danych: ${dataTdee.roundToInt()} kcal" + (if (dataClamped) " (przycięte do rozsądnego zakresu względem wzoru ${lo.roundToInt()}–${hi.roundToInt()})" else "") +
             ", ze wzoru: $formulaMaintenance kcal; mieszam ${pct(dataWeight)} dane / ${pct(1 - dataWeight)} wzór → $maintenance kcal."
         lines += if (i.userOverrideKcal != null) "Twoja ręczna korekta: ${signed0(offset.toDouble())} kcal → $rawTarget kcal."
         else "${profile.goal.label}: ${signed0(offset.toDouble())} kcal względem TDEE → $rawTarget kcal."
-        if (proposal != rawTarget) {
+        if (proposal.toLong() != rawTarget) {
             lines += if (proposal == floor) "Dolna granica bezpieczeństwa to $floor kcal — cel podniesiony."
             else "Górna granica to ${p.ceilingKcal} kcal — cel obniżony."
         }
 
         val state = i.state
-        val previousTarget = state?.targetKcal ?: (formulaMaintenance + DailyTargets.adjustmentFor(profile.goal, i.userOverrideKcal))
+        val previousTarget = state?.targetKcal ?: (formulaMaintenance.toLong() +
+            DailyTargets.adjustmentFor(profile.goal, i.userOverrideKcal))
+            .coerceIn(floor.toLong(), p.ceilingKcal.toLong()).toInt()
+        lines += if (state == null)
+            "Pierwszą zmianę liczę od wzoru bez kroków ($previousTarget kcal). Wczorajszy cel z historii może się różnić."
+        else "Porównanie poniżej dotyczy kolejnych wartości w adaptacji, w tym jej początkowej podstawy bez kroków."
         val sinceChange = state?.let { DayKeys.daysBetween(it.changedOnDayKey, i.todayKey) }
         val goalSame = state?.goal == profile.goal
         val locked = state != null && goalSame && sinceChange != null && sinceChange in 0 until p.minChangeIntervalDays
 
-        if (locked) {
+        if (locked && !i.amendLastStep) {
             val left = p.minChangeIntervalDays - sinceChange!!.toInt()
             lines += "Cel kcal ${state!!.targetKcal} kcal zmieniony ${if (sinceChange == 0L) "dziś" else "$sinceChange ${dni(sinceChange.toInt())} temu"} " +
                 "(z ${state.previousKcal} kcal, ${signed0((state.targetKcal - state.previousKcal).toDouble())} kcal). " +
@@ -224,7 +235,12 @@ object AdaptiveCalories {
             return CalorieDecision(CalorieMode.ADAPTIVE, state.targetKcal, maintenance, null, lines)
         }
 
-        val rawStep = (proposal - previousTarget).coerceIn(-p.maxStepKcal, p.maxStepKcal)
+        // Odświeżenie i świadoma korekta w tym samym kierunku dzielą jeden limit.
+        // Cofnięcie zmiany pozostaje możliwe. Granice bezpieczeństwa stosujemy na końcu.
+        val used = if (locked) previousTarget.toLong() - state!!.previousKcal else 0L
+        val continuing = (used > 0 && proposal > previousTarget) || (used < 0 && proposal < previousTarget)
+        val limit = if (continuing) (p.maxStepKcal - abs(used)).coerceAtLeast(0L).toInt() else p.maxStepKcal
+        val rawStep = (proposal.toLong() - previousTarget).coerceIn(-limit.toLong(), limit.toLong()).toInt()
         val holdApplied = i.holdLowering && offset < 0 && rawStep < 0
         val step = if (holdApplied) 0 else rawStep
         val newTarget = (previousTarget + step).coerceIn(floor, p.ceilingKcal)
@@ -232,11 +248,18 @@ object AdaptiveCalories {
 
         val newState = when {
             changed -> CalorieTargetState(newTarget, i.todayKey, profile.goal, previousTarget)
+            // Przy pełnym wykorzystaniu limitu zachowaj poprzednią wartość i odmierzaj
+            // następny odstęp od akceptacji, także na przełomie tygodni.
+            locked && state != null && state.changedOnDayKey != i.todayKey ->
+                state.copy(changedOnDayKey = i.todayKey)
             state != null && !goalSame -> state.copy(goal = profile.goal)
             else -> null
         }
 
         lines += when {
+            !changed && continuing && limit == 0 ->
+                "Cel kcal bez zmian: $previousTarget kcal. Wykorzystano limit zmiany o ${p.maxStepKcal} kcal."
+            !changed && holdApplied -> "Cel kcal bez zmian: $previousTarget kcal."
             !changed -> "Cel kcal bez zmian: $previousTarget kcal (zgodny z propozycją $proposal kcal)."
             newTarget == proposal -> "Zmieniam cel kcal: $previousTarget → $newTarget (${signed0((newTarget - previousTarget).toDouble())} kcal)."
             newTarget == floor -> "Zmieniam cel kcal: $previousTarget → $newTarget (dolna granica $floor kcal)."

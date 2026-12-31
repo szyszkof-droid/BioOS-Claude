@@ -1,5 +1,6 @@
 package com.bioos.ui.newui
 
+import com.bioos.ui.rememberLoadedState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -103,11 +104,11 @@ internal fun WeightGoalStep(c: Macrocycle, update: (Macrocycle) -> Unit) {
 
 @Composable
 private fun latestSet(app: BioOsApp, lift: LiftGoal): StrengthSetEntity? {
-    return produceState<StrengthSetEntity?>(null, app, lift.key) {
+    return rememberLoadedState<StrengthSetEntity?>(null, app, lift.key) {
         val dao = app.database.bioDao()
         val legacy = dao.getRecentSetsForCustomName(lift.historyName, 1).firstOrNull()
         val byId = if (lift.key.startsWith("custom:")) null else dao.getRecentSetsForExerciseId(lift.key, 1).firstOrNull()
-        value = listOfNotNull(byId, legacy).maxByOrNull { it.timestampMs }
+        listOfNotNull(byId, legacy).maxByOrNull { it.timestampMs }
     }.value
 }
 

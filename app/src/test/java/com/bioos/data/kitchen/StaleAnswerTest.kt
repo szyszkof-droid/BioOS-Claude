@@ -40,7 +40,11 @@ class StaleAnswerTest {
         val askedAt = f.wall
         // stary fragment (z poprzedniej sesji / sprzed pytania) wygląda jak odpowiedź „pierwszy”, ale nie zamyka pytania
         f.llm.reply("""{"reply":"","actions":[],"ignored":[]}""")
+        val callsBefore = f.llm.calls.size
+        val messagesBefore = c.state.value.messages
         val stale = c.sendForVoice("pierwszy", spokenAtMs = askedAt - 5_000)
+        assertEquals(callsBefore, f.llm.calls.size)
+        assertEquals(messagesBefore, c.state.value.messages)
         assertEquals("pytanie nadal otwarte po starym fragmencie", 1, openPending(c).size)
         assertTrue("stary fragment nie dał potwierdzenia wyboru: ${stale.spoken}", !stale.spoken.startsWith("Wybrano"))
         // ta sama wypowiedź PO zadaniu pytania jest odpowiedzią

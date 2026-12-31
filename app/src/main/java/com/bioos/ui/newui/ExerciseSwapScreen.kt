@@ -21,7 +21,8 @@ import com.bioos.domain.strength.Exercise
 @Composable
 internal fun ExerciseSwapScreen(
     current: Exercise, options: List<Exercise>, day: String, available: Boolean,
-    saving: Boolean, error: String?, onBack: () -> Unit, onConfirm: (Exercise) -> Unit
+    saving: Boolean, error: String?, onBack: () -> Unit,
+    onSingle: (Exercise) -> Unit, onConfirm: (Exercise) -> Unit
 ) {
     var selectedId by rememberSaveable(current.id) { mutableStateOf(options.firstOrNull()?.id) }
     val selected = options.find { it.id == selectedId }
@@ -62,9 +63,11 @@ internal fun ExerciseSwapScreen(
             }
         }
         BioBottomActionBar(solid = true) {
-            Text(error?.let { "! $it" } ?: "Zamiana dotyczy także kolejnych treningów tego dnia planu. Wykonane serie pozostają przy pierwotnym ćwiczeniu.",
+            Text(error?.let { "! $it" } ?: "Jednorazowy wybór otwiera serię poza planem. Zmiana w planie dotyczy też kolejnych treningów. Wykonane serie zostają przy pierwotnym ruchu.",
                 Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.bodySmall,
                 color = if (error == null) BioTokens.TextSecondary else BioTokens.Warn)
+            BioButton("Wykonaj raz poza planem", { selected?.let(onSingle) }, Modifier.fillMaxWidth(),
+                kind = BioButtonKind.OUTLINED, enabled = available && selected != null && !saving)
             BioButton("Zastosuj zamianę", { selected?.let(onConfirm) }, Modifier.fillMaxWidth(),
                 enabled = available && selected != null && !saving)
         }

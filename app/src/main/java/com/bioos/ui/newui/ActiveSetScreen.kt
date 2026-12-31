@@ -25,6 +25,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.bioos.core.bus.HeartRateSnapshot
 import com.bioos.data.db.StrengthSetEntity
+import com.bioos.data.strength.reserve
+import com.bioos.data.strength.role
+import com.bioos.domain.strength.LoadOptions
 import com.bioos.domain.strength.PlannedExercise
 import com.bioos.domain.strength.SetEntry
 import com.bioos.domain.strength.SetEntryResult
@@ -41,12 +44,14 @@ internal fun ActiveSetScreen(
     canSave: Boolean, onFinish: (() -> Unit)?, editor: @Composable () -> Unit, rest: @Composable () -> Unit,
     onSwap: (() -> Unit)? = null, ownSetCount: Int? = null, zone5Threshold: Int? = null, rirHint: String? = null,
     onUndoLastSet: (() -> Unit)? = null,
+    onTechnique: ((StrengthSetEntity) -> Unit)? = null,
     onEditSet: ((StrengthSetEntity, Float, Int, Int) -> Unit)? = null,
     onDeleteSet: ((StrengthSetEntity) -> Unit)? = null,
     onCancelSession: (() -> Unit)? = null,
+    stopped: Boolean = false,
     live: @Composable () -> Unit
 ) {
-    val number = sets.size + 1
+    val number = sets.count { it.role.countsForVolume } + 1
     val targetSets = planned?.sets ?: ownSetCount
     var editingName by rememberSaveable { mutableStateOf(exerciseName.isBlank()) }
     var editingSet by remember { mutableStateOf<StrengthSetEntity?>(null) }
@@ -68,6 +73,12 @@ internal fun ActiveSetScreen(
             onSave = { kg, reps, rir ->
                 editingSet = null
                 onEditSet?.invoke(targetSet, kg, reps, rir)
+            },
+            onTechnique = onTechnique?.let { change ->
+                {
+                    editingSet = null
+                    change(targetSet)
+                }
             },
             onDelete = onDeleteSet?.let { del ->
                 {
@@ -127,7 +138,8 @@ internal fun ActiveSetScreen(
                     }
                     Text("Seria $number" + (targetSets?.takeIf { number <= it }?.let { " / $it" } ?: ""),
                         style = MaterialTheme.typography.titleMedium, color = BioTokens.Accent)
-                    Text("Cel: ${target ?: "—"}", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
+                    if (stopped) Text(requireNotNull(com.bioos.domain.strength.ReturnState.STOP.reason), color = BioTokens.Danger)
+                    else Text("Cel: ${target ?: "—"}", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
                     sets.takeLast(2).forEachIndexed { index, set ->
                         HorizontalDivider(Modifier.padding(vertical = 4.dp), color = BioTokens.Outline)
                         Text("✓ Seria ${sets.size - minOf(2, sets.size) + index + 1} · ${setKg(set.weightKg)} kg × ${set.reps} · zapisano",
@@ -157,7 +169,8 @@ internal fun ActiveSetScreen(
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("${index + 1}. ${set.exerciseName}", style = MaterialTheme.typography.labelMedium, color = BioTokens.Accent)
-                            Text("${setKg(set.weightKg)} kg × ${set.reps} · RIR ${set.rir}", style = MaterialTheme.typography.titleMedium)
+                            Text("${setKg(set.weightKg)} kg × ${set.reps} · RIR ${set.reserve ?: "—"}", style = MaterialTheme.typography.titleMedium)
+                        Text(set.sessionLabel(), style = MaterialTheme.typography.bodySmall)
                             Text("Przerwa przed serią: $restTxt · Szczyt: ${set.peakBpm?.let { "$it BPM" } ?: "—"}",
                                 style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
                         }
@@ -190,11 +203,16 @@ internal fun ActiveSetScreen(
 
 @Composable
 internal fun ActiveSetEditor(weight: String, reps: String, rir: String, step: Float, onWeight: (String) -> Unit,
-                            onReps: (String) -> Unit, onRir: (String) -> Unit, onReset: (() -> Unit)?) {
+                            onReps: (String) -> Unit, onRir: (String) -> Unit, onReset: (() -> Unit)?, equipment: LoadOptions? = null) {
     val kg = weight.replace(',', '.').toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f }
-    SetStepper("Obciążenie (kg)", weight, onWeight, setKg(step), KeyboardType.Decimal,
-        minus = kg?.takeIf { it > 0 }?.let { { onWeight(setKg((it - step).coerceAtLeast(0f))) } },
-        plus = if ((kg ?: 0f) < SetEntry.MAX_WEIGHT_KG) ({ onWeight(setKg(((kg ?: 0f) + step).coerceAtMost(SetEntry.MAX_WEIGHT_KG))) }) else null)
+    val down = if (equipment == null) kg?.takeIf { it > 0 }?.let { (it - step).coerceAtLeast(0f) }
+        else equipment.levels.lastOrNull { kg != null && it < kg }
+    val up = if (equipment == null) (kg ?: 0f).takeIf { it < SetEntry.MAX_WEIGHT_KG }
+        ?.let { (it + step).coerceAtMost(SetEntry.MAX_WEIGHT_KG) }
+        else equipment.levels.firstOrNull { it > (kg ?: 0f) }
+    SetStepper("Obciążenie (kg)", weight, onWeight, if (equipment == null) setKg(step) else "", KeyboardType.Decimal,
+        minus = down?.let { { onWeight(setKg(it)) } },
+        plus = up?.let { { onWeight(setKg(it)) } })
     val count = reps.toIntOrNull() ?: 0
     SetStepper("Powtórzenia", reps, onReps, "1", KeyboardType.Number,
         minus = if (count > 1) ({ onReps((count - 1).coerceAtMost(200).toString()) }) else null,
@@ -208,9 +226,12 @@ internal fun ActiveSetEditor(weight: String, reps: String, rir: String, step: Fl
                 tone = if (selected) BioTone.OK else BioTone.NEUTRAL)
         }
     }
-    if (reserve == null) {
+    TextButton(onClick = { onRir(if (rir == "—") "" else "—") }) {
+        Text(if (rir == "—") "RIR nieznany · zmień" else "Nie znam RIR")
+    }
+    if (reserve == null && rir != "—") {
         Text("Wybierz RIR (zapas powtórzeń), aby zapisać serię.", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
-    } else if (reserve !in 0..2) {
+    } else if (reserve != null && reserve !in 0..2) {
         SetStepper("Dokładny RIR", rir, onRir, "1", KeyboardType.Number,
             minus = reserve.takeIf { it > 0 }?.let { { onRir((it - 1).toString()) } },
             plus = if (reserve < 10) ({ onRir((reserve + 1).toString()) }) else null)
@@ -232,7 +253,7 @@ private fun SetStepper(label: String, value: String, onChange: (String) -> Unit,
 }
 
 @Composable
-internal fun SetRestCard(target: Int, elapsed: Int, started: Boolean, suggested: IntRange, onExtend: () -> Unit, onSkip: () -> Unit) {
+internal fun SetRestCard(target: Int, elapsed: Int, started: Boolean, suggested: IntRange, onAdjust: (Int) -> Unit, onSkip: () -> Unit) {
     val remaining = (target - elapsed).coerceAtLeast(0)
     BioCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -252,9 +273,15 @@ internal fun SetRestCard(target: Int, elapsed: Int, started: Boolean, suggested:
                 }, style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
             }
         }
-        if (started) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BioButton("+30 s", onExtend, kind = BioButtonKind.OUTLINED)
-            BioButton("Pomiń", onSkip, kind = BioButtonKind.GHOST, enabled = remaining > 0)
+        if (started) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BioButton("−15 s", { onAdjust(-15) }, Modifier.weight(1f), kind = BioButtonKind.OUTLINED, enabled = remaining > 0)
+                BioButton("+15 s", { onAdjust(15) }, Modifier.weight(1f), kind = BioButtonKind.OUTLINED)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BioButton("+30 s", { onAdjust(30) }, Modifier.weight(1f), kind = BioButtonKind.OUTLINED)
+                BioButton("Pomiń", onSkip, Modifier.weight(1f), kind = BioButtonKind.GHOST, enabled = remaining > 0)
+            }
         }
     }
 }
@@ -284,11 +311,35 @@ internal fun EditLoggedSetDialog(
     onDismiss: () -> Unit,
     onSave: (Float, Int, Int) -> Unit,
     onDelete: (() -> Unit)? = null
+) = EditLoggedSetDialog(set, onDismiss, onSave, onTechnique = null, onDelete = onDelete)
+
+// Preserve the four-argument contract, including callers using a trailing delete lambda.
+@Composable
+internal fun EditLoggedSetDialog(
+    set: StrengthSetEntity,
+    onDismiss: () -> Unit,
+    onSave: (Float, Int, Int) -> Unit,
+    onTechnique: (() -> Unit)?,
+    onDelete: (() -> Unit)?
 ) {
-    var wText by remember(set.id) { mutableStateOf(setKg(set.weightKg)) }
-    var rText by remember(set.id) { mutableStateOf(set.reps.toString()) }
-    var rirText by remember(set.id) { mutableStateOf(set.rir.toString()) }
-    val result = SetEntry.validate(set.exerciseName, wText, rText, rirText)
+    var wText by remember(set) { mutableStateOf(setKg(set.weightKg)) }
+    var rText by remember(set) { mutableStateOf(set.reps.toString()) }
+    var rirText by remember(set) { mutableStateOf(set.reserve?.toString().orEmpty()) }
+    var removing by remember(set) { mutableStateOf(false) }
+    if (removing && onDelete != null) {
+        AlertDialog(
+            onDismissRequest = { removing = false },
+            title = { Text("Usunąć zapisaną serię?") },
+            text = { Text("${set.exerciseName} · ${setKg(set.weightKg)} kg × ${set.reps} · RIR ${set.reserve ?: "—"} · ${set.sessionLabel()}") },
+            confirmButton = { TextButton(onClick = {
+                if (removing) { removing = false; onDelete() }
+            }) { Text("Usuń", color = BioTokens.Danger) } },
+            dismissButton = { TextButton(onClick = { removing = false }) { Text("Anuluj") } }
+        )
+        return
+    }
+    val keepUnknown = set.reserve == null && rirText.isBlank()
+    val result = SetEntry.validate(set.exerciseName, wText, rText, if (keepUnknown) "0" else rirText)
     val error = (result as? SetEntryResult.Error)?.message
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -297,6 +348,14 @@ internal fun EditLoggedSetDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(set.exerciseName, style = MaterialTheme.typography.labelMedium, color = BioTokens.Accent)
+                Text(set.sessionLabel(), style = MaterialTheme.typography.bodySmall)
+                if (onTechnique != null) {
+                    TextButton(onClick = onTechnique, enabled = wText == setKg(set.weightKg) &&
+                        rText == set.reps.toString() && rirText == set.reserve?.toString().orEmpty(),
+                        modifier = Modifier.testTag("technique_flag")) {
+                        Text(if (set.techniqueIssue == true) "Wycofaj problem z techniką" else "Oznacz problem z techniką")
+                    }
+                }
                 OutlinedTextField(
                     value = wText, onValueChange = { wText = it }, singleLine = true,
                     label = { Text("Obciążenie (kg)") },
@@ -325,17 +384,23 @@ internal fun EditLoggedSetDialog(
                 enabled = result is SetEntryResult.Ok,
                 onClick = {
                     val ok = result as? SetEntryResult.Ok ?: return@TextButton
-                    onSave(ok.weightKg, ok.reps, ok.rir)
+                    onSave(ok.weightKg, ok.reps, if (keepUnknown) -1 else ok.rir)
                 }
             ) { Text("Zapisz", color = if (result is SetEntryResult.Ok) BioTokens.Accent else BioTokens.TextSecondary) }
         },
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (onDelete != null) {
-                    TextButton(onClick = onDelete) { Text("Usuń serię", color = BioTokens.Danger) }
+                    TextButton(onClick = { removing = true }) { Text("Usuń serię", color = BioTokens.Danger) }
                 }
                 TextButton(onClick = onDismiss) { Text("Anuluj") }
             }
         }
     )
 }
+
+internal fun StrengthSetEntity.sessionLabel(): String = listOfNotNull(
+    role.label, loadIdentity?.substringBeforeLast('/'),
+    loadIdentity?.substringAfterLast('/')?.let { unit -> com.bioos.domain.strength.LoadUnit.entries.find { it.name == unit }?.label },
+    "Technika do sprawdzenia".takeIf { techniqueIssue == true }, "STOP".takeIf { stopped == true }
+).joinToString(" · ")

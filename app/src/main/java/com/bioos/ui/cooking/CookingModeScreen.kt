@@ -31,9 +31,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,16 +52,13 @@ import com.bioos.data.voice.AudioRecordCapture
 import com.bioos.domain.cooking.CookingCommand
 import com.bioos.domain.cooking.CookingController
 import com.bioos.domain.cooking.CookingVoiceAction
-import com.bioos.domain.cooking.CookingVoiceCommands
+import com.bioos.domain.cooking.navigate
+import com.bioos.domain.cooking.stepSpeech
+import com.bioos.domain.cooking.CookingVoiceSession
 import com.bioos.domain.dishes.RecipeSnapshot
 import com.bioos.domain.format.PolishNumbers
-import com.bioos.domain.voice.AudioClip
 import com.bioos.domain.voice.CaptureEvent
-import com.bioos.domain.voice.ClipCheck
-import com.bioos.domain.voice.ClipNormalizer
 import com.bioos.domain.voice.SttChoice
-import com.bioos.domain.voice.SttFailure
-import com.bioos.domain.voice.SttResult
 import com.bioos.domain.voice.SttSelection
 import com.bioos.domain.voice.VadParams
 import com.bioos.reminder.CookingTimers
@@ -87,67 +86,142 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
     val voiceCue = remember(app) { app?.voiceCue }
     val view = LocalView.current
     val scope = rememberCoroutineScope()
-    val controller = remember(recipe) { CookingController(recipe) }
+    val controller = rememberSaveable(recipe, saver = controllerSaver(recipe)) { CookingController(recipe) }
     var version by remember { mutableStateOf(0) }            // wymusza odświeżenie po poleceniu
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var message by remember { mutableStateOf<String?>(null) }
+    var choosingTimer by remember(recipe) { mutableStateOf(false) }
     var messageIsError by remember { mutableStateOf(false) }
 
     // ekran 0 = lista składników przed krokiem 1 (jeśli przepis ma składniki); po kliknięciu „Zacznij gotować” przechodzimy do kroku 1
-    var viewingIngredients by remember(recipe) { mutableStateOf(recipe.ingredients.isNotEmpty()) }
-    var startedCooking by remember(recipe) { mutableStateOf(recipe.ingredients.isEmpty()) }
-    var checkedIngredients by remember(recipe) { mutableStateOf(setOf<Int>()) }
+    val viewingIngredients = controller.showingIngredients
+    val startedCooking = controller.startedCooking
+    fun showIngredients(show: Boolean) {
+        controller.showIngredients(show)
+        version++
+    }
+    var checkedIngredients by rememberSaveable(recipe, stateSaver = androidx.compose.runtime.saveable.Saver<Set<Int>, IntArray>(
+        save = { it.toIntArray() }, restore = { it.toSet() }
+    )) { mutableStateOf(setOf<Int>()) }
 
     // czytanie kroków (TTS) + sterowanie głosem
     val speechState by (voiceCue?.polishSpeechState ?: remember { MutableStateFlow(PolishSpeechState.FAILED) }).collectAsState()
-    var readAloud by remember(recipe) { mutableStateOf(true) }
+    var readAloud by rememberSaveable(recipe) { mutableStateOf(true) }
     var voiceControlOn by remember(recipe) { mutableStateOf(false) }
-    var askVoiceConsent by remember(recipe) { mutableStateOf(false) }
+    var askVoiceConsent by remember(recipe) { mutableStateOf<com.bioos.data.voice.VoiceSettingsStore.ConsentRequest?>(null) }
     var voiceStatus by remember(recipe) { mutableStateOf<String?>(null) }
     var micSpeaking by remember(recipe) { mutableStateOf(false) }
     var micBusy by remember(recipe) { mutableStateOf(false) }
     var ttsSpeaking by remember(recipe) { mutableStateOf(false) }
-    val capture = remember(context) { AudioRecordCapture(context) }
-    var pendingVoiceAction by remember { mutableStateOf<CookingVoiceAction?>(null) }
+    val capture = remember(context, recipe) { AudioRecordCapture(context) }
+    val session = remember(recipe) { CookingVoiceSession() }
+    val pending = remember(session) { mutableStateListOf<CookingVoiceSession.Delivery>() }
+    var voiceGrant by remember(session) { mutableStateOf<com.bioos.data.voice.VoiceSettingsStore.ConsentRequest?>(null) }
 
-    val allTimerIds = remember { mutableSetOf<Int>() }
+    fun stopListening() {
+        session.stop()
+        pending.clear()
+        voiceControlOn = false
+        voiceGrant = null
+        micBusy = false
+        micSpeaking = false
+        voiceStatus = null
+        capture.stop()
+    }
+
+    LaunchedEffect(session, app) {
+        val store = app?.voiceSettings ?: return@LaunchedEffect
+        store.state.collect {
+            val grant = voiceGrant
+            if (grant != null && !store.permits(grant.source, grant.epoch)) stopListening()
+        }
+    }
+
+    // Identyfikatory systemowe należą do jednego otwarcia przepisu.
+    val alarmBase = rememberSaveable(recipe) { kotlin.random.Random.nextInt(1, 1_000_000_000) }
+    val timerActions = remember(context, controller, alarmBase) {
+        CookingTimers.forRecipe(context, alarmBase, controller)
+    }
+    fun alarm(id: Int) = alarmBase + id
+    var exitQuestion by rememberSaveable(recipe) { mutableStateOf(false) }
+    var controlsLocked by rememberSaveable(recipe) { mutableStateOf(false) }
+    var finished by remember(recipe) { mutableStateOf(false) }
+    fun finish() {
+        if (finished) return
+        finished = true
+        controller.timers.forEach { CookingTimers.cancel(context, alarm(it.id)) }
+        onClose()
+    }
+    fun requestClose() {
+        stopListening()
+        session.interruptReading()
+        ttsSpeaking = false
+        voiceCue?.stopSpeaking()
+        if (controller.timers.any { !it.isDone(System.currentTimeMillis()) }) exitQuestion = true else finish()
+    }
+    if (exitQuestion) AlertDialog(
+        onDismissRequest = { exitQuestion = false },
+        title = { Text("Zakończyć gotowanie i wyłączyć minutniki?") },
+        text = { Text("Liczba aktywnych minutników · ${controller.timers.size}. Po zakończeniu nie zadzwonią.") },
+        confirmButton = { TextButton(onClick = { exitQuestion = false; finish() }) { Text("Wyłącz i zakończ") } },
+        dismissButton = { TextButton(onClick = { exitQuestion = false }) { Text("Gotuj dalej") } }
+    )
     val stepScroll = rememberScrollState()
     val ingredientsScroll = rememberScrollState()
 
     fun setInfo(text: String?, isError: Boolean = false) {
+        choosingTimer = false
         message = text
         messageIsError = isError
     }
 
     // Jeśli użytkownik zajrzał do składników w trakcie kroku, systemowy „Wstecz” wraca najpierw do bieżącego kroku
     BackHandler {
+        if (controlsLocked) return@BackHandler
         if (viewingIngredients && startedCooking) {
-            viewingIngredients = false
+            showIngredients(false)
         } else {
-            onClose()
+            requestClose()
         }
     }
 
     // pełny ekran + brak wygaszania + sprzątanie minutników, lektora i mikrofonu przy wyjściu
-    DisposableEffect(Unit) {
+    DisposableEffect(session) {
         view.keepScreenOn = true
         ScannerChrome.open.value = true
         onDispose {
             view.keepScreenOn = false
             ScannerChrome.open.value = false
+            session.dispose()
             capture.stop()
             voiceCue?.stopSpeaking()
-            allTimerIds.forEach { CookingTimers.cancel(context, it) }
+            // Odtworzenie aktywności nie oznacza rezygnacji z minutników.
         }
     }
 
     fun startVoiceMic() {
         val bioApp = app ?: return
-        if (!voiceControlOn || ttsSpeaking) return
+        if (session.disposed || !voiceControlOn || ttsSpeaking || exitQuestion || finished) return
+        val grant = voiceGrant ?: return
         val s = bioApp.voiceSettings.state.value
+        if (!bioApp.voiceSettings.permits(grant.source, grant.epoch)) {
+            stopListening()
+            setInfo("Sprawdź zgodę w ustawieniach głosu.", true)
+            return
+        }
         val vad = VadParams.forSettings(s.silenceMs, s.sensitivity)
-        val refused = capture.startSegments(vad, s.audioSource) { ev ->
+        val listen = session.listen { bioApp.voiceSettings.permits(grant.source, grant.epoch) }
+        val router = bioApp.routerFor(grant.epoch, listen::current)
+        val receive = listen.bindCapture(controller) { ev, speech ->
             scope.launch(Dispatchers.Main) {
+                if (ev is CaptureEvent.Lost) {
+                    if (listen.ownsSlot()) {
+                        stopListening()
+                        setInfo("Mikrofon został przerwany (${ev.reason}). Włącz ponownie „Głos”, jeśli chcesz sterować głosem.", true)
+                    }
+                    return@launch
+                }
+                if (!listen.current()) return@launch
                 when (ev) {
                     CaptureEvent.Ready -> voiceStatus = "Słucham poleceń (dalej, wstecz, powtórz, składniki, minutnik…)"
                     CaptureEvent.SpeechStarted -> {
@@ -156,32 +230,22 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
                     }
                     is CaptureEvent.SpeechEnded -> {
                         micSpeaking = false
-                        if (voiceControlOn) voiceStatus = "Przetwarzam polecenie…"
-                    }
-                    is CaptureEvent.Lost -> {
-                        micSpeaking = false
-                        voiceControlOn = false
-                        voiceStatus = null
-                        setInfo("Mikrofon został przerwany (${ev.reason}). Włącz ponownie „Głos”, jeśli chcesz sterować głosem.", true)
+                        if (ev.reason == com.bioos.domain.voice.EndReason.MAX_LENGTH) {
+                            voiceStatus = CookingVoiceSession.TRUNCATED
+                            setInfo(CookingVoiceSession.TRUNCATED, true)
+                        } else if (voiceControlOn) voiceStatus = "Przetwarzam polecenie…"
                     }
                     is CaptureEvent.Segment -> {
-                        if (!voiceControlOn || ttsSpeaking) return@launch
-                        processVoiceClip(
-                            bioApp = bioApp,
-                            clip = ev.clip,
+                        listen.processVoiceClip(
+                            router, ev.clip, normalizeLevel = s.normalizeLevel,
+                            speech = speech,
                             onBusy = { micBusy = it },
-                            onStatus = { if (voiceControlOn) voiceStatus = it },
+                            onStatus = { voiceStatus = it },
                             onError = { setInfo(it, true) },
-                            onConfigFailure = {
-                                voiceControlOn = false
-                                micSpeaking = false
-                                voiceStatus = null
-                                capture.stop()
-                            },
-                            onAction = { action, transcript ->
-                                voiceStatus = "Usłyszano: „$transcript”"
-                                // obsługiwane przez funkcję poniżej po przypisaniu w LaunchedEffect
-                                pendingVoiceAction = action
+                            onConfigFailure = ::stopListening,
+                            onAction = {
+                                voiceStatus = "Usłyszano: „${it.transcript}”"
+                                pending.add(it)
                             }
                         )
                     }
@@ -189,9 +253,9 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
                 }
             }
         }
+        val refused = capture.startSegments(vad, s.audioSource, receive)
         if (refused != null) {
-            voiceControlOn = false
-            voiceStatus = null
+            stopListening()
             setInfo("Nie można włączyć mikrofonu ($refused).", true)
         }
     }
@@ -199,13 +263,20 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
     fun speakText(text: String) {
         val cue = voiceCue ?: return
         if (speechState != PolishSpeechState.AVAILABLE) return
-        if (voiceControlOn) capture.stop()
+        val reading = session.reading()
+        if (voiceControlOn) {
+            pending.clear()
+            micBusy = false
+            micSpeaking = false
+            capture.stop()
+        }
         ttsSpeaking = true
         cue.speakReply(
             message = text,
-            onStart = { ttsSpeaking = true },
+            onStart = {},
             onDone = {
                 scope.launch(Dispatchers.Main) {
+                    if (!session.finishReading(reading)) return@launch
                     ttsSpeaking = false
                     if (voiceControlOn) startVoiceMic()
                 }
@@ -213,19 +284,31 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
         )
     }
 
-    fun speakCurrentStep() {
-        val step = controller.currentStep ?: return
-        speakText("Krok ${controller.stepIndex + 1} z ${controller.stepCount}. $step")
+    fun pauseReading() {
+        readAloud = false
+        session.interruptReading()
+        voiceCue?.stopSpeaking()
+        if (ttsSpeaking) {
+            ttsSpeaking = false
+            if (voiceControlOn) startVoiceMic()
+        }
     }
 
-    LaunchedEffect(controller.stepIndex, viewingIngredients) {
-        if (!viewingIngredients) {
+    fun speakCurrentStep() {
+        controller.stepSpeech()?.let { speakText(it) }
+    }
+
+    var lastSpokenStep by rememberSaveable(recipe) { androidx.compose.runtime.mutableIntStateOf(-1) }
+    LaunchedEffect(controller, controller.stepIndex, viewingIngredients) {
+        if (viewingIngredients) lastSpokenStep = -1
+        else if (lastSpokenStep != controller.stepIndex && !exitQuestion) {
+            lastSpokenStep = controller.stepIndex
             stepScroll.scrollTo(0)
             if (readAloud && controller.stepCount > 0) speakCurrentStep()
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(controller) {
         while (true) {
             delay(1000)
             now = System.currentTimeMillis()
@@ -238,8 +321,13 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
         }
     }
 
-    fun run(cmd: CookingCommand, speakOverride: Boolean = false): com.bioos.domain.cooking.CookingEvent {
-        val ev = controller.handle(cmd)
+    fun showTimerEvent(event: com.bioos.domain.cooking.CookingEvent) {
+        setInfo(event.speech, !event.ok)
+        version++
+        if (readAloud && event.speech.isNotBlank()) speakText(event.speech)
+    }
+
+    fun reportCommand(cmd: CookingCommand, ev: com.bioos.domain.cooking.CookingEvent) {
         val text = when (cmd) {
             CookingCommand.Next, CookingCommand.Previous, CookingCommand.Repeat -> if (ev.ok) null else ev.speech
             is CookingCommand.ScalePortions -> controller.portions?.let { p ->
@@ -252,15 +340,14 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
         version++
         if (cmd == CookingCommand.Repeat && ev.ok) {
             if (viewingIngredients) speakText(controller.ingredientsSpeech()) else speakCurrentStep()
-        } else if (speakOverride && ev.speech.isNotBlank()) {
-            speakText(ev.speech)
         }
-        return ev
     }
+
+    fun run(cmd: CookingCommand) = reportCommand(cmd, controller.handle(cmd))
 
     val notifGate = rememberPermissionGate(
         if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList(),
-        "Bez zgody na powiadomienia minutnik zadzwoni tylko na ekranie aplikacji."
+        "Nie uruchomiono minutnika. Włącz powiadomienia i ponownie ustaw czas."
     ) { setInfo(it, true) }
 
     val micGate = rememberPermissionGate(
@@ -268,21 +355,27 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
         "Bez zgody na mikrofon obsługa głosowa nie zadziała."
     ) { setInfo(it, true) }
 
-    fun startTimer(minutes: Double) {
+    fun startTimer(minutes: Double, current: () -> Boolean = { true }) {
         notifGate {
-            // odrzucony czas (np. ponad 24 godziny) = tylko komunikat o limicie; nie planujemy alarmu (ani ponownie poprzedniego minutnika)
-            val ev = run(CookingCommand.StartTimer(minutes), speakOverride = readAloud)
-            if (ev.ok) controller.timers.lastOrNull()?.let { t ->
-                allTimerIds += t.id
-                if (!CookingTimers.schedule(context, t.id, t.startedAtMs + t.durationMs)) {
-                    setInfo("Minutnik działa tylko na ekranie (system nie pozwolił zaplanować alarmu).", false)
-                }
+            if (session.disposed || exitQuestion || finished || !current()) return@notifGate
+            val result = timerActions.start(minutes)
+            showTimerEvent(result.event)
+            if (result.event.ok && !result.scheduled) {
+                setInfo("Minutnik działa tylko na ekranie (system nie pozwolił zaplanować alarmu).", false)
             }
         }
     }
 
     fun beginVoiceAfterConsent() {
+        val store = app?.voiceSettings ?: return
+        val expected = store.requestConsent(store.state.value.sttSource)
         micGate {
+            if (session.disposed || exitQuestion || finished || voiceControlOn) return@micGate
+            if (!store.permits(expected.source, expected.epoch)) {
+                setInfo("Ustawienia głosu zmieniły się. Spróbuj ponownie.", true)
+                return@micGate
+            }
+            voiceGrant = expected
             voiceControlOn = true
             voiceStatus = "Włączanie mikrofonu…"
             startVoiceMic()
@@ -291,10 +384,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
 
     fun toggleVoiceControl() {
         if (voiceControlOn) {
-            voiceControlOn = false
-            voiceStatus = null
-            micSpeaking = false
-            capture.stop()
+            stopListening()
             return
         }
         val bioApp = app
@@ -303,96 +393,113 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
             return
         }
         val s = bioApp.voiceSettings.state.value
-        val choice = SttSelection.choose(s.sttSource, bioApp.voiceSettings.availability(bioApp.configRepository))
+        val choice = SttSelection.selected(s.sttSource, bioApp.voiceSettings.availability(bioApp.configRepository))
         if (choice is SttChoice.Unavailable) {
             BioLog.e("STT/konfiguracja: ${choice.message}")
             setInfo(choice.message, true)
             return
         }
         if (!s.consentGiven) {
-            askVoiceConsent = true
+            askVoiceConsent = bioApp.voiceSettings.requestConsent(s.sttSource)
             return
         }
         beginVoiceAfterConsent()
     }
 
-    if (askVoiceConsent) {
+    val request = askVoiceConsent
+    if (request != null) {
         AlertDialog(
-            onDismissRequest = { askVoiceConsent = false },
+            onDismissRequest = { askVoiceConsent = null },
             title = { Text("Sterowanie głosem w trybie gotowania") },
             text = {
                 Text(
                     "Gdy sterowanie głosem jest włączone, nagrania poleceń (np. dalej, wstecz, składniki, minutnik — a także głosy w pobliżu) " +
-                        "trafiają do dostawcy rozpoznawania mowy z Ustawień → Głos. Nagrania nie są zapisywane po rozpoznaniu."
+                        "trafiają do ${request.source.label} ze słowami pomocniczymi z katalogu. Zgoda obejmuje też Kuchnię, gdzie nieprzetworzone nagrania mogą czekać w kolejce telefonu. Wycofasz ją w Ustawieniach → Głos."
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
-                    askVoiceConsent = false
-                    app?.voiceSettings?.modify { it.copy(consentGiven = true) }
-                    beginVoiceAfterConsent()
+                    askVoiceConsent = null
+                    if (app?.voiceSettings?.grant(request) == true) beginVoiceAfterConsent()
+                    else setInfo("Ustawienia głosu zmieniły się. Spróbuj ponownie.", true)
                 }) { Text("Rozumiem, zgadzam się") }
             },
             dismissButton = {
-                TextButton(onClick = { askVoiceConsent = false }) { Text("Anuluj") }
+                TextButton(onClick = { askVoiceConsent = null }) { Text("Anuluj") }
             }
         )
     }
 
-    // wykonanie polecenia głosowego na głównym wątku Compose
-    LaunchedEffect(pendingVoiceAction) {
-        val action = pendingVoiceAction ?: return@LaunchedEffect
-        pendingVoiceAction = null
+    fun dispatchCommand(
+        action: CookingVoiceAction,
+        delivery: CookingVoiceSession.Delivery
+    ) {
+        if (exitQuestion || finished || !delivery.current()) return
+        val navigation = controller.navigate(action, readAloud, ::reportCommand)
+        if (navigation != null) {
+            version++
+            navigation.readNow?.let { text ->
+                if (action == CookingVoiceAction.RepeatTemperature) setInfo(text)
+                speakText(text)
+            }
+            return
+        }
         when (action) {
-            CookingVoiceAction.Next -> {
-                if (viewingIngredients) {
-                    startedCooking = true
-                    viewingIngredients = false
-                } else {
-                    run(CookingCommand.Next)
+            CookingVoiceAction.PauseSpeech -> {
+                pauseReading()
+                setInfo("Lektor wstrzymany. Włącz go przyciskiem „Lektor”.")
+            }
+            is CookingVoiceAction.StartTimer -> startTimer(action.minutes, delivery::current)
+            CookingVoiceAction.CancelTimer, CookingVoiceAction.ChooseTimer -> {
+                val result = timerActions.cancel(delivery)
+                if (result != null) showTimerEvent(result) else {
+                    setInfo(null)
+                    choosingTimer = true
                 }
             }
-            CookingVoiceAction.Previous -> {
-                if (!viewingIngredients && controller.isFirst && recipe.ingredients.isNotEmpty()) {
-                    viewingIngredients = true
-                } else if (!viewingIngredients) {
-                    run(CookingCommand.Previous)
-                }
-            }
-            CookingVoiceAction.Repeat -> {
-                if (viewingIngredients) speakText(controller.ingredientsSpeech()) else speakCurrentStep()
-            }
-            CookingVoiceAction.ShowIngredients -> {
-                viewingIngredients = true
-                if (readAloud) speakText(controller.ingredientsSpeech())
-            }
-            CookingVoiceAction.BackToStep -> {
-                if (viewingIngredients) {
-                    startedCooking = true
-                    viewingIngredients = false
-                }
-            }
-            is CookingVoiceAction.GoToStep -> {
-                startedCooking = true
-                viewingIngredients = false
-                run(CookingCommand.GoTo(action.step))
-            }
-            is CookingVoiceAction.StartTimer -> startTimer(action.minutes)
-            CookingVoiceAction.CancelTimer -> {
-                val last = controller.timers.lastOrNull()
-                if (last != null) {
-                    CookingTimers.cancel(context, last.id)
-                    allTimerIds.remove(last.id)
-                    run(CookingCommand.CancelTimer(last.id), speakOverride = readAloud)
-                } else {
-                    setInfo("Nie ma aktywnego minutnika.", false)
-                }
-            }
-            CookingVoiceAction.Close -> onClose()
+            CookingVoiceAction.Close -> requestClose()
+            else -> Unit // Navigation handled above.
         }
     }
 
+    val nextCommand = pending.firstOrNull()
+    LaunchedEffect(nextCommand) {
+        val delivery = nextCommand ?: return@LaunchedEffect
+        if (pending.firstOrNull() !== delivery) return@LaunchedEffect
+        pending.removeAt(0)
+        delivery.deliver { dispatchCommand(it, delivery) }
+    }
+
     @Suppress("UNUSED_EXPRESSION") version
+    val visibleMessage = if (choosingTimer) controller.timerChoiceMessage(controlsLocked) else message
+    if (controlsLocked) {
+        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(recipe.name, style = MaterialTheme.typography.titleLarge)
+            Text("Przyciski zablokowane · " + if (voiceControlOn) "sterowanie głosem aktywne" else "mikrofon wyłączony")
+            if (voiceControlOn) {
+                TextButton(onClick = ::toggleVoiceControl) { Text("Wyłącz sterowanie głosem") }
+            }
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                if (viewingIngredients) {
+                    Text("Składniki", style = MaterialTheme.typography.titleMedium)
+                    controller.ingredients().forEach { Text("${it.name} · ${PolishNumbers.trimmed(it.grams)} g") }
+                } else {
+                    if (controller.stepCount > 0) Text("Krok ${controller.stepIndex + 1} z ${controller.stepCount}")
+                    Text(controller.currentStep.orEmpty(), fontSize = 28.sp, lineHeight = 38.sp)
+                }
+                voiceStatus?.let { Text(it) }
+                visibleMessage?.let { Text(it) }
+            }
+            controller.timers.forEach { timer ->
+                val seconds = timer.remainingMs(now) / 1000
+                Text("${timer.label} · %d:%02d".format(seconds / 60, seconds % 60), style = MaterialTheme.typography.titleMedium)
+            }
+            OutlinedButton(onClick = { controlsLocked = false }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                Text("Odblokuj przyciski")
+            }
+        }
+        return
+    }
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // Nagłówek: nazwa przepisu, aktualne miejsce (Składniki / Krok N z M) i Zakończ
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
@@ -407,7 +514,8 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
                 }
                 Text(subtitle, style = MaterialTheme.typography.labelLarge, color = BioTokens.Accent)
             }
-            TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp)) { Text("Zakończ") }
+            TextButton(onClick = { controlsLocked = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Zablokuj") }
+            TextButton(onClick = ::requestClose, modifier = Modifier.heightIn(min = 48.dp)) { Text("Zakończ") }
         }
 
         if (controller.stepCount > 0) {
@@ -421,14 +529,14 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
                 if (viewingIngredients && startedCooking && controller.stepCount > 0) {
                     FilterChip(
                         selected = true,
-                        onClick = { viewingIngredients = false },
+                        onClick = { showIngredients(false) },
                         label = { Text("Krok ${controller.stepIndex + 1}") },
                         modifier = Modifier.heightIn(min = 48.dp)
                     )
                 } else if (!viewingIngredients) {
                     FilterChip(
                         selected = false,
-                        onClick = { viewingIngredients = true },
+                        onClick = { showIngredients(true) },
                         label = { Text("Składniki (${controller.ingredients().size})") },
                         modifier = Modifier.heightIn(min = 48.dp)
                     )
@@ -441,8 +549,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
                         if (speechState != PolishSpeechState.AVAILABLE) {
                             setInfo("Polski lektor nie jest gotowy na tym telefonie (sprawdź Ustawienia → Głos).", true)
                         } else {
-                            readAloud = !readAloud
-                            if (!readAloud) voiceCue.stopSpeaking()
+                            if (readAloud) pauseReading() else readAloud = true
                         }
                     },
                     label = { Text(if (readAloud && speechState == PolishSpeechState.AVAILABLE) "Lektor: wł." else "Lektor: wył.") },
@@ -536,7 +643,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
             }
         }
 
-        message?.let {
+        visibleMessage?.let {
             Text(it, style = MaterialTheme.typography.bodyMedium, color = if (messageIsError) BioTokens.Danger else MaterialTheme.colorScheme.primary)
         }
 
@@ -546,7 +653,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("${t.label}: %d:%02d".format(left / 60, left % 60), style = MaterialTheme.typography.titleMedium)
                 TextButton(
-                    onClick = { CookingTimers.cancel(context, t.id); allTimerIds.remove(t.id); run(CookingCommand.CancelTimer(t.id)) },
+                    onClick = { CookingTimers.cancel(context, alarm(t.id)); run(CookingCommand.CancelTimer(t.id)) },
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) { Text("Wyłącz") }
             }
@@ -565,8 +672,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
                     val ctaLabel = if (startedCooking) "Wróć do kroku ${controller.stepIndex + 1}" else "Zacznij gotować · Krok 1"
                     Button(
                         onClick = {
-                            startedCooking = true
-                            viewingIngredients = false
+                            showIngredients(false)
                         },
                         modifier = Modifier.weight(1f).heightIn(min = 64.dp)
                     ) { Text(ctaLabel, fontSize = 18.sp) }
@@ -586,7 +692,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
                     onClick = {
-                        if (controller.isFirst && recipe.ingredients.isNotEmpty()) viewingIngredients = true
+                        if (controller.isFirst && recipe.ingredients.isNotEmpty()) showIngredients(true)
                         else run(CookingCommand.Previous)
                     },
                     enabled = !controller.isFirst || recipe.ingredients.isNotEmpty(),
@@ -603,48 +709,5 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
                 ) { Text("Dalej", fontSize = 20.sp) }
             }
         }
-    }
-}
-
-private suspend fun processVoiceClip(
-    bioApp: BioOsApp,
-    clip: AudioClip,
-    onBusy: (Boolean) -> Unit,
-    onStatus: (String) -> Unit,
-    onError: (String) -> Unit,
-    onConfigFailure: () -> Unit,
-    onAction: (CookingVoiceAction, String) -> Unit
-) {
-    val problem = ClipCheck.problem(clip)
-    if (problem != null) {
-        BioLog.i("STT/gotuj pominięto: $problem")
-        onStatus("Pominięto nagranie: $problem")
-        return
-    }
-    onBusy(true)
-    try {
-        val prepared = if (bioApp.voiceSettings.state.value.normalizeLevel) ClipNormalizer.normalize(clip).clip else clip
-        val res = bioApp.sttRouter.transcribe(prepared).result
-        when (res) {
-            is SttResult.Ok -> {
-                val cmd = CookingVoiceCommands.parse(res.text)
-                if (cmd != null) {
-                    onAction(cmd, res.text)
-                } else {
-                    onStatus("Usłyszano: „${res.text}” (nieznane polecenie — powiedz np. dalej, wstecz, powtórz, składniki, minutnik 5 minut)")
-                }
-            }
-            SttResult.Empty -> onStatus("Nie rozpoznano słów — słucham poleceń…")
-            is SttResult.Failed -> {
-                onError(res.message)
-                if (res.kind == SttFailure.CONFIG || res.kind == SttFailure.AUTH) {
-                    onConfigFailure()
-                } else {
-                    onStatus("Błąd rozpoznawania — słucham poleceń…")
-                }
-            }
-        }
-    } finally {
-        onBusy(false)
     }
 }

@@ -33,7 +33,7 @@ internal fun LazyListScope.weeklyCheckInItems(
     val date = stored?.dayKey ?: today
     val report = stored?.report
     /** Raport policzony dla innego celu żywieniowego niż obecny w profilu: jego korekt nie można przyjąć (blokuje to też [com.bioos.data.checkin.CheckInService.decide]). */
-    val outdated = report != null && report.goal != goal
+    val outdated = report != null && (report.goal != goal || !report.currentSignals)
     item(key = "weekly_header") {
         Column {
             Text("Check-in tygodniowy", style = MaterialTheme.typography.headlineSmall)
@@ -43,6 +43,10 @@ internal fun LazyListScope.weeklyCheckInItems(
                 val decided = stored.decisions.count { it.status != DecisionStatus.PENDING }
                 Text("Rozpatrzone korekty: $decided z ${stored.decisions.size}", style = MaterialTheme.typography.labelLarge,
                     color = if (decided == stored.decisions.size) BioTokens.Accent else BioTokens.TextSecondary)
+                if (stored.anyDecided && decided < stored.decisions.size) {
+                    Text("Po zmianie dnia lub danych otwarta propozycja może wygasnąć. ${stored.nextReportHint}",
+                        style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
+                }
             }
         }
     }
@@ -65,6 +69,9 @@ internal fun LazyListScope.weeklyCheckInItems(
                 BioButton(if (busy) "Generowanie…" else "Wygeneruj raport tygodnia", onGenerate,
                     Modifier.fillMaxWidth().padding(top = 12.dp), enabled = !busy)
             } else {
+                report.intakeWarning?.let {
+                    Text(it, Modifier.testTag("weekly_intake_warning"), color = BioTokens.Warn)
+                }
                 Text(WeeklyCorrection.FLUCTUATION_NOTE, style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
                 weightNote()
             }
@@ -74,9 +81,10 @@ internal fun LazyListScope.weeklyCheckInItems(
         item(key = "weekly_outdated") {
             BioCard(tone = BioTone.WARN) {
                 BioSectionLabel("! Raport nieaktualny", tone = BioTone.WARN)
-                Text("Raport policzono dla celu „${report.goal.label}”, a obecny cel to „${goal.label}”. Korekt z tego raportu nie można przyjąć — " +
+                if (!report.currentSignals) Text("Starszy raport wymaga ponownego sprawdzenia aktualności pomiarów. Podjęte decyzje pozostają w historii.")
+                else Text("Raport policzono dla celu „${report.goal.label}”, a obecny cel to „${goal.label}”. Korekt z tego raportu nie można przyjąć — " +
                     "kalorie i plan zostają bez zmian.", Modifier.padding(vertical = 6.dp), style = MaterialTheme.typography.bodyMedium)
-                BioButton(if (busy) "Generowanie…" else "Wygeneruj raport dla obecnego celu", onGenerate,
+                if (report.currentSignals || stored?.anyDecided == false) BioButton(if (busy) "Generowanie…" else "Wygeneruj raport dla obecnego celu", onGenerate,
                     Modifier.fillMaxWidth().padding(top = 8.dp).testTag("weekly_regenerate_goal"), enabled = !busy)
             }
         }
@@ -92,7 +100,7 @@ internal fun LazyListScope.weeklyCheckInItems(
         weeklyNotes("Odłożone korekty", report.deferred.map { "${it.text} — ${it.reason}" })
         weeklyNotes("Zalecenia", report.advice)
         weeklyNotes("Co zostaje i dlaczego", report.unchanged)
-        weeklyNotes("Dane użyte w raporcie", report.trends)
+        weeklyNotes("Dane użyte w raporcie", report.trends.filterNot { it == report.intakeWarning })
         if (stored.sleepHours != null) item { Text("Średni sen w raporcie: ${fmt(stored.sleepHours)} h", color = BioTokens.TextSecondary) }
         if (!stored.anyDecided && !outdated) item {
             BioButton("Przelicz raport ponownie", onGenerate, Modifier.fillMaxWidth(), kind = BioButtonKind.OUTLINED, enabled = !busy)

@@ -22,6 +22,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.bioos.data.db.BioDao
+import com.bioos.data.db.DailyGoalSnapshotEntity
+import com.bioos.domain.nutrition.CalorieMode
+import com.bioos.domain.nutrition.DayKeys
+import com.bioos.ui.rememberLoadedState
 import com.bioos.data.db.NutritionLogEntity
 import com.bioos.domain.format.PolishDates
 import com.bioos.domain.nutrition.CalorieDecision
@@ -60,14 +64,35 @@ fun WeightTodayCard(weights: List<WeightEntry>, todayKey: String, weightInput: S
 }
 
 /** „Cel kalorii — dlaczego”: wyjaśnienie decyzji `CalorieTargetService`. */
+internal fun goalHistoryText(
+    todayKey: String, currentKcal: Int, mode: CalorieMode, previous: DailyGoalSnapshotEntity?
+): String {
+    fun source(key: String) = when (key) {
+        CalorieMode.FORMULA.name -> "wzór z krokami"
+        CalorieMode.ADAPTIVE.name -> "adaptacja"
+        else -> "źródło nieznane"
+    }
+    val today = "Dzisiaj $currentKcal kcal (${source(mode.name)})."
+    val yesterday = DayKeys.plusDays(todayKey, -1)
+    if (previous?.dayKey != yesterday) return "$today Brak zapisanego celu za $yesterday."
+    val manual = if (previous.source == "USER_OVERRIDE") ", ręczna korekta" else ""
+    return "$today Zapis z $yesterday to ${previous.targetKcal} kcal (${source(previous.mode)}$manual)."
+}
+
 @Composable
-fun CalorieWhyCard(calorieDecision: CalorieDecision?) {
+fun CalorieWhyCard(calorieDecision: CalorieDecision?, todayKey: String, currentKcal: Int, dao: BioDao) {
+    val previous by rememberLoadedState<DailyGoalSnapshotEntity?>(null, dao, todayKey) {
+        dao.goalSnapshot(DayKeys.plusDays(todayKey, -1))
+    }
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Cel kalorii — dlaczego", style = MaterialTheme.typography.titleSmall)
             val d = calorieDecision
             if (d == null) Text("Liczę cel…", style = MaterialTheme.typography.bodySmall)
-            else d.explanation.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+            else {
+                Text(goalHistoryText(todayKey, currentKcal, d.mode, previous), style = MaterialTheme.typography.bodyMedium)
+                d.explanation.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
         }
     }
 }

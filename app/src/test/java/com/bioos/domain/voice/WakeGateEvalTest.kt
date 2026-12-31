@@ -1,5 +1,7 @@
 package com.bioos.domain.voice
 
+import com.bioos.writeNew
+import com.bioos.TestLab
 import com.bioos.domain.voice.WakeGateMatcher.Rule
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -7,7 +9,7 @@ import java.io.File
 
 /** POMIAR bramki „Hej Bajo” wg `tools/wake-gate/criteria.md` (zamrożone przed pomiarem): czyta transkrypty (`transcribe.py`) i liczy M1–M4 dla reguł R1/R2. Wynik do `wake-gate/wynik_bramka.txt`. */
 class WakeGateEvalTest {
-    private val dir = File("C:/Gry/BioOS-eval/wake-gate")
+    private val dir by lazy { TestLab.current.input("wake-gate") }
     private class T(val name: String, val kind: String, val durMs: Int, val sttMs: Int, val inTok: Int, val outTok: Int, val text: String)
     private fun load(v: String): List<T> = File(dir, "transcripts_$v.tsv").readLines(Charsets.UTF_8).drop(1).filter { it.isNotBlank() }.map { l -> val c = l.split('\t'); T(c[0], c[1], c[2].toInt(), c[3].toInt(), c[4].toInt(), c[5].toInt(), c.getOrElse(6) { "" }) }
 
@@ -37,6 +39,6 @@ class WakeGateEvalTest {
                 sb.append("[gemini] M5 prywatność: do dostawcy wychodzą WSZYSTKIE segmenty uznane przez VAD za mowę: w tle ${bg.size} segmentów = %.0f s audio z rozmów/telewizora\n".format(bg.sumOf { it.durMs } / 1000.0))
             }
         }
-        println(sb); File(dir, "wynik_bramka.txt").writeText(sb.toString(), Charsets.UTF_8)
+        println(sb); File(TestLab.current.reports("gate"), "wynik_bramka.txt").writeNew(sb.toString(), Charsets.UTF_8)
     }
 }

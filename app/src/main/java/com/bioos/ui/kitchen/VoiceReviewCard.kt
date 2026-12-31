@@ -16,6 +16,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -34,7 +35,9 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun VoiceReviewCard(state: VoiceReviewState, c: KitchenChatController, scope: CoroutineScope) {
+fun VoiceReviewCard(state: VoiceReviewState, c: KitchenChatController, scope: CoroutineScope) = key(c, state.cardId) {
+    // Nowa karta musi mieć własne węzły semantyki. Stary gest ma pozostać przy starym ID.
+    val actions = c.reviewActions(state)
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer), modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Sprawdź rozpoznany tekst", style = MaterialTheme.typography.titleSmall)
@@ -52,16 +55,16 @@ fun VoiceReviewCard(state: VoiceReviewState, c: KitchenChatController, scope: Co
             state.review.suggestions.forEach { s ->
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Czy chodziło o: ${s.to}? (zamiast „${s.from}”)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
-                    OutlinedButton(onClick = { scope.launch { c.applyVoiceSuggestion(s) } }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Tak: ${s.to}") }
+                    OutlinedButton(onClick = { scope.launch { actions.suggest(s) } }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Tak: ${s.to}") }
                 }
             }
             OutlinedTextField(
-                value = state.text, onValueChange = { scope.launch { c.editVoiceReview(it) } }, label = { Text("Popraw tekst, jeśli trzeba") },
+                value = state.text, onValueChange = { scope.launch { actions.edit(it) } }, label = { Text("Popraw tekst, jeśli trzeba") },
                 modifier = Modifier.fillMaxWidth(), maxLines = 4
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = c::sendVoiceReview, enabled = state.text.isNotBlank(), modifier = Modifier.heightIn(min = 48.dp)) { Text("Wyślij") }
-                TextButton(onClick = c::dismissVoiceReview, modifier = Modifier.heightIn(min = 48.dp)) { Text("Odrzuć") }
+                Button(onClick = actions.send, enabled = state.text.isNotBlank(), modifier = Modifier.heightIn(min = 48.dp)) { Text("Wyślij") }
+                TextButton(onClick = actions.dismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Odrzuć") }
             }
         }
     }

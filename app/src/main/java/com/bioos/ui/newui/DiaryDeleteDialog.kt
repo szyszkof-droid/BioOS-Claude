@@ -21,7 +21,8 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun DiaryDeleteDialog(entry: NutritionLogEntity, day: List<NutritionLogEntity>, busy: Boolean,
                               error: String?, onCancel: () -> Unit, onConfirm: () -> Unit,
-                              productsById: Map<Long, ProductData> = emptyMap()) {
+                              productsById: Map<Long, ProductData> = emptyMap(),
+                              todayKey: String = com.bioos.domain.nutrition.DayKeys.of(System.currentTimeMillis())) {
     val remaining = day.filter { it.id != entry.id }
     val kcalBefore = ExactMacroSums.sum(day, productsById).kcal
     val kcalAfter = ExactMacroSums.sum(remaining, productsById).kcal
@@ -32,8 +33,8 @@ internal fun DiaryDeleteDialog(entry: NutritionLogEntity, day: List<NutritionLog
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(entry.mealDescription, style = MaterialTheme.typography.titleMedium)
-                Text(LogEditHeader.subtitle(entry.mealType, entry.timestampMs, entry.dayKey, entry.dayKey), color = BioTokens.TextSecondary)
-                BioSectionLabel("Wpływ na bilans dnia")
+                Text(LogEditHeader.subtitle(entry.mealType, entry.timestampMs, entry.dayKey, todayKey), color = BioTokens.TextSecondary)
+                BioSectionLabel("Wpływ na bilans dnia · ${entry.dayKey}")
                 Text("${delta(entry.calories)} kcal", color = BioTokens.Danger, style = MaterialTheme.typography.headlineSmall)
                 Text("Białko ${delta(entry.proteinG)} g · Tłuszcz ${delta(entry.fatG)} g · Węglowodany ${delta(entry.carbsG)} g")
                 Text("Spożycie po usunięciu: $kcalBefore → $kcalAfter kcal")
@@ -48,7 +49,7 @@ internal fun DiaryDeleteDialog(entry: NutritionLogEntity, day: List<NutritionLog
 
 @Composable
 internal fun DiaryUndoNotice(removed: DiaryDeletions.Removed, onUndo: () -> Unit) {
-    DiaryUndoNotice("Usunięto wpis", removed.entry.mealDescription, removed.expiresAt, onUndo)
+    DiaryUndoNotice("Usunięto wpis", "${removed.entry.dayKey} · ${removed.entry.mealDescription}", removed.expiresAt, onUndo)
 }
 
 @Composable

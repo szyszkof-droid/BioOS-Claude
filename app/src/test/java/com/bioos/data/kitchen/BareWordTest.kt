@@ -31,7 +31,7 @@ class BareWordTest {
     @Test fun `surowa odpowiedz z pustym reply i ignored - pozycja w szkicu, brak Pominiete, jedno wywolanie modelu`() = runBlocking {
         val c = controller()
         llm.reply("""{"reply":"","actions":[],"ignored":["kakao Deco Moreno"]}""")
-        c.send("kakao Deco Moreno"); c.join()
+        c.send("kakao Deco Moreno", askAi = true); c.join()
         val ev = c.state.value.evaluation!!
         assertEquals(1, ev.lines.size); assertTrue(ev.lines.single().needsAmount)
         val text = c.state.value.messages.last().text

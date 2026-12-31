@@ -47,7 +47,21 @@ data class StrengthSetEntity(
     val hrr60DropBpm: Int? = null,
     val timestampMs: Long,
     /** Stałe ID z katalogu ćwiczeń; null = ćwiczenie własne (identyfikowane po [exerciseName]). Dodane w v12. */
-    val exerciseId: String? = null
+    val exerciseId: String? = null,
+    /** NULL on a historical row means the athlete did not declare the intent. */
+    val setRole: String? = null,
+    val loadIdentity: String? = null,
+    val planRevision: Long? = null,
+    val techniqueIssue: Boolean? = null,
+    val stopped: Boolean? = null,
+    val hrrSampleAtMs: Long? = null
+)
+
+@Entity(tableName = "strength_preferences")
+data class StrengthPreference(
+    @PrimaryKey val movement: String,
+    val payload: String,
+    val revision: Long
 )
 
 @Entity(
@@ -159,7 +173,8 @@ data class SavedDishEntity(
     /** v29: kiedy ostatnio otwarto przepis w Kuchni albo w trybie gotowania. */
     val lastOpenedAtMs: Long? = null,
     /** v32: przepis, z którego danie powstało („Zrobiłem”) albo z którego skopiowano je w migracji; NULL = danie samodzielne. */
-    val sourceRecipeId: Long? = null
+    val sourceRecipeId: Long? = null,
+    @androidx.room.Embedded(prefix = "exact_") val exact: com.bioos.domain.dishes.DishMacros? = null
 )
 
 @Entity(tableName = "body_metrics", indices = [Index("timestampMs")])
@@ -379,6 +394,13 @@ data class MorningReadinessEntity(
 
 /** Wynik zapytania: białko z dnia (nie jest tabelą). */
 data class DayProteinRow(val dayKey: String, val proteinG: Int)
+
+data class ProteinSourceRow(
+    val dayKey: String,
+    val proteinG: Int,
+    val estimateSource: String,
+    val estimateConfirmed: Boolean
+)
 
 /** Blok treningowy (narastanie + deload), jeden wiersz (id = 1). */
 @Entity(tableName = "training_block")
@@ -632,6 +654,10 @@ fun mergeStepDay(old: StepDayEntity?, dayKey: String, steps: Int, goal: Int?, ap
 fun exactStepDay(old: StepDayEntity?, dayKey: String, steps: Int, nowMs: Long): StepDayEntity =
     StepDayEntity(dayKey, steps, old?.goal, approximate = false, updatedAtMs = nowMs)
 
+/** Jawna decyzja o pominięciu spożycia w ocenie dnia. Niezależna od wyliczonego day_status. */
+@Entity(tableName = "incomplete_intake")
+data class IncompleteIntakeEntity(@PrimaryKey val dayKey: String, val markedAtMs: Long)
+
 /**
  * Dzienny status zapisów (Room v35; zbieranie danych pod serie/odznaki, bez UI): [weightLogged] = jest wpis wagi z tego dnia, [entriesComplete] = zalogowane >= 1000 kcal
  * (ta sama reguła co `AdaptiveCalories`/`GoalEvaluator`), [loggedKcal] = suma zalogowanych kcal w chwili zapisu. Brak wiersza = brak jakichkolwiek wpisów tego dnia (NIE „0”).
@@ -674,4 +700,17 @@ data class CorrectionEventEntity(
 data class CorrectionCounterEntity(
     @PrimaryKey val dayKey: String,
     val confirmedUnchanged: Int
+)
+
+/** Per-row receipt survives process death and later deletion of the logged meal. */
+@Entity(tableName = "photo_receipts", primaryKeys = ["draftId", "itemId"])
+data class PhotoReceiptEntity(val draftId: String, val itemId: Int, val logId: Long)
+
+/** Local outbox. Only a committed history reset may publish a preference change. */
+@Entity(tableName = "pending_trainer_reset")
+data class PendingTrainerReset(
+    @PrimaryKey val id: Int = 1,
+    val operation: String = java.util.UUID.randomUUID().toString(),
+    val zoneMin: Int? = null,
+    val zoneMax: Int? = null
 )

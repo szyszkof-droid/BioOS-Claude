@@ -108,12 +108,12 @@ class CodeCallsTest {
     @Test fun `brak sieci - baner offline bez komunikatu o zlym formacie, a wybor czeka mimo kolejnej wiadomosci`() = runBlocking {
         val f = Fixture(); val c = f.controller()
         f.llm.fail("brak sieci")
-        c.send("200 g mleka"); c.join()
+        c.send("200 g mleka", askAi = true); c.join()
         assertTrue(c.state.value.offline)
         assertTrue(c.state.value.notices.toString(), c.state.value.notices.none { it.text.contains("zły format") })
         assertTrue(c.state.value.questions.any { it is Question.Choose })
         f.llm.fail("brak sieci")
-        c.send("czesc jak sie masz"); c.join()                                             // kolejna wiadomość: wybór „mleko” nadal czeka
+        c.send("czesc jak sie masz", askAi = true); c.join()                                             // kolejna wiadomość: wybór „mleko” nadal czeka
         assertTrue("linia do wyboru nie jest „nie znaleziono”", c.state.value.missing.isEmpty())
         assertTrue(c.state.value.questions.any { it is Question.Choose })
     }

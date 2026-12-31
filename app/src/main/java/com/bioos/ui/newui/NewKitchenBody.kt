@@ -1,5 +1,7 @@
 package com.bioos.ui.newui
 
+import com.bioos.ui.kitchen.speechControls
+import com.bioos.ui.kitchen.sessionState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,7 +72,6 @@ import com.bioos.domain.kitchen.DraftLine
 import com.bioos.domain.kitchen.PendingStatus
 import com.bioos.domain.kitchen.ToolCall
 import com.bioos.domain.voice.SessionPhase
-import com.bioos.domain.voice.SessionState
 import com.bioos.ui.kitchen.KitchenSessionPanel
 import com.bioos.ui.kitchen.MessageBubble
 import com.bioos.ui.kitchen.ProposalCard
@@ -87,7 +88,6 @@ import com.bioos.ui.kitchen.VoiceMicButton
 import com.bioos.ui.kitchen.VoiceUi
 import com.bioos.ui.kitchen.rememberSpeechLines
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -105,9 +105,8 @@ fun NewKitchenBody(
 ) {
     val context = LocalContext.current
     val app = remember(context) { context.applicationContext as BioOsApp }
-    val session by app.kitchenSessionHost.session.collectAsState()
-    val idle = remember { MutableStateFlow(SessionState()) }
-    val st by (session?.state ?: idle).collectAsState()
+    val controls = speechControls(app.kitchenSessionHost.session, ui.conversationId)
+    val st = controls.sessionState()
     var showChat by rememberSaveable { mutableStateOf(false) }
 
     // model tylko podpowiada: jego prośba o zapis posiłku nie pokazuje baneru, tylko przenosi do przeglądu (zapis wyłącznie przyciskiem „Zapisz”)
@@ -161,7 +160,7 @@ fun NewKitchenBody(
                     ui.messages.forEach { m -> androidx.compose.runtime.key(m.id) {
                         MessageBubble(m, if (com.bioos.BuildConfig.BUILD_TYPE == "gpt" && !ui.busy) { name ->
                             showChat = false
-                            c.dictate(name)
+                            c.submitDictation(name)
                         } else null)
                     } }
                     ui.notices.forEach { n -> Text(n.text, fontSize = 12.sp, color = when (n.level) { com.bioos.data.kitchen.NoticeLevel.ERROR -> BioTokens.Danger; com.bioos.data.kitchen.NoticeLevel.WARN -> BioTokens.Warn; com.bioos.data.kitchen.NoticeLevel.OK -> BioTokens.Accent; com.bioos.data.kitchen.NoticeLevel.INFO -> BioTokens.TextSecondary }) }
@@ -195,14 +194,14 @@ fun NewKitchenBody(
                     if (lines.isEmpty()) Text("Szkic jest pusty. Składniki można podać głosem lub wpisać.", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary, modifier = Modifier.padding(top = 8.dp))
                     else {
                         ev?.let { NewTotals(it) }
-                        val fromSpeech = rememberSpeechLines(lines)
+                        val fromSpeech = rememberSpeechLines(ui.conversationId, lines)
                         lines.forEach { l ->
                             HorizontalDivider(color = BioTokens.Outline)
                             DraftLineRow(l, l.index in fromSpeech, ui, c, scope, navigate, pickLine == l.index, onChangeProduct)
                         }
                     }
                     Row {
-                        if (st.items.any { it.added.isNotEmpty() }) BioButton("Cofnij z mowy", { session?.undoLast() }, kind = BioButtonKind.GHOST)
+                        if (st.items.any { it.added.isNotEmpty() }) BioButton("Cofnij dodanie", { controls.undo() }, kind = BioButtonKind.GHOST)
                         BioButton("Nowy szkic", {
                             if (emptyDraft) {
                                 if (askAi) onToggleAi()
@@ -229,7 +228,7 @@ fun NewKitchenBody(
                 KitchenReviewAction(counters, lines.isNotEmpty(), c::openReview)
             } else {
                 if (com.bioos.BuildConfig.BUILD_TYPE == "gpt")
-                    com.bioos.ui.kitchen.KitchenInputActions(!ui.busy, askAi, onToggleAi, c::dictate)
+                    com.bioos.ui.kitchen.KitchenInputActions(!ui.busy, askAi, onToggleAi, c::submitDictation)
                 VoiceIndicator(voice)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
@@ -257,7 +256,13 @@ internal fun KitchenReviewAction(counters: KitchenCounters, hasLines: Boolean, o
 /** Jedna linia ostatniej odpowiedzi asystenta nad szkicem; błąd (np. „Model nie odpowiada. Spróbuj ponownie.”) z przyciskiem „Ponów”; w trakcie pracy — stan i „Anuluj”. */
 @Composable
 fun LastAssistantLine(ui: ChatUiState, c: KitchenChatController, showChat: Boolean, onToggleChat: () -> Unit, navigate: (String) -> Unit) {
-    val last = ui.messages.lastOrNull { it.role == ChatRole.ASSISTANT }?.text?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() && it != "Z aplikacji:" }
+    val reply = ui.messages.lastOrNull { it.role == ChatRole.ASSISTANT }
+    val hint = remember(reply) {
+        reply?.detailsJson?.let { json ->
+            runCatching { org.json.JSONObject(json).optString("unhandledRequest") }.getOrNull()?.takeIf { it.isNotBlank() }
+        }
+    }
+    val last = reply?.text?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() && it != "Z aplikacji:" }
     Column(Modifier.fillMaxWidth().testTag("last_line"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             when {
@@ -275,6 +280,9 @@ fun LastAssistantLine(ui: ChatUiState, c: KitchenChatController, showChat: Boole
                 else -> Text(last ?: "Powiedz albo napisz, co dodajesz.", Modifier.weight(1f), fontSize = 13.sp, color = BioTokens.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+        if (!showChat && !ui.busy && ui.error == null && hint != null && last != hint) {
+            Text(hint, fontSize = 13.sp, color = BioTokens.Warn)
+        }
         BioButton(if (showChat) "Ukryj rozmowę" else "Pokaż rozmowę", onToggleChat, kind = BioButtonKind.GHOST)
     }
 }
@@ -282,7 +290,7 @@ fun LastAssistantLine(ui: ChatUiState, c: KitchenChatController, showChat: Boole
 /** Karty „Do potwierdzenia”: każda z powodem i jedną akcją główną; wybór produktu z polem „Wpisz inny…”. */
 @Composable
 fun ConfirmCards(cards: List<ConfirmCard>, ui: ChatUiState, c: KitchenChatController, scope: CoroutineScope, navigate: (String) -> Unit, onScan: () -> Unit, app: BioOsApp, onChangeProduct: (DraftLine) -> Unit, onCheckOff: (DraftLine) -> Unit, onScanLine: (DraftLine) -> Unit) {
-    val session by app.kitchenSessionHost.session.collectAsState()
+    val controls = speechControls(app.kitchenSessionHost.session, ui.conversationId)
     cards.forEach { card ->
         when (card) {
             is ConfirmCard.Line -> {
@@ -296,12 +304,12 @@ fun ConfirmCards(cards: List<ConfirmCard>, ui: ChatUiState, c: KitchenChatContro
                     onAmount = { g -> scope.launch { c.setAmount(item.id, g, null) } },
                     onSkip = { scope.launch { c.skipPending(item.id) } },
                     onRestore = { scope.launch { c.restorePending(item.id) } },
-                    onRemove = { scope.launch { c.removeIngredient(item.id) } },
+                    onRemove = { scope.launch { c.requestRemoval(item.id) } },
                     // „Wpisz inny…” otwiera wspólny pasek wyboru dla TEJ pozycji (podpowiedzi na żywo, wynik rozstrzyga tę linię — bez nowego wpisu w szkicu)
                     onPickOther = { line?.let(onChangeProduct) }
                 )
             }
-            is ConfirmCard.SkippedUtterance -> SkippedUtteranceCard(card.item, onAdd = { session?.addAnyway(card.item.seq) }, onDismiss = { session?.dismissUnsure(card.item.seq) })
+            is ConfirmCard.SkippedUtterance -> SkippedUtteranceCard(card.item, onAdd = { controls.session?.addAnyway(card.item.seq) }, onDismiss = { controls.session?.dismissUnsure(card.item.seq) })
             is ConfirmCard.PieceWeight -> PieceWeightCard(card.question, onWeight = { t -> scope.launch { c.answerPieceWeight(card.question, t) } })
             is ConfirmCard.Other -> BioCard(tone = BioTone.WARN) { QuestionCard(card.question, c, scope, navigate, onScan) }
         }
@@ -391,11 +399,11 @@ fun DraftLineRow(l: DraftLine, fromSpeech: Boolean, ui: ChatUiState, c: KitchenC
                 if (p != null) BioChip(if (ui.variants?.lineIndex == l.index) "Zamknij warianty" else "Inny wariant", { scope.launch { if (ui.variants?.lineIndex == l.index) c.closeVariants() else c.openVariants(l.index) } }, tone = BioTone.NEUTRAL, enabled = !ui.busy)
                 if (p != null && (estimate || !p.confirmed)) BioChip(if (estimate) "Potwierdź" else "Potwierdzone z opakowaniem", { scope.launch { c.confirmProduct(p.id) } }, tone = BioTone.WARN, enabled = !ui.busy)
                 if (estimate && p != null) BioChip("Popraw", { navigate("products:edit:${p.id}") }, tone = BioTone.NEUTRAL)
-                BioChip("Usuń", { scope.launch { c.removeIngredient(l.index) } }, tone = BioTone.DANGER, enabled = !ui.busy)
+                BioChip("Usuń", { scope.launch { c.requestRemoval(l.index, l.name) } }, tone = BioTone.DANGER, enabled = !ui.busy)
             }
             ui.variants?.takeIf { it.lineIndex == l.index }?.let { v ->
                 if (v.items.isEmpty() && v.categoryItems.isEmpty()) Text("Brak wariantów w grupie tego produktu.", fontSize = 12.sp, color = BioTokens.TextSecondary)
-                BioChipRow { (v.items + v.categoryItems).forEach { it2 -> BioChip(com.bioos.ui.kitchen.candidateLabel(it2), { scope.launch { c.swapVariant(it2) } }, tone = BioTone.NEUTRAL) } }
+                BioChipRow { (v.items + v.categoryItems).forEach { it2 -> BioChip(com.bioos.ui.kitchen.candidateLabel(it2), { scope.launch { c.requestVariant(it2) } }, tone = BioTone.NEUTRAL) } }
             }
         }
         androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().heightIn(min = 1.dp).padding(top = 0.dp)) { androidx.compose.material3.HorizontalDivider(color = BioTokens.Outline) }
@@ -413,7 +421,7 @@ fun NewReviewScreen(ui: ChatUiState, c: KitchenChatController, scope: CoroutineS
     val unresolved = ui.pending.count { it.open || it.status == PendingStatus.SKIPPED }
     val skipped = ui.pending.count { it.status == PendingStatus.SKIPPED }
     val resolved = lines.filter { it.known && !it.needsAmount }
-    val speech = rememberSpeechLines(lines)
+    val speech = rememberSpeechLines(ui.conversationId, lines)
     val stored = remember(ev) { ev?.calculation?.let { PortionCalc.storedFrom(it, it.draft.name) } }
     val portion = remember(stored, ui.eatenGramsText, ui.mealType) {
         stored?.let { dish ->
@@ -441,6 +449,7 @@ fun NewReviewScreen(ui: ChatUiState, c: KitchenChatController, scope: CoroutineS
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val saved = ui.saved?.takeIf { it.matchesDraft }
             val status = when {
+                saved?.info?.changedInDiary == true -> "Ten wpis zmieniono w dzienniku"
                 saved != null -> "Zapisano jako ${saved.info.mealType.label} ✓"
                 lines.isEmpty() -> "Szkic jest pusty"
                 unresolved > 0 -> "! Do rozstrzygnięcia: $unresolved"
@@ -452,6 +461,9 @@ fun NewReviewScreen(ui: ChatUiState, c: KitchenChatController, scope: CoroutineS
                 Text("Kuchnia · Szkic posiłku", style = MaterialTheme.typography.labelMedium, color = BioTokens.TextSecondary)
                 Text(status, Modifier.padding(vertical = 4.dp).testTag("review_status"), style = MaterialTheme.typography.titleMedium,
                     color = if (warning) BioTokens.Warn else BioTokens.Text)
+                if (saved != null) Text(
+                    "Zapisany posiłek edytuj w Diecie. Aby dodać kolejny posiłek, wybierz „Nowy szkic”.",
+                    style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
                 Text("Składniki: ${lines.size}", style = MaterialTheme.typography.bodySmall, color = BioTokens.TextSecondary)
                 ev?.errors?.forEach { Text("! $it", color = BioTokens.Warn) }
             }
@@ -487,7 +499,7 @@ fun NewReviewScreen(ui: ChatUiState, c: KitchenChatController, scope: CoroutineS
             if (cards.isNotEmpty()) {
                 BioSectionLabel("! Do potwierdzenia (${cards.size})", tone = BioTone.WARN)
                 ConfirmCards(cards, ui, c, scope, navigate, onScan, app, onChangeProduct, onCheckOff, onScanLine)
-                if (skipped > 0) BioButton("Usuń pominięte ($skipped) ze szkicu", { scope.launch { c.removeSkipped() } }, Modifier.fillMaxWidth(), kind = BioButtonKind.OUTLINED)
+                if (skipped > 0) BioButton("Usuń pominięte ($skipped) ze szkicu", { scope.launch { c.requestRemoveSkipped() } }, Modifier.fillMaxWidth(), kind = BioButtonKind.OUTLINED)
             }
             if (resolved.isNotEmpty()) BioSectionLabel("Składniki w szkicu (${resolved.size})")
             var openLine by rememberSaveable { mutableIntStateOf(-1) }

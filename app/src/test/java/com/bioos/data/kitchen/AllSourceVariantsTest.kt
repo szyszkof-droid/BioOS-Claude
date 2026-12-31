@@ -60,7 +60,7 @@ class AllSourceVariantsTest {
         val f = Fixture(mutableListOf(usda)); f.catalog.communityFn = { q -> CommunitySearch.search(store, q) }
         f.catalog.sharedFn = { p -> if (com.bioos.domain.products.PolishText.fold(p) == "serek wiejski") com.bioos.domain.kitchen.SharedResolution.Sure(usda) else com.bioos.domain.kitchen.SharedResolution.Unknown }   // baza startowa przez rozstrzygacz
         val c = f.controller(f.conversation())
-        f.llm.reply(json(add("serek wiejski", 200))); c.send("x"); c.join()
+        f.llm.reply(json(add("serek wiejski", 200))); c.send("x", askAi = true); c.join()
         assertEquals(1L, c.state.value.draft.ingredients.single().productId)                 // bez marki: USDA (jedyny lokalny)
         f.catalog.products += own; f.catalog.products += cached                              // pojawiają się później: własny i zapisany z internetu
         c.openVariants(1)
@@ -74,7 +74,7 @@ class AllSourceVariantsTest {
     @Test fun `wybrany produkt Piatnicy z bazy PL - na liscie takze USDA, wlasne i inne marki, ta sama marka najpierw`() = runBlocking {
         val f = Fixture(mutableListOf(usda, own, cached)); f.catalog.communityFn = { q -> CommunitySearch.search(store, q) }
         val c = f.controller(f.conversation())
-        f.llm.reply(json(add("serek wiejski piątnica", 200))); c.send("x"); c.join()
+        f.llm.reply(json(add("serek wiejski piątnica", 200))); c.send("x", askAi = true); c.join()
         val chosen = c.state.value.evaluation!!.lines.single().product!!
         assertEquals("Piątnica", chosen.brand)
         c.openVariants(1)
@@ -90,7 +90,7 @@ class AllSourceVariantsTest {
     @Test fun `komunikat o braku wariantow tylko gdy naprawde nic nie ma`() = runBlocking {
         val f = Fixture(mutableListOf(Kit.product(9, "Kasza gryczana", n = Nutrients100(340.0, 12.0, 3.0, 66.0))))
         val c = f.controller(f.conversation())
-        f.llm.reply(json(add("kasza gryczana", 100))); c.send("x"); c.join()
+        f.llm.reply(json(add("kasza gryczana", 100))); c.send("x", askAi = true); c.join()
         c.openVariants(1)
         assertTrue(c.state.value.variants!!.items.isEmpty())
     }
@@ -102,7 +102,7 @@ class AllSourceVariantsTest {
             ProductData(0, "Pepsi Cola", "Pepsi", null, emptyList(), Nutrients100(41.0, 0.0, 0.0, 10.4), ProductSource.OFF, false),
             ProductData(0, "CocaCola 1.5 l", "Coca-cola", null, emptyList(), Nutrients100(42.0, 0.0, 0.0, 10.6), ProductSource.OFF, false)) else emptyList() }
         val c = f.controller(f.conversation())
-        f.llm.reply(json(add("CocaCola 1.5 l", 250))); c.send("x"); c.join()
+        f.llm.reply(json(add("CocaCola 1.5 l", 250))); c.send("x", askAi = true); c.join()
         c.openVariants(1)
         val v = c.state.value.variants!!
         assertEquals("cola", v.category)

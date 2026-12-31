@@ -1,14 +1,13 @@
 package com.bioos.domain.strength
 
-import java.util.Locale
 
 /**
  * Czysta logika ekranu Siła wyciągnięta z `StrengthModule` (etap 3.0, bez zmiany zachowania): sprawdzenie wpisanej serii, automatyczne przejście do następnego ćwiczenia z planu,
  * podpowiedzi „trenera live” i tekst wiersza planu. Teksty i progi są DOKŁADNIE te, które były w composable (pilnują ich testy charakteryzujące).
  */
 object StrengthFormat {
-    /** 60 → „60”, 47.5 → „47.5” (kropka, Locale.US — jak dotąd w ekranie Siła). */
-    fun kg(v: Float): String = if (v == v.toInt().toFloat()) v.toInt().toString() else "%.1f".format(Locale.US, v)
+    /** Nie zaokrąglaj mikrokroków przed wstawieniem do formularza. */
+    fun kg(v: Float): String = v.toString().removeSuffix(".0")
 
     /** Zamienia kropkę dziesiętną między cyframi na przecinek w tekstach wyświetlanych użytkownikowi (np. „47.5 kg” → „47,5 kg”). */
     fun polishReason(reason: String): String = Regex("""(\d)\.(\d)""").replace(reason, "$1,$2")
@@ -58,22 +57,34 @@ object SetEntry {
 
 /** Korekta live i komunikaty „TRENER LIVE” (te same progi i teksty co dotąd; korekta tylko W DÓŁ — dokładanie ciężaru robi progresja między sesjami). */
 object LiveCoach {
-    fun suggestedWeight(currentWeight: Float, hrr60Drop: Int?, latestRir: Int?): Float? = when {
-        currentWeight <= 0f -> null
-        hrr60Drop != null && hrr60Drop < 12 -> DoubleProgression.feelWeakWeight(currentWeight, 0.92f)
-        latestRir == 0 -> (currentWeight - 2.5f).coerceAtLeast(2.5f)
+    fun suggestedWeight(currentWeight: Float, hrr60Drop: Int?, latestRir: Int?, equipment: LoadOptions? = null): Float? = when {
+        hrr60Drop != null && hrr60Drop < 12 -> LoadOptions.lighter(currentWeight, 0.92f, equipment)
+        latestRir == 0 -> LoadOptions.reduce(currentWeight, (currentWeight - 2.5f).coerceAtLeast(2.5f), equipment)
         else -> null
     }
 
-    fun advice(rhythmJumps: Int, hrr60Drop: Int?, currentWeight: Float, latestRir: Int?, restGateBpm: Int): String = when {
-        rhythmJumps > 0 ->
-            "NADZOR RYTMU: wykryto $rhythmJumps skok(i) odstępu R-R. Pilnuj płynnego wydechu i poczekaj na uspokojenie tętna."
-        hrr60Drop != null && hrr60Drop < 12 ->
-            "ADAPTACJA LIVE: wolny spadek tętna w 60 s (−$hrr60Drop BPM). Wydłuż przerwę do 180 s i rozważ ciężar ${StrengthFormat.kg(DoubleProgression.feelWeakWeight(currentWeight, 0.92f))} kg."
-        latestRir == 0 ->
-            "ADAPTACJA LIVE: poprzednia seria na 0 RIR (RPE 10). Zdejmij ok. 2,5 kg albo wydłuż przerwę."
-        else ->
-            "TRENER LIVE: wykonuj ruch płynnie i kontrolowanie. Start serii poniżej $restGateBpm BPM. Ból lub dyskomfort w stawie → przerwij i skonsultuj się z lekarzem lub fizjoterapeutą."
+    fun advice(
+        rhythmJumps: Int, hrr60Drop: Int?, currentWeight: Float, latestRir: Int?, restGateBpm: Int,
+        equipment: LoadOptions? = null
+    ): String {
+        val correction = suggestedWeight(currentWeight, hrr60Drop, latestRir, equipment)
+        return when {
+            rhythmJumps > 0 ->
+                "NADZOR RYTMU: wykryto $rhythmJumps skok(i) odstępu R-R. Pilnuj płynnego wydechu i poczekaj na uspokojenie tętna."
+            (hrr60Drop != null && hrr60Drop < 12 || latestRir == 0) && correction == null ->
+                "ADAPTACJA LIVE: wydłuż przerwę. Brak potwierdzonego mniejszego obciążenia. Sprawdź wpis i sprzęt."
+            hrr60Drop != null && hrr60Drop < 12 ->
+                "ADAPTACJA LIVE: wolny spadek tętna w 60 s (−$hrr60Drop BPM). Wydłuż przerwę do 180 s i rozważ ciężar ${StrengthFormat.kg(requireNotNull(correction))} kg."
+            latestRir == 0 -> {
+                val lower = requireNotNull(correction)
+                // Przy dostępnym pomiarze podaj zmianę. Bez odczytu pokaż samodzielny cel.
+                val action = if (hrr60Drop != null) "Zdejmij ok. ${StrengthFormat.kg(currentWeight - lower).replace('.', ',')} kg"
+                    else "Rozważ ciężar ${StrengthFormat.kg(lower)} kg"
+                "ADAPTACJA LIVE: poprzednia seria na 0 RIR (RPE 10). $action albo wydłuż przerwę."
+            }
+            else ->
+                "TRENER LIVE: wykonuj ruch płynnie i kontrolowanie. Start serii poniżej $restGateBpm BPM. Ból lub dyskomfort w stawie → przerwij i skonsultuj się z lekarzem lub fizjoterapeutą."
+        }
     }
 }
 

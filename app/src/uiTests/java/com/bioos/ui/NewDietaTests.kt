@@ -48,6 +48,21 @@ import org.junit.runner.RunWith
 /** Dieta: dziennik w nowym interfejsie (2c): grupowanie po posiłkach, nawigacja po dniach tylko jako podgląd, FAB-y, „Więcej”, brak „Dyktuj” w głównym widoku. */
 @RunWith(AndroidJUnit4::class)
 class NewDietaTests {
+    @Test fun secondTapOnDismissedMealEditorCannotStartDictation() {
+        var time = 10L
+        val guard = com.bioos.modules.nutrition.DictationTapGuard(300) { time }
+        assertEquals(true, guard.canStart())
+        guard.editorClosed()
+        assertEquals(false, guard.canStart())
+        time += 300
+        assertEquals(false, guard.canStart())
+        time++
+        assertEquals(true, guard.canStart())
+        guard.editorClosed()
+        time += 150
+        assertEquals(false, guard.canStart())
+    }
+
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val graph = TestGraph(ApplicationProvider.getApplicationContext<Context>())
     private val dao = graph.db.bioDao()

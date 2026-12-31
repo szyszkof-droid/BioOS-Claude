@@ -138,7 +138,7 @@ object Kit {
             if (ok) dishes += name
             return WriteOutcome(ok, if (ok) "Zapisano danie." else "Błąd zapisu.", if (ok) 1L else null)
         }
-        override suspend fun logMeal(name: String, ingredients: List<IngredientRef>, cookedWeightG: Double?, portions: Int?, mealType: MealType, eatenGrams: Double?): WriteOutcome {
+        override suspend fun logMeal(name: String, ingredients: List<IngredientRef>, cookedWeightG: Double?, portions: Int?, mealType: MealType, eatenGrams: Double?, expectedProducts: Map<Long, ProductData>): WriteOutcome {
             if (ok) meals += MealWrite(name, ingredients, cookedWeightG, portions, mealType, eatenGrams)
             return WriteOutcome(ok, if (ok) "Zapisano posiłek." else "Błąd zapisu.", if (ok) 1L else null)
         }

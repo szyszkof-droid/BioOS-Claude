@@ -219,6 +219,14 @@ class ProductsViewModel(
     fun setBarcodeInput(v: String) = _state.update { it.copy(barcodeInput = v) }
     fun dismissMessage() = _state.update { it.copy(message = null) }
 
+    internal fun restoreNewProduct(draft: ProductEditor) {
+        if (draft.form.id != 0L || draft.original != null || draft.preview != null) return
+        _state.update { current ->
+            if (current.editor != null || current.busy != null || current.scanning) current
+            else current.copy(editor = draft.copy(confirmed = false), message = "Przywrócono pola nowego produktu. Sprawdź wartości przed zapisem.")
+        }
+    }
+
     fun newProduct(barcode: String = "") = _state.update { it.copy(editor = ProductEditor(ProductForm(barcode = barcode))) }
     /** Edycja produktu po id (np. „Popraw” przy szacunku AI w szkicu Kuchni). */
     fun editById(id: Long) { viewModelScope.launch { repo.get(id)?.let { p -> edit(p) } } }
@@ -249,21 +257,27 @@ class ProductsViewModel(
     }
 
     /** Wypełnia pola ze zdjęcia etykiety (AI tylko przepisuje tabelę). Wynik to propozycja — potwierdzenie liczb od nowa. */
+    private var photoRequest = 0L
+
     fun readLabelPhoto(bitmap: Bitmap, reader: LabelPhotoReader) {
+        val requested = _state.value.editor ?: return
+        val request = ++photoRequest
         _state.update { it.copy(busy = "Czytam etykietę ze zdjęcia…") }
         viewModelScope.launch {
             val res = runCatching { reader.read(bitmap) }.getOrElse { Result.failure(it) }
             _state.update { s ->
-                val ed = s.editor
+                if (photoRequest != request) return@update s
+                if (s.editor !== requested) return@update s.copy(busy = null)
+                val ed = requested
                 res.fold(
                     onSuccess = { r ->
                         val notes = r.parse.warnings.toMutableList()
                         if (r.parse.missingRequired.isNotEmpty()) notes += "Nie odczytano: ${r.parse.missingRequired.joinToString()} — uzupełnij ręcznie."
-                        s.copy(busy = null, editor = ed?.copy(form = ed.form.withLabel(r.parse, r.name, r.brand), confirmed = false, errors = emptyList(), warnings = notes))
+                        s.copy(busy = null, editor = ed.copy(form = ed.form.withLabel(r.parse, r.name, r.brand), confirmed = false, errors = emptyList(), warnings = notes))
                     },
                     onFailure = { e ->
                         BioLog.e("Odczyt etykiety ze zdjęcia nie powiódł się", e)
-                        s.copy(busy = null, editor = ed?.copy(errors = listOf(e.message ?: "Odczyt etykiety nie powiódł się.")))
+                        s.copy(busy = null, editor = ed.copy(errors = listOf(e.message ?: "Odczyt etykiety nie powiódł się.")))
                     }
                 )
             }

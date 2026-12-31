@@ -60,9 +60,9 @@ class VoiceEngineTest {
     private class FakeStore(initial: List<AudioClip> = emptyList()) : ClipQueueStore {
         val files = java.util.TreeMap<Long, AudioClip>().also { m -> initial.forEachIndexed { i, c -> m[100L + i] = c } }
         var saves = 0; var deletes = 0; var purged = 0
-        override fun save(id: Long, clip: AudioClip) { saves++; files[id] = clip }
+        override fun save(id: Long, clip: AudioClip, conversationId: Long?) { saves++; files[id] = clip }
         override fun loadAll() = files.map { StoredClip(it.key, it.value) }
-        override fun delete(id: Long) { deletes++; files.remove(id) }
+        override fun delete(id: Long, conversationId: Long?) { deletes++; files.remove(id) }
         override fun purgeStale(maxAgeMs: Long) = purged
     }
     private class FakeClips : ClipSink { var saved = 0; var cleared = 0; override fun save(clip: AudioClip) { saved++ }; override fun clear() { cleared++ } }

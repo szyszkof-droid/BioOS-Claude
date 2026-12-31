@@ -18,27 +18,38 @@ object LiquidDensity {
         "cheese", "meat", "fish", "bread", "pasta", "flour"
     )
 
+    // Nazwa potrawy może zawierać składnik w dopełniaczu albo właściciela marki.
+    // Sama wzmianka nie przenosi gęstości płynu na produkt stały.
+    private val solids = Regex("""(?:ciast|czekolad|baton|platk|musli|cukierk|chleb|bulka|maka|makaron|pasta|przecier|koncentrat|kanapk|salatk|panier|cukier|prosz|ziarn|mielon|rozpuszczaln|torebk|lisc|susz|herbatnik|czips|lodow|lody|chocolate|chips?|cookies?|cakes?|powder|candy|bread|biscuits?|flakes?|dried|oatmeal|dry|cheese|flour|beans?|candies)[a-z]*""")
+
+    private fun solid(name: String) = PolishText.tokens(name).any { solids.matches(it) }
+
     fun of(vararg names: String): Hit? {
-        val t = " " + names.filter { it.isNotBlank() }.joinToString(" ") { PolishText.fold(it) } + " "
+        if (names.any(::solid)) return null
+        // Granica w nazwie handlowej także wyznacza początek słowa.
+        val t = " " + names.filter { it.isNotBlank() }.joinToString(" ") {
+            PolishText.fold(it.replace(Regex("""(?<=\p{Ll})(?=\p{Lu}\p{Ll})"""), " "))
+        } + " "
         val words = Regex("""[a-z0-9]+""").findAll(t).map { it.value }.toSet()
         fun has(vararg w: String) = w.any { t.contains(it) }
         fun hasWord(vararg w: String) = w.any { it in words }
-        val nonDrinkFood = has("ciast", "czekolad", "baton", "chips", "lody", "lodow", "cukierek", "cukierk", "proszk", "ziarn", "mielon", "rozpuszczaln", "torebk", "lisc")
+        val nonDrinkFood = hasWord("creamery", "snack", "bar")
+        fun hasForm(pattern: String) = words.any(Regex(pattern)::matches)
         return when {
-            has("cola", "coli", "napoj gazowan", "napoje gazowane", "napoju gazowan", "lemoniad", "sprite", "fanta", "pepsi", "carbonated", "red bull") ||
+            hasWord("cola", "coli", "cole", "colą", "coke") || has("napoj gazowan", "napoje gazowane", "napoju gazowan", "lemoniad", "sprite", "fanta", "pepsi", "carbonated", "red bull") ||
                 (!nonDrinkFood && hasWord("energetyk", "monster", "schweppes", "tonic", "tonik")) -> Hit(1.04, "napój gazowany")
-            has("mlek", "milk") && !has("kokos", "coconut", "migdal", "almond", "skondensowan", "condensed", "w proszku") -> Hit(1.03, "mleko")
+            hasWord("mleko", "mleka", "mlekiem", "mleku", "milk") && !has("kokos", "coconut", "migdal", "almond", "skondensowan", "condensed", "w proszku") -> Hit(1.03, "mleko")
             has(" sok ", " soku ", " soki ", "juice") -> Hit(1.05, "sok")
-            has("oliw", "olej", " oil", "oil,") -> Hit(0.92, "olej")
-            has("miod", "honey") -> Hit(1.4, "miód")
-            has("syrop", "syrup") -> Hit(1.33, "syrop")
+            hasForm("oliw[aye]|olej(?:u|em|e)?|oils?") -> Hit(0.92, "olej")
+            hasForm("miod(?:u|em|y)?|honey") -> Hit(1.4, "miód")
+            hasForm("syrop(?:u|em|y)?|syrup") -> Hit(1.33, "syrop")
             has("sos sojow", "soy sauce") -> Hit(1.15, "sos sojowy")
-            has("jogurt", "yogurt") -> Hit(1.04, "jogurt")
-            has("kefir", "maslank", "buttermilk") -> Hit(1.03, "kefir/maślanka")
-            has("smietan", "cream") && !has("ice cream", "lody", "lodow") -> Hit(1.01, "śmietana")
-            has("ocet", "vinegar") -> Hit(1.01, "ocet")
-            has("bulion", "rosol", "wywar", "broth", "stock") -> Hit(1.0, "bulion")
-            has("wino", "wine", "piwo", "piwa", "piwko", "beer") ||
+            hasForm("jogurt(?:u|em|y)?|yogh?urt") -> Hit(1.04, "jogurt")
+            hasForm("kefir(?:u|em|y)?|maslank[aei]|buttermilk") -> Hit(1.03, "kefir/maślanka")
+            hasForm("smietan(?:k)?[aye]|cream") && !has("ice cream", "lody", "lodow") -> Hit(1.01, "śmietana")
+            hasWord("ocet", "octu", "vinegar") -> Hit(1.01, "ocet")
+            hasForm("(?:bulion|rosol|wywar)(?:u|em|y)?|broth|stock") -> Hit(1.0, "bulion")
+            hasWord("wino", "wine", "piwo", "piwa", "piwko", "beer") ||
                 (!nonDrinkFood && hasWord(
                     "corona", "lager", "pils", "pilsner", "ipa", "apa", "stout", "porter", "radler", "cydr", "cider",
                     "tyskie", "zywiec", "lech", "heineken", "carlsberg", "perla", "okocim", "warka", "zubr", "lomza",
@@ -76,10 +87,13 @@ object LiquidDensity {
         }
     }
 
-    /** Gęstość dla produktu (nazwa, marka, aliasy, nazwa z wypowiedzi, a następnie tagi kategorii OFF). */
-    fun forProduct(product: ProductData, spokenName: String = ""): Hit? =
-        of(product.displayName, product.name, product.brand.orEmpty(), product.aliases.joinToString(" "), spokenName)
-            ?: fromCategories(product.categories)
+    fun forProduct(product: ProductData, spokenName: String = ""): Hit? {
+        val labels = listOfNotNull(product.polishLabel, product.name)
+        if (labels.any(::solid)) return null
+        return labels.firstNotNullOfOrNull { of(it) } ?: fromCategories(product.categories)
+            ?: spokenName.takeIf { it.isNotBlank() && com.bioos.domain.products.ProductSearch.identifies(it, product) }
+                ?.let { of(it) }
+    }
 }
 
 /**
@@ -88,7 +102,7 @@ object LiquidDensity {
  * Celowo pomija mąki, ryże i niejednoznaczne produkty (tam dalej prosimy o gramy).
  */
 object AssumedCulinaryMeasures {
-    data class WeightHit(val grams: Double, val what: String, val minPlausibleG: Double = 0.0)
+    data class WeightHit(val grams: Double, val what: String, val minPlausibleG: Double = 0.0, val standardSize: Boolean = false)
 
     private fun joined(vararg names: String): String =
         " " + names.filter { it.isNotBlank() }.joinToString(" ") { PolishText.fold(it) } + " "
@@ -99,7 +113,7 @@ object AssumedCulinaryMeasures {
         val t = joined(product.displayName, product.name, product.aliases.joinToString(" "))
         return when {
             hasAny(t, "jajk", "jajo", " egg", "egg,") && !hasAny(t, "makaron", "likier", "ajerkoniak", "sos", "proszk", "majonez", "bialk", "zolt", "przepior", "quail") ->
-                WeightHit(55.0, "jajko M (55 g)", minPlausibleG = 20.0)
+                WeightHit(55.0, "jajko M (55 g)", minPlausibleG = 20.0, standardSize = true)
             hasAny(t, "banan") && !hasAny(t, "chips", "susz", "lod", "sok", "jogurt", "koktajl", "ciast") ->
                 WeightHit(120.0, "średni banan bez skórki", minPlausibleG = 30.0)
             hasAny(t, "pomidor", "tomato") && !hasAny(t, "sos", "zup", "przecier", "koncentrat", "sok", "susz", "ketchup", "passat", "krupnik") ->

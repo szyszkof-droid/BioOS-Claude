@@ -1,5 +1,7 @@
 package com.bioos.domain.products
 
+import com.bioos.writeNew
+import com.bioos.TestLab
 import com.bioos.domain.ingredients.TestPlFile
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -12,7 +14,7 @@ import java.util.zip.GZIPInputStream
  */
 class CompositeAuditTest {
     @Test fun audit() {
-        val outPath = System.getenv("BIOOS_COMPOSITE_AUDIT")?.takeIf { it.isNotBlank() }
+        val outPath = TestLab.current.option("BIOOS_COMPOSITE_AUDIT")?.takeIf { it.isNotBlank() }
         assumeTrue("audyt uruchamia tools/composite_audit.py", outPath != null)
         val sb = StringBuilder()
         fun off(name: String, brand: String?) = ProductData(id = 1, name = name, brand = brand?.ifBlank { null }, barcode = "590", nutrients = Nutrients100(100.0, 5.0, 5.0, 5.0), source = ProductSource.OFF, confirmed = false)
@@ -36,6 +38,6 @@ class CompositeAuditTest {
             }
             sb.appendLine("BAZA PL (${f.name}): ${base.size} produktów, odrzucanych dla którejś jednowyrazowej frazy z nazwy: $rej (${"%.1f".format(100.0 * rej / base.size)}%)")
         } else sb.appendLine("BAZA PL: brak pliku ${f.path}")
-        File(outPath!!).writeText(sb.toString(), Charsets.UTF_8)
+        File(outPath!!).writeNew(sb.toString(), Charsets.UTF_8)
     }
 }

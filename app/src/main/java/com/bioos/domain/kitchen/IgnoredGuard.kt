@@ -10,6 +10,7 @@ data class IgnoredSplit(val recovered: List<ToolCall.AddIngredient>, val ignored
  * (rozmowa, komentarz). Fragment z liczbą/jednostką i nazwą („szklanka coli”, „jajka M 2 szt”) wraca jako polecenie dodania — resztę (gęstość, waga sztuki, brak danych → „do uzupełnienia”) robi wykonawca.
  */
 object IgnoredGuard {
+    private val DietVerb = Regex("""(?i)^(?:we[źz]|dodaj|dorzu[ćc]|podaj|przynie[śs]|przygotuj|zabierz|ustaw)\s+""")
     private val QUESTION = Regex("""\?\s*$""")
 
     /**
@@ -30,11 +31,17 @@ object IgnoredGuard {
         for (f in ignored) {
             val text = f.trim()
             if (text.isEmpty()) continue
-            val s = ProductPhrase.split(text)
-            val q = QuantityParser.parse(text)
+            val body = DietVerb.replaceFirst(text, "").trim()
+            if (body.isEmpty()) { kept += text; continue }
+            val s = ProductPhrase.split(body)
+            val q = QuantityParser.parse(body)
             // składnik = jest nazwa ORAZ ilość (liczba+jednostka, sztuki) albo sama jednostka miary; pytania i zdania z dużą liczbą słów to rozmowa
-            val looksLikeIngredient = !QUESTION.containsMatchIn(text) && s.name.isNotEmpty() && s.name.split(' ').size <= 5 &&
-                (q.hasAmount || s.measure != null || s.unitOnly != null)
+            // Nie odzyskuj z rozmowy samych liczb. Musi istnieć oddzielona od
+            // nazwy miara lub jawna jednostka, niezależnie od wyniku gramatyki liczb.
+            val detached = s.measure?.any(Char::isLetter) == true || s.unitOnly != null ||
+                (s.name != body && (q.grams != null || q.ml != null || q.house != null))
+            val looksLikeIngredient = detached && s.name.any(Char::isLetter) && !IngredientDictation.isAmountOnly(body) &&
+                !IngredientDictation.invalidExpression(text) && !QUESTION.containsMatchIn(text) && s.name.split(' ').size <= 5
             if (!looksLikeIngredient) { kept += text; continue }
             val quantity = when {
                 q.grams != null -> Quantity(grams = q.grams, eggSize = s.eggSize)

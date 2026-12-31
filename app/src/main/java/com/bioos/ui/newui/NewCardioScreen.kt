@@ -27,7 +27,8 @@ internal fun NewCardioScreen(
     dfaNote: String? = null,
     safetyAlert: com.bioos.domain.cardio.LiveCardioSafetyGuard.SafetyAlert? = null,
     intervalSection: (@Composable () -> Unit)? = null,
-    treadmillSection: (@Composable () -> Unit)? = null
+    treadmillSection: (@Composable () -> Unit)? = null,
+    interrupted: Boolean = false
 ) {
     val active = startedAt != null
     val fix = active && gps.active && gps.latitude != null && gps.longitude != null
@@ -43,8 +44,9 @@ internal fun NewCardioScreen(
             }
             BioCard {
                 BioSectionLabel("Cardio i GPS")
-                Text(if (active) "Sesja w toku" else "Trening w terenie", style = MaterialTheme.typography.titleLarge, color = BioTokens.Text)
-                if (hrr60Notice != null) {
+                Text(if (interrupted) "Zapis GPS przerwany" else if (active) "Sesja w toku" else "Trening w terenie", style = MaterialTheme.typography.titleLarge, color = BioTokens.Text)
+                if (interrupted) Text(com.bioos.domain.cardio.GpsTimeline.INTERRUPTED_NOTE, color = BioTokens.Warn)
+            if (hrr60Notice != null) {
                     Text(hrr60Notice, style = MaterialTheme.typography.bodyMedium, color = BioTokens.Accent,
                         modifier = Modifier.padding(top = 4.dp).testTag("cardio_hrr60_notice"))
                 }

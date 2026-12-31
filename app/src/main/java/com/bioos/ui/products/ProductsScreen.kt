@@ -121,6 +121,7 @@ fun ProductsScreen(
         ViewModelProvider(checkNotNull(activity) { "Produkty wymagają ComponentActivity" }, ProductsViewModel.Factory(repo, search, starter, community, micro, backup))[ProductsViewModel::class.java]
     }
     val ui by vm.state.collectAsState()
+    RestoreNewProductDraft(vm)
     val ed = ui.editor
     // sesja „Dodaj ze zdjęć”: z ekranu Produkty albo z czatu Kuchni (LabelPhotosRequests)
     var photos by remember { mutableStateOf<LabelStart?>(null) }
@@ -134,10 +135,10 @@ fun ProductsScreen(
     var showAll by remember { mutableStateOf(false) }
 
     // plansza „Dieta: skaner etykiet” (nowy układ, 2f1): otwierana po kliknięciu skanu; kamera tylko po zgodzie (jedna bramka), odmowa = ta sama plansza z komunikatem i wpisaniem EAN ręcznie
-    var scannerOpen by remember { mutableStateOf(false) }
+    var scannerOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var scannerCamera by remember { mutableStateOf(false) }
     var scannerNote by remember { mutableStateOf<String?>(null) }
-    var scannerSearchStart by remember { mutableStateOf(false) }
+    var scannerSearchStart by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var searchMeal by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<com.bioos.domain.dishes.MealType?>(null) }
     var returnToDiaryOnClose by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val closeScanner: () -> Unit = {
@@ -265,6 +266,8 @@ fun ProductsScreen(
 
     logTarget?.let { p ->
         var count by remember(p.id) { mutableStateOf("1") }
+        var submitted by remember(p) { mutableStateOf(false) }
+        val missingWeight = p.pieceWeightG == null || p.pieceWeightG <= 0.0
         var meal by remember(p.id) { mutableStateOf(com.bioos.domain.dishes.MealType.SNACK) }
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { logTarget = null },
@@ -272,6 +275,10 @@ fun ProductsScreen(
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("${p.displayName}: 1 porcja = ${p.portionLabel ?: "porcja"}", style = MaterialTheme.typography.bodyMedium)
+                    if (missingWeight) Text(
+                        "Brak masy porcji. Podaj liczbę porcji albo uzupełnij wagę w karcie produktu, aby użyć gramów.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary
+                    )
                     OutlinedTextField(count, { count = it }, label = { Text("Liczba porcji") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         com.bioos.domain.dishes.MealType.entries.forEach { m -> androidx.compose.material3.FilterChip(selected = meal == m, onClick = { meal = m }, label = { Text(m.label) }) }
@@ -280,11 +287,13 @@ fun ProductsScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
+                    if (submitted) return@TextButton
                     val n = count.trim().replace(',', '.').toDoubleOrNull()
                     val ds = dishService
                     if (n == null || ds == null) { vm.showMessage("Podaj liczbę porcji (np. 1)."); return@TextButton }
+                    submitted = true
                     scope.launch {
-                        vm.showMessage(when (val r = ds.logProductPortions(p.id, n, meal)) {
+                        vm.showMessage(when (val r = ds.logProductPortions(p.id, n, meal, expected = p)) {
                             is com.bioos.data.dishes.LogMealResult.Logged -> "Dodano do dziennika: ${r.entry.description} (${r.entry.kcal} kcal)."
                             is com.bioos.data.dishes.LogMealResult.Rejected -> r.message
                         })
@@ -327,7 +336,7 @@ internal fun ProductsListView(
         item { Text("Produkty", style = MaterialTheme.typography.titleLarge) }
         item {
             Text(
-                "Wartości na 100 g. Własne produkty działają offline. Kod kreskowy: najpierw szukam u Ciebie, potem w Open Food Facts " +
+                "Wartości na 100 g lub na porcję zgodnie z opisem produktu. Własne produkty działają offline. Kod kreskowy: najpierw szukam u Ciebie, potem w Open Food Facts " +
                     "(do serwisu idzie tylko sam kod). Wyniki z Open Food Facts to dane społeczności — sprawdź z opakowaniem.",
                 style = MaterialTheme.typography.bodySmall
             )

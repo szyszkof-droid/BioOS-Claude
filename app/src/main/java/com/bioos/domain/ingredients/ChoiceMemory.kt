@@ -9,6 +9,12 @@ interface ChoiceStore {
     fun put(choice: RememberedChoice)
     fun remove(phraseKey: String)
     fun clear()
+    fun removeUnchanged(snapshot: List<RememberedChoice>): Int = synchronized(this) {
+        val current = all().toSet()
+        val matching = snapshot.distinct().filter { it in current }
+        matching.forEach { remove(it.phraseKey) }
+        matching.size
+    }
 }
 
 /**
@@ -31,6 +37,7 @@ class ChoiceMemory(private val store: ChoiceStore, private val keyOf: (String) -
     }
 
     fun forget(phraseKey: String) = store.remove(phraseKey)
+    fun forgetConfirmed(snapshot: List<RememberedChoice>) = store.removeUnchanged(snapshot)
     fun clear() = store.clear()
     fun all(): List<RememberedChoice> = store.all().sortedBy { it.phrase.lowercase() }
 }

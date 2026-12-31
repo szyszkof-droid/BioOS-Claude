@@ -35,7 +35,7 @@ class Phase16DietaVoiceLocalMatchTest {
 
         override suspend fun searchReference(query: String, limit: Int): List<ProductData> = reference.take(limit)
 
-        override suspend fun resolveShared(phrase: String): SharedResolution =
+        override suspend fun previewShared(phrase: String): SharedResolution =
             shared[phrase.lowercase()] ?: SharedResolution.Unknown
 
         override suspend fun searchOnline(query: String): OnlineLookup {

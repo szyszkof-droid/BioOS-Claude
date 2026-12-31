@@ -1,6 +1,8 @@
 package com.bioos.core.config
 
 import android.content.Context
+import com.bioos.data.db.BioDao
+import com.bioos.data.db.PendingTrainerReset
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
@@ -11,6 +13,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 private const val KEY_CALORIE_ADJ = "calorie_adj_kcal"
+private const val RESET_INTENT = "trainer_reset_pending"
+private const val RESET_APPLIED = "trainer_reset_applied"
 private const val KEY_FAVORITES_V1 = "favorite_exercises_v1"
 private const val KEY_FAVORITES_V2 = "favorite_exercise_keys_v2"
 
@@ -143,6 +147,7 @@ class ConfigRepository internal constructor(private val prefs: SharedPreferences
     }
 
     /** Po zapisaniu profilu stare klucze są zbędne (źródłem prawdy jest Room); usuwamy też stare nadpisanie kalorii. */
+    @Synchronized
     fun clearLegacyProfileKeys() {
         prefs.edit()
             .remove("height_cm").remove("age_years")
@@ -154,7 +159,78 @@ class ConfigRepository internal constructor(private val prefs: SharedPreferences
 
     private fun formatKg(v: Float): String = if (v == v.toInt().toFloat()) v.toInt().toString() else v.toString()
 
+    // A preference intent is cheap to check on startup and alone never authorizes a reset.
+    internal val resetInterrupted get() = prefs.contains(RESET_INTENT)
+
+    @Synchronized
+    internal fun prepareReset(reset: PendingTrainerReset) {
+        check(!resetInterrupted)
+        check(prefs.edit().putString(RESET_INTENT, reset.operation).commit()) {
+            "Nie udało się przygotować ustawień. Reset nie rozpoczął się."
+        }
+    }
+
+    @Synchronized
+    internal fun commitReset(reset: PendingTrainerReset) {
+        check(prefs.getString(RESET_INTENT, null) == reset.operation)
+        if (prefs.getString(RESET_APPLIED, null) == reset.operation) return
+        val current = _config.value
+        val next = current.copy(
+            calorieAdjustmentKcal = null,
+            zone2MinBpm = reset.zoneMin ?: current.zone2MinBpm,
+            zone2MaxBpm = reset.zoneMax ?: current.zone2MaxBpm
+        )
+        val durable = prefs.edit().remove(KEY_CALORIE_ADJ)
+            .putInt("zone2_min_bpm", next.zone2MinBpm)
+            .putInt("zone2_max_bpm", next.zone2MaxBpm)
+            .putString(RESET_APPLIED, reset.operation).commit()
+        if (durable) _config.value = next
+        // commit(false) can still change the in-memory preference map.
+        if (!durable) {
+            prefs.edit().remove(RESET_APPLIED).apply()
+            error("Nie udało się utrwalić ustawień po resecie. Ponów po zwolnieniu miejsca.")
+        }
+    }
+
+    /** Resume committed work under the fence. Never delete history twice. */
+    internal suspend fun recoverReset(dao: BioDao, refresh: suspend () -> Unit = {}) {
+        val token = prefs.getString(RESET_INTENT, null) ?: return
+        val reset = dao.pendingReset()
+        if (reset != null) {
+            check(reset.operation == token)
+            commitReset(reset)
+            dao.finishReset(token)
+        }
+        // The SQL receipt may already have been removed by a previous attempt.
+        // Without either receipt SQL never committed, so keep the live draft and plan.
+        val applied = prefs.getString(RESET_APPLIED, null) == token
+        if (applied) refresh()
+        if (!prefs.edit().remove(RESET_INTENT).remove(RESET_APPLIED).commit()) {
+            // SharedPreferences can publish to memory even when flushing to disk fails.
+            prefs.edit().putString(RESET_INTENT, token).apply {
+                if (applied) putString(RESET_APPLIED, token)
+            }.apply()
+            error("Nie udało się zakończyć resetu.")
+        }
+    }
+
+    /** Check-in persists only its own preference before acknowledging the operation in Room. */
+    @Synchronized
+    fun commitCheckInOffsetIfCurrent(expected: Int?, kcal: Int) {
+        check(_config.value.calorieAdjustmentKcal == expected) { "Ustawienie kalorii zmieniło się przed zapisem." }
+        commitCheckInOffset(kcal)
+    }
+
+    @Synchronized
+    fun commitCheckInOffset(kcal: Int) {
+        check(!resetInterrupted) { "Trwa reset historii. Ponów zmianę po jego zakończeniu." }
+        check(prefs.edit().putInt(KEY_CALORIE_ADJ, kcal).commit()) { "Nie udało się utrwalić korekty." }
+        _config.value = _config.value.copy(calorieAdjustmentKcal = kcal)
+    }
+
+    @Synchronized
     fun updateConfig(newConfig: UserProfileConfig) {
+        check(!resetInterrupted) { "Trwa reset historii. Ponów zmianę po jego zakończeniu." }
         val editor = prefs.edit()
         newConfig.calorieAdjustmentKcal
             ?.let { editor.putInt(KEY_CALORIE_ADJ, it) }

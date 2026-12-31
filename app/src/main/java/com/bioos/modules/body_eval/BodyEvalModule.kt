@@ -2,6 +2,7 @@
 
 package com.bioos.modules.body_eval
 
+import com.bioos.ui.rememberLoadedState
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -381,8 +382,8 @@ class BodyEvalModule : BioModule {
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 list.forEach { p -> FilterChip(selected = later.id == p.id, onClick = { laterId = p.id }, label = { Text("B: ${com.bioos.domain.format.PolishDates.formatDayKey(p.dayKey)}") }) }
             }
-            val bmpA by produceState<android.graphics.Bitmap?>(null, earlier.id) { value = withContext(Dispatchers.IO) { PhotoBitmaps.decodeSampled(body.photoFile(earlier), 900) } }
-            val bmpB by produceState<android.graphics.Bitmap?>(null, later.id) { value = withContext(Dispatchers.IO) { PhotoBitmaps.decodeSampled(body.photoFile(later), 900) } }
+            val bmpA by rememberLoadedState<android.graphics.Bitmap?>(null, earlier.id) { withContext(Dispatchers.IO) { PhotoBitmaps.decodeSampled(body.photoFile(earlier), 900) } }
+            val bmpB by rememberLoadedState<android.graphics.Bitmap?>(null, later.id) { withContext(Dispatchers.IO) { PhotoBitmaps.decodeSampled(body.photoFile(later), 900) } }
             BoxWithConstraints(Modifier.fillMaxWidth().height(380.dp).background(Color.Black)) {
                 val full = maxWidth
                 bmpB?.let { Image(it.asImageBitmap(), contentDescription = "Późniejsze ${later.dayKey}", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }

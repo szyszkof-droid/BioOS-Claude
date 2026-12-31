@@ -52,7 +52,9 @@ data class MultiPhotoDraftItem(
     val selectedProduct: ProductData? = null,
     val candidates: List<ProductData> = emptyList(),
     val note: String? = null,
-    val included: Boolean = true
+    val included: Boolean = true,
+    // Snapshot while the candidate picker is open. It is never a selected product.
+    internal val previousQuantity: Pair<ProductData, String>? = null
 ) {
     /**
      * Dla produktu liczonego w porcjach ([ProductData.portionBased], D2 / decyzje 46 i 51):
@@ -99,8 +101,28 @@ data class MultiPhotoDraftItem(
             DiaryDecision.Ready(grams = null, portions = portions)
         } else {
             val grams = parsedGrams() ?: return null
-            DiaryDecision.Ready(grams = grams, portions = null)
+            DiaryDecision.Ready(grams, null, com.bioos.domain.kitchen.AmountInput.conversionInput(gramsText))
         }
+    }
+
+    internal fun rememberQuantity(): Pair<ProductData, String>? =
+        selectedProduct?.let { it to gramsText } ?: previousQuantity
+
+    internal fun quantityFor(next: ProductData?): String {
+        if (next == null) return ""
+        val (previous, amount) = rememberQuantity() ?: return if (next.portionBased) "" else gramsText
+        if (previous.id == 0L || previous.id != next.id || previous.portionBased != next.portionBased ||
+            previous.portionLabel != next.portionLabel || previous.pieceWeightG != next.pieceWeightG ||
+            previous.densityGPerMl != next.densityGPerMl) return ""
+        return amount
+    }
+
+    fun editPhrase(text: String): MultiPhotoDraftItem {
+        if (editedPhrase.trim() == text.trim()) return copy(editedPhrase = text)
+        return copy(editedPhrase = text, status = MultiPhotoMatchStatus.UNKNOWN, selectedProduct = null,
+            candidates = emptyList(), previousQuantity = if (text.isBlank()) null else rememberQuantity(),
+            gramsText = if (text.isBlank() || selectedProduct != null || previousQuantity != null) "" else gramsText,
+            note = "Nazwa zmieniona. Dopasuj produkt ponownie.")
     }
 
     /** Czy pozycja jest gotowa do zbiorczego zapisu w dzienniku (zaznaczona, ma wybrany produkt i jawnie wpisaną ilość). */
@@ -123,7 +145,7 @@ object MultiProductPhotoParser {
         if (array == null || array.length() == 0) return emptyList()
 
         val out = ArrayList<DetectedPhotoItem>()
-        val seenKeys = HashSet<String>()
+        // Identyczna nazwa i marka mogą oznaczać dwa osobne opakowania.
 
         for (i in 0 until array.length()) {
             if (out.size >= MAX_ITEMS) break
@@ -137,9 +159,6 @@ object MultiProductPhotoParser {
             val partial = obj.optBoolean("partial", false) ||
                 obj.optBoolean("partialRead", false) ||
                 obj.optBoolean("czesciowe", false)
-
-            val dedupKey = "${name.lowercase()}|${brand?.lowercase().orEmpty()}"
-            if (!seenKeys.add(dedupKey)) continue
 
             out += DetectedPhotoItem(
                 rawName = name,

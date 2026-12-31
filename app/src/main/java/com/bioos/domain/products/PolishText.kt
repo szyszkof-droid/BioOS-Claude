@@ -7,6 +7,7 @@ object PolishText {
     )
 
     private val NON_ALNUM = Regex("""[^a-z0-9]+""")
+    private val NON_POLISH_ALNUM = Regex("""[^a-ząćęłńóśźż0-9]+""")
     private val QUANTITY = Regex("""^\d+(g|kg|ml|l|dag)?$""")
 
     /** Dłuższe końcówki najpierw. Usuwamy tylko, gdy zostaje ≥ 3 znaki rdzenia. */
@@ -21,6 +22,9 @@ object PolishText {
     /** Słowa znormalizowane; liczby z jednostką ("200g", "100") odpadają — gramatura nie jest częścią nazwy. */
     fun tokens(text: String): List<String> =
         fold(text).split(NON_ALNUM).filter { it.isNotEmpty() && !QUANTITY.matches(it) }
+
+    internal fun originalTokens(text: String): List<String> =
+        text.lowercase().split(NON_POLISH_ALNUM).filter { it.isNotEmpty() && !QUANTITY.matches(it) }
 
     /** Skleja powtórzone litery („decomorreno” → „decomoreno”, „mleeko” → „mleko”) — tolerancja na podwójne/pojedyncze litery w nazwach i markach. */
     fun collapseDoubles(token: String): String = buildString(token.length) { for (c in token) if (isEmpty() || last() != c) append(c) }

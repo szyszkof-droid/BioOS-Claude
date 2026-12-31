@@ -3,7 +3,6 @@ package com.bioos.modules.cardio_gps
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Color as AndroidColor
-import android.location.Location
 import android.view.MotionEvent
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -55,7 +54,7 @@ import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
-import org.osmdroid.views.overlay.Polyline
+import com.bioos.domain.cardio.GpsTimeline
 
 class CardioGpsModule : BioModule {
     override val id = "cardio_gps"
@@ -96,6 +95,8 @@ class CardioGpsModule : BioModule {
         val redesigned = com.bioos.ui.newui.defaultNewUi()
         var session by remember { mutableStateOf<WorkoutSessionEntity?>(null) }
         val activeSessionId = session?.id
+        val runningId by GpsForegroundService.sessionInProgress.collectAsState()
+        val interrupted = activeSessionId != null && activeSessionId != runningId
         var loaded by remember { mutableStateOf(false) }
         var changing by remember { mutableStateOf(false) }
         var followGps by remember { mutableStateOf(true) }
@@ -130,7 +131,9 @@ class CardioGpsModule : BioModule {
             }.collectAsState(initial = emptyList())
         }
 
-        val totalDistanceMeters = remember(points) { computeTotalDistance(points) }
+        val timelineNow = session?.let { GpsTimeline.end(it.id, it.startedAtMs, nowMs, points, !interrupted) } ?: nowMs
+        val distances = remember(activeSessionId) { RouteDistance() }
+        val totalDistanceMeters = remember(points, distances) { distances.calculate(points) }
         val isFresh = hr.isFresh(nowMs)
         val liveBpm = if (isFresh) hr.bpm else null
         val (karvonenMin, karvonenMax) = HeartRateZones.zone2Karvonen(profile.ageYears, config.restingBpm, profile.effectiveMaxHr(config.hrMaxFormula), profile.sex)
@@ -172,32 +175,21 @@ class CardioGpsModule : BioModule {
             }
         }
 
-        LaunchedEffect(points, config.zone2MinBpm, config.zone2MaxBpm, redesigned) {
-            mapView.overlays.clear()
-            val gpsPoints = points.filter { it.latitude != null && it.longitude != null }
-            for (i in 1 until gpsPoints.size) {
-                val a = gpsPoints[i - 1]
-                val b = gpsPoints[i]
-                val seg = Polyline(mapView).apply {
-                    setPoints(listOf(GeoPoint(a.latitude!!, a.longitude!!), GeoPoint(b.latitude!!, b.longitude!!)))
-                    outlinePaint.strokeWidth = 11f
-                    outlinePaint.color = if (redesigned) when (val bpm = b.bpm) {
-                        null -> BioTokens.TextSecondary.toArgb()
-                        in config.zone2MinBpm..config.zone2MaxBpm -> BioTokens.DataBlue.toArgb()
-                        else -> if (bpm > config.zone2MaxBpm) BioTokens.Warn.toArgb() else BioTokens.Accent.toArgb()
-                    } else when (val bpm = b.bpm) {
-                        null -> AndroidColor.GRAY
-                        in config.zone2MinBpm..config.zone2MaxBpm -> AndroidColor.GREEN
-                        else -> if (bpm > config.zone2MaxBpm) AndroidColor.RED else AndroidColor.CYAN
-                    }
-                }
-                mapView.overlays.add(seg)
-            }
-            if (followGps) {
-                gpsPoints.lastOrNull()?.let { last ->
-                    mapView.controller.setCenter(GeoPoint(last.latitude!!, last.longitude!!))
+        val layer = remember(mapView, activeSessionId, config.zone2MinBpm, config.zone2MaxBpm, redesigned) { RouteLayer(mapView) }
+        DisposableEffect(layer) { onDispose { mapView.overlays.clear() } }
+        LaunchedEffect(points, layer) {
+            val last = layer.update(points) { bpm ->
+                if (redesigned) when (bpm) {
+                    null -> BioTokens.TextSecondary.toArgb()
+                    in config.zone2MinBpm..config.zone2MaxBpm -> BioTokens.DataBlue.toArgb()
+                    else -> if (bpm > config.zone2MaxBpm) BioTokens.Warn.toArgb() else BioTokens.Accent.toArgb()
+                } else when (bpm) {
+                    null -> AndroidColor.GRAY
+                    in config.zone2MinBpm..config.zone2MaxBpm -> AndroidColor.GREEN
+                    else -> if (bpm > config.zone2MaxBpm) AndroidColor.RED else AndroidColor.CYAN
                 }
             }
+            if (followGps && last != null) mapView.controller.setCenter(last)
             mapView.invalidate()
         }
 
@@ -223,16 +215,18 @@ class CardioGpsModule : BioModule {
 
         fun changeSession() {
             if (!loaded || changing) return
-            val sid = session?.id
-            if (sid != null) {
+            val current = session
+            if (current != null) {
+                val sid = current.id
                 scope.launch {
                     if (session?.id != sid || changing) return@launch
                     changing = true
                     try {
+                        val running = GpsForegroundService.sessionInProgress.value == sid
                         val finishMs = System.currentTimeMillis()
                         val endHr = bus.heartRate.value
                         val endBpm = endHr.bpm
-                        val hasEndHr = endHr.isFresh(finishMs) && endBpm != null && endBpm > 0
+                        val hasEndHr = running && endHr.isFresh(finishMs) && endBpm != null && endBpm > 0
                         if (hasEndHr) {
                             runCatching {
                                 dao.insertTelemetryPoint(
@@ -246,16 +240,17 @@ class CardioGpsModule : BioModule {
                                 )
                             }
                         }
-                        GpsForegroundService.stop(context)
+                        if (running) GpsForegroundService.stop(context)
                         if (!hasEndHr) {
                             val st = bus.heartRate.value.status
                             if (st == com.bioos.core.bus.SensorStatus.SCANNING || st == com.bioos.core.bus.SensorStatus.CONNECTING) {
                                 H9Control.stop(context)
                             }
                         }
-                        val dbPts = dao.getTelemetryForSession(sid).asReversed()
-                        val finalDistance = if (dbPts.any { it.latitude != null && it.longitude != null }) computeTotalDistance(dbPts) else totalDistanceMeters
-                        dao.finishSession(sid, finishMs, finalDistance)
+                        val dbPts = dao.completeTelemetry(sid)
+                        val end = GpsTimeline.end(sid, current.startedAtMs, finishMs, dbPts, running)
+                        val finalDistance = distances.calculate(dbPts)
+                        dao.finishSession(sid, end, finalDistance)
                         com.bioos.core.log.BioLog.i("Cardio GPS: zakończono sesję")
                         sessionService.invalidateSession(sid)
                         session = null
@@ -416,13 +411,13 @@ class CardioGpsModule : BioModule {
             var sessionRecentBpms by remember(activeSessionId) { mutableStateOf<List<Int>>(emptyList()) }
             var sessionRhythmBaseline by remember(activeSessionId) { mutableIntStateOf(hr.rhythmJumpsCount) }
             LaunchedEffect(activeSessionId, liveBpm, nowMs) {
-                if (activeSessionId != null && liveBpm != null && liveBpm > 0) {
+                if (!interrupted && activeSessionId != null && liveBpm != null && liveBpm > 0) {
                     sessionRecentBpms = (sessionRecentBpms + liveBpm).takeLast(8)
                 }
             }
             val sessionRhythmJumps = if (activeSessionId != null) (hr.rhythmJumpsCount - sessionRhythmBaseline).coerceAtLeast(0) else 0
-            val safetyAlert = remember(activeSessionId, sessionRecentBpms, maximum, sessionRhythmJumps) {
-                if (activeSessionId == null) null
+            val safetyAlert = remember(activeSessionId, interrupted, sessionRecentBpms, maximum, sessionRhythmJumps) {
+                if (interrupted || activeSessionId == null) null
                 else com.bioos.domain.cardio.LiveCardioSafetyGuard.evaluate(sessionRecentBpms, maximum, sessionRhythmJumps)
             }
             val app = remember(context) { context.applicationContext as? com.bioos.BioOsApp }
@@ -457,7 +452,7 @@ class CardioGpsModule : BioModule {
                 }
             }
             com.bioos.ui.newui.NewCardioScreen(
-                startedAt = session?.startedAtMs, now = nowMs, ready = loaded && !changing,
+                startedAt = session?.startedAtMs, now = timelineNow, ready = loaded && !changing, interrupted = interrupted,
                 distance = totalDistanceMeters.takeIf { hasTrack }, gps = gps, steps = steps, bpm = liveBpm,
                 target = config.zone2MinBpm..config.zone2MaxBpm,
                 calculated = suggested,
@@ -505,7 +500,7 @@ class CardioGpsModule : BioModule {
                                 )
                             }
                             if (intervalMode) {
-                                val elapsedSec = session?.startedAtMs?.let { ((nowMs - it) / 1000L).coerceAtLeast(0L) } ?: 0L
+                                val elapsedSec = session?.startedAtMs?.let { ((timelineNow - it) / 1000L).coerceAtLeast(0L) } ?: 0L
                                 val phase = com.bioos.domain.cardio.IntervalProtocol.phaseAt(elapsedSec, maximum)
                                 val mm = phase.remainingSeconds / 60
                                 val ss = phase.remainingSeconds % 60
@@ -611,6 +606,7 @@ class CardioGpsModule : BioModule {
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                if (interrupted) Text(GpsTimeline.INTERRUPTED_NOTE, modifier = Modifier.weight(1f))
                 Button(onClick = ::changeSession, enabled = loaded && !changing, modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.buttonColors(containerColor = if (session == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary)) {
                     Text(if (session == null) "Start GPS" else "Zakończ GPS")
@@ -647,20 +643,4 @@ class CardioGpsModule : BioModule {
         }
     }
 
-    private fun computeTotalDistance(points: List<TelemetryPointEntity>): Double {
-        val valid = points.filter { it.latitude != null && it.longitude != null }
-        var total = 0.0
-        val res = FloatArray(1)
-        for (i in 1 until valid.size) {
-            Location.distanceBetween(
-                valid[i - 1].latitude!!,
-                valid[i - 1].longitude!!,
-                valid[i].latitude!!,
-                valid[i].longitude!!,
-                res
-            )
-            total += res[0]
-        }
-        return total
-    }
 }

@@ -61,7 +61,7 @@ class VoiceKitchenTest {
     @Test fun `blad modelu wraca jako komunikat dla silnika, nie jako czytana odpowiedz`() = runBlocking {
         val f = Fixture(); val c = f.controller()
         f.llm.fail("brak sieci")
-        val r = c.sendForVoice("dodaj jajka")
+        val r = c.sendForVoice("dodaj jajka", askAi = true)
         assertEquals("", r.spoken); assertNotNull(r.error)
     }
 
