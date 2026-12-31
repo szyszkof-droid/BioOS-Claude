@@ -177,4 +177,25 @@ class CookingRestorationTest {
         tap("Wyłącz i zakończ")
         assertTrue(alarms().isEmpty())
     }
+
+    @Test fun actualScreenRestoresInitialAndReopenedIngredientsSeparately() {
+        val recipe = RecipeSnapshot("Zupa", 2,
+            listOf(com.bioos.domain.dishes.IngredientRef(null, "Masło", 20.0)),
+            listOf("Obierz", "Ugotuj", "Odcedź"))
+        val state = StateRestorationTester(rule)
+        state.setContent { CookingModeScreen(recipe) { closes++ } }
+        state.emulateSavedInstanceStateRestore()
+        tap("Zacznij gotować · Krok 1")
+        state.emulateSavedInstanceStateRestore()
+        rule.onNodeWithText("Krok 1 z 3").assertExists()
+        tap("Dalej")
+        tap("Składniki (1)")
+        state.emulateSavedInstanceStateRestore()
+        rule.onNodeWithText("Składniki · krok 2 z 3").assertExists()
+        tap("Wróć do kroku 2")
+        rule.onNodeWithText("Krok 2 z 3").assertExists()
+        tap("Dalej")
+        rule.onNodeWithText("Krok 3 z 3").assertExists()
+        assertEquals(0, closes)
+    }
 }

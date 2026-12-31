@@ -25,9 +25,10 @@ class CookingCaptureAlarmTest {
     private val actions = CookingTimers.forRecipe(context, 8000, controller)
     private val listen = CookingVoiceSession().listen { true }
     private var words = "anuluj stoper"
+    private var calls = 0
     private val stt = object : SpeechToText {
         override val source = SttSource.GROQ_WHISPER
-        override suspend fun transcribe(clip: AudioClip, vocabulary: List<String>) = SttResult.Ok(words)
+        override suspend fun transcribe(clip: AudioClip, vocabulary: List<String>) = SttResult.Ok(words).also { calls++ }
     }
     private val router = SttRouter(
         { VoiceSettings(sttSource = stt.source, consentGiven = true) },
@@ -112,5 +113,20 @@ class CookingCaptureAlarmTest {
         segment()
         assertEquals(0, cancellations())
         assertDeadlines(30_000, 720_000)
+    }
+
+    @Test fun truncatedSpeechCannotCancelEvenWithAnImmediateRecognizer() {
+        startPair()
+        capture(CaptureEvent.Segment(AudioClip(ByteArray(32000) { (it * 7).toByte() }, 16000)))
+        capture(CaptureEvent.SpeechEnded(EndReason.MAX_LENGTH))
+        deliveries.forEach { delivery -> delivery.deliver { actions.cancel(delivery) } }
+        assertDeadlines(30_000, 720_000)
+        assertTrue(deliveries.isEmpty())
+        assertEquals(0, calls)
+        capture(CaptureEvent.SpeechStarted)
+        segment()
+        assertEquals(1, calls)
+        assertEquals(1, cancellations())
+        assertDeadlines(720_000)
     }
 }
