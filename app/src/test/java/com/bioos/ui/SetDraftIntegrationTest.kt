@@ -36,7 +36,15 @@ class SetDraftIntegrationTest {
     private val list get() = rule.onNodeWithTag("set_content")
 
     private fun await(matcher: SemanticsMatcher) {
-        rule.waitUntil(10_000) { rule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+        try {
+            rule.waitUntil(10_000) {
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                rule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+            }
+        } catch (failure: Throwable) {
+            runCatching { println(rule.onRoot().printToString()) }
+            throw failure
+        }
     }
 
     private fun open(equipment: LoadOptions): PlannedExercise {
@@ -109,6 +117,7 @@ class SetDraftIntegrationTest {
         rule.onNodeWithText(stop).performClick()
         repeat(2) { station("Zastosuj sprzęt") }
         rule.onNodeWithText(stop).assertIsSelected()
+        assertEquals(1L, runBlocking { dao.trainingContext(first.ref) }.revision)
         submit(first, tech = false, stopped = true, kg = "60")
     }
 
@@ -117,6 +126,7 @@ class SetDraftIntegrationTest {
         rule.onNodeWithText(issue).performClick()
         station("Wybierz A · łącznie")
         rule.onNodeWithText(issue).assertIsSelected()
+        assertEquals(1L, runBlocking { dao.trainingContext(first.ref) }.revision)
         submit(first, tech = true, stopped = false, kg = "53,75")
     }
 

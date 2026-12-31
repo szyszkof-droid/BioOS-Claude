@@ -93,4 +93,17 @@ class SpeechScopeChainTest {
         val unmeasured = rows("płatki owsiane 80 g mleka")
         assertTrue(unmeasured.last().isDbMatched)
     }
+
+    @Test fun missingPrefixInAnEditedSnapshotCannotReassignScopeByPosition() = runBlocking {
+        val phrase = "50 g gruszki i wela 100 g mleka oraz 40 g płatków owsianych"
+        val draft = DietaVoiceMatcher.parseSpeechResult(phrase)
+        assertEquals(4, draft.size)
+        val edited = draft.filterIndexed { index, _ -> index != 1 }
+        val checked = DietaVoiceMatcher.matchSpeechResult(phrase, catalog, items = edited)
+        assertEquals(pear, checked.first().product)
+        assertEquals(oats, checked.last().product)
+        assertTrue(checked[1].needsScopeConfirmation)
+        assertEquals(listOf(milk), checked[1].localCandidates)
+        assertFalse(checked[1].isDbMatched)
+    }
 }
