@@ -54,7 +54,13 @@ class SetDraftIntegrationTest {
             app.trainingService.generatePlan()
             val plan = app.trainingService.workoutFor(0)
             assertTrue(plan.size > 1)
-            val item = plan.first()
+            // Ekran wyznacza ostatnią serię po zastosowaniu budżetu czasu treningu.
+            val cfg = app.configRepository.config.value
+            assertFalse(cfg.dailyStrengthCorrectorEnabled)
+            val item = SessionTimeEstimator.applyBudget(plan, cfg.maxStrengthSessionMinutes).adjusted.first()
+            assertEquals(plan.first().ref, item.ref)
+            assertTrue(item.sets >= 2)
+            println("Series in raw plan=" + plan.first().sets + ", shown=" + item.sets)
             val ref = item.ref
             val settings = StationSettings().select(equipment.copy(key = "B")).select(equipment)
             assertTrue(dao.setStrengthPreference(ref.key, settings.encode(), 0))
@@ -74,6 +80,8 @@ class SetDraftIntegrationTest {
             hasText(if (first.sets > 1) "Kontynuuj trening" else "Zacznij trening"))
         rule.onNodeWithTag("training_start").performClick()
         await(hasText("Zapisz serię ${first.sets}"))
+        rule.onNodeWithText(first.ref.name).assertExists()
+        rule.onNodeWithText("Seria ${first.sets} / ${first.sets}").assertExists()
         entry()
         rule.onNodeWithTag("set_safety").performScrollTo().performClick()
         return first
