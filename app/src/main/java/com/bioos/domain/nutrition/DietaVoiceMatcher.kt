@@ -244,10 +244,8 @@ object DietaVoiceMatcher {
         val next = rows.getOrNull(1) ?: return rows
         val lead = rows.first()
         if (lead.rawText.isBlank() || !lead.rawText.all(Char::isLetter) || items[1].product != null) return rows
-        // A brand by itself is not a second, quantified ingredient. A product name is.
         val known = lead.product
-        if (known != null && known.brand?.trim()?.let { PolishText.fold(it) } != PolishText.fold(lead.rawText))
-            return rows
+        if (known != null && isIndependentIngredient(lead.rawText, known)) return rows
         val raw = cleanVoiceQuery(spoken)
         if (!raw.startsWith(lead.rawText, ignoreCase = true)) return rows
         val tail = raw.drop(lead.rawText.length)
@@ -255,6 +253,18 @@ object DietaVoiceMatcher {
         return rows.toMutableList().apply {
             if (known != null) set(0, lead.requireScopeChoice())
             set(1, next.requireScopeChoice())
+        }
+    }
+
+    // A reference index can return a sure hit for one word buried in a long name
+    // even when the brand field is absent. Only a complete food name can end the
+    // scope of an unquantified prefix. Keep partial hits available for review.
+    private fun isIndependentIngredient(word: String, product: ProductData): Boolean {
+        val brand = PolishText.originalTokens(product.brand.orEmpty())
+        if (brand.any { ProductSearch.sameWord(word, it) }) return false
+        return listOfNotNull(product.name, product.polishLabel).any { label ->
+            val name = PolishText.originalTokens(label).filterNot { it in brand }
+            name.singleOrNull()?.let { ProductSearch.sameWord(word, it) } == true
         }
     }
 
