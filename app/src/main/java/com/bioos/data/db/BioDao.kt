@@ -1,6 +1,7 @@
 package com.bioos.data.db
 
 import com.bioos.data.strength.StationSettings
+import com.bioos.domain.strength.NameNorm
 import com.bioos.data.strength.movementKey
 
 import androidx.room.Dao
@@ -39,11 +40,37 @@ interface BioDao {
         return true
     }
 
-    @Query("""SELECT * FROM strength_sets WHERE loadIdentity IS :station AND
-        ((:exerciseId IS NOT NULL AND exerciseId = :exerciseId) OR
-        (:exerciseId IS NULL AND exerciseId IS NULL AND exerciseName = :name COLLATE NOCASE))
+    @Query("""SELECT * FROM strength_sets WHERE loadIdentity IS :station AND exerciseId = :exerciseId
         ORDER BY timestampMs DESC, id DESC LIMIT 80""")
-    suspend fun setsOnStation(exerciseId: String?, name: String, station: String?): List<StrengthSetEntity>
+    suspend fun catalogSetsOnStation(exerciseId: String, station: String?): List<StrengthSetEntity>
+
+    @Query("SELECT DISTINCT exerciseName FROM strength_sets WHERE exerciseId IS NULL AND loadIdentity IS :station")
+    suspend fun ownNamesOnStation(station: String?): List<String>
+
+    @Query("""SELECT * FROM strength_sets WHERE exerciseId IS NULL AND loadIdentity IS :station
+        AND exerciseName IN (:names) ORDER BY timestampMs DESC, id DESC LIMIT :limit""")
+    suspend fun ownSetsOnStation(names: List<String>, station: String?, limit: Int): List<StrengthSetEntity>
+
+    @Transaction
+    suspend fun setsOnStation(exerciseId: String?, name: String, station: String?): List<StrengthSetEntity> =
+        if (exerciseId != null) catalogSetsOnStation(exerciseId, station)
+        else normalizedSets(name, station, 80)
+
+    // SQLite NOCASE nie składa polskich liter. Wybierz starsze pisownie przed nałożeniem limitu.
+    @Transaction
+    suspend fun normalizedSets(name: String, station: String?, limit: Int): List<StrengthSetEntity> {
+        require(limit >= 0)
+        val key = NameNorm.of(name)
+        val spellings = ownNamesOnStation(station).filter { NameNorm.of(it) == key }
+        val order = compareByDescending<StrengthSetEntity> { it.timestampMs }.thenByDescending { it.id }
+        // Zostaw miejsce na pozostałe parametry również na SQLite z limitem 999.
+        var newest = emptyList<StrengthSetEntity>()
+        for (batch in spellings.chunked(900)) {
+            val page = ownSetsOnStation(batch, station, limit)
+            newest = if (newest.isEmpty()) page else (newest + page).sortedWith(order).take(limit)
+        }
+        return newest
+    }
 
     @Update
     suspend fun updateLoggedSet(row: StrengthSetEntity): Int
@@ -214,8 +241,12 @@ interface BioDao {
     suspend fun getRecentSetsForExerciseId(exerciseId: String, limit: Int = 80): List<StrengthSetEntity>
 
     /** Historia ćwiczenia własnego (bez ID) po nazwie. */
-    @Query("SELECT * FROM strength_sets WHERE exerciseId IS NULL AND LOWER(exerciseName) = LOWER(:name) ORDER BY timestampMs DESC LIMIT :limit")
-    suspend fun getRecentSetsForCustomName(name: String, limit: Int = 80): List<StrengthSetEntity>
+    @Transaction
+    suspend fun getRecentSetsForCustomName(name: String, limit: Int = 80): List<StrengthSetEntity> {
+        val key = "custom:" + NameNorm.of(name)
+        val station = StationSettings.from(strengthPreference(key)).current
+        return normalizedSets(name, station?.identity, limit)
+    }
 
     /** Wszystkie serie od podanej chwili (do wykrywania objawów przemęczenia i objętości tygodnia). */
     @Query("SELECT * FROM strength_sets WHERE timestampMs >= :sinceMs ORDER BY timestampMs ASC")

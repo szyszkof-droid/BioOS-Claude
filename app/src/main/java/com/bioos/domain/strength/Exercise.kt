@@ -86,5 +86,6 @@ data class Exercise(
 /** Normalizacja nazw do porównań (małe litery, pojedyncze spacje). */
 object NameNorm {
     private val PL = Locale("pl", "PL")
-    fun of(raw: String): String = raw.trim().lowercase(PL).replace(Regex("\\s+"), " ")
+    private val spaces = Regex("\\s+")
+    fun of(raw: String): String = raw.trim().lowercase(PL).replace(spaces, " ")
 }
