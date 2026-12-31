@@ -2,6 +2,7 @@ package com.bioos.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -47,5 +48,24 @@ class CookingTests {
         rule.onNodeWithText("• Twaróg: 250 g").assertIsDisplayed()
         rule.onNodeWithText("+").performClick()                                 // 6 → 7 porcji
         rule.onNodeWithText("• Twaróg: 291,7 g").assertIsDisplayed()
+    }
+
+    @Test fun firstStepCanReturnToIngredientsAndBack() {
+        rule.setContent { CookingModeScreen(recipe) {} }
+        rule.onNodeWithText("Zacznij gotować · Krok 1").performClick()
+        rule.onNodeWithText("Składniki").performClick()
+        rule.onNodeWithText("Wróć do kroku 1").performClick()
+        rule.onNodeWithText("Krok 1 z 5").assertIsDisplayed()
+    }
+
+    @Test fun firstAndLastStepWithoutIngredients() {
+        val bare = RecipeSnapshot("Bez listy", 1, emptyList(), List(18) { "Opis kroku ${it + 1}" })
+        rule.setContent { CookingModeScreen(bare) {} }
+        rule.onNodeWithText("Wstecz").assertIsNotEnabled()
+        for (i in 1..18) {
+            rule.onNodeWithText("Krok $i z 18").assertIsDisplayed()
+            if (i < 18) rule.onNodeWithText("Dalej").performClick()
+        }
+        rule.onNodeWithText("Dalej").assertIsNotEnabled()
     }
 }

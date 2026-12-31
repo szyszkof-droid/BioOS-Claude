@@ -132,6 +132,10 @@ class CookingController(private val recipe: RecipeSnapshot, private val clock: (
         const val MAX_TIMER_MINUTES = 24 * 60.0
     }
 
+    // An expired or replaced timer cannot redirect an in-flight cancellation to another alarm.
+    internal fun cancellationTarget(id: Int?): CookingTimer? =
+        timersList.lastOrNull()?.takeIf { it.id == id && !it.isDone(clock()) }
+
     /** Minutniki, które właśnie się skończyły (zwracane raz). */
     fun collectFinished(): List<CookingTimer> {
         val now = clock()

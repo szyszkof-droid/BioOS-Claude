@@ -421,8 +421,7 @@ class BioOsApp : Application() {
         return com.bioos.domain.voice.VoiceTerms(myWords.words.value, (ownBrands + plBrands).distinct(), names)
     }
     val voiceCue: com.bioos.sensors.VoiceCueHelper by lazy { com.bioos.sensors.VoiceCueHelper(this) }
-    internal val sttRouter get() = routerFor(voiceSettings.epoch)
-    private fun routerFor(epoch: Long): com.bioos.domain.voice.SttRouter =
+    internal fun routerFor(epoch: Long, active: () -> Boolean = { true }): com.bioos.domain.voice.SttRouter =
         com.bioos.domain.voice.SttRouter(
             settings = { voiceSettings.state.value },
             availability = { voiceSettings.availability(configRepository) },
@@ -431,7 +430,7 @@ class BioOsApp : Application() {
                 com.bioos.domain.voice.SttSource.GROQ_WHISPER to com.bioos.core.ai.GroqWhisperStt({ configRepository.getApiKey(AiProvider.GROQ) }, { voiceSettings.state.value.groqSttModel })
             ),
             vocabulary = { voiceTerms().let { it.myWords + it.brands + it.names } },
-            permitted = { source -> voiceSettings.permits(source, epoch) }
+            permitted = { source -> active() && voiceSettings.permits(source, epoch) }
         )
 
     /** Nowy silnik głosowy dla jednej rozmowy w Kuchni (zakres = cykl życia ekranu). Mózg = ten sam KitchenChatController (narzędzia i potwierdzenie zapisu bez zmian). */
