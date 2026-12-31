@@ -227,48 +227,69 @@ object DietaVoiceMatcher {
         return EditableMenuIngredient(id, rawText, grams, correction = correction)
     }
 
-    fun parseSpeechResult(spoken: String): List<EditableMenuIngredient> =
-        parseVoiceItems(IngredientDictation.speechInput(spoken))
-
-    /** Nieznany wyraz bezpośrednio przed miarą może zmieniać sens całej pozycji.
-     * Nie zgadujemy, co powiedział użytkownik. Zachowujemy miarę i kartę do ręcznego wyboru.
-     * Spójnik, interpunkcja lub rozpoznany pierwszy produkt wyznaczają odrębne pozycje.
+    /** Granice zachowujemy podczas dzielenia, zanim znikną przecinki, spójniki i nowe wiersze.
+     * Indeks wskazuje wiersz z miarą dołączony bez separatora do poprzedniego wiersza.
      */
+    internal data class SpeechLayout(
+        val rows: List<EditableMenuIngredient>,
+        val attached: Set<Int>
+    )
+
+    internal fun speechLayout(spoken: String): SpeechLayout {
+        val attached = mutableSetOf<Int>()
+        val rows = parseVoiceItems(IngredientDictation.speechInput(spoken), attached)
+        return SpeechLayout(rows, attached)
+    }
+
+    fun parseSpeechResult(spoken: String): List<EditableMenuIngredient> = speechLayout(spoken).rows
+
     suspend fun matchSpeechResult(
         spoken: String,
         catalog: ProductCatalog,
         exclusions: List<FoodExclusion> = emptyList(),
-        items: List<EditableMenuIngredient> = parseSpeechResult(spoken)
+        items: List<EditableMenuIngredient>? = null
     ): List<EditableMenuIngredient> {
-        val rows = matchAll(items, catalog, exclusions)
-        val next = rows.getOrNull(1) ?: return rows
-        val lead = rows.first()
-        if (lead.rawText.isBlank() || !lead.rawText.all(Char::isLetter) || items[1].product != null) return rows
-        val known = lead.product
-        if (known != null && isIndependentIngredient(lead.rawText, known)) return rows
-        val raw = cleanVoiceQuery(spoken)
-        if (!raw.startsWith(lead.rawText, ignoreCase = true)) return rows
-        val tail = raw.drop(lead.rawText.length)
-        if (tail.firstOrNull() !in listOf(' ', '\t') || !unitAmount.matchesAt(tail.trimStart(' ', '\t'), 0)) return rows
-        return rows.toMutableList().apply {
-            if (known != null) set(0, lead.requireScopeChoice())
-            set(1, next.requireScopeChoice())
+        val layout = speechLayout(spoken)
+        val rows = matchAll(items ?: layout.rows, catalog, exclusions)
+        if (layout.attached.isEmpty()) return rows
+        val reviewed = rows.toMutableList()
+        val position = rows.indices.associateBy { rows[it].id }
+        for (boundary in layout.attached) {
+            val prefix = layout.rows[boundary - 1]
+            val target = layout.rows.getOrNull(boundary) ?: continue
+            val index = position[target.id] ?: continue
+            val next = rows[index]
+            // Identyfikator nie zmienia się po usunięciu poprzedniego wiersza lub zmianie opisu.
+            val left = position[prefix.id]
+            val lead = left?.let(rows::get)?.takeIf { it.rawText == prefix.rawText }
+            val query = queryFor(prefix.rawText, QuantityParser.parse(prefix.rawText).pieceUnit)
+            val known = lead?.product
+            if (known != null && isIndependentIngredient(query, known)) continue
+            // Brak pewności dotyczy tylko sąsiadujących części tej samej wypowiedzi.
+            // Nie odtwarzamy utraconego słowa ani nie przyjmujemy negacji.
+            if (left != null && known != null) reviewed[left] = rows[left].requireScopeChoice()
+            reviewed[index] = next.requireScopeChoice()
         }
+        return reviewed
     }
 
-    // A reference index can return a sure hit for one word buried in a long name
-    // even when the brand field is absent. Only a complete food name can end the
-    // scope of an unquantified prefix. Keep partial hits available for review.
-    private fun isIndependentIngredient(word: String, product: ProductData): Boolean {
+    private fun isIndependentIngredient(query: String, product: ProductData): Boolean {
+        val words = PolishText.originalTokens(query)
         val brand = PolishText.originalTokens(product.brand.orEmpty())
-        if (brand.any { ProductSearch.sameWord(word, it) }) return false
-        return listOfNotNull(product.name, product.polishLabel).any { label ->
-            val name = PolishText.originalTokens(label).filterNot { it in brand }
-            name.singleOrNull()?.let { ProductSearch.sameWord(word, it) } == true
+        if (words.isEmpty() || words.all { word -> brand.any { ProductSearch.sameWord(word, it) } }) return false
+        // Samo trafienie fragmentu nazwy lub marki nie wyznacza granicy składnika.
+        return (listOfNotNull(product.name, product.polishLabel) + product.aliases).any { label ->
+            val full = PolishText.originalTokens(label)
+            val plain = full.filterNot { it in brand }
+            listOf(full, plain).any { name ->
+                name.size == words.size && words.indices.all { ProductSearch.sameWord(words[it], name[it]) }
+            }
         }
     }
 
-    fun parseVoiceItems(spoken: String): List<EditableMenuIngredient> {
+    fun parseVoiceItems(spoken: String): List<EditableMenuIngredient> = parseVoiceItems(spoken, null)
+
+    private fun parseVoiceItems(spoken: String, attached: MutableSet<Int>?): List<EditableMenuIngredient> {
         // poprawka bez przecinków („200 g ryżu nie jednak 150 g”, „… jednak 150 g”) → „…, a nie jednak 150 g”: ta sama reguła co w Kuchni
         val cleaned = normalizeMixedHalf(IngredientDictation.canonicalCorrections(spoken.trim().replaceFirst(leadingVoiceVerb, "").trim()))
             .replace(correctionWithComma, ", nie jednak").trim().trimStart(',').trim()
@@ -285,19 +306,23 @@ object DietaVoiceMatcher {
             .flatMap { if (IngredientDictation.invalidExpression(it)) listOf(it) else splitConjunctions(it) }
             .map { it.replaceFirst(leadingVoiceVerb, "").trim() }
             .filter { it.isNotEmpty() }
-            .flatMap {
-                if (IngredientDictation.isAmountCorrection(it) || IngredientDictation.hasPercentChoice(it) ||
-                    IngredientDictation.invalidExpression(it)) listOf(it)
-                else splitTrailingAmountChain(it) ?: splitInlineQuantities(it)
+            .flatMap { clause ->
+                val segments = if (IngredientDictation.isAmountCorrection(clause) ||
+                    IngredientDictation.hasPercentChoice(clause) || IngredientDictation.invalidExpression(clause))
+                    listOf(clause)
+                else splitTrailingAmountChain(clause) ?: splitInlineQuantities(clause)
+                segments.mapIndexedNotNull { index, text ->
+                    val part = text.replaceFirst(leadingVoiceVerb, "").trim()
+                    if (part.isEmpty()) null else part to (index > 0 && unitAmount.matchesAt(part, 0))
+                }
             }
-            .map { it.replaceFirst(leadingVoiceVerb, "").trim() }
-            .filter { it.isNotEmpty() }
 
         val out = mutableListOf<EditableMenuIngredient>()
         var last: DictatedIngredient? = null
         var nextId = 1
 
-        for (seg in rawSegments) {
+        for ((seg, joined) in rawSegments) {
+            if (joined && out.isNotEmpty()) attached?.add(out.size)
             if (IngredientDictation.isAmountOnly(seg)) {
                 out += EditableMenuIngredient(nextId++, seg, conflict = nameConflict)
                 last = null

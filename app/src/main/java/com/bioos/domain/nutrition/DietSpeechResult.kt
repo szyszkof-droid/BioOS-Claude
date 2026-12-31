@@ -9,10 +9,10 @@ internal sealed interface DietSpeechResult {
     companion object {
         private val exclusions = Regex("""(?<!\p{L})(?:bez|nie|zamiast|minus|oprócz|poza)(?!\p{L})|[-−](?=\s*\d)""")
 
-        private fun signature(text: String): Pair<List<String>, List<EditableMenuIngredient>> {
+        private fun signature(text: String): Pair<List<String>, DietaVoiceMatcher.SpeechLayout> {
             val lower = text.lowercase().trimEnd('.', '!', '?')
             val qualifiers = exclusions.findAll(lower).map { it.value }.toList()
-            return qualifiers to DietaVoiceMatcher.parseSpeechResult(lower)
+            return qualifiers to DietaVoiceMatcher.speechLayout(lower)
         }
 
         fun from(results: List<String>): DietSpeechResult {
@@ -24,7 +24,7 @@ internal sealed interface DietSpeechResult {
             // Collapse only equivalent parses. No product search or quantity estimation here.
             val same = runCatching {
                 val reference = signature(first)
-                reference.second.isNotEmpty() && choices.drop(1).all { signature(it) == reference }
+                reference.second.rows.isNotEmpty() && choices.drop(1).all { signature(it) == reference }
             }.getOrDefault(false)
             return if (same) Single(first) else Review(choices)
         }
