@@ -13,6 +13,28 @@ import java.io.File
  * a stary pasek (7 modułów) mapuje trasy na te same indeksy co dotąd. Ścieżki krytyczne: Udostępnij, Check-in, otwarcie przepisu w Kuchni, Produkty, powiadomienie GPS.
  */
 class RoutesTest {
+    private val route = Regex("""(?:navigateTo|navigate|navTarget\.value\s*=)\s*\(?\s*"([a-z_]+)""")
+    private val incomplete = Regex("""(?:navigate(?:To)?\s*\(?|navTarget\.value(?:\s*=\s*\(?)?)\s*$""")
+    private val whitespace = Regex("""\s+""")
+
+    private fun collectRoutes(lines: Sequence<String>, ids: MutableSet<String>) {
+        var prefix = ""
+        for (line in lines) {
+            val text = if (prefix.isEmpty()) line else prefix + line
+            route.findAll(text).forEach { ids.add(it.groupValues[1]) }
+            // Zostaw tylko możliwy początek wywołania. Nawet wiele pustych linii nie powiększa bufora.
+            prefix = incomplete.find(text)?.value?.let { whitespace.replace(it, " ").trimEnd() + " " }.orEmpty()
+        }
+    }
+
+    @Test fun multilineNavigationKeepsTargetsAcrossLineBreaksButNotFiles() {
+        val ids = mutableSetOf<String>()
+        collectRoutes(sequenceOf("navigateTo(", "", "   \"strength\")", "navTarget.value", "=", "  \"products:edit:5\"",
+            "navigate(\"today\")", "navigateTo", " (", "   \"kitchen\")", "navigateTo("), ids)
+        collectRoutes(sequenceOf("\"missed_file_boundary\")", "navigateTo(", "other", "\"other_call\")"), ids)
+        assertEquals(setOf("strength", "products", "today", "kitchen"), ids)
+    }
+
     private val modules = listOf("today", "strength", "cardio_gps", "nutrition", "kitchen", "body_eval", "checkin")
 
     @Test fun `kazdy identyfikator trasy z modulow i ekranow ma trase`() {
@@ -23,8 +45,10 @@ class RoutesTest {
 
     @Test fun `identyfikatory z kodu zrodlowego - navigateTo i navTarget - wszystkie maja trase`() {
         val root = File("src/main/java")
-        val rx = Regex("""(?:navigateTo|navigate|navTarget\.value\s*=)\(?\s*"([a-z_]+)""")
-        val ids = root.walkTopDown().filter { it.isFile && it.extension == "kt" }.flatMap { f -> rx.findAll(f.readText()).map { it.groupValues[1] } }.toSet()
+        val ids = mutableSetOf<String>()
+        root.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { file ->
+            file.useLines { lines -> collectRoutes(lines, ids) }
+        }
         assertTrue("nie znaleziono identyfikatorów w kodzie: $ids", ids.isNotEmpty())
         for (id in ids) assertNotNull("trasa „$id” z kodu nie ma mapowania w Routes", Routes.fromId(id))
     }
