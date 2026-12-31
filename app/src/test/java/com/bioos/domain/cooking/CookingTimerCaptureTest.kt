@@ -66,13 +66,13 @@ class CookingTimerCaptureTest {
         job.join()
     }
 
-    private fun dispatch() {
+    private fun dispatch(expected: CookingVoiceAction = CookingVoiceAction.CancelTimer) {
         val delivery = pending.removeAt(0)
         var calls = 0
         repeat(2) {
             delivery.deliver { action ->
                 calls++
-                assertSame(CookingVoiceAction.CancelTimer, action)
+                assertSame(expected, action)
                 delivery.cancellationTarget(controller)?.let(::cancel)
             }
         }
@@ -262,5 +262,23 @@ class CookingTimerCaptureTest {
         assertNull(old.cancellationTarget(reopened))
         assertEquals(listOf(a), reopened.timers)
         verify(listOf(a))
+    }
+
+    @Test fun pluralCannotCancelEvenWithValidSpeechStartAndStableList() = runBlocking {
+        for (count in 0..2) {
+            if (count > 0) timer(3.0 + count)
+            val before = controller.timers
+            for (words in listOf("anuluj timery", "wyłącz stopery", "anuluj minutniki", "anuluj wszystkie minutniki")) {
+                start()
+                answer(segment(), words)
+                dispatch(CookingVoiceAction.ChooseTimer)
+                verify(before)
+            }
+        }
+        start()
+        answer(segment())
+        val (a, b) = controller.timers
+        dispatch()
+        verify(listOf(a), b)
     }
 }

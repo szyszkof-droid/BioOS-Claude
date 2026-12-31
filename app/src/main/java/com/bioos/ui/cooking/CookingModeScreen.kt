@@ -463,7 +463,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
                 }
             }
             is CookingVoiceAction.StartTimer -> startTimer(action.minutes, delivery::current)
-            CookingVoiceAction.CancelTimer -> {
+            CookingVoiceAction.CancelTimer, CookingVoiceAction.ChooseTimer -> {
                 val last = delivery.cancellationTarget(controller)
                 if (last != null) {
                     CookingTimers.cancel(context, alarm(last.id))

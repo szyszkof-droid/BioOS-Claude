@@ -14,6 +14,7 @@ sealed interface CookingVoiceAction {
     data class GoToStep(val step: Int) : CookingVoiceAction
     data class StartTimer(val minutes: Double) : CookingVoiceAction
     data object CancelTimer : CookingVoiceAction
+    data object ChooseTimer : CookingVoiceAction
     data object Close : CookingVoiceAction
 }
 
@@ -27,12 +28,18 @@ sealed interface CookingVoiceAction {
  *  - „krok 3”, „krok trzeci”, „przejdź do kroku dwudziestego” (do 20) → [CookingVoiceAction.GoToStep]
  *  - „minutnik 10 minut”, „ustaw minutnik na pięć minut”, „timer 30 sekund”, „stoper na półtorej godziny” → [CookingVoiceAction.StartTimer]
  *  - „wyłącz minutnik”, „anuluj stoper” → [CookingVoiceAction.CancelTimer]
+ *  - liczba mnoga przy anulowaniu → [CookingVoiceAction.ChooseTimer] (wybór na ekranie)
  * Kolejność: ukrycie składników przed pokazaniem, pokazanie przed „wróć”; „wstecz/dalej” przed „powtórz” („przeczytaj następny krok” = dalej).
  *  - „zakończ gotowanie”, „zamknij przepis” → [CookingVoiceAction.Close]
  */
 object CookingVoiceCommands {
-    private const val TIMER = """(?:minutnik|timer|czasomierz|stopp?er)(?:a|ow|y)?"""
-    private val cancel = Regex("""(?:(?:wylacz|anuluj|zatrzymaj|usun|skasuj|kasuj|stop)\s+$TIMER|$TIMER\s+(?:stop|wylacz|anuluj))""")
+    private const val TIMER = """(?:minutnik|timer|czasomierz|stopp?er)a?"""
+    private const val TIMERS = """(?:minutnik(?:i|ow)|(?:timer|stopp?er)(?:y|ow)|czasomierz(?:e|y|ow))"""
+    private fun cancellation(noun: String) = Regex(
+        """(?:(?:wylacz|anuluj|zatrzymaj|usun|skasuj|kasuj|stop)\s+$noun|$noun\s+(?:stop|wylacz|anuluj))"""
+    )
+    private val cancel = cancellation(TIMER)
+    private val chooseTimer = cancellation("""(?:(?:wszystkie|wszystkich|oba|obydwa)\s+)?$TIMERS""")
     private val timer = Regex("""(?:(?:(?:ustaw|uruchom|wlacz|zacznij|start)\s+)?$TIMER|odlicz(?:aj)?|ustaw czas)\s+(?:(?:na|przez)\s+)?(.+)""")
     private val navigate = Regex("""(?:(?:przejdz|wroc|wracaj|idz|skocz|powrot|przeczytaj|czytaj|pokaz|cofnij|cofnij sie)\s+)?(?:do\s+)?(?:krok(?:u)?|punkt(?:u)?)\s+([\p{L}\d]+)""")
     private val ordinal = Regex("""(?:(?:przejdz|wroc|wracaj|idz|skocz|powrot|przeczytaj|czytaj|pokaz|cofnij|cofnij sie)\s+)?(?:do\s+)?([\p{L}\d]+)\s+(?:krok(?:u)?|punkt(?:u)?)""")
@@ -109,6 +116,7 @@ object CookingVoiceCommands {
         if (temperature.matches(t)) return CookingVoiceAction.RepeatTemperature
         if (pause.matches(t)) return CookingVoiceAction.PauseSpeech
         if (cancel.matches(t)) return CookingVoiceAction.CancelTimer
+        if (chooseTimer.matches(t)) return CookingVoiceAction.ChooseTimer
         timer.matchEntire(t)?.let { match ->
             return spokenMinutes(match.groupValues[1])?.let(CookingVoiceAction::StartTimer)
         }
