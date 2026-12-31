@@ -34,7 +34,26 @@ class TrainingPlanNavigationTest {
     // Compose can be idle before the next screen receives its first Room emission.
     // Wait for that destination without retrying the navigation action.
     private fun awaitDestination(matcher: SemanticsMatcher) {
-        rule.waitUntil(10_000) { rule.onAllNodes(matcher).fetchSemanticsNodes().size == 1 }
+        try {
+            rule.waitUntil(10_000) { rule.onAllNodes(matcher).fetchSemanticsNodes().size == 1 }
+        } catch (failure: ComposeTimeoutException) {
+            // Diagnostics only on failure. Preserve the original assertion, action count and deadline.
+            runCatching {
+                val app = rule.activity.application as BioOsApp
+                val tab = hasTestTag("tab_TRAINING")
+                val nodes = rule.onAllNodes(tab)
+                val count = nodes.fetchSemanticsNodes().size
+                val enabled = rule.onAllNodes(tab and isEnabled()).fetchSemanticsNodes().size
+                val visible = (0 until count).count { nodes[it].isDisplayed() }
+                println("Navigation startup=${rule.activity.lifecycle.currentState} newUi=${app.newUi.enabled.value}" +
+                    " scanner=${com.bioos.ui.products.ScannerChrome.open.value} tabs=$count enabled=$enabled visible=$visible")
+                for (raw in listOf(false, true)) {
+                    println("Navigation unmerged=$raw")
+                    println(rule.onRoot(useUnmergedTree = raw).printToString())
+                }
+            }.onFailure { failure.addSuppressed(it) }
+            throw failure
+        }
     }
 
     @org.junit.Before fun resetSessionFixtures() {
