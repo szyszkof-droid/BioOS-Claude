@@ -203,6 +203,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
         val listen = session.listen { bioApp.voiceSettings.permits(grant.source, grant.epoch) }
         val router = bioApp.routerFor(grant.epoch, listen::current)
         val refused = capture.startSegments(vad, s.audioSource) { ev ->
+            val timerTarget = listen.captureTimer(ev, controller)
             scope.launch(Dispatchers.Main) {
                 if (!listen.current()) return@launch
                 when (ev) {
@@ -222,7 +223,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
                     is CaptureEvent.Segment -> {
                         listen.processVoiceClip(
                             router, ev.clip, normalizeLevel = s.normalizeLevel,
-                            timerId = controller.timers.lastOrNull()?.id,
+                            timerTarget = timerTarget,
                             onBusy = { micBusy = it },
                             onStatus = { voiceStatus = it },
                             onError = { setInfo(it, true) },
@@ -414,10 +415,9 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
 
     fun dispatchCommand(
         action: CookingVoiceAction,
-        timerId: Int? = controller.timers.lastOrNull()?.id,
-        current: () -> Boolean
+        delivery: CookingVoiceSession.Delivery
     ) {
-        if (exitQuestion || finished || !current()) return
+        if (exitQuestion || finished || !delivery.current()) return
         when (action) {
             CookingVoiceAction.Next -> {
                 if (viewingIngredients) {
@@ -462,14 +462,14 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
                     viewingIngredients = false
                 }
             }
-            is CookingVoiceAction.StartTimer -> startTimer(action.minutes, current)
+            is CookingVoiceAction.StartTimer -> startTimer(action.minutes, delivery::current)
             CookingVoiceAction.CancelTimer -> {
-                val last = controller.cancellationTarget(timerId)
+                val last = delivery.cancellationTarget(controller)
                 if (last != null) {
                     CookingTimers.cancel(context, alarm(last.id))
                     run(CookingCommand.CancelTimer(last.id), speakOverride = readAloud)
                 } else {
-                    setInfo("Brak minutnika do wyłączenia lub lista się zmieniła.", false)
+                    setInfo(controller.timerChoiceMessage(), false)
                 }
             }
             CookingVoiceAction.Close -> requestClose()
@@ -481,7 +481,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
         val delivery = nextCommand ?: return@LaunchedEffect
         if (pending.firstOrNull() !== delivery) return@LaunchedEffect
         pending.removeAt(0)
-        delivery.deliver { dispatchCommand(it, delivery.timerId, delivery::current) }
+        delivery.deliver { dispatchCommand(it, delivery) }
     }
 
     @Suppress("UNUSED_EXPRESSION") version

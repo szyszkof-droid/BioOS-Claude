@@ -56,17 +56,18 @@ class CookingController(private val recipe: RecipeSnapshot, private val clock: (
         private set
     var portions: Int? = recipe.portions
         private set
-    private val timersList = ArrayList<CookingTimer>()
+    // Only the UI writes. Publish a fresh list on every change so that a capture
+    // callback can safely observe one revision, even if the UI thread is busy.
+    @Volatile private var timersList: List<CookingTimer> = emptyList()
     private var nextTimerId = 1
 
     internal fun restore(step: Int, servings: Int, clocks: List<CookingTimer>) {
         stepIndex = step.takeIf { it in recipe.steps.indices } ?: 0
         if (recipe.portions != null && servings in 1..RecipeScaling.MAX_PORTIONS) portions = servings
-        timersList.clear()
-        timersList.addAll(clocks.distinctBy { it.id }.filter {
+        timersList = clocks.distinctBy { it.id }.filter {
             it.id in 1 until Int.MAX_VALUE && it.durationMs in 1L..86_400_000L &&
                 (it.stepNumber == null || it.stepNumber in 1..stepCount)
-        })
+        }
         nextTimerId = (timersList.maxOfOrNull { it.id } ?: 0) + 1
     }
 
@@ -104,7 +105,14 @@ class CookingController(private val recipe: RecipeSnapshot, private val clock: (
         is CookingCommand.GoTo -> if (cmd.step in 1..stepCount) { stepIndex = cmd.step - 1; say() } else CookingEvent(false, "Nie ma kroku ${cmd.step} (jest $stepCount).")
         is CookingCommand.ScalePortions -> scalePortions(cmd.portions)
         is CookingCommand.StartTimer -> startTimer(cmd)
-        is CookingCommand.CancelTimer -> if (timersList.removeAll { it.id == cmd.id }) CookingEvent(true, "Minutnik wyłączony.") else CookingEvent(false, "Nie ma takiego minutnika.")
+        is CookingCommand.CancelTimer -> {
+            val timer = timersList.find { it.id == cmd.id }
+            if (timer == null) CookingEvent(false, "Nie ma takiego minutnika.")
+            else {
+                timersList -= timer
+                CookingEvent(true, "Minutnik wyłączony.")
+            }
+        }
     }
 
     private fun say() = CookingEvent(true, "Krok ${stepIndex + 1} z $stepCount: ${currentStep.orEmpty()}")
@@ -132,15 +140,42 @@ class CookingController(private val recipe: RecipeSnapshot, private val clock: (
         const val MAX_TIMER_MINUTES = 24 * 60.0
     }
 
-    // An expired or replaced timer cannot redirect an in-flight cancellation to another alarm.
-    internal fun cancellationTarget(id: Int?): CookingTimer? =
-        timersList.lastOrNull()?.takeIf { it.id == id && !it.isDone(clock()) }
+    // A restore or an add/remove pair can put the same ID back on top.
+    internal class TimerTarget(val id: Int, private val revision: List<CookingTimer>) {
+        fun matches(current: List<CookingTimer>) = current === revision
+    }
+
+    internal fun voiceTimerTarget(): TimerTarget? {
+        val snapshot = timersList
+        val last = snapshot.lastOrNull()?.takeUnless { it.isDone(clock()) } ?: return null
+        return TimerTarget(last.id, snapshot)
+    }
+
+    internal fun resolveVoiceTimer(target: TimerTarget?): CookingTimer? {
+        val snapshot = timersList
+        if (target == null || !target.matches(snapshot)) return null
+        return cancellationTarget(target.id, snapshot)
+    }
+
+    internal fun cancellationTarget(id: Int?): CookingTimer? = cancellationTarget(id, timersList)
+
+    private fun cancellationTarget(id: Int?, snapshot: List<CookingTimer>): CookingTimer? =
+        snapshot.lastOrNull()?.takeIf { it.id == id && !it.isDone(clock()) }
+
+    internal fun timerChoiceMessage(): String {
+        val now = clock()
+        return when (timersList.count { !it.isDone(now) }) {
+            0 -> "Nie ma aktywnych minutników."
+            1 -> "Minutnik nadal działa. Aby go zatrzymać, dotknij „Wyłącz” przy minutniku."
+            else -> "Który minutnik wyłączyć? Dotknij „Wyłącz” przy wybranym minutniku."
+        }
+    }
 
     /** Minutniki, które właśnie się skończyły (zwracane raz). */
     fun collectFinished(): List<CookingTimer> {
         val now = clock()
         val done = timersList.filter { it.isDone(now) }
-        timersList.removeAll(done)
+        if (done.isNotEmpty()) timersList = timersList.filterNot { it.isDone(now) }
         return done
     }
 }

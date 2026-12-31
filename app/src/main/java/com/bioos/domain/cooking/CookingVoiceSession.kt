@@ -1,6 +1,7 @@
 package com.bioos.domain.cooking
 
 import com.bioos.domain.voice.AudioClip
+import com.bioos.domain.voice.CaptureEvent
 import com.bioos.domain.voice.ClipCheck
 import com.bioos.domain.voice.ClipNormalizer
 import com.bioos.domain.voice.SttFailure
@@ -10,7 +11,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * One owner per recipe. Microphone and speech callbacks run on the UI thread.
+ * One owner per recipe. Capture can run off the UI thread. Dispatch runs on the UI thread.
  * A consent epoch can span several openings of the microphone.
  */
 internal class CookingVoiceSession {
@@ -50,10 +51,15 @@ internal class CookingVoiceSession {
         private val owner: Listen,
         val transcript: String,
         private val action: CookingVoiceAction,
-        val timerId: Int?
+        private val timerTarget: CookingController.TimerTarget?
     ) {
         private var delivered = false
         fun current() = owner.current()
+
+        fun cancellationTarget(controller: CookingController): CookingTimer? {
+            if (action != CookingVoiceAction.CancelTimer || !current()) return null
+            return controller.resolveVoiceTimer(timerTarget)
+        }
 
         fun deliver(perform: (CookingVoiceAction) -> Unit) {
             if (delivered || !current()) return
@@ -66,11 +72,41 @@ internal class CookingVoiceSession {
         private val inOrder = Mutex()
         fun current() = active === this && permitted()
 
+        private var speechOpen = false
+        private var startedTimer: CookingController.TimerTarget? = null
+
+        // Bind before posting to Main and before waiting on STT. A segment consumes
+        // its own start exactly once. Missing or overlapping starts cannot cancel.
+        @Synchronized
+        fun captureTimer(event: CaptureEvent, controller: CookingController): CookingController.TimerTarget? {
+            if (active !== this) return null
+            when (event) {
+                CaptureEvent.SpeechStarted -> {
+                    startedTimer = if (speechOpen) null else controller.voiceTimerTarget()
+                    speechOpen = true
+                }
+                is CaptureEvent.Segment -> {
+                    val candidate = startedTimer
+                    clearSpeech()
+                    return candidate?.takeIf { controller.resolveVoiceTimer(it) != null }
+                }
+                CaptureEvent.Ready, is CaptureEvent.Lost, is CaptureEvent.NoSpeech,
+                is CaptureEvent.SpeechEnded -> clearSpeech()
+                is CaptureEvent.Level, is CaptureEvent.Meter -> Unit
+            }
+            return null
+        }
+
+        private fun clearSpeech() {
+            startedTimer = null
+            speechOpen = false
+        }
+
         suspend fun processVoiceClip(
             router: SttRouter,
             clip: AudioClip,
             normalizeLevel: Boolean,
-            timerId: Int? = null,
+            timerTarget: CookingController.TimerTarget? = null,
             onBusy: (Boolean) -> Unit,
             onStatus: (String) -> Unit,
             onError: (String) -> Unit,
@@ -94,7 +130,7 @@ internal class CookingVoiceSession {
             when (result) {
                 is SttResult.Ok -> {
                     val command = CookingVoiceCommands.parse(result.text)
-                    if (command != null) onAction(Delivery(this, result.text, command, timerId))
+                    if (command != null) onAction(Delivery(this, result.text, command, timerTarget))
                     else onStatus("Usłyszano „${result.text}”. $HINT")
                 }
                 SttResult.Empty -> onStatus("Nie rozpoznano słów. $HINT")
