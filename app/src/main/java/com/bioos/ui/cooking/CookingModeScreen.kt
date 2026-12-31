@@ -52,7 +52,8 @@ import com.bioos.data.voice.AudioRecordCapture
 import com.bioos.domain.cooking.CookingCommand
 import com.bioos.domain.cooking.CookingController
 import com.bioos.domain.cooking.CookingVoiceAction
-import com.bioos.domain.cooking.CookingVoiceCommands
+import com.bioos.domain.cooking.navigate
+import com.bioos.domain.cooking.stepSpeech
 import com.bioos.domain.cooking.CookingVoiceSession
 import com.bioos.domain.dishes.RecipeSnapshot
 import com.bioos.domain.format.PolishNumbers
@@ -284,8 +285,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
     }
 
     fun speakCurrentStep() {
-        val step = controller.currentStep ?: return
-        speakText("Krok ${controller.stepIndex + 1} z ${controller.stepCount}. $step")
+        controller.stepSpeech()?.let { speakText(it) }
     }
 
     var lastSpokenStep by rememberSaveable(recipe) { androidx.compose.runtime.mutableIntStateOf(-1) }
@@ -425,49 +425,20 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
         delivery: CookingVoiceSession.Delivery
     ) {
         if (exitQuestion || finished || !delivery.current()) return
+        val navigation = controller.navigate(action, viewingIngredients, readAloud, ::run)
+        if (navigation != null) {
+            if (!navigation.ingredients) startedCooking = true
+            viewingIngredients = navigation.ingredients
+            navigation.readNow?.let { text ->
+                if (action == CookingVoiceAction.RepeatTemperature) setInfo(text)
+                speakText(text)
+            }
+            return
+        }
         when (action) {
-            CookingVoiceAction.Next -> {
-                if (viewingIngredients) {
-                    startedCooking = true
-                    viewingIngredients = false
-                } else {
-                    run(CookingCommand.Next)
-                }
-            }
-            CookingVoiceAction.Previous -> {
-                if (!viewingIngredients && controller.isFirst && recipe.ingredients.isNotEmpty()) {
-                    viewingIngredients = true
-                } else if (!viewingIngredients) {
-                    run(CookingCommand.Previous)
-                }
-            }
-            CookingVoiceAction.Repeat -> {
-                if (viewingIngredients) speakText(controller.ingredientsSpeech()) else speakCurrentStep()
-            }
-            CookingVoiceAction.RepeatTemperature -> {
-                val message = CookingVoiceCommands.temperatureReply(controller.currentStep)
-                setInfo(message)
-                speakText(message)
-            }
             CookingVoiceAction.PauseSpeech -> {
                 pauseReading()
                 setInfo("Lektor wstrzymany. Włącz go przyciskiem „Lektor”.")
-            }
-            CookingVoiceAction.ShowIngredients -> {
-                viewingIngredients = true
-                if (readAloud) speakText(controller.ingredientsSpeech())
-            }
-            CookingVoiceAction.BackToStep -> {
-                if (viewingIngredients) {
-                    startedCooking = true
-                    viewingIngredients = false
-                }
-            }
-            is CookingVoiceAction.GoToStep -> {
-                if (run(CookingCommand.GoTo(action.step)).ok) {
-                    startedCooking = true
-                    viewingIngredients = false
-                }
             }
             is CookingVoiceAction.StartTimer -> startTimer(action.minutes, delivery::current)
             CookingVoiceAction.CancelTimer, CookingVoiceAction.ChooseTimer -> {
@@ -478,6 +449,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
                 }
             }
             CookingVoiceAction.Close -> requestClose()
+            else -> Unit // Navigation handled above.
         }
     }
 

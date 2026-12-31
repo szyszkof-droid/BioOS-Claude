@@ -22,10 +22,15 @@ internal class CookingVoiceSession {
 
     fun listen(permitted: () -> Boolean): Listen {
         check(!disposed && reading == null)
+        stop()
         return Listen(permitted).also { active = it }
     }
 
-    fun stop() { active = null }
+    fun stop() {
+        val previous = active
+        active = null
+        previous?.onStop?.invoke()
+    }
 
     fun reading(): Any {
         stop()
@@ -50,7 +55,7 @@ internal class CookingVoiceSession {
     class Delivery internal constructor(
         private val owner: Listen,
         val transcript: String,
-        private val action: CookingVoiceAction,
+        internal val action: CookingVoiceAction,
         private val timerTarget: CookingController.TimerTarget?
     ) {
         private var delivered = false
@@ -70,6 +75,8 @@ internal class CookingVoiceSession {
 
     inner class Listen internal constructor(private val permitted: () -> Boolean) {
         private val inOrder = Mutex()
+        internal var onStop: (() -> Unit)? = null
+        fun end() { if (active === this) stop() }
         fun current() = active === this && permitted()
 
         private var speechOpen = false
