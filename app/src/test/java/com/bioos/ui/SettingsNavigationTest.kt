@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -309,13 +311,20 @@ class SettingsNavigationTest {
         test.assertIsNotEnabled()
     }
 
+    @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
     @Test fun ustawieniaGlosuRozdzielajaZapisLektoraOdZmianWKuchni() {
         val app = rule.activity.application as BioOsApp
         app.newUi.set(true)
         runBlocking(Dispatchers.IO) { app.profileRepository.save(validProfile()) }
         val original = app.configRepository.config.value
         val kitchen = app.voiceSettings.state.value
-        rule.setContent { BioThemeSwitch(app.newUi) { BioOsMainApp(app) } }
+        // Room may finish on arch_disk_io. Use the activity's lifecycle and UI
+        // dispatcher so the test frame clock cannot measure this tree on that thread.
+        rule.runOnUiThread {
+            val activity = rule.activity
+            val parent = activity.window.decorView.createLifecycleAwareWindowRecomposer(lifecycle = activity.lifecycle)
+            activity.setContent(parent) { BioThemeSwitch(app.newUi) { BioOsMainApp(app) } }
+        }
         fun click(label: String) = rule.onNode(hasText(label) and hasClickAction()).performScrollTo().performClick()
         rule.onNodeWithContentDescription("Profil i ustawienia").performClick()
         click("Głos i mikrofon")
