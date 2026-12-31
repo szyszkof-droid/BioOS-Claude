@@ -1,6 +1,7 @@
 package com.bioos.data.strength
 
 import androidx.room.withTransaction
+import com.bioos.data.db.BioDao
 import com.bioos.data.db.BioDatabase
 import com.bioos.data.db.PlanDayEntity
 import com.bioos.data.db.PlanItemEntity
@@ -52,27 +53,29 @@ interface TrainingDataSource {
     suspend fun deleteVolumeAdjustment(group: MuscleGroup)
 }
 
+internal suspend fun BioDao.readStoredPlan(): StoredPlan? {
+    val p = getTrainingPlan() ?: return null
+    val days = getPlanDays()
+    val items = getPlanItems().groupBy { it.dayId }
+    val split = SplitType.entries.firstOrNull { it.name == p.splitType } ?: return null
+    val planDays = days.map { d ->
+        PlanDay(
+            d.name,
+            items[d.id].orEmpty().sortedBy { it.position }.mapNotNull { i ->
+                MuscleGroup.entries.firstOrNull { it.name == i.groupName }?.let { PlanItem(i.exerciseId, it) }
+            }
+        )
+    }
+    return StoredPlan(TrainingPlan(split, planDays), p.nextDayIndex, p.createdAtMs, p.signature)
+}
+
 class RoomTrainingDataSource(private val db: BioDatabase) : TrainingDataSource {
     private val dao = db.bioDao()
 
     override suspend fun <T> inTransaction(block: suspend TrainingDataSource.() -> T): T =
         db.withTransaction { this@RoomTrainingDataSource.block() }
 
-    override suspend fun loadPlan(): StoredPlan? {
-        val p = dao.getTrainingPlan() ?: return null
-        val days = dao.getPlanDays()
-        val items = dao.getPlanItems().groupBy { it.dayId }
-        val split = SplitType.entries.firstOrNull { it.name == p.splitType } ?: return null
-        val planDays = days.map { d ->
-            PlanDay(
-                d.name,
-                items[d.id].orEmpty().sortedBy { it.position }.mapNotNull { i ->
-                    MuscleGroup.entries.firstOrNull { it.name == i.groupName }?.let { PlanItem(i.exerciseId, it) }
-                }
-            )
-        }
-        return StoredPlan(TrainingPlan(split, planDays), p.nextDayIndex, p.createdAtMs, p.signature)
-    }
+    override suspend fun loadPlan(): StoredPlan? = dao.readStoredPlan()
 
     override suspend fun replacePlan(plan: TrainingPlan, createdAtMs: Long, signature: String) {
         dao.deleteTrainingPlan() // kaskadowo usuwa dni i pozycje

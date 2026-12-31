@@ -17,7 +17,10 @@ class SetWriter(private val dao: BioDao) {
 
     data class Intent(
         val key: String, val context: TrainingContext, val role: SetRole, val plan: Long?,
-        val techniqueIssue: Boolean = false, val stop: Boolean = false
+        val techniqueIssue: Boolean = false, val stop: Boolean = false,
+        // Pełna wersja wyświetlonego planu. Sama data utworzenia nie zmienia się przy zamianie ćwiczenia.
+        val expectedPlan: StoredPlan? = null,
+        val previousSetId: Long? = null
     )
 
     data class Saved(val sessionId: Long, val newSession: Boolean, val restSeconds: Int, val setId: Long,

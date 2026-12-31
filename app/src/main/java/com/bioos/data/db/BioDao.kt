@@ -1,6 +1,7 @@
 package com.bioos.data.db
 
 import com.bioos.data.strength.StationSettings
+import com.bioos.data.strength.readStoredPlan
 import com.bioos.domain.strength.NameNorm
 import com.bioos.data.strength.movementKey
 
@@ -152,6 +153,21 @@ interface BioDao {
         sessionId: Long?, entry: StrengthSetEntity, intent: com.bioos.data.strength.SetWriter.Intent? = null
     ): StrengthSetEntity {
         if (intent != null) {
+            if (entry.movementKey != intent.key || entry.planRevision != intent.plan ||
+                entry.loadIdentity != intent.context.equipment?.identity)
+                throw com.bioos.data.strength.WorkoutChanged()
+            // Stan odczytujemy wewnątrz transakcji, zanim ustawimy STOP lub utworzymy sesję.
+            val expected = intent.expectedPlan
+            if (expected != null) {
+                if (intent.plan != expected.createdAtMs || readStoredPlan() != expected ||
+                    expected.plan.exercises().none { it.exerciseId == entry.exerciseId })
+                    throw com.bioos.data.strength.WorkoutChanged()
+            } else if (intent.plan != null) {
+                // Starszy klient może przekazać samą metrykę sesji bez lokalnej definicji planu.
+                val currentPlan = getTrainingPlan()
+                if (currentPlan != null && currentPlan.createdAtMs != intent.plan)
+                    throw com.bioos.data.strength.WorkoutChanged()
+            }
             val current = strengthPreference(intent.key)?.revision ?: 0L
             val key = com.bioos.data.strength.StationSettings.READINESS
             val status = strengthPreference(key)
@@ -164,7 +180,10 @@ interface BioDao {
         val active = getActiveSession(SessionType.STRENGTH)
         if (active?.id != sessionId) throw com.bioos.data.strength.WorkoutChanged()
         val now = entry.timestampMs
-        val last = active?.let { latestStrengthSet(it.id)?.timestampMs }
+        val previous = active?.let { latestStrengthSet(it.id) }
+        if (intent?.previousSetId != null && intent.previousSetId != (previous?.id ?: 0L))
+            throw com.bioos.data.strength.WorkoutChanged()
+        val last = previous?.timestampMs
         // Po usunięciu wszystkich serii sprawdź wiek sesji. Pierwsza seria nie ma poprzedniej przerwy.
         val reference = last ?: active?.startedAtMs
         if (reference != null && !com.bioos.data.strength.SetWriter.continuous(reference, now)) {
