@@ -305,4 +305,34 @@ class DietMealCommitTest {
         assertEquals(id, entries.first().id)
         assertEquals(listOf("lunch", "lunch"), entries.map { it.mealType })
     }
+
+    private val correctedRice = listOf(
+        "dodaj sto gramów ryżu, nie, jednak piętnaście",
+        "dodaj sto gramów ryżu, nie, jednak sto pięćdziesiąt"
+    )
+
+    @Test fun cancelSpeechReviewLeavesBothStoresEmpty() = runBlocking {
+        for (pair in listOf(correctedRice, correctedRice.reversed())) {
+            val result = com.bioos.domain.nutrition.DietSpeechResult.from(pair)
+            assertTrue(result is com.bioos.domain.nutrition.DietSpeechResult.Review)
+            assertEquals(pair, (result as com.bioos.domain.nutrition.DietSpeechResult.Review).alternatives)
+        }
+        assertTrue(dao.getNutritionForDay(day).isEmpty())
+        assertTrue(store.observeAll().first().isEmpty())
+    }
+
+    @Test fun selectingAndConfirmingOneCorrectionWritesOneRice() = runBlocking {
+        val review = com.bioos.domain.nutrition.DietSpeechResult.from(correctedRice)
+            as com.bioos.domain.nutrition.DietSpeechResult.Review
+        val preview = DietaVoiceMatcher.matchSpeechResult(review.alternatives.last(), catalog)
+        assertTrue(preview.single().isDbMatched)
+        assertEquals(150.0, preview.single().parsedGrams!!, 0.0001)
+        assertEquals("Ryż", preview.single().product!!.name)
+        assertTrue(dao.getNutritionForDay(day).isEmpty())
+        assertTrue(store.observeAll().first().isEmpty())
+        val saved = db.commitDietMeal(catalog, preview, null, day, 42L, "", null, null)
+        assertEquals(548, saved.calories)
+        assertEquals(548, dao.getNutritionForDay(day).single().calories)
+        assertEquals("Ryż", store.observeAll().first().single().name)
+    }
 }
