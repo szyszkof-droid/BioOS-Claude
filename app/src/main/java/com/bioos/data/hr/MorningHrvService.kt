@@ -86,7 +86,13 @@ class MorningHrvService(
         val rec = HrvRecording(params)
         recording = rec
         startedAt = now
-        unlisten = hub.addListener { rec.onPacket(it) }
+        unlisten = hub.addListener { packet ->
+            // Odbiór i odczyt przez zegar tworzą jeden spójny stan czasu oraz odstępów R-R.
+            // Odpięty słuchacz może wciąż być w migawce odbiorców HeartRateHub.
+            synchronized(lock) {
+                if (recording === rec) rec.onPacket(packet)
+            }
+        }
         _state.value = ProtocolState.Recording(0, params.durationSec, 0, 0)
     }
 

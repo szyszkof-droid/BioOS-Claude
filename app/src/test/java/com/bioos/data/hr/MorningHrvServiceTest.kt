@@ -185,8 +185,13 @@ class MorningHrvServiceTest {
         await("LIVE") { bus.heartRate.value.isFresh(base) }
         assertNull(s.start())
         val end = source.playRr(List(10) { if (it % 2 == 0) 800.0 else 820.0 }, startTs = base)
-        now = end
-        await("zakończono") { s.state.value.let { it is ProtocolState.Done || it is ProtocolState.Saving } || run { s.tick(now); false } }
+        // Wysłanie do bufora nie oznacza odebrania pakietów. Nie przesuwaj czasu źródła
+        // o cały pomiar przed odbiorem, bo symulowałoby to również utratę sygnału.
+        await("zakończono") {
+            if (bus.heartRate.value.lastPacketTimestampMs == end) now = end
+            s.tick(now)
+            now == end && s.state.value.let { it is ProtocolState.Done || it is ProtocolState.Saving }
+        }
         await("Done") { s.state.value is ProtocolState.Done }
         assertTrue((s.state.value as ProtocolState.Done).accepted)
     }
