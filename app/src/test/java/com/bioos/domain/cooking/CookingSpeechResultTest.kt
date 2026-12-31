@@ -63,4 +63,15 @@ class CookingSpeechResultTest {
             assertNull(text, CookingVoiceCommands.parse(text))
         }
     }
+
+    @Test fun standaloneCorrectionAndNegatedInstructionStayDistinct() {
+        for (request in listOf("nie, wróć do kroku 6", "nie — przejdź do szóstego kroku")) {
+            assertEquals(CookingSpeechResult.Command(CookingVoiceAction.GoToStep(6)),
+                CookingSpeechResult.from(listOf(request)))
+        }
+        for (text in listOf("nie przechodź do kroku 6", "nie, zamknij przepis", "nie, stoper 5 minut",
+            "nie, nie wracaj", "nie, nie, dalej")) {
+            assertNull(text, CookingVoiceCommands.parse(text))
+        }
+    }
 }

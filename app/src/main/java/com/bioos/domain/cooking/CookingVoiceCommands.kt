@@ -36,6 +36,7 @@ object CookingVoiceCommands {
     private val timer = Regex("""(?:(?:(?:ustaw|uruchom|wlacz|zacznij|start)\s+)?$TIMER|odlicz(?:aj)?|ustaw czas)\s+(?:(?:na|przez)\s+)?(.+)""")
     private val navigate = Regex("""(?:(?:przejdz|wroc|wracaj|idz|skocz|powrot|przeczytaj|czytaj|pokaz|cofnij|cofnij sie)\s+)?(?:do\s+)?(?:krok(?:u)?|punkt(?:u)?)\s+([\p{L}\d]+)""")
     private val ordinal = Regex("""(?:(?:przejdz|wroc|wracaj|idz|skocz|powrot|przeczytaj|czytaj|pokaz|cofnij|cofnij sie)\s+)?(?:do\s+)?([\p{L}\d]+)\s+(?:krok(?:u)?|punkt(?:u)?)""")
+    private val contrast = Regex("""^nie\s*[,–—-]\s*""")
     private val correction = Regex("""^(?:poprawka|korekta)\s*[:,–—-]?\s*""")
     private val polite = Regex("""^(?:prosze|teraz)\s*,?\s+|,?\s+prosze$""")
     private val ingredients = Regex("""(?:(?:pokaz|wyswietl|przeczytaj|wroc do|przejdz do)\s+)?(?:list[ae]\s+)?skladnik(?:i|ow)""")
@@ -93,7 +94,17 @@ object CookingVoiceCommands {
     fun parse(transcript: String): CookingVoiceAction? {
         val t = com.bioos.domain.products.PolishText.fold(transcript).trim().trimEnd('!', '.', ' ')
             .replace(Regex("""\s+"""), " ").replace("'", "").replace("’", "")
-            .replace(correction, "").replace(polite, "")
+        // A separate "nie," can correct navigation. Never turn it into a timer or exit request.
+        val navigationCorrection = contrast.containsMatchIn(t)
+        val command = parseCommand(t.replace(contrast, "").replace(correction, "").replace(polite, ""))
+        if (!navigationCorrection) return command
+        return when (command) {
+            is CookingVoiceAction.GoToStep, CookingVoiceAction.Next, CookingVoiceAction.Previous -> command
+            else -> null
+        }
+    }
+
+    private fun parseCommand(t: String): CookingVoiceAction? {
         if (t.isBlank() || Regex("""\bnie\b""").containsMatchIn(t)) return null
         if (temperature.matches(t)) return CookingVoiceAction.RepeatTemperature
         if (pause.matches(t)) return CookingVoiceAction.PauseSpeech

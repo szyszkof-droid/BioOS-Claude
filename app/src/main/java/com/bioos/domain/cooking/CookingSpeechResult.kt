@@ -7,12 +7,12 @@ internal sealed interface CookingSpeechResult {
     data class Command(val action: CookingVoiceAction) : CookingSpeechResult
 
     companion object {
-        private val negativeOrClock = Regex("""(?iu)\b(?:nie|bez|nigdy|zamiast)\b|\d\s*:\s*\d""")
+        private val negativeOrClock = Regex("""(?i)\b(?:nie|bez|nigdy|zamiast)\b|\d\s*:\s*\d""")
 
         fun from(hypotheses: List<String>): CookingSpeechResult {
             if (hypotheses.firstOrNull().isNullOrBlank()) return NoAction
             val texts = hypotheses.map(String::trim).filter(String::isNotEmpty).distinct()
-            if (texts.any(negativeOrClock::containsMatchIn)) return NoAction
+            if (texts.size > 1 && texts.any(negativeOrClock::containsMatchIn)) return NoAction
             val commands = texts.map(CookingVoiceCommands::parse)
             val only = commands.filterNotNull().distinct().singleOrNull() ?: return NoAction
             if (commands.first() == null) {
