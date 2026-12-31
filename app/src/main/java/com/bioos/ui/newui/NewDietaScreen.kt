@@ -99,7 +99,7 @@ fun dietaDayLabel(offset: Int, dayKey: String): String = when (offset) { 0 -> "D
  */
 @Composable
 fun NewDietaScreen(
-    todayKey: String, targets: MacroSums, dao: BioDao, todayLogs: List<NutritionLogEntity>, statusMessage: String,
+    todayKey: String, targets: MacroSums, dao: BioDao, todayLogs: List<NutritionLogEntity>?, statusMessage: String,
     undoBar: @Composable () -> Unit, todayEntry: @Composable (NutritionLogEntity) -> Unit, more: @Composable () -> Unit,
     onOpenKitchen: () -> Unit, onOpenScanner: () -> Unit, onOpenSearch: () -> Unit,
     onAddToMeal: ((MealType) -> Unit)? = null, loadProductSource: suspend (Long) -> String? = { null }, mealCopies: DiaryMealCopies? = null,

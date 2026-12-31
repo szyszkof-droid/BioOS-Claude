@@ -119,7 +119,10 @@ class NutritionModule : BioModule {
         val app = context.applicationContext as com.bioos.BioOsApp
         val newUiOn = com.bioos.ui.newui.rememberNewUi(app.newUi)
         val todayKey = if (newUiOn) com.bioos.ui.newui.rememberDayKey() else remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
-        val storedToday = androidx.compose.runtime.key(todayKey) { remember(todayKey, dao) { dao.observeNutritionForDay(todayKey) }.collectAsState(initial = emptyList()).value }
+        val loadedToday = androidx.compose.runtime.key(todayKey) {
+            remember(todayKey, dao) { dao.observeNutritionForDay(todayKey) }.collectAsState(initial = null).value
+        }
+        val storedToday = loadedToday.orEmpty()
         val todayLogs = remember(storedToday) { storedToday.map(ProductLogTitle::forDisplay) }
         val savedDishes by dao.observeSavedDishes().collectAsState(initial = emptyList())
         val allHistoryLogs by remember(dao) {
@@ -468,7 +471,7 @@ class NutritionModule : BioModule {
                 )
             }
             com.bioos.ui.newui.NewDietaScreen(
-                todayKey = todayKey, targets = MacroSums(targetKcal, targetProt, targetFat, targetCarbs), dao = dao, todayLogs = todayLogs, statusMessage = statusMessage,
+                todayKey = todayKey, targets = MacroSums(targetKcal, targetProt, targetFat, targetCarbs), dao = dao, todayLogs = todayLogs.takeIf { loadedToday != null }, statusMessage = statusMessage,
                 onDeletePrevious = { entry, day ->
                     deleteError = null
                     deleteSelection = entry to day
