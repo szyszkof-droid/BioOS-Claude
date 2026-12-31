@@ -75,7 +75,7 @@ class SetDraftIntegrationTest {
         rule.onNodeWithTag("training_start").performClick()
         await(hasText("Zapisz serię ${first.sets}"))
         entry()
-        rule.onNodeWithTag("set_safety").performClick()
+        rule.onNodeWithTag("set_safety").performScrollTo().performClick()
         return first
     }
 
@@ -86,15 +86,16 @@ class SetDraftIntegrationTest {
     }
 
     private fun station(action: String) {
-        rule.onNodeWithTag("station").performClick()
-        rule.onNodeWithText(action).performClick()
-        rule.waitForIdle()
+        rule.onNodeWithTag("station").performScrollTo().performClick()
+        rule.onNodeWithText(action).performScrollTo().assertIsDisplayed().performClick()
+        rule.onNodeWithText("Zamknij bez zmian").assertDoesNotExist()
+        list.performScrollToKey("entry")
     }
 
     private fun submit(first: PlannedExercise, tech: Boolean, stopped: Boolean, kg: String) {
         rule.onNode(hasSetTextAction() and hasText("Obciążenie (kg)")).performTextReplacement(kg)
         rule.onNode(hasSetTextAction() and hasText("Powtórzenia")).performTextReplacement("10")
-        rule.onNodeWithTag("rir_chip_2").performClick()
+        rule.onNodeWithTag("rir_chip_2").performScrollTo().assertIsDisplayed().performClick()
         await(hasTestTag("set_save") and isEnabled())
         rule.onNodeWithTag("set_save").performClick()
         await(hasText("Zapisz serię ${first.sets + 1}"))
@@ -114,7 +115,8 @@ class SetDraftIntegrationTest {
 
     @Test fun unchangedLadderPreservesStopThroughSave() {
         val first = open(ladder)
-        rule.onNodeWithText(stop).performClick()
+        rule.onNodeWithText(stop).performScrollTo().performClick()
+        rule.onNodeWithText(stop).assertIsSelected()
         repeat(2) { station("Zastosuj sprzęt") }
         rule.onNodeWithText(stop).assertIsSelected()
         assertEquals(1L, runBlocking { dao.trainingContext(first.ref) }.revision)
@@ -123,7 +125,8 @@ class SetDraftIntegrationTest {
 
     @Test fun sameStationPreservesTechniqueWithoutGlobalStop() {
         val first = open(irregular)
-        rule.onNodeWithText(issue).performClick()
+        rule.onNodeWithText(issue).performScrollTo().performClick()
+        rule.onNodeWithText(issue).assertIsSelected()
         station("Wybierz A · łącznie")
         rule.onNodeWithText(issue).assertIsSelected()
         assertEquals(1L, runBlocking { dao.trainingContext(first.ref) }.revision)
