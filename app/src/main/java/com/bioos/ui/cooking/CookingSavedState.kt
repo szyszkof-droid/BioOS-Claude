@@ -12,6 +12,8 @@ internal fun controllerSaver(recipe: RecipeSnapshot) = Saver<CookingController, 
         Bundle().apply {
             putInt("recipe", recipe.hashCode())
             putInt("step", controller.stepIndex)
+            putBoolean("ingredients", controller.showingIngredients)
+            putBoolean("started", controller.startedCooking)
             putInt("portions", controller.portions ?: 0)
             putLongArray("clocks", controller.timers.flatMap {
                 listOf(it.id.toLong(), it.stepNumber?.toLong() ?: 0L, it.startedAtMs, it.durationMs)
@@ -26,7 +28,9 @@ internal fun controllerSaver(recipe: RecipeSnapshot) = Saver<CookingController, 
                 val step = values[1].toInt().takeIf { it > 0 }
                 CookingTimer(values[0].toInt(), step?.let { "Krok $it" } ?: "Minutnik", step, values[2], values[3])
             }
-            restore(data.getInt("step"), data.getInt("portions"), timers)
+            restore(data.getInt("step"), data.getInt("portions"), timers,
+                data.getBoolean("ingredients", showingIngredients),
+                data.getBoolean("started", startedCooking))
         }
     }
 )

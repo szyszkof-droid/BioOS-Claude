@@ -56,14 +56,48 @@ class CookingController(private val recipe: RecipeSnapshot, private val clock: (
         private set
     var portions: Int? = recipe.portions
         private set
+    // The recipe owns the view even when a voice connection is replaced.
+    internal var showingIngredients = recipe.ingredients.isNotEmpty()
+        private set
+    internal var startedCooking = !showingIngredients
+        private set
+
+    // A round trip to the same step is still a change. Consecutive voice commands
+    // can remain queued together, but a touch invalidates the old voice queue.
+    @Volatile internal var manualRevision = Any()
+        private set
+    internal var viewRevision = manualRevision
+        private set
+
+    private fun viewChanged(manual: Boolean) {
+        viewRevision = Any()
+        if (manual) manualRevision = viewRevision
+    }
+
+    internal fun showIngredients(show: Boolean, manual: Boolean = true) {
+        if (showingIngredients == show) return
+        showingIngredients = show
+        if (!show) startedCooking = true
+        viewChanged(manual)
+    }
+
     // Only the UI writes. Publish a fresh list on every change so that a capture
     // callback can safely observe one revision, even if the UI thread is busy.
     @Volatile private var timersList: List<CookingTimer> = emptyList()
     private var nextTimerId = 1
 
-    internal fun restore(step: Int, servings: Int, clocks: List<CookingTimer>) {
+    internal fun restore(
+        step: Int, servings: Int, clocks: List<CookingTimer>,
+        ingredients: Boolean = showingIngredients, started: Boolean = startedCooking
+    ) {
+        val before = stepIndex
+        val portionsBefore = portions
+        val changedView = ingredients != showingIngredients || started != startedCooking
+        showingIngredients = ingredients
+        startedCooking = started || !ingredients
         stepIndex = step.takeIf { it in recipe.steps.indices } ?: 0
         if (recipe.portions != null && servings in 1..RecipeScaling.MAX_PORTIONS) portions = servings
+        if (changedView || stepIndex != before || portions != portionsBefore) viewChanged(manual = true)
         timersList = clocks.distinctBy { it.id }.filter {
             it.id in 1 until Int.MAX_VALUE && it.durationMs in 1L..86_400_000L &&
                 (it.stepNumber == null || it.stepNumber in 1..stepCount)
@@ -98,7 +132,17 @@ class CookingController(private val recipe: RecipeSnapshot, private val clock: (
     /** Podpowiedź minutnika dla bieżącego kroku (null = krok nie podaje czasu). */
     fun timerHint(): Double? = currentStep?.let { TimerHints.minutesIn(it) }
 
-    fun handle(cmd: CookingCommand): CookingEvent = when (cmd) {
+    fun handle(cmd: CookingCommand): CookingEvent = execute(cmd, manual = true)
+
+    internal fun execute(cmd: CookingCommand, manual: Boolean): CookingEvent {
+        val step = stepIndex
+        val servings = portions
+        val event = applyCommand(cmd)
+        if (step != stepIndex || servings != portions) viewChanged(manual)
+        return event
+    }
+
+    private fun applyCommand(cmd: CookingCommand): CookingEvent = when (cmd) {
         CookingCommand.Next -> if (stepCount == 0) CookingEvent(false, "Ten przepis nie ma kroków.") else if (isLast) CookingEvent(false, "To już ostatni krok.") else { stepIndex++; say() }
         CookingCommand.Previous -> if (isFirst) CookingEvent(false, "To pierwszy krok.") else { stepIndex--; say() }
         CookingCommand.Repeat -> if (stepCount == 0) CookingEvent(false, "Ten przepis nie ma kroków.") else say()

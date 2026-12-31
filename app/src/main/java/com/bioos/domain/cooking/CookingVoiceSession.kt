@@ -4,6 +4,7 @@ import com.bioos.domain.voice.AudioClip
 import com.bioos.domain.voice.CaptureEvent
 import com.bioos.domain.voice.ClipCheck
 import com.bioos.domain.voice.ClipNormalizer
+import com.bioos.domain.voice.EndReason
 import com.bioos.domain.voice.SttFailure
 import com.bioos.domain.voice.SttResult
 import com.bioos.domain.voice.SttRouter
@@ -51,19 +52,31 @@ internal class CookingVoiceSession {
         interruptReading()
     }
 
+    class Speech(private val controller: CookingController) {
+        private val revision = controller.manualRevision
+        var timer = controller.voiceTimerTarget()
+            private set
+
+        fun current() = controller.manualRevision === revision
+
+        fun finish() {
+            timer = timer?.takeIf { controller.resolveVoiceTimer(it) != null }
+        }
+    }
+
     /** Do not conflate equal consecutive commands. Check ownership again on dispatch and after permission UI. */
     class Delivery internal constructor(
         private val owner: Listen,
         val transcript: String,
         internal val action: CookingVoiceAction,
-        private val timerTarget: CookingController.TimerTarget?
+        private val speech: Speech?
     ) {
         private var delivered = false
-        fun current() = owner.current()
+        fun current() = owner.current() && speech?.current() != false
 
         fun cancellationTarget(controller: CookingController): CookingTimer? {
             if (action != CookingVoiceAction.CancelTimer || !current()) return null
-            return controller.resolveVoiceTimer(timerTarget)
+            return controller.resolveVoiceTimer(speech?.timer)
         }
 
         fun deliver(perform: (CookingVoiceAction) -> Unit) {
@@ -77,30 +90,55 @@ internal class CookingVoiceSession {
         private val inOrder = Mutex()
         internal var onStop: (() -> Unit)? = null
         fun end() { if (active === this) stop() }
-        fun current() = active === this && permitted()
+        @Volatile private var lost = false
+        fun ownsSlot() = active === this
+        fun current() = ownsSlot() && !lost && permitted()
 
         private var speechOpen = false
-        private var startedTimer: CookingController.TimerTarget? = null
+        private var started: Speech? = null
 
+        // AudioRecord sends the clip first. Keep at most one segment on this
+        // capture callback, never submit it until the corresponding endpoint.
         fun bindCapture(
             controller: CookingController,
-            receive: (CaptureEvent, CookingController.TimerTarget?) -> Unit
-        ): (CaptureEvent) -> Unit = { event -> receive(event, captureTimer(event, controller)) }
+            receive: (CaptureEvent, Speech?) -> Unit
+        ): (CaptureEvent) -> Unit {
+            var pending: Pair<CaptureEvent.Segment, Speech>? = null
+            return capture@{ event ->
+                if (!ownsSlot() || lost) return@capture
+                if (event is CaptureEvent.Lost) lost = true
+                val speech = captureSpeech(event, controller)
+                when (event) {
+                    is CaptureEvent.Segment -> pending = speech?.let { event to it }
+                    is CaptureEvent.SpeechEnded -> {
+                        val clip = pending
+                        pending = null
+                        receive(event, null)
+                        if (clip != null && event.reason == EndReason.SILENCE && clip.second.current()) {
+                            receive(clip.first, clip.second)
+                        }
+                    }
+                    else -> {
+                        if (event !is CaptureEvent.Level && event !is CaptureEvent.Meter) pending = null
+                        receive(event, null)
+                    }
+                }
+            }
+        }
 
-        // Bind before posting to Main and before waiting on STT. A segment consumes
-        // its own start exactly once. Missing or overlapping starts cannot cancel.
+        // Snapshot on the recording thread, before the UI or the recognizer can run.
         @Synchronized
-        fun captureTimer(event: CaptureEvent, controller: CookingController): CookingController.TimerTarget? {
-            if (active !== this) return null
+        fun captureSpeech(event: CaptureEvent, controller: CookingController): Speech? {
+            if (!ownsSlot()) return null
             when (event) {
                 CaptureEvent.SpeechStarted -> {
-                    startedTimer = if (speechOpen) null else controller.voiceTimerTarget()
+                    started = if (speechOpen) null else Speech(controller)
                     speechOpen = true
                 }
                 is CaptureEvent.Segment -> {
-                    val candidate = startedTimer
+                    val candidate = started
                     clearSpeech()
-                    return candidate?.takeIf { controller.resolveVoiceTimer(it) != null }
+                    return candidate?.also { it.finish() }
                 }
                 CaptureEvent.Ready, is CaptureEvent.Lost, is CaptureEvent.NoSpeech,
                 is CaptureEvent.SpeechEnded -> clearSpeech()
@@ -110,7 +148,7 @@ internal class CookingVoiceSession {
         }
 
         private fun clearSpeech() {
-            startedTimer = null
+            started = null
             speechOpen = false
         }
 
@@ -118,14 +156,14 @@ internal class CookingVoiceSession {
             router: SttRouter,
             clip: AudioClip,
             normalizeLevel: Boolean,
-            timerTarget: CookingController.TimerTarget? = null,
+            speech: Speech? = null,
             onBusy: (Boolean) -> Unit,
             onStatus: (String) -> Unit,
             onError: (String) -> Unit,
             onConfigFailure: () -> Unit,
             onAction: (Delivery) -> Unit
         ) = inOrder.withLock {
-            if (!current()) return@withLock
+            if (!current() || speech?.current() == false) return@withLock
             val problem = ClipCheck.problem(clip)
             if (problem != null) {
                 onStatus("Pominięto nagranie: $problem")
@@ -138,11 +176,11 @@ internal class CookingVoiceSession {
             } finally {
                 if (current()) onBusy(false)
             }
-            if (!current()) return@withLock
+            if (!current() || speech?.current() == false) return@withLock
             when (result) {
                 is SttResult.Ok -> {
                     val command = CookingVoiceCommands.parse(result.text)
-                    if (command != null) onAction(Delivery(this, result.text, command, timerTarget))
+                    if (command != null) onAction(Delivery(this, result.text, command, speech))
                     else onStatus("Usłyszano „${result.text}”. $HINT")
                 }
                 SttResult.Empty -> onStatus("Nie rozpoznano słów. $HINT")
@@ -157,6 +195,7 @@ internal class CookingVoiceSession {
     }
 
     companion object {
+        const val TRUNCATED = "Polecenie zostało ucięte. Powtórz je krócej."
         const val HINT = "Powiedz np. „poprzedni krok”."
     }
 }

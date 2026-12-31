@@ -40,13 +40,13 @@ class CookingTimerCaptureTest {
     }
 
     private fun start() {
-        listen.captureTimer(CaptureEvent.SpeechStarted, controller)
+        listen.captureSpeech(CaptureEvent.SpeechStarted, controller)
     }
 
     private fun CoroutineScope.segment(token: CookingVoiceSession.Listen = listen): Job {
         val event = CaptureEvent.Segment(AudioClip(ByteArray(32000) { (it * 7).toByte() }, 16000))
-        val target = token.captureTimer(event, controller)
-        token.captureTimer(CaptureEvent.SpeechEnded(EndReason.SILENCE), controller)
+        val target = token.captureSpeech(event, controller)
+        token.captureSpeech(CaptureEvent.SpeechEnded(EndReason.SILENCE), controller)
         val router = SttRouter(
             { VoiceSettings(sttSource = provider.source, consentGiven = true) },
             { SttAvailability(true, true, true, true) },
@@ -54,7 +54,7 @@ class CookingTimerCaptureTest {
         )
         return launch(start = CoroutineStart.UNDISPATCHED) {
             token.processVoiceClip(
-                router, event.clip, normalizeLevel = false, timerTarget = target,
+                router, event.clip, normalizeLevel = false, speech = target,
                 onBusy = {}, onStatus = { fail(it) }, onError = { fail(it) },
                 onConfigFailure = { fail() }, onAction = { pending += it }
             )
@@ -162,7 +162,7 @@ class CookingTimerCaptureTest {
         val b = timer(0.5)
         start()
         now = 1_000
-        listen.captureTimer(CaptureEvent.Level(0.5f), controller)
+        listen.captureSpeech(CaptureEvent.Level(0.5f), controller)
         assertTrue(controller.collectFinished().isEmpty())
         answer(segment(), "anuluj stopper")
         dispatch()
@@ -183,7 +183,7 @@ class CookingTimerCaptureTest {
             CaptureEvent.Lost(AudioLossReason.MIC_TAKEN)
         )) {
             start()
-            listen.captureTimer(event, controller)
+            listen.captureSpeech(event, controller)
             answer(segment())
             dispatch()
             verify(listOf(a))

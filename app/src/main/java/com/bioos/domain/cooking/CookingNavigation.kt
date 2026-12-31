@@ -12,12 +12,13 @@ internal fun CookingController.stepSpeech(): String? =
 /** Step entry is read separately, by the screen's existing effect. */
 internal fun CookingController.navigate(
     action: CookingVoiceAction,
-    showingIngredients: Boolean,
     readAloud: Boolean,
-    perform: (CookingCommand) -> CookingEvent = ::handle
+    report: (CookingCommand, CookingEvent) -> Unit = { _, _ -> }
 ): CookingNavigation? {
+    fun perform(cmd: CookingCommand) = execute(cmd, manual = false).also { report(cmd, it) }
     val before = stepIndex
-    var show = showingIngredients
+    val wasShowing = showingIngredients
+    var show = wasShowing
     var read: String? = null
     when (action) {
         CookingVoiceAction.Next -> if (show) show = false else perform(CookingCommand.Next)
@@ -35,5 +36,6 @@ internal fun CookingController.navigate(
         CookingVoiceAction.PauseSpeech, CookingVoiceAction.Close, CookingVoiceAction.CancelTimer,
         CookingVoiceAction.ChooseTimer, is CookingVoiceAction.StartTimer -> return null
     }
-    return CookingNavigation(show, !show && (before != stepIndex || showingIngredients), read)
+    showIngredients(show, manual = false)
+    return CookingNavigation(show, !show && (before != stepIndex || wasShowing), read)
 }

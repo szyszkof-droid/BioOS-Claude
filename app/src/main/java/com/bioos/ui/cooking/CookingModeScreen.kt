@@ -94,8 +94,12 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
     var messageIsError by remember { mutableStateOf(false) }
 
     // ekran 0 = lista składników przed krokiem 1 (jeśli przepis ma składniki); po kliknięciu „Zacznij gotować” przechodzimy do kroku 1
-    var viewingIngredients by rememberSaveable(recipe) { mutableStateOf(recipe.ingredients.isNotEmpty()) }
-    var startedCooking by rememberSaveable(recipe) { mutableStateOf(recipe.ingredients.isEmpty()) }
+    val viewingIngredients = controller.showingIngredients
+    val startedCooking = controller.startedCooking
+    fun showIngredients(show: Boolean) {
+        controller.showIngredients(show)
+        version++
+    }
     var checkedIngredients by rememberSaveable(recipe, stateSaver = androidx.compose.runtime.saveable.Saver<Set<Int>, IntArray>(
         save = { it.toIntArray() }, restore = { it.toSet() }
     )) { mutableStateOf(setOf<Int>()) }
@@ -175,7 +179,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
     BackHandler {
         if (controlsLocked) return@BackHandler
         if (viewingIngredients && startedCooking) {
-            viewingIngredients = false
+            showIngredients(false)
         } else {
             requestClose()
         }
@@ -208,8 +212,15 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
         val vad = VadParams.forSettings(s.silenceMs, s.sensitivity)
         val listen = session.listen { bioApp.voiceSettings.permits(grant.source, grant.epoch) }
         val router = bioApp.routerFor(grant.epoch, listen::current)
-        val receive = listen.bindCapture(controller) { ev, timerTarget ->
+        val receive = listen.bindCapture(controller) { ev, speech ->
             scope.launch(Dispatchers.Main) {
+                if (ev is CaptureEvent.Lost) {
+                    if (listen.ownsSlot()) {
+                        stopListening()
+                        setInfo("Mikrofon został przerwany (${ev.reason}). Włącz ponownie „Głos”, jeśli chcesz sterować głosem.", true)
+                    }
+                    return@launch
+                }
                 if (!listen.current()) return@launch
                 when (ev) {
                     CaptureEvent.Ready -> voiceStatus = "Słucham poleceń (dalej, wstecz, powtórz, składniki, minutnik…)"
@@ -219,16 +230,15 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
                     }
                     is CaptureEvent.SpeechEnded -> {
                         micSpeaking = false
-                        if (voiceControlOn) voiceStatus = "Przetwarzam polecenie…"
-                    }
-                    is CaptureEvent.Lost -> {
-                        stopListening()
-                        setInfo("Mikrofon został przerwany (${ev.reason}). Włącz ponownie „Głos”, jeśli chcesz sterować głosem.", true)
+                        if (ev.reason == com.bioos.domain.voice.EndReason.MAX_LENGTH) {
+                            voiceStatus = CookingVoiceSession.TRUNCATED
+                            setInfo(CookingVoiceSession.TRUNCATED, true)
+                        } else if (voiceControlOn) voiceStatus = "Przetwarzam polecenie…"
                     }
                     is CaptureEvent.Segment -> {
                         listen.processVoiceClip(
                             router, ev.clip, normalizeLevel = s.normalizeLevel,
-                            timerTarget = timerTarget,
+                            speech = speech,
                             onBusy = { micBusy = it },
                             onStatus = { voiceStatus = it },
                             onError = { setInfo(it, true) },
@@ -317,8 +327,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
         if (readAloud && event.speech.isNotBlank()) speakText(event.speech)
     }
 
-    fun run(cmd: CookingCommand): com.bioos.domain.cooking.CookingEvent {
-        val ev = controller.handle(cmd)
+    fun reportCommand(cmd: CookingCommand, ev: com.bioos.domain.cooking.CookingEvent) {
         val text = when (cmd) {
             CookingCommand.Next, CookingCommand.Previous, CookingCommand.Repeat -> if (ev.ok) null else ev.speech
             is CookingCommand.ScalePortions -> controller.portions?.let { p ->
@@ -332,8 +341,9 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
         if (cmd == CookingCommand.Repeat && ev.ok) {
             if (viewingIngredients) speakText(controller.ingredientsSpeech()) else speakCurrentStep()
         }
-        return ev
     }
+
+    fun run(cmd: CookingCommand) = reportCommand(cmd, controller.handle(cmd))
 
     val notifGate = rememberPermissionGate(
         if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList(),
@@ -425,10 +435,9 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
         delivery: CookingVoiceSession.Delivery
     ) {
         if (exitQuestion || finished || !delivery.current()) return
-        val navigation = controller.navigate(action, viewingIngredients, readAloud, ::run)
+        val navigation = controller.navigate(action, readAloud, ::reportCommand)
         if (navigation != null) {
-            if (!navigation.ingredients) startedCooking = true
-            viewingIngredients = navigation.ingredients
+            version++
             navigation.readNow?.let { text ->
                 if (action == CookingVoiceAction.RepeatTemperature) setInfo(text)
                 speakText(text)
@@ -520,14 +529,14 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
                 if (viewingIngredients && startedCooking && controller.stepCount > 0) {
                     FilterChip(
                         selected = true,
-                        onClick = { viewingIngredients = false },
+                        onClick = { showIngredients(false) },
                         label = { Text("Krok ${controller.stepIndex + 1}") },
                         modifier = Modifier.heightIn(min = 48.dp)
                     )
                 } else if (!viewingIngredients) {
                     FilterChip(
                         selected = false,
-                        onClick = { viewingIngredients = true },
+                        onClick = { showIngredients(true) },
                         label = { Text("Składniki (${controller.ingredients().size})") },
                         modifier = Modifier.heightIn(min = 48.dp)
                     )
@@ -663,8 +672,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
                     val ctaLabel = if (startedCooking) "Wróć do kroku ${controller.stepIndex + 1}" else "Zacznij gotować · Krok 1"
                     Button(
                         onClick = {
-                            startedCooking = true
-                            viewingIngredients = false
+                            showIngredients(false)
                         },
                         modifier = Modifier.weight(1f).heightIn(min = 64.dp)
                     ) { Text(ctaLabel, fontSize = 18.sp) }
@@ -684,7 +692,7 @@ fun CookingModeScreen(recipe: RecipeSnapshot, onClose: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
                     onClick = {
-                        if (controller.isFirst && recipe.ingredients.isNotEmpty()) viewingIngredients = true
+                        if (controller.isFirst && recipe.ingredients.isNotEmpty()) showIngredients(true)
                         else run(CookingCommand.Previous)
                     },
                     enabled = !controller.isFirst || recipe.ingredients.isNotEmpty(),

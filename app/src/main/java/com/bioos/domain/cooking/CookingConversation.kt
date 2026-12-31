@@ -23,7 +23,8 @@ internal class CookingConversation(
     }
 
     interface Playback {
-        fun enqueue(text: String)
+        // Confirm only a fully drained fragment. A flush must not confirm it.
+        fun enqueue(text: String, onPlayed: () -> Unit = {})
         fun stopAndClear()
     }
 
@@ -44,30 +45,31 @@ internal class CookingConversation(
 
     private class Pending(controller: CookingController) {
         val token = Turn()
-        var step = controller.stepIndex
-        val portions = controller.portions
+        var revision = controller.viewRevision
         var phase = Phase.SPEAKING
-        var timer: CookingController.TimerTarget? = null
+        var speech: CookingVoiceSession.Speech? = null
         var delivery: CookingVoiceSession.Delivery? = null
         var consumed = false
         var question: String? = null
+        var generated = false
+        val waitingForPlayback = mutableSetOf<Any>()
         val answer = StringBuilder()
     }
 
     private val controller = timers.controller
     private var active: Pending? = null
-    private var previous: Pair<String, String>? = null
+    private class Exchange(val revision: Any, val question: String, val answer: String)
+    private var previous: Exchange? = null
     private val calls = mutableMapOf<String, Turn>()
     private var closed = false
-    var showingIngredients = controller.ingredients().isNotEmpty()
-        private set
+    val showingIngredients: Boolean get() = controller.showingIngredients
 
     init {
         listener.onStop = ::close
     }
 
     private fun interrupt() {
-        val answering = active?.question != null
+        val answering = active?.let { it.question != null && !it.generated } == true
         active = null // invalidate even a callback made synchronously during cancellation
         playback.stopAndClear()
         if (answering) answers.cancel()
@@ -88,11 +90,9 @@ internal class CookingConversation(
             close()
             return
         }
+        if (previous?.revision !== controller.viewRevision) previous = null
         val pending = active ?: return
-        if (pending.step != controller.stepIndex || pending.portions != controller.portions) {
-            previous = null
-            interrupt()
-        }
+        if (pending.revision !== controller.viewRevision) interrupt()
     }
 
     @Synchronized fun capture(source: Source, event: CaptureEvent, turn: Turn? = null): Turn? {
@@ -100,7 +100,7 @@ internal class CookingConversation(
         accessChanged()
         if (closed) return null
         if (event == CaptureEvent.SpeechStarted) {
-            listener.captureTimer(event, controller)
+            listener.captureSpeech(event, controller)
             interrupt()
             return Pending(controller).also { active = it }.token
         }
@@ -111,16 +111,16 @@ internal class CookingConversation(
         val pending = active?.takeIf { it.token === turn } ?: return null
         when (event) {
             is CaptureEvent.Segment -> if (pending.phase == Phase.SPEAKING) {
-                pending.timer = listener.captureTimer(event, controller)
+                pending.speech = listener.captureSpeech(event, controller)
                 pending.phase = Phase.SEGMENT
             }
             is CaptureEvent.SpeechEnded -> {
-                listener.captureTimer(event, controller)
+                listener.captureSpeech(event, controller)
                 if (event.reason != EndReason.SILENCE || pending.phase != Phase.SEGMENT) interrupt()
                 else pending.phase = Phase.COMPLETE
             }
             is CaptureEvent.NoSpeech, CaptureEvent.Ready -> {
-                listener.captureTimer(event, controller)
+                listener.captureSpeech(event, controller)
                 interrupt()
             }
             else -> Unit
@@ -140,28 +140,47 @@ internal class CookingConversation(
         pending.phase = Phase.FINAL
         val action = CookingVoiceCommands.parse(text)
         if (action != null) {
-            pending.delivery = CookingVoiceSession.Delivery(listener, text, action, pending.timer)
+            pending.delivery = CookingVoiceSession.Delivery(listener, text, action, pending.speech)
             return
         }
-        if (!text.trimEnd().endsWith('?')) return
+        if (!CookingQuestions.accepts(text, previous != null, controller)) return
+        val context = previous
+        previous = null
         pending.question = text
         val request = Question(
             text, controller.currentStep ?: return, controller.portions,
             controller.ingredients().map { Ingredient(it.name, it.grams) },
-            previous?.first, previous?.second
+            context?.question, context?.answer
         )
         answers.ask(request) { part, last -> answer(turn, part, last) }
     }
 
     @Synchronized private fun answer(turn: Turn, text: String, last: Boolean) {
         val pending = current(turn) ?: return
-        val question = pending.question ?: return
+        if (pending.question == null || pending.generated) return
         pending.answer.append(text)
-        if (last) {
-            pending.question = null
-            previous = question to pending.answer.toString()
+        pending.generated = last
+        if (text.isNotBlank()) {
+            val fragment = Any()
+            pending.waitingForPlayback += fragment
+            playback.enqueue(text) { played(turn, fragment) }
         }
-        if (text.isNotBlank()) playback.enqueue(text)
+        rememberIfHeard(pending)
+    }
+
+    @Synchronized private fun played(turn: Turn, fragment: Any) {
+        val pending = current(turn) ?: return
+        if (!pending.waitingForPlayback.remove(fragment)) return
+        rememberIfHeard(pending)
+    }
+
+    private fun rememberIfHeard(pending: Pending) {
+        val question = pending.question ?: return
+        if (active !== pending || !pending.generated || pending.waitingForPlayback.isNotEmpty()) return
+        pending.question = null
+        if (pending.answer.isNotBlank()) {
+            previous = Exchange(pending.revision, question, pending.answer.toString())
+        }
     }
 
     fun local(turn: Turn): Result = dispatch(turn, null)
@@ -193,7 +212,7 @@ internal class CookingConversation(
                 }
                 CookingVoiceAction.ChooseTimer, CookingVoiceAction.CancelTimer -> {
                     val event = timers.cancel(delivery)
-                    if (event?.ok == true) Result(Status.APPLIED, timerId = pending.timer?.id)
+                    if (event?.ok == true) Result(Status.APPLIED, timerId = pending.speech?.timer?.id)
                     else Result(Status.SELECT_TIMER)
                 }
                 CookingVoiceAction.PauseSpeech -> {
@@ -202,10 +221,9 @@ internal class CookingConversation(
                     Result(Status.APPLIED)
                 }
                 else -> {
-                    val nav = controller.navigate(command, showingIngredients, readAloud) ?: return@deliver
-                    val changed = nav.enteredStep || showingIngredients != nav.ingredients
-                    showingIngredients = nav.ingredients
-                    pending.step = controller.stepIndex
+                    val nav = controller.navigate(command, readAloud) ?: return@deliver
+                    val changed = pending.revision !== controller.viewRevision
+                    pending.revision = controller.viewRevision
                     if (changed) previous = null
                     val read = nav.readNow ?: controller.stepSpeech()?.takeIf { readAloud && nav.enteredStep }
                     if (read != null) playback.enqueue(read)

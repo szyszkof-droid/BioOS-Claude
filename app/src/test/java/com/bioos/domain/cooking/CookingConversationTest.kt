@@ -31,7 +31,19 @@ internal class TestPlayback : Playback {
     val buffered = mutableListOf<String>()
     val accepted = mutableListOf<String>()
 
-    override fun enqueue(text: String) {
+    private val callbacks = ArrayDeque<() -> Unit>()
+
+    fun finishOne(): () -> Unit {
+        val confirm = callbacks.removeFirst()
+        playing = if (buffered.isEmpty()) null else buffered.removeAt(0)
+        confirm()
+        return confirm
+    }
+
+    fun finishAll() { while (callbacks.isNotEmpty()) finishOne() }
+
+    override fun enqueue(text: String, onPlayed: () -> Unit) {
+        callbacks.addLast(onPlayed)
         accepted += text
         if (playing == null) playing = text else buffered += text
     }
@@ -39,6 +51,7 @@ internal class TestPlayback : Playback {
     override fun stopAndClear() {
         playing = null
         buffered.clear()
+        callbacks.clear()
     }
 }
 
@@ -164,6 +177,7 @@ class CookingConversationTest {
         val c = TestCook()
         c.say(question)
         c.answers.streams.single()("Próbny zamiennik", true)
+        c.audio.finishAll()
         val next = "A ile tego do dwóch porcji?"
         c.say(next)
         val q = c.answers.sent.last()
